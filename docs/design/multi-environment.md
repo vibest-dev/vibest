@@ -157,13 +157,8 @@ The upgrade handover and older harness `hook.executionEnd` bodies keep their sep
 
 ## Host kind
 
-Each vibestd detects its own host `kind` once in memory at startup (`packages/server/src/environment/kind.ts`, platform probe in `packages/cli/src/vibestd/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event log.
-
-Canonical kinds (`EnvironmentKind` in `packages/schema/src/environment.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
-
-- **macOS (`darwin`)**: probes `"product-name"` from `/usr/sbin/ioreg -rd1 -n product` (2 s timeout), falling back to `/usr/sbin/sysctl -n hw.model` when `ioreg` yields no recognized model: `Mac mini` / `Macmini*` → `mac-mini`, `Mac Studio` → `mac-studio`, `MacBook*` → `laptop`, `iMac` / `Mac Pro` → `desktop`, else `server`.
-- **Linux (`linux`)**: kernel release (`os.release()`) containing `microsoft` (case-insensitive, WSL) → `linux`; else DMI `/sys/class/dmi/id/sys_vendor` or `product_name` matching cloud/virtualization markers (`amazon ec2`, `google compute engine`, `virtual machine`, `hyper-v`, `azure`, `digitalocean`, `hetzner`, `vultr`, `linode`, `alibaba`, `tencent`, `oracle cloud`, `qemu`, `kvm`, `vmware`, `virtualbox`, `innotek`, `xen`, `parallels`, `openstack`, `racknerd`, `ovh`, `scaleway`, etc.) → `cloud`; else Apple product-name match (e.g. Asahi Linux on MacBook/Mac mini/Mac Studio/iMac/Mac Pro); else SMBIOS `/sys/class/dmi/id/chassis_type` (portable/laptop codes `8, 9, 10, 11, 14, 30, 31, 32` → `laptop`, desktop/tower codes `3, 4, 5, 6, 7, 13, 15, 16, 35, 36` → `desktop`, server/rack/blade codes `17–24, 28, 29` → `server`); else `server`.
-- **Other platforms or probe failures**: fall back to `server`.
+Each vibestd detects its own host `kind` once at startup and keeps it in memory; nothing is stored. The kinds and how each is
+detected are in [`kind.ts`](../../packages/server/src/environment/kind.ts).
 
 A keeps B's reported `kind` in memory. Before the first successful handshake it may be absent. The local
 `server.ping`, remote listings and `environment.updated` all call it `kind`.
@@ -185,7 +180,7 @@ pings every 15 s and gives up after 45 s of silence. The other states fail calls
 
 - `needs_login`: SSH rejected authentication. Retry after 2 minutes, then 5, then every 10.
 - `needs_upgrade`: vibest is missing, the generation differs or a required line operation is unavailable.
-- `unreachable`: other failures, including a different identity at a saved target.
+- `unreachable`: other failures, including a different identity at a saved target. A refusal by B is not retried.
 
 `EnvironmentUnavailable` reports `status`; `EnvironmentIncompatible` names the version problem. A failed initial
 add may not yet know the UUID. If a write lost its answer, inspect its effect before retrying: a broken connection
@@ -204,8 +199,7 @@ call `environment.upgrade`, and it refuses a B added over SSH. An error answer c
 `--to` takes a semantic version, installs only a newer one, and always from the source B's install records.
 
 A B added over SSH is upgraded over ssh instead, which also works when its vibestd does not run.
-`vibest environment upgrade <uuid>` follows `hc machine update` and herdr-core's `install()` (herdr-core’s `docs/machines.md`
-156-169, `crates/herdr-core/src/cli/machine.rs` 138-155, `crates/herdr-core/src/machines.rs` 501-585): the CLI, not
+`vibest environment upgrade <uuid>` follows `hc machine update`: the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
 does not answer, and a B with no vibest or an install.sh one needs only ssh, sh, tar and curl, not a working vibest nor
 a network. In order:
@@ -417,5 +411,4 @@ carries `detached: no` and the refusal note says to restart that session on B on
 Limits: a profile is found by target string and session, so B saved by the user under another ssh alias gets a second
 profile; herdr has no server id, so a target that now reaches another herdr server goes unnoticed; `vibest ls` cannot
 say whether herdr's link to B is up; B's `link` is read when A connects, so its version and `detached` are as of then;
-and the catalog is global for the user on A, so the profile shows in every herdr session's TUI there. Agents started on B before remote agents opened in `default` live in B's session `vibest`, which the
-mirror does not save, so A shows them as having no saved machine until they end.
+and the catalog is global for the user on A, so the profile shows in every herdr session's TUI there.

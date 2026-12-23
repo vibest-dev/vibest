@@ -1,8 +1,7 @@
 # Secrets and integrations
 
 What the user can do is in [docs/features/secrets.md](../features/secrets.md) and [auth.md](../features/auth.md). This
-file holds the design: the goal and threat model, the store, where values are replaced, and where vibest departs from
-OpenCode.
+file holds the design: the goal and threat model, the store and where values are replaced.
 
 ## Goal and threat model
 
@@ -66,17 +65,3 @@ responses it would mangle ids and SHAs.
 | Messages                                           | the `session.send` and `session.run` handlers redact the text before naming a session or choosing a local or remote route; `Sends` and `Dispatch` redact again for plugin and automation sends and prompts                                                                                                                                                                                                                                      |
 
 The user's own CLI and the herdr-app UI are not redacted: they are the user.
-
-## Departures from OpenCode
-
-- No `auth export` or `auth import`.
-- `credential.list` and `integration.list` return no values: OpenCode's server answers only its user, vibestd also
-  answers agents.
-- Credentials live in `secrets.enc`, not a database table, and record no bus event.
-- Only `key`, `oauth` and `env` methods; no `command`, `external` or form methods yet.
-- No integration plugin API yet; the registry is internal.
-
-## Later
-
-Session environment from an agent definition's `secrets:`, placeholders in MCP and CodeMode call arguments, and an
-HTTP credential proxy: each would hand a value to something the agent drives, so each waits for a need.

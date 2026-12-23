@@ -4,16 +4,16 @@ Implementation notes for [surfaces and protocol](architecture.md#13-surfaces-and
 
 ## Lifecycle and replacement
 
-From omac's `daemon.ts`, `drain.ts`, `replace.ts` (copied): a start lock held by `flock` on
+A start lock is held by `flock` on
 `vibestd.json` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
-`vibestd.json`; any caller's command starts vibestd, the user's or an agent's: the CLI starts it with the
+`vibestd.json`; most commands start vibestd when it is not running, the user's or an agent's, but `vibest server status`, `stop`,
+`restart` and `heap-dump`, `vibest status`, `vibest skill` and `vibest config` without `set` do not; the CLI starts it with the
 caller's environment minus what a session carries (`SESSION_ENV_KEYS` in `packages/schema/src/caller-env.ts`, generated
 into Go as `sock.SessionEnvKeys`) and the harness markers, so vibestd never runs as an agent (`api.ServerEnv`). A
 sandbox the caller runs in is a process limit, not an environment variable, and is inherited all the same. `vibest server restart` replaces it only after yes or Enter on a terminal, or with `--yes`, `vibest upgrade` without asking, while agents keep running: the old
 one refuses new changes with `ServerStopping`, drains its own operations (admitted requests, deliveries, launches,
-archives; `core/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
-vibestd operations, not agent lifetimes. While it drains, only a settlement of work already started is admitted;
-other work waits and wakes once a refused Stop reopens. The start lock's
+archives; `packages/core/src/runtime/drain.ts`) for up to 5 s, and leaves pending Messages in sqlite for the next one. Drain counts
+vibestd operations, not agent lifetimes ([admission](#admission-while-draining)). The start lock's
 file handle must stay referenced for vibestd's whole scope: Bun collects an unreferenced handle within seconds (on
 Linux in about 2-3 s without a forced GC) and the lock goes with it while the process lives, so the finalizer that
 closes the handle is what keeps it (`serve.test.ts` checks it under `Bun.gc`).
@@ -42,8 +42,8 @@ execs the harness from a thread other than its first, `/proc` shows the pid as a
 is alive.
 
 `vibest upgrade` replaces vibestd the way `vibest server restart` does, without asking: once the new version is
-installed it sends `server.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
-protocol from 29 on), waits until the old vibestd stops answering, and starts the new one the same way. The old vibestd
+installed it sends `server.stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any release
+since 0.0.2-beta.17), waits until the old vibestd stops answering, and starts the new one the same way. The old vibestd
 never starts its successor, and nothing crosses the restart beyond what the database and the runtime already hold;
 agents keep running in their terminals meanwhile. A refused Stop leaves the old vibestd serving and starts nothing.
 
@@ -56,8 +56,7 @@ the outer command has exited. This hidden flag is a contract between versions: t
 new one reads it, so every later version keeps accepting `--restart-agents-after <pid>` and `--yes` with this meaning.
 A caller
 older than vibestd is told by vibestd to run `vibest server restart --agents` in a new terminal
-([protocol-versioning rule 3](../../.agents/rules/protocol-versioning.md)). A vibestd too old to be asked to stop is
-stopped by the user: `vibest server stop` prints the PID check and `kill -TERM`, and never signals it.
+([protocol-versioning rule 3](../../.agents/rules/protocol-versioning.md)).
 
 ## Log file
 
