@@ -5,9 +5,10 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
-use gpui_kit::{App, Hsla, Window, rgba};
+use gpui_kit::{App, FontWeight, Hsla, Window, rgba};
 use serde_json::json;
 
+use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
 pub const TITLE: f32 = 18.;
@@ -33,8 +34,14 @@ pub const CARD_ROW_HEIGHT: f32 = 36.;
 pub const HIT_BOX: f32 = 24.;
 pub const CHROME_ICON: f32 = 16.;
 pub const INLINE_ICON: f32 = 14.;
-/// The terminal's font, present on every Mac.
-pub const MONO: &str = "Menlo";
+/// The interface's font and the terminal's; assets::fonts has their files.
+pub const SANS: &str = "Geist";
+pub const MONO: &str = "Geist Mono";
+/// The terminal's text size and weight, herdr-app's defaults.
+pub const TERMINAL: f32 = 14.;
+pub const TERMINAL_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The file of MONO at TERMINAL_WEIGHT, for its line height and underline: CoreText does not find a bundled font by name.
+pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
 
 pub fn color(c: Rgba) -> Hsla {
     rgba(c.0).into()
@@ -55,8 +62,8 @@ pub fn palette(cx: &App) -> &'static Palette {
     }
 }
 
-/// Kit's theme file for one mode: palette colours under Kit's keys. Primary buttons are solid ink on paper, as
-/// herdr-app's action pills.
+/// Kit's theme file for one mode: the fonts, and palette colours under Kit's keys. Primary buttons are solid ink on
+/// paper, as herdr-app's action pills.
 pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     let h = |c: Rgba| format!("#{:08x}", c.0);
     let colors = json!({
@@ -96,6 +103,8 @@ pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     serde_json::from_value(json!({
         "name": format!("vibest {}", if mode.is_dark() { "dark" } else { "light" }),
         "mode": mode,
+        "font.family": SANS,
+        "mono_font.family": MONO,
         "radius": RADIUS as usize,
         "radius.lg": RADIUS as usize,
         "colors": colors,
@@ -114,6 +123,7 @@ pub fn apply(window: &mut Window, cx: &mut App) {
     window
         .observe_window_appearance(|window, cx| Kit::sync_system_appearance(Some(window), cx))
         .detach();
+    glass::install(window, cx);
 }
 
 /// Switches between light and dark (the settings button).

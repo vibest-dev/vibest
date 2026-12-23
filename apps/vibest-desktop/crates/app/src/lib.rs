@@ -3,6 +3,7 @@
 pub mod a2ui;
 pub mod assets;
 pub mod fake;
+pub mod glass;
 pub mod icons;
 pub mod live;
 pub mod model;

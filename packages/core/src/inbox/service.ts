@@ -170,10 +170,13 @@ export const layer = Layer.effect(
         projectId: session.projectId,
         label: `inbox-${session.id}`,
         extension: ".md",
-        content: spillFile(batch),
+        content: spillFile(batch, sessionStore.environmentId),
       })
 
-      return headed(arrival, saved.failure === undefined ? spillNotice(batch, saved.file) : content(batch))
+      return headed(
+        arrival,
+        saved.failure === undefined ? spillNotice(batch, saved.file, sessionStore.environmentId) : content(batch),
+      )
     })
 
     const takeWith = Effect.fn("Inbox.takeWith")(function* (

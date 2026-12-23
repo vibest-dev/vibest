@@ -786,7 +786,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
         expect(
           creatorMessage.includes("<vibest-agent-message>") &&
             creatorMessage.includes(`<session-id>${creatorShort}</session-id>`) &&
-            creatorMessage.includes(`<environment-id>${w.environmentId}</environment-id>`),
+            !creatorMessage.includes("<environment-id>"),
           `the creator's message: ${creatorMessage}`,
         )
         const system = text(userRequest.find((x) => x.role === "system" || x.role === "developer"))
