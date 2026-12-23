@@ -1,24 +1,21 @@
 import fs from "node:fs/promises"
-import os from "node:os"
 import path from "node:path"
 
-import { SqliteClient } from "@effect/sql-sqlite-bun"
-import { services } from "@vibest/cli/vibestd/platform.bun"
-import { SQL_NAMES } from "@vibest/core/database/database"
-import { PlatformNode } from "@vibest/core/effect/platform"
-import { type Said, SearchStore } from "@vibest/core/search/store"
-import { claudeTranscript, claudeTranscriptPath } from "@vibest/plugin-harnesses/claude-transcript"
-import { fileTranscript } from "@vibest/plugin-harnesses/transcript-file"
-import { Effect, FileSystem, Layer } from "effect"
+import { binary } from "@vibest/cli/workspace"
+import { protocolHeaders } from "@vibest/client/client"
+import { claudeTranscriptPath } from "@vibest/plugin-harnesses/claude-transcript"
+import { Schema } from "effect"
+
+import { cpuSeconds, inWorld, quantile, run } from "./world.ts"
 
 const MB = 1_000_000
 const SESSIONS = 2_600
-const TEXT_PER_SESSION = 145_000
+const FILE = 1 * MB
+const LARGEST = 889 * MB
+const SAID = 0.0325
 const MESSAGE = 1_500
-const FILES = [1, 5, 66, 300]
-const TEXT_PART = 0.04
 const RUNS = 5
-const SHOWN = 50
+const IDLE_MS = 75_000
 const RARE = "error: ENOSPC while linking step 4711"
 
 const random = (() => {
@@ -55,157 +52,160 @@ const pages = Array.from({ length: 4_000 }, () => prose(MESSAGE))
 
 const page = () => pages[Math.floor(random() * pages.length)]!
 
-const rss = () => Math.round(process.memoryUsage().rss / MB)
+const conversationOf = (i: number) => `c${i}`
 
-const watched = async <A>(work: () => Promise<A>) => {
-  let last = performance.now()
-  let stall = 0
-  let memory = 0
-
-  const timer = setInterval(() => {
-    const now = performance.now()
-
-    stall = Math.max(stall, now - last)
-    memory = Math.max(memory, rss())
-    last = now
-  }, 5)
-
-  const start = performance.now()
-  const result = await work()
-  const ms = performance.now() - start
-
-  await Bun.sleep(20)
-  clearInterval(timer)
-
-  return { result, ms, stall, memory: Math.max(memory, rss()) }
-}
-
-const conversation = (session: number): ReadonlyArray<Said> =>
-  Array.from({ length: Math.round(TEXT_PER_SESSION / MESSAGE) }, (_, n) => ({
-    messageId: `c${session}:${n}`,
-    saidBy: n % 2 === 0 ? "user" : "agent",
-    saidAt: session * 1_000 + n,
-    text: session === 7 && n === 7 ? `${page()}\n${RARE}\n` : page(),
-  }))
-
-const index = (file: string) =>
-  Effect.gen(function* () {
-    const store = yield* SearchStore.Service
-    const start = performance.now()
-    let slowest = 0
-
-    for (let session = 0; session < SESSIONS; session++) {
-      const said = conversation(session)
-      const at = performance.now()
-
-      yield* store.replace(`ses_${session}`, 0, said)
-      slowest = Math.max(slowest, performance.now() - at)
-    }
-
-    const total = performance.now() - start
-    const size = (yield* Effect.promise(() => fs.stat(file))).size
-
-    console.log(
-      `index sessions=${SESSIONS} text_mb=${(SESSIONS * TEXT_PER_SESSION) / MB} write_s=${(total / 1_000).toFixed(1)} slowest_session_ms=${slowest.toFixed(0)} file_mb=${Math.round(size / MB)} rss_mb=${rss()}`,
-    )
-
-    const common = words[0]!
-
-    const queries = {
-      "in one session": RARE,
-      "in every session": common,
-      "a common phrase": page().slice(100, 130),
-      "two characters": common.slice(0, 2),
-      "two characters never said": "磁盘",
-      "never said": "zqxj never said this",
-      "never said, of common parts": `${words[1]} ${words[2]} ${words[3]} ${words[4]} ${words[5]}`,
-    }
-
-    for (const [name, query] of Object.entries(queries)) {
-      const took: Array<number> = []
-      let found = 0
-
-      for (let run = 0; run < RUNS; run++) {
-        const at = performance.now()
-
-        found = (yield* store.newest(query, SHOWN)).length
-        took.push(performance.now() - at)
-      }
-
-      console.log(
-        `query "${name}" found=${found} first_ms=${took[0]!.toFixed(0)} slowest_ms=${Math.max(...took).toFixed(0)} fastest_ms=${Math.min(...took).toFixed(0)}`,
-      )
-    }
-  }).pipe(
-    Effect.provide(
-      SearchStore.layer.pipe(
-        Layer.provide(
-          Layer.succeed(
-            PlatformNode.SearchSqlLayer,
-            SqliteClient.layer({ filename: file, disableWAL: true, ...SQL_NAMES }),
-          ),
-        ),
-      ),
-    ),
-    Effect.scoped,
-  )
-
-const claudeFile = (megabytes: number) => {
-  const lines: Array<string> = []
+const writeConversation = async (file: string, size: number, said: number) => {
+  const writer = Bun.file(file).writer()
+  const output = Array.from({ length: Math.max(1, Math.round((1 - said) / said)) }, page).join("\n")
   let parent: string | null = null
 
-  for (let size = 0, n = 0; size < megabytes * MB; n++) {
+  for (let written = 0, n = 0; written < size; n++) {
     const uuid = `u${n}`
-    const said = page()
-    const output = Array.from({ length: Math.round(1 / TEXT_PART) }, page).join("\n")
-    const base = { uuid, parentUuid: parent, timestamp: new Date(n * 1_000).toISOString() }
+    const text = file.endsWith("/c7.jsonl") && n === 4 ? `${page()}\n${RARE}\n` : page()
 
     const content =
       n % 2 === 0
         ? [
-            { type: "text", text: said },
+            { type: "text", text },
             { type: "tool_use", id: `t${n}`, name: "Bash", input: { command: `run ${n}` } },
           ]
         : [{ type: "tool_result", tool_use_id: `t${n - 1}`, content: output }]
 
-    const line = JSON.stringify({ ...base, type: n % 2 === 0 ? "assistant" : "user", message: { content } })
+    const line: string = JSON.stringify({
+      uuid,
+      parentUuid: parent,
+      timestamp: new Date(Date.UTC(2026, 11, 1) + n * 1_000).toISOString(),
+      type: n % 2 === 0 ? "assistant" : "user",
+      message: { content },
+    })
 
-    lines.push(line)
-    size += line.length
+    writer.write(`${line}\n`)
+    written += line.length
     parent = uuid
+
+    if (n % 100 === 0) await writer.flush()
   }
 
-  return `${lines.join("\n")}\n`
+  await writer.end()
 }
 
-const read = async (root: string, megabytes: number) => {
-  const source = { userHome: root, directory: "/work", harnessSessionId: `c${megabytes}` }
-  const file = claudeTranscriptPath(source)
+const decodeAnswer = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ data: Schema.Array(Schema.Unknown), unread: Schema.Int })),
+)
 
-  await fs.mkdir(path.dirname(file), { recursive: true })
-  await Bun.write(file, claudeFile(megabytes))
-  Bun.gc(true)
+const watch = (pid: number, socket: string) => {
+  const pauses: Array<number> = []
+  let memory = 0
+  let on = true
 
-  const before = rss()
+  const pinging = (async () => {
+    while (on) {
+      const at = performance.now()
+      const answer = await fetch("http://localhost/api/server/ping", { unix: socket, headers: protocolHeaders() })
+      await answer.arrayBuffer()
 
-  const { result, ms, stall, memory } = await watched(() =>
-    Effect.runPromise(
-      Effect.flatMap(FileSystem.FileSystem, (files) =>
-        fileTranscript(files, claudeTranscriptPath, claudeTranscript)(source, 0),
-      ).pipe(Effect.provide(services)),
-    ),
-  )
+      if (!answer.ok) throw new Error(`ping answered ${answer.status}`)
+      pauses.push(performance.now() - at)
+      await Bun.sleep(5)
+    }
+  })()
+
+  const weighing = (async () => {
+    while (on) {
+      const { stdout } = await run("/", ["ps", "-o", "rss=", "-p", String(pid)], {})
+      memory = Math.max(memory, Number(stdout.trim()) / 1_000)
+      await Bun.sleep(100)
+    }
+  })()
+
+  return async () => {
+    on = false
+    await Promise.all([pinging, weighing])
+
+    return `longest_pause_ms=${Math.max(...pauses).toFixed(0)} p99_pause_ms=${quantile(pauses, 99).toFixed(1)} most_memory_mb=${memory.toFixed(0)}`
+  }
+}
+
+const untilQuiet = async (pid: number) => {
+  for (let before = cpuSeconds(pid); ;) {
+    await Bun.sleep(3_000)
+    const now = cpuSeconds(pid)
+
+    if (now - before < 0.1) return now
+    before = now
+  }
+}
+
+await inWorld(SESSIONS, conversationOf, async ({ home, userHome, directory, env, start, stop }) => {
+  const fileOf = (i: number) => claudeTranscriptPath({ userHome, directory, harnessSessionId: conversationOf(i) })
+
+  await fs.mkdir(path.dirname(fileOf(0)), { recursive: true })
+
+  for (let i = 0; i < SESSIONS; i++) await writeConversation(fileOf(i), FILE, i === 0 ? SAID : 0.145)
+  await writeConversation(fileOf(0), LARGEST, SAID)
+
+  const search = async (query: string) => {
+    const at = performance.now()
+    const { code, stdout, stderr } = await run(directory, [binary, "search", query], env)
+    const ms = performance.now() - at
+
+    if (code !== 0) throw new Error(`vibest search exited ${code}: ${stderr || stdout}`)
+    const { data, unread } = decodeAnswer(stdout)
+
+    return { ms, found: data.length, unread }
+  }
+
+  const socket = path.join(home, "vibest.sock")
+  const pid = await start()
+  const started = performance.now()
+  const building = watch(pid, socket)
+  const during: Array<number> = []
+
+  for (let unread = 1; unread > 0;) {
+    const answer = await search(RARE)
+    during.push(answer.ms)
+    unread = answer.unread
+    await Bun.sleep(1_000)
+  }
+
+  const took = (performance.now() - started) / 1_000
+  const { size } = await fs.stat(path.join(home, "search.db"))
 
   console.log(
-    `read file_mb=${megabytes} messages=${result.length} ms=${ms.toFixed(0)} mb_per_s=${((megabytes * 1_000) / ms).toFixed(0)} longest_stall_ms=${stall.toFixed(0)} rss_mb=${before}->${memory}`,
+    `build sessions=${SESSIONS} records_mb=${(FILE * SESSIONS + LARGEST) / MB} took_s=${took.toFixed(0)} cpu_s=${cpuSeconds(pid).toFixed(0)} ${await building()} search_during_median_ms=${quantile(during, 50).toFixed(0)} search_during_slowest_ms=${Math.max(...during).toFixed(0)} search_db_mb=${(size / MB).toFixed(0)}`,
   )
-}
 
-const root = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-bench-search-"))
+  const queries = {
+    "in one session": RARE,
+    "a common phrase": page().slice(100, 130),
+    "a common word": words[0]!,
+    "two characters never said": "磁盘",
+    "never said": "zqxj never said this",
+    "never said, of common words": `${words[0]} ${words[1]} ${words[2]} zq`,
+  }
 
-try {
-  for (const megabytes of FILES) await read(root, megabytes)
-  await Effect.runPromise(index(path.join(root, "search.db")))
-} finally {
-  await fs.rm(root, { recursive: true, force: true })
-}
+  for (const [name, query] of Object.entries(queries)) {
+    const answers = []
+
+    for (let n = 0; n < RUNS; n++) answers.push(await search(query))
+    const times = answers.map(({ ms }) => ms)
+
+    console.log(
+      `search "${name}" found=${answers[0]!.found} median_ms=${quantile(times, 50).toFixed(0)} slowest_ms=${Math.max(...times).toFixed(0)}`,
+    )
+  }
+
+  await Bun.sleep(IDLE_MS)
+  const idle = watch(pid, socket)
+  await Bun.sleep(20_000)
+  console.log(`idle ${await idle()}`)
+
+  await stop()
+  const again = await start()
+  const checking = watch(again, socket)
+  const checked = performance.now()
+  const cpu = await untilQuiet(again)
+  console.log(
+    `next_start took_s=${((performance.now() - checked) / 1_000).toFixed(0)} cpu_s=${cpu.toFixed(0)} ${await checking()}`,
+  )
+})
