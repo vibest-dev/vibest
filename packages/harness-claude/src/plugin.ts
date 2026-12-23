@@ -16,7 +16,6 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 export const FULL_MAX = 100
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
@@ -26,6 +25,21 @@ type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
 type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
+
+const inChat = ({ name, source }: { readonly name: string; readonly source: string }) =>
+  source !== "builtin" || name === "compact"
+
+const EFFORT_SET = /^Set effort level to (\w+)/
+
+const EFFORT_KEPT = /^(Couldn't|Not applied|Effort isn't)/
+
+const effortAfter = (text: string | undefined, before: string | null) =>
+  text !== undefined && EFFORT_KEPT.test(text) ? before : (EFFORT_SET.exec(text ?? "")?.[1] ?? null)
+
+interface Outcome {
+  readonly state: "done" | "failed"
+  readonly text: string | null
+}
 
 function nativeHost($: EngineInterface) {
   return {
@@ -50,13 +64,15 @@ function nativeHost($: EngineInterface) {
     promptBox: async () => (await $.prompt.read()).text,
     abort: (turnId: string) => $.turn.abort({ turnId }),
     run: (command: string, args: string) => $.command.run({ command, args }),
+    model: () => $.session.model(),
     chat: async () => {
       const [model, { context }, commands] = await Promise.all([$.session.model(), $.session.usage(), $.command.list()])
 
       return {
         model: { provider: null, model },
         context: { tokens: context.tokens ?? null, window: context.window },
-        commands: commands.map(({ name, description }) => ({ name, description })),
+        commands: commands.filter(inChat).map(({ name, description }) => ({ name, description })),
+        terminalCommands: commands.flatMap((each) => (inChat(each) ? [] : [each.name])),
       }
     },
     redraw: () => $.ui.invalidate("ui.render"),
@@ -100,6 +116,8 @@ const parse = (text: string): Json | undefined => {
   }
 }
 
+const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
+
 const isFields = (value: Json | undefined): value is { readonly [key: string]: Json } =>
   value instanceof Object && !Array.isArray(value)
 
@@ -142,7 +160,12 @@ export function register(on: On) {
   const steers = new WeakSet<Taken>()
   const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
   let live: ReturnType<typeof liveText> | undefined
+  let model: string | undefined
   let effort: string | null = null
+  const orders: Array<Json> = []
+  let ordering = false
+  let switching = false
+  let commandBegan = () => {}
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -264,23 +287,56 @@ export function register(on: On) {
     await attempt(0)
   }
 
-  const reportChat = async (host: Host) => {
+  const reportChat = async (host: Host, outcome?: Outcome & { readonly id: Json | undefined }) => {
+    if (!(await identity(host).catch(() => undefined))) return
     const chat = await host.chat().catch(() => undefined)
 
-    if (chat !== undefined) await report(host, hookRoute("claude", "chat"), { ...chat, effort, efforts: EFFORTS })
+    if (chat === undefined) return
+    model = chat.model.model
+    const facts = { ...chat, effort, efforts: null }
+    await report(host, hookRoute("claude", "chat"), outcome === undefined ? facts : { ...facts, outcome })
   }
 
-  const controlled = async (host: Host, control: { readonly [key: string]: Json }) => {
-    const [command, args] =
-      control.type === "command" ? [control.name, control.args] : [control.type, control[String(control.type)]]
+  const ran = async (host: Host, control: Json | undefined): Promise<Outcome> => {
+    const kind = String(member(control, "type"))
 
-    try {
-      await host.run(String(command), String(args))
+    if (kind === "command") {
+      const run = host.run(String(member(control, "name")), String(member(control, "args")))
+      const began = new Promise<{ readonly text?: string }>((resolve) => (commandBegan = () => resolve({})))
 
-      if (control.type === "effort") effort = String(args)
-    } catch {}
+      return { state: "done", text: (await Promise.race([began, run])).text ?? null }
+    }
 
-    await reportChat(host)
+    const before = model
+    const { text } = await host.run(kind, String(member(control, kind)))
+
+    if (kind === "effort") effort = effortAfter(text, effort)
+
+    const done =
+      kind === "effort"
+        ? EFFORT_SET.test(text ?? "")
+        : text?.startsWith("Set model to") === true || (await host.model()) !== before
+
+    return done ? { state: "done", text: null } : { state: "failed", text: text ?? "Claude did not change it" }
+  }
+
+  const obey = async (host: Host) => {
+    if (ordering || orders.length === 0) return
+    ordering = true
+    const order = orders.shift()
+    const control = member(order, "control")
+    switching = member(control, "type") === "model"
+
+    const outcome = await ran(host, control).catch((cause: unknown): Outcome => ({
+      state: "failed",
+      text: cause instanceof Error ? cause.message : String(cause),
+    }))
+
+    switching = false
+    ordering = false
+
+    if (orders.length > 0) host.redraw()
+    await reportChat(host, { id: member(order, "id"), ...outcome })
   }
 
   const inOrder = (send: () => Promise<void>) => {
@@ -322,10 +378,11 @@ export function register(on: On) {
       return true
     }
 
-    const control = member(waited.body, "control")
+    const controls = member(waited.body, "controls")
 
-    if (isFields(control)) {
-      void controlled(host, control)
+    if (isList(controls)) {
+      orders.push(...controls)
+      host.redraw()
 
       return true
     }
@@ -482,7 +539,7 @@ export function register(on: On) {
     if (list?.length === 0) full.delete(line)
   }
 
-  const followText = () => {
+  const follow = () => {
     try {
       on("turn.step", async function* ($, event, next) {
         const host = nativeHost($)
@@ -503,11 +560,36 @@ export function register(on: On) {
 
         return await stream.result
       })
+      on("session.measure", ($, e, next) => {
+        if (e.changed.includes("context")) void reportChat(nativeHost($))
+
+        return next(e)
+      })
+      on("command.run", { command: "effort" }, async ($, e, next) => {
+        const result = await next(e)
+        effort = effortAfter(result.text, effort)
+        void reportChat(nativeHost($))
+
+        return result
+      })
+      on("classic.PostModelSwitch", ($, e, next) => {
+        effort = null
+        void reportChat(nativeHost($))
+
+        return next(e)
+      })
+      on("classic.PreModelSwitch", async (_$, e, next) => {
+        const answer = await next(e)
+
+        return switching && answer.block === undefined && answer.permissionDecision === undefined
+          ? { ...answer, permissionDecision: "allow" }
+          : answer
+      })
     } catch {}
   }
 
   on("session.start", async ($, e, next) => {
-    followText()
+    follow()
     const host = nativeHost($)
     const ready = announce(host)
     launched ??= ready
@@ -547,6 +629,7 @@ export function register(on: On) {
   })
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
+    void obey(nativeHost($))
     const batch = queue[0]
     const steer = batch !== undefined && steers.has(batch)
 
@@ -638,7 +721,10 @@ export function register(on: On) {
       const taken = own ? takeFull(event.text) : undefined
 
       if (own && taken === undefined) {
-        if (event.command !== undefined) void reportTyped(host, event.text, "bridge")
+        if (event.command !== undefined) {
+          commandBegan()
+          void reportTyped(host, event.text, "bridge")
+        }
 
         return next(event)
       }
