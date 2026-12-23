@@ -50,7 +50,7 @@ var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.docto
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionChat = Endpoint{ID: "experimental.session.chat", Method: "GET", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: true}
-var EndpointExperimentalSessionControl = Endpoint{ID: "experimental.session.control", Method: "POST", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: false}
+var EndpointExperimentalSessionControl = Endpoint{ID: "experimental.session.control", Method: "POST", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalSessionQueue = Endpoint{ID: "experimental.session.queue", Method: "GET", Path: "/api/experimental/session/{sessionId}/queue", SSE: false, JSON: true}
 var EndpointExperimentalSessionTakeBack = Endpoint{ID: "experimental.session.takeBack", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/queue/{messageId}", SSE: false, JSON: true}
@@ -308,6 +308,7 @@ var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{En
 var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionChat = Route[ExperimentalSessionChatResponse]{EndpointExperimentalSessionChat}
+var RouteExperimentalSessionControl = Route[ExperimentalSessionControlResponse]{EndpointExperimentalSessionControl}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
 var RouteExperimentalSessionQueue = Route[ExperimentalSessionQueueResponse]{EndpointExperimentalSessionQueue}
 var RouteExperimentalSessionTakeBack = Route[ExperimentalSessionTakeBackResponse]{EndpointExperimentalSessionTakeBack}
@@ -456,6 +457,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerRequests.Decode(data)
 	case "experimental.session.chat":
 		return true, RouteExperimentalSessionChat.Decode(data)
+	case "experimental.session.control":
+		return true, RouteExperimentalSessionControl.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
 	case "experimental.session.queue":
@@ -4323,7 +4326,7 @@ func (v *HookReadyInput) UnmarshalJSON(data []byte) error {
 }
 
 type InboxSignalWake struct {
-	Controls []SessionChatControl `json:"controls,omitzero"`
+	Controls []SessionChatOrder `json:"controls,omitzero"`
 }
 
 func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
@@ -7320,12 +7323,14 @@ func (v *SessionChatChanges) UnmarshalJSON(data []byte) error {
 }
 
 type SessionChat struct {
-	Model    *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort   *string              `json:"effort" vibest:"nullable"`
-	Efforts  []string             `json:"efforts"`
-	Context  *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands []SessionChatCommand `json:"commands"`
-	Changes  *SessionChatChanges  `json:"changes" vibest:"nullable"`
+	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
+	Effort           *string              `json:"effort" vibest:"nullable"`
+	Efforts          []string             `json:"efforts"`
+	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
+	Commands         []SessionChatCommand `json:"commands"`
+	TerminalCommands []string             `json:"terminalCommands"`
+	Changes          *SessionChatChanges  `json:"changes" vibest:"nullable"`
+	Controls         []SessionChatAsked   `json:"controls"`
 }
 
 func (v SessionChat) MarshalJSON() ([]byte, error) {
@@ -7333,6 +7338,35 @@ func (v SessionChat) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionChat) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatAskedState string
+
+const SessionChatAskedStateWaiting SessionChatAskedState = "waiting"
+const SessionChatAskedStateDone SessionChatAskedState = "done"
+const SessionChatAskedStateFailed SessionChatAskedState = "failed"
+
+func (v SessionChatAskedState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatAskedState", variants: []string{"waiting", "done", "failed"}}
+}
+
+func (v *SessionChatAskedState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatAsked struct {
+	Id      string                `json:"id"`
+	Control SessionChatControl    `json:"control"`
+	State   SessionChatAskedState `json:"state"`
+	Text    *string               `json:"text" vibest:"nullable"`
+}
+
+func (v SessionChatAsked) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatAsked) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7426,22 +7460,6 @@ func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionChatFacts struct {
-	Model    *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort   *string              `json:"effort" vibest:"nullable"`
-	Efforts  []string             `json:"efforts"`
-	Context  *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands []SessionChatCommand `json:"commands"`
-}
-
-func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionChatFacts) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatModel struct {
 	Provider *string `json:"provider" vibest:"nullable"`
 	Model    string  `json:"model"`
@@ -7452,6 +7470,64 @@ func (v SessionChatModel) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionChatModel) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatOrder struct {
+	Id      string             `json:"id"`
+	Control SessionChatControl `json:"control"`
+}
+
+func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatOrder) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatOutcomeState string
+
+const SessionChatOutcomeStateDone SessionChatOutcomeState = "done"
+const SessionChatOutcomeStateFailed SessionChatOutcomeState = "failed"
+
+func (v SessionChatOutcomeState) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatOutcomeState", variants: []string{"done", "failed"}}
+}
+
+func (v *SessionChatOutcomeState) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatOutcome struct {
+	Id    string                  `json:"id"`
+	State SessionChatOutcomeState `json:"state"`
+	Text  *string                 `json:"text" vibest:"nullable"`
+}
+
+func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatOutcome) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatReport struct {
+	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
+	Effort           *string              `json:"effort" vibest:"nullable"`
+	Efforts          []string             `json:"efforts" vibest:"nullable"`
+	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
+	Commands         []SessionChatCommand `json:"commands"`
+	TerminalCommands []string             `json:"terminalCommands"`
+	Outcome          *SessionChatOutcome  `json:"outcome,omitzero"`
+}
+
+func (v SessionChatReport) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatReport) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -12353,6 +12429,8 @@ type ExperimentalSessionChatResponse = SessionChat
 
 type ExperimentalSessionControlRequest = SessionChatControl
 
+type ExperimentalSessionControlResponse = SessionChatAsked
+
 type ExperimentalSessionLogQuery struct {
 	After *string `json:"after,omitzero"`
 	Limit *string `json:"limit,omitzero"`
@@ -12461,7 +12539,7 @@ func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
 
 type HarnessModelsResponse = HarnessModelPage
 
-type HookChatRequest = SessionChatFacts
+type HookChatRequest = SessionChatReport
 
 type HookGuardResponse = json.RawMessage
 
@@ -12627,9 +12705,9 @@ func (v *InboxTakeResponse) UnmarshalJSON(data []byte) error {
 }
 
 type InboxWaitResponse struct {
-	Ready                bool                `json:"ready"`
-	InterruptExecutionId *Float              `json:"interruptExecutionId,omitzero"`
-	Control              *SessionChatControl `json:"control,omitzero"`
+	Ready                bool               `json:"ready"`
+	InterruptExecutionId *Float             `json:"interruptExecutionId,omitzero"`
+	Controls             []SessionChatOrder `json:"controls,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

@@ -8111,7 +8111,7 @@
             }
           }
         },
-        "description": "What the running harness reports: the model and effort in use, how full the context is, and the commands and skills it has. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
+        "description": "What the running harness reports: the model and effort in use, how full the context is, the commands and skills that can be finished in the chat, and what became of the changes asked of it. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
         "summary": "Get a session's model, effort, context and commands",
         "x-vibest-access": "user",
         "x-vibest-header-sets": [
@@ -8211,6 +8211,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "security": [
@@ -8223,8 +8232,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "<No Content>"
+          "200": {
+            "description": "SessionChatAsked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionChatAsked"
+                }
+              }
+            }
           },
           "400": {
             "description": "InvalidRequest",
@@ -8324,7 +8340,7 @@
             }
           }
         },
-        "description": "Hands it to the running harness, which does it at once or when its turn ends; experimental.session.chat has the new model and effort then. harness.models lists the models.",
+        "description": "Asks it of the running harness and answers its id; controls of experimental.session.chat says under that id that it waits, that it is done, or why it failed. A command waits until the turn has ended. What the harness does not take within 10 seconds has failed. harness.models lists the models.",
         "summary": "Change a running session's model or effort, or run a command of its harness",
         "requestBody": {
           "content": {
@@ -9123,8 +9139,11 @@
                         }
                       ]
                     },
-                    "control": {
-                      "$ref": "#/components/schemas/SessionChatControl"
+                    "controls": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SessionChatOrder"
+                      }
                     }
                   },
                   "required": [
@@ -10579,12 +10598,12 @@
             }
           }
         },
-        "summary": "Report the model, effort, context and commands of the running harness",
+        "summary": "Report what the harness runs with, and what became of a change asked of it",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SessionChatFacts"
+                "$ref": "#/components/schemas/SessionChatReport"
               }
             }
           },
@@ -43481,7 +43500,7 @@
         ],
         "additionalProperties": false
       },
-      "SessionChatFacts": {
+      "SessionChatReport": {
         "type": "object",
         "properties": {
           "model": {
@@ -43505,11 +43524,18 @@
             ]
           },
           "efforts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "What effort can be set to; empty when it cannot"
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What effort can be set to; null when only the harness's list of models tells it"
           },
           "context": {
             "anyOf": [
@@ -43526,7 +43552,17 @@
             "items": {
               "$ref": "#/components/schemas/SessionChatCommand"
             },
-            "description": "The harness's commands and skills, without the slash"
+            "description": "The commands and skills that can be finished in the chat, without the slash"
+          },
+          "terminalCommands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the harness's other commands, which work in its terminal only"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/SessionChatOutcome"
           }
         },
         "required": [
@@ -43534,9 +43570,43 @@
           "effort",
           "efforts",
           "context",
-          "commands"
+          "commands",
+          "terminalCommands"
         ],
         "additionalProperties": false
+      },
+      "SessionChatOutcome": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "failed"
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the harness answered, or why it failed; null when it said nothing"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "What became of a change that inbox.wait or inbox.subscribe handed over"
       },
       "SessionChatCommand": {
         "type": "object",
@@ -43755,7 +43825,7 @@
               "controls": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/SessionChatControl"
+                  "$ref": "#/components/schemas/SessionChatOrder"
                 },
                 "description": "What the person changed in the chat, to do before the next take"
               }
@@ -43797,6 +43867,22 @@
             "additionalProperties": false
           }
         ]
+      },
+      "SessionChatOrder": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "control": {
+            "$ref": "#/components/schemas/SessionChatControl"
+          }
+        },
+        "required": [
+          "id",
+          "control"
+        ],
+        "additionalProperties": false
       },
       "SessionChatControl": {
         "anyOf": [
@@ -43909,6 +43995,43 @@
         ],
         "additionalProperties": false
       },
+      "SessionChatAsked": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "control": {
+            "$ref": "#/components/schemas/SessionChatControl"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "done",
+              "failed"
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the harness answered, or why it failed; null when it said nothing"
+          }
+        },
+        "required": [
+          "id",
+          "control",
+          "state",
+          "text"
+        ],
+        "additionalProperties": false
+      },
       "SessionChat": {
         "type": "object",
         "properties": {
@@ -43937,7 +44060,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What effort can be set to; empty when it cannot"
+            "description": "What effort can be set to; empty when not known"
           },
           "context": {
             "anyOf": [
@@ -43954,7 +44077,14 @@
             "items": {
               "$ref": "#/components/schemas/SessionChatCommand"
             },
-            "description": "The harness's commands and skills, without the slash"
+            "description": "The commands and skills that can be finished in the chat, without the slash"
+          },
+          "terminalCommands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the harness's other commands, which work in its terminal only"
           },
           "changes": {
             "anyOf": [
@@ -43970,6 +44100,13 @@
               }
             ],
             "description": "What a change of model or effort reaches: this session, or also the harness's default for new sessions; null when neither can be changed here"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionChatAsked"
+            },
+            "description": "What was asked of the running harness: all that waits, and what ended since the last one was asked"
           }
         },
         "required": [
@@ -43978,7 +44115,9 @@
           "efforts",
           "context",
           "commands",
-          "changes"
+          "terminalCommands",
+          "changes",
+          "controls"
         ],
         "additionalProperties": false
       },
