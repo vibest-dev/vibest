@@ -56,15 +56,18 @@ fn moment(at: &str) -> Option<Timestamp> {
     at.parse().ok()
 }
 
+fn local_time(at: Timestamp) -> String {
+    at.to_zoned_datetime(TimeZone::system())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
 pub fn trigger_label(trigger: &AutomationTrigger) -> String {
     match trigger {
         AutomationTrigger::Every(trigger) => format!("Every {}", duration_text(&trigger.every)),
         AutomationTrigger::Cron(trigger) => cron_label(&trigger.cron),
         AutomationTrigger::At(trigger) => match moment(&trigger.at) {
-            Some(at) => format!(
-                "Once, {}",
-                at.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %H:%M")
-            ),
+            Some(at) => format!("Once, {}", local_time(at)),
             None => format!("Once, {}", trigger.at.replacen('T', " ", 1)),
         },
         AutomationTrigger::Event(trigger) => format!("On {} {}", trigger.server, trigger.event),
@@ -110,6 +113,12 @@ pub fn next_run(automation: &AutomationInfo, now: i64) -> String {
     }
 }
 
+/// The time after which it no longer runs.
+pub fn ends(automation: &AutomationInfo) -> Option<String> {
+    let at = Timestamp::from_millisecond(at(automation.expires_at.as_ref())?).ok()?;
+    Some(local_time(at))
+}
+
 /// Done, or a one-time automation whose time passed while it was paused.
 fn is_over(automation: &AutomationInfo, now: i64) -> bool {
     match automation.status {
@@ -122,26 +131,29 @@ fn is_over(automation: &AutomationInfo, now: i64) -> bool {
     }
 }
 
+/// An automation and the environment it is in.
+pub type PlacedAutomation<'a> = (&'a str, &'a AutomationInfo);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct AutomationSection<'a> {
     pub title: &'static str,
     /// How many are shown before a click shows the rest; None shows all.
     pub shown: Option<usize>,
-    pub items: Vec<&'a AutomationInfo>,
+    pub items: Vec<PlacedAutomation<'a>>,
 }
 
 pub fn automation_sections<'a>(
-    automations: impl IntoIterator<Item = &'a AutomationInfo>,
+    automations: impl IntoIterator<Item = PlacedAutomation<'a>>,
     now: i64,
 ) -> Vec<AutomationSection<'a>> {
-    let (mut over, open): (Vec<_>, Vec<_>) = automations.into_iter().partition(|each| is_over(each, now));
+    let (mut over, open): (Vec<_>, Vec<_>) = automations.into_iter().partition(|(_, each)| is_over(each, now));
     let (mut active, mut paused): (Vec<_>, Vec<_>) = open
         .into_iter()
-        .partition(|each| each.status == AutomationStatus::Active);
+        .partition(|(_, each)| each.status == AutomationStatus::Active);
     let updated = |each: &AutomationInfo| millis(&each.updated_at) as i64;
-    active.sort_by_key(|each| due(each).unwrap_or(i64::MAX));
-    paused.sort_by_key(|each| std::cmp::Reverse(updated(each)));
-    over.sort_by_key(|each| std::cmp::Reverse(at(each.last_run_at.as_ref()).unwrap_or_else(|| updated(each))));
+    active.sort_by_key(|(_, each)| due(each).unwrap_or(i64::MAX));
+    paused.sort_by_key(|(_, each)| std::cmp::Reverse(updated(each)));
+    over.sort_by_key(|(_, each)| std::cmp::Reverse(at(each.last_run_at.as_ref()).unwrap_or_else(|| updated(each))));
     [
         ("Active", None, active),
         ("Paused", Some(5), paused),

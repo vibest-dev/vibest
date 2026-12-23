@@ -76,8 +76,12 @@ minute while it is on screen, and says what to do when `gh` is missing or not si
 
 ## Attention and Automation
 
-Attention lists every open item of every project, with the session that asks and its form; an answer sent there resolves
-the item. An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next
-run.
+Attention lists every open item of every project, with the issue, the session that asks, its last message and its form;
+an answer sent there resolves the item. "Open session" shows the session, or the project's start page when no session
+asks. An item of a disconnected machine stays, and takes no answer.
+
+Automation lists every automation: the active ones first, then the paused and the finished ones. Beside the list, the
+chosen one says when it runs, what it does and how its last run went. It can be paused, resumed and run at once there,
+and it leads to the session that created it. What vibest refuses shows as a message in the corner of the window.
 
 ## Settings
