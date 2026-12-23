@@ -7201,9 +7201,6 @@
                               }
                             ]
                           },
-                          "local": {
-                            "type": "boolean"
-                          },
                           "text": {
                             "type": "string"
                           }

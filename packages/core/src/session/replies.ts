@@ -94,10 +94,9 @@ type Delivered = {
   readonly text: string
 }
 
-export const detailOf = (batch: ReadonlyArray<Delivered>, local: Environment.Id): ReadonlyArray<Detail> =>
+export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail> =>
   batch.map((row) => ({
     sender: row.sender,
-    ...(sameEnvironment(row.sender, local) && { local: true }),
     text: row.sender.type === "user" ? row.text : unwrapped(row.text),
   }))
 

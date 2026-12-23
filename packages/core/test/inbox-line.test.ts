@@ -4,9 +4,9 @@ import { detailOf, envelopeOf, noticeEnvelope, sessionEnvelope } from "@vibest/c
 import { Environment } from "@vibest/schema/environment"
 import type { Actor, SessionActor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
+import { formatDelivery } from "@vibest/schema/session"
 
 const A = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
-const here = Environment.Id.make("22222222-2222-4222-8222-222222222222")
 
 const alpha: SessionActor = {
   type: "session",
@@ -20,25 +20,19 @@ const row = (text: string, sender: Actor) => ({ sender, text })
 
 describe("delivery detail", () => {
   it("an agent message keeps the sender and the unwrapped text", () => {
-    assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "hello\nrest"), alpha)], here), [
+    assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "hello\nrest"), alpha)]), [
       { sender: alpha, text: "hello\nrest" },
     ])
   })
 
   it("attachments stay outside the message text", () => {
     assert.deepStrictEqual(
-      detailOf(
-        [
-          row(
-            sessionEnvelope(A, "read it", {
-              environmentId: alpha.environmentId,
-              attachments: ["/p/a.md", "/p/x&y.md"],
-            }),
-            alpha,
-          ),
-        ],
-        here,
-      ),
+      detailOf([
+        row(
+          sessionEnvelope(A, "read it", { environmentId: alpha.environmentId, attachments: ["/p/a.md", "/p/x&y.md"] }),
+          alpha,
+        ),
+      ]),
       [{ sender: alpha, text: "read it" }],
     )
   })
@@ -47,7 +41,7 @@ describe("delivery detail", () => {
     const pasted = sessionEnvelope(A, "an example")
 
     assert.deepStrictEqual(
-      detailOf([row(noticeEnvelope("gone\nmore"), { type: "vibest" }), row(pasted, { type: "user" })], here),
+      detailOf([row(noticeEnvelope("gone\nmore"), { type: "vibest" }), row(pasted, { type: "user" })]),
       [
         { sender: { type: "vibest" }, text: "gone\nmore" },
         { sender: { type: "user" }, text: pasted },
@@ -56,34 +50,33 @@ describe("delivery detail", () => {
   })
 
   it("a plugin message names the plugin and is unwrapped", () => {
-    assert.deepStrictEqual(
-      detailOf([row(noticeEnvelope("nothing sent"), { type: "plugin", plugin: "reminder" })], here),
-      [{ sender: { type: "plugin", plugin: "reminder" }, text: "nothing sent" }],
-    )
+    assert.deepStrictEqual(detailOf([row(noticeEnvelope("nothing sent"), { type: "plugin", plugin: "reminder" })]), [
+      { sender: { type: "plugin", plugin: "reminder" }, text: "nothing sent" },
+    ])
   })
 
-  it("only a sender in another environment is delivered with its environment", () => {
+  it("a sender in another environment is named with it in the envelope and the list, never in the header", () => {
     const texts = (local: Environment.Id) => {
       const text = envelopeOf(alpha, "hello", local)
       const inbox = [{ id: 1, sender: alpha, recipient: null, text, status: "pending", delivery: "queue" }] as const
 
       return {
         text,
-        detail: detailOf(inbox, local),
+        header: formatDelivery(detailOf(inbox)),
         file: spillFile(inbox, local),
         notice: spillNotice(inbox, "/f", local),
       }
     }
 
     const near = texts(alpha.environmentId)
+    assert.strictEqual(near.header, `Message from @General · Alpha (${A})\nhello`)
     assert.strictEqual(near.text, sessionEnvelope(A, "hello"))
-    assert.deepStrictEqual(near.detail, [{ sender: alpha, local: true, text: "hello" }])
     assert.include(near.file, `From session ${A} (inbox #1)`)
     assert.include(near.notice, `[session ${A}] hello`)
 
-    const far = texts(here)
+    const far = texts(Environment.Id.make("22222222-2222-4222-8222-222222222222"))
+    assert.strictEqual(far.header, near.header)
     assert.strictEqual(far.text, sessionEnvelope(A, "hello", { environmentId: alpha.environmentId }))
-    assert.deepStrictEqual(far.detail, [{ sender: alpha, text: "hello" }])
     assert.include(far.file, `From session ${A} on ${alpha.environmentId} (inbox #1)`)
     assert.include(far.notice, `[session ${A} on ${alpha.environmentId}] hello`)
   })

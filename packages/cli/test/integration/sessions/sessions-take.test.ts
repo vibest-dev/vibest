@@ -10,11 +10,13 @@ import { WAKE_LINE } from "@vibest/core/inbox/spill"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
+import { sessionEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
+import { formatDelivery } from "@vibest/schema/session"
 import { Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -496,7 +498,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a remote send taken by the entry names the remote address, not the user",
+    "a remote send taken by the entry names the remote session, its environment only in the envelope",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
@@ -548,8 +550,14 @@ describe.concurrent("an idle session takes its next batch", () => {
           text: "report from afar",
         },
       ])
-      assert.isTrue(taken?.content.includes("<vibest-agent-message>") === true)
-      assert.isTrue(taken?.content.includes("report from afar") === true)
+      assert.strictEqual(
+        formatDelivery(taken!.detail),
+        `Message from @General · Ask me (${remote.sessionId})\nreport from afar`,
+      )
+      assert.strictEqual(
+        taken!.content,
+        sessionEnvelope(remote.sessionId, "report from afar", { environmentId: remoteId }),
+      )
     }),
   )
 

@@ -181,5 +181,5 @@ text as `launch.prompt` and the system prompt inside `launch.argv` (or the harne
 A session's system prompt names the session that started it and says a session's message is never the user's consent.
 A message from the user reaches a session as plain text; a message from another session arrives in an `<vibest-agent-message>`
 that names the sender by id (and, for a task with attached files, one `<attachment>` per file, outside `<message>`), and vibest's own notices in a `<vibest-message>`.
-The envelope, the header line a harness shows and the list of messages written to a file name the sender's environment
-only when it is another one than the receiver's.
+The envelope and the list of messages written to a file name the sender's environment only when it is another one than the
+receiver's; the header line a harness shows never does.

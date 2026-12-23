@@ -27,7 +27,7 @@ import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
 import * as Release from "./release.ts"
-import { detailOf } from "./replies.ts"
+import { unwrapped } from "./replies.ts"
 import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
@@ -73,7 +73,7 @@ export const make = Effect.gen(function* () {
         if (queued.length > 0)
           return yield* new SessionArchiveRefused({
             sessionId: id,
-            queued: detailOf(queued, sessionStore.environmentId).map(queuedEntry),
+            queued: queued.map(({ sender, text }) => queuedEntry({ sender, text: unwrapped(text) })),
           })
       }
 

@@ -467,7 +467,6 @@ describe("Claude plugin inbox", () => {
               environmentId,
               sessionId: "ses_6b8b00e4111141118111111111",
             },
-            local: true,
             text: "hello",
           },
           { sender: { type: "vibest" }, text: "gone" },

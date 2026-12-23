@@ -195,7 +195,7 @@ export const layer = Layer.effect(
       return {
         messageIds: rows.map((r) => r.id),
         content: yield* render(session, rows, arrival),
-        detail: detailOf(rows, sessionStore.environmentId),
+        detail: detailOf(rows),
       } satisfies Taken
     })
 

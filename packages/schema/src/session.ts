@@ -157,7 +157,6 @@ export type InboxRow = typeof InboxRow.Type
 
 export const Detail = Schema.Struct({
   sender: InboxActor,
-  local: Schema.optionalKey(Schema.Boolean),
   text: Schema.String,
 })
 
@@ -167,14 +166,13 @@ const PREVIEW = 120
 
 const titledSender = (agent: string) => (agent === "" ? "" : `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`)
 
-const sessionHead = (sender: SessionActor, local: boolean) => {
-  const identity = local ? sender.sessionId : `${sender.sessionId} on ${sender.environmentId}`
+const sessionHead = (sender: SessionActor) => {
   const label = [sender.agent ? `@${titledSender(sender.agent)}` : "", sender.title].filter(Boolean).join(" · ")
 
-  return label ? `Message from ${label} (${identity})` : `Message from ${identity}`
+  return label ? `Message from ${label} (${sender.sessionId})` : `Message from ${sender.sessionId}`
 }
 
-export const senderHead = ({ sender, local = false }: Pick<Detail, "sender" | "local">) => {
+export const senderHead = (sender: Detail["sender"]) => {
   switch (sender.type) {
     case "vibest":
       return "Message from Vibest"
@@ -183,9 +181,9 @@ export const senderHead = ({ sender, local = false }: Pick<Detail, "sender" | "l
     case "plugin":
       return `Message from Vibest · ${sender.plugin}`
     case "unresolved":
-      return `Message from ${sender.sessionId} on ${sender.environmentName ?? "an unknown environment"} (unresolved)`
+      return `Message from ${sender.sessionId} (unresolved)`
     case "session":
-      return sessionHead(sender, local)
+      return sessionHead(sender)
   }
 }
 
@@ -194,7 +192,7 @@ export const QueuedEntry = Schema.Struct({ sender: Schema.String, excerpt: Schem
 export type QueuedEntry = typeof QueuedEntry.Type
 
 export const queuedEntry = (entry: Detail): QueuedEntry => ({
-  sender: senderHead(entry),
+  sender: senderHead(entry.sender),
   excerpt: Text.cut(Text.firstLine(entry.text.trim()), PREVIEW),
 })
 
