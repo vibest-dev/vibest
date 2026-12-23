@@ -59,3 +59,16 @@ When herdr-core and vibestd both restart, no harness vibest started runs on outs
 vibest records each harness's exit and closes the terminal it left (also one herdr-app kept, which the core brings back as a
 shell), so no shell is left in a session's tab and a resumed session's tab holds only its terminal, and the sessions
 stay (`vibest ls --stopped` lists them). A message sent to a session then starts it on its own conversation.
+
+## S91. Live terminals in the desktop app
+
+The desktop app's project page shows the selected session's own terminal while the session runs in herdr-core, on this
+machine or on one this machine's core shows: herdr-app's terminal view, attached to the same terminal herdr-app shows.
+Output appears as it is written, with colours, links, inline images and scrollback; typing, pasting, selecting, finding
+text and dropping a file work as in herdr-app, and Option is Alt. Choosing a session's tab gives its terminal the keyboard and detaches the one shown before;
+nothing in the terminal ends when the app lets go of it. When the connection to herdr-core drops, the last screen stays
+and the app attaches again by itself.
+
+A session in another runtime, one on a machine this machine's core does not show, and one whose herdr-core does not
+answer or does not fit, shows its last screen as text, with a line that says why. The app never starts herdr-core. It finds the core as vibest does, from
+its own environment: a terminal on a core other than the default one names that core in its target.
