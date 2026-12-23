@@ -411,9 +411,11 @@ impl Store {
         Some(self.splits.of(&tab.key()))
     }
 
-    /// The conversation on screen.
+    /// The conversation on screen: of the pane with the keyboard, else of the one in its tab that had it last.
     pub fn session(&self) -> Option<&Session> {
-        session_of(self.group()?, self.tab()?)
+        let group = self.group()?;
+        let layout = self.splits.of(&self.tab()?.key());
+        layout.recent().find_map(|pane| session_of(group, pane))
     }
 
     /// The folders the project on screen works in: those of its conversation, else of its start page.
@@ -482,7 +484,7 @@ impl Store {
         }
     }
 
-    /// Shows a session in its tab, which opens when there is none.
+    /// Shows a session and gives it the keyboard, in its tab, which opens when there is none, or in its pane of another.
     pub fn open_session(&mut self, environment_id: &str, session_id: &str, cx: &mut Context<Self>) {
         let found = self.groups.iter().find_map(|group| {
             let session = group.sessions.iter().find(|s| s.is(environment_id, session_id))?;
@@ -496,7 +498,17 @@ impl Store {
             top_level: group.tops.iter().any(|top| top.is(environment_id, session_id)),
             running: true,
         };
-        self.activate(group.key.clone(), entry, cx);
+        let (project, key) = (group.key.clone(), entry.key());
+        match self.splits.reveal(&key).filter(|tab| *tab != key).map(String::from) {
+            Some(tab) => self.select_tab(&project, &tab, cx),
+            None => self.activate(project, entry, cx),
+        }
+    }
+
+    /// Shows the terminal that opened a tab and gives it the keyboard, whichever pane of the tab had it last.
+    pub fn open_terminal(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
+        self.splits.reveal(key);
+        self.select_tab(project, key, cx);
     }
 
     /// Takes what herdr-core says now. `change` tells whether the window shows something of it.
@@ -508,10 +520,14 @@ impl Store {
     }
 
     /// Moves the panes of the tab on screen, gives them other sizes, or gives one the keyboard. They stay the same ones,
-    /// so nothing is derived again, however often the pointer moves.
+    /// so only another conversation makes the panel's data new, and not each move of the pointer.
     pub fn arrange_panes(&mut self, change: impl FnOnce(&mut SplitLayout), cx: &mut Context<Self>) {
         if let Some(tab) = self.tab().map(TabEntry::key) {
+            let before = self.session().map(Session::key);
             self.splits.change(&tab, change);
+            if self.session().map(Session::key) != before {
+                self.derive_project();
+            }
             cx.notify();
         }
     }
@@ -524,7 +540,6 @@ impl Store {
     }
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
-        let entry = self.splits.show(&self.tabs, &project, entry);
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();
         self.open(Page::Project(project), cx);
