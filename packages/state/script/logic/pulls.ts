@@ -70,6 +70,7 @@ const owners: readonly OwnerSession[] = [{ directory: "/trees/42", title: "Fix c
 const list = pullRows(JSON.stringify(listed), repos, owners)
 
 const asked = answers("listQuery", (i: { repositories: readonly string[] }) => listQuery(i.repositories))
+
 const askedOne = answers("detailQuery", (i: { repository: string; number: number }) =>
   detailQuery(i.repository, i.number),
 )
