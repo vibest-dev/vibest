@@ -137,6 +137,15 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
                     })),
             )
         })
+        .when(s.address.is_some(), |card| {
+            let hover = color(p.hover);
+            let (environment_id, session_id) = (s.environment_id().to_string(), s.id().to_string());
+            card.cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .on_click(Store::on(store, move |store, cx| {
+                    store.open_session(&environment_id, &session_id, cx);
+                }))
+        })
         .test_support()
         .into_any_element()
 }

@@ -1,8 +1,8 @@
 //! What the attention, automation and issue pages show, worked out from the store's data.
 
 use serde_json::Value;
-use vibest_api::types::{AttentionInfo, AutomationInfo, IssueInfo, IssueStatus};
-use vibest_state::focus::{ISSUE_ORDER, OpenAsk, is_closed_issue, merge_issues};
+use vibest_api::types::{AttentionInfo, AutomationInfo, IssueInfo};
+use vibest_state::focus::{OpenAsk, merge_issues};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, relative_time};
 
@@ -91,44 +91,6 @@ pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &st
         issue.title,
         status.as_str().unwrap_or_default().replace('_', " ")
     ))
-}
-
-/// One status column of the issue board.
-pub struct IssueColumn<'i> {
-    pub status: IssueStatus,
-    pub issues: Vec<&'i IssueInfo>,
-}
-
-fn matches(issue: &IssueInfo, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    query.is_empty()
-        || issue.title.to_lowercase().contains(&query)
-        || format!("i-{}", issue.number).starts_with(&query)
-        || issue.artifacts.iter().any(|a| a.to_lowercase().contains(&query))
-}
-
-/// The issues matching a search, by status in board order, without empty statuses; closed ones only when asked.
-pub fn issue_columns<'i>(issues: &'i [IssueInfo], query: &str, closed: bool) -> Vec<IssueColumn<'i>> {
-    ISSUE_ORDER
-        .iter()
-        .filter(|status| closed || !is_closed_issue(**status))
-        .map(|status| IssueColumn {
-            status: *status,
-            issues: issues
-                .iter()
-                .filter(|i| i.status == *status && matches(i, query))
-                .collect(),
-        })
-        .filter(|column| !column.issues.is_empty())
-        .collect()
-}
-
-/// An artifact chip's text: a file's name, or a URL as written.
-pub fn artifact_label(artifact: &str) -> &str {
-    match artifact.contains("://") {
-        true => artifact,
-        false => artifact.rsplit('/').next().unwrap_or(artifact),
-    }
 }
 
 /// One row of the Automation page.
@@ -258,11 +220,5 @@ mod tests {
     fn ago_reads_like_the_attention_list() {
         assert_eq!(ago(0, 30_000), "now");
         assert_eq!(ago(0, 21 * 60_000), "21m ago");
-    }
-
-    #[test]
-    fn artifact_labels() {
-        assert_eq!(artifact_label("docs/STYLE.md"), "STYLE.md");
-        assert_eq!(artifact_label("https://example.com/a/b"), "https://example.com/a/b");
     }
 }

@@ -3,12 +3,16 @@
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{App, Entity, TestAppContext, WindowHandle};
-use serde_json::json;
+use serde_json::{Value, json};
+use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::store::Store;
 use vibest_state::groups::group_agents;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, frame, groups_of, no_start, open_on, open_window, press, snapshot_of, tab, until, with_screens};
+use crate::{
+    click, fixture, frame, groups_of, no_start, open_on, open_window, press, snapshot_from, snapshot_of, tab, until,
+    with_screens,
+};
 
 const DEFAULT: [PanelTab; 3] = [PanelTab::Overview, PanelTab::Agents, PanelTab::Issues];
 
@@ -115,6 +119,137 @@ fn the_issues_tab_shows_the_board_and_switches_to_the_list(cx: &mut TestAppConte
         assert!(window.try_find("issues-view").is_some());
     })
     .unwrap();
+}
+
+/// A project of the focus fixture with three issues in progress.
+const CARDS: &str = "prj_00000000000bFixtureFixture";
+
+/// Opens its Issues, on a vibestd that takes a change of the first one; gives the ids of the three.
+fn open_issues(cx: &mut TestAppContext) -> (WindowHandle<Root>, FakeVibestd, Vec<String>) {
+    let snapshot = snapshot_of("focus");
+    let groups = groups_of(&snapshot);
+    let group = groups
+        .iter()
+        .find(|group| group.members[0].project.id() == CARDS)
+        .unwrap();
+    let environment_id = group.members[0].place.environment_id.clone();
+    let mut issues = snapshot.issues[&(environment_id, CARDS.to_string())].clone();
+    issues.sort_by_key(|issue| issue.number);
+    let ids: Vec<String> = issues.iter().map(|issue| issue.issue_id.to_string()).collect();
+    let vibestd = with_screens(&snapshot);
+    let change = format!("PATCH /api/issue/{}", ids[0]);
+    vibestd
+        .data()
+        .answers
+        .insert(change, serde_json::to_value(&issues[0]).unwrap());
+    let project = format!("project-{}", group.key);
+    let (window, _) = open_on(cx, &vibestd, snapshot, no_start());
+    click(cx, window, project);
+    click(cx, window, "tab-issues");
+    frame(cx, window);
+    (window, vibestd, ids)
+}
+
+/// The issues of these on screen.
+fn shown(cx: &mut TestAppContext, window: WindowHandle<Root>, ids: &[String]) -> Vec<bool> {
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, _| {
+        let shown = |id: &String| window.try_find(format!("issue-{id}")).is_some();
+        ids.iter().map(shown).collect()
+    })
+    .unwrap()
+}
+
+fn write(cx: &mut TestAppContext, window: WindowHandle<Root>, text: &str) {
+    cx.update_window(window.into(), |_, window, cx| window.input(text, cx))
+        .unwrap();
+}
+
+#[gpui_kit::test]
+fn issues_are_found_by_their_words_and_their_status(cx: &mut TestAppContext) {
+    let (window, _vibestd, ids) = open_issues(cx);
+    assert_eq!(shown(cx, window, &ids), [true, true, true]);
+    click(cx, window, "issues-search");
+    write(cx, window, "issue 2");
+    assert_eq!(shown(cx, window, &ids), [false, true, false]);
+    click(cx, window, "issues-clear");
+    assert_eq!(shown(cx, window, &ids), [true, true, true]);
+    click(cx, window, "issues-column-in_progress");
+    assert_eq!(shown(cx, window, &ids), [false, false, false]);
+    click(cx, window, "issues-column-in_progress");
+    assert_eq!(shown(cx, window, &ids), [true, true, true]);
+    // The first status is in review, and none of them is.
+    click(cx, window, "issues-filter");
+    frame(cx, window);
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    assert_eq!(shown(cx, window, &ids), [false, false, false]);
+    until(cx, window, |window| window.try_find("issues-none").is_some());
+}
+
+#[gpui_kit::test]
+fn an_issue_gets_another_status_and_another_title(cx: &mut TestAppContext) {
+    let (window, vibestd, ids) = open_issues(cx);
+    let change = format!("PATCH /api/issue/{}", ids[0]);
+    let changes = || -> Vec<Value> {
+        let asked = vibestd.asked(&change).into_iter();
+        asked.map(|request| request.body.unwrap()).collect()
+    };
+    click(cx, window, format!("issue-status-{}", ids[0]));
+    frame(cx, window);
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert_eq!(changes(), [json!({ "status": "in_review" })]);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.right_click(format!("issue-{}", ids[0]), cx);
+    })
+    .unwrap();
+    frame(cx, window);
+    press(cx, window, "down");
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    frame(cx, window);
+    write(cx, window, "Cut the film");
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert_eq!(changes()[1..], [json!({ "title": "Cut the film" })]);
+}
+
+#[gpui_kit::test]
+fn an_agents_card_opens_its_session_and_its_issue_is_found_in_issues(cx: &mut TestAppContext) {
+    let mut fixture = fixture("focus");
+    let issue = &mut fixture["issues"].as_object_mut().unwrap().values_mut().next().unwrap()[1];
+    // What is over is folded, until something leads to it.
+    issue["status"] = "done".into();
+    issue["sessions"][0]["sessionId"] = "ses_000000000017FixtureFixture".into();
+    let issue_id = issue["issueId"].as_str().unwrap().to_string();
+    let snapshot = snapshot_from(&fixture);
+    let groups = groups_of(&snapshot);
+    let group = groups
+        .iter()
+        .find(|group| group.members[0].project.id() == CARDS)
+        .unwrap();
+    let agent = group
+        .sessions
+        .iter()
+        .find(|each| each.session.title == "Reviewer")
+        .unwrap();
+    let top = group
+        .tops
+        .iter()
+        .find(|top| Some(top.id()) == agent.parent.as_deref())
+        .unwrap();
+    let (window, store) = open_window(cx, snapshot.clone());
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(top));
+    click(cx, window, "tab-agents");
+    click(cx, window, format!("agent-issue-{}-{issue_id}", agent.key()));
+    assert_eq!(shown(cx, window, &[issue_id]), [true]);
+    click(cx, window, "tab-agents");
+    click(cx, window, format!("agent-{}", agent.key()));
+    cx.read(|cx| assert_eq!(store.read(cx).session().unwrap().id(), agent.id()));
 }
 
 #[gpui_kit::test]
