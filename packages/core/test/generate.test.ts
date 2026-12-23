@@ -212,4 +212,33 @@ describe("Generate.decisions", () => {
       ),
     )
   })
+
+  it.effect("a provider defined fully in vibest.json sends the key from the variable that auth ls shows for it", () => {
+    const sent: Array<Sent> = []
+
+    const complete = {
+      azure: Schema.decodeUnknownSync(ConfigProvider.Info)({
+        package: "@opencode/ai/providers/typesafe-ai/decisions",
+        settings: { baseURL: "http://judge.test/v1" },
+        models: { own: { type: "decision" } },
+      }),
+    }
+
+    return Effect.gen(function* () {
+      yield* (yield* Generate.Service).decisions(request("azure", "own"))
+
+      assert.deepStrictEqual(Provider.entries(catalog, complete).find((entry) => entry.id === "azure")?.methods, [
+        { type: "key" },
+        { type: "env", names: ["AZURE_API_KEY"] },
+      ])
+      assert.deepStrictEqual(sent, [
+        { url: "http://judge.test/v1/systemone", authorization: "Bearer azure-key", apiKey: undefined },
+      ])
+    }).pipe(
+      Effect.provide(
+        generateWith({ configured: complete, catalog: Effect.succeed(catalog), answer: systemOneAnswer, sent }),
+      ),
+      Effect.provide(Environment.layer(Environment.fromUnknown({ AZURE_API_KEY: "azure-key" }))),
+    )
+  })
 })
