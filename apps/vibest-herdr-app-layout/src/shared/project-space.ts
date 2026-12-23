@@ -1,16 +1,10 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { isProjectSpace, isProjectTab, local, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
 import type { SessionRef, VibestSession } from "@vibest/state/vibest-model"
 
 import { harnessTitle, harnessVisual } from "./harness-visual.ts"
 
-export const TAB_PREFIX = "vibest-"
 export const LEGACY_SPACE = "vibest-projects"
-
-export const local = (id: string): string => id.slice(id.indexOf("/") + 1)
-
-export const projectSpace = (projectId: string): string => `${TAB_PREFIX}${projectId}`
-
-export const isProjectSpace = (id: string): boolean => local(id).startsWith(TAB_PREFIX)
 
 export const viewBelowHub = (
   pageKey: string | null,
@@ -22,8 +16,6 @@ export const viewBelowHub = (
 
   return active !== undefined && isProjectSpace(active.id) ? "project" : "space"
 }
-
-export const isProjectTab = (tab: string | null | undefined): boolean => local(tab ?? "").startsWith(TAB_PREFIX)
 
 export const moveCommand = (
   space: { readonly id: string; readonly folder: string; readonly tabs: readonly { readonly panes: number }[] },

@@ -1,8 +1,8 @@
 import { LOCAL, MINI, projectOf } from "@vibest/state/fakes/vibest-mock"
+import type { PanelFile } from "@vibest/state/panel-file"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
-import type { PanelFile } from "../../shared/panel-file.ts"
 import {
   type ContextMenuItem,
   contextMenuHeight,

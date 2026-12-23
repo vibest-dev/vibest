@@ -1,3 +1,6 @@
+import { Issue } from "@vibest/schema/issue"
+
+import type { VibestIssue, VibestIssueStatus } from "../src/project-focus.ts"
 import {
   type VibestEnvironment,
   type VibestProject,
@@ -66,6 +69,23 @@ export const projectOf = ({ environmentId = LOCAL, changedAt = 0, ...info }: Pro
   project: { ...PROJECT_INFO, ...info },
   environmentId,
   changedAt,
+})
+
+export const issueOf = (
+  number: number,
+  status: VibestIssueStatus,
+  overrides: Partial<VibestIssue> = {},
+): VibestIssue => ({
+  issueId: Issue.ID.make(`iss_${String(number).padStart(12, "0")}IssueIssueIssu`),
+  projectId: "prj_1",
+  number,
+  title: `Issue ${number}`,
+  status,
+  sessions: [],
+  artifacts: [],
+  createdAt: number * 100,
+  updatedAt: number * 100,
+  ...overrides,
 })
 
 export const environmentOf = (

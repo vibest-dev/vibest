@@ -9,7 +9,7 @@ import { showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { cardTab, RADIUS_SMALL, TAB_HEIGHT } from "../../shared/tokens.ts"
-import type { SpaceTab, SpaceTabsState } from "./space-tabs-state.ts"
+import type { NamedTab, NamedTabs } from "./named-tabs.ts"
 
 export interface SpaceTabsWindow {
   readonly inset: number
@@ -23,9 +23,9 @@ export interface SpaceTabsUi {
   readonly scroll: ScrollHandle
   reveal(cx: Context): void
   hover(key: string): (on: boolean, cx: Context) => void
-  select(tab: SpaceTab): void
-  close(tab: SpaceTab): void
-  menu(tab: SpaceTab): void
+  select(tab: NamedTab): void
+  close(tab: NamedTab): void
+  menu(tab: NamedTab): void
   add(): void
 }
 
@@ -35,7 +35,7 @@ const TAB_WIDTH = 152
 const DOT = 8
 const DRAG_MIN_W = 24
 
-const closeButton = (t: Theme, tab: SpaceTab, onClose: () => void): Element =>
+const closeButton = (t: Theme, tab: NamedTab, onClose: () => void): Element =>
   button(`space-tab-x-${tab.key}`, "Close tab", tab.controlName)
     .size(CLOSE_BOX)
     .flex_none()
@@ -53,7 +53,7 @@ const closeButton = (t: Theme, tab: SpaceTab, onClose: () => void): Element =>
     })
     .child(svg(icon("x")).size(CLOSE_ICON))
 
-const trailingSlot = (t: Theme, tab: SpaceTab, hovered: boolean, ui: SpaceTabsUi): Element => {
+const trailingSlot = (t: Theme, tab: NamedTab, hovered: boolean, ui: SpaceTabsUi): Element => {
   if (hovered) return closeButton(t, tab, () => ui.close(tab))
 
   if (tab.status === "working" || tab.status === "blocked" || tab.status === "done") {
@@ -76,7 +76,7 @@ const trailingSlot = (t: Theme, tab: SpaceTab, hovered: boolean, ui: SpaceTabsUi
   return div().size(CLOSE_BOX).flex_none()
 }
 
-const tabElement = (t: Theme, tab: SpaceTab, ui: SpaceTabsUi): Element =>
+const tabElement = (t: Theme, tab: NamedTab, ui: SpaceTabsUi): Element =>
   tabItem(`space-tab-${tab.key}`, tab.controlName, tab.active)
     .w(TAB_WIDTH)
     .flex_none()
@@ -98,7 +98,7 @@ const tabElement = (t: Theme, tab: SpaceTab, ui: SpaceTabsUi): Element =>
     .child(trailingSlot(t, tab, ui.hovered === tab.key, ui))
     .map((el) => h_flex().id(`space-tab-wrap-${tab.key}`).flex_none().tooltip(tab.title).child(el))
 
-export const spaceTabsView = (t: Theme, state: SpaceTabsState, win: SpaceTabsWindow, ui: SpaceTabsUi): Element =>
+export const spaceTabsView = (t: Theme, state: NamedTabs, win: SpaceTabsWindow, ui: SpaceTabsUi): Element =>
   h_flex()
     .size_full()
     .min_w(0)

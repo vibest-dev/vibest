@@ -1,16 +1,15 @@
 import { environmentOf, LOCAL, MINI, mockState, type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { projectGroups } from "@vibest/state/project-groups"
-import { downEnvironments, type VibestSession } from "@vibest/state/vibest-model"
-import { describe, expect, it } from "vitest"
-
 import {
   activateProjectTab,
   EMPTY_PROJECT_TABS,
   projectTabAtIndex,
   pruneProjectTabs,
   sessionTabKey,
-} from "../../shared/project-tabs.ts"
-import { activeTopbarTab, projectAfterLastTab, topbarState } from "./topbar-state.ts"
+} from "@vibest/state/project-tabs"
+import { downEnvironments, type VibestSession } from "@vibest/state/vibest-model"
+import { describe, expect, it } from "vitest"
+
+import { activeTopbarTab, topbarState } from "./topbar-state.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
@@ -41,20 +40,6 @@ const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = fals
 })
 
 describe("topbarState", () => {
-  it("keeps the open project on its start page when its last session or native tab exits", () => {
-    const live = makeSession()
-    const group = { ...projectGroups(mockState(0))[0]!, tops: [live] }
-    const shown = { projectKey: group.key, spaceId: "vibest-prj_1", session: live.session }
-    const empty: typeof group = { ...group, tops: [] }
-    const space = { active: true, id: shown.spaceId }
-
-    expect(projectAfterLastTab(shown, [empty], [space])).toBe(empty)
-    expect(projectAfterLastTab(shown, [group], [])).toBe(group)
-    expect(projectAfterLastTab(shown, [group, { ...empty, key: "background" }], [space])).toBeNull()
-    expect(projectAfterLastTab(shown, [empty], [{ ...space, active: false }])).toBeNull()
-    expect(projectAfterLastTab(shown, [{ ...group, tops: [makeSession({ sessionId: "other" })] }], [])).toBeNull()
-  })
-
   it("resolves top-level sessions with their live names, and leaves owned sessions out", () => {
     const localMain = makeSession()
 

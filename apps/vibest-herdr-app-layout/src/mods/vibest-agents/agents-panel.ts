@@ -1,4 +1,5 @@
 import type { AgentStatus } from "@vibest/schema/session"
+import { environmentNote, type ProjectBundle, projectOfflineEnvironments, steadyAgents } from "@vibest/state/panel-data"
 import { type AgentCard, type VibestIssue, firstBranch } from "@vibest/state/project-focus"
 import { groupAgents, type ProjectGroup } from "@vibest/state/project-groups"
 import {
@@ -34,7 +35,6 @@ import {
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
-import { environmentNote, type ProjectBundle, projectOfflineEnvironments, steadyAgents } from "./panel-data.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>

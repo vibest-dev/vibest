@@ -1,0 +1,243 @@
+[
+  {
+    "rule": "each worktree with its branch; one whose folder is gone is left out",
+    "call": "parseWorktrees",
+    "input": {
+      "porcelain": "worktree /repo\nHEAD 1111111aaaa\nbranch refs/heads/main\n\nworktree /trees/ab12\nHEAD 2222222bbbb\nbranch refs/heads/feat/cli\n\nworktree /trees/cd34\nHEAD 3333333cccc\ndetached\n\nworktree /trees/gone\nHEAD 4444444dddd\nbranch refs/heads/old\nprunable gitdir file points to non-existent location\n"
+    },
+    "answer": [
+      {
+        "path": "/repo",
+        "branch": "main",
+        "head": "1111111aaaa"
+      },
+      {
+        "path": "/trees/ab12",
+        "branch": "feat/cli",
+        "head": "2222222bbbb"
+      },
+      {
+        "path": "/trees/cd34",
+        "branch": null,
+        "head": "3333333cccc"
+      }
+    ]
+  },
+  {
+    "rule": "a session owns the worktree it works in",
+    "call": "ownsWorktree",
+    "input": {
+      "directory": "/trees/ab12/",
+      "worktree": "/trees/ab12"
+    },
+    "answer": true
+  },
+  {
+    "rule": "a session in a folder of several repositories owns the worktree of each",
+    "call": "ownsWorktree",
+    "input": {
+      "directory": "/trees/ab12",
+      "worktree": "/trees/ab12/api"
+    },
+    "answer": true
+  },
+  {
+    "rule": "a session elsewhere does not",
+    "call": "ownsWorktree",
+    "input": {
+      "directory": "/repo",
+      "worktree": "/trees/ab12"
+    },
+    "answer": false
+  },
+  {
+    "rule": "one repository needs no name",
+    "call": "repositoriesOf",
+    "input": {
+      "paths": [
+        "/repo"
+      ]
+    },
+    "answer": [
+      {
+        "path": "/repo",
+        "label": null
+      }
+    ]
+  },
+  {
+    "rule": "several repositories are named after their folders",
+    "call": "repositoriesOf",
+    "input": {
+      "paths": [
+        "/shop/api",
+        "/shop/web/"
+      ]
+    },
+    "answer": [
+      {
+        "path": "/shop/api",
+        "label": "api"
+      },
+      {
+        "path": "/shop/web/",
+        "label": "web"
+      }
+    ]
+  },
+  {
+    "rule": "the focused session decides the folder, and every session of the project on that machine is an owner",
+    "call": "placeIn",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "top": "ses_000000000001FixtureFixture",
+      "focused": "ses_000000000005FixtureFixture",
+      "page": null
+    },
+    "answer": {
+      "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
+      "projectId": "prj_000000000002FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000002",
+      "project": "[\"00000000-0000-4000-8000-000000000002\",\"/Volumes/SSD/vibest\",\"mini-hc\"]",
+      "key": "[\"[\\\"00000000-0000-4000-8000-000000000002\\\",\\\"/Volumes/SSD/vibest\\\",\\\"mini-hc\\\"]\",\"/work\"]",
+      "root": "/Volumes/SSD/vibest",
+      "repositories": [
+        {
+          "path": "/Volumes/SSD/vibest",
+          "label": null
+        }
+      ],
+      "github": [
+        {
+          "path": "/Volumes/SSD/vibest",
+          "name": "acme/vibest"
+        }
+      ],
+      "on": "mini-hc",
+      "wanted": "/work",
+      "owners": [
+        {
+          "directory": "/work",
+          "title": "Loopback WebSocket for Watch"
+        },
+        {
+          "directory": "/work",
+          "title": "entry"
+        }
+      ]
+    }
+  },
+  {
+    "rule": "without a focused session the main session decides",
+    "call": "placeIn",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "top": "ses_000000000001FixtureFixture",
+      "focused": null,
+      "page": null
+    },
+    "answer": {
+      "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+      "projectId": "prj_000000000001FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "project": "[\"00000000-0000-4000-8000-000000000001\",\"/Users/me/code/vibest\",null]",
+      "key": "[\"[\\\"00000000-0000-4000-8000-000000000001\\\",\\\"/Users/me/code/vibest\\\",null]\",\"/work\"]",
+      "root": "/Users/me/code/vibest",
+      "repositories": [
+        {
+          "path": "/Users/me/code/vibest",
+          "label": null
+        }
+      ],
+      "github": [
+        {
+          "path": "/Users/me/code/vibest",
+          "name": "acme/vibest"
+        }
+      ],
+      "on": null,
+      "wanted": "/work",
+      "owners": [
+        {
+          "directory": "/work",
+          "title": "entry"
+        },
+        {
+          "directory": "/work",
+          "title": "Fix slow session list"
+        },
+        {
+          "directory": "/work",
+          "title": "Review web hub PR"
+        }
+      ]
+    }
+  },
+  {
+    "rule": "a start page shows the folder of the project on the machine it starts on",
+    "call": "placeIn",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "top": null,
+      "focused": null,
+      "page": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "label": null,
+        "machine": null,
+        "projectId": "prj_000000000001FixtureFixture",
+        "directory": "/Users/me/code/vibest"
+      }
+    },
+    "answer": {
+      "session": null,
+      "projectId": "prj_000000000001FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "project": "[\"00000000-0000-4000-8000-000000000001\",\"/Users/me/code/vibest\",null]",
+      "key": "[\"[\\\"00000000-0000-4000-8000-000000000001\\\",\\\"/Users/me/code/vibest\\\",null]\",\"/Users/me/code/vibest\"]",
+      "root": "/Users/me/code/vibest",
+      "repositories": [
+        {
+          "path": "/Users/me/code/vibest",
+          "label": null
+        }
+      ],
+      "github": [
+        {
+          "path": "/Users/me/code/vibest",
+          "name": "acme/vibest"
+        }
+      ],
+      "on": null,
+      "wanted": "/Users/me/code/vibest",
+      "owners": [
+        {
+          "directory": "/work",
+          "title": "entry"
+        },
+        {
+          "directory": "/work",
+          "title": "Fix slow session list"
+        },
+        {
+          "directory": "/work",
+          "title": "Review web hub PR"
+        }
+      ]
+    }
+  },
+  {
+    "rule": "a machine whose files cannot be read has no place",
+    "call": "placeIn",
+    "input": {
+      "scenario": "attention",
+      "project": "h/tool",
+      "top": null,
+      "focused": null,
+      "page": null
+    },
+    "answer": null
+  }
+]

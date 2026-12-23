@@ -1,3 +1,26 @@
+import {
+  attentionTarget,
+  chosenAttention,
+  groupByProject,
+  issueUpdate,
+  lastReplyId,
+  oneLine,
+  projectFinder,
+  type ProjectSection,
+} from "@vibest/state/attention"
+import {
+  ago,
+  automationSections,
+  type Creator,
+  creatorOf,
+  fenced,
+  type HubAutomation,
+  nextRun,
+  runCounts,
+  STATUS_TEXT,
+  targetText,
+  triggerWithZone,
+} from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
@@ -10,7 +33,7 @@ import { controlName, environmentName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import type { HubAutomation, HubData, HubPage } from "../../shared/hub-data.ts"
+import type { HubData, HubPage } from "../../shared/hub-data.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -42,32 +65,11 @@ import {
 import { viewState } from "../../shared/view-state.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
-import {
-  actionText,
-  ago,
-  attentionTarget,
-  automationMeta,
-  automationsInOrder,
-  chosenAttention,
-  type Creator,
-  creatorOf,
-  fenced,
-  groupByProject,
-  issueUpdate,
-  lastReplyId,
-  nextRun,
-  oneLine,
-  type ProjectSection,
-  runCounts,
-  STATUS_TEXT,
-  targetText,
-  triggerLabel,
-} from "./hub-format.ts"
+import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
 const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
-const LIST_ROW_Y = 8
 const LIST_TITLE_MAX = 40
 const REPLY_MAX = 240
 const CODE_MAX = 420
@@ -142,6 +144,7 @@ export default class Hub extends View {
   selected: string | null
   selectedAutomation: string | null
   hovered: string | null
+  opened: Set<string>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
@@ -154,6 +157,7 @@ export default class Hub extends View {
     this.selected = null
     this.selectedAutomation = null
     this.hovered = null
+    this.opened = new Set()
   }
 
   close(): void {
@@ -312,7 +316,9 @@ export default class Hub extends View {
     return "loading"
   }
 
-  listRow(t: Theme, item: VibestAttention, on: boolean, disconnected: boolean): Element {
+  listRow(t: Theme, state: VibestState, item: VibestAttention, on: boolean): Element {
+    const disconnected = isDisconnected(state, item.environmentId)
+    const machine = environmentPlace(state, item.environmentId).label
     const key = askKey(item)
     const busy = this.busy.has(key)
 
@@ -320,6 +326,7 @@ export default class Hub extends View {
       ...(disconnected ? ["disconnected"] : []),
       ...(item.ui ? ["Form"] : []),
       ago(item.updatedAt, Date.now()),
+      ...(machine === null ? [] : [machine]),
     ]
 
     return button(`attention-${item.attentionId}`, controlName("Show", item.summary))
@@ -593,7 +600,7 @@ export default class Hub extends View {
             .pb(PAGE_X)
             .child(
               this.sectionList(t, sections, (item) =>
-                this.listRow(t, item, askKey(item) === askKey(chosen.item), isDisconnected(state, item.environmentId)),
+                this.listRow(t, state, item, askKey(item) === askKey(chosen.item)),
               ),
             ),
         )
@@ -608,45 +615,6 @@ export default class Hub extends View {
             .child(this.askDetail(t, state, chosen.group, chosen.item)),
         ),
     ]
-  }
-
-  autoRow(t: Theme, automation: HubAutomation, on: boolean, wide: boolean, disconnected: boolean): Element {
-    const name = div()
-      .truncate()
-      .text_size(BODY)
-      .text_color(disconnected ? t.dim : automation.status === "done" ? t.muted : t.foreground)
-      .child(automation.name)
-
-    const facts = disconnected
-      ? `disconnected · ${triggerLabel(automation.trigger)}`
-      : automationMeta(automation, Date.now())
-
-    const meta = div().truncate().text_size(META).text_color(t.dim).child(facts)
-
-    return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
-      .w_full()
-      .px(CARD_INSET_X)
-      .py(LIST_ROW_Y)
-      .rounded(RADIUS)
-      .border(1)
-      .border_color(on ? t.border : CLEAR)
-      .cursor_pointer()
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
-      .on_click((_e, cx) => {
-        this.selectedAutomation = on ? null : autoKey(automation)
-        cx.notify()
-      })
-      .when(!wide, (el) => el.flex_col().items_start().gap(2).child(name).child(meta))
-      .when(wide, (el) =>
-        el
-          .flex_row()
-          .items_center()
-          .gap(CARD_INSET_X)
-          .child(name.w(LIST_WIDTH).flex_none())
-          .child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(actionText(automation)))
-          .child(meta.flex_none()),
-      )
   }
 
   autoActions(
@@ -732,7 +700,8 @@ export default class Hub extends View {
     const note = (text: string): Element => div().text_size(META).text_color(t.dim).child(text)
 
     const when = [
-      `${triggerLabel(automation.trigger)} · ${automation.timeZone}`,
+      triggerWithZone(automation),
+      automation.trigger.type === "cron" ? `Cron ${automation.trigger.cron}` : null,
       automation.status === "active" && !disconnected
         ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
         : null,
@@ -832,10 +801,9 @@ export default class Hub extends View {
     if (data.automations.length === 0)
       return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
 
-    const sections = groupByProject(automationsInOrder(data.automations), groups)
-    const items = sections.flatMap((section) => section.items.map((item) => ({ item, group: section.group })))
-
-    const chosen = items.find(({ item }) => autoKey(item) === this.selectedAutomation) ?? null
+    const now = Date.now()
+    const projectOf = projectFinder(groups)
+    const chosen = data.automations.find((item) => autoKey(item) === this.selectedAutomation) ?? null
 
     return [
       h_flex()
@@ -853,15 +821,39 @@ export default class Hub extends View {
             .overflow_y_scroll()
             .pb(PAGE_X)
             .child(
-              this.sectionList(t, sections, (item) =>
-                this.autoRow(
-                  t,
-                  item,
-                  item === chosen?.item,
-                  chosen === null,
-                  isDisconnected(state, item.environmentId),
+              v_flex()
+                .w_full()
+                .gap(SECTION_GAP)
+                .children(
+                  automationSections(data.automations, now).map((section) =>
+                    automationSection(
+                      t,
+                      section,
+                      this.opened.has(section.title),
+                      (cx) => {
+                        if (!this.opened.delete(section.title)) this.opened.add(section.title)
+
+                        cx.notify()
+                      },
+                      (item) => {
+                        const group = projectOf(item)
+                        const on = item === chosen
+
+                        return automationRow(t, state, {
+                          automation: item,
+                          group,
+                          tile: group === null ? null : this.tiles.tile(group, null, t.background),
+                          on,
+                          now,
+                          choose: (cx) => {
+                            this.selectedAutomation = on ? null : autoKey(item)
+                            cx.notify()
+                          },
+                        })
+                      },
+                    ),
+                  ),
                 ),
-              ),
             ),
         )
         .when(chosen !== null, (el) =>
@@ -873,7 +865,7 @@ export default class Hub extends View {
               .h_full()
               .overflow_y_scroll()
               .pb(PAGE_X)
-              .child(this.autoDetail(t, state, chosen!.group, chosen!.item)),
+              .child(this.autoDetail(t, state, projectOf(chosen!), chosen!)),
           ),
         ),
     ]

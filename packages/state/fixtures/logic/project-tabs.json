@@ -1,0 +1,1289 @@
+[
+  {
+    "rule": "a main session opens before the helpers and is selected",
+    "call": "activateProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h",
+                "title": "Title of h",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": {
+        "kind": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "b",
+        "title": "Title of b",
+        "topLevel": true,
+        "running": true
+      },
+      "max": 12
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Title of a",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "b",
+              "title": "Title of b",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "h",
+              "title": "Title of h",
+              "topLevel": false,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:b",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:b",
+            "session:00000000-0000-4000-8000-000000000001:h",
+            "session:00000000-0000-4000-8000-000000000001:a"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "an open session keeps its place and takes its new title",
+    "call": "activateProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "b",
+                "title": "Title of b",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:b",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:b",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": {
+        "kind": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "a",
+        "title": "Renamed",
+        "topLevel": true,
+        "running": true
+      },
+      "max": 12
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Renamed",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "b",
+              "title": "Title of b",
+              "topLevel": true,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:a",
+            "session:00000000-0000-4000-8000-000000000001:b"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "over the limit the helper used longest ago closes, never a running main session",
+    "call": "activateProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h1",
+                "title": "Title of h1",
+                "topLevel": false,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h2",
+                "title": "Title of h2",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h2",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h2",
+              "session:00000000-0000-4000-8000-000000000001:h1",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": {
+        "kind": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "h3",
+        "title": "Title of h3",
+        "topLevel": false,
+        "running": true
+      },
+      "max": 3
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Title of a",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "h2",
+              "title": "Title of h2",
+              "topLevel": false,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "h3",
+              "title": "Title of h3",
+              "topLevel": false,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:h3",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:h3",
+            "session:00000000-0000-4000-8000-000000000001:h2",
+            "session:00000000-0000-4000-8000-000000000001:a"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "closing the selected tab selects the tab that takes its place",
+    "call": "closeProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h2",
+                "title": "Title of h2",
+                "topLevel": false,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h1",
+                "title": "Title of h1",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h2",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h2",
+              "session:00000000-0000-4000-8000-000000000001:h1",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": "session:00000000-0000-4000-8000-000000000001:h2"
+    },
+    "answer": {
+      "next": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h1",
+                "title": "Title of h1",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h1",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h1",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "focus": {
+        "kind": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "h1",
+        "title": "Title of h1",
+        "topLevel": false,
+        "running": true
+      }
+    }
+  },
+  {
+    "rule": "closing another tab keeps the selection",
+    "call": "closeProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h1",
+                "title": "Title of h1",
+                "topLevel": false,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h2",
+                "title": "Title of h2",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h2",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h2",
+              "session:00000000-0000-4000-8000-000000000001:h1",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": "session:00000000-0000-4000-8000-000000000001:h1"
+    },
+    "answer": {
+      "next": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h2",
+                "title": "Title of h2",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h2",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h2",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "focus": null
+    }
+  },
+  {
+    "rule": "closing the only tab leaves the project without tabs",
+    "call": "closeProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": false
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": "session:00000000-0000-4000-8000-000000000001:a"
+    },
+    "answer": {
+      "next": {
+        "byProject": {}
+      },
+      "focus": null
+    }
+  },
+  {
+    "rule": "a running main session does not close",
+    "call": "closeProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": "session:00000000-0000-4000-8000-000000000001:a"
+    },
+    "answer": {
+      "next": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "focus": null
+    }
+  },
+  {
+    "rule": "every running main session has a tab, and titles follow the sessions",
+    "call": "pruneProjectTabs",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "h",
+                "title": "Title of h",
+                "topLevel": false,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:h",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:h",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "sessions": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "a",
+          "title": "Renamed",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "b",
+          "title": "Title of b",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "h",
+          "title": "Title of h",
+          "projectKey": "shop",
+          "isTop": false,
+          "running": true,
+          "parentId": "a"
+        }
+      ],
+      "pendingEnvironments": [],
+      "downEnvironments": []
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Renamed",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "b",
+              "title": "Title of b",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "h",
+              "title": "Title of h",
+              "topLevel": false,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:h",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:h",
+            "session:00000000-0000-4000-8000-000000000001:a"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "a stopped session loses its tab and the tab used before it is selected",
+    "call": "pruneProjectTabs",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "b",
+                "title": "Title of b",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "c",
+                "title": "Title of c",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:b",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:b",
+              "session:00000000-0000-4000-8000-000000000001:a",
+              "session:00000000-0000-4000-8000-000000000001:c"
+            ]
+          }
+        }
+      },
+      "sessions": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "a",
+          "title": "Title of a",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "b",
+          "title": "Title of b",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": false,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "c",
+          "title": "Title of c",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        }
+      ],
+      "pendingEnvironments": [],
+      "downEnvironments": []
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Title of a",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "c",
+              "title": "Title of c",
+              "topLevel": true,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:a",
+            "session:00000000-0000-4000-8000-000000000001:c"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "tabs of a machine that is still being read stay",
+    "call": "pruneProjectTabs",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000002",
+                "sessionId": "r",
+                "title": "Title of r",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000002:r",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000002:r",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "sessions": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "a",
+          "title": "Title of a",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        }
+      ],
+      "pendingEnvironments": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "downEnvironments": []
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Title of a",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000002",
+              "sessionId": "r",
+              "title": "Title of r",
+              "topLevel": true,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000002:r",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000002:r",
+            "session:00000000-0000-4000-8000-000000000001:a"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "tabs of a machine that is down stay but do not run, so they can be closed",
+    "call": "pruneProjectTabs",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000002",
+                "sessionId": "r",
+                "title": "Title of r",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000002:r",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000002:r",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "sessions": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "a",
+          "title": "Title of a",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "sessionId": "r",
+          "title": "Title of r",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        }
+      ],
+      "pendingEnvironments": [],
+      "downEnvironments": [
+        "00000000-0000-4000-8000-000000000002"
+      ]
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Title of a",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000002",
+              "sessionId": "r",
+              "title": "Title of r",
+              "topLevel": true,
+              "running": false
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000002:r",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000002:r",
+            "session:00000000-0000-4000-8000-000000000001:a"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "a session that is a helper again loses its tab, and its parent is selected",
+    "call": "pruneProjectTabs",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "parent",
+                "title": "Title of parent",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "other",
+                "title": "Title of other",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "child",
+                "title": "Title of child",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:child",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:child",
+              "session:00000000-0000-4000-8000-000000000001:other",
+              "session:00000000-0000-4000-8000-000000000001:parent"
+            ]
+          }
+        }
+      },
+      "sessions": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "parent",
+          "title": "Title of parent",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "other",
+          "title": "Title of other",
+          "projectKey": "shop",
+          "isTop": true,
+          "running": true,
+          "parentId": null
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "child",
+          "title": "Title of child",
+          "projectKey": "shop",
+          "isTop": false,
+          "running": true,
+          "parentId": "parent"
+        }
+      ],
+      "pendingEnvironments": [],
+      "downEnvironments": []
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "parent",
+              "title": "Title of parent",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "other",
+              "title": "Title of other",
+              "topLevel": true,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:parent",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:other",
+            "session:00000000-0000-4000-8000-000000000001:parent"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "the previous tab is the one used last before the selected one",
+    "call": "previousProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "b",
+                "title": "Title of b",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "c",
+                "title": "Title of c",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a",
+              "session:00000000-0000-4000-8000-000000000001:c",
+              "session:00000000-0000-4000-8000-000000000001:b"
+            ]
+          }
+        }
+      }
+    },
+    "answer": {
+      "kind": "session",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "c",
+      "title": "Title of c",
+      "topLevel": true,
+      "running": true
+    }
+  },
+  {
+    "rule": "one tab has no previous tab",
+    "call": "previousProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "a project opens on the tab that was selected",
+    "call": "lastActiveProjectTab",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "b",
+                "title": "Title of b",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a",
+              "session:00000000-0000-4000-8000-000000000001:b"
+            ]
+          }
+        }
+      }
+    },
+    "answer": {
+      "kind": "session",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "a",
+      "title": "Title of a",
+      "topLevel": true,
+      "running": true
+    }
+  },
+  {
+    "rule": "Cmd-2 selects the second tab",
+    "call": "projectTabAtIndex",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "b",
+                "title": "Title of b",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:b",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:b",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "index": 2
+    },
+    "answer": {
+      "kind": "session",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "sessionId": "b",
+      "title": "Title of b",
+      "topLevel": true,
+      "running": true
+    }
+  },
+  {
+    "rule": "Cmd-3 selects nothing when there are two tabs",
+    "call": "projectTabAtIndex",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              },
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "b",
+                "title": "Title of b",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:b",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:b",
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "index": 3
+    },
+    "answer": null
+  },
+  {
+    "rule": "a session belongs to the project it has a tab in",
+    "call": "findProjectForSession",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": {
+        "kind": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "a",
+        "title": "Title of a",
+        "topLevel": true,
+        "running": true
+      }
+    },
+    "answer": "shop"
+  },
+  {
+    "rule": "a session without a tab belongs to no project",
+    "call": "findProjectForSession",
+    "input": {
+      "state": {
+        "byProject": {
+          "shop": {
+            "entries": [
+              {
+                "kind": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "a",
+                "title": "Title of a",
+                "topLevel": true,
+                "running": true
+              }
+            ],
+            "activeKey": "session:00000000-0000-4000-8000-000000000001:a",
+            "mru": [
+              "session:00000000-0000-4000-8000-000000000001:a"
+            ]
+          }
+        }
+      },
+      "tab": {
+        "kind": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "b",
+        "title": "Title of b",
+        "topLevel": true,
+        "running": true
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "saved tabs come back; an entry without its machine is left out",
+    "call": "parseProjectTabs",
+    "input": {
+      "stored": "{\"byProject\":{\"shop\":{\"entries\":[{\"kind\":\"session\",\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"h\",\"title\":\"Title of h\",\"topLevel\":false,\"running\":true},{\"kind\":\"session\",\"environmentId\":\"00000000-0000-4000-8000-000000000001\",\"sessionId\":\"a\",\"title\":\"Title of a\",\"topLevel\":true,\"running\":true},{\"kind\":\"session\",\"sessionId\":\"old\"}],\"activeKey\":\"session:00000000-0000-4000-8000-000000000001:h\",\"mru\":[\"session:00000000-0000-4000-8000-000000000001:h\",\"session:00000000-0000-4000-8000-000000000001:a\"]}}}"
+    },
+    "answer": {
+      "byProject": {
+        "shop": {
+          "entries": [
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "a",
+              "title": "Title of a",
+              "topLevel": true,
+              "running": true
+            },
+            {
+              "kind": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "h",
+              "title": "Title of h",
+              "topLevel": false,
+              "running": true
+            }
+          ],
+          "activeKey": "session:00000000-0000-4000-8000-000000000001:h",
+          "mru": [
+            "session:00000000-0000-4000-8000-000000000001:h",
+            "session:00000000-0000-4000-8000-000000000001:a"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "rule": "text that is not saved tabs gives no tabs",
+    "call": "parseProjectTabs",
+    "input": {
+      "stored": "not json"
+    },
+    "answer": {
+      "byProject": {}
+    }
+  }
+]

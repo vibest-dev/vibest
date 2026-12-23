@@ -1,4 +1,7 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
+import { isProjectSpace } from "@vibest/state/project-space"
+import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { ScrollHandle } from "gpui-base"
@@ -12,14 +15,13 @@ import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { togglePanel } from "../../shared/panel-tabs.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
-import { isProjectSpace, tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
+import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
   type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
-import { findProjectForSession, lastActiveProjectTab } from "../../shared/project-tabs.ts"
 import {
   closeActiveTab,
   closeCurrentProjectTab,
@@ -42,13 +44,7 @@ import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
 import { SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
-import {
-  activeTopbarTab,
-  projectAfterLastTab,
-  type ShownConversation,
-  topbarState,
-  type TopbarTab,
-} from "./topbar-state.ts"
+import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
 interface ActiveProject {

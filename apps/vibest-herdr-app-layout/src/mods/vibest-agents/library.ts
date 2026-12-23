@@ -1,4 +1,20 @@
 import { Text } from "@vibest/schema/text"
+import { libraryRoots } from "@vibest/state/file-meta"
+import {
+  fileSize,
+  folderKey,
+  type LibraryColumn,
+  libraryEntries,
+  type LibraryEntry,
+  libraryRows,
+  type LibrarySort,
+  modifiedDate,
+  recentFiles,
+  sortBy,
+} from "@vibest/state/library"
+import { markdownDocument } from "@vibest/state/markdown"
+import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
+import { fileName } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg } from "gpui-kit"
@@ -7,29 +23,26 @@ import { exec, readTextFile } from "herdr"
 import { button } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
-import { libraryRoots } from "../../shared/file-meta.ts"
-import { fileName } from "../../shared/file-view.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { markdownDocument } from "../../shared/markdown.ts"
 import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, panelDivider, RADIUS } from "../../shared/tokens.ts"
-import {
-  fileSize,
-  folderKey,
-  libraryEntries,
-  type LibraryColumn,
-  type LibraryEntry,
-  type LibrarySort,
-  libraryRows,
-  listLibrary,
-  modifiedDate,
-  recentFiles,
-  sortBy,
-} from "./library-data.ts"
-import { LOADING, type ProjectBundle } from "./panel-data.ts"
 import { noProject, paneText } from "./panel-parts.ts"
+
+const listLibrary = `set -e
+[ -e "$1" ] || exit 0
+cd "$1"
+shift
+for path do
+  if [ -e "$path" ]; then
+    if [ "$(uname)" = Darwin ]; then
+      find "$path" -type d -exec stat -f 'd %z %m %N' {} + -o -type f -exec stat -f 'f %z %m %N' {} +
+    else
+      find "$path" -type d -exec stat -c 'd %s %Y %n' {} + -o -type f -exec stat -c 'f %s %Y %n' {} +
+    fi
+  fi
+done`
 
 interface Location {
   readonly directory: string

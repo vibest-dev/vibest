@@ -1,8 +1,8 @@
+import type { PanelFile } from "@vibest/state/panel-file"
+import type { PanelTab } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
-import type { PanelFile } from "./file-view.ts"
-import type { PanelTab } from "./panel-tab-list.ts"
 import type { StartPlace } from "./session-ui.ts"
 import { MENU_ROW_H } from "./tokens.ts"
 

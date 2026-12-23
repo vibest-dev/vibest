@@ -1,0 +1,458 @@
+[
+  {
+    "rule": "the badge and colour of a file follow from its name",
+    "call": "fileVisual",
+    "input": {
+      "names": [
+        "src/index.ts",
+        "main.js",
+        "script.py",
+        "lib.rs",
+        "server.go",
+        "package.json",
+        "README.md",
+        "deploy.sh",
+        ".zshrc",
+        "Cargo.toml",
+        "Dockerfile",
+        ".env.local",
+        "styles.scss",
+        "shot.PNG",
+        "LICENSE"
+      ]
+    },
+    "answer": {
+      "src/index.ts": {
+        "kind": "badge",
+        "badge": "TS",
+        "color": "ansi4"
+      },
+      "main.js": {
+        "kind": "badge",
+        "badge": "JS",
+        "color": "ansi3"
+      },
+      "script.py": {
+        "kind": "badge",
+        "badge": "PY",
+        "color": "ansi4"
+      },
+      "lib.rs": {
+        "kind": "badge",
+        "badge": "RS",
+        "color": "ansi1"
+      },
+      "server.go": {
+        "kind": "badge",
+        "badge": "GO",
+        "color": "ansi6"
+      },
+      "package.json": {
+        "kind": "badge",
+        "badge": "{}",
+        "color": "ansi3"
+      },
+      "README.md": {
+        "kind": "badge",
+        "badge": "MD",
+        "color": "ansi5"
+      },
+      "deploy.sh": {
+        "kind": "badge",
+        "badge": "$_",
+        "color": "ansi2"
+      },
+      ".zshrc": {
+        "kind": "badge",
+        "badge": "$_",
+        "color": "ansi2"
+      },
+      "Cargo.toml": {
+        "kind": "badge",
+        "badge": "CFG",
+        "color": "ansi6"
+      },
+      "Dockerfile": {
+        "kind": "badge",
+        "badge": "CFG",
+        "color": "ansi6"
+      },
+      ".env.local": {
+        "kind": "badge",
+        "badge": "CFG",
+        "color": "ansi6"
+      },
+      "styles.scss": {
+        "kind": "badge",
+        "badge": "UI",
+        "color": "ansi5"
+      },
+      "shot.PNG": {
+        "kind": "image",
+        "badge": null,
+        "color": "ansi5"
+      },
+      "LICENSE": {
+        "kind": "file",
+        "badge": null,
+        "color": "muted"
+      }
+    }
+  },
+  {
+    "rule": "folders that tools fill are muted",
+    "call": "isMutedTreeEntry",
+    "input": {
+      "names": [
+        "src",
+        "node_modules",
+        "dist",
+        "build",
+        "target",
+        ".turbo",
+        ".next",
+        ".cache",
+        ".DS_Store",
+        "docs"
+      ]
+    },
+    "answer": [
+      "node_modules",
+      "dist",
+      "build",
+      "target",
+      ".turbo",
+      ".next",
+      ".cache",
+      ".DS_Store"
+    ]
+  },
+  {
+    "rule": "a folder as the shell lists it",
+    "call": "folderEntries",
+    "input": {
+      "listing": "d\u0000src\u0000f\u0000README.md\u0000"
+    },
+    "answer": [
+      {
+        "name": "src",
+        "dir": true
+      },
+      {
+        "name": "README.md",
+        "dir": false
+      }
+    ]
+  },
+  {
+    "rule": "the files of a repository as git lists them",
+    "call": "trackedFiles",
+    "input": {
+      "listing": "README.md\u0000src/a.ts\u0000"
+    },
+    "answer": {
+      "files": [
+        "README.md",
+        "src/a.ts"
+      ],
+      "more": 0
+    }
+  },
+  {
+    "rule": "the files of a folder without git as find lists them",
+    "call": "foundFiles",
+    "input": {
+      "listing": "notes.md\nartifacts/report.md\n"
+    },
+    "answer": {
+      "files": [
+        "notes.md",
+        "artifacts/report.md"
+      ],
+      "more": 0
+    }
+  },
+  {
+    "rule": "a new, changed, deleted or conflicting file is marked with its letter",
+    "call": "fileMarks",
+    "input": {
+      "top": "/repo\n",
+      "status": "?? new.ts\u0000A  added.ts\u0000 M src/changed.ts\u0000 D gone.ts\u0000UU both.ts\u0000"
+    },
+    "answer": {
+      "marks": {
+        "/repo/new.ts": "A",
+        "/repo/added.ts": "A",
+        "/repo/src/changed.ts": "M",
+        "/repo/gone.ts": "D",
+        "/repo/both.ts": "U"
+      },
+      "more": 0
+    }
+  },
+  {
+    "rule": "a folder shows the most urgent mark of what is in it",
+    "call": "dirtyFolderMarks",
+    "input": {
+      "marks": {
+        "/repo/src/a/new.ts": "A",
+        "/repo/src/a/mod.ts": "M",
+        "/repo/src/b/del.ts": "D",
+        "/repo/src/c/conflict.ts": "U",
+        "/repo/docs/guide.md": "A",
+        "/other/src/file.ts": "U"
+      },
+      "root": "/repo"
+    },
+    "answer": {
+      "src": "U",
+      "src/a": "M",
+      "src/b": "D",
+      "src/c": "U",
+      "docs": "A"
+    }
+  },
+  {
+    "rule": "a document of a project is shown in the folder of the project",
+    "call": "treeRoot",
+    "input": {
+      "file": {
+        "path": "/projects/prj_1/artifacts/docs/report.md",
+        "on": "mini",
+        "project": {
+          "directory": "/projects/prj_1",
+          "label": "vibest"
+        }
+      },
+      "repository": {
+        "key": "repo",
+        "cwd": "/repo",
+        "on": "mini"
+      }
+    },
+    "answer": {
+      "key": "[\"project\",\"/projects/prj_1\",\"mini\"]",
+      "cwd": "/projects/prj_1",
+      "on": "mini",
+      "project": {
+        "directory": "/projects/prj_1",
+        "label": "vibest"
+      }
+    }
+  },
+  {
+    "rule": "another file is shown in the repository",
+    "call": "treeRoot",
+    "input": {
+      "file": {
+        "path": "/repo/src/app/main.ts",
+        "on": "mini"
+      },
+      "repository": {
+        "key": "repo",
+        "cwd": "/repo",
+        "on": "mini"
+      }
+    },
+    "answer": {
+      "key": "repo",
+      "cwd": "/repo",
+      "on": "mini"
+    }
+  },
+  {
+    "rule": "a file is named from its folder",
+    "call": "relativeFilePath",
+    "input": {
+      "file": {
+        "path": "/repo/src/app/main.ts",
+        "on": "mini"
+      },
+      "cwd": "/repo/"
+    },
+    "answer": "src/app/main.ts"
+  },
+  {
+    "rule": "a file elsewhere has no such name",
+    "call": "relativeFilePath",
+    "input": {
+      "file": {
+        "path": "/repo/src/app/main.ts",
+        "on": "mini"
+      },
+      "cwd": "/other"
+    },
+    "answer": null
+  },
+  {
+    "rule": "each part of the path opens the folder it is in",
+    "call": "breadcrumbMenus",
+    "input": {
+      "file": {
+        "path": "/repo/src/app/main.ts",
+        "on": "mini"
+      },
+      "cwd": "/repo"
+    },
+    "answer": [
+      {
+        "label": "repo",
+        "path": "/repo",
+        "isFile": false,
+        "directory": "/repo"
+      },
+      {
+        "label": "src",
+        "path": "/repo/src",
+        "isFile": false,
+        "directory": "/repo/src"
+      },
+      {
+        "label": "app",
+        "path": "/repo/src/app",
+        "isFile": false,
+        "directory": "/repo/src/app"
+      },
+      {
+        "label": "main.ts",
+        "path": "/repo/src/app/main.ts",
+        "isFile": true,
+        "directory": "/repo/src/app"
+      }
+    ]
+  },
+  {
+    "rule": "a document starts at the name of its project",
+    "call": "breadcrumbMenus",
+    "input": {
+      "file": {
+        "path": "/projects/prj_1/artifacts/docs/report.md",
+        "on": "mini",
+        "project": {
+          "directory": "/projects/prj_1",
+          "label": "vibest"
+        }
+      },
+      "cwd": "/repo"
+    },
+    "answer": [
+      {
+        "label": "vibest",
+        "path": "/projects/prj_1",
+        "isFile": false,
+        "directory": "/projects/prj_1"
+      },
+      {
+        "label": "artifacts",
+        "path": "/projects/prj_1/artifacts",
+        "isFile": false,
+        "directory": "/projects/prj_1/artifacts"
+      },
+      {
+        "label": "docs",
+        "path": "/projects/prj_1/artifacts/docs",
+        "isFile": false,
+        "directory": "/projects/prj_1/artifacts/docs"
+      },
+      {
+        "label": "report.md",
+        "path": "/projects/prj_1/artifacts/docs/report.md",
+        "isFile": true,
+        "directory": "/projects/prj_1/artifacts/docs"
+      }
+    ]
+  },
+  {
+    "rule": "a file elsewhere shows its last three parts",
+    "call": "breadcrumbMenus",
+    "input": {
+      "file": {
+        "path": "/repo/src/app/main.ts",
+        "on": "mini"
+      },
+      "cwd": "/other"
+    },
+    "answer": [
+      {
+        "label": "src",
+        "path": "/repo/src",
+        "isFile": false,
+        "directory": "/repo/src"
+      },
+      {
+        "label": "app",
+        "path": "/repo/src/app",
+        "isFile": false,
+        "directory": "/repo/src/app"
+      },
+      {
+        "label": "main.ts",
+        "path": "/repo/src/app/main.ts",
+        "isFile": true,
+        "directory": "/repo/src/app"
+      }
+    ]
+  },
+  {
+    "rule": "a name that starts with the words comes first, then one that has them, then a path that has them",
+    "call": "filterRepoFiles",
+    "input": {
+      "paths": [
+        "src/m/e/t/a.ts",
+        "src/meta/index.ts",
+        "src/shared/file-meta.ts",
+        "src/shared/meta.ts",
+        "README.md"
+      ],
+      "query": "META",
+      "limit": 80
+    },
+    "answer": [
+      "src/shared/meta.ts",
+      "src/shared/file-meta.ts",
+      "src/meta/index.ts",
+      "src/m/e/t/a.ts"
+    ]
+  },
+  {
+    "rule": "without words the files are in the order of git",
+    "call": "filterRepoFiles",
+    "input": {
+      "paths": [
+        "src/m/e/t/a.ts",
+        "src/meta/index.ts",
+        "src/shared/file-meta.ts",
+        "src/shared/meta.ts",
+        "README.md"
+      ],
+      "query": " ",
+      "limit": 2
+    },
+    "answer": [
+      "src/m/e/t/a.ts",
+      "src/meta/index.ts"
+    ]
+  },
+  {
+    "rule": "the properties at the start are not shown, and their title names the document",
+    "call": "markdownDocument",
+    "input": {
+      "text": "---\ntitle: \"Build notes\"\n---\n# Build quirks\n\nUse Bun.\n"
+    },
+    "answer": {
+      "body": "# Build quirks\n\nUse Bun.\n",
+      "title": "Build notes"
+    }
+  },
+  {
+    "rule": "without a title the first heading names it",
+    "call": "markdownDocument",
+    "input": {
+      "text": "# Build quirks\n\nUse Bun.\n"
+    },
+    "answer": {
+      "body": "# Build quirks\n\nUse Bun.\n",
+      "title": "Build quirks"
+    }
+  }
+]
