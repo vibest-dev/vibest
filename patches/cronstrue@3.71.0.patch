@@ -1,0 +1,37 @@
+diff --git a/dist/cronstrue.js b/dist/cronstrue.js
+index 23619d6eff3b8346627b684dde78fa6d3da27ad2..ec040c7e5acb529012eaabca98711f8db16361ca 100644
+--- a/dist/cronstrue.js
++++ b/dist/cronstrue.js
+@@ -373,7 +373,7 @@ var ExpressionDescriptor = (function () {
+             options.use24HourTimeFormat = this.i18n.use24HourTimeFormatByDefault();
+         }
+     }
+-    ExpressionDescriptor.toString = function (expression, _a) {
++    Object.defineProperty(ExpressionDescriptor, "toString", { value: function (expression, _a) {
+         var _b = _a === void 0 ? {} : _a, _c = _b.throwExceptionOnParseError, throwExceptionOnParseError = _c === void 0 ? true : _c, _d = _b.verbose, verbose = _d === void 0 ? false : _d, _e = _b.dayOfWeekStartIndexZero, dayOfWeekStartIndexZero = _e === void 0 ? true : _e, _f = _b.monthStartIndexZero, monthStartIndexZero = _f === void 0 ? false : _f, use24HourTimeFormat = _b.use24HourTimeFormat, _g = _b.trimHoursLeadingZero, trimHoursLeadingZero = _g === void 0 ? false : _g, _h = _b.locale, locale = _h === void 0 ? null : _h, _j = _b.logicalAndDayFields, logicalAndDayFields = _j === void 0 ? false : _j;
+         var options = {
+             throwExceptionOnParseError: throwExceptionOnParseError,
+@@ -386,7 +386,7 @@ var ExpressionDescriptor = (function () {
+             logicalAndDayFields: logicalAndDayFields,
+         };
+         return new ExpressionDescriptor(expression, options).getFullDescription();
+-    };
++    } });
+     ExpressionDescriptor.initialize = function (localesLoader, defaultLocale) {
+         if (defaultLocale === void 0) { defaultLocale = "en"; }
+         ExpressionDescriptor.specialCharacters = ["/", "-", ",", "*"];
+@@ -1306,13 +1306,12 @@ var __webpack_exports__ = {};
+ var exports = __webpack_exports__;
+ 
+ Object.defineProperty(exports, "__esModule", ({ value: true }));
+-exports.toString = void 0;
+ var expressionDescriptor_1 = __webpack_require__(8333);
+ var enLocaleLoader_1 = __webpack_require__(3747);
+ expressionDescriptor_1.ExpressionDescriptor.initialize(new enLocaleLoader_1.enLocaleLoader());
+ exports["default"] = expressionDescriptor_1.ExpressionDescriptor;
+ var cronstrue_toString = expressionDescriptor_1.ExpressionDescriptor.toString;
+-exports.toString = cronstrue_toString;
++Object.defineProperty(exports, "toString", { value: cronstrue_toString, enumerable: true });
+ 
+ })();
+ 

@@ -9,6 +9,7 @@ import {
   type SessionRef,
   type SessionReply,
 } from "@vibest/state/vibest-model"
+import cronstrue from "cronstrue"
 
 import { sessionName } from "../../shared/control-name.ts"
 import type { HubAutomation } from "../../shared/hub-data.ts"
@@ -30,12 +31,38 @@ export const durationText = (every: string): string => {
   return `${match[1]} ${unit}${match[1] === "1" ? "" : "s"}`
 }
 
+const DAILY_TIMES = /^At [\d:, and]+$/
+
+const cronLabel = (cron: string): string => {
+  try {
+    const text = cronstrue.toString(cron, { use24HourTimeFormat: true })
+
+    return DAILY_TIMES.test(text) ? `${text}, every day` : text
+  } catch {
+    return `Cron ${cron}`
+  }
+}
+
+const OFFSET = /\d(?:z|[+-]\d{2}:?\d{2})$/i
+
+const two = (value: number): string => String(value).padStart(2, "0")
+
+const localTime = (at: number): string => {
+  const d = new Date(at)
+
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+export const triggerWithZone = ({ trigger, timeZone }: HubAutomation): string =>
+  trigger.type === "at" && OFFSET.test(trigger.at) ? triggerLabel(trigger) : `${triggerLabel(trigger)} · ${timeZone}`
+
 export const triggerLabel = (trigger: typeof Automation.Trigger.Encoded): string => {
   if (trigger.type === "every") return `Every ${durationText(trigger.every)}`
 
-  if (trigger.type === "cron") return `Cron ${trigger.cron}`
+  if (trigger.type === "cron") return cronLabel(trigger.cron)
 
-  if (trigger.type === "at") return `At ${trigger.at.replace("T", " ")}`
+  if (trigger.type === "at")
+    return `Once, ${OFFSET.test(trigger.at) ? localTime(Date.parse(trigger.at)) : trigger.at.replace("T", " ")}`
 
   return `On ${trigger.server} ${trigger.event}`
 }
@@ -57,7 +84,7 @@ export const nextRun = (automation: HubAutomation, now: number): string => {
 
   if (automation.status !== "active" || at === undefined) return "—"
 
-  if (at <= now) return "Now"
+  if (at <= now) return "now"
 
   const left = relativeTime(now, at)
 
@@ -65,9 +92,6 @@ export const nextRun = (automation: HubAutomation, now: number): string => {
 }
 
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
-
-export const actionText = ({ action }: HubAutomation): string =>
-  action.type === "prompt" ? oneLine(action.prompt) : (action.codeFile ?? "Code")
 
 interface Placed {
   readonly environmentId: string
@@ -84,18 +108,24 @@ export type AttentionGroup = ProjectSection<VibestAttention>
 
 const placeKey = (environmentId: string, projectId: string): string => `${environmentId}:${projectId}`
 
-export const groupByProject = <T extends Placed>(
-  items: readonly T[],
-  groups: readonly ProjectGroup[],
-): ProjectSection<T>[] => {
+export const projectFinder = (groups: readonly ProjectGroup[]) => {
   const groupOf = new Map(
     groups.flatMap((g) => g.members.map((m) => [placeKey(m.environmentId, m.project.project.projectId), g] as const)),
   )
 
+  return (item: Placed): ProjectGroup | null => groupOf.get(placeKey(item.environmentId, item.projectId)) ?? null
+}
+
+export const groupByProject = <T extends Placed>(
+  items: readonly T[],
+  groups: readonly ProjectGroup[],
+): ProjectSection<T>[] => {
+  const projectOf = projectFinder(groups)
+
   const byKey = new Map<string, { group: ProjectGroup | null; items: T[] }>()
 
   for (const item of items) {
-    const group = groupOf.get(placeKey(item.environmentId, item.projectId)) ?? null
+    const group = projectOf(item)
     const key = group?.key ?? placeKey(item.environmentId, item.projectId)
     const found = byKey.get(key)
 
@@ -135,21 +165,44 @@ export const lastReplyId = (replies: readonly SessionReply[], ref: SessionRef): 
 export const issueUpdate = (updates: readonly IssueUpdate[], item: VibestAttention): IssueUpdate | null =>
   updates.find((u) => u.environmentId === item.environmentId && u.issueId === item.issueId) ?? null
 
-const STATUS_RANK = new Map<HubAutomation["status"], number>([
-  ["active", 0],
-  ["paused", 1],
-  ["done", 2],
-])
+const isOver = ({ status, trigger, nextDueAt }: HubAutomation, now: number): boolean =>
+  status === "done" || (status === "paused" && trigger.type === "at" && (nextDueAt ?? 0) <= now)
 
-export const automationsInOrder = (automations: readonly HubAutomation[]): HubAutomation[] =>
-  [...automations].sort((a, b) => STATUS_RANK.get(a.status)! - STATUS_RANK.get(b.status)!)
+const latest = (automation: HubAutomation): number => automation.lastRunAt ?? automation.updatedAt
 
-export const automationMeta = (automation: HubAutomation, now: number): string => {
-  if (automation.status === "active") return `${triggerLabel(automation.trigger)} · ${nextRun(automation, now)}`
+const due = ({ retryAt, nextDueAt }: HubAutomation): number => retryAt ?? nextDueAt ?? Number.MAX_SAFE_INTEGER
 
-  if (automation.status === "paused") return `Paused · ${triggerLabel(automation.trigger)}`
+export interface AutomationSection {
+  readonly title: string
+  readonly shown: number
+  readonly items: readonly HubAutomation[]
+}
 
-  return automation.lastRunAt === undefined ? "Done" : `Done · ran ${ago(automation.lastRunAt, now)}`
+export const automationSections = (automations: readonly HubAutomation[], now: number): AutomationSection[] => {
+  const over = automations.filter((a) => isOver(a, now))
+  const paused = automations.filter((a) => a.status === "paused" && !isOver(a, now))
+
+  return [
+    {
+      title: "Active",
+      shown: Number.MAX_SAFE_INTEGER,
+      items: automations.filter((a) => a.status === "active").sort((a, b) => due(a) - due(b)),
+    },
+    { title: "Paused", shown: 5, items: paused.sort((a, b) => b.updatedAt - a.updatedAt) },
+    { title: "Finished", shown: 0, items: over.sort((a, b) => latest(b) - latest(a)) },
+  ].filter((section) => section.items.length > 0)
+}
+
+export const hasFailed = (automation: HubAutomation, now: number): boolean =>
+  automation.lastOutcome === "failed" && !isOver(automation, now)
+
+export const automationNow = (automation: HubAutomation, now: number): string => {
+  if (hasFailed(automation, now)) return "Last run failed"
+
+  if (automation.status === "active")
+    return automation.trigger.type === "event" ? "Waiting for the event" : `Next run ${nextRun(automation, now)}`
+
+  return automation.lastRunAt === undefined ? "Never ran" : `Ran ${ago(automation.lastRunAt, now)}`
 }
 
 const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`
