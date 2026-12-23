@@ -2,7 +2,6 @@
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
@@ -44,13 +43,15 @@ pub fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
         refusal: None,
     });
     let name = form.read(cx).name.clone();
-    window.open_dialog(cx, move |dialog, _, cx| {
+    // Kit draws the buttons of an alert dialog only.
+    window.open_alert_dialog(cx, move |dialog, _, cx| {
         let filled = form.clone();
         glass::surface(dialog, cx)
-            .w(px(WIDTH))
+            .width(px(WIDTH))
             .title("Add a machine")
             .child(form.clone())
-            .button_props(DialogButtonProps::default().ok_text("Add").show_cancel(true))
+            .ok_text("Add")
+            .show_cancel(true)
             .on_ok(move |_, window, cx| {
                 filled.update(cx, |form, cx| form.add(window, cx));
                 // It closes when the machine is added.
