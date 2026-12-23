@@ -1,10 +1,14 @@
 # Vibest
 
-**The multi-agent harness.** One coding agent starts others, messages them and gets their answers back, across Claude Code, Grok Build, Pi, Antigravity and OpenCode. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
+**The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.
+
+Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each agent started this way has its own terminal, inbox and Git worktree, so many can work in parallel without editing the same checkout, and you can open any of them and step in. A running task can move to a different coding agent with its messages and its worktree, and agents can run on your other machines.
+
+Close the window and the agents keep working. Restart Vibest and the sessions and waiting messages are still there. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
 
 ## Get started
 
-On macOS or Linux, with one of those coding agents installed and signed in:
+On macOS or Linux, with one of these coding agents installed and signed in:
 
 ```sh
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
@@ -34,7 +38,7 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 
 ## How it works
 
-You talk to one agent; it runs the same `vibest` command you do to direct the others:
+Agents direct each other with the same `vibest` command you use:
 
 ```sh
 vibest run --harness grok --title 'Fix flaky login' -- 'Find out why the login test is flaky and fix it'
@@ -45,9 +49,8 @@ vibest handoff ses_7f3a --harness claude   # same session, same worktree, anothe
 
 - **Inbox.** A message to a busy agent waits until its current turn ends.
 - **Isolated work.** Each agent that another agent starts gets its own worktree, so parallel agents do not edit the same checkout.
-- **Terminals.** Agents run in herdr-core, so they keep working when you close the window. Open any agent's terminal and talk to it directly.
+- **Terminals.** Agents run in herdr-core, so they keep working when you close the window.
 - **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
-- **Other machines.** Agents can run on your other machines and report back to the same conversation.
 
 ## Documents
 
