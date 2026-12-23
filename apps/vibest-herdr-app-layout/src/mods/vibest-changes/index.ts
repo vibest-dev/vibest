@@ -1,10 +1,10 @@
+import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, readTextFile, watchFolder } from "herdr"
 
 import { git, READ, readChanged } from "../../shared/git-read.ts"
-import { BASE_REFS, compareBase } from "../../shared/git-refs.ts"
 import { panelShows } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
