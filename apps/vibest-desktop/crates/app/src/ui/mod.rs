@@ -36,7 +36,7 @@ use vibest_state::model::{Session, is_disconnected, shown_status};
 use crate::glass;
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
-use crate::style::{BODY, EDGE, LIGHTS_INSET, palette};
+use crate::style::{BODY, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, palette};
 
 use parts::{Reveal, color, empty_state, pane};
 
@@ -166,11 +166,9 @@ pub struct Desktop {
     favicons: HashMap<String, Option<PathBuf>>,
 }
 
-/// Where main.rs puts AppKit's traffic lights (layouts/vibest.json traffic_lights): the sidebar's header, or with the
-/// sidebar hidden the page's first bar, leaves room for them.
-pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(15.), px(19.));
-/// Between the sidebar, a page's panes and the terminal beside its panel (layouts/vibest.json gap).
-const GAP: f32 = 4.;
+/// Where main.rs puts AppKit's traffic lights: the sidebar's header, or with the sidebar hidden the page's first bar,
+/// leaves room for them.
+pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(LIGHTS_LEFT), px(LIGHTS_TOP));
 
 impl Desktop {
     pub fn new(snapshot: Arc<Snapshot>, start: Start, client: Client, cx: &mut Context<Self>) -> Self {

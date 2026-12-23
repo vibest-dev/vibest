@@ -12,6 +12,9 @@ use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
 include!(concat!(env!("OUT_DIR"), "/numbers.rs"));
 
+/// Between the window's panes: herdr-app draws a divider within a gap, and adds the two.
+pub const GAP: f32 = PANE_GAP + DIVIDER;
+
 /// The interface's font and the terminal's; assets::fonts has their files.
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "Geist Mono";

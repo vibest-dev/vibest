@@ -1,6 +1,6 @@
 //! Reads what the desktop client shares with the herdr-app vibest layout (apps/vibest-herdr-app-layout/src) into Rust:
-//! `theme.rs`, one `Palette` constant per mode; `numbers.rs`, the sizes its views share; `icons.rs`, its icons and the
-//! ones it takes from herdr-app (assets/mods), each by the path the layout names it with.
+//! `theme.rs`, one `Palette` constant per mode; `numbers.rs`, the sizes its views share and those of its frame;
+//! `icons.rs`, its icons and the ones it takes from herdr-app (assets/mods), each by the path the layout names it with.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -8,6 +8,21 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 const LAYOUT: &str = "../../../vibest-herdr-app-layout/src";
+/// The sizes the layout's frame gives its parts: our name, the part, and where the part says it.
+const FRAME: [(&str, &str, &str); 12] = [
+    ("LIGHTS_LEFT", "root", "/traffic_lights/0"),
+    ("LIGHTS_TOP", "root", "/traffic_lights/1"),
+    ("SIDEBAR_WIDTH", "sidebar", "/size/px"),
+    ("SIDEBAR_MIN", "sidebar", "/min"),
+    ("SIDEBAR_MAX", "sidebar", "/max"),
+    ("SIDEBAR_HEADER", "sidebar-header", "/size/px"),
+    ("SIDEBAR_FOOTER", "sidebar-footer", "/size/px"),
+    ("MAIN_MIN", "workspace-main", "/min"),
+    ("PANEL_MIN", "right-panel", "/min"),
+    ("PANEL_WEIGHT", "right-panel", "/size/weight"),
+    ("DIVIDER", "root", "/divider/width"),
+    ("PANE_GAP", "root", "/gap"),
+];
 const NUMBERS: [&str; 5] = ["metrics", "text-size", "tokens", "icon-button", "sidebar-toggle"];
 
 fn read(path: &str) -> String {
@@ -42,6 +57,24 @@ fn numbers() -> String {
                 writeln!(out, "pub const {name}: f32 = {value};").unwrap();
             }
         }
+    }
+    out
+}
+
+fn part<'v>(at: &'v Value, id: &str) -> Option<&'v Value> {
+    if at["id"] == id {
+        return Some(at);
+    }
+    at["children"].as_array()?.iter().find_map(|child| part(child, id))
+}
+
+fn frame() -> String {
+    let root: Value = serde_json::from_str(&read(&format!("{LAYOUT}/layouts/vibest.json"))).expect("JSON");
+    let mut out = String::new();
+    for (name, id, at) in FRAME {
+        let size = part(&root, id).and_then(|part| part.pointer(at)?.as_f64());
+        let size = size.unwrap_or_else(|| panic!("the layout's {id} has no {at}"));
+        writeln!(out, "pub const {name}: f32 = {size}_f32;").unwrap();
     }
     out
 }
@@ -129,6 +162,6 @@ fn main() {
         out.push_str("};\n");
     }
     generate("theme.rs", out);
-    generate("numbers.rs", numbers());
+    generate("numbers.rs", numbers() + &frame());
     generate("icons.rs", icons());
 }

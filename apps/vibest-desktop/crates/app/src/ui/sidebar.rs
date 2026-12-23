@@ -24,13 +24,10 @@ use crate::glass;
 use crate::live::now;
 use crate::model::ago;
 use crate::style::{
-    BAR_TOP, BODY, CARD_BORDER, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, palette, toggle_mode,
+    BAR_TOP, BODY, CARD_BORDER, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, SIDEBAR_FOOTER,
+    SIDEBAR_HEADER, SIDEBAR_WIDTH, palette, toggle_mode,
 };
 
-/// layouts/vibest.json: the sidebar's width, and the heights of its header and footer.
-const WIDTH: f32 = 256.;
-const HEADER: f32 = 41.;
-const FOOTER: f32 = 32.;
 /// projects-view.ts and sidebar.ts.
 const ROW: f32 = 32.;
 const TILE: f32 = 22.;
@@ -274,7 +271,7 @@ fn header(cx: &mut Context<Desktop>) -> impl IntoElement {
         .flex()
         .flex_none()
         .items_center()
-        .h(px(HEADER))
+        .h(px(SIDEBAR_HEADER))
         .pl(px(LIGHTS_INSET))
         .pr(px(16.))
         .pt(px(BAR_TOP))
@@ -312,7 +309,7 @@ pub fn first_bar(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
 fn footer(cx: &mut Context<Desktop>) -> impl IntoElement {
     h_flex()
         .flex_none()
-        .h(px(FOOTER))
+        .h(px(SIDEBAR_FOOTER))
         .px(px(4. + (HIT_BOX - CHROME_ICON) / 2.))
         .gap(px(8.))
         .child(
@@ -372,7 +369,7 @@ pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         cx,
     );
     v_flex()
-        .w(px(WIDTH))
+        .w(px(SIDEBAR_WIDTH))
         .h_full()
         .flex_none()
         .child(header(cx))

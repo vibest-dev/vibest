@@ -1,11 +1,12 @@
 use std::path::Path;
 
-use vibest_desktop::style::{BAR_PAD, LIGHTS_INSET, TAB_HEIGHT};
+use vibest_desktop::style::{BAR_PAD, GAP, LIGHTS_INSET, PANEL_WEIGHT, SIDEBAR_WIDTH, TAB_HEIGHT};
 use vibest_desktop::theme::{DARK, LIGHT, Rgba};
 
 #[test]
 fn sizes_come_from_the_layout() {
     assert_eq!((LIGHTS_INSET, BAR_PAD, TAB_HEIGHT), (70., 6., 28.));
+    assert_eq!((SIDEBAR_WIDTH, GAP, PANEL_WEIGHT), (256., 6., 1.4));
 }
 
 #[test]

@@ -128,6 +128,7 @@ jobs:
             packages/herdr-core-sdk/schema/hc-version.json \
             packages/state/fixtures \
             apps/vibest-herdr-app-layout/src/themes \
+            apps/vibest-herdr-app-layout/src/layouts/vibest.json \
             apps/vibest-herdr-app-layout/src/shared/{metrics,text-size,tokens,icon-button,sidebar-toggle}.ts \
             'apps/vibest-herdr-app-layout/src/mods/*.svg' \
             .github/workflows/ci.yml)

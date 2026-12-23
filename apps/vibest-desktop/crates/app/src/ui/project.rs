@@ -19,17 +19,14 @@ use super::overview::overview;
 use super::panel_tabs::{self, panel_tabs};
 use super::parts::{color, icon, pane};
 use super::topbar::{self, topbar};
-use super::{Desktop, GAP, PanelMode, Tab};
+use super::{Desktop, PanelMode, Tab};
 use crate::model::ProjectData;
 use crate::style::{
-    BODY, CARD_INSET_X, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, TERMINAL, TERMINAL_WEIGHT, palette,
+    BODY, CARD_INSET_X, EMPTY_STATE_ICON, GAP, INLINE_GAP, MAIN_MIN, META, MONO, PANEL_MIN, PANEL_WEIGHT, RADIUS,
+    TERMINAL, TERMINAL_WEIGHT, palette,
 };
 use crate::theme::Palette;
 
-/// layouts/vibest.json: the least width of the conversation, and of the panel, which takes 1.4 times its share.
-const MAIN_MIN: f32 = 320.;
-const PANEL_MIN: f32 = 364.;
-const PANEL_WEIGHT: f32 = 1.4;
 const SCREEN_LINE: f32 = 18.;
 
 pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) -> AnyElement {
