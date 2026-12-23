@@ -15,6 +15,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
+  Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
+  or dragging moves it.
 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
