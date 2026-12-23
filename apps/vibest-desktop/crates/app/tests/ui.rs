@@ -350,6 +350,7 @@ fn dragging_the_room_between_panes_resizes_them_within_the_layouts_limits(cx: &m
             assert_eq!(drag("sidebar-edge", x).0.left(), px(EDGE + width + GAP));
         }
         let (page, least) = drag("panel-edge", 310.);
+        assert_eq!(least.size.width, px(GAP));
         let (_, most) = drag("panel-edge", 1190.);
         let between = f32::from(page.size.width - (most.left() - least.left()));
         assert!((between - (MAIN_MIN + GAP + PANEL_MIN)).abs() < 1.);

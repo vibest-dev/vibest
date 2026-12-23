@@ -53,7 +53,7 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
     let terminal = (desktop.panel != PanelMode::Panel).then(|| terminal(desktop, group, data, cx));
     let panel =
         matches!(desktop.panel, PanelMode::Split | PanelMode::Panel).then(|| panel(desktop, group, tab, data, cx));
-    let edge = (desktop.panel == PanelMode::Split).then(|| divider("panel-edge", PanelEdge, palette(cx)));
+    let edge = (desktop.panel == PanelMode::Split).then(|| divider("panel-edge", PanelEdge));
     h_flex()
         .flex_1()
         .h_full()
