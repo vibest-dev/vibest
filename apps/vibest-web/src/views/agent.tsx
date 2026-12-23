@@ -88,6 +88,7 @@ interface AgentProps {
 interface Edits {
   readonly added: number
   readonly removed: number
+  readonly removedUnknown: boolean
   readonly partial: boolean
 }
 
@@ -165,9 +166,11 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
               <Text mono nowrap size="xs" tone="success">
                 +{edits.added}
               </Text>
-              <Text mono nowrap size="xs" tone="destructive">
-                −{edits.removed}
-              </Text>
+              {edits.removedUnknown ? null : (
+                <Text mono nowrap size="xs" tone="destructive">
+                  −{edits.removed}
+                </Text>
+              )}
             </Inline>
           )}
           {archived ? null : (
@@ -523,9 +526,11 @@ function PartView({ row: { part, opens }, role, sender, where }: PartProps) {
           <Text size="xs" tone="success">
             +{part.data.added}
           </Text>
-          <Text size="xs" tone="destructive">
-            −{part.data.removed}
-          </Text>
+          {part.data.removedUnknown ? null : (
+            <Text size="xs" tone="destructive">
+              −{part.data.removed}
+            </Text>
+          )}
         </>
       )
 
@@ -722,6 +727,7 @@ function useConversation(
   const edits = {
     added: edited.reduce((n, e) => n + e.added, 0),
     removed: edited.reduce((n, e) => n + e.removed, 0),
+    removedUnknown: edited.some((e) => e.removedUnknown),
     partial: transcript !== null && transcript.before !== null,
   }
 

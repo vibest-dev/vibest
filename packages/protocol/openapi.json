@@ -6912,7 +6912,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.queue.remove",
+        "operationId": "experimental.session.takeBack",
         "parameters": [
           {
             "name": "sessionId",
@@ -42908,6 +42908,13 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "removedUnknown": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                   }
                 },
                 "required": [
@@ -43295,6 +43302,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "removedUnknown": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ],
+                  "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                 }
               },
               "required": [
@@ -43918,10 +43932,14 @@
             "items": {
               "$ref": "#/components/schemas/SessionQueuedMessage"
             }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
           }
         },
         "required": [
-          "data"
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },

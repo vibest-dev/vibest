@@ -22,7 +22,7 @@ const shown = (part: T.Part) => {
     case "dynamic-tool":
       return ["tool", part.toolName, part.state, resultOf(part), part.callProviderMetadata.vibest.title].join(":")
     case "data-vibest-edit":
-      return `edit:${part.data.path}:+${part.data.added}-${part.data.removed}`
+      return `edit:${part.data.path}:+${part.data.added}-${part.data.removedUnknown ? "?" : part.data.removed}`
     case "data-vibest-todos":
       return `todos:${part.data.items.map((item) => `${item.status}=${item.text}`).join()}`
     case "data-vibest-background":

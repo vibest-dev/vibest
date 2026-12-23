@@ -9,6 +9,7 @@ import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
+import { handoffOf } from "./system-prompt.ts"
 import { type Handed, inTurns, turnOf, withSenders } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
@@ -125,15 +126,17 @@ export const layer = Layer.effect(
     const handedIn = Effect.fnUntraced(function* (session: Session, executionId: number) {
       const rows = yield* inboxStore.handedIn(session.id, executionId)
 
-      return yield* Effect.forEach(rows, (row: InboxRow) =>
-        Effect.map(attachments.shown(session, row), ({ text, files }): Handed => ({
+      return yield* Effect.forEach(rows, ({ handoff, ...stored }) => {
+        const row: InboxRow = handoff ? { ...stored, text: handoffOf(stored.text) } : stored
+
+        return Effect.map(attachments.shown(session, row), ({ text, files }): Handed => ({
           ...row,
           parts: [
             ...(text === "" ? [] : [{ type: "text" as const, text }]),
             ...files.map(({ name, size }) => T.file(`${SENT_FILE}${name}`, mediaTypeOf(name), "", name, size)),
           ],
-        })),
-      )
+        }))
+      })
     })
 
     const pageOf = Effect.fnUntraced(function* (

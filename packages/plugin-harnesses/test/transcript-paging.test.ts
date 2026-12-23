@@ -14,8 +14,8 @@ import { Harness } from "@vibest/schema/harness"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, type Schema, Stream } from "effect"
 
-import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
-import { fileTranscript, linesOf } from "../src/transcript-file.ts"
+import { claudeTranscript, claudeTranscriptPath, claudeTranscriptReader } from "../src/claude-transcript.ts"
+import { linesOf } from "../src/transcript-file.ts"
 
 const HOME = "/home/u"
 const DIRECTORY = "/work/repo"
@@ -23,8 +23,14 @@ const CONVERSATION = "c0ffee"
 const FILE = claudeTranscriptPath({ userHome: HOME, directory: DIRECTORY, harnessSessionId: CONVERSATION })
 const file = { text: "" }
 
-const record = (uuid: string, parentUuid: string | null, type: "user" | "assistant", content: Schema.Json) =>
-  `${JSON.stringify({ uuid, parentUuid, type, timestamp: "2026-12-19T10:00:00.000Z", message: { role: type, content } })}\n`
+const record = (
+  uuid: string,
+  parentUuid: string | null,
+  type: "user" | "assistant",
+  content: Schema.Json,
+  toolUseResult?: Schema.Json,
+) =>
+  `${JSON.stringify({ uuid, parentUuid, type, timestamp: "2026-12-19T10:00:00.000Z", message: { role: type, content }, toolUseResult })}\n`
 
 const history = Array.from(
   { length: 120 },
@@ -56,7 +62,7 @@ const disk = FileSystem.makeNoop({
 const claude: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("claude"),
-  transcript: fileTranscript(disk, claudeTranscriptPath, claudeTranscript),
+  transcript: claudeTranscriptReader(disk),
 }
 
 const transcript = Transcript.layer.pipe(
@@ -138,6 +144,34 @@ describe("Claude transcript paging", () => {
         const ref = toolOf(done)?.callProviderMetadata.vibest.ref
         assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })
       }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("the task list of the last turn is the same read from its place as read with the whole conversation", () =>
+    Effect.gen(function* () {
+      const service = yield* Transcript.Service
+
+      const used = (id: string, name: string, input: Schema.Json) => [{ type: "tool_use", id, name, input }]
+      const done = (id: string) => [{ type: "tool_result", tool_use_id: id, content: "ok" }]
+
+      const created =
+        record("p1", null, "user", "Fix the sum") +
+        record("c1", "p1", "assistant", used("t1", "TaskCreate", { subject: "Fix the sum" })) +
+        record("c2", "c1", "user", done("t1"), { task: { id: "1", subject: "Fix the sum" } })
+
+      file.text =
+        created +
+        record("p2", "c2", "user", "Go on") +
+        record("c3", "p2", "assistant", used("t2", "TaskUpdate", { taskId: "1", status: "completed" })) +
+        record("c4", "c3", "user", done("t2"), { success: true, taskId: "1" })
+
+      const page = yield* service.page("ses_a", { limit: 50 })
+      const { messages } = yield* service.page("ses_a", { after: page.messages[2]!.id, limit: 50 })
+      assert.deepStrictEqual(messages, page.messages.slice(2))
+      assert.deepStrictEqual(messages[1]?.parts.at(-1), {
+        type: "data-vibest-todos",
+        data: { toolCallId: "t2", items: [{ text: "Fix the sum", status: "completed" }] },
+      })
+    }).pipe(Effect.provide(transcript)),
   )
 
   it.effect(

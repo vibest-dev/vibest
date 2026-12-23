@@ -51,9 +51,7 @@ var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.co
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalSessionQueue = Endpoint{ID: "experimental.session.queue", Method: "GET", Path: "/api/experimental/session/{sessionId}/queue", SSE: false, JSON: true}
-var EndpointExperimentalSessionQueueRemove = Endpoint{ID: "experimental.session.queue.remove", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/queue/{messageId}", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.request.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestAnswer = Endpoint{ID: "experimental.session.request.answer", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}", SSE: false, JSON: false}
+var EndpointExperimentalSessionTakeBack = Endpoint{ID: "experimental.session.takeBack", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/queue/{messageId}", SSE: false, JSON: true}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
@@ -65,7 +63,6 @@ var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST",
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
-var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
 var EndpointInboxSubscribe = Endpoint{ID: "inbox.subscribe", Method: "GET", Path: "/api/inbox/subscribe", SSE: true, JSON: false}
 var EndpointInboxTake = Endpoint{ID: "inbox.take", Method: "POST", Path: "/api/inbox/take", SSE: false, JSON: true}
 var EndpointInboxWait = Endpoint{ID: "inbox.wait", Method: "POST", Path: "/api/inbox/wait", SSE: false, JSON: true}
@@ -177,9 +174,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalServerRequests,
 	EndpointExperimentalSessionLog,
 	EndpointExperimentalSessionQueue,
-	EndpointExperimentalSessionQueueRemove,
-	EndpointExperimentalSessionRequestList,
-	EndpointExperimentalSessionRequestAnswer,
+	EndpointExperimentalSessionTakeBack,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
 	EndpointFsFind,
@@ -191,7 +186,6 @@ var AllEndpoints = []Endpoint{
 	EndpointHookGuard,
 	EndpointHookPrompt,
 	EndpointHookReady,
-	EndpointHookRequest,
 	EndpointInboxSubscribe,
 	EndpointInboxTake,
 	EndpointInboxWait,
@@ -299,8 +293,7 @@ var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResp
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
 var RouteExperimentalSessionQueue = Route[ExperimentalSessionQueueResponse]{EndpointExperimentalSessionQueue}
-var RouteExperimentalSessionQueueRemove = Route[ExperimentalSessionQueueRemoveResponse]{EndpointExperimentalSessionQueueRemove}
-var RouteExperimentalSessionRequestList = Route[ExperimentalSessionRequestListResponse]{EndpointExperimentalSessionRequestList}
+var RouteExperimentalSessionTakeBack = Route[ExperimentalSessionTakeBackResponse]{EndpointExperimentalSessionTakeBack}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
 var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
@@ -310,7 +303,6 @@ var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
 var RouteHookGuard = Route[HookGuardResponse]{EndpointHookGuard}
 var RouteHookPrompt = Route[HookPromptResponse]{EndpointHookPrompt}
 var RouteHookReady = Route[HookReadyResponse]{EndpointHookReady}
-var RouteHookRequest = Route[HookRequestResponse]{EndpointHookRequest}
 var RouteInboxTake = Route[InboxTakeResponse]{EndpointInboxTake}
 var RouteInboxWait = Route[InboxWaitResponse]{EndpointInboxWait}
 var RouteIntegrationList = Route[IntegrationListResponse]{EndpointIntegrationList}
@@ -446,10 +438,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionLog.Decode(data)
 	case "experimental.session.queue":
 		return true, RouteExperimentalSessionQueue.Decode(data)
-	case "experimental.session.queue.remove":
-		return true, RouteExperimentalSessionQueueRemove.Decode(data)
-	case "experimental.session.request.list":
-		return true, RouteExperimentalSessionRequestList.Decode(data)
+	case "experimental.session.takeBack":
+		return true, RouteExperimentalSessionTakeBack.Decode(data)
 	case "experimental.session.transcript":
 		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
@@ -468,8 +458,6 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteHookPrompt.Decode(data)
 	case "hook.ready":
 		return true, RouteHookReady.Decode(data)
-	case "hook.request":
-		return true, RouteHookRequest.Decode(data)
 	case "inbox.take":
 		return true, RouteInboxTake.Decode(data)
 	case "inbox.wait":
@@ -6636,23 +6624,6 @@ func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
 
 type RequestId = string
 
-type RequestNotOpenEncoded struct {
-	Tag       string         `json:"_tag"`
-	Message   *string        `json:"message,omitzero"`
-	Action    *string        `json:"action,omitzero"`
-	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
-	SessionId string         `json:"sessionId"`
-	RequestId string         `json:"requestId"`
-}
-
-func (v RequestNotOpenEncoded) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *RequestNotOpenEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RuntimeCheckChecksItem struct {
 	Ok      bool    `json:"ok"`
 	Subject *string `json:"subject,omitzero"`
@@ -7157,91 +7128,6 @@ func (v *SessionArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionAskedPermissionKind string
-
-const SessionAskedPermissionKindCommand SessionAskedPermissionKind = "command"
-const SessionAskedPermissionKindEdit SessionAskedPermissionKind = "edit"
-const SessionAskedPermissionKindRead SessionAskedPermissionKind = "read"
-const SessionAskedPermissionKindSearch SessionAskedPermissionKind = "search"
-const SessionAskedPermissionKindWeb SessionAskedPermissionKind = "web"
-const SessionAskedPermissionKindAgent SessionAskedPermissionKind = "agent"
-const SessionAskedPermissionKindOther SessionAskedPermissionKind = "other"
-
-func (v SessionAskedPermissionKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionAskedPermissionKind", variants: []string{"command", "edit", "read", "search", "web", "agent", "other"}}
-}
-
-func (v *SessionAskedPermissionKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionAskedPermission struct {
-	ToolName string                     `json:"toolName"`
-	Kind     SessionAskedPermissionKind `json:"kind"`
-	Title    string                     `json:"title"`
-	Detail   string                     `json:"detail"`
-	Options  []SessionRequestOption     `json:"options"`
-}
-
-func (v SessionAskedPermission) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionAskedPermission) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionAskedQuestion struct {
-	Questions []SessionRequestQuestion `json:"questions"`
-}
-
-func (v SessionAskedQuestion) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionAskedQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionAskedPlan struct {
-	Plan    string                 `json:"plan"`
-	Options []SessionRequestOption `json:"options"`
-}
-
-func (v SessionAskedPlan) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionAskedPlan) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionAsked struct {
-	Permission *SessionAskedPermission
-	Question   *SessionAskedQuestion
-	Plan       *SessionAskedPlan
-}
-
-func (v SessionAsked) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Permission != nil:
-		return marshalTagged("type", "permission", v.Permission)
-	case v.Question != nil:
-		return marshalTagged("type", "question", v.Question)
-	case v.Plan != nil:
-		return marshalTagged("type", "plan", v.Plan)
-	}
-	return nil, emptyEnum("SessionAsked")
-}
-
-func (v SessionAsked) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionAsked", tag: "type", variants: []string{"permission", "question", "plan"}}
-}
-
-func (v *SessionAsked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionBusyEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   string         `json:"message"`
@@ -7616,70 +7502,9 @@ func (v *SessionPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionPermissionRequestKind string
-
-const SessionPermissionRequestKindCommand SessionPermissionRequestKind = "command"
-const SessionPermissionRequestKindEdit SessionPermissionRequestKind = "edit"
-const SessionPermissionRequestKindRead SessionPermissionRequestKind = "read"
-const SessionPermissionRequestKindSearch SessionPermissionRequestKind = "search"
-const SessionPermissionRequestKindWeb SessionPermissionRequestKind = "web"
-const SessionPermissionRequestKindAgent SessionPermissionRequestKind = "agent"
-const SessionPermissionRequestKindOther SessionPermissionRequestKind = "other"
-
-func (v SessionPermissionRequestKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionPermissionRequestKind", variants: []string{"command", "edit", "read", "search", "web", "agent", "other"}}
-}
-
-func (v *SessionPermissionRequestKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionPermissionRequest struct {
-	Type     string                       `json:"type"`
-	ToolName string                       `json:"toolName"`
-	Kind     SessionPermissionRequestKind `json:"kind"`
-	Title    string                       `json:"title"`
-	Detail   string                       `json:"detail"`
-	Options  []SessionRequestOption       `json:"options"`
-}
-
-func (v SessionPermissionRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionPermissionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionPlanRequest struct {
-	Type    string                 `json:"type"`
-	Plan    string                 `json:"plan"`
-	Options []SessionRequestOption `json:"options"`
-}
-
-func (v SessionPlanRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionPlanRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionQuestionRequest struct {
-	Type      string                   `json:"type"`
-	Questions []SessionRequestQuestion `json:"questions"`
-}
-
-func (v SessionQuestionRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionQuestionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionQueue struct {
-	Data []SessionQueuedMessage `json:"data"`
+	Data   []SessionQueuedMessage `json:"data"`
+	Cursor PageCursor             `json:"cursor"`
 }
 
 func (v SessionQueue) MarshalJSON() ([]byte, error) {
@@ -7942,135 +7767,6 @@ func (v SessionReply) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionReply) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequest struct {
-	RequestId string       `json:"requestId"`
-	Asked     SessionAsked `json:"asked"`
-}
-
-func (v SessionRequest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestAnswerOption struct {
-	OptionId string  `json:"optionId"`
-	Text     *string `json:"text,omitzero"`
-}
-
-func (v SessionRequestAnswerOption) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequestAnswerOption) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestAnswerChoices struct {
-	Choices [][]string `json:"choices"`
-}
-
-func (v SessionRequestAnswerChoices) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequestAnswerChoices) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestAnswer struct {
-	Option  *SessionRequestAnswerOption
-	Choices *SessionRequestAnswerChoices
-}
-
-func (v SessionRequestAnswer) MarshalJSON() ([]byte, error) {
-	switch {
-	case v.Option != nil:
-		return marshalTagged("type", "option", v.Option)
-	case v.Choices != nil:
-		return marshalTagged("type", "choices", v.Choices)
-	}
-	return nil, emptyEnum("SessionRequestAnswer")
-}
-
-func (v SessionRequestAnswer) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionRequestAnswer", tag: "type", variants: []string{"option", "choices"}}
-}
-
-func (v *SessionRequestAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestOptionEffect string
-
-const SessionRequestOptionEffectAllow SessionRequestOptionEffect = "allow"
-const SessionRequestOptionEffectAllowAlways SessionRequestOptionEffect = "allow_always"
-const SessionRequestOptionEffectDeny SessionRequestOptionEffect = "deny"
-
-func (v SessionRequestOptionEffect) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionRequestOptionEffect", variants: []string{"allow", "allow_always", "deny"}}
-}
-
-func (v *SessionRequestOptionEffect) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestOption struct {
-	OptionId string                     `json:"optionId"`
-	Label    string                     `json:"label"`
-	Effect   SessionRequestOptionEffect `json:"effect"`
-}
-
-func (v SessionRequestOption) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequestOption) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestQuestionOptionsItem struct {
-	Label       string  `json:"label"`
-	Description *string `json:"description,omitzero"`
-}
-
-func (v SessionRequestQuestionOptionsItem) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequestQuestionOptionsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequestQuestion struct {
-	Question string                              `json:"question"`
-	Header   *string                             `json:"header,omitzero"`
-	Options  []SessionRequestQuestionOptionsItem `json:"options"`
-	Multiple bool                                `json:"multiple"`
-}
-
-func (v SessionRequestQuestion) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequestQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type SessionRequests struct {
-	Data []SessionRequest `json:"data"`
-}
-
-func (v SessionRequests) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionRequests) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8594,10 +8290,11 @@ func (v *SessionTranscriptPartType5) UnmarshalJSON(data []byte) error {
 }
 
 type SessionTranscriptPartType6Data struct {
-	ToolCallId *string `json:"toolCallId,omitzero"`
-	Path       string  `json:"path"`
-	Added      int64   `json:"added"`
-	Removed    int64   `json:"removed"`
+	ToolCallId     *string `json:"toolCallId,omitzero"`
+	Path           string  `json:"path"`
+	Added          int64   `json:"added"`
+	Removed        int64   `json:"removed"`
+	RemovedUnknown *bool   `json:"removedUnknown,omitzero"`
 }
 
 func (v SessionTranscriptPartType6Data) MarshalJSON() ([]byte, error) {
@@ -8888,9 +8585,10 @@ func (v *SessionTranscriptTurnOutcome) UnmarshalJSON(data []byte) error {
 }
 
 type SessionTranscriptTurnFilesItem struct {
-	Path    string `json:"path"`
-	Added   int64  `json:"added"`
-	Removed int64  `json:"removed"`
+	Path           string `json:"path"`
+	Added          int64  `json:"added"`
+	Removed        int64  `json:"removed"`
+	RemovedUnknown *bool  `json:"removedUnknown,omitzero"`
 }
 
 func (v SessionTranscriptTurnFilesItem) MarshalJSON() ([]byte, error) {
@@ -9669,7 +9367,6 @@ const EventSubscribeQueryTypesStringSessionUpdated EventSubscribeQueryTypesStrin
 const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesString = "session.removed"
 const EventSubscribeQueryTypesStringSessionStatus EventSubscribeQueryTypesString = "session.status"
 const EventSubscribeQueryTypesStringSessionTranscriptChanged EventSubscribeQueryTypesString = "session.transcript.changed"
-const EventSubscribeQueryTypesStringSessionRequestChanged EventSubscribeQueryTypesString = "session.request.changed"
 const EventSubscribeQueryTypesStringEnvironmentUpdated EventSubscribeQueryTypesString = "environment.updated"
 const EventSubscribeQueryTypesStringRuntimeStatus EventSubscribeQueryTypesString = "runtime.status"
 const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
@@ -9702,7 +9399,7 @@ const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesStr
 const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
 
 func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
@@ -9718,7 +9415,6 @@ const EventSubscribeQueryTypesVariant2ItemSessionUpdated EventSubscribeQueryType
 const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryTypesVariant2Item = "session.removed"
 const EventSubscribeQueryTypesVariant2ItemSessionStatus EventSubscribeQueryTypesVariant2Item = "session.status"
 const EventSubscribeQueryTypesVariant2ItemSessionTranscriptChanged EventSubscribeQueryTypesVariant2Item = "session.transcript.changed"
-const EventSubscribeQueryTypesVariant2ItemSessionRequestChanged EventSubscribeQueryTypesVariant2Item = "session.request.changed"
 const EventSubscribeQueryTypesVariant2ItemEnvironmentUpdated EventSubscribeQueryTypesVariant2Item = "environment.updated"
 const EventSubscribeQueryTypesVariant2ItemRuntimeStatus EventSubscribeQueryTypesVariant2Item = "runtime.status"
 const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
@@ -9751,7 +9447,7 @@ const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTy
 const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
 
 func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
@@ -9875,18 +9571,6 @@ func (v EventSubscribeEventSessionTranscriptChangedData) MarshalJSON() ([]byte, 
 }
 
 func (v *EventSubscribeEventSessionTranscriptChangedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type EventSubscribeEventSessionRequestChangedData struct {
-	SessionId string `json:"sessionId"`
-}
-
-func (v EventSubscribeEventSessionRequestChangedData) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionRequestChangedData) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -11329,21 +11013,6 @@ func (v *EventSubscribeEventSessionTranscriptChanged) UnmarshalJSON(data []byte)
 	return serdeUnmarshal(data, v)
 }
 
-type EventSubscribeEventSessionRequestChanged struct {
-	EventId       string                                       `json:"eventId"`
-	CreatedAt     int64                                        `json:"createdAt"`
-	EnvironmentID EnvironmentID                                `json:"environmentId"`
-	Data          EventSubscribeEventSessionRequestChangedData `json:"data"`
-}
-
-func (v EventSubscribeEventSessionRequestChanged) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionRequestChanged) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentUpdated struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -11825,7 +11494,6 @@ type EventSubscribeEvent struct {
 	SessionRemoved              *EventSubscribeEventSessionRemoved
 	SessionStatus               *EventSubscribeEventSessionStatus
 	SessionTranscriptChanged    *EventSubscribeEventSessionTranscriptChanged
-	SessionRequestChanged       *EventSubscribeEventSessionRequestChanged
 	EnvironmentUpdated          *EventSubscribeEventEnvironmentUpdated
 	RuntimeStatus               *EventSubscribeEventRuntimeStatus
 	HarnessUpdated              *EventSubscribeEventHarnessUpdated
@@ -11874,8 +11542,6 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.status", v.SessionStatus)
 	case v.SessionTranscriptChanged != nil:
 		return marshalTagged("type", "session.transcript.changed", v.SessionTranscriptChanged)
-	case v.SessionRequestChanged != nil:
-		return marshalTagged("type", "session.request.changed", v.SessionRequestChanged)
 	case v.EnvironmentUpdated != nil:
 		return marshalTagged("type", "environment.updated", v.EnvironmentUpdated)
 	case v.RuntimeStatus != nil:
@@ -11941,7 +11607,7 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v EventSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
@@ -12091,11 +11757,7 @@ type ExperimentalSessionLogResponse = SessionLog
 
 type ExperimentalSessionQueueResponse = SessionQueue
 
-type ExperimentalSessionQueueRemoveResponse = SessionTakenBack
-
-type ExperimentalSessionRequestListResponse = SessionRequests
-
-type ExperimentalSessionRequestAnswerRequest = SessionRequestAnswer
+type ExperimentalSessionTakeBackResponse = SessionTakenBack
 
 type ExperimentalSessionTranscriptQuery struct {
 	Before *string `json:"before,omitzero"`
@@ -12199,8 +11861,6 @@ func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
 type HookReadyRequest = HookReadyInput
 
 type HookReadyResponse = HookReady
-
-type HookRequestResponse = json.RawMessage
 
 type InboxTakeRequest struct {
 	Turn *bool   `json:"turn,omitzero"`

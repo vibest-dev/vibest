@@ -43,7 +43,7 @@ test(
     ])
 
     const remove = (messageId: number) =>
-      user["experimental.session.queue.remove"]({ params: { sessionId: id, messageId } })
+      user["experimental.session.takeBack"]({ params: { sessionId: id, messageId } })
 
     assert.deepStrictEqual(yield* remove(mine!.id), {
       text: "What is wrong here?",

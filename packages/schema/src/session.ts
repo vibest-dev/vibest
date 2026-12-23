@@ -676,8 +676,6 @@ export const QueuedMessage = Schema.Struct({
 
 export type QueuedMessage = typeof QueuedMessage.Type
 
-export const Queue = Schema.Struct({ data: Schema.Array(QueuedMessage) }).annotate({ identifier: "SessionQueue" })
-
 export const TakenBack = Schema.Struct({ text: Schema.String, files: Schema.Array(Attachment) }).annotate({
   identifier: "SessionTakenBack",
 })

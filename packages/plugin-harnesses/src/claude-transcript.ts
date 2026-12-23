@@ -1,15 +1,9 @@
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Predicate, Schema } from "effect"
+import { type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { creating, patchOf, replacing } from "./patch.ts"
-import {
-  activeBranch,
-  type Attached,
-  type FileChange,
-  type Step,
-  transcriptBuilder,
-  writtenTodos,
-} from "./transcript.ts"
+import { creating, type FileChange, overwriting, patchOf, replacing } from "./patch.ts"
+import { fileTranscript } from "./transcript-file.ts"
+import { activeBranch, type Attached, type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
 
 const Source = Schema.Struct({
   media_type: Schema.optional(Schema.String),
@@ -103,20 +97,21 @@ const Patch = Schema.Struct({
 
 const decodePatch = Schema.decodeUnknownOption(Patch)
 
-const changeOf = (path: string, { toolName, input, detail }: Step) => {
+const changeOf = (path: string, { toolName, input, detail }: Step): FileChange | undefined => {
   const patch = Option.getOrUndefined(decodePatch(detail))
+  const changed = (hunks: ReadonlyArray<typeof Hunk.Type>) => ({ path, patch: patchOf(path, hunks) })
 
   if (patch?.type === "create") return creating(path, patch.content ?? "")
 
-  if (patch !== undefined) return patchOf(path, patch.structuredPatch)
+  if (patch !== undefined) return changed(patch.structuredPatch)
 
   switch (toolName) {
     case "Write":
-      return creating(path, T.field(input, ["content"]) ?? "")
+      return overwriting(path, T.field(input, ["content"]) ?? "")
     case "Edit":
-      return patchOf(path, [replacing(T.field(input, ["old_string"]) ?? "", T.field(input, ["new_string"]) ?? "")])
+      return changed([replacing(T.field(input, ["old_string"]) ?? "", T.field(input, ["new_string"]) ?? "")])
     case "NotebookEdit":
-      return patchOf(path, [replacing(T.field(detail, ["old_source"]) ?? "", T.field(input, ["new_source"]) ?? "")])
+      return changed([replacing(T.field(detail, ["old_source"]) ?? "", T.field(input, ["new_source"]) ?? "")])
   }
 
   return undefined
@@ -124,9 +119,9 @@ const changeOf = (path: string, { toolName, input, detail }: Step) => {
 
 const claudeEdits = (step: Step): ReadonlyArray<FileChange> => {
   const path = T.field(step.input, ["file_path", "notebook_path"])
-  const patch = path === undefined ? undefined : changeOf(path, step)
+  const change = path === undefined ? undefined : changeOf(path, step)
 
-  return path === undefined || patch === undefined ? [] : [{ path, patch }]
+  return change === undefined ? [] : [change]
 }
 
 export const CLAUDE_STEPS = { harness: "claude", kinds: KINDS, edits: claudeEdits }
@@ -176,12 +171,15 @@ const taskList = () => {
   const listed = (detail: Step["detail"]) => {
     const all = Option.getOrUndefined(decodeListed(detail))?.tasks
 
-    for (const { id, subject, status } of all ?? []) tasks.set(id, { text: subject, status })
+    if (all === undefined) return false
+    tasks.clear()
 
-    return all !== undefined
+    for (const { id, subject, status } of all) tasks.set(id, { text: subject, status })
+
+    return true
   }
 
-  const todos = ({ toolName, input, detail }: Step) => {
+  const todos = ({ toolName, input, detail }: Omit<Step, "output">) => {
     if (toolName === "TodoWrite") return writtenTodos(input)
 
     const known =
@@ -192,7 +190,7 @@ const taskList = () => {
     return known ? [...tasks.values()] : undefined
   }
 
-  return { todos, clear: () => tasks.clear() }
+  return todos
 }
 
 const answersCall = (content: typeof Content.Type | undefined) =>
@@ -259,10 +257,31 @@ const decodeBlocks = Schema.decodeUnknownOption(Schema.Array(Block))
 const filesOf = (content: Schema.Json | undefined) =>
   Option.getOrElse(decodeBlocks(content), () => []).flatMap((block) => attachedOf(block) ?? [])
 
-export const claudeTranscript: T.Decode = (lines) => {
-  const tasks = taskList()
+const OF_TASKS = /"name":"Task(?:Create|Update|List)"|"toolUseResult":.*"task(?:s|Id)?":/
 
-  const transcript = transcriptBuilder({ ...CLAUDE_STEPS, todos: tasks.todos })
+const tasksSince = (earlier: ReadonlyArray<T.Line>) => {
+  const todos = taskList()
+  const calls = new Map<string, { readonly toolName: string; readonly input: Schema.Json }>()
+
+  for (const { text } of earlier) {
+    const record = Option.getOrUndefined(decodeRecord(text))
+    const content = record?.message?.content
+
+    if (record?.isSidechain === true || !Array.isArray(content)) continue
+
+    for (const { type, id, name, input = {}, tool_use_id = "", is_error } of content) {
+      if (type === "tool_use" && id !== undefined && name !== undefined) calls.set(id, { toolName: name, input })
+      const call = type === "tool_result" && is_error !== true ? calls.get(tool_use_id) : undefined
+
+      if (call !== undefined) todos({ ...call, detail: record?.toolUseResult })
+    }
+  }
+
+  return todos
+}
+
+export const claudeTranscript: T.Decode = (lines, earlier = []) => {
+  const transcript = transcriptBuilder({ ...CLAUDE_STEPS, todos: tasksSince(earlier) })
 
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
@@ -393,8 +412,6 @@ export const claudeTranscript: T.Decode = (lines) => {
       record.isMeta !== true &&
       record.isCompactSummary !== true
     ) {
-      if (steered === undefined && !answersCall(content)) tasks.clear()
-
       if (Predicate.isString(content)) return said(line.ref, at, content)
 
       return userBlocks(line.ref, at, content, record.toolUseResult)
@@ -413,3 +430,6 @@ export const claudeTranscriptPath = (source: {
   readonly harnessSessionId: string
 }) =>
   `${source.userHome}/.claude/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
+
+export const claudeTranscriptReader = (fs: FileSystem.FileSystem) =>
+  fileTranscript(fs, claudeTranscriptPath, claudeTranscript, OF_TASKS)

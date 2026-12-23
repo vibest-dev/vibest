@@ -3,10 +3,10 @@ import { Config, Effect, Option, Result, Schema } from "effect"
 import { Base64, Hex } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 
-import { patchOf, replacing } from "./patch.ts"
+import { type FileChange, patchOf, replacing } from "./patch.ts"
 import { fieldsOf, type Fields } from "./protobuf.ts"
 import type { SqliteFile } from "./sqlite-file.ts"
-import { type FileChange, type Step, transcriptBuilder } from "./transcript.ts"
+import { type Attached, type Step, transcriptBuilder } from "./transcript.ts"
 
 const TURN = 1_000_000
 
@@ -40,9 +40,12 @@ interface Turn {
 interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
-  readonly output: (success: Fields) => string
+  readonly output: (success: Fields, stored: Stored) => string
   readonly detail?: (success: Fields) => Schema.Json
+  readonly files?: (success: Fields, stored: Stored) => ReadonlyArray<Attached>
 }
+
+type Stored = (ids: ReadonlyArray<Uint8Array>) => ReadonlyArray<Uint8Array>
 
 const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !== "").join("\n")
 
@@ -86,7 +89,34 @@ const grepOutput = (success: Fields) =>
     ])
     .join("\n")
 
+const folderLines = (folder: Fields): ReadonlyArray<string> => [
+  ...folder
+    .inners(2)
+    .flatMap((inner) => [`${inner.text(1).split("/").at(-1)}/`, ...folderLines(inner).map((line) => `  ${line}`)]),
+  ...folder.inners(3).map((file) => file.text(1)),
+]
+
+const PICTURES = new Map([
+  ["png", "image/png"],
+  ["jpg", "image/jpeg"],
+  ["jpeg", "image/jpeg"],
+  ["gif", "image/gif"],
+  ["webp", "image/webp"],
+])
+
+const dataUrl = (mediaType: string, bytes: Uint8Array) => `data:${mediaType};base64,${Base64.encode(bytes)}`
+
+const pictureRead = (success: Fields, stored: Stored) => {
+  const mediaType = PICTURES.get(success.text(7).split(".").at(-1)?.toLowerCase() ?? "")
+
+  return mediaType === undefined
+    ? []
+    : [...success.bytes(6), ...stored(success.bytes(9))].map((bytes) => ({ mediaType, url: dataUrl(mediaType, bytes) }))
+}
+
 const SHELL = 1
+
+const READ = 8
 
 const MCP = 15
 
@@ -95,7 +125,15 @@ const TOOLS = new Map<number, Tool>([
   [3, { name: "Delete", input: { path: 1 }, output: silent, detail: deleted }],
   [4, { name: "Glob", input: { pattern: 2, path: 1 }, output: (success) => strings(success.bytes(3)) }],
   [5, { name: "Grep", input: { pattern: 1, path: 2, glob: 3 }, output: grepOutput }],
-  [8, { name: "Read", input: { path: 1 }, output: (success) => success.text(1) }],
+  [
+    READ,
+    {
+      name: "Read",
+      input: { path: 1 },
+      output: (success, stored) => success.text(1) || strings(stored(success.bytes(10))),
+      files: pictureRead,
+    },
+  ],
   [9, { name: "UpdateTodos", input: {}, output: silent, detail: todoList }],
   [10, { name: "ReadTodos", input: {}, output: silent }],
   [
@@ -107,7 +145,7 @@ const TOOLS = new Map<number, Tool>([
       detail: (success) => ({ path: success.text(1), patch: success.text(5) }),
     },
   ],
-  [13, { name: "Ls", input: { path: 1 }, output: silent }],
+  [13, { name: "Ls", input: { path: 1 }, output: (success) => success.inners(1).flatMap(folderLines).join("\n") }],
   [
     MCP,
     {
@@ -162,11 +200,11 @@ const errorOf = (field: number, result: Fields) => {
   return (failure && texts.map((text) => failure.text(text)).find((text) => text !== "")) ?? "failed"
 }
 
-const resultOf = (field: number, tool: Tool, result: Fields) => {
+const resultOf = (field: number, tool: Tool, result: Fields, stored: Stored) => {
   const success = result.inner(1)
   const failed = field === SHELL ? result.inner(2) : undefined
 
-  if (success !== undefined) return { output: tool.output(success) }
+  if (success !== undefined) return { output: tool.output(success, stored) }
 
   return { error: failed === undefined ? errorOf(field, result) : shellOutput(9)(failed) }
 }
@@ -236,7 +274,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     ]
   })
 
-  const show = (ref: string, step: Fields) => {
+  const show = (ref: string, step: Fields, stored: Stored) => {
     const said = step.inner(1)
     const thought = step.inner(3)
     const call = step.inner(2)
@@ -265,19 +303,20 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     if (result !== undefined) {
       const success = result.inner(1)
 
-      transcript.resolve(toolCallId, resultOf(field, tool, result), {
+      transcript.resolve(toolCallId, resultOf(field, tool, result, stored), {
         at,
         detail: success && tool.detail?.(success),
+        files: (success && tool.files?.(success, stored)) ?? [],
         exitCode: exitCodeOf(field, result),
       })
     } else if (tool === UNKNOWN && at !== undefined) transcript.resolve(toolCallId, { output: "" }, { at })
   }
 
-  const [stored] = yield* sql<{ readonly value: string }>`
+  const [entry] = yield* sql<{ readonly value: string }>`
     SELECT CAST(value AS TEXT) AS value FROM ItemTable WHERE key = 'agentHost:sessionManifest'`
 
-  if (stored === undefined) return []
-  const manifest = Option.getOrUndefined(decodeManifest(stored.value))
+  if (entry === undefined) return []
+  const manifest = Option.getOrUndefined(decodeManifest(entry.value))
 
   if (manifest === undefined || manifest.manifestVersion > NEWEST_MANIFEST) return undefined
   const rootKey = `${BLOB}${manifest.latestRootBlobIdHex ?? ""}`
@@ -303,15 +342,26 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     ),
   )
 
-  const attached = yield* valuesOf(
-    wanted.flatMap(({ said }) => {
-      const user = blob(said?.bytes(1)[0])
+  const readOf = (step: Fields | undefined) => step?.inner(2)?.inner(READ)?.inner(2)?.inner(1)
 
-      return user === undefined
-        ? []
-        : [...user.bytes(18), ...imagesOf(user).flatMap((image) => image.bytes(1))].map(keyOf)
-    }),
+  const attached = yield* valuesOf(
+    wanted
+      .flatMap(({ said }) => {
+        const user = blob(said?.bytes(1)[0])
+
+        return [
+          ...(user === undefined ? [] : [...user.bytes(18), ...imagesOf(user).flatMap((image) => image.bytes(1))]),
+          ...(said?.bytes(2) ?? []).flatMap((id) => {
+            const success = readOf(blob(id))
+
+            return success === undefined ? [] : [...success.bytes(9), ...success.bytes(10)]
+          }),
+        ]
+      })
+      .map(keyOf),
   )
+
+  const stored: Stored = (ids) => ids.flatMap((id) => attached.get(keyOf(id)) ?? [])
 
   const pictureOf = (ref: string, image: Fields) => {
     const [data] = [...image.bytes(8), ...(image.inner(9)?.bytes(2) ?? [])]
@@ -321,7 +371,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
 
     return bytes === undefined
       ? T.notice("unsupported", "a Grok image")
-      : T.file(ref, mediaType, `data:${mediaType};base64,${Base64.encode(bytes)}`, image.text(3) || undefined)
+      : T.file(ref, mediaType, dataUrl(mediaType, bytes), image.text(3) || undefined)
   }
 
   for (const { at, said, ran } of wanted) {
@@ -338,7 +388,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     }
 
     if (user !== undefined && user.number(5) !== 1 && at >= from) {
-      const text = user.text(1) || strings(user.bytes(18).flatMap((id) => attached.get(keyOf(id)) ?? []))
+      const text = user.text(1) || strings(stored(user.bytes(18)))
 
       transcript.user(ref, user.number(25), [
         { type: "text", text },
@@ -362,7 +412,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
           T.notice("compacted", "The conversation was compacted"),
         )
 
-      if (step !== undefined) show(T.refAt(conversation, stepAt), step)
+      if (step !== undefined) show(T.refAt(conversation, stepAt), step, stored)
     })
   }
 
