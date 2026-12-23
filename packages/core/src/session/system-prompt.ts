@@ -6,7 +6,15 @@ import { Effect, FileSystem, Option, Path, Random } from "effect"
 
 export { launchRoot, LaunchDirUnsafe, privateTmp, removeLaunchFiles, UserPlatform }
 
-export const withTask = (system: string, task: string) => `${system}\n\n# Task\n\n${task}`
+const TASK = "\n\n# Task\n\n"
+
+export const withTask = (system: string, task: string) => `${system}${TASK}${task}`
+
+export const handoffOf = (text: string) => {
+  const at = text.indexOf(`${TASK}<vibest-message>`)
+
+  return at === -1 ? text : text.slice(at + TASK.length)
+}
 
 export const INJECT_LIMIT = 16000
 const MEMORY_FILE = ProjectFolder.memoryIndex

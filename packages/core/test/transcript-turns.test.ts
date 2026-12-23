@@ -6,7 +6,9 @@ import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
+import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
@@ -40,9 +42,9 @@ const command = (toolCallId: string, result: T.Result): T.Part =>
     result,
   )
 
-const edit = (toolCallId: string, added: number, removed: number): T.Part => ({
+const edit = (toolCallId: string, added: number, removed: number, overwrote = false): T.Part => ({
   type: "data-vibest-edit",
-  data: { toolCallId, path: "/work/src/a.ts", added, removed },
+  data: { toolCallId, path: "/work/src/a.ts", added, removed, ...(overwrote && { removedUnknown: true as const }) },
 })
 
 const say = (role: "user" | "assistant", time: number, ...parts: ReadonlyArray<T.Part>) =>
@@ -134,7 +136,7 @@ describe("Transcript turns", () => {
   )
 
   it.effect(
-    "messages delivered together, as a list of senders or behind a line that announces them show as one message each",
+    "messages delivered together, as a list of senders or behind a line that announces them show as one message each, in the order of the text",
     () =>
       Effect.gen(function* () {
         const { inbox, transcript, execution, deliver } = yield* start
@@ -148,16 +150,43 @@ describe("Transcript turns", () => {
         const late = yield* send("A note", { type: "vibest" })
         yield* deliver([run, push, built, late])
 
-        say("user", 100_500, text("Run it\n\nThen push"))
+        say("user", 100_500, text("Then push\n\nRun it"))
         say("user", 101_000, text("Message from Vibest · reminder\nThe build finished…"))
         say("user", 102_000, text("vibest: you have new messages [abc123]"))
 
         assert.deepStrictEqual(shown(yield* transcript.page(S, { limit: 50 })), [
-          ["c1:0", execution, run, undefined, "Run it"],
-          [`c1:0.m${push}`, execution, push, undefined, "Then push"],
+          ["c1:0", execution, push, undefined, "Then push"],
+          [`c1:0.m${run}`, execution, run, undefined, "Run it"],
           ["c1:1", execution, built, "plugin", "The build finished\nin 3 minutes"],
           ["c1:2", execution, late, "vibest", "A note"],
         ])
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a handoff to a harness that gets its instructions in the prompt shows as the handoff alone", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, deliver } = yield* start
+      yield* deliver([(yield* inbox.untakenTask(S))!.id])
+      const input = withTask("You are general.", noticeEnvelope("This session was handed over to you."))
+      yield* store.switchCarrier(S, { harness: "pi", runtime: "herdr", actor: { type: "user" } }, input, "handed off")
+      const [handoff] = yield* inbox.pendingInbox(S)
+      yield* deliver([handoff!.id])
+      say("user", 100_500, text(input))
+
+      assert.deepStrictEqual(shown(yield* transcript.page(S, { limit: 50 })), [
+        ["c1:0", execution, handoff!.id, "vibest", "This session was handed over to you."],
+      ])
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a turn says that the removed lines of a file are not known when one of its steps overwrote it", () =>
+    Effect.gen(function* () {
+      const { transcript } = yield* start
+      say("user", 100_500, text("Fix the test"))
+      say("assistant", 101_000, edit("t1", 4, 0, true), edit("t2", 1, 1))
+
+      const page = yield* transcript.page(S, { limit: 50 })
+      assert.deepStrictEqual(page.turns?.[0]?.files, [{ path: "src/a.ts", added: 5, removed: 1, removedUnknown: true }])
+    }).pipe(Effect.provide(layer)),
   )
 })

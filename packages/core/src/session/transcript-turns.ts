@@ -35,9 +35,15 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
 
   for (const part of parts) {
     if (part.type === "data-vibest-edit") {
-      const { path, added, removed } = part.data
-      const before = files.get(path)
-      files.set(path, { path, added: added + (before?.added ?? 0), removed: removed + (before?.removed ?? 0) })
+      const { toolCallId: _, ...counts } = part.data
+      const before = files.get(counts.path)
+
+      files.set(counts.path, {
+        ...before,
+        ...counts,
+        added: counts.added + (before?.added ?? 0),
+        removed: counts.removed + (before?.removed ?? 0),
+      })
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
@@ -61,9 +67,14 @@ export const withSenders = (messages: Messages, handed: ReadonlyMap<number, Read
   const waiting = new Map(handed)
   const found = new Map<string, ReadonlyArray<InboxRow>>()
 
-  const take = ({ id, metadata: { executionId = 0 } }: T.Message, isIn: (row: InboxRow) => boolean) => {
+  const take = ({ id, metadata: { executionId = 0 } }: T.Message, placeOf: (row: InboxRow) => number) => {
     const rows = waiting.get(executionId) ?? []
-    const taken = rows.filter(isIn)
+
+    const taken = rows
+      .map((row) => ({ row, place: placeOf(row) }))
+      .filter(({ place }) => place >= 0)
+      .sort((a, b) => a.place - b.place)
+      .map(({ row }) => row)
 
     if (taken.length === 0) return
     found.set(id, taken)
@@ -81,15 +92,17 @@ export const withSenders = (messages: Messages, handed: ReadonlyMap<number, Read
     take(message, (row) => {
       const shown = [row.text, formatDelivery(detailOf([row]))].map(paragraphs).find((form) => rest.includes(form))
 
-      if (shown === undefined) return false
-      rest = rest.replace(shown, "\n\n")
+      if (shown === undefined) return -1
+      const place = rest.indexOf(shown)
+      const end = place + shown.length
+      rest = `${rest.slice(0, place)}\n\n${" ".repeat(shown.length - 4)}\n\n${rest.slice(end)}`
 
-      return true
+      return place
     })
   }
 
   for (const message of asked)
-    if (!found.has(message.id) && ANNOUNCED.some((line) => textOf(message).includes(line))) take(message, () => true)
+    if (!found.has(message.id) && ANNOUNCED.some((line) => textOf(message).includes(line))) take(message, () => 0)
 
   return messages.flatMap((message) => {
     const rows = found.get(message.id)

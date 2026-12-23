@@ -6,6 +6,7 @@ import { Config, Context, Effect, Layer } from "effect"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
+import { handoffOf } from "./system-prompt.ts"
 import { inTurns, turnOf, withSenders } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
@@ -112,7 +113,11 @@ export const layer = Layer.effect(
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
 
       const handed = yield* Effect.forEach(turns, ({ executionId }) =>
-        Effect.map(inboxStore.handedIn(sessionId, executionId), (rows) => [executionId, rows] as const),
+        Effect.map(
+          inboxStore.handedIn(sessionId, executionId),
+          (rows) =>
+            [executionId, rows.map((row) => (row.handoff ? { ...row, text: handoffOf(row.text) } : row))] as const,
+        ),
       )
 
       return {
