@@ -57,22 +57,28 @@ export const construct = (
   return isDecisionModel(built) ? built : undefined
 }
 
-export const ADDRESS_SETTINGS: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map<
+export const ADDRESS_SETTINGS: ReadonlyMap<string, Readonly<Record<string, ReadonlyArray<string>>>> = new Map<
   string,
-  Readonly<Record<string, string>>
+  Readonly<Record<string, ReadonlyArray<string>>>
 >([
-  ["@opencode/ai/providers/azure/decisions", { resourceName: "AZURE_RESOURCE_NAME" }],
+  ["@opencode/ai/providers/azure/decisions", { resourceName: ["AZURE_RESOURCE_NAME"] }],
   [
     "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
-    { accountId: "CLOUDFLARE_ACCOUNT_ID", gatewayId: "CLOUDFLARE_GATEWAY_ID" },
+    { accountId: ["CLOUDFLARE_ACCOUNT_ID"], gatewayId: ["CLOUDFLARE_GATEWAY_ID"] },
   ],
-  ["@opencode/ai/providers/cloudflare-workers-ai/decisions", { accountId: "CLOUDFLARE_ACCOUNT_ID" }],
-  ["@opencode/ai/providers/google-vertex/decisions", {}],
+  ["@opencode/ai/providers/cloudflare-workers-ai/decisions", { accountId: ["CLOUDFLARE_ACCOUNT_ID"] }],
+  [
+    "@opencode/ai/providers/google-vertex/decisions",
+    { location: ["GOOGLE_VERTEX_LOCATION", "GOOGLE_CLOUD_LOCATION", "VERTEX_LOCATION"] },
+  ],
 ])
 
-export const MACHINE_CREDENTIALS: ReadonlySet<string> = new Set(["@opencode/ai/providers/google-vertex/decisions"])
+const MACHINE_CREDENTIALS = "@opencode/ai/providers/google-vertex/decisions"
 
-export const USES_API_KEY: ReadonlySet<string> = new Set(["@opencode/ai/providers/openai-compatible/decisions"])
+export const usesMachineCredentials = (name: string) => name === MACHINE_CREDENTIALS
+
+export const withoutKey = (name: string): Settings =>
+  usesMachineCredentials(name) ? { location: "global" } : { apiKey: false }
 
 export const packageName = (value: string) =>
   value.startsWith("@opencode-ai/ai/") ? value.replace("@opencode-ai/", "@opencode/") : value

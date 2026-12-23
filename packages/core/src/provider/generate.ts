@@ -34,7 +34,6 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Gene
 
 const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
 
-const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
 const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
 
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
@@ -51,13 +50,6 @@ const nativeSettings = (...layers: ReadonlyArray<ConfigProvider.Settings | undef
         return json === undefined ? [] : [[key, json] as const]
       }),
   )
-
-const hasConfiguredAuth = (settings: Schema.JsonObject) =>
-  CONFIGURED_AUTH.some((name) => {
-    const value = settings[name]
-
-    return Predicate.isString(value) && value !== ""
-  })
 
 const plainJson = (metadata: NonNullable<DecisionResponse["native"]>): Schema.JsonObject =>
   Option.getOrElse(decodeJsonObject(JSON.parse(JSON.stringify(metadata))), (): Schema.JsonObject => ({}))
@@ -165,10 +157,11 @@ export const make = (aiLayer: AILayer) =>
 
       if ((config === undefined && base === undefined) || config?.disabled === true) return yield* notFound(ref)
       const entry = DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? "")
-      const machineCredentials = DecisionPackages.MACHINE_CREDENTIALS.has(entry)
-      const key = yield* apiKey(ref.providerID, item?.env ?? (machineCredentials ? [] : (source?.env ?? [])))
+      const env = (item?.env ?? source?.env ?? []).filter((name) => name !== ModelsDev.CREDENTIALS_FILE)
+      const key = yield* apiKey(ref.providerID, env)
 
-      if (item === undefined && key === undefined && !machineCredentials) return yield* notFound(ref)
+      if (item === undefined && key === undefined && !DecisionPackages.usesMachineCredentials(entry))
+        return yield* notFound(ref)
       const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
 
       return {
@@ -221,8 +214,8 @@ export const make = (aiLayer: AILayer) =>
     })
 
     const addressSettings = (name: string) =>
-      Effect.forEach(Object.entries(DecisionPackages.ADDRESS_SETTINGS.get(name) ?? {}), ([setting, variable]) =>
-        envValue([variable]).pipe(Effect.map((value) => (value === undefined ? [] : [[setting, value] as const]))),
+      Effect.forEach(Object.entries(DecisionPackages.ADDRESS_SETTINGS.get(name) ?? {}), ([setting, variables]) =>
+        envValue(variables).pipe(Effect.map((value) => (value === undefined ? [] : [[setting, value] as const]))),
       ).pipe(Effect.map((found): Schema.JsonObject => Object.fromEntries(found.flat())))
 
     const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
@@ -251,17 +244,14 @@ export const make = (aiLayer: AILayer) =>
       const fromEnv = yield* addressSettings(runtime.package)
       const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
 
-      const keyless =
-        runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
-
       const settings: DecisionPackages.Settings = {
+        ...DecisionPackages.withoutKey(runtime.package),
         ...fromEnv,
         ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
         ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
         ...(headers !== undefined && { headers }),
         ...(runtime.body !== undefined && { body: runtime.body }),
         ...(runtime.key !== undefined && { apiKey: runtime.key }),
-        ...(keyless && { apiKey: false }),
       }
 
       const invalid = (cause: unknown) =>

@@ -34,6 +34,11 @@ const TYPES = ["chat", "decision", "image", "video", "realtime", "embedding", "t
 const SUBSCRIPTIONS = ["openai-codex", "openai-chatgpt"]
 
 export const PROVIDER_VARIABLE = /\$\{([^}]+)\}/g
+export const CREDENTIALS_FILE = "GOOGLE_APPLICATION_CREDENTIALS"
+
+const KEY_VARIABLES: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
+  ["google-vertex", ["GOOGLE_VERTEX_API_KEY"]],
+])
 
 export const catalogPath = `/experimental/v2.0/api.json?type=${TYPES.join(",")}&include=${SUBSCRIPTIONS.join(",")}`
 
@@ -142,7 +147,7 @@ export const normalize = (raw: Readonly<Record<string, Schema.Json>>): Catalog =
         return [[model.id, { id: model.id, name: model.name, type: model.type, decision }] as const]
       })
 
-      const env = keyVariables(provider.env, found)
+      const env = KEY_VARIABLES.get(provider.id) ?? keyVariables(provider.env, found)
 
       return [[provider.id, { id: provider.id, name: provider.name, env, models: new Map(models) }] as const]
     }),

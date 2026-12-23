@@ -17,6 +17,25 @@ const configured = Schema.decodeUnknownSync(ConfigProvider.Info)({
 })
 
 const catalog = ModelsDev.normalize({
+  azure: {
+    id: "azure",
+    name: "Azure",
+    env: ["AZURE_RESOURCE_NAME", "AZURE_API_KEY"],
+    models: {
+      judge: {
+        id: "judge",
+        type: "decision",
+        name: "Judge",
+        api: {
+          systemone: {
+            base_url: "https://${AZURE_RESOURCE_NAME}.services.ai.azure.com/providers/microsoft/v1",
+            sdk: { opencodeai: "@opencode/ai/providers/typesafe-ai/decisions" },
+          },
+        },
+        recommended_api: "systemone",
+      },
+    },
+  },
   "cloudflare-workers-ai": {
     id: "cloudflare-workers-ai",
     name: "Cloudflare Workers AI",
@@ -71,7 +90,11 @@ const systemOneAnswer = {
   usage: { input_tokens: 1, output_tokens: 1 },
 }
 
-type Sent = { readonly url: string; readonly authorization: string | undefined }
+type Sent = {
+  readonly url: string
+  readonly authorization: string | undefined
+  readonly apiKey: string | undefined
+}
 
 const generateWith = (input: {
   readonly configured: Provider.Configured
@@ -83,6 +106,7 @@ const generateWith = (input: {
     input.sent.push({
       url: outgoing.url,
       authorization: Option.getOrUndefined(Headers.get(outgoing.headers, "authorization")),
+      apiKey: Option.getOrUndefined(Headers.get(outgoing.headers, "api-key")),
     })
 
     return Effect.succeed(HttpClientResponse.fromWeb(outgoing, Response.json(input.answer)))
@@ -150,7 +174,11 @@ describe("Generate.decisions", () => {
       const result = yield* (yield* Generate.Service).decisions(request("cloudflare-workers-ai", "clef"))
 
       assert.deepStrictEqual(sent, [
-        { url: "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run", authorization: "Bearer test-key" },
+        {
+          url: "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run",
+          authorization: "Bearer test-key",
+          apiKey: undefined,
+        },
       ])
       assert.deepStrictEqual(result.answers, [{ type: "predicate", name: "ready", probability: 0.9 }])
     }).pipe(
@@ -170,6 +198,38 @@ describe("Generate.decisions", () => {
     )
   })
 
+  it.effect("without a key, sends only the configured headers and no key the package finds in the environment", () => {
+    const sent: Array<Sent> = []
+
+    return Effect.gen(function* () {
+      yield* (yield* Generate.Service).decisions(request("azure", "judge"))
+
+      assert.deepStrictEqual(sent, [
+        {
+          url: "https://test-resource.services.ai.azure.com/providers/microsoft/v1/systemone",
+          authorization: undefined,
+          apiKey: "azure-key",
+        },
+      ])
+    }).pipe(
+      Effect.provide(
+        generateWith({
+          configured: {
+            azure: Schema.decodeUnknownSync(ConfigProvider.Info)({ headers: { "api-key": "azure-key" } }),
+          },
+          catalog: Effect.succeed(catalog),
+          answer: systemOneAnswer,
+          sent,
+        }),
+      ),
+      Effect.provide(
+        Environment.layer(
+          Environment.fromUnknown({ AZURE_RESOURCE_NAME: "test-resource", TYPESAFE_API_KEY: "typesafe-key" }),
+        ),
+      ),
+    )
+  })
+
   it.effect("lets Google Vertex build its address and never sends the credentials file's path as a key", () => {
     const sent: Array<Sent> = []
 
@@ -180,6 +240,7 @@ describe("Generate.decisions", () => {
         {
           url: "https://us-central1-aiplatform.googleapis.com/v1beta1/projects/test-project/locations/us-central1/decisions",
           authorization: "Bearer test-token",
+          apiKey: undefined,
         },
       ])
       assert.deepStrictEqual(result.answers, [{ type: "predicate", name: "ready", probability: 0.9 }])
@@ -188,6 +249,7 @@ describe("Generate.decisions", () => {
         generateWith({
           configured: {
             "google-vertex": Schema.decodeUnknownSync(ConfigProvider.Info)({
+              env: ["GOOGLE_APPLICATION_CREDENTIALS"],
               settings: { project: "test-project", location: "us-central1", accessToken: "test-token" },
             }),
           },

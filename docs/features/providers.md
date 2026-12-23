@@ -21,8 +21,9 @@ value, so signing in to an MCP server or another provider works. It does not dis
 `vibest.json`. vibestd downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
 catalog once, and a catalog provider shows a key method and the environment variables that can hold its key. A variable
-that the catalog puts in a provider's address, such as `CLOUDFLARE_ACCOUNT_ID`, is not a key and is not listed. Google
-Vertex lists `GOOGLE_APPLICATION_CREDENTIALS`, which names a credentials file and is never sent as a key.
+that the catalog puts in a provider's address, such as `CLOUDFLARE_ACCOUNT_ID`, is not a key and is not listed. For Google
+Vertex the list is `GOOGLE_VERTEX_API_KEY`; `GOOGLE_APPLICATION_CREDENTIALS` names a file and is never taken as a key. A
+machine that only has Google's own credentials shows Vertex as not connected, and its calls work once a project is set.
 
 ## PRV3. `experimental.generate.decisions`
 
@@ -31,16 +32,20 @@ and predicate, choice or score questions) and returns the `DecisionResult` bare:
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
 its environment variable, authenticates the call; a variable of the provider's address fills the address and is never sent
 as the key (Cloudflare: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID`, unless `vibest.json` sets `accountId` or
-`gatewayId`).
+`gatewayId`). Only vibest chooses the key: a saved key, else the first of the provider's variables that is set (its `env` in
+`vibest.json`, else the catalog's), else the `apiKey` in its settings. Without one, the call carries only the configured
+`headers`, and the provider's package does not look for a key in the environment.
 
 Vibest calls every `providers/<name>/decisions` entry point of the installed `@opencode/ai`; the unit test
 `packages/core/test/decision-packages.test.ts` fails when an upgrade brings one that vibest does not load. Two providers need
 more than a key:
 
-- **Google Vertex** needs a project, from `settings.project` or `GOOGLE_VERTEX_PROJECT`, and takes a location from
-  `settings.location` or `GOOGLE_VERTEX_LOCATION` (`global` when neither is set). It signs with the machine's Google
-  credentials (`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`). With a saved key, which is an
-  Express Mode key, it needs no project.
+- **Google Vertex** without a key signs with the machine's Google credentials (`gcloud auth application-default login` or
+  `GOOGLE_APPLICATION_CREDENTIALS`) or `settings.accessToken`. It then needs a project, from `settings.project` or
+  `GOOGLE_VERTEX_PROJECT`. With a key, which is an Express Mode key, it needs no project. The location is `settings.location`,
+  `GOOGLE_VERTEX_LOCATION` or `global`. Vibest always passes one, because without a location or a project the package would
+  take `GOOGLE_VERTEX_API_KEY` on its own, and `apiKey: false`, which every other package gets, would turn the machine's
+  credentials off too.
 - **Azure OpenAI** (`@opencode/ai/providers/azure/decisions`) is in no catalog model, so `vibest.json` names the package and
   the model. It needs `settings.resourceName`, `AZURE_RESOURCE_NAME` or `settings.baseURL`.
 
