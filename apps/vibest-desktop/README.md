@@ -27,6 +27,7 @@ Then, in `apps/vibest-desktop`:
 ```sh
 cargo run --release
 cargo run -- --fixture ../../packages/state/fixtures/focus.json # without a vibestd
+cargo run -- --fixture fixtures/chat.json # the same, with conversations
 cargo test --workspace
 ```
 

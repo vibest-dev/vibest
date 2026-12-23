@@ -2,6 +2,7 @@
 //! fake vibestd: no vibestd, no ~/.vibest. A module for each area, and here what they share.
 
 mod changes;
+mod chat;
 mod files;
 mod hub;
 mod keys;
