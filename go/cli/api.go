@@ -18,7 +18,7 @@ const apiExitCodes = `Exit codes:
   1  the call failed: vibestd answered with an error, could not be reached or started, or an input file could not be read; stderr says why
   2  the command line is wrong: an unknown operation or flag, a value of the wrong type, a missing required field, or --data that is not a JSON object`
 
-const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title), except environmentId, which is --environment; repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. The call carries the same caller as every vibest command: this agent's session, or the user, and the project of this directory"
+const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title); repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. The call carries the same caller as every vibest command: this agent's session, or the user, and the project of this directory"
 
 const apiFind = "vibest api <group> lists its operations; vibest api <operation> --help shows its fields and an example; vibest api --search '<words>' finds operations by id and description"
 
@@ -94,9 +94,6 @@ func searchOperations(words string) []*Operation {
 }
 
 func flagName(field string) string {
-	if field == "environmentId" {
-		return "environment"
-	}
 	var out strings.Builder
 	for _, r := range field {
 		if unicode.IsUpper(r) {
@@ -159,17 +156,10 @@ func operationCommand(op *Operation) *Command {
 				arg.Validate = booleanValue
 			}
 		}
-		if field.Name == "environmentId" {
-			arg.ValueName, arg.Help = "environment", "The environment's name or UUID (vibest environment ls)"
-			arg.Validate, arg.Environments = environmentValue, savedEnvironments
-			if op.ID == api.EndpointEnvironmentRevoke.ID {
-				arg.Environments = guestEnvironments
-			}
-		}
 		cmd.Args = append(cmd.Args, arg)
 	}
 	if op.Environment {
-		cmd.Args = append(cmd.Args, environmentFlag())
+		cmd.Args = append(cmd.Args, &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls); its paths stay as given", Validate: environmentIDValue})
 	}
 	cmd.Args = append(cmd.Args, &Arg{ID: "data", Long: "data", Help: "A JSON object of fields, for nested values; the flags override its keys. @path reads a file, - reads stdin", ValueName: "json"})
 	return cmd
@@ -343,7 +333,7 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 		if field.Name == "environmentId" {
 			id, _ := value.(string)
 			if err := environmentIDValue(id); err != nil {
-				return nil, usageError("InvalidInput: environmentId: " + err.Error())
+				return nil, usageError("InvalidInput: --environment-id: " + err.Error())
 			}
 		}
 		if field.LocalPath {

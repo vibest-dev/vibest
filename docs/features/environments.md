@@ -220,7 +220,7 @@ fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/
 
 ## M10. Environment load
 
-`vibest status` reports local load. `vibest api experimental.environment.load --environment <environment>` asks B for
+`vibest status` reports local load. `vibest api experimental.environment.load --environment-id <environment-id>` asks B for
 its usable cores, CPU utilization over 200 ms, total and available memory, and working executions. Agent sessions
 can read both. B has 3 s to answer; an unavailable or incompatible peer is not reported as idle. Local status returns
 `load: null` on failure or after one second. Readings are reused for 5 s, not stored or polled. On macOS available memory

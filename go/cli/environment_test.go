@@ -119,8 +119,8 @@ func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 		{"environment", "login", "A" + peerEnvironmentID[1:]},
 		{"run", "--environment", "A" + peerEnvironmentID[1:], "task"},
 		{"read", "ses_1", "--environment", "A" + peerEnvironmentID[1:]},
-		{"api", "session.run", "--prompt", "task", "--environment", "A" + peerEnvironmentID[1:]},
-		{"api", "session.run", "--data", `{"prompt":"task","environmentId":"mini"}`},
+		{"api", "session.read", "--session-id", "ses_1", "--environment-id", "mini"},
+		{"api", "session.run", "--prompt", "task", "--environment-id", "mini"},
 		{"api", "environment.remove", "--data", `{"environmentId":"mini"}`},
 	} {
 		out := h.run(t, args)

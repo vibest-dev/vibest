@@ -24,11 +24,9 @@ const resolve = (root: Json, schema: Json | undefined): Json | undefined => {
   return ref === undefined ? schema : member(member(member(root, "components"), "schemas"), ref.split("/").at(-1)!)
 }
 
-const kebab = (name: string) => name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+const flag = (name: string) => `--${name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
 
-const flag = (name: string) => (name === "environmentId" ? "--environment" : `--${kebab(name)}`)
-
-const placeholder = (name: string) => `<${kebab(name)}>`
+const placeholder = (name: string) => `<${flag(name).slice(2)}>`
 
 const exampleValue = (root: Json, schema: Json | undefined, name: string, depth: number): Json => {
   if (depth > 6) return placeholder(name)

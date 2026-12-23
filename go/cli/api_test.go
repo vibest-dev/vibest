@@ -64,24 +64,11 @@ func TestApiRepeatsArrayFlagsAndMergesDataUnderFlags(t *testing.T) {
 }
 
 func TestApiRunPlacesTheSessionInTheBodyWithoutRouting(t *testing.T) {
-	called := callEndpoint(t, []string{"api", "session.run", "--prompt", "task", "--environment", peerEnvironmentID, "--data", `{"callerEnv":{},"with":[` + firstRef + `]}`}, nil, ok200(fullPing()), ok200(sessionAckBody))
+	called := callEndpoint(t, []string{"api", "session.run", "--prompt", "task", "--environment-id", peerEnvironmentID, "--data", `{"callerEnv":{},"with":[` + firstRef + `]}`}, nil, ok200(fullPing()), ok200(sessionAckBody))
 	req := called.requests[1]
 	want := `{"environmentId":"` + peerEnvironmentID + `","prompt":"task","callerEnv":{},"with":[` + firstRef + `]}`
 	if called.out.Code != 0 || req.Route != "/api/session/run" || req.Headers[sock.HeaderEnvironmentID] != "" || !sameJSON(t, req.Body, want) {
 		t.Errorf("%+v %+v", called.out, req)
-	}
-}
-
-func TestApiTakesAnEnvironmentByNameForItsField(t *testing.T) {
-	got := apiCase(t, "api", "environment.remove", "--environment", "mini")
-	if got.code != 0 {
-		t.Fatalf("exit %d: %s", got.code, got.stderr)
-	}
-	if request := lastRequest(t, got); request[0] != "DELETE" || request[1] != "/api/environment/"+peerEnvironmentID {
-		t.Fatalf("request %v", request)
-	}
-	if got = apiCase(t, "api", "environment.revoke", "--environment", "mini"); got.code != 1 || !strings.HasPrefix(got.stderr, "EnvironmentNotFound: ") {
-		t.Fatalf("a saved environment was revoked as a guest: %+v", got)
 	}
 }
 
@@ -214,19 +201,19 @@ func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsEnvironment(t *te
 	if !sameJSON(t, got[1], want) || got[2] != "" {
 		t.Errorf("local: %q", got)
 	}
-	got = call(true, append(create, "--environment", localEnvironmentID)...)
+	got = call(true, append(create, "--environment-id", localEnvironmentID)...)
 	if !sameJSON(t, got[1], want) || got[2] != localEnvironmentID {
 		t.Errorf("explicit local: %q", got)
 	}
-	got = call(false, "api", "harness.list", "--environment", peerEnvironmentID)
+	got = call(false, "api", "harness.list", "--environment-id", peerEnvironmentID)
 	if got[0] != "/api/harness" || got[2] != peerEnvironmentID {
 		t.Errorf("environment: %q", got)
 	}
-	got = call(false, "api", "experimental.environment.load", "--environment", peerEnvironmentID)
+	got = call(false, "api", "experimental.environment.load", "--environment-id", peerEnvironmentID)
 	if got[0] != "/api/experimental/environment/load" || got[2] != peerEnvironmentID {
 		t.Errorf("environment load: %q", got)
 	}
-	got = call(true, "api", "project.add", "--directory", "repo", "--environment", peerEnvironmentID)
+	got = call(true, "api", "project.add", "--directory", "repo", "--environment-id", peerEnvironmentID)
 	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != peerEnvironmentID {
 		t.Errorf("remote path: %q", got)
 	}
@@ -252,7 +239,7 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
 		}
 		server := spawnScriptedServer(t, h.sock, steps...)
-		args := []string{"api", id, "--environment", peerEnvironmentID}
+		args := []string{"api", id, "--environment-id", peerEnvironmentID}
 		if id == "issue.get" {
 			args = append(args, "--issue-id", "iss_1")
 		}
@@ -279,8 +266,8 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 		t.Fatalf("session %+v", session)
 	}
 	for _, args := range [][]string{
-		{"api", "issue.update", "--environment", peerEnvironmentID, "--issue-id", "iss_1"},
-		{"api", "attention.open", "--environment", peerEnvironmentID, "--summary", "Help"},
+		{"api", "issue.update", "--environment-id", peerEnvironmentID, "--issue-id", "iss_1"},
+		{"api", "attention.open", "--environment-id", peerEnvironmentID, "--summary", "Help"},
 	} {
 		_ = os.Remove(h.sock)
 		if out := h.run(t, args); out.Code != 2 {

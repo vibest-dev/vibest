@@ -444,7 +444,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const loaded = JSON.parse(
-          await s.okA(["api", "experimental.environment.load", "--environment", s.bId]),
+          await s.okA(["api", "experimental.environment.load", "--environment-id", s.bId]),
         ) as EnvironmentLoad
 
         expect(plausible(loaded), `M10 mb load: ${JSON.stringify(loaded)}`)
@@ -813,7 +813,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
 
-        const lost = await s.onA(["api", "experimental.environment.load", "--environment", s.bId])
+        const lost = await s.onA(["api", "experimental.environment.load", "--environment-id", s.bId])
         expect(
           lost.code !== 0 && lost.stdout.trim() === "" && lost.stderr.includes(s.bId),
           `M10 mb down reads as a load: ${lost.stdout}${lost.stderr}`,
