@@ -230,7 +230,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
                     id,
                     agent: session.agent,
                     from: carrierLabel(from),
-                    actor: actorLabel(actor),
+                    actor: actorLabel(actor, self.id),
                     interrupted: candidate !== undefined && before?.openExecution != null,
                     resumed,
                     task: record.task?.text,
