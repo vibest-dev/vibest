@@ -9,6 +9,7 @@
   "experimentalSortImports": {},
   "ignorePatterns": [
     "apps/vibest-herdr-app-layout/types/**",
+    "apps/vibest-desktop/vendor/**",
     "**/dist/**",
     "tools/oxlint/anti-slop/**",
     "**/node_modules/**",
