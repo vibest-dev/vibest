@@ -29,17 +29,12 @@ const upgradeOf = (why: string, name: string): Upgrade | null => {
   return argv ? { argv, target: argv[1] === "upgrade" ? "this computer" : name } : null
 }
 
-export const upgradeCommand = (
+export const upgradeSpace = (
   spaces: readonly { readonly id: string; readonly machine: string | null; readonly active: boolean }[],
-  argv: readonly string[],
-) => {
+): string | null => {
   const plain = spaces.filter((s) => s.machine === null && !isProjectSpace(s.id))
-  const local = plain.find((s) => s.active) ?? plain[0]
-  const name = argv.join(" ")
 
-  return local
-    ? (["tab.new", { space: local.id, name, argv: [...argv] }] as const)
-    : (["space.new", { machine: "", tab: name, argv: [...argv] }] as const)
+  return (plain.find((s) => s.active) ?? plain[0])?.id ?? null
 }
 
 export const machineLinkRows = (environments: readonly VibestEnvironment[]): MachineLinkRow[] =>

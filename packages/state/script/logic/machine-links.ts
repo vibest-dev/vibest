@@ -1,5 +1,5 @@
 import { environmentOf } from "../../fakes/vibest-mock.ts"
-import { machineLinkRows, upgradeCommand } from "../../src/machine-links.ts"
+import { machineLinkRows, upgradeSpace } from "../../src/machine-links.ts"
 import type { VibestEnvironment } from "../../src/vibest-model.ts"
 import { answers } from "./case.ts"
 
@@ -7,11 +7,8 @@ const rows = answers("machineLinkRows", (i: { environments: readonly VibestEnvir
   machineLinkRows(i.environments),
 )
 
-const open = answers("upgradeCommand", (i: { spaces: Parameters<typeof upgradeCommand>[0]; argv: readonly string[] }) =>
-  upgradeCommand(i.spaces, i.argv),
-)
+const open = answers("upgradeSpace", (i: { spaces: Parameters<typeof upgradeSpace>[0] }) => upgradeSpace(i.spaces))
 
-const argv = ["vibest", "upgrade"]
 const plain = { id: "sp1", machine: null, active: false }
 const project = { id: "vibest-prj_1", machine: null, active: true }
 const remote = { id: "mini-hc/sp2", machine: "mini-hc", active: true }
@@ -34,10 +31,9 @@ export const machineLinks = () => [
       environmentOf("env_c", "vps", "needs_upgrade", "install one release on both environments"),
     ],
   }),
-  open("the upgrade runs in a new tab of the open space", { spaces: [{ ...plain, active: true }], argv }),
+  open("the upgrade runs in a new tab of the open space", { spaces: [{ ...plain, active: true }] }),
   open("while a project or another machine is shown, in a space of this computer", {
     spaces: [remote, project, plain],
-    argv,
   }),
-  open("without such a space, in a new one", { spaces: [remote, project], argv }),
+  open("without such a space, in a new one", { spaces: [remote, project] }),
 ]

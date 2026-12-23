@@ -162,7 +162,7 @@
   },
   {
     "rule": "the upgrade runs in a new tab of the open space",
-    "call": "upgradeCommand",
+    "call": "upgradeSpace",
     "input": {
       "spaces": [
         {
@@ -170,27 +170,13 @@
           "machine": null,
           "active": true
         }
-      ],
-      "argv": [
-        "vibest",
-        "upgrade"
       ]
     },
-    "answer": [
-      "tab.new",
-      {
-        "space": "sp1",
-        "name": "vibest upgrade",
-        "argv": [
-          "vibest",
-          "upgrade"
-        ]
-      }
-    ]
+    "answer": "sp1"
   },
   {
     "rule": "while a project or another machine is shown, in a space of this computer",
-    "call": "upgradeCommand",
+    "call": "upgradeSpace",
     "input": {
       "spaces": [
         {
@@ -208,27 +194,13 @@
           "machine": null,
           "active": false
         }
-      ],
-      "argv": [
-        "vibest",
-        "upgrade"
       ]
     },
-    "answer": [
-      "tab.new",
-      {
-        "space": "sp1",
-        "name": "vibest upgrade",
-        "argv": [
-          "vibest",
-          "upgrade"
-        ]
-      }
-    ]
+    "answer": "sp1"
   },
   {
     "rule": "without such a space, in a new one",
-    "call": "upgradeCommand",
+    "call": "upgradeSpace",
     "input": {
       "spaces": [
         {
@@ -241,22 +213,8 @@
           "machine": null,
           "active": true
         }
-      ],
-      "argv": [
-        "vibest",
-        "upgrade"
       ]
     },
-    "answer": [
-      "space.new",
-      {
-        "machine": "",
-        "tab": "vibest upgrade",
-        "argv": [
-          "vibest",
-          "upgrade"
-        ]
-      }
-    ]
+    "answer": null
   }
 ]

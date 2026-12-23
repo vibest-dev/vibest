@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { environmentOf } from "../fakes/vibest-mock.ts"
-import { machineLinkRows, upgradeCommand } from "../src/machine-links.ts"
+import { machineLinkRows, upgradeSpace } from "../src/machine-links.ts"
 
 describe("machineLinkRows", () => {
   it("shows no row for a connected or an offline environment", () => {
@@ -58,30 +58,18 @@ describe("machineLinkRows", () => {
   })
 
   it("opens the upgrade on this computer even while a remote space is shown", () => {
-    const argv = ["vibest", "upgrade"]
     const space = (id: string, machine: string | null, active: boolean) => ({ id, machine, active })
 
-    expect(upgradeCommand([space("s1", null, false), space("box/s2", "box", true)], argv)).toEqual([
-      "tab.new",
-      { space: "s1", name: "vibest upgrade", argv },
-    ])
-    expect(upgradeCommand([space("s1", null, false), space("s3", null, true)], argv)[1]).toMatchObject({ space: "s3" })
-    expect(upgradeCommand([space("box/s2", "box", true)], argv)).toEqual([
-      "space.new",
-      { machine: "", tab: "vibest upgrade", argv },
-    ])
+    expect(upgradeSpace([space("s1", null, false), space("box/s2", "box", true)])).toBe("s1")
+    expect(upgradeSpace([space("s1", null, false), space("s3", null, true)])).toBe("s3")
+    expect(upgradeSpace([space("box/s2", "box", true)])).toBeNull()
   })
 
   it("opens the upgrade in a plain local space rather than the active project space", () => {
-    const argv = ["vibest", "upgrade"]
     const space = (id: string, machine: string | null, active: boolean) => ({ id, machine, active })
 
-    expect(upgradeCommand([space("s1", null, false), space("vibest-prj_01af", null, true)], argv)[1]).toMatchObject({
-      space: "s1",
-    })
-    expect(upgradeCommand([space("vibest-prj_01af", null, true), space("vibest-projects", null, false)], argv)).toEqual(
-      ["space.new", { machine: "", tab: "vibest upgrade", argv }],
-    )
+    expect(upgradeSpace([space("s1", null, false), space("vibest-prj_01af", null, true)])).toBe("s1")
+    expect(upgradeSpace([space("vibest-prj_01af", null, true), space("vibest-projects", null, false)])).toBeNull()
   })
 
   it("keeps two environments with the same name apart", () => {

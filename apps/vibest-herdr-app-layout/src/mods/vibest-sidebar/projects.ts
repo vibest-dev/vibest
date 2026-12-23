@@ -1,6 +1,6 @@
 import { archiveFailure, archiveOffer } from "@vibest/state/archive-failure"
 import { confirmTitle } from "@vibest/state/confirm-text"
-import { machineLinkRows, upgradeCommand } from "@vibest/state/machine-links"
+import { machineLinkRows, upgradeSpace } from "@vibest/state/machine-links"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
@@ -78,9 +78,11 @@ export class Projects implements ProjectsUi {
 
   upgrade(argv: readonly string[]): void {
     showTabs()
-    const [command, args] = upgradeCommand(spaces(), argv)
+    const space = upgradeSpace(spaces())
+    const name = argv.join(" ")
 
-    run(command, args)
+    if (space === null) run("space.new", { machine: "", tab: name, argv: [...argv] })
+    else run("tab.new", { space, name, argv: [...argv] })
   }
 
   startAdded(groups: readonly ProjectGroup[]): void {
