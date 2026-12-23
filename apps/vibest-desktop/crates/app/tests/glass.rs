@@ -199,6 +199,12 @@ fn text_on_glass_is_readable_and_reduced_transparency_is_solid(cx: &mut TestAppC
             glass::apply(true, window, cx);
             assert_eq!(Kit::global(cx).popover, color(p.popover));
             assert_eq!(glass::chrome(cx), color(p.chrome));
+
+            for word in ["keyword", "string", "function"] {
+                let code = Kit::global(cx).highlight_theme.style.syntax.style(word).unwrap();
+                let read = contrast(code.color.unwrap(), color(p.background));
+                assert!(read >= 3., "{mode:?} {word} in code: {read}");
+            }
         }
     })
     .unwrap();
