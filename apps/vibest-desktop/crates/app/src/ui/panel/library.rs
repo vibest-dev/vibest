@@ -355,7 +355,7 @@ impl Render for Library {
 }
 
 /// The two columns on the right.
-fn columns(size: impl IntoElement, modified: impl IntoElement, cx: &gpui_kit::App) -> impl IntoElement + use<> {
+fn columns<S: IntoElement, M: IntoElement>(size: S, modified: M, cx: &gpui_kit::App) -> impl IntoElement + use<S, M> {
     h_flex()
         .flex_none()
         .text_size(scaled(META))
