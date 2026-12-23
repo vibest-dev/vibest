@@ -11,6 +11,7 @@ import { projectPage } from "./project-page.ts"
 import { projectTabs } from "./project-tabs.ts"
 import { pulls } from "./pulls.ts"
 import { spaceTabs } from "./space-tabs.ts"
+import { spaceTrees } from "./space-tree.ts"
 import { start } from "./start.ts"
 import { worktrees } from "./worktrees.ts"
 
@@ -28,6 +29,7 @@ export const logic = () => ({
   "project-tabs": projectTabs(),
   pulls: pulls(),
   "space-tabs": spaceTabs(),
+  "space-tree": spaceTrees(),
   start: start(),
   worktrees: worktrees(),
 })
