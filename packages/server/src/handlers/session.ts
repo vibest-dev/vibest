@@ -524,10 +524,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.search", ({ query: { query } }) =>
         Effect.gen(function* () {
           yield* userOnly("experimental.session.search")
-          const forPeer = Predicate.isTagged(yield* Caller, "Remote")
+          const { scope } = yield* reach("experimental.session.search")
+          const forPeer = scope !== undefined
 
           const [here, away] = yield* Effect.all(
-            [search.find(query), forPeer ? Effect.succeed([]) : remoteService.search(query)],
+            [search.find(query, byId(scope)), forPeer ? Effect.succeed([]) : remoteService.search(query)],
             { concurrency: "unbounded" },
           )
 
