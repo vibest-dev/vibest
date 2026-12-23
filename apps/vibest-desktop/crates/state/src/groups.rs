@@ -69,12 +69,38 @@ fn by_recent(a: &Session, b: &Session) -> std::cmp::Ordering {
         .unwrap_or(std::cmp::Ordering::Equal)
 }
 
-fn steady(a: &Session, b: &Session) -> std::cmp::Ordering {
+/// This machine first, then the others by id.
+fn by_machine(a: &Session, b: &Session) -> std::cmp::Ordering {
     b.local
         .cmp(&a.local)
         .then_with(|| locale_compare(a.environment_id(), b.environment_id()))
+}
+
+fn steady(a: &Session, b: &Session) -> std::cmp::Ordering {
+    by_machine(a, b)
         .then_with(|| locale_compare(&a.session.title, &b.session.title))
         .then_with(|| locale_compare(a.id(), b.id()))
+}
+
+/// The session a project opens with: one that is shown, here, used last.
+pub fn main_session<'a>(sessions: impl IntoIterator<Item = &'a Session>) -> Option<&'a Session> {
+    sessions.into_iter().filter(|s| s.parent.is_none()).min_by(|a, b| {
+        let shown = |s: &Session| s.address.is_some();
+        shown(b)
+            .cmp(&shown(a))
+            .then_with(|| by_machine(a, b))
+            .then_with(|| by_recent(a, b))
+    })
+}
+
+/// The part of the project on the machine of the selected session, else the first.
+pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Session>) -> Option<&'a ProjectMember> {
+    let holds = |member: &&ProjectMember, s: &Session| {
+        member.place.environment_id == s.environment_id() && member.project.id() == s.session.project_id.as_str()
+    };
+    selected
+        .and_then(|s| group.members.iter().find(|member| holds(member, s)))
+        .or(group.members.first())
 }
 
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {

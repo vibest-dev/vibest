@@ -1,22 +1,22 @@
 //! Runs packages/state/fixtures/*.json, which the TypeScript code computed, through the Rust port and compares every
 //! projection. See docs/testing/client-state-fixtures.md.
 
+mod scenario;
+
 use std::collections::HashMap;
 use std::path::Path;
 
+use scenario::run;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use vibest_api::types::{AttentionInfo, EnvironmentInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, IssueInfo};
 use vibest_state::focus::{
     AgentCard, Attention, FocusItem, FocusKind, agent_cards, focus_of, merge_issues, open_attention,
 };
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
-use vibest_state::watch::{ListOrder, ListRead, Lists, apply_event, empty_state, lists_read, with_inventory};
 use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
-
-const CONNECTING: &str = "Connecting…";
 
 #[derive(Deserialize)]
 struct Fixture {
@@ -24,55 +24,6 @@ struct Fixture {
     issues: HashMap<String, Vec<IssueInfo>>,
     attention: HashMap<String, Vec<AttentionInfo>>,
     expect: Value,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Inventory {
-    environment_id: String,
-    data: Vec<EnvironmentInfo>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ListsStep {
-    environment_id: String,
-    #[serde(flatten)]
-    lists: Lists,
-}
-
-fn field<T: serde::de::DeserializeOwned>(step: &Value, key: &str) -> T {
-    serde_json::from_value(step[key].clone()).unwrap_or_else(|e| panic!("{key} in {step}: {e}"))
-}
-
-fn run(fixture: &Fixture) -> Watched {
-    let mut order = ListOrder::default();
-    let mut reads: HashMap<String, ListRead> = HashMap::new();
-    let mut state = empty_state(CONNECTING);
-    for step in &fixture.steps {
-        if step.get("inventory").is_some() {
-            let inventory: Inventory = field(step, "inventory");
-            with_inventory(&mut state, &inventory.environment_id, &inventory.data);
-        } else if step.get("event").is_some() {
-            let now: i64 = field(step, "now");
-            let arrival = order.arrive(field::<Event>(step, "event"));
-            for event in &arrival.apply {
-                apply_event(&mut state, event, now);
-            }
-            if let Some(read) = arrival.read {
-                reads.insert(read.environment_id.clone(), read);
-            }
-        } else {
-            let now: i64 = field(step, "now");
-            let step: ListsStep = field(step, "lists");
-            if let Some(read) = reads.get(&step.environment_id)
-                && let Some(held) = order.settle(read)
-            {
-                lists_read(&mut state, read, &step.lists, &held, now);
-            }
-        }
-    }
-    state
 }
 
 fn card_out(card: &AgentCard) -> Value {
@@ -255,7 +206,7 @@ fn rust_port_computes_what_the_typescript_code_computed() {
     for path in names {
         let fixture: Fixture = serde_json::from_str(&std::fs::read_to_string(&path).unwrap())
             .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let got = projections(&fixture, &run(&fixture));
+        let got = projections(&fixture, &run(&fixture.steps));
         if got != fixture.expect {
             panic!(
                 "{} differs from the Rust port.\nexpected: {}\ngot: {}",
