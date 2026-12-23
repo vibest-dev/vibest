@@ -27,6 +27,12 @@ Issues shows the board or the list, and finds an issue by its words.
 
 ## Files, Library and Changes
 
+Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
+tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
+editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
+search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
+changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+
 ## Pull requests
 
 ## Attention and Automation
