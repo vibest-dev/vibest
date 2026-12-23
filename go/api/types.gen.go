@@ -7341,25 +7341,25 @@ func (v *SessionChat) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionChatAskedState string
+type SessionChatAskedStatus string
 
-const SessionChatAskedStateWaiting SessionChatAskedState = "waiting"
-const SessionChatAskedStateDone SessionChatAskedState = "done"
-const SessionChatAskedStateFailed SessionChatAskedState = "failed"
+const SessionChatAskedStatusWaiting SessionChatAskedStatus = "waiting"
+const SessionChatAskedStatusDone SessionChatAskedStatus = "done"
+const SessionChatAskedStatusFailed SessionChatAskedStatus = "failed"
 
-func (v SessionChatAskedState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatAskedState", variants: []string{"waiting", "done", "failed"}}
+func (v SessionChatAskedStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatAskedStatus", variants: []string{"waiting", "done", "failed"}}
 }
 
-func (v *SessionChatAskedState) UnmarshalJSON(data []byte) error {
+func (v *SessionChatAskedStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionChatAsked struct {
-	Id      string                `json:"id"`
-	Control SessionChatControl    `json:"control"`
-	State   SessionChatAskedState `json:"state"`
-	Text    *string               `json:"text" vibest:"nullable"`
+	ControlId string                 `json:"controlId"`
+	Control   SessionChatControl     `json:"control"`
+	Status    SessionChatAskedStatus `json:"status"`
+	Text      *string                `json:"text" vibest:"nullable"`
 }
 
 func (v SessionChatAsked) MarshalJSON() ([]byte, error) {
@@ -7474,8 +7474,8 @@ func (v *SessionChatModel) UnmarshalJSON(data []byte) error {
 }
 
 type SessionChatOrder struct {
-	Id      string             `json:"id"`
-	Control SessionChatControl `json:"control"`
+	ControlId string             `json:"controlId"`
+	Control   SessionChatControl `json:"control"`
 }
 
 func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
@@ -7486,23 +7486,23 @@ func (v *SessionChatOrder) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionChatOutcomeState string
+type SessionChatOutcomeStatus string
 
-const SessionChatOutcomeStateDone SessionChatOutcomeState = "done"
-const SessionChatOutcomeStateFailed SessionChatOutcomeState = "failed"
+const SessionChatOutcomeStatusDone SessionChatOutcomeStatus = "done"
+const SessionChatOutcomeStatusFailed SessionChatOutcomeStatus = "failed"
 
-func (v SessionChatOutcomeState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatOutcomeState", variants: []string{"done", "failed"}}
+func (v SessionChatOutcomeStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatOutcomeStatus", variants: []string{"done", "failed"}}
 }
 
-func (v *SessionChatOutcomeState) UnmarshalJSON(data []byte) error {
+func (v *SessionChatOutcomeStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
 type SessionChatOutcome struct {
-	Id    string                  `json:"id"`
-	State SessionChatOutcomeState `json:"state"`
-	Text  *string                 `json:"text" vibest:"nullable"`
+	ControlId string                   `json:"controlId"`
+	Status    SessionChatOutcomeStatus `json:"status"`
+	Text      *string                  `json:"text" vibest:"nullable"`
 }
 
 func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {

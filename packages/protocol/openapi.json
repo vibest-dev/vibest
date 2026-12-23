@@ -43578,10 +43578,10 @@
       "SessionChatOutcome": {
         "type": "object",
         "properties": {
-          "id": {
+          "controlId": {
             "type": "string"
           },
-          "state": {
+          "status": {
             "type": "string",
             "enum": [
               "done",
@@ -43601,8 +43601,8 @@
           }
         },
         "required": [
-          "id",
-          "state",
+          "controlId",
+          "status",
           "text"
         ],
         "additionalProperties": false,
@@ -43871,7 +43871,7 @@
       "SessionChatOrder": {
         "type": "object",
         "properties": {
-          "id": {
+          "controlId": {
             "type": "string"
           },
           "control": {
@@ -43879,7 +43879,7 @@
           }
         },
         "required": [
-          "id",
+          "controlId",
           "control"
         ],
         "additionalProperties": false
@@ -43998,13 +43998,13 @@
       "SessionChatAsked": {
         "type": "object",
         "properties": {
-          "id": {
+          "controlId": {
             "type": "string"
           },
           "control": {
             "$ref": "#/components/schemas/SessionChatControl"
           },
-          "state": {
+          "status": {
             "type": "string",
             "enum": [
               "waiting",
@@ -44025,9 +44025,9 @@
           }
         },
         "required": [
-          "id",
+          "controlId",
           "control",
-          "state",
+          "status",
           "text"
         ],
         "additionalProperties": false
