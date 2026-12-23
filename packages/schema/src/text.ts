@@ -29,7 +29,9 @@ export const around = (text: string, at: number, length: number, room: number): 
   const from = Math.max(first, at - room)
   const to = Math.min(last, at + length + room)
 
-  return `${from > first ? MARK : ""}${text.slice(from, to).toWellFormed().trim()}${to < last ? MARK : ""}`
+  const shown = text.slice(clusterStart(text, from), clusterStart(text, to)).trim()
+
+  return `${from > first ? MARK : ""}${shown}${to < last ? MARK : ""}`
 }
 
 export const cap = <A>(items: ReadonlyArray<A>, max: number) => ({
