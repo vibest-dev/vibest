@@ -1,4 +1,5 @@
 import { harnessView } from "@vibest/state/harness-list"
+import { nextMenuHover } from "@vibest/state/start"
 import { Checkbox, h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, openOverlay, panes, props, run, setShared, shared, spaces } from "herdr"
@@ -15,14 +16,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, RADIUS } from "../../shared/tokens.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { CACHE } from "../../shared/view-state-slots.ts"
-import {
-  type KnownAgent,
-  menuHarnessRows,
-  menuHeight,
-  nextMenuHover,
-  spaceAgentRows,
-  spaceMenuHeight,
-} from "./menu-data.ts"
+import { type KnownAgent, menuHarnessRows, menuHeight, spaceAgentRows, spaceMenuHeight } from "./menu-data.ts"
 
 const AGENT_CACHE = CACHE.newMenuAgents
 

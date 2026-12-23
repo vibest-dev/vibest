@@ -1,8 +1,7 @@
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import { projectTabList, type ProjectTabsState, sessionTabKey } from "@vibest/state/project-tabs"
 import { sessionKey, type VibestSession } from "@vibest/state/vibest-model"
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
-
-import { projectTabList, type ProjectTabsState, sessionTabKey } from "./project-tabs.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 

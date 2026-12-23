@@ -1,7 +1,14 @@
+import {
+  detailQuery,
+  type GitHubRepository,
+  listQuery,
+  pullDetail,
+  pullRows,
+  ghFailed,
+  ghNotStarted,
+} from "@vibest/state/pulls"
+import { type OwnerSession, parseWorktrees } from "@vibest/state/worktrees"
 import type { exec } from "herdr"
-
-import { parseWorktrees, type OwnerSession } from "../../shared/worktrees.ts"
-import { detailQuery, type GitHubRepository, listQuery, pullDetail, pullRows } from "./prs-data.ts"
 
 export class GitHubNotice extends Error {}
 
@@ -18,21 +25,10 @@ export class GitHub {
   constructor(private readonly run: typeof exec) {}
 
   private async exec(place: GitHubPlace, command: string, args: string[], cwd = place.cwd) {
-    const machine = place.on ?? "this machine"
-
     try {
-      const result = await this.run(command, args, { cwd, on: place.on, timeout: TIMEOUT })
-
-      if (command === "gh" && result.code === 127) throw new GitHubNotice(`Install the GitHub CLI on ${machine}`)
-
-      return result
+      return await this.run(command, args, { cwd, on: place.on, timeout: TIMEOUT })
     } catch (error) {
-      if (error instanceof GitHubNotice) throw error
-
-      if (command === "gh" && /no such file|not found|not installed|enoent/i.test(String(error)))
-        throw new GitHubNotice(`Install the GitHub CLI on ${machine}`)
-
-      throw new GitHubNotice("Offline")
+      throw new GitHubNotice(ghNotStarted(String(error), place.on))
     }
   }
 
@@ -41,10 +37,7 @@ export class GitHub {
 
     if (result.code === 0) return result.stdout
 
-    if (result.code === 4 || /gh auth login|HTTP 401|bad credentials/i.test(result.stderr))
-      throw new GitHubNotice(`Run gh auth login on ${place.on ?? "this machine"}`)
-
-    throw new GitHubNotice("Offline")
+    throw new GitHubNotice(ghFailed(result.code, result.stderr, place.on))
   }
 
   async list(place: GitHubPlace) {

@@ -1,4 +1,5 @@
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
+import type { StartPlace, StartRequest } from "@vibest/state/project-page"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { checking, panes, shared } from "herdr"
 
@@ -6,7 +7,6 @@ import { lastSelection, resolveSelection, type Selected } from "./focus-target.t
 import { projectGroups } from "./hc-tabs.ts"
 import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
-import type { StartPlace, StartRequest } from "./project-page.ts"
 import { activeFocus, focusedVibestSession, readProjectTabs } from "./project-tabs-store.ts"
 import { SharedVibestState } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"

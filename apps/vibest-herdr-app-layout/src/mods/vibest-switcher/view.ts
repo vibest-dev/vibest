@@ -1,3 +1,4 @@
+import type { SwitcherCard } from "@vibest/state/switcher"
 import { Checkbox, h_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, type KeyEvent, type Modifiers } from "gpui-kit"
 
@@ -6,7 +7,6 @@ import { readable } from "../../shared/controls.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { RADIUS } from "../../shared/tokens.ts"
-import type { SwitcherCard } from "./switcher-cards.ts"
 
 export interface SwitcherUi {
   readonly handle: FocusHandle

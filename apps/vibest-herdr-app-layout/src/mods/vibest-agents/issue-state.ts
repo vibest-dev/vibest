@@ -1,3 +1,5 @@
+import { artifactHeading, IssueDetails, type IssueFilter } from "@vibest/state/issues"
+import type { ProjectBundle } from "@vibest/state/panel-data"
 import { ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -9,8 +11,6 @@ import { notify, readTextFile } from "herdr"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { panelShownAt } from "../../shared/panel-tabs.ts"
 import { linkedSession, updateIssue } from "../../shared/vibest-source.ts"
-import { artifactHeading, IssueDetails, type IssueFilter } from "./issue-data.ts"
-import { type ProjectBundle } from "./panel-data.ts"
 
 export class IssueState {
   readonly search = InputState.new({ placeholder: "Search issues" })

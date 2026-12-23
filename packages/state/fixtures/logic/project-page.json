@@ -1,0 +1,224 @@
+[
+  {
+    "rule": "the start page shows the session it started as soon as the session is listed",
+    "call": "followedTop",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "start": {
+        "key": "github.com/acme/vibest",
+        "label": "github.com/acme/vibest",
+        "fresh": false,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": {
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "sessionId": "ses_000000000004FixtureFixture"
+        },
+        "originTab": null
+      }
+    },
+    "answer": "00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture"
+  },
+  {
+    "rule": "a started session that is not listed yet is not shown",
+    "call": "followedTop",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "start": {
+        "key": "github.com/acme/vibest",
+        "label": "github.com/acme/vibest",
+        "fresh": false,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000063FixtureFixture"
+        },
+        "originTab": null
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "the page of a project whose first session arrives goes to that session",
+    "call": "followedTop",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "start": {
+        "key": "github.com/acme/vibest",
+        "label": "github.com/acme/vibest",
+        "fresh": false,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": null,
+        "originTab": null
+      }
+    },
+    "answer": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+  },
+  {
+    "rule": "a start page opened with New session stays while other sessions exist",
+    "call": "followedTop",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "start": {
+        "key": "github.com/acme/vibest",
+        "label": "github.com/acme/vibest",
+        "fresh": true,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": null,
+        "originTab": null
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "the start page of one project does not follow another project",
+    "call": "followedTop",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "start": {
+        "key": "h/tool",
+        "label": "h/tool",
+        "fresh": false,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": null,
+        "originTab": null
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "closing the start page of a project with sessions goes back to them",
+    "call": "closeStartPage",
+    "input": {
+      "scenario": "machines",
+      "start": {
+        "key": "github.com/acme/vibest",
+        "label": "github.com/acme/vibest",
+        "fresh": false,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": null,
+        "originTab": null
+      }
+    },
+    "answer": [
+      {
+        "action": "show the sessions",
+        "project": "github.com/acme/vibest"
+      }
+    ]
+  },
+  {
+    "rule": "closing the start page of a project without sessions shows the empty project",
+    "call": "closeStartPage",
+    "input": {
+      "scenario": "machines",
+      "start": {
+        "key": "h/tool",
+        "label": "h/tool",
+        "fresh": false,
+        "places": [],
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "launched": null,
+        "originTab": null
+      }
+    },
+    "answer": [
+      {
+        "action": "leave the start page",
+        "project": null
+      },
+      {
+        "action": "show the empty project",
+        "project": "h/tool"
+      }
+    ]
+  },
+  {
+    "rule": "the last session of the open project ended: its start page opens",
+    "call": "projectAfterLastTab",
+    "input": {
+      "scenario": "machines",
+      "shown": {
+        "projectKey": "h/tool",
+        "spaceId": "space-1",
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture"
+        }
+      },
+      "spaces": [
+        {
+          "id": "space-1",
+          "active": true
+        }
+      ]
+    },
+    "answer": "h/tool"
+  },
+  {
+    "rule": "the terminal of the only session is gone: the start page opens",
+    "call": "projectAfterLastTab",
+    "input": {
+      "scenario": "machines",
+      "shown": {
+        "projectKey": "github.com/me/vibest",
+        "spaceId": "space-1",
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000006FixtureFixture"
+        }
+      },
+      "spaces": []
+    },
+    "answer": "github.com/me/vibest"
+  },
+  {
+    "rule": "the project has another main session: nothing opens",
+    "call": "projectAfterLastTab",
+    "input": {
+      "scenario": "machines",
+      "shown": {
+        "projectKey": "github.com/acme/vibest",
+        "spaceId": "space-1",
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture"
+        }
+      },
+      "spaces": []
+    },
+    "answer": null
+  },
+  {
+    "rule": "the person is somewhere else: nothing opens",
+    "call": "projectAfterLastTab",
+    "input": {
+      "scenario": "machines",
+      "shown": {
+        "projectKey": "h/tool",
+        "spaceId": "space-1",
+        "session": {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture"
+        }
+      },
+      "spaces": [
+        {
+          "id": "space-1",
+          "active": false
+        }
+      ]
+    },
+    "answer": null
+  }
+]

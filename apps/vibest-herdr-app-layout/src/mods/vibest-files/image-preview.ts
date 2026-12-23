@@ -1,6 +1,5 @@
+import type { PanelFile } from "@vibest/state/panel-file"
 import type { exec } from "herdr"
-
-import type { PanelFile } from "../../shared/panel-file.ts"
 
 const PREVIEW_DIR = "cache/vibest-file-preview"
 

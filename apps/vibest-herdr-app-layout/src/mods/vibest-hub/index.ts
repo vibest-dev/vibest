@@ -1,3 +1,26 @@
+import {
+  attentionTarget,
+  chosenAttention,
+  groupByProject,
+  issueUpdate,
+  lastReplyId,
+  oneLine,
+  projectFinder,
+  type ProjectSection,
+} from "@vibest/state/attention"
+import {
+  ago,
+  automationSections,
+  type Creator,
+  creatorOf,
+  fenced,
+  type HubAutomation,
+  nextRun,
+  runCounts,
+  STATUS_TEXT,
+  targetText,
+  triggerWithZone,
+} from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
@@ -10,7 +33,7 @@ import { controlName, environmentName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import type { HubAutomation, HubData, HubPage } from "../../shared/hub-data.ts"
+import type { HubData, HubPage } from "../../shared/hub-data.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -43,26 +66,6 @@ import { viewState } from "../../shared/view-state.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
-import {
-  ago,
-  attentionTarget,
-  automationSections,
-  chosenAttention,
-  type Creator,
-  creatorOf,
-  fenced,
-  groupByProject,
-  issueUpdate,
-  lastReplyId,
-  nextRun,
-  oneLine,
-  projectFinder,
-  type ProjectSection,
-  runCounts,
-  STATUS_TEXT,
-  targetText,
-  triggerWithZone,
-} from "./hub-format.ts"
 
 const PAGE_TOP = 2
 const PAGE_X = 16

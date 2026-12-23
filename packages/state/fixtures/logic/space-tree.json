@@ -1,0 +1,136 @@
+[
+  {
+    "rule": "the worktrees of a repository are under its main checkout, in their order",
+    "call": "spaceTree",
+    "input": {
+      "spaces": [
+        {
+          "id": "fix",
+          "g": {
+            "repo": "/api/.git",
+            "linked": true
+          }
+        },
+        {
+          "id": "notes",
+          "g": null
+        },
+        {
+          "id": "api",
+          "g": {
+            "repo": "/api/.git",
+            "linked": false
+          }
+        },
+        {
+          "id": "web",
+          "g": {
+            "repo": "/web/.git",
+            "linked": false
+          }
+        },
+        {
+          "id": "docs",
+          "g": {
+            "repo": "/api/.git",
+            "linked": true
+          }
+        }
+      ]
+    },
+    "answer": [
+      {
+        "id": "notes",
+        "tree": null
+      },
+      {
+        "id": "api",
+        "tree": null
+      },
+      {
+        "id": "fix",
+        "tree": "├─"
+      },
+      {
+        "id": "docs",
+        "tree": "└─"
+      },
+      {
+        "id": "web",
+        "tree": null
+      }
+    ]
+  },
+  {
+    "rule": "with two spaces for the main checkout they are under the first",
+    "call": "spaceTree",
+    "input": {
+      "spaces": [
+        {
+          "id": "api",
+          "g": {
+            "repo": "/api/.git",
+            "linked": false
+          }
+        },
+        {
+          "id": "fix",
+          "g": {
+            "repo": "/api/.git",
+            "linked": true
+          }
+        },
+        {
+          "id": "api 2",
+          "g": {
+            "repo": "/api/.git",
+            "linked": false
+          }
+        }
+      ]
+    },
+    "answer": [
+      {
+        "id": "api",
+        "tree": null
+      },
+      {
+        "id": "fix",
+        "tree": "└─"
+      },
+      {
+        "id": "api 2",
+        "tree": null
+      }
+    ]
+  },
+  {
+    "rule": "without a space for the main checkout a worktree stays where it is",
+    "call": "spaceTree",
+    "input": {
+      "spaces": [
+        {
+          "id": "fix",
+          "g": {
+            "repo": "/api/.git",
+            "linked": true
+          }
+        },
+        {
+          "id": "notes",
+          "g": null
+        }
+      ]
+    },
+    "answer": [
+      {
+        "id": "fix",
+        "tree": null
+      },
+      {
+        "id": "notes",
+        "tree": null
+      }
+    ]
+  }
+]

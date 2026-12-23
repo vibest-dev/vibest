@@ -1,6 +1,5 @@
+import { type ChangedFile, changedFiles, newFileStat } from "@vibest/state/changed-files"
 import { exec } from "herdr"
-
-import { type ChangedFile, changedFiles, newFileStat } from "./changed-files.ts"
 
 export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
 

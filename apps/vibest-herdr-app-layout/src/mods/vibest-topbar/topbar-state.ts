@@ -1,47 +1,22 @@
-import type { ProjectGroup } from "@vibest/state/project-groups"
-import {
-  environmentDown,
-  environmentPlace,
-  sameSession,
-  type SessionRef,
-  type VibestSession,
-  type VibestState,
-} from "@vibest/state/vibest-model"
-import type { SpaceInfo } from "herdr"
-
-import { sessionName, withControlNames } from "../../shared/control-name.ts"
-import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
-import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import {
   entryTabKey,
-  sessionTabKey,
   isClosableEntry,
   projectTabList,
   type ProjectTabsState,
   type SessionTabEntry,
-} from "../../shared/project-tabs.ts"
+  sessionTabKey,
+} from "@vibest/state/project-tabs"
+import {
+  environmentDown,
+  environmentPlace,
+  type SessionRef,
+  type VibestSession,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 
-export interface ShownConversation {
-  readonly projectKey: string
-  readonly spaceId: string
-  readonly session: SessionRef
-}
-
-export const projectAfterLastTab = (
-  shown: ShownConversation | null,
-  groups: readonly ProjectGroup[],
-  spaces: readonly Pick<SpaceInfo, "active" | "id">[],
-): ProjectGroup | null => {
-  if (shown === null) return null
-  const space = spaces.find((s) => s.id === shown.spaceId)
-
-  if (space && !space.active) return null
-  const group = groups.find((g) => g.key === shown.projectKey)
-
-  if (!group || group.tops.some((s) => !sameSession(s.session, shown.session))) return null
-
-  return group.tops.length === 0 || !space ? group : null
-}
+import { sessionName, withControlNames } from "../../shared/control-name.ts"
+import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
+import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 
 export interface TopbarSessionTab extends SessionRef {
   readonly kind: "session"

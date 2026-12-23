@@ -1,9 +1,9 @@
 import type { VibestState } from "@vibest/state/vibest-model"
+import { placeIn } from "@vibest/state/worktrees"
 import { panes } from "herdr"
 
 import { pagePlace, panelProject } from "./project-selection.ts"
 import { focusedVibestSession } from "./project-tabs-store.ts"
-import { placeIn } from "./worktrees.ts"
 
 export const worktreePlace = (state: VibestState) => {
   const { chosen, groups } = panelProject(state)
