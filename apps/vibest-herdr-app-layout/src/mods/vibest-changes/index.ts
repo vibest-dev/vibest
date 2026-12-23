@@ -1,3 +1,21 @@
+import {
+  type DiffRow,
+  diffRows,
+  displayColumns,
+  type FileGroup,
+  fileGroups,
+  type GroupKind,
+  hunkLines,
+  keptSelection,
+  newFileLines,
+  nextTarget,
+  type RepositoryBranches,
+  repositoryOptions,
+  type Selection,
+  shownBranch,
+  shownLines,
+  type Target,
+} from "@vibest/state/changes"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { ScrollHandle } from "gpui-base"
@@ -9,24 +27,6 @@ import { panelShows } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import {
-  type FileGroup,
-  fileGroups,
-  type GroupKind,
-  keptSelection,
-  type Selection,
-  diffRows,
-  type DiffRow,
-  displayColumns,
-  hunkLines,
-  newFileLines,
-  nextTarget,
-  type RepositoryBranches,
-  repositoryOptions,
-  shownBranch,
-  shownLines,
-  type Target,
-} from "./changes-data.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
