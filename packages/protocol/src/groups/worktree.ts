@@ -14,7 +14,7 @@ const endpoints = HttpApiGroup.make("server.worktree").add(
     headers: ProjectHeaders,
     success: Page("WorktreePage", WorktreeProject),
     error: [Forbidden, ProjectNotFound, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
-  }).pipe(described("List worktrees", "open", { codemode: "offered", project: "open" })),
+  }).pipe(described("List worktrees", "open", { codemode: "offered" })),
 )
 
 export type WorktreeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

@@ -17,7 +17,7 @@ import (
 type CallerContext struct {
 	Cwd           string
 	SessionID     string
-	ProjectID     string
+	ProjectID     *string
 	Process       string
 	EnvironmentID *string
 	Detected      harnessdetect.Result
@@ -33,6 +33,7 @@ func callerOf(m *Matches) (CallerContext, bool) {
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process, Minimal: minimalAnswer(m)}
 	caller.EnvironmentID = m.Optional("routeEnvironmentId")
+	caller.ProjectID = m.Optional("routeProjectId")
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())
 	}
@@ -56,7 +57,7 @@ func (c CallerContext) isSession() bool {
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
 		return sock.VibestHeaders{
-			ProjectID:      c.ProjectID,
+			ProjectID:      valueOr(c.ProjectID, ""),
 			Harness:        c.Detected.Harness,
 			HarnessSession: c.Detected.HarnessSessionID,
 			App:            c.Detected.Host,
@@ -96,7 +97,7 @@ func optional(value string) *string {
 
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
-		headers := api.UserHeaders(optional(c.ProjectID))
+		headers := api.UserHeaders(c.ProjectID)
 		headers.EnvironmentID = c.EnvironmentID
 		headers.Harness = optional(c.Detected.Harness)
 		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
@@ -107,6 +108,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID)
+	headers.ProjectID = c.ProjectID
 	headers.EnvironmentID = c.EnvironmentID
 	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)
@@ -144,7 +146,7 @@ func (c CallerContext) targetsLocal() (bool, error) {
 }
 
 func (c *CallerContext) locateProject() bool {
-	if c.isSession() || c.ProjectID != "" {
+	if c.isSession() || c.ProjectID != nil {
 		return true
 	}
 	local, err := c.targetsLocal()
@@ -160,7 +162,7 @@ func (c *CallerContext) locateProject() bool {
 		exitWith(err)
 		return false
 	}
-	c.ProjectID = found
+	c.ProjectID = optional(found)
 	return true
 }
 

@@ -137,7 +137,7 @@ there and record nothing. After `vibest project add`, the same `vibest issue ls`
 ## P15. Every call names its Project by id
 
 The CLI finds a folder’s Project with `project.locate` without registering it. It sends the id in `vibest-project-id`
-for project-scoped calls. A session carries its own Project. Some operations identify the Project directly, such as
+for project-scoped calls. `vibest api` looks nothing up and sends the `--project-id` it is given. A session carries its own Project. Some operations identify the Project directly, such as
 `project.archive` by id in the path and `project.move` by location. A read without a Project id answers across every Project, the global view: `vibest ls`,
 `vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository, and `issue.get` by issue
 id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an

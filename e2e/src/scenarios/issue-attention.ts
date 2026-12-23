@@ -13,6 +13,7 @@ type IssueResult = { issue: Issue; sessions: Array<Listed> }
 
 type Item = {
   attentionId: string
+  projectId: string
   sessionId: string | null
   issueId: string | null
   summary: string
@@ -187,7 +188,7 @@ const checks: ReadonlyArray<Check> = [
         expect(asked!.resolvedAt === null, "the worker's own answer resolved its item")
 
         const drawn = await w.json<{ type: string; messages: Array<unknown> }>(
-          ["api", "experimental.attention.ui", "--attention-id", asked!.attentionId],
+          ["api", "experimental.attention.ui", "--attention-id", asked!.attentionId, "--project-id", asked!.projectId],
           cwd,
         )
 

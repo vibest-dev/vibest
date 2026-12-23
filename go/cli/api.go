@@ -18,7 +18,7 @@ const apiExitCodes = `Exit codes:
   1  the call failed: vibestd answered with an error, could not be reached or started, or an input file could not be read; stderr says why
   2  the command line is wrong: an unknown operation or flag, a value of the wrong type, a missing required field, or --data that is not a JSON object`
 
-const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title); repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. The call carries the same caller as every vibest command: this agent's session, or the user, and the project of this directory"
+const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title); repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. Every value goes out as given and nothing is filled in: a path must be absolute, and outside a session --project-id names the project. The call carries the same caller as every vibest command: this agent's session, or the user"
 
 const apiFind = "vibest api <group> lists its operations; vibest api <operation> --help shows its fields and an example; vibest api --search '<words>' finds operations by id and description"
 
@@ -158,8 +158,11 @@ func operationCommand(op *Operation) *Command {
 		}
 		cmd.Args = append(cmd.Args, arg)
 	}
+	if op.Project {
+		cmd.Args = append(cmd.Args, &Arg{ID: "routeProjectId", Long: "project-id", ValueName: "project-id", Help: "The project the call is about (vibest project ls); a session has its own"})
+	}
 	if op.Environment {
-		cmd.Args = append(cmd.Args, &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls); its paths stay as given"})
+		cmd.Args = append(cmd.Args, &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls)"})
 	}
 	cmd.Args = append(cmd.Args, &Arg{ID: "data", Long: "data", Help: "A JSON object of fields, for nested values; the flags override its keys. @path reads a file, - reads stdin", ValueName: "json"})
 	return cmd
@@ -180,9 +183,6 @@ func fieldLine(field Field, width int) string {
 	}
 	if len(field.Choices) > 0 {
 		facts = append(facts, "one of: "+strings.Join(field.Choices, ", "))
-	}
-	if field.LocalPath {
-		facts = append(facts, "a path; a relative one is from this directory")
 	}
 	line := "  " + padRight(name, width+2) + strings.Join(facts, ", ")
 	if field.About != "" {
@@ -288,21 +288,7 @@ func givenData(m *Matches) (*sock.Object, error) {
 	return object, nil
 }
 
-func localValue(value any, cwd string) any {
-	switch value := value.(type) {
-	case string:
-		return resolveLexicalPath(cwd, value)
-	case []any:
-		resolved := make([]any, len(value))
-		for i, item := range value {
-			resolved[i] = localValue(item, cwd)
-		}
-		return resolved
-	}
-	return value
-}
-
-func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Object, error) {
+func operationInput(op *Operation, m *Matches) (*sock.Object, error) {
 	data, err := givenData(m)
 	if err != nil {
 		return nil, err
@@ -324,36 +310,14 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 			data.Set(field.Name, values[0])
 		}
 	}
-	var paths []string
-	for _, field := range op.Fields {
-		if _, ok := data.Get(field.Name); ok && field.LocalPath {
-			paths = append(paths, field.Name)
-		}
-	}
 	for _, field := range op.Fields {
 		if _, ok := data.Get(field.Name); ok || !field.Required {
-			continue
-		}
-		if field.Name == "callerEnv" {
-			data.Set(field.Name, callerEnvFrom(os.Environ()))
 			continue
 		}
 		if isFlag(field) {
 			return nil, usageError("InvalidInput: --" + flagName(field.Name) + " is required")
 		}
 		return nil, usageError("InvalidInput: " + field.Name + " is required; give it in --data")
-	}
-	if len(paths) > 0 {
-		local, err := caller.targetsLocal()
-		if err != nil {
-			return nil, err
-		}
-		if local {
-			for _, name := range paths {
-				value, _ := data.Get(name)
-				data.Set(name, localValue(value, caller.Cwd))
-			}
-		}
 	}
 	return data, nil
 }
@@ -402,7 +366,7 @@ func apiRun(op *Operation, m *Matches) int {
 	if !ok {
 		return exitText(noCurrentDir)
 	}
-	input, err := operationInput(op, m, caller)
+	input, err := operationInput(op, m)
 	var target string
 	var body any
 	if err == nil {
@@ -414,9 +378,6 @@ func apiRun(op *Operation, m *Matches) int {
 		return usageFailure(usage.Error())
 	case err != nil:
 		return exitWith(err)
-	}
-	if op.Project && !caller.locateProject() {
-		return 1
 	}
 	client, _, err := connectAPI(caller)
 	if err != nil {
