@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::base::motion::{Easing, Spring};
+use gpui_kit::base::motion::{Easing, Spring, Transition};
 
 /// Colours, and text that takes another's place.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -32,3 +32,8 @@ pub const POP: Easing = curve(0.2, 1.4, 0.4, 1.);
 
 /// The window's panes: one turned round on its way goes on from where it is. Settles within a fifth of a point.
 pub const PANEL: Spring = Spring::new(Duration::from_millis(180)).with_epsilon(0.2);
+
+/// A way to a new place that takes this long.
+pub fn glide(time: Duration) -> Transition {
+    Transition::new(time).easing(GLIDE)
+}

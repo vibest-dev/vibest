@@ -6,6 +6,7 @@ mod files;
 mod hub;
 mod keys;
 mod library;
+mod motion;
 mod overlay;
 mod panel;
 mod pulls;
