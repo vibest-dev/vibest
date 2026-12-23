@@ -19,9 +19,18 @@ pub struct FakeCore {
 impl FakeCore {
     pub fn open(
         features: &[&str],
-        mut answer: impl FnMut(&Value) -> Result<Value, Value> + Send + 'static,
+        answer: impl FnMut(&Value) -> Result<Value, Value> + Send + 'static,
     ) -> (Arc<Core>, FakeCore) {
         let (client, socket) = UnixStream::pair().unwrap();
+        let fake = FakeCore::serve(socket, features, answer);
+        (Core::open(client).unwrap(), fake)
+    }
+
+    pub fn serve(
+        socket: UnixStream,
+        features: &[&str],
+        mut answer: impl FnMut(&Value) -> Result<Value, Value> + Send + 'static,
+    ) -> FakeCore {
         let hello = json!({"generation": 1, "version": "9.9.9", "methods": ["terminal.attach"], "features": features});
         let (sender, frames) = mpsc::channel();
         let mut writer = socket.try_clone().unwrap();
@@ -52,7 +61,7 @@ impl FakeCore {
                 let _ = writer.write_all(&hc::encode(0, hc::DATA, reply.to_string().as_bytes()));
             }
         });
-        (Core::open(client).unwrap(), FakeCore { socket, frames })
+        FakeCore { socket, frames }
     }
 
     pub fn send(&self, channel: u32, kind: u8, payload: &[u8]) {

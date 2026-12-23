@@ -6,7 +6,7 @@ pub mod manual;
 pub mod sse;
 pub mod transport;
 
-pub use client::{Client, Error, Events, Target, TranscriptQuery};
+pub use client::{Client, Error, Events, Location, Target, TranscriptQuery};
 pub use transport::{Body, Request, Response, Sending, Socket, Transport};
 
 /// Every schema of openapi.json's components.schemas, plus `Event` (an event stream item) and `SessionArchiveAnswer`.

@@ -6,7 +6,7 @@
       "environments": [
         {
           "name": "mac-mini",
-          "environmentId": "env_a",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
           "target": {
             "type": "ssh",
             "destination": "mac-mini"
@@ -15,7 +15,7 @@
         },
         {
           "name": "devbox",
-          "environmentId": "env_b",
+          "environmentId": "00000000-0000-4000-8000-000000000003",
           "target": {
             "type": "ssh",
             "destination": "devbox"
@@ -34,7 +34,7 @@
       "environments": [
         {
           "name": "mac-mini",
-          "environmentId": "env_a",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
           "target": {
             "type": "ssh",
             "destination": "mac-mini"
@@ -45,7 +45,7 @@
     },
     "answer": [
       {
-        "environmentId": "env_a",
+        "environmentId": "00000000-0000-4000-8000-000000000002",
         "name": "mac-mini",
         "note": "Connecting…",
         "why": "",
@@ -61,7 +61,7 @@
       "environments": [
         {
           "name": "mac-mini",
-          "environmentId": "env_a",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
           "target": {
             "type": "ssh",
             "destination": "mac-mini"
@@ -73,7 +73,7 @@
     },
     "answer": [
       {
-        "environmentId": "env_a",
+        "environmentId": "00000000-0000-4000-8000-000000000002",
         "name": "mac-mini",
         "note": "Needs a login",
         "why": "ssh refused the key",
@@ -89,7 +89,7 @@
       "environments": [
         {
           "name": "mac-mini",
-          "environmentId": "env_a",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
           "target": {
             "type": "ssh",
             "destination": "mac-mini"
@@ -99,7 +99,7 @@
         },
         {
           "name": "devbox",
-          "environmentId": "env_b",
+          "environmentId": "00000000-0000-4000-8000-000000000003",
           "target": {
             "type": "ssh",
             "destination": "devbox"
@@ -109,7 +109,7 @@
         },
         {
           "name": "vps",
-          "environmentId": "env_c",
+          "environmentId": "00000000-0000-4000-8000-000000000001",
           "target": {
             "type": "ssh",
             "destination": "vps"
@@ -121,7 +121,7 @@
     },
     "answer": [
       {
-        "environmentId": "env_a",
+        "environmentId": "00000000-0000-4000-8000-000000000002",
         "name": "mac-mini",
         "note": "Runs another vibest version",
         "why": "too old; run vibest environment upgrade mac-mini",
@@ -137,7 +137,7 @@
         }
       },
       {
-        "environmentId": "env_b",
+        "environmentId": "00000000-0000-4000-8000-000000000003",
         "name": "devbox",
         "note": "Runs another vibest version",
         "why": "devbox is newer; update this environment (vibest upgrade)",
@@ -151,7 +151,7 @@
         }
       },
       {
-        "environmentId": "env_c",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
         "name": "vps",
         "note": "Runs another vibest version",
         "why": "install one release on both environments",

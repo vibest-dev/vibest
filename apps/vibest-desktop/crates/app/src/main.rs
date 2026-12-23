@@ -7,10 +7,15 @@ use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions,
 use tokio::sync::{Notify, watch};
 use vibest_api::{Client, Socket};
 use vibest_desktop::assets::{self, AppAssets};
+use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
+use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::live::{Live, RETRY, Snapshot};
+use vibest_desktop::store::Store;
 use vibest_desktop::style;
-use vibest_desktop::ui::{Desktop, Start, TRAFFIC_LIGHTS};
+use vibest_desktop::terminal;
+use vibest_desktop::ui::live_terminal::Cores;
+use vibest_desktop::ui::shell::{Shell, Start, TRAFFIC_LIGHTS};
 
 fn fixture() -> Option<serde_json::Value> {
     let args: Vec<String> = std::env::args().collect();
@@ -57,8 +62,10 @@ fn starter(fixture: bool, wake: Arc<Notify>) -> Start {
         let wake = wake.clone();
         std::thread::spawn(move || {
             let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+            // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
             let _ = std::process::Command::new(shell)
-                .args(["-lc", "vibest server start"])
+                .args(["-lic", "vibest server start"])
+                .stdin(std::process::Stdio::null())
                 .status();
             wake.notify_one();
         });
@@ -69,12 +76,27 @@ fn main() {
     let fixture = fixture();
     let wake = Arc::new(Notify::new());
     let start = starter(fixture.is_some(), wake.clone());
+    // A fixture names terminals and folders that are not on this machine.
+    let played = fixture.is_some();
+    let cores = Cores::new(match played {
+        true => |_| None,
+        false => |name| std::env::var(name).ok(),
+    });
+    let exec = match played {
+        true => Exec::fake(|_| Output::default()),
+        false => Exec::core(cores.clone()),
+    };
     let (snapshots, client) = connect(fixture, wake);
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
         cx.text_system()
             .add_fonts(assets::fonts())
             .expect("the bundled fonts load");
+        terminal::init(cx);
+        keys::install(&Keys::new(), cx);
+        cx.on_action(|_: &keys::Hide, cx| cx.hide());
+        cx.on_action(|_: &keys::HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &keys::Quit, cx| cx.quit());
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
@@ -93,7 +115,8 @@ fn main() {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|cx| Desktop::watch(snapshots, start, client, cx))
+            let store = cx.new(|cx| Store::watch(snapshots, client, cores, exec, cx));
+            cx.new(|cx| Shell::new(store, start, window, cx))
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();
