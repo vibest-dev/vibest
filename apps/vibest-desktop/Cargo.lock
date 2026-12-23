@@ -8020,8 +8020,6 @@ dependencies = [
  "gpui-kit",
  "gpui_platform_apple",
  "http-body-util",
- "hyper",
- "hyper-util",
  "objc2-app-kit 0.3.2",
  "serde_json",
  "tokio",

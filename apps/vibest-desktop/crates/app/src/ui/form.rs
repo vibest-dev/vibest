@@ -13,11 +13,11 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 use serde_json::Value;
+use vibest_api::Target;
 
 use super::parts::{color, id, pill};
 use super::{AskKey, Desktop};
 use crate::a2ui::{Choice, Data, Drawn, Surface, chosen, fields_of, layout, set_at, surface_of};
-use crate::api::Call;
 use crate::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, RADIUS_SMALL, palette};
 use crate::theme::Palette;
 
@@ -48,22 +48,13 @@ pub fn follow(desktop: &mut Desktop, key: &AskKey, project_id: &str, window: &mu
     match desktop.forms.remove(key) {
         None => {
             desktop.forms.insert(key.clone(), Form::Loading);
-            let (reply, answer) = tokio::sync::oneshot::channel();
-            let call = Call::AttentionUi {
-                environment_id: key.0.clone(),
-                project_id: project_id.into(),
-                attention_id: key.1.clone(),
-                reply,
-            };
-            if desktop.calls.send(call).is_err() {
-                desktop.forms.insert(key.clone(), Form::Summary);
-                return;
-            }
+            let client = desktop.client.clone();
+            let to = Target::project(&key.0, project_id);
             let key = key.clone();
             cx.spawn(async move |this, cx| {
-                let messages = answer.await.ok().flatten();
+                let ui = client.attention_ui(&to, &key.1).await;
                 let _ = this.update(cx, |desktop, cx| {
-                    let form = match messages.as_deref().and_then(surface_of) {
+                    let form = match ui.ok().and_then(|ui| surface_of(&ui.messages)) {
                         Some(surface) => Form::Read(surface),
                         None => Form::Summary,
                     };
