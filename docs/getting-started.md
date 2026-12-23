@@ -42,4 +42,13 @@ It starts the two agents, each in its own terminal and its own copy of the repos
 - **Get their changes:** an agent that changes files commits them to its own branch in your repository, and pushes it if there is an `origin`. Ask the first agent for the branch name and merge it.
 - **Come back later:** `vibest --continue` reopens your last session in this repository. If it is still running, press Enter to move it to this terminal.
 - **Fix a problem:** `vibest doctor` names each problem and its fix. Ignore the lines about coding agents you do not use.
-- **Read more:** [the full documents](../README.md#documents).
+- **Find a command:** `vibest --help` lists them all, and you can ask your agent to run them for you.
+
+## Uninstall
+
+```sh
+vibest server stop
+rm -rf ~/.local/share/vibest ~/.local/bin/vibest
+```
+
+If you installed with npm or Bun, run `npm rm -g @vibest/cli` or `bun remove -g @vibest/cli` instead of the second line. Your sessions and projects stay in `~/.vibest`; delete that folder too if you do not want to keep them.

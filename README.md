@@ -60,29 +60,12 @@ vibest handoff ses_7f3a --harness claude   # same session, same worktree, anothe
 - **Terminals.** Agents run in herdr-core, so they keep working when you close the window.
 - **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
 
-## Documents
-
-| Document                                        | What is in it                                    |
-| ----------------------------------------------- | ------------------------------------------------ |
-| [Getting started](docs/getting-started.md)      | From nothing to a first result                   |
-| [Opening sessions](docs/features/entry.md)      | `vibest`, `--continue` and `--resume`            |
-| [Sessions](docs/features/sessions.md)           | Starting, reading, stopping and archiving agents |
-| [Messages](docs/features/inbox.md)              | How agents message each other                    |
-| [Coding agents](docs/features/harnesses.md)     | The supported coding agents and their models     |
-| [Other machines](docs/features/environments.md) | Running agents on your other machines            |
-| [Issues](docs/features/project.md#p10-issues)   | Tracking work across agents                      |
-| [Automations](docs/features/automation.md)      | Work on a schedule or an event                   |
-| [MCP](docs/features/mcp.md)                     | MCP servers and their tools                      |
-| [Plugins](docs/features/plugins.md)             | Changing how Vibest works                        |
-| [Architecture](docs/design/architecture.md)     | How Vibest is built                              |
-
 ## Status
 
 Vibest is a public beta. Until 1.0, the commands, the HTTP API and the plugin API may still change incompatibly; the [release notes](https://github.com/vibest-dev/vibest/releases) list every breaking change.
 
 - **Update:** `vibest upgrade`.
 - **Change your defaults:** `vibest config` prints them; `vibest config set defaultVibestHarness <harness>` changes the coding agent; `vibest config set defaultVibestAgent coordinator` stops the question about which agent to start.
-- **Remove:** see [Uninstall](docs/design/distribution.md#uninstall).
+- **Remove:** see [Uninstall](docs/getting-started.md#uninstall).
 - **Report a problem:** open an [issue](https://github.com/vibest-dev/vibest/issues) with what you did, what happened and the output of `vibest doctor`.
-- **Contribute:** start with [AGENTS.md](AGENTS.md).
 - **License:** [Apache-2.0](LICENSE).
