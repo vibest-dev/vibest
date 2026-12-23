@@ -10,9 +10,9 @@ use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMen
 use gpui_kit::component::{Side, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Animation, AnimationExt as _, AnyElement, AppContext as _, Context, Div, Entity, FontWeight, HighlightStyle,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, ScrollHandle, StatefulInteractiveElement,
-    Styled, StyledText, Window, div, relative,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, HighlightStyle, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, StyledText,
+    Window, div, relative,
 };
 use serde_json::{Value, json};
 use vibest_api::types::{IssueInfo, IssueStatus, IssueUpdateInput};
@@ -29,7 +29,7 @@ use vibest_state::panel_tabs::PanelTab;
 
 use super::{change, open_session};
 use crate::live::now;
-use crate::motion::{self, Row, Rows};
+use crate::motion::{Row, Rows};
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, COLUMN_WIDTH, CONTROL_INSET_X,
@@ -91,9 +91,7 @@ pub struct Issues {
     project: (String, String),
     links: Links,
     reads: Reads,
-    /// The group whose heading was clicked last.
-    unfolded: Option<String>,
-    /// The issues by status, so that one whose status changes goes and comes.
+    /// The issues on screen by status: one whose status changes goes and comes, and a fold lets go of its own.
     moves: Rows<IssueInfo, ((String, String), IssueFilter)>,
     /// How many matches the last frame showed.
     hits: usize,
@@ -134,7 +132,6 @@ impl Issues {
             project: Default::default(),
             links: Links::default(),
             reads: Reads::default(),
-            unfolded: None,
             moves: Rows::default(),
             hits: 0,
             page: ScrollHandle::new(),
@@ -185,9 +182,17 @@ impl Issues {
             .groups
             .iter()
             .filter(|group| !group.folded)
-            .flat_map(|group| &group.rows);
+            .flat_map(|group| &group.rows)
+            .map(|row| row.issue);
+        let shown: Vec<&IssueInfo> = shown.collect();
+        // Another search or other statuses are another list; a fold is not.
+        let known = store.snapshot().state.note.is_empty() && !data.issues.is_empty();
+        let flipped = HashSet::new();
+        let list = known.then(|| (project.clone(), IssueFilter { flipped, ..filter }));
+        let items = shown.iter().map(|issue| (place(issue), IssueInfo::clone(issue)));
+        self.moves.follow(list, items, cx);
         let (mut past, mut files) = (vec![], vec![]);
-        for IssueRow { issue, .. } in shown {
+        for issue in shown {
             let (issue_id, at) = (issue.issue_id.to_string(), millis(&issue.updated_at) as i64);
             let again = self.reads.issues.insert(issue_id, at).is_some_and(|read| read != at);
             for session in &issue.sessions {
@@ -223,7 +228,7 @@ impl Issues {
                 let _ = this.update(cx, |issues, cx| {
                     if issues.project == project {
                         issues.links.past.insert(key, past);
-                        cx.notify();
+                        issues.changed(cx);
                     }
                 });
             })
@@ -242,7 +247,7 @@ impl Issues {
                 let _ = this.update(cx, |issues, cx| {
                     if issues.project == project {
                         issues.links.headings.insert(path, heading);
-                        cx.notify();
+                        issues.changed(cx);
                     }
                 });
             })
@@ -266,7 +271,6 @@ impl Issues {
     }
 
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
-        self.unfolded = Some(key.into());
         if !self.search.read(cx).value().trim().is_empty() {
             if !self.flipped.remove(key) {
                 self.flipped.insert(key.into());
@@ -422,6 +426,21 @@ impl Issues {
 /// Where an issue stands: under its status.
 fn place(issue: &IssueInfo) -> String {
     format!("{}:{}", issue.status, issue.issue_id.as_str())
+}
+
+/// A card in its list; what comes and goes there is known while the page is the panel's.
+fn placed(
+    moves: &HashMap<&str, &Row<IssueInfo>>,
+    issue: &IssueInfo,
+    gap: f32,
+    card: AnyElement,
+    window: &Window,
+    cx: &App,
+) -> Div {
+    match moves.get(place(issue).as_str()) {
+        Some(row) => row.draw(gap, card, window, cx),
+        None => div().flex_none().w_full().child(card),
+    }
 }
 
 fn status_menu(menu: PopupMenu, issue: &IssueInfo, issues: &Entity<Issues>, p: &Palette) -> PopupMenu {
@@ -662,19 +681,6 @@ impl Issues {
             .into_any_element()
     }
 
-    /// The cards of the group opened last come in; the others stand.
-    fn arriving(&self, group: &IssueGroup, row: &IssueRow, card: AnyElement) -> AnyElement {
-        if self.unfolded.as_ref() != Some(&group.key) {
-            return card;
-        }
-        let name = id(format!("unfold-{}", row.issue.issue_id.as_str()));
-        div()
-            .flex_none()
-            .child(card)
-            .with_animation(name, Animation::new(motion::BASE), |card, at| card.opacity(at))
-            .into_any_element()
-    }
-
     fn list(
         &self,
         groups: &[IssueGroup],
@@ -690,11 +696,8 @@ impl Issues {
                 if current == Some(row.issue.issue_id.as_str()) {
                     self.page.scroll_to_item(rows.len());
                 }
-                if !group.folded {
-                    let card = self.arriving(group, row, self.card(row, false, cx));
-                    let card = moves[place(row.issue).as_str()].draw(LIST_GAP, card, window, cx);
-                    rows.push(card.into_any_element());
-                }
+                let card = self.card(row, false, cx);
+                rows.push(placed(moves, row.issue, LIST_GAP, card, window, cx).into_any_element());
             }
         }
         v_flex()
@@ -721,7 +724,7 @@ impl Issues {
         let mut folded: Vec<AnyElement> = vec![];
         for group in groups {
             let heading = self.heading(group, true, cx);
-            if group.folded {
+            if group.folded && group.rows.is_empty() {
                 folded.push(heading);
                 continue;
             }
@@ -735,8 +738,8 @@ impl Issues {
                 scroll.scroll_to_item(at);
             }
             let cards = group.rows.iter().map(|row| {
-                let card = self.arriving(group, row, self.card(row, true, cx));
-                moves[place(row.issue).as_str()].draw(CARD_STACK_GAP, card, window, cx)
+                let card = self.card(row, true, cx);
+                placed(moves, row.issue, CARD_STACK_GAP, card, window, cx)
             });
             let cards: Vec<Div> = cards.collect();
             let column = v_flex()
@@ -843,7 +846,8 @@ impl Issues {
 impl Render for Issues {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let filter = self.filter(cx);
+        let mut filter = self.filter(cx);
+        self.moves.settle(cx);
         let cx: &Context<Self> = cx;
         let store = self.store.read(cx);
         let Some(data) = store.project() else {
@@ -880,19 +884,26 @@ impl Render for Issues {
             }
             .into_any_element();
         }
-        let connected = store.snapshot().state.note.is_empty();
-        let list = connected.then(|| (self.project.clone(), filter.clone()));
-        let issues = data.issues.iter().map(|issue| (place(issue), issue.clone()));
-        // An issue whose status changed is there twice until it has gone from its old place.
-        let issues: Vec<IssueInfo> = self
-            .moves
-            .follow(list, issues, cx)
-            .iter()
-            .map(|row| row.item.clone())
-            .collect();
+        // Until the rows on their way out have gone, their group stays open, or has an issue twice that changed status.
+        let (mut folding, mut gone) = (HashSet::new(), vec![]);
+        for issue in self.moves.going() {
+            let (key, folded) = filter.fold(issue.status, false);
+            if folded {
+                folding.insert(key);
+            } else {
+                gone.push(issue);
+            }
+        }
+        filter.flipped = &filter.flipped ^ &folding;
         let rows = self.moves.by_key();
         let links = self.links.of(&store.snapshot().state.sessions);
-        let results = issue_results(&issues, &links, &filter);
+        let mut results = issue_results(data.issues.iter().chain(gone), &links, &filter);
+        for group in &mut results.groups {
+            if group.folded {
+                group.rows.clear();
+            }
+            group.folded |= folding.contains(&group.key);
+        }
         self.hits = results.hits.len();
         if self.hit >= self.hits {
             self.hit = 0;

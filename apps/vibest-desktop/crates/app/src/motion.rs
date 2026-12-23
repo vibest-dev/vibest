@@ -89,6 +89,7 @@ impl<T, L: PartialEq> Rows<T, L> {
         let now = cx.background_executor().now();
         let moves = list.is_some() && self.list == list && !cx.reduce_motion();
         self.list = list;
+        self.settle(cx);
         let before = std::mem::take(&mut self.rows).into_iter().enumerate();
         let mut before: HashMap<String, (usize, Row<T>)> =
             before.map(|(at, row)| (row.key.clone(), (at, row))).collect();
@@ -96,7 +97,7 @@ impl<T, L: PartialEq> Rows<T, L> {
             let (height, moving) = match before.remove(&key) {
                 Some((_, row)) => match row.moving {
                     Some((Way::Out, _)) => (row.height, Some((Way::In, now + BASE))),
-                    moving => (row.height, moving.filter(|(_, end)| *end > now)),
+                    moving => (row.height, moving),
                 },
                 None => (Rc::default(), Some((Way::In, now + BASE))),
             };
@@ -114,12 +115,25 @@ impl<T, L: PartialEq> Rows<T, L> {
                 Some((Way::Out, end)) => end,
                 _ => now + BASE,
             };
-            if end > now {
-                let moving = Some((Way::Out, end));
-                self.rows.insert(at.min(self.rows.len()), Row { moving, ..row });
-            }
+            let moving = Some((Way::Out, end));
+            self.rows.insert(at.min(self.rows.len()), Row { moving, ..row });
         }
         &self.rows
+    }
+
+    /// Lets go of the rows that have gone, for a list that follows its items less often than it is drawn.
+    pub fn settle(&mut self, cx: &App) {
+        let now = cx.background_executor().now();
+        self.rows.retain_mut(|row| {
+            let over = row.moving.take_if(|(_, end)| *end <= now);
+            !matches!(over, Some((Way::Out, _)))
+        });
+    }
+
+    /// What is on its way out.
+    pub fn going(&self) -> impl Iterator<Item = &T> {
+        let gone = |row: &&Row<T>| matches!(row.moving, Some((Way::Out, _)));
+        self.rows.iter().filter(gone).map(|row| &row.item)
     }
 
     /// The rows as `follow` left them.

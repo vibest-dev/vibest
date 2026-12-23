@@ -91,6 +91,20 @@ pub struct IssueFilter {
     pub flipped: HashSet<String>,
 }
 
+impl IssueFilter {
+    /// The key of a status's group, and whether the group is folded: one that is over is, except in a search, and an
+    /// empty one is.
+    pub fn fold(&self, status: IssueStatus, empty: bool) -> (String, bool) {
+        let key = match self.view {
+            IssuesView::Board => format!("column-{status}"),
+            IssuesView::List => status.to_string(),
+        };
+        let folded = empty || (self.query.trim().is_empty() && is_closed_issue(status));
+        let folded = folded != self.flipped.contains(&key);
+        (key, folded)
+    }
+}
+
 struct Search<'a> {
     needle: String,
     /// The issue of each match.
@@ -238,29 +252,25 @@ pub struct IssueResults<'a> {
 
 /// The issues from what waits for the person to what is over, each group by number. What is over is folded, except in
 /// a search; the board keeps an empty column, folded.
-pub fn issue_results<'a>(issues: &'a [IssueInfo], links: &IssueLinks<'a>, filter: &IssueFilter) -> IssueResults<'a> {
+pub fn issue_results<'a>(
+    issues: impl IntoIterator<Item = &'a IssueInfo>,
+    links: &IssueLinks<'a>,
+    filter: &IssueFilter,
+) -> IssueResults<'a> {
+    let issues: Vec<&IssueInfo> = issues.into_iter().collect();
     let mut search = Search {
         needle: filter.query.trim().to_lowercase(),
         hits: vec![],
     };
     let searching = !search.needle.is_empty();
-    let fold = |status: IssueStatus, empty: bool| {
-        let key = match filter.view {
-            IssuesView::Board => format!("column-{status}"),
-            IssuesView::List => status.to_string(),
-        };
-        let folded = empty || (!searching && is_closed_issue(status));
-        let folded = folded != filter.flipped.contains(&key);
-        (key, folded)
-    };
     let mut groups = vec![];
     for status in ISSUE_ORDER {
         if !filter.statuses.is_empty() && !filter.statuses.contains(&status) {
             continue;
         }
-        let mut own: Vec<&IssueInfo> = issues.iter().filter(|issue| issue.status == status).collect();
+        let mut own: Vec<&IssueInfo> = issues.iter().copied().filter(|issue| issue.status == status).collect();
         own.sort_by_key(|issue| issue.number);
-        let (key, folded) = fold(status, own.is_empty());
+        let (key, folded) = filter.fold(status, own.is_empty());
         if folded && !searching && !own.is_empty() {
             groups.push(IssueGroup {
                 status,
@@ -283,7 +293,7 @@ pub fn issue_results<'a>(issues: &'a [IssueInfo], links: &IssueLinks<'a>, filter
         if rows.is_empty() && filter.view == IssuesView::List {
             continue;
         }
-        let (key, folded) = fold(status, rows.is_empty());
+        let (key, folded) = filter.fold(status, rows.is_empty());
         if folded {
             search.hits.truncate(first_hit);
         }
