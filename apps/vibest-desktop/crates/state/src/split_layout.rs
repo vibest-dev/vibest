@@ -476,7 +476,7 @@ impl Splits {
 /// The machine a pane is on.
 pub fn environment_of(pane: &str) -> Option<&str> {
     let (_, place) = pane.split_once(':')?;
-    Some(place.split_once('/')?.0)
+    Some(place.split_once([':', '/'])?.0)
 }
 
 /// Whether what ran in a pane is gone. A machine that is away or still being read may have it.

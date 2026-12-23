@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
-use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, terminal_tab_key};
-use vibest_state::split_layout::{Area, Axis, Node, Side, SplitLayout, Splits, terminal_of};
+use vibest_state::project_tabs::{
+    LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key, terminal_tab_key,
+};
+use vibest_state::split_layout::{Area, Axis, Node, Side, SplitLayout, Splits, environment_of, terminal_of};
 
 /// Each pane with its place in hundredths of the tab: x, y, width, height.
 fn places(layout: &SplitLayout) -> Vec<(&str, [i32; 4])> {
@@ -167,7 +169,7 @@ fn follow(splits: &mut Splits, tabs: &mut ProjectTabs, mut live: LiveSessions) -
     entries.into_iter().flatten().map(TabEntry::key).collect()
 }
 
-const SESSION: &str = "session:e1/s1";
+const SESSION: &str = "session:e1:s1";
 
 #[test]
 fn the_terminals_of_a_split_tab_have_no_tab_of_their_own_and_go_with_what_runs_in_them() {
@@ -194,9 +196,14 @@ fn the_terminals_of_a_split_tab_have_no_tab_of_their_own_and_go_with_what_runs_i
 }
 
 #[test]
-fn a_pane_has_the_address_of_its_terminal() {
-    assert_eq!(terminal_of(&terminal_tab_key("e1", "mini/t1")), Some("mini/t1"));
-    assert_eq!(terminal_of(SESSION), None);
+fn a_pane_names_its_machine_and_its_terminal() {
+    let terminal = terminal_tab_key("e1", "mini/t1");
+    assert_eq!(
+        (environment_of(&terminal), terminal_of(&terminal)),
+        (Some("e1"), Some("mini/t1"))
+    );
+    assert_eq!(session_tab_key("e1", "s1"), SESSION);
+    assert_eq!((environment_of(SESSION), terminal_of(SESSION)), (Some("e1"), None));
 }
 
 #[test]
