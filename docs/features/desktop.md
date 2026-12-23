@@ -51,7 +51,19 @@ staged files, the unstaged ones, and those of the commits since main, each with 
 A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
 nothing is changed or git cannot be read.
 
+Library shows what a person reads in the project's vibest folder: the five newest files as small pages, and all of them
+as a list with folders that open, sorted by name, size or date. A click opens the file in Files.
+
+A click on an image opens it over the window. It zooms to ten times its size with the buttons, a pinch, a double-click
+or the wheel with `cmd`, and moves by dragging. Close and Escape put it away.
+
 ## Pull requests
+
+The pull requests of the project's repositories on GitHub, read with `gh` on the project's machine: open, draft, merged
+and closed, in groups that fold. A row says what blocks it, which agent works on its branch, its lines and its age. A
+search finds words or a number, and filters keep a status, a blocker or an agent. One opens on a page with its
+description, changes, commits, checks and reviews, its link to copy and its page on GitHub. The page asks again every
+minute while it is on screen, and says what to do when `gh` is missing or not signed in.
 
 ## Attention and Automation
 

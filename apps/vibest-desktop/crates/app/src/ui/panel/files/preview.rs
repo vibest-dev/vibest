@@ -15,6 +15,7 @@ use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use crate::exec::{Command, Exec, Output};
 use crate::style::{BODY, MONO, TERMINAL, color, palette, scaled};
+use crate::ui::overlay::image;
 use crate::ui::parts::id;
 
 /// The characters of a file that are shown.
@@ -138,13 +139,6 @@ impl Preview {
         cx.notify();
     }
 
-    pub fn image(&self) -> Option<&Arc<Image>> {
-        match &self.shown {
-            Shown::Image(image) => Some(image),
-            _ => None,
-        }
-    }
-
     pub fn is_markdown(&self) -> bool {
         matches!(&self.shown, Shown::Text { markdown: Some(_), .. })
     }
@@ -193,17 +187,24 @@ impl Render for Preview {
                 .text_size(scaled(BODY))
                 .text_color(color(p.dim))
                 .child(message.clone()),
-            Shown::Image(image) => page("image")
-                .p(scaled(12.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    img(image.clone())
-                        .max_w_full()
-                        .max_h_full()
-                        .object_fit(ObjectFit::Contain),
-                ),
+            Shown::Image(image) => {
+                let title = self.file.as_ref().map_or("", |file| file_name(&file.path)).to_string();
+                let whole = image.clone();
+                page("image")
+                    .p(scaled(12.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .aria_label("Open image")
+                    .on_click(move |_, window, cx| image::open(whole.clone(), title.clone(), window, cx))
+                    .child(
+                        img(image.clone())
+                            .max_w_full()
+                            .max_h_full()
+                            .object_fit(ObjectFit::Contain),
+                    )
+            }
             Shown::Text {
                 markdown: Some(markdown),
                 ..

@@ -102,6 +102,11 @@ fn markdown_shows_its_source_and_the_tree_hides(cx: &mut TestAppContext) {
     shows(cx, window, "files-md-Source");
     click(cx, window, "files-md-Source");
     shows(cx, window, "file-code");
+    click(cx, window, "files-more-actions");
+    frame(cx, window);
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    shows(cx, window, "file-document");
     click(cx, window, "files-toggle-tree");
     until(cx, window, |window| window.try_find("file-src").is_none());
 }
@@ -117,4 +122,17 @@ fn a_search_finds_a_file_by_its_name(cx: &mut TestAppContext) {
     until(cx, window, |window| window.try_find("filter-README.md").is_none());
     press(cx, window, "enter");
     shows(cx, window, "file-code");
+}
+
+#[gpui_kit::test]
+fn an_image_opens_over_the_window_and_zooms(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    click(cx, window, "file-logo.svg");
+    shows(cx, window, "file-image");
+    click(cx, window, "file-image");
+    shows(cx, window, "image-fit");
+    click(cx, window, "image-zoom-in");
+    until(cx, window, |window| window.find("image-fit").label() == Some("150%"));
+    click(cx, window, "image-close");
+    until(cx, window, |window| window.try_find("image-fit").is_none());
 }
