@@ -11,8 +11,8 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Action, AnyElement, AnyView, App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, StatefulInteractiveElement,
-    Styled, Window, div, point, px,
+    InteractiveElement, IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render,
+    StatefulInteractiveElement, Styled, Window, div, point, px,
 };
 
 use super::hub::attention::Attention;
@@ -22,12 +22,11 @@ use super::panel::{Panel, PanelTabs};
 use super::parts::{bar, color, divider, empty_state, icon_button, pane};
 use super::settings;
 use super::sidebar::Sidebar;
+use super::widths::{Widths, share_out};
 use super::workspace::Workspace;
 use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
-use crate::style::{
-    self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, MAIN_MIN, PANEL_MIN, scaled, zoom,
-};
+use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
 use crate::{glass, keys, terminals};
 
@@ -126,7 +125,14 @@ impl Shell {
         Some(banner.into_any_element())
     }
 
-    fn page(&self, cx: &Context<Self>) -> AnyElement {
+    /// The conversation's part of its room beside the panel; None for a page of one pane.
+    fn share(&self, cx: &App) -> Option<f32> {
+        let store = self.store.read(cx);
+        let split = store.project().is_some() && store.panel_mode() == PanelMode::Split;
+        split.then(|| store.main_share())
+    }
+
+    fn page(&self, widths: Widths, cx: &Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
         let hub = match store.page() {
             Page::Attention => Some(self.attention.clone().into_any_element()),
@@ -138,7 +144,7 @@ impl Shell {
             return hub;
         }
         if store.project().is_some() {
-            return self.project(store.panel_mode(), cx);
+            return self.project(store.panel_mode(), widths, cx);
         }
         let empty = if !store.snapshot().state.note.is_empty() {
             div().into_any_element()
@@ -162,10 +168,15 @@ impl Shell {
             .into_any_element()
     }
 
-    fn project(&self, mode: PanelMode, cx: &Context<Self>) -> AnyElement {
-        let conversation = (mode != PanelMode::Panel).then(|| self.workspace.clone());
+    fn project(&self, mode: PanelMode, widths: Widths, cx: &Context<Self>) -> AnyElement {
+        let conversation = (mode != PanelMode::Panel).then(|| room(widths.main, self.workspace.clone()));
         let edge = (mode == PanelMode::Split).then(|| divider("panel-edge", PanelEdge));
-        let panel = matches!(mode, PanelMode::Split | PanelMode::Panel).then(|| self.panel.clone());
+        let panel = match mode {
+            PanelMode::Split => Some(widths.panel),
+            PanelMode::Panel => Some(widths.main),
+            PanelMode::Chat | PanelMode::Hidden => None,
+        };
+        let panel = panel.map(|width| room(width, self.panel.clone()));
         h_flex()
             .flex_1()
             .h_full()
@@ -173,7 +184,10 @@ impl Shell {
             .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<PanelEdge>, window, cx| {
                 let room = f32::from(drag.bounds.size.width) / zoom(window) - GAP;
                 let main = f32::from(drag.event.position.x - drag.bounds.left()) / zoom(window);
-                let share = main.min(room - PANEL_MIN).max(MAIN_MIN) / room;
+                let store = this.store.read(cx);
+                let sidebar = store.sidebar_open().then(|| store.sidebar_width());
+                let shown = share_out(width(window), sidebar, Some(main / room));
+                let share = shown.main / (shown.main + shown.panel);
                 this.store.update(cx, |store, cx| store.set_main_share(share, cx));
             }))
             .children(conversation)
@@ -245,6 +259,16 @@ impl Shell {
     }
 }
 
+/// The window's width in points.
+fn width(window: &Window) -> f32 {
+    f32::from(window.viewport_size().width) / zoom(window)
+}
+
+/// A pane's room, which its view fills.
+fn room(width: f32, pane: impl IntoElement) -> impl IntoElement {
+    div().flex().flex_none().h_full().w(scaled(width)).child(pane)
+}
+
 /// Lets a key open an overlay, once that is built.
 fn opens<A: Action>(window: Div, open: Opens, store: &Entity<Store>) -> Div {
     window.when_some(open, |el, open| {
@@ -254,9 +278,12 @@ fn opens<A: Action>(window: Div, open: Opens, store: &Entity<Store>) -> Div {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         next_frame();
-        let sidebar = self.store.read(cx).sidebar_open().then(|| self.sidebar.clone());
+        let store = self.store.read(cx);
+        let sidebar = store.sidebar_open().then(|| store.sidebar_width());
+        let widths = share_out(width(window), sidebar, self.share(cx));
+        let sidebar = sidebar.map(|_| room(widths.sidebar, self.sidebar.clone()));
         let window = h_flex()
             .relative()
             .size_full()
@@ -267,9 +294,15 @@ impl Render for Shell {
             .track_focus(&self.focus)
             // A click takes the keyboard only for what types: a field and a terminal ask for it themselves.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_modifiers_changed(cx.listener(|this, held: &ModifiersChangedEvent, _, cx| {
+                this.sidebar
+                    .update(cx, |sidebar, cx| sidebar.control(held.modifiers.control, cx));
+            }))
             .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<SidebarEdge>, window, cx| {
-                let width = f32::from(drag.event.position.x - drag.bounds.left()) / zoom(window) - EDGE;
-                this.store.update(cx, |store, cx| store.set_sidebar_width(width, cx));
+                let wanted = f32::from(drag.event.position.x - drag.bounds.left()) / zoom(window) - EDGE;
+                let shown = share_out(width(window), Some(wanted), this.share(cx));
+                this.store
+                    .update(cx, |store, cx| store.set_sidebar_width(shown.sidebar, cx));
             }));
         let window = self
             .actions(window)
@@ -288,7 +321,7 @@ impl Render for Shell {
                             .id("page")
                             .flex_1()
                             .min_h_0()
-                            .child(self.page(cx))
+                            .child(self.page(widths, cx))
                             .test_support(),
                     ),
             );

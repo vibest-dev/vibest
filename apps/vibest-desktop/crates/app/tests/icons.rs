@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{RenderImage, TestAppContext, white};
-use vibest_desktop::icons::{Face, PLACEHOLDER, Paint, ROOM, ROWS, Row, hop, picture, row_of};
+use vibest_desktop::icons::{Face, PLACEHOLDER, PROGRAMS, Paint, ROOM, ROWS, Row, hop, picture, program, row_of};
 use vibest_desktop::style::hex;
 
 /// The pixel (blue, green, red, alpha) at a place of the picture, each way from 0 to 1.
@@ -93,6 +93,83 @@ fn every_glyph_is_in_the_middle_of_its_card(cx: &mut TestAppContext) {
                 fine.size[0]
             );
         }
+    }
+}
+
+#[gpui_kit::test]
+fn every_program_has_a_glyph_in_its_card(cx: &mut TestAppContext) {
+    for row in &PROGRAMS {
+        let Paint::Flat(fill) = row.card else {
+            panic!("{} has a gradient", row.id)
+        };
+        let seen = cx.update(|cx| {
+            let card = picture(&Face::App(row), 20., 2., false, cx);
+            drawn(&card, &picture(&Face::Plain(hex(fill)), 20., 2., false, cx), 20., 2.)
+        });
+        let widest = seen.size[0].max(seen.size[1]) / 20.;
+        assert!((0.4..0.7).contains(&widest), "{} is {widest} of the card", row.id);
+        for off in seen.middle {
+            assert!(off.abs() < 1., "{} is {off} points off", row.id);
+        }
+    }
+}
+
+#[test]
+fn a_command_means_one_row() {
+    let rows = ROWS.iter().chain(&PROGRAMS);
+    let mut names: Vec<&str> = rows
+        .flat_map(|row| std::iter::once(&row.id).chain(row.commands))
+        .copied()
+        .collect();
+    let all = names.len();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), all);
+}
+
+#[test]
+fn a_terminal_shows_the_program_it_runs() {
+    let cases: [(&str, &[&str]); 20] = [
+        ("shell", &[]),
+        ("shell", &["/bin/zsh"]),
+        ("shell", &["-zsh"]),
+        ("nvim", &["nvim", "x.rs"]),
+        ("vim", &["vi"]),
+        ("cursor", &["agent"]),
+        ("goose", &["goose"]),
+        ("vite", &["node", "/x/node_modules/.bin/vite", "dev"]),
+        ("vitest", &["npx", "vitest"]),
+        ("node", &["node", "server.js"]),
+        ("python", &["python3", "-m", "http.server", "8799"]),
+        ("pytest", &["uv", "run", "pytest"]),
+        ("cargo", &["sudo", "cargo", "install"]),
+        ("pi", &["node", "/x/@y/pi-coding-agent/dist/cli.js", "--continue"]),
+        ("claude", &["node", "/x/@y/claude-code/cli.js"]),
+        ("node", &["node", "/x/other/cli.js"]),
+        ("program", &["./mytool"]),
+        // Started by herdr-app, in the person's shell.
+        (
+            "vim",
+            &["/bin/zsh", "-ic", r#""$@"; exec "$0" -i"#, "/bin/zsh", "vi", "x"],
+        ),
+        (
+            "cursor",
+            &["/bin/zsh", "-lic", r#""$@"; exec "$0" -li"#, "/bin/zsh", "cursor-agent"],
+        ),
+        (
+            "vim",
+            &[
+                "/usr/bin/fish",
+                "-lic",
+                "command $argv[2..]; exec $argv[1] -li",
+                "/usr/bin/fish",
+                "vi",
+            ],
+        ),
+    ];
+    for (id, argv) in cases {
+        let words: Vec<String> = argv.iter().map(ToString::to_string).collect();
+        assert_eq!(program(&words).id, id, "{argv:?}");
     }
 }
 

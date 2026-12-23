@@ -31,23 +31,25 @@ describe("SseResponse", () => {
     expect(frames.map((f) => f.error?._tag)).toEqual(["EventDeliveryFailed"])
   })
 
-  it("keeps the kind of a refused request, and never its message", () => {
+  it("keeps the kind of a refused request and the version that refused it, and never its message", () => {
     const sse = new SseResponse()
-    const refused = '{"_tag":"ProtocolRejected","message":"vibestd is older (0.0.1); run vibest upgrade"}'
+
+    const refused =
+      '{"_tag":"ProtocolRejected","version":"0.0.1","message":"vibestd is older (0.0.1); run vibest upgrade"}'
 
     expect(sse.push(bytes(`HTTP/1.1 409 Conflict\r\n\r\n${refused}`))).toEqual([])
     expect(sse.status).toBe(409)
-    expect(sse.refusalTag()).toBe("ProtocolRejected")
+    expect(sse.refusal()).toEqual({ tag: "ProtocolRejected", version: "0.0.1" })
   })
 
-  it("has no kind for a refusal that is not JSON or names none", () => {
+  it("has no kind or version for a refusal that is not JSON or names none", () => {
     const plain = new SseResponse()
     const untagged = new SseResponse()
 
     plain.push(bytes("HTTP/1.1 502 Bad Gateway\r\n\r\nbad gateway"))
     untagged.push(bytes('HTTP/1.1 401 Unauthorized\r\n\r\n{"message":"invalid bearer token"}'))
 
-    expect(plain.refusalTag()).toBe("")
-    expect(untagged.refusalTag()).toBe("")
+    expect(plain.refusal()).toEqual({ tag: "", version: "" })
+    expect(untagged.refusal()).toEqual({ tag: "", version: "" })
   })
 })

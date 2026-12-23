@@ -10,7 +10,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, px, transparent_black,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window, div, px, transparent_black,
 };
 use vibest_state::machine_links::machine_link_rows;
 
@@ -36,15 +36,31 @@ pub struct Sidebar {
     /// The projects and machines, scrolled to the project on screen.
     lists: Reveal,
     copied_login: Option<String>,
+    /// The project under the pointer.
+    hovered: Option<String>,
+    /// The project that was just added, until the lists have it.
+    added: Option<String>,
+    /// Runs while Control is held.
+    control: Option<Task<()>>,
+    /// Control was held long enough: the projects show the numbers that open them.
+    numbered: bool,
 }
 
 impl Sidebar {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.observe(&store, |this, _, cx| {
+            this.open_added(cx);
+            cx.notify();
+        })
+        .detach();
         Self {
             store,
             lists: Reveal::default(),
             copied_login: None,
+            hovered: None,
+            added: None,
+            control: None,
+            numbered: false,
         }
     }
 }
@@ -129,7 +145,7 @@ fn heading(text: &'static str, note: String, add: Stateful<Div>, cx: &App) -> im
                 .child(text),
         )
         .child(div().flex_1().min_w_0().truncate().text_right().child(note))
-        .child(add)
+        .child(add.test_support())
 }
 
 /// The title-bar row: the traffic lights' room and the button that hides the sidebar.
@@ -163,7 +179,9 @@ fn footer(store: &Entity<Store>, cx: &App) -> impl IntoElement + use<> {
 }
 
 impl Render for Sidebar {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Something over the window can have the keyboard when Control is let go.
+        self.numbered &= window.modifiers().control;
         let store = self.store.read(cx);
         let open = store.group().map(|group| group.key.clone());
         let at = store
@@ -203,24 +221,20 @@ impl Render for Sidebar {
         let projects: Vec<AnyElement> = store
             .groups()
             .iter()
-            .map(|group| project_row(&self.store, group, open.as_ref() == Some(&group.key), cx))
+            .enumerate()
+            .map(|(at, group)| project_row(self, group, at, open.as_ref() == Some(&group.key), cx))
             .collect();
         let links = match state.note.is_empty() {
             true => machine_link_rows(&state.environments),
             false => vec![],
         };
         let links: Vec<AnyElement> = links.into_iter().map(|link| machine_row(self, link, cx)).collect();
-        let add_project = icon_button(
-            "add-project",
-            "plus",
-            "Add a project from a terminal: vibest project add <folder>",
-            false,
-            cx,
-        );
+        let add_project = icon_button("add-project", "plus", "Add project", false, cx)
+            .on_click(cx.listener(|this, _, window, cx| this.add_project(window, cx)));
         v_flex()
-            .w(scaled(store.sidebar_width()))
+            .flex_1()
+            .min_w_0()
             .h_full()
-            .flex_none()
             .child(header(&self.store, cx))
             .child(
                 v_flex()

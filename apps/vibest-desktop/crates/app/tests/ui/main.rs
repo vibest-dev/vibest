@@ -4,6 +4,7 @@
 mod hub;
 mod keys;
 mod overlay;
+mod palette;
 mod panel;
 mod saved;
 mod shell;

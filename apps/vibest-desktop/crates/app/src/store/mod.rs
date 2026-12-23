@@ -78,6 +78,8 @@ pub struct Store {
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
+    /// The projects that were opened, the last one first.
+    recent: Vec<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     attention: usize,
@@ -116,6 +118,7 @@ impl Store {
             exec,
             page: Page::Home,
             groups: vec![],
+            recent: vec![],
             project: None,
             attention: 0,
             automations: 0,
@@ -322,6 +325,11 @@ impl Store {
         self.groups.iter().find(|group| group.key == project)
     }
 
+    /// The projects that were opened, by key, the last one first.
+    pub fn recent(&self) -> &[String] {
+        &self.recent
+    }
+
     /// The project on screen.
     pub fn group(&self) -> Option<&ProjectGroup> {
         match &self.page {
@@ -427,6 +435,10 @@ impl Store {
     }
 
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
+        if let Page::Project(key) = &page {
+            self.recent.retain(|other| other != key);
+            self.recent.insert(0, key.clone());
+        }
         self.page = page;
         self.derive_project();
         cx.notify();
