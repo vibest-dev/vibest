@@ -64,7 +64,7 @@ fn every_glyph_is_in_the_middle_of_its_card(cx: &mut TestAppContext) {
         (text, Face::Letters(text.into(), fill), fill, 22.)
     });
     for (name, face, fill, points) in apps.chain(letters) {
-        let mut at = |scale: f32| {
+        let at = |scale: f32| {
             let (card, empty) = cx.update(|cx| {
                 (
                     picture(&face, points, scale, false, cx),
