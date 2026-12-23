@@ -83,7 +83,7 @@ export const session = (env: Record<string, string>) =>
 
     const fake: Omit<PiApi, "on" | "getCommands"> &
       Pick<ExtensionAPI, "registerToolRenderer"> & {
-        getCommands: () => ReadonlyArray<{ readonly name: string; readonly description: string }>
+        getCommands: () => ReadonlyArray<{ readonly name: string; readonly description?: string }>
         on: (event: string, handler: FakeHandler) => () => void
       } = {
       on: (event, handler) => {
