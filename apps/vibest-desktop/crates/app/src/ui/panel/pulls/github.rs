@@ -23,7 +23,7 @@ pub struct GitHub {
 impl GitHub {
     async fn gh(&self, exec: &Exec, args: &[&str]) -> Result<Output, String> {
         let on = self.on.as_deref();
-        let argv = [&["gh", "api", "--hostname", "github.com"], args].concat();
+        let argv = [["gh", "api", "--hostname", "github.com"].as_slice(), args].concat();
         let output = exec.run(Command::new(on, Some(&self.root), &argv)).await;
         match output {
             Ok(output) if output.ok() => Ok(output),

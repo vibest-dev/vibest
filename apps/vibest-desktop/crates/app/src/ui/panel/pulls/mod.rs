@@ -22,7 +22,7 @@ use self::list::Menu;
 use self::page::Section;
 use crate::exec::Exec;
 use crate::store::Store;
-use crate::style::{BODY, INLINE_GAP_TIGHT, INLINE_ICON, palette, themed};
+use crate::style::{INLINE_GAP_TIGHT, INLINE_ICON, palette, themed};
 use crate::ui::parts::icon;
 
 const REFRESH: Duration = Duration::from_secs(60);
