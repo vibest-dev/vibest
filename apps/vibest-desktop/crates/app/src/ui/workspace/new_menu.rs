@@ -133,7 +133,7 @@ pub fn fill(
             menu = on_machine(menu, &store, &project, &place, cx);
         }
         for place in others {
-            let machine = machine_icon(&store.read(cx).snapshot().state, &place.environment_id);
+            let machine = machine_icon(store.read(cx), &place.environment_id);
             let (store, project) = (store.clone(), project.clone());
             menu = menu.submenu_with_icon(Some(machine), machine_label(&place), window, cx, move |menu, _, cx| {
                 on_machine(menu, &store, &project, &place, cx)

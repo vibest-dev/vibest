@@ -224,6 +224,31 @@ fn an_issue_gets_another_status_and_another_title(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_artifact_on_a_machine_whose_files_cannot_be_read_does_not_open(cx: &mut TestAppContext) {
+    let mut state = fixture("machines");
+    // vibest reaches the machine, and herdr-core does not show it.
+    state["steps"][0]["inventory"]["data"][0]["here"] = json!([]);
+    let groups = groups_of(&snapshot_from(&state));
+    let away = groups.iter().find(|group| group.label == "tool").unwrap();
+    let member = &away.members[0];
+    let mut issue = fixture("focus")["issues"].as_object().unwrap().values().next().unwrap()[0].clone();
+    issue["projectId"] = member.project.id().into();
+    issue["sessions"] = json!([]);
+    issue["artifacts"] = json!(["artifacts/report.pdf"]);
+    let card = format!("issue-{}", issue["issueId"].as_str().unwrap());
+    state["issues"][&member.place.environment_id] = json!([issue]);
+    let snapshot = snapshot_from(&state);
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_on(cx, &vibestd, snapshot, no_start());
+    click(cx, window, format!("project-{}", away.key));
+    click(cx, window, "tab-issues");
+    click(cx, window, card);
+    until(cx, window, |window| window.try_find("failed").is_some());
+    assert!(vibestd.asked("GET /api/project/current").is_empty());
+    cx.read(|cx| assert!(store.read(cx).panel().files.is_empty()));
+}
+
+#[gpui_kit::test]
 fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestAppContext) {
     let mut fixture = fixture("focus");
     let issue = &mut fixture["issues"].as_object_mut().unwrap().values_mut().next().unwrap()[1];

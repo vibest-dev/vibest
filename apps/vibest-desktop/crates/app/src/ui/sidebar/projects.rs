@@ -202,14 +202,13 @@ fn new_session(store: &Entity<Store>, key: &str) -> impl Fn(&ClickEvent, &mut Wi
 /// What the card beside a project says: its machines and folders, its agents, and when one was last active.
 fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> {
     let p = palette(cx);
-    let state = &store.snapshot().state;
     let card = project_card::project_card(group, &std::env::var("HOME").unwrap_or_default());
     let active = card.last_active.map(|at| format!("Active {}", ago(at as i64, now())));
     let places = group.members.iter().zip(card.places).map(|(member, place)| {
         h_flex()
             .gap(scaled(8.))
             .text_size(scaled(META))
-            .child(machine_icon(state, &member.place.environment_id).text_color(color(p.dim)))
+            .child(machine_icon(store, &member.place.environment_id).text_color(color(p.dim)))
             .child(div().flex_none().text_color(color(p.foreground)).child(place.machine))
             .child(
                 div()

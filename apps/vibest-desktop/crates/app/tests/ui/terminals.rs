@@ -30,6 +30,7 @@ use vibest_state::terminal_tabs::labels;
 use vibest_terminal::hc;
 use vibest_terminal::place::Place;
 
+use crate::palette::find;
 use crate::{
     click, fixture, frame, groups_of, no_start, open_on, open_on_core, press, read_of, snapshot_from, snapshot_of, tab,
     until, with_screens,
@@ -586,6 +587,15 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
     frame(cx, window);
     types_into(cx, window, &core, "c", channel_of(&calls, "t80").unwrap());
 
+    press(cx, window, "f2");
+    until(cx, window, |window| window.try_find("ok").is_some());
+    cx.update_window(window.into(), |_, window, cx| window.input("build server", cx))
+        .unwrap();
+    press(cx, window, "enter");
+    until(cx, window, |window| window.try_find("ok").is_none());
+    store.read_with(cx, |store, _| assert_eq!(store.tab().unwrap().label(), "build server"));
+    types(cx, window, &core, "n", channel_of(&calls, "t80").unwrap());
+
     let edge = bounds(cx, window, "pane-edge-0").center();
     let to = point(whole.left() + whole.size.width * 0.7, edge.y);
     let groups = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.groups().as_ptr());
@@ -645,6 +655,115 @@ fn a_shell_beside_a_session_closes_without_its_tab(cx: &mut TestAppContext) {
     types_into(cx, window, &core, "c", channel_of(&calls, &session).unwrap());
 }
 
+/// The machines fixture, after a change to the sessions that each machine lists.
+fn machines(change: impl Fn(&mut Vec<Value>)) -> Arc<Snapshot> {
+    let mut fixture = fixture("machines");
+    for step in fixture["steps"].as_array_mut().unwrap() {
+        let sessions = step.pointer_mut("/lists/sessions").and_then(Value::as_array_mut);
+        sessions.into_iter().for_each(&change);
+    }
+    snapshot_from(&fixture)
+}
+
+const STARTED: &str = "ses_000000000080FixtureFixture";
+const HELPER: &str = "ses_000000000081FixtureFixture";
+
+/// The person starts a session in a terminal of this project. It works in a folder of its own and has a helper.
+fn start_session(cx: &mut TestAppContext, store: &Entity<Store>, core: &FakeCore, project: &str, terminal: &str) {
+    let mut named = labels(project);
+    named["vibest.session"] = STARTED.into();
+    tell(core, "labels", terminal, json!({ "labels": named }));
+    let listed = machines(|sessions| {
+        let main = |session: &&Value| session["projectId"] == project && session["parentSessionId"].is_null();
+        let Some(mut started) = sessions.iter().find(main).cloned() else {
+            return;
+        };
+        started["sessionId"] = STARTED.into();
+        started["directory"] = "/work/started".into();
+        started["terminal"]["target"]["address"] = terminal.into();
+        let mut helper = started.clone();
+        helper["sessionId"] = HELPER.into();
+        helper["parentSessionId"] = STARTED.into();
+        helper["terminal"] = Value::Null;
+        sessions.extend([started, helper]);
+    });
+    store.update(cx, |store, cx| store.set(listed, cx));
+}
+
+#[gpui_kit::test]
+fn go_to_gives_a_session_the_keyboard_beside_a_shell_that_fills_the_tab(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = machines(|sessions| {
+        let mut mains = sessions.iter_mut();
+        if let Some(main) = mains.find(|session| session["terminal"]["target"]["address"] == "t1") {
+            main["title"] = "the agent".into();
+        }
+    });
+    let agent = groups_of(&snapshot).remove(0).tops.remove(0);
+    let pane = format!("pane-{}", session_tab_key(agent.environment_id(), agent.id()));
+    let (calls, core) = default_core("beside-shell", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("beside-shell")));
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    until(cx, window, |_| channel_of(&calls, "t1").is_some());
+    let core = core.recv().unwrap();
+    types_into(cx, window, &core, "a", channel_of(&calls, "t1").unwrap());
+    press(cx, window, "cmd-d");
+    until(cx, window, |_| channel_of(&calls, "t90").is_some());
+    types_into(cx, window, &core, "b", channel_of(&calls, "t90").unwrap());
+
+    press(cx, window, "cmd-shift-enter");
+    until(cx, window, |window| window.try_find(pane.clone()).is_none());
+    find(cx, window, "cmd-p", "the agent");
+    until(cx, window, |window| window.try_find(pane.clone()).is_some());
+    types(cx, window, &core, "c", channel_of(&calls, "t1").unwrap());
+}
+
+#[gpui_kit::test]
+fn the_panel_follows_the_session_of_the_pane_with_the_keyboard(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let (project, agent) = (group.members[0].project.id(), &group.tops[0]);
+    let (calls, core) = default_core("followed", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("followed")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot.clone(), no_start(), here);
+    until(cx, window, |_| channel_of(&calls, "t1").is_some());
+    let core = core.recv().unwrap();
+    types_into(cx, window, &core, "a", channel_of(&calls, "t1").unwrap());
+    // The conversation, its helpers, and the folder of Files and Changes.
+    let followed = |cx: &mut TestAppContext| {
+        store.read_with(cx, |store, _| {
+            let helpers = store.project().unwrap().agents.iter();
+            let folder = store.project_place().unwrap().place.wanted;
+            let helpers: Vec<String> = helpers.map(|card| card.session.id().to_string()).collect();
+            (store.session().unwrap().id().to_string(), helpers, folder)
+        })
+    };
+    let of_agent = followed(cx);
+    assert_eq!((of_agent.0.as_str(), of_agent.2.as_str()), (agent.id(), "/work"));
+    assert!(!of_agent.1.is_empty());
+
+    press(cx, window, "cmd-d");
+    until(cx, window, |_| channel_of(&calls, "t90").is_some());
+    types_into(cx, window, &core, "b", channel_of(&calls, "t90").unwrap());
+    assert_eq!(followed(cx), of_agent, "a shell is about the session beside it");
+
+    start_session(cx, &store, &core, project, "t90");
+    let of_started = (
+        STARTED.to_string(),
+        vec![HELPER.to_string()],
+        "/work/started".to_string(),
+    );
+    until_store(cx, window, &store, |store| {
+        store.session().is_some_and(|session| session.id() == STARTED)
+    });
+    assert_eq!(followed(cx), of_started);
+    press(cx, window, "cmd-alt-left");
+    assert_eq!(followed(cx), of_agent);
+    press(cx, window, "cmd-alt-right");
+    assert_eq!(followed(cx), of_started);
+}
+
 #[gpui_kit::test]
 fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
@@ -669,24 +788,8 @@ fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
     };
     let before = row(cx);
 
-    let id = "ses_000000000080FixtureFixture";
-    let mut listed = fixture("machines");
-    for step in listed["steps"].as_array_mut().unwrap() {
-        let sessions = step.pointer_mut("/lists/sessions").and_then(Value::as_array_mut);
-        let Some(sessions) = sessions else { continue };
-        let main = |session: &&Value| session["projectId"] == home.project.id() && session["parentSessionId"].is_null();
-        let Some(mut started) = sessions.iter().find(main).cloned() else {
-            continue;
-        };
-        started["sessionId"] = id.into();
-        started["terminal"]["target"]["address"] = "t80".into();
-        sessions.push(started);
-    }
-    let mut named = ours.clone();
-    named["vibest.session"] = id.into();
-    tell(&core, "labels", "t80", json!({ "labels": named }));
-    store.update(cx, |store, cx| store.set(snapshot_from(&listed), cx));
-    let session = session_tab_key(&home.place.environment_id, id);
+    start_session(cx, &store, &core, home.project.id(), "t80");
+    let session = session_tab_key(&home.place.environment_id, STARTED);
     until_store(cx, window, &store, |store| {
         store.tab().is_some_and(|tab| tab.key() == session)
     });
@@ -733,8 +836,10 @@ fn close_extra_tabs_ends_the_terminals_of_a_project_after_a_question(cx: &mut Te
     until(cx, window, |window| {
         tabs.iter().all(|tab| window.try_find(tab.clone()).is_none())
     });
-    let killed = ["t80", "t81"].map(|id| json!({ "terminal": id }));
-    assert_eq!(asked(&calls, "terminal.kill"), killed);
+    // Each is asked for on its own, so either comes first.
+    let mut killed = asked(&calls, "terminal.kill");
+    killed.sort_by_key(|call| call["terminal"].to_string());
+    assert_eq!(killed, ["t80", "t81"].map(|id| json!({ "terminal": id })));
 }
 
 #[gpui_kit::test]

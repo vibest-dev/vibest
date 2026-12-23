@@ -241,10 +241,8 @@ impl Attention {
         let issue = issue_line(store.snapshot(), info, environment_id);
         let session_id = info.session_id.as_ref().map(|id| id.as_str());
         let target = attention_target(group, environment_id, info.project_id.as_str(), session_id).session;
-        // Without a session the project's start page opens, on a machine that answers.
-        let open = (target.is_some() || !disconnected).then(|| {
-            let target = target.map(|s| (s.environment_id().to_string(), s.id().to_string()));
-            let (project, machine) = (group.key.clone(), environment_id.to_string());
+        let open = target.map(|target| {
+            let (environment_id, session_id) = (target.environment_id().to_string(), target.id().to_string());
             pill(
                 format!("attention-open-{attention_id}"),
                 "Open session",
@@ -252,9 +250,8 @@ impl Attention {
                 false,
                 cx,
             )
-            .on_click(Store::on(&self.store, move |store, cx| match &target {
-                Some((environment_id, session_id)) => store.open_session(environment_id, session_id, cx),
-                None => store.open_start(&project, Some(&machine), cx),
+            .on_click(Store::on(&self.store, move |store, cx| {
+                store.open_session(&environment_id, &session_id, cx);
             }))
             .test_support()
         });
