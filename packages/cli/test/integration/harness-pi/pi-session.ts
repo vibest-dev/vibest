@@ -28,7 +28,10 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
-export const pulled = { harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const }, CLAUDE, AGY] }
+export const pulled = {
+  harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const }, CLAUDE, AGY],
+  models: ["glm-5.4-air", "locked", "broken"],
+}
 
 export const pulling = () => testLayer(pulled)
 
@@ -95,7 +98,12 @@ export const session = (env: Record<string, string>) =>
 
     const controlled: Omit<PiApi, "on" | "sendMessage"> = {
       sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
-      setModel: async ({ provider, id }) => controls.push(`model ${provider}/${id}`) > 0,
+      setModel: async ({ provider, id }) => {
+        if (id === "broken") throw new Error("the model list is broken")
+        controls.push(`model ${provider}/${id}`)
+
+        return id !== "locked"
+      },
       setThinkingLevel: (level) => void controls.push(`effort ${level}`),
       getCommands: () => [
         {
@@ -103,6 +111,12 @@ export const session = (env: Record<string, string>) =>
           description: "Fix it",
           source: "prompt",
           sourceInfo: { path: "fix.md", source: "local", scope: "user", origin: "top-level" },
+        },
+        {
+          name: "llama",
+          description: "Manage local models",
+          source: "extension",
+          sourceInfo: { path: "builtin:llama", source: "builtin", scope: "temporary", origin: "top-level" },
         },
       ],
     }

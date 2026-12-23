@@ -14,6 +14,7 @@ import type {
   ProjectTrustEventResult,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
+  SessionCompactEvent,
   SessionStartEvent,
   ThinkingLevelSelectEvent,
   ToolCallEvent,
@@ -45,6 +46,7 @@ interface Events {
   readonly agent_settled: { readonly event: AgentSettledEvent; readonly result: void }
   readonly model_select: { readonly event: ModelSelectEvent; readonly result: void }
   readonly thinking_level_select: { readonly event: ThinkingLevelSelectEvent; readonly result: void }
+  readonly session_compact: { readonly event: SessionCompactEvent; readonly result: void }
 }
 
 type Ctx<K extends keyof Events> = Events[K] extends { readonly ctx: infer C } ? C : ExtensionContext
@@ -70,6 +72,7 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   agent_settled: (handler) => api.on("agent_settled", handler),
   model_select: (handler) => api.on("model_select", handler),
   thinking_level_select: (handler) => api.on("thinking_level_select", handler),
+  session_compact: (handler) => api.on("session_compact", handler),
 })
 
 export type PiApi = Pick<
