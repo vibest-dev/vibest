@@ -1,7 +1,6 @@
 //! The Files page, on a machine whose folder is played from memory.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui_kit::base::Root;
@@ -11,7 +10,7 @@ use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, frame, no_start, open_with, press, snapshot_of, until, with_screens};
+use crate::{click, counted, frame, no_start, open_with, press, snapshot_of, until, with_screens};
 
 const OTHER: &str = "project-h/quiet";
 
@@ -144,14 +143,7 @@ fn an_open_search_goes_on_in_the_next_project(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_names_are_not_read_any_more_after_the_search(cx: &mut TestAppContext) {
-    let listed = Arc::new(AtomicUsize::new(0));
-    let count = listed.clone();
-    let exec = Exec::fake(move |command| {
-        if command.argv.iter().any(|arg| arg == "ls-files") {
-            count.fetch_add(1, Ordering::Relaxed);
-        }
-        answer(command)
-    });
+    let (exec, listed) = counted(answer, |command| command.argv.iter().any(|arg| arg == "ls-files"));
     let (window, _) = open_files_on(cx, exec);
     search(cx, window);
     let before = listed.load(Ordering::Relaxed);

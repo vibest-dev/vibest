@@ -1,7 +1,7 @@
 //! The PRs page, on a GitHub played from memory.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui_kit::base::Root;
@@ -12,7 +12,7 @@ use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, fixture, frame, groups_of, no_start, open_with, snapshot_from, until, with_screens};
+use crate::{click, counted, fixture, frame, groups_of, no_start, open_with, snapshot_from, until, with_screens};
 
 const ROW: &str = "pull-https://github.com/shop/web/pull/12";
 const TAB: &str = "tab-file-:https://github.com/shop/web/pull/12";
@@ -159,14 +159,8 @@ fn the_next_refresh_knows_who_works_on_a_branch_now(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_diff_goes_with_the_tab(cx: &mut TestAppContext) {
-    let reads = Arc::new(AtomicUsize::new(0));
-    let (count, github) = (reads.clone(), github());
-    let exec = Exec::fake(move |command| {
-        if command.argv.last().is_some_and(|last| last.starts_with("repos/")) {
-            count.fetch_add(1, Ordering::Relaxed);
-        }
-        github(command)
-    });
+    let diff = |command: &Command| command.argv.last().is_some_and(|last| last.starts_with("repos/"));
+    let (exec, reads) = counted(github(), diff);
     let (window, _) = open_pulls(cx, exec);
     shows(cx, window, "prs-group-Open");
     click(cx, window, "prs-group-Open");
