@@ -114,7 +114,7 @@ const questions = (input: Schema.JsonObject): Asks | undefined => {
 }
 
 const plan = (input: Schema.JsonObject): Asks => ({
-  asked: { type: "plan", plan: T.field(input, ["plan"]) ?? "", options: [YES, { ...NO, label: "No, keep planning" }] },
+  asked: { type: "plan", plan: T.field(input, ["plan"]) ?? "", options: [YES, NO] },
   answer: (answer) =>
     answer.type === "option" && answer.optionId === YES.optionId
       ? decided({ behavior: "allow", updatedInput: input })
