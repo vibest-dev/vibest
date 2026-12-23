@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import type { Draft } from "@vibest/app-api/api"
+import { commandOf, useChat } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useRequests } from "@vibest/app-api/requests"
 import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import type { Chat } from "@vibest/schema/chat"
 import type { Request } from "@vibest/schema/request"
 import { type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
@@ -62,6 +64,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
 import { NotFound, StatusWord } from "./common.tsx"
+import { AgentControls } from "./controls.tsx"
 import {
   cardOf,
   issueOwner,
@@ -655,9 +658,11 @@ const noReader = (loaded: Loaded | null) =>
   loaded.messages.length === 1 &&
   loaded.messages[0]?.id === "unsupported"
 
+type Named = Pick<VibestSession["session"], "title" | "harness" | "provider">
+
 function useConversation(
   where: Where,
-  title: string,
+  { title, harness, provider }: Named,
   readOnly: boolean,
   summary: React.ReactNode,
   delegation: Delegation,
@@ -676,6 +681,7 @@ function useConversation(
   } = useTranscript(where.sessionId, where.environmentId)
 
   const requests = useRequests(where)
+  const chat = useChat({ ...where, harness, provider })
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
@@ -716,6 +722,14 @@ function useConversation(
       api.answer({ ...where, ...given }),
     onError: failed("Couldn't answer the agent"),
   })
+
+  const control = (given: Chat.Control, draft?: Draft) =>
+    chat.change.mutate(given, {
+      onError: (error) => {
+        if (draft !== undefined) putBack(draft)
+        failed("Couldn't change the agent")(error)
+      },
+    })
 
   const attach = async (added: readonly File[]) => {
     const read = await Promise.all(
@@ -797,22 +811,34 @@ function useConversation(
     onScroll,
     scroller,
     footer: readOnly ? null : (
-      <Composer
-        delivery={delivery}
-        disabled={send.isPending || disconnected}
-        files={files.map((file) => file.name)}
-        onDeliveryChange={setDelivery}
-        onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
-        onFilesAdd={(added) => void attach(added)}
-        onSend={() => {
-          setText("")
-          setFiles([])
-          send.mutate({ text: text.trim(), files, delivery })
-        }}
-        onValueChange={setText}
-        placeholder={`Message ${title}`}
-        value={text}
-      />
+      <Stack gap="xs">
+        <Composer
+          delivery={delivery}
+          disabled={send.isPending || disconnected}
+          files={files.map((file) => file.name)}
+          onDeliveryChange={setDelivery}
+          onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
+          onFilesAdd={(added) => void attach(added)}
+          onSend={() => {
+            const draft = { text: text.trim(), files }
+            const command = files.length === 0 ? commandOf(draft.text, chat.commands) : undefined
+            setText("")
+            setFiles([])
+
+            if (command === undefined) send.mutate({ ...draft, delivery })
+            else control(command, draft)
+          }}
+          onValueChange={setText}
+          placeholder={`Message ${title}`}
+          value={text}
+        />
+        <AgentControls
+          chat={chat}
+          disabled={disconnected}
+          onChange={(given) => control(given)}
+          onCommand={(name) => setText(`/${name} `)}
+        />
+      </Stack>
     ),
     body: (
       <>
@@ -832,20 +858,20 @@ function useConversation(
 
 function Conversation({
   where,
-  title,
+  session,
   header,
   summary,
   readOnly,
   delegation,
 }: {
   where: Where
-  title: string
+  session: Named
   header: (edits: Edits) => React.ReactNode
   summary: React.ReactNode
   readOnly: boolean
   delegation: Delegation
 }) {
-  const chat = useConversation(where, title, readOnly, summary, delegation)
+  const chat = useConversation(where, session, readOnly, summary, delegation)
 
   return (
     <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
@@ -906,7 +932,7 @@ export function AgentView({
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
       summary={<AgentSummary card={card} member={member} />}
-      title={card.session.session.title}
+      session={card.session.session}
       where={idsOf({ card, member })}
     />
   )

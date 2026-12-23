@@ -40,6 +40,10 @@ const TAKE_BACK = `DELETE /api/experimental/session/${RUNNER}/queue`
 
 const REQUESTS = `GET /api/experimental/session/${RUNNER}/request`
 
+const CHAT = `GET /api/experimental/session/${RUNNER}/chat`
+
+const CONTROL = `POST /api/experimental/session/${RUNNER}/chat`
+
 const ANSWER = `POST /api/experimental/session/${RUNNER}/request`
 
 const last = transcriptPage(
@@ -391,6 +395,47 @@ describe("Agent view", () => {
 
     await screen.findByText("Run the tests first")
     screen.getByText("Also asks to allow Bash: run any test command")
+  })
+
+  it("changes the model, says that it becomes the default too, and runs a typed command instead of sending it", async () => {
+    const app = await open([
+      [
+        CHAT,
+        {
+          model: { provider: null, model: "opus" },
+          effort: "high",
+          efforts: ["low", "high"],
+          context: { tokens: 42_000, window: 200_000 },
+          commands: [{ name: "compact", description: "Compact the conversation" }],
+          changes: "default",
+        },
+      ],
+      [
+        "GET /api/harness/pi/model",
+        {
+          data: [
+            { modelId: "opus", name: "Opus", default: true },
+            { modelId: "sonnet", name: "Sonnet", default: false },
+          ],
+          cursor: {},
+        },
+      ],
+      [CONTROL, NO_CONTENT],
+    ])
+
+    const changed = () => app.calls.filter((c) => c.route === CONTROL).map((c) => c.body)
+
+    await screen.findByText("21% of context used")
+    await waitFor(() => expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Opus"))
+    await userEvent.click(screen.getByRole("button", { name: "Model" }))
+    await screen.findByText("Also becomes your default for new pi sessions")
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet" }))
+    await waitFor(() => expect(changed()).toEqual([{ type: "model", provider: null, model: "sonnet" }]))
+
+    await userEvent.type(screen.getByLabelText("Message"), "/compact keep the plan")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(changed()[1]).toEqual({ type: "command", name: "compact", args: "keep the plan" }))
+    expect(app.calls.filter((c) => c.route === SEND)).toEqual([])
   })
 
   it("does not show a message sent here again once another client took it back", async () => {
