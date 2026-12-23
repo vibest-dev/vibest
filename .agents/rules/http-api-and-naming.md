@@ -35,7 +35,7 @@
    `tools/oxlint` (source) where a tool can check it:
 
    - **R1 Environment.** An environment's identity is `environmentId` (a lowercase UUID v4). Its `name` is a display
-     label, never a routing key. A session reference and a session actor carry the owning environment's id and the
+     label, never a routing key; the CLI may resolve a name to the id first. A session reference and a session actor carry the owning environment's id and the
      full session id. The optional `vibest-environment-id` header selects the destination of a forwarded call;
      `session.run` takes placement in the body instead. `remote` is not a field name except for the frozen
      `server.ping` answer. It names the calls between environments and OpenCode's MCP literal `type: "remote"`.
@@ -67,7 +67,8 @@
    - **R12 Create verbs.** `create` when vibest makes the thing, `add` when it registers something that exists elsewhere
      (environment, MCP server, project folder), `set` for PUT by name, `open` and `resolve` only for attention items (and `web.open`, which opens the web UI); a
      read of the caller's own resource is `current`, never `info`.
-   - **R13 CLI follows the contract.** A flag is the kebab-case of the contract field it fills; a CLI command name that
+   - **R13 CLI follows the contract.** A flag is the kebab-case of the contract field it fills, except that outside `vibest api`
+     `environmentId` is `--environment`, because it also takes a name; a CLI command name that
      differs from its operation says why in its help; positionals are lowercase; every list prints `{ data, cursor }`;
      JSON keeps contract objects whole.
    - **R14 Plugin hooks** are named `<subject>.<phase>` (`start.before`, `environment.connect.after`).

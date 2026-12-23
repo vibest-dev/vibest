@@ -15,6 +15,7 @@ import {
   type EnvironmentStatus,
   EnvironmentUnavailable,
   EnvironmentUpgradeFailed,
+  upgradeAction,
 } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { compareVersions } from "@vibest/schema/semver"
@@ -79,10 +80,10 @@ const make = Effect.gen(function* () {
   const { version: here } = yield* App.Service
   const layout = yield* Layout
 
-  const reach = (name: Environment.Name, address: Environment.Address, savedId?: Environment.Id) =>
+  const reach = (name: Environment.Name, address: Environment.Address, savedAs?: string) =>
     Effect.gen(function* () {
       const dialed = yield* address.type === "ssh"
-        ? Ssh.dial(spawn, layout.home, name, address.destination, savedId)
+        ? Ssh.dial(spawn, layout.home, name, address.destination, savedAs)
         : Iroh.dial(iroh, name, address)
 
       const down = (cause: unknown) =>
@@ -135,7 +136,7 @@ const make = Effect.gen(function* () {
 
       if (ping === null)
         return yield* new EnvironmentDown({
-          message: `${name} runs a vibest too old to answer server.ping; ${dialed.upgrade(savedId)}`,
+          message: `${name} runs a vibest too old to answer server.ping; ${dialed.upgrade(savedAs)}`,
           stop: "mismatch",
         })
 
@@ -161,15 +162,15 @@ const make = Effect.gen(function* () {
       )
     }).pipe(Effect.scoped)
 
-  const open = (name: Environment.Name, route: Link.Route, savedId?: Environment.Id) =>
+  const open = (name: Environment.Name, route: Link.Route, savedAs?: string) =>
     Effect.gen(function* () {
       const address = route.type === "invite" ? yield* Iroh.redeem(iroh, name, route.invite, self) : route
-      const { dialed, down, gone, opening, http, client, ping } = yield* reach(name, address, savedId)
+      const { dialed, down, gone, opening, http, client, ping } = yield* reach(name, address, savedAs)
       const reader = yield* HttpApiClient.makeWith(EventReaderApi, { httpClient: http, baseUrl: PIPE_BASE })
 
       if (ping.generation !== GENERATION)
         return yield* new EnvironmentDown({
-          message: `${name} runs vibest ${ping.version} (generation ${ping.generation ?? "none"}, this environment ${GENERATION}); ${advice(dialed.upgrade(savedId), ping.version, here)}`,
+          message: `${name} runs vibest ${ping.version} (generation ${ping.generation ?? "none"}, this environment ${GENERATION}); ${advice(dialed.upgrade(savedAs), ping.version, here)}`,
           stop: "mismatch",
         })
 
@@ -178,7 +179,7 @@ const make = Effect.gen(function* () {
 
       if (lacking !== undefined)
         return yield* new EnvironmentDown({
-          message: `${name} runs vibest ${ping.version}, which has no ${lacking}; ${advice(dialed.upgrade(savedId), ping.version, here)}`,
+          message: `${name} runs vibest ${ping.version}, which has no ${lacking}; ${advice(dialed.upgrade(savedAs), ping.version, here)}`,
           stop: "mismatch",
         })
 
@@ -237,6 +238,7 @@ const make = Effect.gen(function* () {
                     environmentId,
                     targetType: address.type,
                     message: `${name}: ${e.message}`,
+                    action: upgradeAction(savedAs ?? environmentId),
                   }),
                 ),
               ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
@@ -274,7 +276,7 @@ const make = Effect.gen(function* () {
         environmentId,
         offered,
         version: ping.version,
-        advice: advice(dialed.upgrade(environmentId), ping.version, here),
+        advice: (savedAs) => advice(dialed.upgrade(savedAs), ping.version, here),
         targetType: address.type,
         exited: dialed.ended,
         run: (input, caller) =>

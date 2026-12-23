@@ -34,7 +34,7 @@ const checks: ReadonlyArray<Check> = [
 
         const unknownId = crypto.randomUUID()
         await failed(
-          ["run", "--environment-id", unknownId, "--harness", "pi", "--", "x"],
+          ["run", "--environment", unknownId, "--harness", "pi", "--", "x"],
           `unknown environment ${unknownId}`,
         )
         await failed(["environment", "add", "m", "bare-host"], "vibest is not installed on m")
@@ -68,11 +68,11 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         await failed(
-          ["harness", "ls", "--environment-id", s.bId],
-          `${s.bId} needs a login typed by a person; in a terminal: vibest environment login ${s.bId}`,
+          ["harness", "ls", "--environment", s.bId],
+          "mb needs a login typed by a person; in a terminal: vibest environment login mb",
         )
 
-        const loggedIn = await s.onA(["environment", "login", s.bId])
+        const loggedIn = await s.onA(["environment", "login", "mb"])
         expect(
           loggedIn.code === 0 && loggedIn.stdout.includes('"status":"connected"'),
           `environment login: ${loggedIn.code} ${loggedIn.stderr}${loggedIn.stdout}`,
@@ -95,7 +95,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         await failed(
-          ["harness", "ls", "--environment-id", s.bId],
+          ["harness", "ls", "--environment", s.bId],
           `${s.bId} is unreachable: a different vibestd answers there`,
         )
       } finally {
@@ -106,7 +106,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M23",
     title:
-      "B's runtime status follows B: environment add while B's hc is stopped lists it offline; starting hc on B turns it online on A, mirrors B's core and gives a run --environment-id row A's hc address; stopping it again lists it offline",
+      "B's runtime status follows B: environment add while B's hc is stopped lists it offline; starting hc on B turns it online on A, mirrors B's core and gives a run --environment row A's hc address; stopping it again lists it offline",
     run: async (w) => {
       let s: Setup | undefined
 

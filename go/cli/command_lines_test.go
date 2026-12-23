@@ -437,11 +437,12 @@ func proseProblem(command *cobra.Command, rest []string) string {
 }
 
 func loosen(command *Command) {
+	command.Check = nil
 	if command.Run != nil {
 		command.Run = func(*Matches) int { return 0 }
 	}
 	for _, arg := range command.Args {
-		arg.Choices, arg.Validate = nil, nil
+		arg.Choices, arg.Validate, arg.Environments = nil, nil, nil
 	}
 	for _, sub := range command.Subcommands {
 		loosen(sub)

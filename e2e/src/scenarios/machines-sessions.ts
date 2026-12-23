@@ -27,7 +27,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-link",
     title:
-      "the link to mb is cut while B's session.start.before plugin holds a new session: run --environment-id fails saying it may have happened on mb, A keeps no row of it, and after the link is back B has at most one session for it, whose first message arrives once",
+      "the link to mb is cut while B's session.start.before plugin holds a new session: run --environment fails saying it may have happened on mb, A keeps no row of it, and after the link is back B has at most one session for it, whose first message arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -37,7 +37,7 @@ const checks: ReadonlyArray<Check> = [
         await s.bPlugin("slow-start", slowStart(held))
         await s.okA(["environment", "add", "mb", "b-host"])
 
-        const running = w.viaEntry(["run", "--environment-id", s.bId, "--harness", "pi", "--", ask("slowlink")], {
+        const running = w.viaEntry(["run", "--environment", s.bId, "--harness", "pi", "--", ask("slowlink")], {
           env: s.aEnv,
           asIs: true,
         })
@@ -47,7 +47,7 @@ const checks: ReadonlyArray<Check> = [
         const ran = await running
         expect(
           ran.code !== 0 && ran.stderr.includes("it may have happened there"),
-          `run --environment-id while the link was cut: ${ran.code} ${ran.stdout}${ran.stderr}`,
+          `run --environment while the link was cut: ${ran.code} ${ran.stdout}${ran.stderr}`,
         )
         const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE text LIKE ?", "%done-slowlink%")?.n
         expect(onA === 0, `A wrote ${onA} inputs for the run`)
@@ -75,7 +75,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-away",
     title:
-      "while mb is away: run --environment-id fails at once naming mb and nothing is written on A or B; send, read, interrupt, stop and archive of a session on mb fail naming mb; once mb is back a send arrives once",
+      "while mb is away: run --environment fails at once naming mb and nothing is written on A or B; send, read, interrupt, stop and archive of a session on mb fail naming mb; once mb is back a send arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -87,22 +87,22 @@ const checks: ReadonlyArray<Check> = [
         const sessionsOnB = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         await s.cut()
 
-        const ran = await w.viaEntry(["run", "--environment-id", s.bId, "--harness", "pi", "--", ask("awayrun")], {
+        const ran = await w.viaEntry(["run", "--environment", s.bId, "--harness", "pi", "--", ask("awayrun")], {
           env: s.aEnv,
           asIs: true,
         })
 
         expect(
           ran.code !== 0 && ran.stderr.includes(s.bId),
-          `run --environment-id while mb is away: ${ran.code} ${ran.stderr}`,
+          `run --environment while mb is away: ${ran.code} ${ran.stderr}`,
         )
 
         for (const args of [
-          ["send", id, "--environment-id", s.bId, "--", ask("awaysend")],
-          ["read", id, "--environment-id", s.bId],
-          ["interrupt", id, "--environment-id", s.bId],
-          ["stop", id, "--environment-id", s.bId],
-          ["archive", id, "--environment-id", s.bId],
+          ["send", id, "--environment", s.bId, "--", ask("awaysend")],
+          ["read", id, "--environment", s.bId],
+          ["interrupt", id, "--environment", s.bId],
+          ["stop", id, "--environment", s.bId],
+          ["archive", id, "--environment", s.bId],
         ]) {
           const r = await s.onA(args)
           expect(r.code !== 0 && r.stderr.includes(s.bId), `vibest ${args[0]} while mb is away: ${r.code} ${r.stderr}`)
@@ -120,7 +120,7 @@ const checks: ReadonlyArray<Check> = [
         await Bun.sleep(2_000)
         const after = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(after === sessionsOnB, `B has ${after} sessions, had ${sessionsOnB}`)
-        await s.okA(["send", id, "--environment-id", s.bId, "--", ask("backsend")])
+        await s.okA(["send", id, "--environment", s.bId, "--", ask("backsend")])
         await until("the send's notice", () => s!.notices(id, "backsend") === 1, 120_000)
         await Bun.sleep(2_000)
         expect(
@@ -135,7 +135,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M16-issue",
     title:
-      "vibest run --environment-id <uuid> --issue 1 puts B's session reference on A's I-1: A's issue get 1 lists it with B's environment id, B starts it and its first message arrives once",
+      "vibest run --environment <uuid> --issue 1 puts B's session reference on A's I-1: A's issue get 1 lists it with B's environment id, B starts it and its first message arrives once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -146,7 +146,7 @@ const checks: ReadonlyArray<Check> = [
 
         const printed = JSON.parse(
           await w.okViaEntry(
-            ["run", "--environment-id", s.bId, "--issue", "1", "--harness", "pi", "--", ask("issuerun")],
+            ["run", "--environment", s.bId, "--issue", "1", "--harness", "pi", "--", ask("issuerun")],
             {
               env: s.aEnv,
               asIs: true,
@@ -154,7 +154,7 @@ const checks: ReadonlyArray<Check> = [
           ),
         ) as { sessionId: string; environmentId: string }
 
-        expect(printed.environmentId === s.bId, `run --environment-id --issue printed ${JSON.stringify(printed)}`)
+        expect(printed.environmentId === s.bId, `run --environment --issue printed ${JSON.stringify(printed)}`)
 
         const got = JSON.parse(await s.okA(["issue", "get", "1"])) as { sessions: Array<OnIssue> }
 
@@ -172,7 +172,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M17",
     title:
-      "B refuses a run --environment-id at a commit of A it does not have: run fails naming the commit, nothing is written on A and B starts nothing",
+      "B refuses a run --environment at a commit of A it does not have: run fails naming the commit, nothing is written on A and B starts nothing",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -196,7 +196,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M18",
     title:
-      "with concurrency [{ max: 1 }] on B, a second run --environment-id waits on B for a slot; it still waits after B's vibestd restarts and A reconnects, starts once the first is archived from A, and its message arrives on A once",
+      "with concurrency [{ max: 1 }] on B, a second run --environment waits on B for a slot; it still waits after B's vibestd restarts and A reconnects, starts once the first is archived from A, and its message arrives on A once",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -248,7 +248,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect((await stateOnB()) === "queued", `the second after B's restart: ${await stateOnB()}`)
         expect(!s.subs.asked("mqueued"), "the second started before a slot was free")
-        await s.okA(["archive", first, "--environment-id", s.bId])
+        await s.okA(["archive", first, "--environment", s.bId])
         await until("the second's notice", () => s!.notices(second, "mqueued") === 1, 120_000)
         await Bun.sleep(2_000)
         expect(s.notices(second, "mqueued") === 1, "the second's notice repeated")
@@ -270,7 +270,7 @@ const checks: ReadonlyArray<Check> = [
         const id = await s.run("marchived")
         await until("the first notice", () => s!.notices(id, "marchived") === 1, 120_000)
         await s.cut()
-        const away = await s.onA(["archive", id, "--environment-id", s.bId])
+        const away = await s.onA(["archive", id, "--environment", s.bId])
         expect(away.code !== 0 && away.stderr.includes(s.bId), `archive while mb is away: ${away.code} ${away.stderr}`)
 
         const endedOnB = () =>
@@ -278,7 +278,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(endedOnB()?.ended === null, `B's session after the refused archive: ${JSON.stringify(endedOnB())}`)
         await s.reconnect()
-        await s.okA(["archive", id, "--environment-id", s.bId])
+        await s.okA(["archive", id, "--environment", s.bId])
         await until("B archived it", () => (endedOnB()?.ended ?? null) !== null, 60_000)
       } finally {
         await s?.stop()
@@ -288,7 +288,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M20",
     title:
-      "vibest handoff <id> --environment-id local fails at the parser (the owner must be a UUID); asking B for the same harness is refused there and its process keeps running",
+      "vibest handoff <id> --environment local fails with EnvironmentNotFound (no saved environment has that name); asking B for the same harness is refused there and its process keeps running",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -306,13 +306,13 @@ const checks: ReadonlyArray<Check> = [
 
         await until("B's process runs", () => running() !== undefined, 30_000)
         const before = running()
-        const refused = await s.onA(["handoff", id, "--environment-id", "local"])
+        const refused = await s.onA(["handoff", id, "--environment", "local"])
         expect(
-          refused.code === 2 && refused.stderr.includes("expected a lowercase UUID v4"),
-          `handoff --environment-id local answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
+          refused.code === 1 && refused.stderr.includes('EnvironmentNotFound: unknown environment "local"'),
+          `handoff --environment local answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
         )
 
-        const same = await s.onA(["handoff", id, "--environment-id", s.bId, "--harness", "pi"])
+        const same = await s.onA(["handoff", id, "--environment", s.bId, "--harness", "pi"])
         expect(same.code !== 0 && same.stderr.includes(`${id} already runs on pi`), same.stderr)
 
         const after = running()

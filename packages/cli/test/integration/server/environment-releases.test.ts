@@ -61,7 +61,7 @@ describe("M12 different releases", () => {
         yield* listedAs("needs_upgrade", "update this environment (vibest upgrade)")
 
         yield* runsOn(older.socket)
-        const advice = `run vibest environment upgrade ${id}`
+        const advice = "run vibest environment upgrade mb"
         yield* listedAs("needs_upgrade", advice)
 
         const refused = yield* withHeaders(

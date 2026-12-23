@@ -9,8 +9,10 @@ import {
   type EnvironmentStatus,
   EnvironmentUnavailable,
   EnvironmentUpgradeFailed,
+  loginAction,
   type OutboxItem,
   EnvironmentNotFound,
+  upgradeAction,
 } from "@vibest/schema/environment"
 import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
 import { compareVersions } from "@vibest/schema/semver"
@@ -119,17 +121,6 @@ type Entry = {
   readonly link?: Link.Link | undefined
 }
 
-const outdated = (entry: Entry): Entry =>
-  entry.status === "connected" && entry.link !== undefined && !entry.link.offered.has("event.subscribe")
-    ? {
-        ...entry,
-        status: "needs_upgrade",
-        why: `${entry.row.name} runs vibest ${entry.link.version}, which has no event.subscribe; ${entry.link.advice}`,
-      }
-    : entry
-
-const info = (entry: Entry): Environment.Info => EnvironmentInfo.info(outdated(entry))
-
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
   const sessionStore = yield* SessionStore.Service
@@ -150,6 +141,22 @@ const make = Effect.gen(function* () {
 
   const lock = yield* KeyedMutex.make<Environment.Id>()
   const changes = yield* PubSub.unbounded<EnvironmentChange>()
+
+  const savedAs = ({ name, environmentId }: Pick<EnvironmentRow, "name" | "environmentId">) =>
+    [...entries.values()].some(({ row }) => row.name === name && row.environmentId !== environmentId)
+      ? environmentId
+      : name
+
+  const outdated = (entry: Entry): Entry =>
+    entry.status === "connected" && entry.link !== undefined && !entry.link.offered.has("event.subscribe")
+      ? {
+          ...entry,
+          status: "needs_upgrade",
+          why: `${entry.row.name} runs vibest ${entry.link.version}, which has no event.subscribe; ${entry.link.advice(savedAs(entry.row))}`,
+        }
+      : entry
+
+  const info = (entry: Entry): Environment.Info => EnvironmentInfo.info(outdated(entry))
 
   const heard = (environmentId: Environment.Id, rows: ReadonlyArray<RuntimeStatus> | undefined) =>
     runtimes.heard(environmentId, rows ?? [])
@@ -383,7 +390,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
 
-      const opened = first?.opened ?? (yield* open(row.name, row.address, row.environmentId))
+      const opened = first?.opened ?? (yield* open(row.name, row.address, savedAs(row)))
 
       if (opened.hello.environmentId !== row.environmentId)
         return yield* new EnvironmentDown({
@@ -517,23 +524,32 @@ const make = Effect.gen(function* () {
 
   const failed = (message: string) => new EnvironmentFailed({ message })
 
-  const unavailable = (environmentId: Environment.Id, entry: Entry | undefined) =>
-    entry?.status === "needs_upgrade"
-      ? new EnvironmentIncompatible({
-          environmentId,
-          targetType: entry.row.address.type,
-          message: entry.why ?? `${environmentId} runs another vibest generation`,
-        })
-      : new EnvironmentUnavailable({
-          environmentId,
-          status: entry?.status ?? "connecting",
-          message:
-            entry === undefined || entry.status === "connecting"
-              ? `still connecting to ${environmentId}; try again in a moment`
-              : entry.status === "needs_login"
-                ? `${environmentId} needs a login typed by a person; in a terminal: vibest environment login ${environmentId}`
-                : `${environmentId} is unreachable: ${entry.why ?? "the connection failed"}; vibest environment ls shows when it comes back`,
-        })
+  const unavailable = (environmentId: Environment.Id, entry: Entry | undefined) => {
+    if (entry?.status === "needs_upgrade")
+      return new EnvironmentIncompatible({
+        environmentId,
+        targetType: entry.row.address.type,
+        message: entry.why ?? `${environmentId} runs another vibest generation`,
+        action: upgradeAction(savedAs(entry.row)),
+      })
+
+    if (entry?.status === "needs_login")
+      return new EnvironmentUnavailable({
+        environmentId,
+        status: "needs_login",
+        message: `${savedAs(entry.row)} needs a login typed by a person; in a terminal: vibest environment login ${savedAs(entry.row)}`,
+        action: loginAction(savedAs(entry.row)),
+      })
+
+    return new EnvironmentUnavailable({
+      environmentId,
+      status: entry?.status ?? "connecting",
+      message:
+        entry === undefined || entry.status === "connecting"
+          ? `still connecting to ${environmentId}; try again in a moment`
+          : `${environmentId} is unreachable: ${entry.why ?? "the connection failed"}; vibest environment ls shows when it comes back`,
+    })
+  }
 
   const states = Effect.map(remoteStore.environments, (rows) => rows.map((row) => info(entryOf(row))))
 
@@ -627,7 +643,8 @@ const make = Effect.gen(function* () {
           new EnvironmentIncompatible({
             environmentId: link.environmentId,
             targetType: link.targetType,
-            message: `${link.name} runs vibest ${link.version}, which has no ${op}; ${link.advice}`,
+            message: `${link.name} runs vibest ${link.version}, which has no ${op}; ${link.advice(savedAs(link))}`,
+            action: upgradeAction(savedAs(link)),
           }),
         )
 
@@ -819,7 +836,7 @@ const make = Effect.gen(function* () {
 
       if (address.type === "ssh")
         return yield* failed(
-          `${name} was added over SSH; the command vibest environment upgrade ${environmentId} upgrades it over SSH`,
+          `${name} was added over SSH; the command vibest environment upgrade ${savedAs({ name, environmentId })} upgrades it over SSH`,
         )
 
       const unreached = (e: EnvironmentDown) => failed(e.message)

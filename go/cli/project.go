@@ -28,7 +28,7 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --environment-id in another environment; it clones the default branch, and vibest run --environment-id still needs the exact commit there. The folder is --directory, or the repository name under ~/code in the environment that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --environment in another environment; it clones the default branch, and vibest run --environment still needs the exact commit there. The folder is --directory, or the repository name under ~/code in the environment that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
 					environmentFlag(),

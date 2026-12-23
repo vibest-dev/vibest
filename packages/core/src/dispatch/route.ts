@@ -89,7 +89,7 @@ const make = Effect.gen(function* () {
   const here = Effect.fn("Route.here")(function* (input: SessionSchema.RunInput, parent: Parent, actor: Actor) {
     if (input.projectId !== undefined)
       return yield* new EnvironmentFailed({
-        message: "--project names a project of another environment; give --environment-id too",
+        message: "--project names a project of another environment; give --environment too",
       })
 
     const ends = yield* endpoints(parent.projectId, input)

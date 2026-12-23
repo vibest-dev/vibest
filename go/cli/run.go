@@ -24,11 +24,11 @@ func runCommand() *Command {
 			{ID: "provider", Long: "provider", Help: "The provider. With --harness left out, leave this out to use the caller's provider. With --harness named, leave it out for that harness's default. A harness with no provider option refuses it", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model. With --harness left out, leave this out to use the caller's model. With --harness named, leave it out for that harness's default. See vibest harness models <harness>", ValueName: "model"},
 			{ID: "envs", Long: "env", Help: "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it", ValueName: "key=value", Action: Append, Validate: parseEnv},
-			{ID: "worktree", Long: "worktree", Help: "Use that session's directory instead of a new worktree; --runtime and --runtime-session still place the pane, and --environment-id is refused because the directory stays in this environment", ValueName: "session"},
-			{ID: "split", Long: "split", Help: "Open the pane as a split of that session's pane, in its runtime unless --runtime names the same one; --runtime-session, --environment-id, another runtime, and a runtime with no split are refused", ValueName: "session"},
+			{ID: "worktree", Long: "worktree", Help: "Use that session's directory instead of a new worktree; --runtime and --runtime-session still place the pane, and --environment is refused because the directory stays in this environment", ValueName: "session"},
+			{ID: "split", Long: "split", Help: "Open the pane as a split of that session's pane, in its runtime unless --runtime names the same one; --runtime-session, --environment, another runtime, and a runtime with no split are refused", ValueName: "session"},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime for this session. Default: the --split session's, otherwise its parent's", ValueName: "runtime"},
-			{ID: "environmentId", Long: "environment-id", Help: "Run it in another environment by UUID (vibest environment ls), in its checkout of this repository at this commit. Read its latest reply with vibest result --environment-id <uuid> <id>", ValueName: "uuid", Validate: environmentIDValue},
-			{ID: "project", Long: "project", Help: "With --environment-id: the project in that environment to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that environment has several such projects", ValueName: "project"},
+			{ID: "environmentId", Long: "environment", Help: "Run it in another environment, by its name or UUID (vibest environment ls), in its checkout of this repository at this commit. Read its latest reply with vibest result --environment <environment-id> <id>", ValueName: "environment", Validate: environmentValue, Environments: savedEnvironments},
+			{ID: "project", Long: "project", Help: "With --environment: the project in that environment to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that environment has several such projects", ValueName: "project"},
 			{ID: "agent", Long: "agent", Help: "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones. Leave it out for the default", ValueName: "agent"},
 			{ID: "files", Long: "file", Help: "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run", ValueName: "file", Action: Append},
 			{ID: "from", Long: "from", Help: "Allow this session to send messages to the new session. Repeat for each session. " + sessionRefHelp, ValueName: "json", Action: Append},
@@ -37,6 +37,7 @@ func runCommand() *Command {
 			{ID: "issue", Long: "issue", Help: "Link the new session to a project issue here (1, I-1 or an iss_ id prefix). A local session sees the issue in its Session section. A session in another environment is linked here but does not receive the issue. Without this flag the new session is on no issue", ValueName: "issue"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 		},
+		Check:   calledFromSession,
 		Run:     runRun,
 		Returns: []string{"session.run"},
 	}
@@ -46,10 +47,14 @@ const fileCap = 10 * 1024 * 1024
 
 var noCallingSession = guidance("NoCallingSession", "vibest run is run by an agent in a session, and this caller is not one", "To start working, run `vibest` in a terminal.", "user")
 
-func runRun(m *Matches) int {
+func calledFromSession() error {
 	if _, ok := sock.AgentSessionFromEnv(); !ok {
-		return exitText(noCallingSession)
+		return errors.New(noCallingSession)
 	}
+	return nil
+}
+
+func runRun(m *Matches) int {
 	given, _ := m.Value("prompt")
 	prompt, err := readTextInput(given, "prompt")
 	if err != nil {

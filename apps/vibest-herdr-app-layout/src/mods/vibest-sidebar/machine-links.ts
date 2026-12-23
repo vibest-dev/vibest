@@ -44,8 +44,10 @@ export const upgradeCommand = (
 }
 
 export const machineLinkRows = (environments: readonly VibestEnvironment[]): MachineLinkRow[] =>
-  environments.flatMap(({ environmentId, name, status, why }): MachineLinkRow[] =>
-    status === "connected" || status === "unreachable"
+  environments.flatMap((environment): MachineLinkRow[] => {
+    const { environmentId, name, status, why } = environment
+
+    return status === "connected" || status === "unreachable"
       ? []
       : [
           {
@@ -53,8 +55,8 @@ export const machineLinkRows = (environments: readonly VibestEnvironment[]): Mac
             name,
             note: NOTES[status],
             why: why ?? "",
-            login: status === "needs_login" ? loginCommand(environmentId) : null,
+            login: status === "needs_login" ? loginCommand(environments, environment) : null,
             upgrade: status === "needs_upgrade" ? upgradeOf(why ?? "", name) : null,
           },
-        ],
-  )
+        ]
+  })

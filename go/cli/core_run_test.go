@@ -54,9 +54,11 @@ func TestReadAttachmentsEncodesBase64AndRejectsDirectoriesMissingAndOversized(t 
 
 func TestRunValidationAttachmentsCapabilityGatesAndHarnessGuard(t *testing.T) {
 	h := newHarness(t, false)
-	noSession := h.run(t, []string{"run", "do work"})
-	if noSession.Code != 1 || noSession.Stderr != noCallingSession+"\n" || h.sentinelRan() {
-		t.Errorf("%+v", noSession)
+	for _, args := range [][]string{{"run", "do work"}, {"run", "--environment", "box", "do work"}} {
+		noSession := h.run(t, args)
+		if noSession.Code != 1 || noSession.Stderr != noCallingSession+"\n" || h.sentinelRan() {
+			t.Errorf("%q: %+v", args, noSession)
+		}
 	}
 	empty := h.run(t, []string{"run", "   "}, "VIBEST_SESSION_ID=ses_parent")
 	if empty.Code != 1 || empty.Stderr != "InvalidInput: the prompt is empty\nNext: Give the prompt; nothing was sent.\n" {
@@ -80,7 +82,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","environmentId":"`+peerEnvironmentID+`","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
-	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --environment-id "+peerEnvironmentID+" --project prj_remote --agent reviewer --file spec.bin --file=b.txt --issue I-43 --runtime-session rt_1", " ")
+	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --environment "+peerEnvironmentID+" --project prj_remote --agent reviewer --file spec.bin --file=b.txt --issue I-43 --runtime-session rt_1", " ")
 	args = append(args, "--from", firstRef, "--from", secondRef, "--to", secondRef, "--with", firstRef)
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)

@@ -255,7 +255,7 @@ describe("another environment's terminals here", () => {
     ),
   )
 
-  it.effect("the runtime forgot B: List, Get and Read only note it; run --environment-id calls connect first", () =>
+  it.effect("the runtime forgot B: List, Get and Read only note it; run --environment calls connect first", () =>
     runs(
       Effect.gen(function* () {
         const { A, a, b, onPeer, runOnB, listed } = yield* pair()
@@ -368,7 +368,7 @@ describe("another environment's terminals here", () => {
   )
 
   it.effect(
-    "a repair that fails: reads show B's target and no repair; run --environment-id tries and starts; reads show its note",
+    "a repair that fails: reads show B's target and no repair; run --environment tries and starts; reads show its note",
     () =>
       runs(
         Effect.gen(function* () {
@@ -385,7 +385,7 @@ describe("another environment's terminals here", () => {
           yield* listed(ran.sessionId)
           assert.lengthOf(A.connects, 1, "reads do not repair")
           const started = yield* runOnB()
-          assert.lengthOf(A.connects, 2, "run --environment-id repairs")
+          assert.lengthOf(A.connects, 2, "run --environment repairs")
           assert.deepStrictEqual(started.notes, [{ message: "cannot add; fix: add by hand" }])
           assert.lengthOf(onBSide, 2)
 

@@ -19,7 +19,7 @@ type CallerContext struct {
 	SessionID     string
 	ProjectID     string
 	Process       string
-	EnvironmentID string
+	EnvironmentID *string
 	Detected      harnessdetect.Result
 	Minimal       bool
 }
@@ -32,7 +32,7 @@ func callerOf(m *Matches) (CallerContext, bool) {
 	sessionID, _ := sock.AgentSessionFromEnv()
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process, Minimal: minimalAnswer(m)}
-	caller.EnvironmentID, _ = m.Value("routeEnvironmentId")
+	caller.EnvironmentID = m.Optional("routeEnvironmentId")
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())
 	}
@@ -61,7 +61,7 @@ func (c CallerContext) headers() sock.Headers {
 			HarnessSession: c.Detected.HarnessSessionID,
 			App:            c.Detected.Host,
 			AppSession:     c.Detected.HostSessionID,
-			EnvironmentID:  c.EnvironmentID,
+			EnvironmentID:  valueOr(c.EnvironmentID, ""),
 			UserAgent:      userAgent(),
 			Prefer:         c.prefer(),
 		}.ToHeaders()
@@ -70,7 +70,7 @@ func (c CallerContext) headers() sock.Headers {
 		SessionID:     c.SessionID,
 		Process:       c.Process,
 		Directory:     c.Cwd,
-		EnvironmentID: c.EnvironmentID,
+		EnvironmentID: valueOr(c.EnvironmentID, ""),
 		UserAgent:     userAgent(),
 		Prefer:        c.prefer(),
 	}.ToHeaders()
@@ -97,7 +97,7 @@ func optional(value string) *string {
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
 		headers := api.UserHeaders(optional(c.ProjectID))
-		headers.EnvironmentID = optional(c.EnvironmentID)
+		headers.EnvironmentID = c.EnvironmentID
 		headers.Harness = optional(c.Detected.Harness)
 		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
 		headers.App = optional(c.Detected.Host)
@@ -107,7 +107,7 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID)
-	headers.EnvironmentID = optional(c.EnvironmentID)
+	headers.EnvironmentID = c.EnvironmentID
 	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)
 	headers.UserAgent = new(userAgent())
@@ -115,12 +115,8 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	return headers
 }
 
-func (c CallerContext) targetsLocal() (bool, error) {
-	target := c.EnvironmentID
-	if target == "" {
-		return true, nil
-	}
-	c.EnvironmentID = ""
+func (c CallerContext) environments() (api.EnvironmentListResponse, error) {
+	c.EnvironmentID = nil
 	c.Minimal = false
 	var data []byte
 	var err error
@@ -130,13 +126,21 @@ func (c CallerContext) targetsLocal() (bool, error) {
 		data, err = answerAutostart(c, "GET", api.EndpointEnvironmentList.Path, nil)
 	}
 	_, environments, err := answerAs[api.EnvironmentListResponse](data, err)
+	return environments, err
+}
+
+func (c CallerContext) targetsLocal() (bool, error) {
+	if c.EnvironmentID == nil {
+		return true, nil
+	}
+	environments, err := c.environments()
 	if err != nil {
 		return false, err
 	}
 	if environmentIDValue(environments.EnvironmentID) != nil {
 		return false, errors.New(unexpectedPayload)
 	}
-	return target == environments.EnvironmentID, nil
+	return *c.EnvironmentID == environments.EnvironmentID, nil
 }
 
 func (c *CallerContext) locateProject() bool {

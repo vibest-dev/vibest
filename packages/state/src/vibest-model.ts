@@ -57,7 +57,11 @@ export const runningAgents = (sessions: readonly VibestSession[], parent: Sessio
 
 export type VibestEnvironment = typeof Environment.Info.Encoded
 
-export const loginCommand = (environmentId: string): string => `vibest environment login ${environmentId}`
+const sharesName = (environments: readonly VibestEnvironment[], { environmentId, name }: VibestEnvironment): boolean =>
+  environments.some((each) => each.environmentId !== environmentId && each.name === name)
+
+export const loginCommand = (environments: readonly VibestEnvironment[], environment: VibestEnvironment): string =>
+  `vibest environment login ${sharesName(environments, environment) ? environment.environmentId : environment.name}`
 
 export type HarnessAvailability = HarnessStatus["type"]
 
@@ -131,13 +135,9 @@ export const environmentPlace = (state: VibestState, environmentId: string): Env
 
   if (!environment) return { environmentId, label: environmentId, machine: undefined }
 
-  const duplicate = state.environments.some(
-    (each) => each.environmentId !== environmentId && each.name === environment.name,
-  )
-
   return {
     environmentId,
-    label: duplicate ? `${environment.name} (${environmentId})` : environment.name,
+    label: sharesName(state.environments, environment) ? `${environment.name} (${environmentId})` : environment.name,
     machine: hcMachine(environment),
   }
 }

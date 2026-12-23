@@ -105,7 +105,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const got = (
-          JSON.parse(await inCombo(["result", id8, "--environment-id", s.bId])) as { session: { directory: string } }
+          JSON.parse(await inCombo(["result", id8, "--environment", s.bId])) as { session: { directory: string } }
         ).session
 
         const folders = (await fs.readdir(got.directory)).filter((name) => !name.startsWith(".")).sort()
@@ -124,7 +124,7 @@ const checks: ReadonlyArray<Check> = [
           )
         }
 
-        await inCombo(["archive", id8, "--environment-id", s.bId])
+        await inCombo(["archive", id8, "--environment", s.bId])
       } finally {
         await s?.stop()
       }
@@ -247,7 +247,7 @@ const checks: ReadonlyArray<Check> = [
           for (const [at, route] of published) routes.set(at, route)
         }
 
-        const updated = await onA(["environment", "upgrade", bId])
+        const updated = await onA(["environment", "upgrade", "mb"])
         expect(
           updated.code === 0 && updated.stdout.includes(`"version":"${buildVersion}"`),
           `environment upgrade: ${updated.code} ${updated.stderr}${updated.stdout}`,
@@ -260,7 +260,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(unreadable, "#!/bin/sh\nexit 1\n", { mode: 0o755 })
 
         for (const [bin, says] of [
-          [newerBin, `${bId} runs vibest ${NEWER_VERSION}, newer than this vibest ${buildVersion}`],
+          [newerBin, `mb runs vibest ${NEWER_VERSION}, newer than this vibest ${buildVersion}`],
           [unreadable, "cannot read the vibest version on b-host"],
         ] as const) {
           await fs.rm(link, { force: true })
@@ -399,7 +399,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M13",
     title:
-      "B with two projects of A's repository: B refuses run --environment-id listing both with their ids and folders and saying to pass --project, and the run fails with nothing written on A; --project with the second's folder name runs there",
+      "B with two projects of A's repository: B refuses run --environment listing both with their ids and folders and saying to pass --project, and the run fails with nothing written on A; --project with the second's folder name runs there",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -416,7 +416,7 @@ const checks: ReadonlyArray<Check> = [
 
         const chosen = JSON.parse(
           await w.okViaEntry(
-            ["run", "--environment-id", s.bId, "--project", "shop-two", "--harness", "pi", "--", ask("mchosen")],
+            ["run", "--environment", s.bId, "--project", "shop-two", "--harness", "pi", "--", ask("mchosen")],
             {
               env: s.aEnv,
               asIs: true,
@@ -424,13 +424,13 @@ const checks: ReadonlyArray<Check> = [
           ),
         ) as { sessionId: string; environmentId: string }
 
-        expect(chosen.environmentId === s.bId, `run --environment-id --project: ${JSON.stringify(chosen)}`)
+        expect(chosen.environmentId === s.bId, `run --environment --project: ${JSON.stringify(chosen)}`)
         const id8 = chosen.sessionId
 
         await until("the message on A", () => s!.notices(id8, "mchosen") === 1, 120_000)
 
         const got = (
-          JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as { session: { directory: string } }
+          JSON.parse(await s.okA(["result", id8, "--environment", s.bId])) as { session: { directory: string } }
         ).session
 
         const common = await git(w, got.directory, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -438,7 +438,7 @@ const checks: ReadonlyArray<Check> = [
           common === path.join(await fs.realpath(second), ".git"),
           `the session on B runs in ${got.directory} of ${common}`,
         )
-        await s.okA(["archive", id8, "--environment-id", s.bId])
+        await s.okA(["archive", id8, "--environment", s.bId])
       } finally {
         await s?.stop()
       }
@@ -447,7 +447,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M14",
     title:
-      "vibest project clone --environment-id clones a repository served over git:// into the --directory folder on B, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --environment-id it clones here into --directory",
+      "vibest project clone --environment clones a repository served over git:// into the --directory folder on B, prints git's progress and the new project of B; a second clone into the same folder, asked by an agent, is refused as not empty; without --environment it clones here into --directory",
     run: async (w) => {
       let s: Setup | undefined
       let daemon: ReturnType<typeof Bun.spawn> | undefined
@@ -484,9 +484,9 @@ const checks: ReadonlyArray<Check> = [
         const target = path.join(clones, "tools")
         await s.okA(["environment", "add", "mb", "b-host"])
 
-        const cloned = await s.onA(["project", "clone", url, "--environment-id", s.bId, "--directory", target])
+        const cloned = await s.onA(["project", "clone", url, "--environment", s.bId, "--directory", target])
 
-        expect(cloned.code === 0, `project clone --environment-id <uuid>: ${cloned.stderr}${cloned.stdout}`)
+        expect(cloned.code === 0, `project clone --environment <uuid>: ${cloned.stderr}${cloned.stdout}`)
         const added = JSON.parse(cloned.stdout) as { projectId: string; directory: string }
         const there = path.join(await fs.realpath(clones), "tools")
         expect(
@@ -500,7 +500,7 @@ const checks: ReadonlyArray<Check> = [
           "B's clone is at the default branch",
         )
 
-        const again = await w.viaEntry(["project", "clone", url, "--environment-id", s.bId, "--directory", target], {
+        const again = await w.viaEntry(["project", "clone", url, "--environment", s.bId, "--directory", target], {
           env: s.aEnv,
           asIs: true,
         })

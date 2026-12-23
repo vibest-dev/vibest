@@ -9,7 +9,7 @@ Install the coding CLIs you want to use separately.
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, and when a read sees that the binary changed (the row then shows `pending`), so the stream and the list differ for at most one read about the binary. A plugin folder that disappeared or a config edited outside vibest shows on the next read and on the next `harness.updated` row, not as an event of its own. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
-with `vibest harness ls --environment-id <uuid>`. The local `environment.updated` reports a disconnection
+with `vibest harness ls --environment <environment>`. The local `environment.updated` reports a disconnection
 ([M9](environments.md#m9-listing-another-environments-harnesses-and-models)). A list covers one environment and never waits for model listing (H23).
 
 ## H2. Listing models
@@ -17,7 +17,7 @@ with `vibest harness ls --environment-id <uuid>`. The local `environment.updated
 `vibest harness models <harness>` lists a non-empty set of models for an installed harness. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
-`vibest harness models <harness> --environment-id <uuid>` lists another environment's models
+`vibest harness models <harness> --environment <environment>` lists another environment's models
 ([M9](environments.md#m9-listing-another-environments-harnesses-and-models)).
 
 ## H3. Doctor

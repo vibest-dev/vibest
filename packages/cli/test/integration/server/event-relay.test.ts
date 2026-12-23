@@ -428,10 +428,7 @@ describe("the event stream with remote environments", () => {
           (rows) => rows[0]?.status === "needs_upgrade",
         )
 
-        assert.include(
-          listed[0]!.why ?? "",
-          `which has no event.subscribe; run vibest environment upgrade ${oldRemote.remoteId}`,
-        )
+        assert.include(listed[0]!.why ?? "", "which has no event.subscribe; run vibest environment upgrade old-box")
 
         const mismatchRemote = yield* fakeRemoteSocket({ version: "0.0.0-mismatch" })
         net.route("old-host", mismatchRemote.socket)
@@ -509,7 +506,7 @@ describe("the event stream with remote environments", () => {
 
         assert.include(
           listed[0]!.why ?? "",
-          `ancient-box runs a vibest too old to answer server.ping; run vibest environment upgrade ${current.remoteId}`,
+          "ancient-box runs a vibest too old to answer server.ping; run vibest environment upgrade ancient-box",
         )
       }).pipe(Effect.scoped, Effect.provide(services)),
   )

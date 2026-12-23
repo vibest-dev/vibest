@@ -115,7 +115,7 @@ describe("systemPrompt: one <vibest> block holds the intro, the definition body,
     const creator = { id: "ses_c123456789ab4cde8f01234567", label: "agent lead", environmentId: testIdentity.id }
     assert.include(
       facts({ creator }),
-      `\`vibest send --environment-id ${creator.environmentId} ${creator.id} -- '<message>'\``,
+      `\`vibest send --environment ${creator.environmentId} ${creator.id} -- '<message>'\``,
     )
     const unlinked = facts({ creator: { ...creator, linked: false } })
     assert.include(

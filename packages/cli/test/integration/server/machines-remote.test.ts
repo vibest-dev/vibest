@@ -47,7 +47,7 @@ const projectActors = (kind: "issue" | "attention") =>
 const finish = (db: { readonly inbox: InboxStore.Interface }, session: string, message: string) =>
   db.inbox.insertInbox({ sessionId: session, text: message })
 
-describe("vibest run --environment-id and remote sessions", () => {
+describe("vibest run --environment and remote sessions", () => {
   it.effect("List has every environment with its state; an unreachable one shows no sessions and says why", () =>
     Effect.gen(function* () {
       const { net, a, b, asEntry } = yield* twoMachines()
@@ -183,7 +183,7 @@ describe("vibest run --environment-id and remote sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("run --environment-id with no calling session is refused here without contacting B", () =>
+  it.effect("run --environment with no calling session is refused here without contacting B", () =>
     Effect.gen(function* () {
       const { a, b } = yield* twoMachines()
 
@@ -200,7 +200,7 @@ describe("vibest run --environment-id and remote sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("run --environment-id by a session that is not the root session reports to that session", () =>
+  it.effect("run --environment by a session that is not the root session reports to that session", () =>
     Effect.gen(function* () {
       const { a, b, asEntry } = yield* twoMachines()
 
@@ -424,11 +424,11 @@ describe("vibest run --environment-id and remote sessions", () => {
       )
       assert.include(
         (yield* run({ worktreeSessionId: "ses_1" })).message,
-        "--worktree does not go with --environment-id: the directory is on this environment",
+        "--worktree does not go with --environment: the directory is on this environment",
       )
       assert.include(
         (yield* run({ splitSessionId: "ses_1" })).message,
-        "--split does not go with --environment-id: its pane is on this environment",
+        "--split does not go with --environment: its pane is on this environment",
       )
       assert.include((yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })).message, "at most 1048576 bytes (1 MiB)")
       const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
@@ -730,7 +730,7 @@ describe("vibest run --environment-id and remote sessions", () => {
         assert.deepStrictEqual(
           yield* a.run(projectActors("issue")),
           [here, here],
-          "created, then bound by --environment-id",
+          "created, then bound by --environment",
         )
         assert.deepStrictEqual(yield* a.run(projectActors("attention")), [here])
       }).pipe(Effect.scoped, Effect.provide(services)),
