@@ -3,10 +3,12 @@
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
 use serde_json::{Value, json};
+use vibest_api::Request;
 use vibest_desktop::fake::page;
+use vibest_state::file_meta::PROJECT_FILES;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, no_start, open_on, snapshot_of, until, with_screens};
+use crate::{click, fixture, groups_of, no_start, open_on, snapshot_from, snapshot_of, until, with_screens};
 
 fn entry(path: &str, kind: &str, size: u32, modified: u32) -> Value {
     json!({ "path": path, "type": kind, "size": size, "modifiedAt": modified })
@@ -54,4 +56,32 @@ fn the_library_sorts_its_files_and_opens_one(cx: &mut TestAppContext) {
         store.panel().visible_file().map(|file| file.path.clone())
     });
     assert_eq!(path.as_deref(), Some("/home/project/artifacts/second.md"));
+
+    // Everything else in the folder is not asked for.
+    let finds = vibestd.asked("GET /api/fs/find");
+    let named = |find: &Request| {
+        PROJECT_FILES
+            .iter()
+            .any(|name| find.path.ends_with(&format!("query={name}")))
+    };
+    assert!(!finds.is_empty() && finds.iter().all(named));
+}
+
+#[gpui_kit::test]
+fn a_machine_whose_files_cannot_be_read_has_no_library(cx: &mut TestAppContext) {
+    let mut state = fixture("machines");
+    // vibest reaches the machine, and herdr-core does not show it.
+    state["steps"][0]["inventory"]["data"][0]["here"] = json!([]);
+    let snapshot = snapshot_from(&state);
+    let groups = groups_of(&snapshot);
+    let away = groups.iter().find(|group| group.label == "tool").unwrap();
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_on(cx, &vibestd, snapshot, no_start());
+    click(cx, window, format!("project-{}", away.key));
+    store.update(cx, |store, cx| store.show_tab(PanelTab::Library, cx));
+    until(cx, window, |window| {
+        let message = window.try_find("library-message");
+        message.is_some_and(|message| message.label() == Some("Project folder unavailable"))
+    });
+    assert!(vibestd.asked("GET /api/fs/find").is_empty());
 }

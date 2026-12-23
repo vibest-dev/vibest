@@ -6,7 +6,6 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{FileEntry, FileEntryType};
 
-use crate::file_meta::PROJECT_FILES;
 use crate::model::{locale_compare, millis};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,19 +18,16 @@ pub struct LibraryEntry {
     pub modified: i64,
 }
 
-/// What a person reads in the folder of a project, of everything `fs.find` finds there.
-pub fn library_entries(found: Vec<FileEntry>) -> Vec<LibraryEntry> {
-    let read = |entry: &FileEntry| {
-        let root = entry.path.split('/').next().unwrap_or_default();
-        PROJECT_FILES.contains(&root)
-    };
+/// The file or folder `name` of the project's folder and what is in it, of what `fs.find` finds for that name.
+pub fn library_entries(name: &str, found: Vec<FileEntry>) -> Vec<LibraryEntry> {
+    let inside = |entry: &FileEntry| entry.path.split('/').next() == Some(name);
     let entry = |entry: FileEntry| LibraryEntry {
         dir: entry.type_ == FileEntryType::Directory,
         size: millis(&entry.size) as u64,
         modified: millis(&entry.modified_at) as i64,
         path: entry.path,
     };
-    found.into_iter().filter(read).map(entry).collect()
+    found.into_iter().filter(inside).map(entry).collect()
 }
 
 pub fn recent_files(entries: &[LibraryEntry]) -> Vec<&LibraryEntry> {
@@ -144,9 +140,9 @@ mod tests {
         let found = json!([
             entry("artifacts", "directory"),
             entry("artifacts/plan.md", "file"),
-            entry("sessions/ses_1/out.txt", "file"),
+            entry("memory/artifacts.md", "file"),
         ]);
-        let entries = library_entries(serde_json::from_value(found).unwrap());
+        let entries = library_entries("artifacts", serde_json::from_value(found).unwrap());
         let read: Vec<_> = entries.iter().map(|entry| (entry.path.as_str(), entry.dir)).collect();
         assert_eq!(read, [("artifacts", true), ("artifacts/plan.md", false)]);
         assert_eq!((entries[1].size, entries[1].modified), (7, 12_000));

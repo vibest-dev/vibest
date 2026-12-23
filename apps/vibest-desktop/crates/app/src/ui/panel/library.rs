@@ -10,13 +10,14 @@ use gpui_kit::{
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
 };
 use vibest_api::{Client, Error, Location, Target};
-use vibest_state::file_meta::markdown_document;
+use vibest_state::file_meta::{PROJECT_FILES, markdown_document};
 use vibest_state::library::{
     LibraryColumn, LibraryEntry, LibrarySort, file_size, folder_key, library_entries, library_rows, modified_date,
     recent_files,
 };
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FileProject, PanelFile, PanelTab, file_name};
+use vibest_state::worktrees::out_of_reach;
 
 use crate::store::Store;
 use crate::style::{BODY, CARD_INSET_X, INLINE_ICON, META, RADIUS, color, palette, scaled};
@@ -86,7 +87,9 @@ impl Library {
             self.shown = false;
             return;
         }
-        let project = store.project().zip(store.group()).map(|(data, group)| Project {
+        let project = store.project().zip(store.group());
+        let project = project.filter(|(data, _)| !out_of_reach(&data.member.place));
+        let project = project.map(|(data, group)| Project {
             environment_id: data.member.place.environment_id.clone(),
             project_id: data.member.project.id().into(),
             on: data.member.place.machine.clone(),
@@ -121,8 +124,12 @@ impl Library {
             let place = Location::Folder(project.project_id);
             let found = async {
                 let folder = client.project_current(&at).await?;
-                let found = client.fs_find(&at, &place, "").await?;
-                Ok::<_, Error>((folder.directory, library_entries(found)))
+                // The folder also holds what the agents of the project left in it, which may be much.
+                let mut entries = vec![];
+                for name in PROJECT_FILES {
+                    entries.extend(library_entries(name, client.fs_find(&at, &place, name).await?));
+                }
+                Ok::<_, Error>((folder.directory, entries))
             };
             let found = found.await;
             let newest: Vec<LibraryEntry> = match &found {
@@ -333,7 +340,14 @@ impl Render for Library {
                     ),
             )
             .when(!self.message.is_empty(), |page| {
-                page.child(div().text_color(color(p.dim)).child(self.message.clone()))
+                page.child(
+                    div()
+                        .id("library-message")
+                        .aria_label(self.message.clone())
+                        .text_color(color(p.dim))
+                        .child(self.message.clone())
+                        .test_support(),
+                )
             })
             .when(!cards.is_empty(), |page| {
                 page.child(
