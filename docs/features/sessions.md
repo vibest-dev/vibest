@@ -321,3 +321,26 @@ read along its active branch. OpenCode's is its database, `~/.local/share/openco
 (`GROK_HOME` moves `~/.grok`); its layout is not documented, so a session file of a version vibest does not know answers one
 `unsupported` notice. vibestd opens both databases read-only and only for the read. A harness definition's `transcript`
 reads the messages from a place on; core only pages them.
+
+## S96. Search what was said in sessions
+
+`vibest search '<text>'` (`experimental.session.search`; the user only, as the transcript) finds the sessions in which a
+text was said: running, ended and archived ones, in every project and on every connected environment. It prints JSON, the
+newest first, one row per session and at most 50: the session, its title and Project, the message, who said it (`saidBy`:
+the `user`, the session's own `agent`, another `session` or `vibest`), when, and the line of the text with one line before
+and after it. The text is taken as it is written, in any case. What was typed or sent to the session is searched, the
+agent's answers, the commands it ran and the errors of its failed steps; not its reasoning, the output of its steps or the
+content of files.
+
+Each environment searches its own sessions. One that is away, too old to know the search or gives no answer in 3 s is named
+in `unanswered` with the reason, and the others' rows are shown.
+
+vibestd searches an index of that text, `~/.vibest/search.db`, not the harness's record. It reads a session's
+[transcript](#s89-a-sessions-transcript) from the last message it knows on when a turn ends and when the session is
+archived, and every session once after each start of vibestd, the ones it never read first, resting as long as each read
+took. `unread` counts those that are not read yet. So the index follows the record: a message that was rewound, a
+conversation left behind by `/clear` or a handoff, or a record its harness deleted leaves the search too. The file holds
+nothing else: with it deleted, vibestd builds it again at the next start.
+
+The web app's **Search** page shows the same rows, and opens a session's conversation at the found message with the text
+selected. When the text is inside a folded step, the page shows the start of the message.
