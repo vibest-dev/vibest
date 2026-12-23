@@ -6,6 +6,7 @@ mod keys;
 mod overlay;
 mod panel;
 mod saved;
+mod settings;
 mod shell;
 mod sidebar;
 mod terminals;

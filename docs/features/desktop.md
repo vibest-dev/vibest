@@ -61,3 +61,20 @@ the item. An item of a disconnected machine stays, and takes no answer. Automati
 run.
 
 ## Settings
+
+A page each for the look, the keyboard and the alerts. A change shows at once and is there after a restart. The files are
+in `desktop` in the vibest home, and hold only what differs from the usual:
+
+- `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
+- `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
+  in the terminal.
+- `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
+
+A file that cannot be read stays as it is, and the window says what is wrong with it. `cmd-+`, `cmd--` and `cmd-0` zoom
+everything. On the Keyboard page a command takes the keys that are pressed next, and asks first when another command has
+them.
+
+## Alerts
+
+When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
+There is no message about the session you are looking at, and none about an agent that another agent started.
