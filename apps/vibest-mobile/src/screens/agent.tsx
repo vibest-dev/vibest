@@ -168,7 +168,8 @@ function PartView({
     }
 
     case "data-vibest-edit": {
-      const label = `${part.data.path} +${part.data.added} −${part.data.removed}`
+      const { path, added, removed, removedUnknown } = part.data
+      const label = `${path} +${added}${removedUnknown ? "" : ` −${removed}`}`
 
       return opens === undefined ? (
         <Muted>{label}</Muted>

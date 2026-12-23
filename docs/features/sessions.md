@@ -296,7 +296,7 @@ once, after the handoff input, to the new harness.
 
 `experimental.session.queue` (the user only) lists the messages that wait for a session, in the order it gets them: the
 text, the names of the files sent with it, whether it waits for the end of the turn or steers, and the sender when it is
-not the person. The `session.inbox` events say when to read it again. `experimental.session.queue.remove` takes back a
+not the person. The `session.inbox` events say when to read it again. `experimental.session.takeBack` takes back a
 message the person sent: the agent never sees it, and the answer has its text and files, to change and send again. The
 views show waiting messages under the conversation with "Edit", which puts the message back into the field, and "Send
 now", which takes it back and sends it as a steer (S74). A message that was already handed to the agent, or that another
@@ -320,8 +320,8 @@ A message has these parts, the same for every harness:
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title (a command's first line, a file's path from the session's worktree), when it started and ended, and a
   command's exit code. A command that ended with another code than 0 is a failed step. An edit's output is its patch.
-- after a step, by its `toolCallId`: the path and line counts of each file it edited, the task list as it stands after it,
-  and the session it started.
+- after a step, by its `toolCallId`: the path and line counts of each file it edited (`removedUnknown` when the
+  harness overwrote a file and did not record what was in it), the task list as it stands after it, and the session it started.
 - a picture or a PDF, of the person's message or a step's result.
 - a notice, for a compaction, a background task that ended, or a record vibest does not know.
 
@@ -330,8 +330,9 @@ A command the person ran themselves (`!git status`) is their message, with the c
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
 failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
 worked belongs to the turn it was read in. A message vibest delivered has its `messageId` and, when it is not the
-person's, its `sender`; its text comes without the lines vibest puts around it, and messages delivered together show as
-one each. Files the person sent with it are parts of the message (S95).
+person's, its `sender`; its text comes without the lines vibest puts around it (a handoff without the session
+instructions), and messages delivered together show as one each, in the order they were delivered. Files the person sent
+with it are parts of the message (S95).
 
 The first page is the last 50 messages; `before` reads older ones, `after` reads what was written since a page, its last
 turn always again included, since a tool's result lands in the message that called it and a turn's facts change until it
@@ -340,8 +341,9 @@ with `replaced: true`, and the view starts over from it. A partial last line is 
 session id (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages
 carry no reasoning text, tool input beyond its path, tool output, error text or picture (a failed step says only
 `failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end)
-emits `session.transcript.changed` on the event stream. The first page and `before` decode the whole conversation; `after`
-and `part` read from their place on.
+emits `session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id.
+The first page and `before` decode the whole conversation; `after` and `part` read from their place on, with Claude's
+task calls before it.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
 read along its active branch (a rewound branch is left out; a compaction continues from the record before it), with every
