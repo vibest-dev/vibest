@@ -13,9 +13,17 @@ export const sessionChat = (
   const read = () => w.json<Chat.Info>(["api", "experimental.session.chat", "--session-id", sessionId], at)
 
   const reaches = async (what: string, holds: (chat: Chat.Info) => boolean) => {
-    await until(what, async () => holds(await read()), 60_000)
+    const deadline = Date.now() + 60_000
+    let known = await read()
 
-    return read()
+    while (!holds(known)) {
+      const { commands: _commands, terminalCommands: _terminal, ...facts } = known
+      expect(Date.now() < deadline, `timed out waiting for ${what}: ${JSON.stringify(facts)}`)
+      await Bun.sleep(100)
+      known = await read()
+    }
+
+    return known
   }
 
   const change = (control: Chat.Control) =>
