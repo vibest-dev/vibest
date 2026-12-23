@@ -151,8 +151,8 @@ fn the_next_refresh_knows_who_works_on_a_branch_now(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(61));
     frame(cx, window);
     click(cx, window, "prs-filter-button");
-    shows(cx, window, "prs-filter-Agents");
-    click(cx, window, "prs-filter-Agents");
+    shows(cx, window, "prs-filter-Agent");
+    click(cx, window, "prs-filter-Agent");
     until(cx, window, |window| {
         let choice = |title: &str| window.try_find(format!("prs-choice-{title}"));
         sessions.iter().any(|session| choice(&session.session.title).is_some())

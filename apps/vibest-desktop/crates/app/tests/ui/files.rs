@@ -49,10 +49,7 @@ fn answer(command: &Command) -> Output {
         },
         ["git", .., "rev-parse", "--show-toplevel"] => said("/work\n".into()),
         argv if argv.contains(&"status") => said(" M src/main.rs\0?? notes.txt\0".into()),
-        argv if argv.contains(&"ls-files") => match command.cwd.as_deref() {
-            Some("/work/quiet") => said("lib/main.rs\0".into()),
-            _ => said(FILES.map(|(path, _)| format!("{path}\0")).concat()),
-        },
+        argv if argv.contains(&"ls-files") => said(FILES.map(|(path, _)| format!("{path}\0")).concat()),
         _ => Output::default(),
     }
 }
@@ -134,11 +131,14 @@ fn search(cx: &mut TestAppContext, window: WindowHandle<Root>) {
 
 #[gpui_kit::test]
 fn an_open_search_goes_on_in_the_next_project(cx: &mut TestAppContext) {
-    let (window, store) = open_files(cx);
+    let (exec, listed) = counted(answer, |command| command.argv.iter().any(|arg| arg == "ls-files"));
+    let (window, store) = open_files_on(cx, exec);
     search(cx, window);
+    let before = listed.load(Ordering::Relaxed);
     click(cx, window, OTHER);
     store.update(cx, |store, cx| store.show_tab(PanelTab::Files, cx));
-    shows(cx, window, "filter-lib/main.rs");
+    until(cx, window, |_| listed.load(Ordering::Relaxed) > before);
+    shows(cx, window, "filter-src/main.rs");
 }
 
 #[gpui_kit::test]
