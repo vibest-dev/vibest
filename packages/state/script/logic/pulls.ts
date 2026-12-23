@@ -1,8 +1,10 @@
 import { githubPull, githubRepositories, pullColor, type PullState } from "../../src/github-pull.ts"
 import {
+  detailQuery,
   ghFailed,
   ghNotStarted,
   type GitHubRepository,
+  listQuery,
   pullAgents,
   pullDetail,
   pullGroups,
@@ -66,6 +68,11 @@ const repos: readonly GitHubRepository[] = [
 
 const owners: readonly OwnerSession[] = [{ directory: "/trees/42", title: "Fix cart totals" }]
 const list = pullRows(JSON.stringify(listed), repos, owners)
+
+const asked = answers("listQuery", (i: { repositories: readonly string[] }) => listQuery(i.repositories))
+const askedOne = answers("detailQuery", (i: { repository: string; number: number }) =>
+  detailQuery(i.repository, i.number),
+)
 
 const rows = answers(
   "pullRows",
@@ -191,6 +198,10 @@ export const pulls = () => [
       { path: "/local", identity: null },
     ],
   }),
+  asked("the pull requests of every repository are read with one question to GitHub", {
+    repositories: ["shop/web", "shop/api"],
+  }),
+  askedOne("the page of a pull request is read with another", { repository: "shop/web", number: 25 }),
   rows("a row says what blocks the pull request and which agent works on its branch", {
     reply: listed,
     repositories: repos,

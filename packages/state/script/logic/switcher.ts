@@ -60,6 +60,11 @@ export const switcher = () => [
     spaces: [memory],
     recent: ["mini-hc/sp1", "gone", "github.com/me/vibest"],
   }),
+  order("without spaces only the projects are there", {
+    scenario: "machines",
+    spaces: [],
+    recent: ["gone", "github.com/me/vibest"],
+  }),
   project("a project says where it is, how many agents work, wait or rest, its newest session and its newest answer", {
     scenario: "machines",
     project: VIBEST,

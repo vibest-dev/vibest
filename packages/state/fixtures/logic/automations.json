@@ -88,6 +88,72 @@
     "answer": "At 00:00, on day 1 of the month"
   },
   {
+    "rule": "every hour",
+    "call": "triggerLabel",
+    "input": {
+      "trigger": {
+        "type": "cron",
+        "cron": "0 * * * *"
+      }
+    },
+    "answer": "Every hour"
+  },
+  {
+    "rule": "every few hours",
+    "call": "triggerLabel",
+    "input": {
+      "trigger": {
+        "type": "cron",
+        "cron": "0 */6 * * *"
+      }
+    },
+    "answer": "On the hour, every 6 hours"
+  },
+  {
+    "rule": "every few minutes of a working day",
+    "call": "triggerLabel",
+    "input": {
+      "trigger": {
+        "type": "cron",
+        "cron": "*/10 9-17 * * 1-5"
+      }
+    },
+    "answer": "Every 10 minutes, between 09:00 and 17:59, Monday through Friday"
+  },
+  {
+    "rule": "at three times on the weekend",
+    "call": "triggerLabel",
+    "input": {
+      "trigger": {
+        "type": "cron",
+        "cron": "0 8,12,18 * * 0,6"
+      }
+    },
+    "answer": "At 08:00, 12:00 and 18:00, only on Sunday and Saturday"
+  },
+  {
+    "rule": "on two days of the month or on a day of the week",
+    "call": "triggerLabel",
+    "input": {
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 1,15 * 5"
+      }
+    },
+    "answer": "At 09:00, on day 1 and 15 of the month, and on Friday"
+  },
+  {
+    "rule": "on one day of the year, with names for the month and the day",
+    "call": "triggerLabel",
+    "input": {
+      "trigger": {
+        "type": "cron",
+        "cron": "5 4 * JAN SUN"
+      }
+    },
+    "answer": "At 04:05, only on Sunday, only in January"
+  },
+  {
     "rule": "one that cannot be read is shown as it is",
     "call": "triggerLabel",
     "input": {
@@ -126,7 +192,7 @@
     "call": "triggerWithZone",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -157,8 +223,8 @@
     "input": {
       "automations": [
         {
-          "automationId": "done",
-          "name": "Nightly triage",
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "done",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
             "type": "user"
@@ -181,8 +247,8 @@
           "lastRunAt": 1
         },
         {
-          "automationId": "missed",
-          "name": "Nightly triage",
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "missed",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
             "type": "user"
@@ -205,8 +271,8 @@
           "nextDueAt": 5940000
         },
         {
-          "automationId": "upcoming",
-          "name": "Nightly triage",
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "upcoming",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
             "type": "user"
@@ -229,8 +295,8 @@
           "nextDueAt": 6060000
         },
         {
-          "automationId": "paused",
-          "name": "Nightly triage",
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "paused",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
             "type": "user"
@@ -252,8 +318,8 @@
           "environmentId": "00000000-0000-4000-8000-000000000001"
         },
         {
-          "automationId": "later",
-          "name": "Nightly triage",
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "later",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
             "type": "user"
@@ -276,8 +342,8 @@
           "nextDueAt": 6540000
         },
         {
-          "automationId": "soon",
-          "name": "Nightly triage",
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "soon",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
             "type": "user"
@@ -335,7 +401,7 @@
     "input": {
       "automations": [
         {
-          "automationId": "aut_1",
+          "automationId": "aut_000000000001FixtureFixture",
           "name": "Nightly triage",
           "projectId": "prj_000000000001FixtureFixture",
           "actor": {
@@ -365,7 +431,7 @@
         "title": "Active",
         "shown": 9007199254740991,
         "items": [
-          "aut_1"
+          "Nightly triage"
         ]
       }
     ]
@@ -375,7 +441,7 @@
     "call": "automationNow",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -407,7 +473,7 @@
     "call": "automationNow",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -439,7 +505,7 @@
     "call": "automationNow",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -472,7 +538,7 @@
     "call": "automationNow",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -505,7 +571,7 @@
     "call": "automationNow",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -536,7 +602,7 @@
     "call": "nextRun",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -569,7 +635,7 @@
     "call": "nextRun",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -601,7 +667,7 @@
     "call": "nextRun",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -651,7 +717,7 @@
     "call": "runCounts",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -681,7 +747,7 @@
     "call": "runCounts",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -711,7 +777,7 @@
     "call": "creatorOf",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_00000000000cFixtureFixture",
         "actor": {
@@ -748,7 +814,7 @@
     "call": "creatorOf",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_00000000000cFixtureFixture",
         "actor": {
@@ -785,7 +851,7 @@
     "call": "creatorOf",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -817,7 +883,7 @@
     "call": "targetText",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -851,7 +917,7 @@
     "call": "targetText",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -889,7 +955,7 @@
     "call": "targetText",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -924,7 +990,7 @@
     "call": "targetText",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
@@ -959,7 +1025,7 @@
     "call": "targetText",
     "input": {
       "automation": {
-        "automationId": "aut_1",
+        "automationId": "aut_000000000001FixtureFixture",
         "name": "Nightly triage",
         "projectId": "prj_000000000001FixtureFixture",
         "actor": {
