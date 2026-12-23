@@ -7,7 +7,7 @@ import { SqlClient, type SqlError } from "effect/sql"
 import { environmentMigration } from "./migration/20261213000000-environment.ts"
 import { executionCompletedMigration } from "./migration/20261214000000-execution-completed.ts"
 import { guestMigration } from "./migration/20261222000000-guest.ts"
-import { sessionUnseenMigration } from "./migration/20261223000000-session-unseen.ts"
+import { sessionNeedsLookMigration } from "./migration/20261223000000-session-needs-look.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
@@ -29,7 +29,7 @@ export const migrations: ReadonlyArray<Migration> = [
   environmentMigration,
   executionCompletedMigration,
   guestMigration,
-  sessionUnseenMigration,
+  sessionNeedsLookMigration,
 ]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>

@@ -65,7 +65,7 @@ export const needsOf = (row: SessionRow): SessionSchema.Needs | null => {
 
   if (row.status === "blocked" || row.asks) return "answer"
 
-  return row.unseen && row.openExecution === null ? "look" : null
+  return row.needsLook && row.openExecution === null ? "look" : null
 }
 
 export const make = Effect.gen(function* () {

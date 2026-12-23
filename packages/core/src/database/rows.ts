@@ -95,7 +95,7 @@ export const SessionRow = Schema.Struct({
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
   lastExecution: Schema.NullOr(LastExecution),
-  unseen: Schema.Boolean,
+  needsLook: Schema.Boolean,
   asks: Schema.Boolean,
 })
 

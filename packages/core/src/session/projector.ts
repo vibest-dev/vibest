@@ -55,7 +55,7 @@ export const layer = Layer.effectDiscard(
     )
     yield* bus.project(
       SessionEvent.Seen,
-      (event) => sql`UPDATE session SET unseen = 0 WHERE id = ${event.data.sessionId}`,
+      (event) => sql`UPDATE session SET needs_look = 0 WHERE id = ${event.data.sessionId}`,
     )
     yield* bus.project(
       SessionEvent.DirectoryChanged,
@@ -213,7 +213,13 @@ export const layer = Layer.effectDiscard(
       ),
     )
 
-    const unseenByUser = ({ sessionId, executionId }: { readonly sessionId: string; readonly executionId: number }) => {
+    const needsLookAfter = ({
+      sessionId,
+      executionId,
+    }: {
+      readonly sessionId: string
+      readonly executionId: number
+    }) => {
       const leftSomethingToRead = sql`e.outcome IN ('completed', 'failed', 'not_started')
         AND coalesce(nullif(trim(e.reply), ''), e.failure) IS NOT NULL`
 
@@ -223,7 +229,7 @@ export const layer = Layer.effectDiscard(
       const onlyTheUserWroteToIt = sql`e.outcome != 'not_started' AND NOT EXISTS (SELECT 1 FROM inbox m
         WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id AND m.sender_type != 'user')`
 
-      return sql`UPDATE session SET unseen = 1 WHERE id = ${sessionId} AND EXISTS (SELECT 1 FROM execution e
+      return sql`UPDATE session SET needs_look = 1 WHERE id = ${sessionId} AND EXISTS (SELECT 1 FROM execution e
         WHERE e.session_id = ${sessionId} AND e.id = ${executionId} AND ${leftSomethingToRead}
           AND ((${noSessionReadsIt}) OR (${onlyTheUserWroteToIt})))`
     }
@@ -235,7 +241,7 @@ export const layer = Layer.effectDiscard(
           sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
               failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
-          unseenByUser(event.data),
+          needsLookAfter(event.data),
         ),
       ),
     )
@@ -247,7 +253,7 @@ export const layer = Layer.effectDiscard(
               failure = ${event.data.failure.message}, failure_kind = ${event.data.failure.kind ?? null},
               ended_at = ${event.created}, owner = 0
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
-          unseenByUser(event.data),
+          needsLookAfter(event.data),
         ),
       ),
     )
@@ -270,7 +276,7 @@ export const layer = Layer.effectDiscard(
               reply = ${event.data.reply ?? null},
               failure = ${event.data.failure?.message ?? null}, failure_kind = ${event.data.failure?.kind ?? null}
             WHERE session_id = ${event.data.sessionId} AND id = ${event.data.executionId} AND outcome IS NULL`,
-          unseenByUser(event.data),
+          needsLookAfter(event.data),
         ),
       ),
     )

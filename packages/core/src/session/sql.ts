@@ -104,7 +104,7 @@ export type SessionColumns = {
   readonly lReply: string | null
   readonly lFailure: string | null
   readonly lFailureKind: string | null
-  readonly unseen: number
+  readonly needsLook: number
   readonly asks: number
 }
 
@@ -188,7 +188,7 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   process: processOf(row),
   openExecution: openExecutionOf(row),
   lastExecution: lastExecutionOf(row),
-  unseen: row.unseen === 1,
+  needsLook: row.needsLook === 1,
   asks: row.asks === 1,
 })
 
@@ -270,7 +270,7 @@ export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
 export const observable = isLiveSession
 
 export const markSeen = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], id: string) =>
-  sql`SELECT 1 FROM session WHERE id = ${id} AND unseen = 1`.pipe(
+  sql`SELECT 1 FROM session WHERE id = ${id} AND needs_look = 1`.pipe(
     Effect.flatMap((rows) => (rows.length === 0 ? Effect.void : publish(SessionEvent.Seen, { sessionId: id }))),
     Effect.asVoid,
   )
@@ -329,7 +329,7 @@ export const sessionSql = (
     page?: PageRequest,
   ) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id, s.agent, s.title,
-        s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.unseen,
+        s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
         EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
         p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
