@@ -21,7 +21,15 @@ const asking: HarnessDefinition = {
     const call = { toolName: "bash", detail: String(command) }
 
     if (type !== "ask") return call
-    const asked = { type: "permission", kind: "command", title: call.detail, ...call, options: OPTIONS } as const
+
+    const asked = {
+      type: "permission",
+      kind: "command",
+      title: call.detail,
+      ...call,
+      facts: [],
+      options: OPTIONS,
+    } as const
 
     return {
       ...call,
@@ -61,6 +69,7 @@ test(
       kind: "command",
       title: "npm test",
       detail: "npm test",
+      facts: [],
       options: OPTIONS,
     })
 

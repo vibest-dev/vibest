@@ -315,15 +315,18 @@ questions and its plans, OpenCode its questions. The terminal and a client show 
 counts. `experimental.session.requests` (the user only) lists what a session asks now, `session.request.changed` on the
 event stream says when to read it again, and `experimental.session.answer` answers one:
 
-- a permission: the tool, what would run (the command, the patch of an edit, else the tool's input) and the harness's own
-  choices. Claude's are "Yes", "No" and, when Claude suggests a rule, a yes that says which rule it adds and where.
+- a permission: the tool, what would run (the command, the patch of an edit, else the tool's input), what a yes allows
+  beyond that ("Runs outside the sandbox", "Replaces every match in the file") and the harness's own choices. A call with
+  an option vibest does not know shows its whole input. Claude's choices are "Yes", "No" and, when Claude suggests a
+  rule, a yes that says which rule it adds and where.
 - a question: its choices, one or several, and the person's own words instead of or beside them.
 - a plan: its text, "Yes" and "No".
 
 A "No" takes the person's words with it, and the agent goes on with them; without words the agent stops, as in its
 terminal. An answer that the request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest
-stores no request and answers none itself: a request is open only while the harness waits, and what may run without asking
-stays the harness's own setting.
+stores no request and answers none itself: a request is open only while the harness waits (an OpenCode question also
+closes here when the person goes on in another conversation of that terminal), and what may run without asking stays the
+harness's own setting.
 
 These stay in the terminal: what Claude's own subagents ask, and whatever Pi, Grok and agy ask. OpenCode runs with its
 permissions granted, so it asks for none.

@@ -32,6 +32,11 @@ function Choice({ asked, disabled, onAnswer }: AskedProps<Choosable>) {
             )}
           </Inline>
           <CodeBlock>{asked.detail}</CodeBlock>
+          {asked.facts.map((fact) => (
+            <Text key={fact} size="sm" weight="medium">
+              {fact}
+            </Text>
+          ))}
         </>
       )}
       <Input

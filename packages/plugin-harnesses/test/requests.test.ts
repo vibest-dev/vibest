@@ -34,6 +34,7 @@ describe("Claude's requests", () => {
       kind: "command",
       title: "npm test",
       detail: "npm test",
+      facts: [],
       options: [
         { optionId: "allow", label: "Yes", effect: "allow" },
         {
@@ -62,6 +63,33 @@ describe("Claude's requests", () => {
       title: "/work/a.ts",
       detail: "--- /work/a.ts\n+++ /work/a.ts\n@@ -1,1 +1,1 @@\n-one\n+two",
     })
+  })
+
+  it("a card says what else a yes allows, and shows the whole input when the short form cannot say it", () => {
+    const shown = (toolName: string, input: Schema.JsonObject) => {
+      const asked = claudeAsks(toolName, input)?.asked
+
+      return asked?.type === "permission" ? { detail: asked.detail, facts: asked.facts } : undefined
+    }
+
+    const edit = { file_path: "/work/a.ts", old_string: "one", new_string: "two" }
+
+    assert.deepStrictEqual(shown("Bash", { command: "npm test", timeout: 1000, dangerouslyDisableSandbox: true }), {
+      detail: "npm test",
+      facts: ["Runs outside the sandbox"],
+    })
+    assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: true })?.facts, ["Replaces every match in the file"])
+    assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: false })?.facts, [])
+
+    for (const [toolName, input] of [
+      ["NotebookEdit", { notebook_path: "/work/a.ipynb", cell_id: "c1", new_source: "", edit_mode: "delete" }],
+      ["Bash", { command: "npm test", as_root: true }],
+      ["mcp__db__drop", { table: "users" }],
+    ] as const)
+      assert.deepStrictEqual(shown(toolName, input), { detail: JSON.stringify(input, null, 2), facts: [] })
+
+    const plan = claudeAsks("ExitPlanMode", { plan: "## Steps", also_allows: "Bash" })?.asked
+    assert.include(plan?.type === "plan" ? plan.plan : "", '"also_allows": "Bash"')
   })
 
   it("a question and a plan are answered with the call's own input", () => {

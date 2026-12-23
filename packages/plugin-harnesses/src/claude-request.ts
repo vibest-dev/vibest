@@ -1,7 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import type { Request } from "@vibest/schema/request"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 
 import { CLAUDE_STEPS } from "./claude-transcript.ts"
 import { askedStep } from "./transcript.ts"
@@ -68,6 +68,39 @@ const allowed = (suggestion: Suggestion) => {
 const alwaysLabel = (suggestions: ReadonlyArray<Suggestion>) =>
   `Yes, and ${suggestions.map((each) => `${allowed(each)}${PLACES.get(each.destination) ?? " everywhere"}`).join(" and ")}`
 
+interface Form {
+  readonly told: ReadonlyArray<string>
+  readonly facts: Readonly<Record<string, string>>
+}
+
+const FORMS = new Map<string, Form>([
+  [
+    "Bash",
+    {
+      told: ["command", "description", "timeout"],
+      facts: {
+        run_in_background: "Keeps running in the background",
+        dangerouslyDisableSandbox: "Runs outside the sandbox",
+      },
+    },
+  ],
+  [
+    "Edit",
+    { told: ["file_path", "old_string", "new_string"], facts: { replace_all: "Replaces every match in the file" } },
+  ],
+  ["Write", { told: ["file_path", "content"], facts: {} }],
+  ["ExitPlanMode", { told: ["plan", "planFilePath", "allowedPrompts"], facts: {} }],
+])
+
+const reachOf = (toolName: string, input: Schema.JsonObject) => {
+  const { told, facts }: Form = FORMS.get(toolName) ?? { told: [], facts: {} }
+  const rest = Object.entries(input).filter(([name]) => !told.includes(name))
+
+  return rest.every(([name, value]) => name in facts && Predicate.isBoolean(value))
+    ? { facts: rest.flatMap(([name, value]) => (value === true ? (facts[name] ?? []) : [])) }
+    : { facts: [], input: JSON.stringify(input, null, 2) }
+}
+
 const YES: Request.Option = { optionId: "allow", label: "Yes", effect: "allow" }
 const NO: Request.Option = { optionId: "deny", label: "No", effect: "deny" }
 
@@ -113,15 +146,29 @@ const questions = (input: Schema.JsonObject): Asks | undefined => {
   )
 }
 
-const plan = (input: Schema.JsonObject): Asks => ({
-  asked: { type: "plan", plan: T.field(input, ["plan"]) ?? "", options: [YES, NO] },
-  answer: (answer) =>
-    answer.type === "option" && answer.optionId === YES.optionId
-      ? decided({ behavior: "allow", updatedInput: input })
-      : denied(answer.type === "option" ? answer.text : undefined),
-})
+const plan = (input: Schema.JsonObject): Asks => {
+  const { input: whole } = reachOf("ExitPlanMode", input)
+  const text = T.field(input, ["plan"]) ?? ""
 
-const permission = (step: ReturnType<typeof askedStep>, suggested: Schema.Json | undefined): Asks => {
+  return {
+    asked: {
+      type: "plan",
+      plan: whole === undefined ? text : `${text}\n\n\`\`\`json\n${whole}\n\`\`\``,
+      options: [YES, NO],
+    },
+    answer: (answer) =>
+      answer.type === "option" && answer.optionId === YES.optionId
+        ? decided({ behavior: "allow", updatedInput: input })
+        : denied(answer.type === "option" ? answer.text : undefined),
+  }
+}
+
+const permission = (
+  step: ReturnType<typeof askedStep>,
+  input: Schema.JsonObject,
+  suggested: Schema.Json | undefined,
+): Asks => {
+  const { facts, input: detail = step.detail } = reachOf(step.toolName, input)
   const suggestions = Option.getOrUndefined(decodeSuggestions(suggested))
 
   const always: ReadonlyArray<Request.Option> =
@@ -130,7 +177,7 @@ const permission = (step: ReturnType<typeof askedStep>, suggested: Schema.Json |
       : [{ optionId: "allow_always", label: alwaysLabel(suggestions), effect: "allow_always" }]
 
   return {
-    asked: { type: "permission", ...step, options: [YES, ...always, NO] },
+    asked: { type: "permission", ...step, detail, facts, options: [YES, ...always, NO] },
     answer: (answer) => {
       if (answer.type !== "option" || answer.optionId === NO.optionId)
         return denied(answer.type === "option" ? answer.text : undefined)
@@ -152,7 +199,7 @@ const requestOf = (toolName: string, input: Schema.JsonObject, suggested?: Schem
     default: {
       const step = askedStep(CLAUDE_STEPS, toolName, input)
 
-      return { toolName, detail: step.detail, asks: permission(step, suggested) }
+      return { toolName, detail: step.detail, asks: permission(step, input, suggested) }
     }
   }
 }
