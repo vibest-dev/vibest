@@ -1,7 +1,7 @@
-import { changedFiles, newFileStat } from "@vibest/state/changed-files"
 import { describe, expect, it } from "vitest"
 
-import { branchLabel, changeTotals, parseStatus, shortFolder, syncLabel } from "./context-data.ts"
+import { branchLabel, changeTotals, parseStatus, shortFolder, syncLabel } from "../src/branch.ts"
+import { changedFiles, newFileStat } from "../src/changed-files.ts"
 
 describe("work context", () => {
   it("reads branch, upstream, ahead/behind and changed files from porcelain v2", () => {

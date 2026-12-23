@@ -1,3 +1,4 @@
+import { branch } from "./branch.ts"
 import { changes } from "./changes.ts"
 import { confirmText } from "./confirm-text.ts"
 import { fileMeta } from "./file-meta.ts"
@@ -11,6 +12,7 @@ import { start } from "./start.ts"
 import { worktrees } from "./worktrees.ts"
 
 export const logic = () => ({
+  branch: branch(),
   changes: changes(),
   "confirm-text": confirmText(),
   "file-meta": fileMeta(),
