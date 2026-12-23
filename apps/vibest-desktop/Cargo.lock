@@ -8045,6 +8045,7 @@ dependencies = [
 name = "vibest-state"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "serde",
  "serde_json",
  "unicode-normalization",

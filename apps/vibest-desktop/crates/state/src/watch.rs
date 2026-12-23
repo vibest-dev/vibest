@@ -141,6 +141,20 @@ fn turn_ended(
     state.replies.drain(..extra);
 }
 
+/// The machines whose lists were not read yet; None before the first answer and while vibest does not answer.
+pub fn pending_environments(state: &Watched) -> Option<HashSet<&str>> {
+    let local = state
+        .local_environment_id
+        .as_deref()
+        .filter(|_| state.note.is_empty())?;
+    let environments = state.environments.iter().map(|e| e.environment_id.as_str());
+    let mut pending: HashSet<&str> = std::iter::once(local).chain(environments).collect();
+    for list in &state.harnesses {
+        pending.remove(list.environment_id.as_str());
+    }
+    Some(pending)
+}
+
 pub fn with_inventory(state: &mut Watched, local_environment_id: &str, environments: &[EnvironmentInfo]) {
     if state
         .local_environment_id

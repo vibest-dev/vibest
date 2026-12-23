@@ -74,6 +74,25 @@
     ]
   },
   {
+    "rule": "without spaces only the projects are there",
+    "call": "switcherCards",
+    "input": {
+      "scenario": "machines",
+      "spaces": [],
+      "recent": [
+        "gone",
+        "github.com/me/vibest"
+      ]
+    },
+    "answer": [
+      "github.com/me/vibest",
+      "github.com/acme/vibest",
+      "git.example.com/shop/api+git.example.com/shop/web",
+      "environment:00000000-0000-4000-8000-000000000001:/Users/me/notes",
+      "h/tool"
+    ]
+  },
+  {
     "rule": "a project says where it is, how many agents work, wait or rest, its newest session and its newest answer",
     "call": "switcherCard",
     "input": {

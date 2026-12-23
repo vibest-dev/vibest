@@ -1,79 +1,99 @@
-//! project-card.ts: what the card beside a project in the sidebar says.
+//! project-card.ts and archive-failure.ts: the card of a project, and what archiving it can answer.
+
+use serde::Serialize;
 
 use crate::groups::ProjectGroup;
 use crate::model::{AgentStatus, project_status, shown_status, status_label_of};
+use crate::start::short_path;
 
-/// A folder of the project, on one machine.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CardPlace {
-    pub environment_id: String,
     pub machine: String,
     pub folder: String,
+    /// The machine whose icon is shown; None for this one.
+    pub icon_machine: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProjectCard {
     pub places: Vec<CardPlace>,
     pub agents: String,
     pub status: Option<&'static str>,
-    pub last_active: Option<i64>,
+    pub last_active: Option<f64>,
 }
 
 const FOLDER_MAX: usize = 32;
 
-/// start.ts shortPath: a folder under the home directory starts with ~.
-pub fn short_path(directory: &str, home: &str) -> String {
-    match directory.strip_prefix(home) {
-        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
-        _ => directory.into(),
-    }
-}
-
-/// A long folder as its last two parts.
+/// A long folder shows its last two parts.
 pub fn tail_folder(folder: &str) -> String {
     let parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
-    match folder.chars().count() <= FOLDER_MAX || parts.len() <= 2 {
-        true => folder.into(),
-        false => format!("…/{}", parts[parts.len() - 2..].join("/")),
+    match parts.as_slice() {
+        [_, .., parent, name] if folder.chars().count() > FOLDER_MAX => format!("…/{parent}/{name}"),
+        _ => folder.into(),
     }
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+fn agents_text(group: &ProjectGroup) -> String {
+    let count = |statuses: &[AgentStatus]| {
+        group
+            .sessions
+            .iter()
+            .filter(|s| statuses.contains(&shown_status(s)))
+            .count()
+    };
+    let working = count(&[AgentStatus::Working]);
+    let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
+    let mut text = match group.sessions.len() {
+        0 => return "No agent running".into(),
+        1 => "1 agent running".into(),
+        running => format!("{running} agents running"),
+    };
+    if working > 0 {
+        text += &format!(" · {working} working");
+    }
+    if waiting > 0 {
+        text += &format!(" · {waiting} {}", if waiting == 1 { "needs you" } else { "need you" });
+    }
+    text
 }
 
 pub fn project_card(group: &ProjectGroup, home: &str) -> ProjectCard {
-    let count = |of: &[AgentStatus]| group.sessions.iter().filter(|s| of.contains(&shown_status(s))).count();
-    let working = count(&[AgentStatus::Working]);
-    let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
-    let mut agents = vec![match group.sessions.len() {
-        0 => "No agent running".into(),
-        n => plural(n, "agent running", "agents running"),
-    }];
-    if working > 0 {
-        agents.push(format!("{working} working"));
-    }
-    if waiting > 0 {
-        agents.push(plural(waiting, "needs you", "need you"));
-    }
     ProjectCard {
         places: group
             .members
             .iter()
             .map(|member| {
                 let directory = &member.project.project.directory;
-                CardPlace {
-                    environment_id: member.place.environment_id.clone(),
-                    machine: member.place.label.clone().unwrap_or_else(|| "This computer".into()),
-                    folder: tail_folder(&match member.place.label {
-                        Some(_) => directory.to_string(),
-                        None => short_path(directory, home),
-                    }),
+                let place = &member.place;
+                match &place.label {
+                    None => CardPlace {
+                        machine: "This computer".into(),
+                        folder: tail_folder(&short_path(directory, home)),
+                        icon_machine: None,
+                    },
+                    Some(label) => CardPlace {
+                        machine: label.clone(),
+                        folder: tail_folder(directory),
+                        icon_machine: Some(place.machine.as_ref().unwrap_or(&place.environment_id).clone()),
+                    },
                 }
             })
             .collect(),
-        agents: agents.join(" · "),
+        agents: agents_text(group),
         status: status_label_of(project_status(&group.sessions, 0)),
-        last_active: group.sessions.iter().map(|s| s.active_at() as i64).max(),
+        last_active: group.sessions.iter().map(|s| s.active_at()).reduce(f64::max),
     }
+}
+
+/// The machine that could not archive its part; None for this one.
+pub fn archive_failure(machine: Option<&str>) -> String {
+    format!("Couldn't archive the project on {}", machine.unwrap_or("this machine"))
+}
+
+/// Whether a refusal to archive is asked about again: sessions still run, and the person has not agreed yet.
+/// `tag` is the error's, `reason` the type of its reason.
+pub fn archive_asks(force: bool, tag: &str, reason: Option<&str>) -> bool {
+    !force && tag == "ProjectArchiveRefused" && reason == Some("live_sessions")
 }

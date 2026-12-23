@@ -1,25 +1,22 @@
 //! Runs packages/state/fixtures/*.json, which the TypeScript code computed, through the Rust port and compares every
 //! projection. See docs/testing/client-state-fixtures.md.
 
-use std::collections::{BTreeSet, HashMap};
+mod scenario;
+
+use std::collections::HashMap;
 use std::path::Path;
 
+use scenario::run;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use vibest_api::types::{AttentionInfo, EnvironmentInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, IssueInfo};
 use vibest_state::focus::{
     AgentCard, Attention, FocusItem, FocusKind, agent_cards, focus_of, merge_issues, open_attention,
 };
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
-use vibest_state::machine_links::machine_links;
 use vibest_state::mark::project_mark;
-use vibest_state::panel_tabs::{panel_tab_size, panel_tab_strip};
-use vibest_state::project_card::{project_card, short_path, tail_folder};
-use vibest_state::watch::{ListOrder, ListRead, Lists, apply_event, empty_state, lists_read, with_inventory};
 use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
-
-const CONNECTING: &str = "Connecting…";
 
 #[derive(Deserialize)]
 struct Fixture {
@@ -27,55 +24,6 @@ struct Fixture {
     issues: HashMap<String, Vec<IssueInfo>>,
     attention: HashMap<String, Vec<AttentionInfo>>,
     expect: Value,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Inventory {
-    environment_id: String,
-    data: Vec<EnvironmentInfo>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ListsStep {
-    environment_id: String,
-    #[serde(flatten)]
-    lists: Lists,
-}
-
-fn field<T: serde::de::DeserializeOwned>(step: &Value, key: &str) -> T {
-    serde_json::from_value(step[key].clone()).unwrap_or_else(|e| panic!("{key} in {step}: {e}"))
-}
-
-fn run(fixture: &Fixture) -> Watched {
-    let mut order = ListOrder::default();
-    let mut reads: HashMap<String, ListRead> = HashMap::new();
-    let mut state = empty_state(CONNECTING);
-    for step in &fixture.steps {
-        if step.get("inventory").is_some() {
-            let inventory: Inventory = field(step, "inventory");
-            with_inventory(&mut state, &inventory.environment_id, &inventory.data);
-        } else if step.get("event").is_some() {
-            let now: i64 = field(step, "now");
-            let arrival = order.arrive(field::<Event>(step, "event"));
-            for event in &arrival.apply {
-                apply_event(&mut state, event, now);
-            }
-            if let Some(read) = arrival.read {
-                reads.insert(read.environment_id.clone(), read);
-            }
-        } else {
-            let now: i64 = field(step, "now");
-            let step: ListsStep = field(step, "lists");
-            if let Some(read) = reads.get(&step.environment_id)
-                && let Some(held) = order.settle(read)
-            {
-                lists_read(&mut state, read, &step.lists, &held, now);
-            }
-        }
-    }
-    state
 }
 
 fn card_out(card: &AgentCard) -> Value {
@@ -258,7 +206,7 @@ fn rust_port_computes_what_the_typescript_code_computed() {
     for path in names {
         let fixture: Fixture = serde_json::from_str(&std::fs::read_to_string(&path).unwrap())
             .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let got = projections(&fixture, &run(&fixture));
+        let got = projections(&fixture, &run(&fixture.steps));
         if got != fixture.expect {
             panic!(
                 "{} differs from the Rust port.\nexpected: {}\ngot: {}",
@@ -268,98 +216,4 @@ fn rust_port_computes_what_the_typescript_code_computed() {
             );
         }
     }
-}
-
-/// The state a scenario's steps leave.
-fn watched(scenario: &Value) -> Watched {
-    let name = scenario.as_str().expect("a scenario");
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../../packages/state/fixtures/{name}.json"));
-    run(&serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
-}
-
-/// What the Rust port answers to a logic case, without the parts of an answer only herdr-app uses; None for a function
-/// that is not ported.
-fn answer(call: &str, input: &Value) -> Option<Value> {
-    let text = |key: &str| input[key].as_str().unwrap_or_default();
-    let number = |key: &str| input[key].as_f64().unwrap_or_default() as f32;
-    Some(match call {
-        "shortPath" => json!(short_path(text("directory"), text("home"))),
-        "tailFolder" => json!(tail_folder(text("folder"))),
-        "projectCard" => {
-            let groups = project_groups(&watched(&input["scenario"]));
-            let group = groups.iter().find(|g| g.key == text("project")).expect("the project");
-            let card = project_card(group, text("home"));
-            let places: Vec<Value> = card
-                .places
-                .iter()
-                .map(|place| json!({ "machine": place.machine, "folder": place.folder }))
-                .collect();
-            json!({ "places": places, "agents": card.agents, "status": card.status, "lastActive": card.last_active })
-        }
-        "machineLinkRows" => machine_links(&field::<Vec<EnvironmentInfo>>(input, "environments"))
-            .into_iter()
-            .map(|row| {
-                json!({
-                    "environmentId": row.environment_id,
-                    "name": row.name,
-                    "note": row.note,
-                    "why": row.why,
-                    "login": row.login,
-                })
-            })
-            .collect(),
-        "panelTabSize" => {
-            let size = panel_tab_size(number("room"));
-            json!({ "width": size.width, "compact": size.compact })
-        }
-        "panelTabStrip" => {
-            let reveal = input["reveal"].as_u64().map(|at| at as usize);
-            let strip = panel_tab_strip(number("room"), number("count") as usize, number("offset"), reveal);
-            json!({ "left": strip.left, "fadeLeft": strip.fade_left, "fadeRight": strip.fade_right })
-        }
-        _ => return None,
-    })
-}
-
-/// Drops what only herdr-app uses: its icon choices, the tab under the pointer (GPUI tells the client) and the upgrade it
-/// starts in a terminal. Numbers become f64, as JavaScript has them.
-fn shared(value: &Value) -> Value {
-    match value {
-        Value::Object(fields) => fields
-            .iter()
-            .filter(|(key, _)| !["iconMachine", "hovered", "upgrade"].contains(&key.as_str()))
-            .map(|(key, value)| (key.clone(), shared(value)))
-            .collect(),
-        Value::Array(items) => items.iter().map(shared).collect(),
-        Value::Number(n) => json!(n.as_f64()),
-        _ => value.clone(),
-    }
-}
-
-#[test]
-fn rust_port_answers_the_logic_cases_as_the_typescript_code_does() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/state/fixtures/logic");
-    let mut ported = BTreeSet::new();
-    for path in ["machine-links", "panel-tabs", "project-card", "start"] {
-        // Some cases name their machines env_a, env_b; the wire type wants a UUID.
-        let text = std::fs::read_to_string(folder.join(format!("{path}.json")))
-            .unwrap()
-            .replace("env_", "00000000-0000-4000-8000-00000000000");
-        for case in serde_json::from_str::<Vec<Value>>(&text).unwrap() {
-            let call = case["call"].as_str().unwrap();
-            if let Some(answer) = answer(call, &case["input"]) {
-                assert_eq!(shared(&answer), shared(&case["answer"]), "{}", case["rule"]);
-                ported.insert(call.to_string());
-            }
-        }
-    }
-    let calls = [
-        "machineLinkRows",
-        "panelTabSize",
-        "panelTabStrip",
-        "projectCard",
-        "shortPath",
-        "tailFolder",
-    ];
-    assert_eq!(ported, calls.map(String::from).into());
 }

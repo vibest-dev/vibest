@@ -149,15 +149,7 @@
     "answer": [
       {
         "issueId": "iss_000000000001FixtureFixture",
-        "projectId": "prj_000000000001FixtureFixture",
-        "number": 1,
-        "title": "Issue 1",
-        "status": "done",
-        "sessions": [],
-        "artifacts": [],
-        "createdAt": 1,
-        "updatedAt": 2,
-        "environmentId": "00000000-0000-4000-8000-000000000001"
+        "status": "done"
       }
     ]
   },
@@ -207,14 +199,7 @@
     "answer": [
       {
         "issueId": "iss_000000000001FixtureFixture",
-        "projectId": "prj_000000000001FixtureFixture",
-        "number": 1,
-        "title": "Issue 1",
-        "status": "todo",
-        "sessions": [],
-        "artifacts": [],
-        "createdAt": 1,
-        "updatedAt": 1
+        "status": "todo"
       }
     ]
   },
@@ -350,7 +335,7 @@
         },
         {
           "name": "vps",
-          "environmentId": "vps",
+          "environmentId": "00000000-0000-4000-8000-000000000004",
           "target": {
             "type": "ssh",
             "destination": "vps"
@@ -382,7 +367,7 @@
         },
         {
           "name": "vps",
-          "environmentId": "vps",
+          "environmentId": "00000000-0000-4000-8000-000000000004",
           "target": {
             "type": "ssh",
             "destination": "vps"
