@@ -58,10 +58,11 @@ impl TerminalPane {
             .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx))
     }
 
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        if let Some(terminal) = &self.live {
-            terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
-        }
+    /// Gives its terminal the keyboard. False while it has none to take it.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) -> bool {
+        let Some(terminal) = &self.live else { return false };
+        terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+        true
     }
 
     pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
