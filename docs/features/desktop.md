@@ -81,7 +81,8 @@ The open project's pages, each in a tab. The plus button opens one that is close
 `cmd-w` while the keyboard is in the panel, or from its menu, which also closes the others; a drag moves it. Left and
 right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
 over the whole page, with one that leads back to the conversation. The panes slide open and shut, and the mark of the open
-tab slides along its row; with "Reduce motion" on in System Settings nothing moves.
+tab slides along its row; with "Reduce motion" on in System Settings nothing moves. Dialogs fade in, a message about
+something that did not work shakes, and the tick of something done or copied pops in.
 
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
@@ -138,3 +139,28 @@ chosen one says when it runs, what it does and how its last run went. It can be 
 and it leads to the session that created it. What vibest refuses shows as a message in the corner of the window.
 
 ## Settings
+
+A page each for the look, the keyboard, the alerts and the machines. A change shows at once and is there after a
+restart. The files are in `desktop` in the vibest home, are read again when you change them, and hold only what differs
+from the usual:
+
+- `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
+- `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
+  in the terminal.
+- `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
+
+A file that cannot be read stays as it is, and the window says what is wrong with it. `cmd-+`, `cmd--` and `cmd-0` zoom
+everything. On the Keyboard page a command takes the keys that are pressed next, and asks first when another command has
+them.
+
+## Alerts
+
+When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
+There is no message about the session you are looking at, and none about an agent that another agent started.
+
+## Machines
+
+The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
+reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
+from it. When it has no vibest or an older one, or needs a login, a button runs the command for that in a terminal and
+another copies it; the client starts no upgrade by itself.

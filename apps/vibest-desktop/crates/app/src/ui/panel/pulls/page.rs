@@ -21,6 +21,7 @@ use crate::style::{
     BODY, CARD_INSET_Y, CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO,
     PANEL_INSET, RADIUS, SECTION_GAP, TERMINAL, TITLE, color, palette, scaled, themed,
 };
+use crate::ui::feedback::CopyButton;
 use crate::ui::parts::{icon, icon_button, id, tip};
 
 const CARD_DELAY: Duration = Duration::from_millis(300);
@@ -117,11 +118,12 @@ impl Pulls {
                     .text_color(color(p.muted))
                     .child(format!("#{}", pull.tab.number)),
             )
-            .child(
-                icon_button("pull-copy-link", "mods/vibest-prs/link.svg", "Copy link", false, cx)
-                    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copied.clone())))
-                    .test_support(),
-            )
+            .child(CopyButton {
+                name: "pull-copy-link",
+                glyph: "mods/vibest-prs/link.svg",
+                label: "Copy link",
+                text: copied,
+            })
             .child(
                 icon_button(
                     "pull-open",

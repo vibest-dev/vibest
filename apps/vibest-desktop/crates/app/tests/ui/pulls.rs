@@ -108,6 +108,8 @@ fn a_pull_request_shows_its_five_parts_and_copies_its_link(cx: &mut TestAppConte
     click(cx, window, "pull-copy-link");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some("https://github.com/shop/web/pull/12"));
+    shows(cx, window, "tick");
+    until(cx, window, |window| window.try_find("tick").is_none());
     let open = store.read_with(cx, |store, _| store.panel().visible_doc().is_some());
     assert!(open);
 }
@@ -149,8 +151,8 @@ fn the_next_refresh_knows_who_works_on_a_branch_now(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(61));
     frame(cx, window);
     click(cx, window, "prs-filter-button");
-    shows(cx, window, "prs-filter-Agents");
-    click(cx, window, "prs-filter-Agents");
+    shows(cx, window, "prs-filter-Agent");
+    click(cx, window, "prs-filter-Agent");
     until(cx, window, |window| {
         let choice = |title: &str| window.try_find(format!("prs-choice-{title}"));
         sessions.iter().any(|session| choice(&session.session.title).is_some())

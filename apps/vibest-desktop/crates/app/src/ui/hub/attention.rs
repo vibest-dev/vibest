@@ -31,6 +31,7 @@ const REPLY_MAX: f32 = 240.;
 
 pub struct Attention {
     pub(super) store: Entity<Store>,
+    /// The item last shown, picked or not.
     selected: Option<AskKey>,
     hovered: Option<AskKey>,
     /// Sent, and not answered by vibestd yet.
@@ -108,10 +109,7 @@ impl Attention {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy.remove(&key);
                 match done {
-                    Ok(_) => {
-                        this.forms.remove(&key);
-                        this.store.update(cx, |store, cx| store.answered(key, cx));
-                    }
+                    Ok(_) => this.store.update(cx, |store, cx| store.answered(key, cx)),
                     Err(error) => toast::failed(format!("Couldn't {what} the request"), error.message(), window, cx),
                 }
                 cx.notify();
@@ -324,7 +322,13 @@ impl Attention {
 
 impl Render for Attention {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let open: HashSet<AskKey> = (self.store.read(cx).open_asks().iter())
+            .map(|ask| ask_key(ask.ask.environment_id, ask.ask.info))
+            .collect();
+        self.forms.retain(|key, _| open.contains(key));
         let chosen = self.chosen(cx).map(|chosen| {
+            // It stays when a newer one comes before it: the person may be filling in its form.
+            self.selected = Some(chosen.key.clone());
             // A form answers its session; with none to send the answer to, vibestd refuses it, so none is offered.
             // Nothing is read from a machine that is away.
             if let Some(asker) = &chosen.asker {
