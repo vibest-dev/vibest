@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-//go:embed */SKILL.md
+//go:embed */SKILL.md */*.js
 var files embed.FS
 
 type Skill struct {
@@ -17,6 +17,11 @@ type Skill struct {
 }
 
 var Builtin = load()
+
+func (s Skill) File(name string) (string, bool) {
+	body, err := files.ReadFile(s.Name + "/" + name)
+	return string(body), err == nil
+}
 
 func load() []Skill {
 	matches, _ := fs.Glob(files, "*/SKILL.md")

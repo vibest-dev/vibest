@@ -123,5 +123,5 @@ See [S67](../features/sessions.md#s67-session-links) and [P10](../features/proje
 
 ## Skills
 
-`skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline`, `deep-research`, `brainstorm`, `bug-hunt`, `swarm`, `mcp`, `automation`, `attention` and `a2ui`; like them it
+`skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline`, `deep-research`, `brainstorm`, `bug-hunt`, `swarm`, `pull-request`, `mcp`, `automation`, `attention` and `a2ui`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.

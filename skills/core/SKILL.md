@@ -1,6 +1,6 @@
 ---
 name: core
-description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for a large question several agents research read deep-research, for comparing several proposals read brainstorm, for a bug whose cause is unknown read bug-hunt, for one large piece of work split between agents that talk to each other read swarm, for MCP and CodeMode read mcp, for scheduled or event-driven work and waiting for CI read automation, for asking the user read attention, for a ui read a2ui.
+description: How vibest works and which vibest command or skill to use. Read it when you are unsure how sessions, messages, the project folder or a vibest command work; for starting agents read delegate, for plan-build-review read pipeline, for a large question several agents research read deep-research, for comparing several proposals read brainstorm, for a bug whose cause is unknown read bug-hunt, for one large piece of work split between agents that talk to each other read swarm, for keeping a pull request going until it can be merged read pull-request, for MCP and CodeMode read mcp, for scheduled or event-driven work and waiting for CI read automation, for asking the user read attention, for a ui read a2ui.
 ---
 
 # vibest core
@@ -63,6 +63,7 @@ You never see or handle secret values; the user does.
 | Have several agents propose ways to do something and compare them     | `brainstorm` (`vibest skill get brainstorm`)       |
 | Have several agents follow different causes of a hard bug             | `bug-hunt` (`vibest skill get bug-hunt`)           |
 | Split one large piece of work between agents that talk to each other  | `swarm` (`vibest skill get swarm`)                 |
+| Keep a pull request going until it can be merged                      | `pull-request` (`vibest skill get pull-request`)   |
 | Use MCP servers or CodeMode                                           | `mcp` (`vibest skill get mcp`)                     |
 | Schedule work, react to events, or wait for CI or a pull request      | `automation` (`vibest skill get automation`)       |
 | Ask the user for a decision, a review or help                         | `attention` (`vibest skill get attention`)         |

@@ -276,6 +276,8 @@ const checks: ReadonlyArray<Check> = [
           `${h}/skills/brainstorm/SKILL.md`,
           `${h}/skills/bug-hunt/SKILL.md`,
           `${h}/skills/swarm/SKILL.md`,
+          `${h}/skills/pull-request/SKILL.md`,
+          `${h}/skills/pull-request/pr-gate.js`,
           `${h}/skills/mcp/SKILL.md`,
         ]),
       ])
@@ -341,7 +343,7 @@ const checks: ReadonlyArray<Check> = [
         const names = (JSON.parse(ls.stdout) as { data: Array<{ name: string }> }).data.map((skill) => skill.name)
         expect(
           names.join() ===
-            "a2ui,attention,automation,brainstorm,bug-hunt,core,deep-research,delegate,mcp,pipeline,swarm",
+            "a2ui,attention,automation,brainstorm,bug-hunt,core,deep-research,delegate,mcp,pipeline,pull-request,swarm",
           `skills: ${names.join()}`,
         )
 

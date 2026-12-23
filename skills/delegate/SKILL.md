@@ -43,6 +43,7 @@ Start with one agent, since a team costs several times as much and is usually on
 - Several reasonable ways to do something → `brainstorm`.
 - A bug whose cause nobody has found → `bug-hunt`.
 - Work that is too much for one agent, in parts that must fit together → `swarm`.
+- A pull request to keep going until it can be merged → one `general` that follows `pull-request`.
 - A change that needs an agreed plan and a review → `pipeline`, with `swarm` for the implementation when it is large.
 
 ## Issues, notes, artifacts, attention

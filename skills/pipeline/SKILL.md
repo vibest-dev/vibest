@@ -52,4 +52,6 @@ vibest run [--harness <harness>] --agent reviewer --issue <n> --title 'Review <t
 vibest send <implementer id> -- 'The review approved the change. Open a pull request against main with gh pr create. Title: <title>. Body: the plan, the change, and how it was verified. Send me the URL.'
 ```
 
+When the user wants it looked after until it can be merged, add: "Then follow the `pull-request` skill for it."
+
 Give the user the URL, add it to the issue (`--add-artifact <url>`), and set `--status done` once it is merged. Then `vibest archive <reviewer id>`. Keep the implementer until the user is done; follow-ups are `vibest send <implementer id> -- '<message>'`.
