@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
+use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, point, px, size};
 use serde_json::json;
 use tokio::sync::Notify;
 use vibest_api::Target;
@@ -15,7 +15,9 @@ use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::fake::{FakeVibestd, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
-use vibest_desktop::style::{CARD_BORDER, EDGE, LIGHTS_INSET};
+use vibest_desktop::style::{
+    CARD_BORDER, EDGE, GAP, LIGHTS_INSET, MAIN_MIN, PANEL_MIN, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH,
+};
 use vibest_desktop::ui::{Desktop, Page, Start, Tab};
 use vibest_state::model::Session;
 
@@ -327,6 +329,30 @@ fn a_page_takes_the_hidden_sidebars_room_and_leaves_the_traffic_lights_theirs(cx
         window.render_frame(cx);
         assert_eq!(left(window, "refused"), EDGE + LIGHTS_INSET);
         assert_eq!(left(window, "toggle-sidebar"), EDGE + CARD_BORDER + EDGE);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn dragging_the_room_between_panes_resizes_them_within_the_layouts_limits(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("page").bounds().left(), px(EDGE + SIDEBAR_WIDTH + GAP));
+        let mut drag = |edge: &'static str, x: f32| {
+            let from = window.find(edge).bounds().center();
+            window.drag(from, point(px(x), from.y), cx);
+            window.render_frame(cx);
+            (window.find("page").bounds(), window.find(edge).bounds())
+        };
+        for (x, width) in [(10., SIDEBAR_MIN), (900., SIDEBAR_MAX), (300., 300. - EDGE)] {
+            assert_eq!(drag("sidebar-edge", x).0.left(), px(EDGE + width + GAP));
+        }
+        let (page, least) = drag("panel-edge", 310.);
+        let (_, most) = drag("panel-edge", 1190.);
+        let between = f32::from(page.size.width - (most.left() - least.left()));
+        assert!((between - (MAIN_MIN + GAP + PANEL_MIN)).abs() < 1.);
     })
     .unwrap();
 }

@@ -8,7 +8,7 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, AppContext as _, Context, DragMoveEvent, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use vibest_state::groups::ProjectGroup;
@@ -17,17 +17,20 @@ use super::agents::agents;
 use super::issues::issues;
 use super::overview::overview;
 use super::panel_tabs::{self, panel_tabs};
-use super::parts::{color, icon, pane};
+use super::parts::{color, divider, icon, pane};
 use super::topbar::{self, topbar};
 use super::{Desktop, PanelMode, Tab};
 use crate::model::ProjectData;
 use crate::style::{
-    BODY, CARD_INSET_X, EMPTY_STATE_ICON, GAP, INLINE_GAP, MAIN_MIN, META, MONO, PANEL_MIN, PANEL_WEIGHT, RADIUS,
-    TERMINAL, TERMINAL_WEIGHT, palette,
+    BODY, CARD_INSET_X, EMPTY_STATE_ICON, GAP, INLINE_GAP, MAIN_MIN, META, MONO, PANEL_MIN, RADIUS, TERMINAL,
+    TERMINAL_WEIGHT, palette,
 };
 use crate::theme::Palette;
 
 const SCREEN_LINE: f32 = 18.;
+
+/// What a drag on the room between the conversation and the panel carries.
+struct PanelEdge;
 
 pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) -> AnyElement {
     if desktop.search.is_none() {
@@ -50,12 +53,19 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
     let terminal = (desktop.panel != PanelMode::Panel).then(|| terminal(desktop, group, data, cx));
     let panel =
         matches!(desktop.panel, PanelMode::Split | PanelMode::Panel).then(|| panel(desktop, group, tab, data, cx));
+    let edge = (desktop.panel == PanelMode::Split).then(|| divider("panel-edge", PanelEdge, palette(cx)));
     h_flex()
         .flex_1()
         .h_full()
         .min_w_0()
-        .gap(px(GAP))
+        .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<PanelEdge>, _, cx| {
+            let room = f32::from(drag.bounds.size.width) - GAP;
+            let main = f32::from(drag.event.position.x - drag.bounds.left());
+            this.main_share = main.min(room - PANEL_MIN).max(MAIN_MIN) / room;
+            cx.notify();
+        }))
         .children(terminal)
+        .children(edge)
         .children(panel)
         .into_any_element()
 }
@@ -99,6 +109,7 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, data: &ProjectData, cx: &mu
     };
     pane(cx)
         .flex_1()
+        .when(desktop.panel == PanelMode::Split, |el| el.flex_grow(desktop.main_share))
         .min_w(px(MAIN_MIN))
         .children((desktop.panel == PanelMode::Chat).then(|| panel_tabs(desktop, group, data, cx)))
         .child(topbar(desktop, group, cx))
@@ -153,7 +164,7 @@ fn panel(
     pane(cx)
         .flex_1()
         .when(desktop.panel == PanelMode::Split, |el| {
-            el.flex_grow(PANEL_WEIGHT).min_w(px(PANEL_MIN))
+            el.flex_grow(1. - desktop.main_share).min_w(px(PANEL_MIN))
         })
         .child(panel_tabs(desktop, group, data, cx))
         .child(body)

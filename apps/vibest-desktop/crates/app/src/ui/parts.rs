@@ -5,14 +5,15 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use gpui_kit::base::{ResizeHandleState, resize_handle};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
-    AnyElement, App, Bounds, Context, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window,
-    WindowControlArea, black, div, img, px, svg, white,
+    AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, black, div, img, px, svg, white,
 };
 use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::groups::ProjectGroup;
@@ -23,8 +24,8 @@ use vibest_state::panel_tabs::{TabSize, TabStrip, panel_tab_size, panel_tab_stri
 use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
 use crate::style::{
-    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP,
-    INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, DIVIDER, EDGE, GAP, HIT_BOX,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
 use crate::theme::Palette;
 
@@ -66,6 +67,34 @@ pub fn bar() -> Div {
         .px(px(EDGE))
         .gap(px(4.))
         .text_size(px(BODY))
+}
+
+/// The room between two panes. A drag on it carries `edge`, for the listener that resizes them; a line shows while the
+/// pointer has it.
+pub fn divider<T: 'static>(name: &'static str, edge: T, p: &Palette) -> Div {
+    let line = color(p.muted);
+    let handle = resize_handle(name, Axis::Horizontal)
+        .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
+        .with_appearance(Rc::new(move |handle, _, _| {
+            let held = handle.state() != ResizeHandleState::Idle;
+            let line = div().flex_none().w(px(DIVIDER)).h_full().when(held, |el| el.bg(line));
+            Some(line.into_any_element())
+        }));
+    // Kit's handle is wider than the room, and starts at the left edge of its line.
+    div()
+        .relative()
+        .flex_none()
+        .w(px(GAP))
+        .h_full()
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px((GAP - DIVIDER) / 2.))
+                .h_full()
+                .child(handle),
+        )
 }
 
 /// A tab's look (tokens.ts cardTab): a card while it is selected.

@@ -25,7 +25,7 @@ use crate::live::now;
 use crate::model::ago;
 use crate::style::{
     BAR_TOP, BODY, CARD_BORDER, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, SIDEBAR_FOOTER,
-    SIDEBAR_HEADER, SIDEBAR_WIDTH, palette, toggle_mode,
+    SIDEBAR_HEADER, palette, toggle_mode,
 };
 
 /// projects-view.ts and sidebar.ts.
@@ -369,7 +369,7 @@ pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         cx,
     );
     v_flex()
-        .w(px(SIDEBAR_WIDTH))
+        .w(px(desktop.sidebar_width))
         .h_full()
         .flex_none()
         .child(header(cx))

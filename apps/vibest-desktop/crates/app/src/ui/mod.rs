@@ -24,8 +24,8 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, Styled,
-    Subscription, Window, div, point, px,
+    AnyElement, Context, DragMoveEvent, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render,
+    Styled, Subscription, Window, div, point, px,
 };
 use tokio::sync::watch;
 use vibest_api::types::AttentionResolveInput;
@@ -36,9 +36,11 @@ use vibest_state::model::{Session, is_disconnected, shown_status};
 use crate::glass;
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
-use crate::style::{BODY, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, palette};
+use crate::style::{
+    BODY, EDGE, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, palette,
+};
 
-use parts::{Reveal, color, empty_state, pane};
+use parts::{Reveal, color, divider, empty_state, pane};
 
 /// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -138,6 +140,7 @@ pub struct Desktop {
     start: Start,
     client: Client,
     sidebar_open: bool,
+    sidebar_width: f32,
     sidebar_lists: Reveal,
     copied_login: Option<String>,
     // Attention.
@@ -153,6 +156,8 @@ pub struct Desktop {
     session_tabs: Reveal,
     screen: Screen,
     panel: PanelMode,
+    /// The conversation's share of the room it has beside the panel.
+    main_share: f32,
     panel_strip: Reveal,
     board: bool,
     closed_issues: bool,
@@ -165,6 +170,9 @@ pub struct Desktop {
     /// Each project group's favicon on this machine, looked up once per group.
     favicons: HashMap<String, Option<PathBuf>>,
 }
+
+/// What a drag on the sidebar's right edge carries.
+struct SidebarEdge;
 
 /// Where main.rs puts AppKit's traffic lights: the sidebar's header, or with the sidebar hidden the page's first bar,
 /// leaves room for them.
@@ -183,6 +191,7 @@ impl Desktop {
             start,
             client,
             sidebar_open: true,
+            sidebar_width: SIDEBAR_WIDTH,
             sidebar_lists: Reveal::default(),
             copied_login: None,
             selected_ask: None,
@@ -194,6 +203,7 @@ impl Desktop {
             session_tabs: Reveal::default(),
             screen: Screen::default(),
             panel: PanelMode::Split,
+            main_share: 1. / (1. + PANEL_WEIGHT),
             panel_strip: Reveal::default(),
             board: true,
             closed_issues: false,
@@ -515,11 +525,17 @@ impl Render for Desktop {
             .relative()
             .size_full()
             .px(px(EDGE))
-            .gap(px(GAP))
             .bg(glass::chrome(cx))
             .text_size(px(BODY))
             .text_color(color(p.foreground))
-            .children(sidebar)
+            .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<SidebarEdge>, _, cx| {
+                let width = f32::from(drag.event.position.x - drag.bounds.left()) - EDGE;
+                this.sidebar_width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+                cx.notify();
+            }))
+            .when_some(sidebar, |el, sidebar| {
+                el.child(sidebar).child(divider("sidebar-edge", SidebarEdge, p))
+            })
             .child(
                 v_flex()
                     .flex_1()
