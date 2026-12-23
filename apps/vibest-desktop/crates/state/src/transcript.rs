@@ -13,6 +13,9 @@ use crate::chat::{
 
 // ponytail: the fields the view reads, written out here until feat/desktop-app has the generated types of #1443.
 
+/// The start of the ids of what the agent is writing.
+const LIVE: &str = "live/";
+
 /// A page of `experimental.session.transcript`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -239,6 +242,20 @@ pub struct Queued {
     pub sender: Option<Actor>,
 }
 
+/// An item of `experimental.session.transcript.live`: what the agent is writing that the transcript does not have yet.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Live {
+    pub parts: Vec<LivePart>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum LivePart {
+    Text { text: String },
+    Reasoning { text: String },
+}
+
 /// The answer of `experimental.session.request.list`: what the agent asks and waits for, the first one first.
 #[derive(Debug, Default, Deserialize)]
 pub struct Requests {
@@ -313,6 +330,28 @@ pub enum Answer {
     Offer { option_id: String, text: Option<String> },
     /// For each question the chosen labels, or the person's own words.
     Choices { choices: Vec<Vec<String>> },
+}
+
+/// Puts what the agent is writing at the end of its turn, in the place of what was there before. No parts take it away
+/// once the transcript has it.
+pub fn set_live(chat: &mut Chat, parts: &[LivePart]) {
+    let Some(turn) = chat.turns.last_mut().filter(|turn| turn.ended_at.is_none()) else {
+        return;
+    };
+    turn.items.retain(|item| !item.id().starts_with(LIVE));
+    turn.items.extend(parts.iter().enumerate().map(|(at, part)| {
+        let id = format!("{LIVE}{at}");
+        Arc::new(match part {
+            LivePart::Text { text } => Item::Text {
+                id,
+                text: text.as_str().into(),
+            },
+            LivePart::Reasoning { text } => Item::Reasoning {
+                id,
+                text: Some(text.as_str().into()),
+            },
+        })
+    }));
 }
 
 /// The chat of a transcript and its queue. A turn holds the messages of one execution; a message vibest did not see
@@ -606,5 +645,27 @@ mod tests {
         assert!(matches!(failed.kind, StepKind::Command { exit_code: Some(1), .. }));
         assert_eq!(turn.items.len(), 3);
         assert_eq!(chat.waiting[0].id, "7");
+    }
+
+    #[test]
+    fn live_text_takes_the_place_of_the_last_until_the_transcript_has_it() {
+        let transcript = json!({
+            "messages": [{ "id": "m1", "role": "user", "metadata": { "executionId": 1 }, "parts": [] }],
+            "turns": [{ "executionId": 1, "allocatedAt": 10, "endedAt": null }],
+        });
+        let mut chat = chat(&serde_json::from_value(transcript).unwrap(), &[]);
+        let live = |value| serde_json::from_value::<Live>(value).unwrap().parts;
+        let keys = |chat: &Chat| -> Vec<String> { chat.turns[0].items.iter().map(|item| item.id().into()).collect() };
+        set_live(
+            &mut chat,
+            &live(json!({ "parts": [{ "type": "reasoning", "text": "Hm" }] })),
+        );
+        set_live(
+            &mut chat,
+            &live(json!({ "parts": [{ "type": "reasoning", "text": "Hmm" }, { "type": "text", "text": "Do" }] })),
+        );
+        assert_eq!(keys(&chat), ["m1", "live/0", "live/1"]);
+        set_live(&mut chat, &[]);
+        assert_eq!(keys(&chat), ["m1"]);
     }
 }

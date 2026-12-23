@@ -1,5 +1,5 @@
 {
-  "description": "Conversations for the chat view, with every kind of message, step and request, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue, experimental.session.request.list as requests. Played with --fixture and by crates/app/tests/ui/chat.rs.",
+  "description": "Conversations for the chat view, with every kind of message, step and request, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue, experimental.session.request.list as requests, the last item of experimental.session.transcript.live as live. Played with --fixture and by crates/app/tests/ui/chat.rs.",
   "steps": [
     {
       "inventory": {
@@ -675,16 +675,19 @@
                     "command": "pnpm check",
                     "folder": "/work/atlas"
                   },
-                  "state": "input-available",
+                  "state": "output-available",
                   "callProviderMetadata": {
                     "vibest": {
                       "ref": "s14",
-                      "size": 0,
+                      "size": 22,
                       "title": "pnpm check",
                       "kind": "command",
-                      "startedAt": 1799999976000
+                      "startedAt": 1799999976000,
+                      "endedAt": 1799999994000,
+                      "exitCode": 0
                     }
-                  }
+                  },
+                  "output": "All 412 tasks passed.\n"
                 }
               ]
             }
@@ -775,6 +778,18 @@
               "text": "Update the page about terminals.",
               "files": [],
               "delivery": "queue"
+            }
+          ]
+        },
+        "live": {
+          "parts": [
+            {
+              "type": "reasoning",
+              "text": "Every check passed. The reviewer should hear which test covers three columns."
+            },
+            {
+              "type": "text",
+              "text": "Every check passes. I am writing to the reviewer that the split now keeps the pane used last, and that"
             }
           ]
         }
