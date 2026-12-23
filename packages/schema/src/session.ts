@@ -102,6 +102,7 @@ export const Event = {
   Removed: ephemeral({ type: "session.removed", schema: { sessionId: Id, projectId: ProjectId } }),
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
   TranscriptChanged: ephemeral({ type: "session.transcript.changed", schema: { sessionId: Id } }),
+  RequestChanged: ephemeral({ type: "session.request.changed", schema: { sessionId: Id } }),
 }
 
 export const ExecutionState = Schema.Literals([

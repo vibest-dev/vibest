@@ -179,6 +179,17 @@ describe("vibest.sock access and endpoint coverage", () => {
           "experimental.session.queue.remove",
           c["server.session"]["experimental.session.queue.remove"]({ params: { sessionId: id, messageId: 1 } }),
         ],
+        [
+          "experimental.session.request.list",
+          c["server.session"]["experimental.session.request.list"]({ params: { sessionId: id } }),
+        ],
+        [
+          "experimental.session.request.answer",
+          c["server.session"]["experimental.session.request.answer"]({
+            params: { sessionId: id, requestId: "req_1" },
+            payload: { type: "option", optionId: "allow" },
+          }),
+        ],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
         ["vcs.get", c["server.vcs"]["vcs.get"]({ query: {} })],
         ["vcs.base", c["server.vcs"]["vcs.base"]({ query: {} })],

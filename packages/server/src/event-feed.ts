@@ -35,6 +35,7 @@ const followed = [
   HarnessChanged,
   RuntimeChanged,
   Session.Event.TranscriptChanged,
+  Session.Event.RequestChanged,
   ProjectEvent.IssueCreated,
   ProjectEvent.IssueUpdated,
   ProjectEvent.AttentionOpened,
@@ -119,6 +120,7 @@ export const layer = Layer.effect(
         case "session.status":
           return ofSession(row.data.status.sessionId)
         case "session.transcript.changed":
+        case "session.request.changed":
           return ofSession(row.data.sessionId)
         case "issue.updated":
           return Effect.succeed(row.data.issue.projectId)

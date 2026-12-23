@@ -13,6 +13,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionQueue } from "@vibest/core/session/queue"
+import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
@@ -41,6 +42,11 @@ import { Routing } from "./remote.ts"
 
 const PERSONS_QUEUE = {
   why: "shows and changes what the person sent, so only the user may call it",
+  actionBy: "user",
+} as const
+
+const PERSONS_ANSWER = {
+  why: "shows and answers what the harness asks the person, so only the user may call it",
   actionBy: "user",
 } as const
 
@@ -93,6 +99,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
     const queue = yield* SessionQueue.Service
+    const requests = yield* SessionRequests.Service
 
     const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
       userOnly(method, why).pipe(
@@ -553,6 +560,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.queue.remove", ({ params: { sessionId: id, messageId } }) =>
         personSession("experimental.session.queue.remove", id, PERSONS_QUEUE).pipe(
           Effect.flatMap((resolved) => queue.remove(resolved, messageId)),
+        ),
+      )
+      .handle("experimental.session.request.list", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.request.list", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap(requests.list),
+          Effect.map((data) => ({ data })),
+        ),
+      )
+      .handle("experimental.session.request.answer", ({ params: { sessionId: id, requestId }, payload }) =>
+        personSession("experimental.session.request.answer", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.answer(resolved, requestId, payload)),
         ),
       )
       .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
