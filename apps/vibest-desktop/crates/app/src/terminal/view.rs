@@ -5253,8 +5253,8 @@ mod tests {
 
     #[test]
     fn theme_changes_update_core_facts_without_resizing() {
-        use super::vt::{theme, Rgb};
-        let mut theme = theme();
+        use super::vt::{theme, Rgb, Theme};
+        let mut theme = Theme { bg: Rgb(0, 0, 0), ..theme() };
         let cell = (9, 18);
         let mut told = None;
         let first = super::display_update(&mut told, &theme, cell).unwrap();

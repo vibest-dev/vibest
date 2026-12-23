@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use fake_core::FakeCore;
 use gpui_kit::base::Root;
+use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, ElementId, Entity, TestAppContext, WindowHandle, px, size};
 use serde_json::{Value, json};
@@ -23,6 +24,7 @@ use vibest_desktop::fake::{FakeVibestd, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
 use vibest_desktop::terminal;
+use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::{Cores, Desktop, Page, Start, Tab};
 use vibest_state::model::Session;
 use vibest_terminal::hc;
@@ -566,6 +568,16 @@ fn a_session_in_herdr_core_is_live_and_stays_attached_until_its_tab_goes(cx: &mu
         attached,
         "the first tab was attached all along"
     );
+
+    cx.update(|cx| Theme::change(ThemeMode::Dark, None, cx));
+    let dark = format!("#{:06x}", DARK.background.0 >> 8);
+    let mut untold = vec![channel(first), channel(second)];
+    while !untold.is_empty() {
+        let (from, kind, payload) = core.received();
+        if kind == hc::FACTS && serde_json::from_slice::<Value>(&payload).unwrap()["bg"] == json!(dark) {
+            untold.retain(|channel| *channel != from);
+        }
+    }
 
     let mut gone = (*snapshot).clone();
     gone.state.sessions.retain(|session| session.key() != first.key());
