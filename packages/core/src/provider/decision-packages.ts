@@ -17,6 +17,7 @@ export interface PackageModule {
 
 export const loaders: ReadonlyMap<string, () => Promise<PackageModule>> = new Map<string, () => Promise<PackageModule>>(
   [
+    ["@opencode/ai/providers/azure/decisions", () => import("@opencode/ai/providers/azure/decisions")],
     ["@opencode/ai/providers/baseten/decisions", () => import("@opencode/ai/providers/baseten/decisions")],
     [
       "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
@@ -28,6 +29,8 @@ export const loaders: ReadonlyMap<string, () => Promise<PackageModule>> = new Ma
     ],
     ["@opencode/ai/providers/digitalocean/decisions", () => import("@opencode/ai/providers/digitalocean/decisions")],
     ["@opencode/ai/providers/google/decisions", () => import("@opencode/ai/providers/google/decisions")],
+    ["@opencode/ai/providers/google-vertex/decisions", () => import("@opencode/ai/providers/google-vertex/decisions")],
+    ["@opencode/ai/providers/openai/decisions", () => import("@opencode/ai/providers/openai/decisions")],
     [
       "@opencode/ai/providers/openai-compatible/decisions",
       () => import("@opencode/ai/providers/openai-compatible/decisions"),
@@ -54,12 +57,28 @@ export const construct = (
   return isDecisionModel(built) ? built : undefined
 }
 
-export const BUILDS_OWN_URL: ReadonlySet<string> = new Set([
-  "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
-  "@opencode/ai/providers/cloudflare-workers-ai/decisions",
+export const ADDRESS_SETTINGS: ReadonlyMap<string, Readonly<Record<string, ReadonlyArray<string>>>> = new Map<
+  string,
+  Readonly<Record<string, ReadonlyArray<string>>>
+>([
+  ["@opencode/ai/providers/azure/decisions", { resourceName: ["AZURE_RESOURCE_NAME"] }],
+  [
+    "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
+    { accountId: ["CLOUDFLARE_ACCOUNT_ID"], gatewayId: ["CLOUDFLARE_GATEWAY_ID"] },
+  ],
+  ["@opencode/ai/providers/cloudflare-workers-ai/decisions", { accountId: ["CLOUDFLARE_ACCOUNT_ID"] }],
+  [
+    "@opencode/ai/providers/google-vertex/decisions",
+    { location: ["GOOGLE_VERTEX_LOCATION", "GOOGLE_CLOUD_LOCATION", "VERTEX_LOCATION"] },
+  ],
 ])
 
-export const USES_API_KEY: ReadonlySet<string> = new Set(["@opencode/ai/providers/openai-compatible/decisions"])
+const MACHINE_CREDENTIALS = "@opencode/ai/providers/google-vertex/decisions"
+
+export const usesMachineCredentials = (name: string) => name === MACHINE_CREDENTIALS
+
+export const withoutKey = (name: string): Settings =>
+  usesMachineCredentials(name) ? { location: "global" } : { apiKey: false }
 
 export const packageName = (value: string) =>
   value.startsWith("@opencode-ai/ai/") ? value.replace("@opencode-ai/", "@opencode/") : value
