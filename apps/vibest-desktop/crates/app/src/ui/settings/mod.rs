@@ -1,10 +1,153 @@
-//! The settings: a page for the look, the keyboard, the alerts and the machines.
+//! The settings: a page for the look, the keyboard, the alerts and the machines. A control changes crate::settings, and
+//! whoever draws with it draws again.
 
 pub mod alerts;
 pub mod keyboard;
 pub mod look;
 pub mod machines;
 
+use gpui_kit::component::alert::Alert;
+use gpui_kit::component::setting::{
+    NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings as Pages,
+};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyView, App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
+    Styled, Window, div,
+};
+
+use self::keyboard::Waiting;
+use super::parts::pane;
+use super::shell::first_bar;
+use crate::settings::{self, Range, Settings, files};
+use crate::store::Store;
+use crate::style::{EDGE, TITLE, scaled};
 use crate::ui::Slot;
 
-pub const VIEW: Slot = None;
+pub const VIEW: Slot = Some(|store, _, cx| AnyView::from(cx.new(|cx| SettingsView::new(store, cx))));
+
+const PAGE_X: f32 = 16.;
+
+struct SettingsView {
+    store: Entity<Store>,
+    /// The fonts of this Mac, the app's own two among them.
+    fonts: Vec<String>,
+    waiting: Entity<Waiting>,
+}
+
+impl SettingsView {
+    fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<files::Files>(|_, cx| cx.notify()).detach();
+        let waiting = cx.new(Waiting::new);
+        cx.observe(&waiting, |_, _, cx| cx.notify()).detach();
+        Self {
+            store,
+            fonts: cx.text_system().all_font_names(),
+            waiting,
+        }
+    }
+}
+
+impl Render for SettingsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mistakes = files::mistakes(cx);
+        let title = div()
+            .text_size(scaled(TITLE))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child("Settings");
+        let bar = first_bar(&self.store, cx).when(self.store.read(cx).sidebar_open(), |bar| bar.pl(scaled(PAGE_X)));
+        let mistakes = (!mistakes.is_empty()).then(|| {
+            let alert = Alert::warning("mistakes", mistakes.join("\n"));
+            let alert = alert.title("These can't be used, and changes to them are not saved");
+            div().px(scaled(PAGE_X)).pb(scaled(EDGE)).child(alert)
+        });
+        pane(cx)
+            .flex_1()
+            .child(bar.child(title))
+            .children(mistakes)
+            .child(div().flex_1().min_h_0().child(Pages::new("settings-pages").pages([
+                look::page(&self.fonts, cx),
+                keyboard::page(&self.waiting, cx),
+                alerts::page(),
+            ])))
+    }
+}
+
+fn group(title: &'static str, items: impl IntoIterator<Item = SettingItem>) -> SettingGroup {
+    SettingGroup::new().title(title).items(items)
+}
+
+fn page(title: &'static str, groups: impl IntoIterator<Item = SettingGroup>) -> SettingPage {
+    SettingPage::new(title).groups(groups)
+}
+
+fn number(title: &'static str, range: Range, get: fn(&Settings) -> f64, set: fn(&mut Settings, f64)) -> SettingItem {
+    let options = NumberFieldOptions {
+        min: range.min,
+        max: range.max,
+        step: range.step,
+    };
+    let field = SettingField::number_input(
+        options,
+        move |cx| get(settings::get(cx)),
+        move |value, cx| settings::change(cx, |settings| set(settings, value)),
+    );
+    SettingItem::new(title, field.default_value(get(&Settings::default())))
+}
+
+fn switch(title: &'static str, get: fn(&Settings) -> bool, set: fn(&mut Settings, bool)) -> SettingItem {
+    let field = SettingField::switch(
+        move |cx| get(settings::get(cx)),
+        move |value, cx| settings::change(cx, |settings| set(settings, value)),
+    );
+    SettingItem::new(title, field.default_value(get(&Settings::default())))
+}
+
+/// One of a few values, each with its label.
+fn choice<T: Copy + PartialEq + 'static>(
+    title: &'static str,
+    choices: &'static [(T, &'static str)],
+    get: fn(&Settings) -> T,
+    set: fn(&mut Settings, T),
+) -> SettingItem {
+    let label = move |settings: &Settings| -> SharedString {
+        let mut choices = choices.iter();
+        let chosen = choices.find(|(value, _)| *value == get(settings));
+        chosen.map_or("", |(_, label)| *label).into()
+    };
+    let options = choices.iter().map(|(_, label)| option(label)).collect();
+    let field = SettingField::dropdown(
+        options,
+        move |cx| label(settings::get(cx)),
+        move |chosen, cx| {
+            if let Some((value, _)) = choices.iter().find(|(_, label)| chosen == *label) {
+                settings::change(cx, |settings| set(settings, *value));
+            }
+        },
+    );
+    SettingItem::new(title, field.default_value(label(&Settings::default())))
+}
+
+/// One of a list of names.
+fn named(
+    title: &'static str,
+    names: &[String],
+    get: fn(&Settings) -> &str,
+    set: fn(&mut Settings, String),
+) -> SettingItem {
+    let field = SettingField::scrollable_dropdown(
+        names.iter().map(|name| option(name)).collect(),
+        move |cx| get(settings::get(cx)).to_string().into(),
+        move |name, cx| settings::change(cx, |settings| set(settings, name.to_string())),
+    );
+    let usual = get(&Settings::default()).to_string();
+    SettingItem::new(title, field.default_value(usual))
+}
+
+/// An entry of a dropdown that is its own label.
+fn option(name: &str) -> (SharedString, SharedString) {
+    let name = SharedString::from(name.to_string());
+    (name.clone(), name)
+}
