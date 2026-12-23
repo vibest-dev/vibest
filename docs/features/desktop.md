@@ -7,7 +7,8 @@ document. The live terminal itself is [S91](herdr-core.md#s91-live-terminals-in-
 ## Window
 
 One window: the sidebar, the open project's workspace and its panel, with room between them that a drag moves. The
-sidebar and the panel hide, and the panel can fill the window. What you select stays on screen while lists are read
+sidebar and the panel hide, and the panel can fill the window. In a narrow window first the sidebar gives way, then the
+workspace and the panel, and every button stays inside; the widths you chose come back with the room. What you select stays on screen while lists are read
 again. Without a vibestd the window says so and offers to start it.
 
 Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `ctrl-1` to `ctrl-9` a

@@ -35,9 +35,7 @@ use super::parts::{
 use super::shell::bar_beside_lights;
 use crate::keys::CloseTab;
 use crate::store::{PanelMode, Store};
-use crate::style::{
-    BODY, HIT_BOX, INLINE_ICON, LIGHTS_INSET, META, PANEL_MIN, TAB_HEIGHT, palette, scaled, themed, zoom,
-};
+use crate::style::{BODY, HIT_BOX, INLINE_ICON, LIGHTS_INSET, META, TAB_HEIGHT, palette, scaled, themed, zoom};
 use crate::theme::Palette;
 
 const CLOSE_SLOT: f32 = 16.;
@@ -133,12 +131,9 @@ impl Panel {
 impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.page(window, cx);
-        let store = self.store.read(cx);
         pane(cx)
             .flex_1()
-            .when(store.panel_mode() == PanelMode::Split, |el| {
-                el.flex_grow(1. - store.main_share()).min_w(scaled(PANEL_MIN))
-            })
+            .min_w_0()
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::close_tab))
             .child(self.tabs.clone())

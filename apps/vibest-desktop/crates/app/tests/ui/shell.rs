@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, point, px};
+use gpui_kit::{TestAppContext, point, px, size};
 use vibest_desktop::live::{Problem, Snapshot};
 use vibest_desktop::store::Page;
 use vibest_desktop::style::{
@@ -141,7 +141,40 @@ fn dragging_the_room_between_panes_resizes_them_within_the_layouts_limits(cx: &m
         assert_eq!(least.size.width, px(GAP));
         let (_, most) = drag("panel-edge", 1190.);
         let between = f32::from(page.size.width - (most.left() - least.left()));
-        assert!((between - (MAIN_MIN + GAP + PANEL_MIN)).abs() < 2. * CARD_BORDER);
+        assert!((between - (MAIN_MIN + GAP + PANEL_MIN)).abs() < 1.);
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_keeps_the_panels_buttons_and_a_wide_one_brings_the_chosen_widths_back(cx: &mut TestAppContext) {
+    let (window, _) = open_window(cx, snapshot_of("machines"));
+    let mut at = |width: f32, sidebar: Option<f32>| {
+        cx.simulate_window_resize(window.into(), size(px(width), px(760.)));
+        cx.update_window(window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            if let Some(sidebar) = sidebar {
+                let from = window.find("sidebar-edge").bounds().center();
+                window.drag(from, point(px(EDGE + sidebar), from.y), cx);
+                window.render_frame(cx);
+            }
+            for button in ["panel-full", "panel-restore", "hide-panel", "show-panel"] {
+                let bounds = window.find(button).bounds();
+                assert!(bounds.right() <= px(width - EDGE), "{button} at {width}: {bounds:?}");
+                window.click(button, cx);
+                window.render_frame(cx);
+            }
+            assert!(window.try_find("panel-edge").is_some());
+            f32::from(window.find("page").bounds().left()) - EDGE - GAP
+        })
+        .unwrap()
+    };
+    let beside = |width: f32| width - 2. * EDGE - 2. * GAP - MAIN_MIN - PANEL_MIN;
+    assert_eq!(at(900., None), SIDEBAR_MIN);
+    assert_eq!(at(1200., None), SIDEBAR_WIDTH);
+    assert_eq!(at(1200., Some(SIDEBAR_MAX)), SIDEBAR_MAX);
+    assert_eq!(at(1024., None), beside(1024.));
+    assert_eq!(at(900., None), SIDEBAR_MIN);
+    assert_eq!(at(1200., None), SIDEBAR_MAX);
+    assert_eq!(at(1024., Some(SIDEBAR_MAX)), beside(1024.));
 }

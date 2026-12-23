@@ -218,9 +218,9 @@ impl Render for Sidebar {
             cx,
         );
         v_flex()
-            .w(scaled(store.sidebar_width()))
+            .flex_1()
+            .min_w_0()
             .h_full()
-            .flex_none()
             .child(header(&self.store, cx))
             .child(
                 v_flex()
