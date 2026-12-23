@@ -1,6 +1,7 @@
 //! Every kind of floating surface over text and over colour, and a sidebar over the desktop: the app itself has only
 //! tooltips so far. With the driver, the buttons' centres are at x = 700 in a window of 1200x760:
 //! `GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x760 cargo run --example glass --features driver`
+//! With `-- plain` the page is white on the left and black on the right of x = 700, to look at a surface's edge.
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -18,21 +19,22 @@ use vibest_desktop::style::{self, color, palette};
 
 const TEXT: &str = "Sessions keep running while you read this line of text behind the glass. ";
 
-struct Gallery;
+struct Gallery {
+    plain: bool,
+}
 
 impl Render for Gallery {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let stripes = [red(), yellow(), green(), blue(), white(), black()];
-        let backdrop = h_flex()
-            .size_full()
-            .child(div().w_1_2().h_full().overflow_hidden().child(TEXT.repeat(60)))
-            .child(
-                v_flex()
-                    .w_1_2()
-                    .h_full()
-                    .children(stripes.map(|fill| div().flex_1().bg(fill).child(TEXT))),
-            );
+        let half = || v_flex().w_1_2().h_full().overflow_hidden();
+        let backdrop = h_flex().size_full().children(match self.plain {
+            true => [half().bg(white()), half().bg(black())],
+            false => [
+                half().child(TEXT.repeat(60)),
+                half().children(stripes.map(|fill| div().flex_1().bg(fill).child(TEXT))),
+            ],
+        });
         let button = |id: &'static str| Button::new(id).label(id).w(px(240.));
         let surfaces = v_flex()
             .absolute()
@@ -102,11 +104,12 @@ impl Render for Gallery {
 }
 
 fn main() {
-    gpui_kit::application().with_assets(AppAssets).run(|cx| {
+    let plain = std::env::args().any(|arg| arg == "plain");
+    gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|_| Gallery)
+            cx.new(|_| Gallery { plain })
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();
