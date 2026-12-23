@@ -1,16 +1,20 @@
 //! The machines: added, connected, removed, and their icons.
 
+use std::sync::Arc;
+
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext};
 use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
 use vibest_desktop::live::Snapshot;
+use vibest_desktop::ui::live_terminal::Cores;
 use vibest_desktop::ui::overlay::machine;
 use vibest_state::model::machine_kind;
 
 use crate::settings::show_page;
-use crate::{click, frame, no_start, open_on, open_window, press, snapshot_of, with_screens};
+use crate::terminals::{asked, default_core, socket_of};
+use crate::{click, frame, no_start, open_on, open_on_core, open_window, press, snapshot_of, until, with_screens};
 
 const ADD: &str = "POST /api/environment";
 
@@ -59,6 +63,35 @@ fn a_machine_is_added_by_its_address(cx: &mut TestAppContext) {
         assert!(!window.has_active_dialog(cx), "the dialog is gone");
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_machine_logs_in_from_its_page_in_a_terminal(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let mut snapshot = Snapshot::clone(&snapshot_of("machines"));
+    let id = unreachable(&snapshot).environment_id.clone();
+    let mut machines = snapshot.state.environments.iter_mut();
+    let machine = machines.find(|machine| machine.environment_id == id).unwrap();
+    machine.status = EnvironmentInfoStatus::NeedsLogin;
+    let login = format!("vibest environment login {}", machine.name.as_str());
+    let snapshot = Arc::new(snapshot);
+    let (calls, _core) = default_core("login", vec![]);
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("login")));
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), cores);
+    show_page(cx, window, "Machines");
+    click(cx, window, format!("copy-login-{}", id.as_str()));
+    let copied = cx.read_from_clipboard().and_then(|copied| copied.text());
+    assert_eq!(copied.as_ref(), Some(&login));
+    click(cx, window, format!("login-{}", id.as_str()));
+    until(cx, window, |_| asked(&calls, "terminal.run").len() == 1);
+    let line = asked(&calls, "terminal.run")[0]["line"].to_string();
+    assert!(line.contains(&format!("{login};")), "{line}");
+    // It is on screen once the window reads it.
+    until(cx, window, |_| {
+        asked(&calls, "terminal.attach")
+            .iter()
+            .any(|attach| attach["terminal"] == "t90")
+    });
 }
 
 #[gpui_kit::test]

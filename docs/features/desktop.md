@@ -153,5 +153,5 @@ There is no message about the session you are looking at, and none about an agen
 
 The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
 reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
-from it. When it has no vibest or an older one, or needs a login, the page gives the command to run; the client starts no
-upgrade by itself.
+from it. When it has no vibest or an older one, or needs a login, a button runs the command for that in a terminal and
+another copies it; the client starts no upgrade by itself.
