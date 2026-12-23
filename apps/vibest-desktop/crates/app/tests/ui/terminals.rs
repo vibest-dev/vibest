@@ -654,13 +654,13 @@ fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
     let (calls, core) = default_core("started", vec![shell("t80", &ours), shell("t81", &ours)]);
     let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("started")));
     let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
-    let terminal = terminal_tab_key(&home.place.environment_id, "t81");
+    let terminal = terminal_tab_key(&home.place.environment_id, "t80");
     until(cx, window, |window| {
         window.try_find(format!("tab-{terminal}")).is_some()
     });
-    click(cx, window, format!("tab-{terminal}"));
-    until(cx, window, |_| channel_of(&calls, "t81").is_some());
-    let (core, channel) = (core.recv().unwrap(), channel_of(&calls, "t81").unwrap());
+    store.update(cx, |store, cx| store.select_tab(&group.key, &terminal, cx));
+    until(cx, window, |_| channel_of(&calls, "t80").is_some());
+    let (core, channel) = (core.recv().unwrap(), channel_of(&calls, "t80").unwrap());
     types_into(cx, window, &core, "a", channel);
     let row = |cx: &mut TestAppContext| {
         let keys = |store: &Store| store.tabs(&group.key).iter().map(TabEntry::key).collect::<Vec<_>>();
@@ -678,12 +678,12 @@ fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
             continue;
         };
         started["sessionId"] = id.into();
-        started["terminal"]["target"]["address"] = "t81".into();
+        started["terminal"]["target"]["address"] = "t80".into();
         sessions.push(started);
     }
     let mut named = ours.clone();
     named["vibest.session"] = id.into();
-    tell(&core, "labels", "t81", json!({ "labels": named }));
+    tell(&core, "labels", "t80", json!({ "labels": named }));
     store.update(cx, |store, cx| store.set(snapshot_from(&listed), cx));
     let session = session_tab_key(&home.place.environment_id, id);
     until_store(cx, window, &store, |store| {
@@ -694,7 +694,7 @@ fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
     frame(cx, window);
     types(cx, window, &core, "b", channel);
     let attaches = asked(&calls, "terminal.attach");
-    let attaches = attaches.iter().filter(|to| to["terminal"] == "t81");
+    let attaches = attaches.iter().filter(|to| to["terminal"] == "t80");
     assert_eq!(attaches.count(), 1, "the terminal on screen stays as it is");
 }
 

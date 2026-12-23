@@ -224,8 +224,13 @@ impl TerminalPane {
         };
         let Some(text) = self.screen.read(cx).text(session) else {
             let title = &session.session.title;
-            let why = why.unwrap_or_else(|| format!("{title}'s screen shows here once vibest reads it.").into());
-            return vec![placeholder("Terminal", &why, cx)];
+            // The terminal itself is there in a moment while it is attached.
+            let unread = self
+                .live
+                .is_none()
+                .then(|| format!("{title}'s screen shows here once vibest reads it."));
+            let why = why.or(unread.map(Refusal::from));
+            return why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect();
         };
         let [x, y] = look::get().terminal_padding;
         let line = cell_size(window).height;
