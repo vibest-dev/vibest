@@ -10,7 +10,6 @@ use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoSta
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_desktop::ui::overlay::machine;
-use vibest_state::model::machine_kind;
 
 use crate::settings::show_page;
 use crate::terminals::{asked, default_core, socket_of};
@@ -63,6 +62,52 @@ fn a_machine_is_added_by_its_address(cx: &mut TestAppContext) {
         assert!(!window.has_active_dialog(cx), "the dialog is gone");
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_advice_is_for_the_address_that_got_it_and_the_form_waits_for_the_terminal(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let vibestd = with_screens(&snapshot);
+    let refusal = json!({ "_tag": "EnvironmentIncompatible", "message": "vibest is not installed; use --install" });
+    vibestd.data().answers.insert(ADD.into(), refusal);
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("install")));
+    let (window, store) = open_on_core(cx, &vibestd, snapshot, no_start(), cores);
+    cx.update_window(window.into(), |_, window, cx| machine::open(store, window, cx))
+        .unwrap();
+    frame(cx, window);
+    let type_in = |text: &str, cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| window.input(text, cx))
+            .unwrap();
+        frame(cx, window);
+    };
+    let offers = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, _| window.try_find("install").is_some())
+            .unwrap()
+    };
+    type_in("box", cx);
+    press(cx, window, "tab");
+    type_in("me@a", cx);
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert!(offers(cx));
+    type_in("bc", cx);
+    assert!(!offers(cx), "that was for me@a");
+    press(cx, window, "enter");
+    frame(cx, window);
+
+    // No herdr-core answers yet.
+    click(cx, window, "install");
+    until(cx, window, |window| window.try_find("failed").is_some());
+    assert!(offers(cx), "the form is still there");
+    let (calls, _core) = default_core("install", vec![]);
+    click(cx, window, "install");
+    until(cx, window, |window| window.try_find("install").is_none());
+    let line = asked(&calls, "terminal.run")[0]["line"].to_string();
+    assert!(
+        line.contains("vibest environment add box --ssh me@abc --install;"),
+        "{line}"
+    );
 }
 
 #[gpui_kit::test]
@@ -127,7 +172,7 @@ fn a_chosen_icon_stays_with_the_machine(cx: &mut TestAppContext) {
         store.choose_machine_kind(&id, EnvironmentInfoKind::Laptop, cx);
         // vibestd says what it said before.
         store.set(snapshot, cx);
-        assert_eq!(machine_kind(&store.snapshot().state, &id), EnvironmentInfoKind::Laptop);
+        assert_eq!(store.machine_kind(&id), EnvironmentInfoKind::Laptop);
         assert_eq!(store.saved()["machineIcons"], json!({ (id): "laptop" }));
     });
 }
