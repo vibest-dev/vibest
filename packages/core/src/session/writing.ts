@@ -40,9 +40,10 @@ const make = Effect.gen(function* () {
   const recorded = (id: Session.Id, text: string) =>
     Effect.suspend(() => transcript.page(id, { after: lastTurn.get(id), limit: 50 })).pipe(
       Effect.map(({ messages, cursor, replaced }) => {
-        if (cursor.after !== null) lastTurn.set(id, cursor.after)
+        if (cursor.after === null) return true
+        lastTurn.set(id, cursor.after)
 
-        return messages.length === 0 || replaced || lastText(messages)?.trim().startsWith(text.trim()) === true
+        return replaced || lastText(messages)?.trim().startsWith(text.trim()) === true
       }),
       Effect.orElseSucceed(() => true),
       Effect.repeat({ until: (done) => done, schedule: RECORD_POLL }),
