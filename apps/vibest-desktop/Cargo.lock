@@ -2992,8 +2992,6 @@ dependencies = [
 [[package]]
 name = "gpui_platform_apple"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52"
 dependencies = [
  "anyhow",
  "async-task",
@@ -8020,7 +8018,9 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "gpui-kit",
+ "gpui_platform_apple",
  "http-body-util",
+ "objc2-app-kit 0.3.2",
  "serde_json",
  "tokio",
  "vibest-api",
