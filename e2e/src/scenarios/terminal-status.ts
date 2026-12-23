@@ -620,13 +620,17 @@ const checks: ReadonlyArray<Check> = [
       statusCore(w, evidence, "S98", "claude", async ({ env, model, worker }) => {
         const settings = path.join(w.config.claude, "settings.json")
         const kept = async () => JSON.parse(await fs.readFile(settings, "utf8")) as Schema.JsonObject
-        const refusal = { type: "command", command: "echo 'not on this machine' >&2; exit 2" }
+
+        const refusal = {
+          type: "command",
+          command: `! grep -Eq '"to_model": *"[^"]*sonnet' || { echo 'not on this machine' >&2; exit 2; }`,
+        }
 
         await fs.writeFile(
           settings,
           JSON.stringify({
             ...(await kept()),
-            hooks: { PreModelSwitch: [{ matcher: ".*sonnet.*", hooks: [refusal] }] },
+            hooks: { PreModelSwitch: [{ hooks: [refusal] }] },
           }),
         )
         await fs.mkdir(path.join(w.config.claude, "commands"), { recursive: true })
