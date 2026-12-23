@@ -2,7 +2,7 @@
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{App, Entity, TestAppContext, WindowHandle};
+use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle};
 use serde_json::json;
 use vibest_desktop::store::Store;
 use vibest_state::groups::group_agents;
