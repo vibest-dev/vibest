@@ -46,8 +46,8 @@ over the whole page, with one that leads back to the conversation.
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
 open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
-its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each time the page
-is shown, or that there is none.
+its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
+time the page is shown, or that there is none.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
 matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the
