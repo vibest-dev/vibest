@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use gpui_kit::base::motion::{Easing, Spring, Transition};
+use gpui_kit::base::motion::{Easing, Spring, Transition, TransitionId, spring};
+use gpui_kit::{App, Window};
 
 /// Colours, and text that takes another's place.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -30,8 +31,13 @@ pub const EXIT: Easing = curve(0.4, 0., 1., 1.);
 /// Passes its size and comes back, such as the tick of a copy button.
 pub const POP: Easing = curve(0.2, 1.4, 0.4, 1.);
 
-/// The window's panes: one turned round on its way goes on from where it is. Settles within a fifth of a point.
-pub const PANEL: Spring = Spring::new(Duration::from_millis(180)).with_epsilon(0.2);
+/// The window's panes: one turned round on its way goes on from where it is.
+const PANEL: Spring = Spring::new(Duration::from_millis(180));
+
+/// How far a pane is open in this frame: 1 when it stands open, 0 when it is gone.
+pub fn opened(pane: impl Into<TransitionId>, open: bool, window: &mut Window, cx: &mut App) -> f32 {
+    spring(pane, if open { 1. } else { 0. }, PANEL, window, cx)
+}
 
 /// A way to a new place that takes this long.
 pub fn glide(time: Duration) -> Transition {

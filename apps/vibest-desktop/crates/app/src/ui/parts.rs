@@ -21,7 +21,7 @@ use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
-use vibest_state::panel_tabs::{PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
+use vibest_state::panel_tabs::{PANEL_TAB_GAP, PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
 
 use crate::assets;
 use crate::icons::{self, Face, Tile, row_of};
@@ -29,7 +29,8 @@ use crate::motion;
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE, hex, palette, scaled, themed,
+    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE, hex, palette,
+    scaled, themed,
 };
 use crate::theme::Palette;
 
@@ -90,8 +91,37 @@ pub fn card_tab<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, 
     tab_text(tab, on, p).when(on, |tab| tab_card(tab, p))
 }
 
+/// The card behind the selected tab of a row, which slides there from the one before.
+#[derive(IntoElement)]
+pub struct TabMark {
+    pub name: &'static str,
+    /// The row of another project shows its own tab at once.
+    pub project: String,
+    pub at: Option<usize>,
+    pub width: f32,
+}
+
+impl RenderOnce for TabMark {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mark = div().absolute();
+        let Some(at) = self.at else {
+            return mark.into_any_element();
+        };
+        let name = format!("{}-{}", self.name, self.project);
+        let at = transition(name, at as f32, motion::glide(motion::MEDIUM), window, cx);
+        tab_card(mark, palette(cx))
+            .id(self.name)
+            .top_0()
+            .left(scaled(at * (self.width + PANEL_TAB_GAP)))
+            .w(scaled(self.width))
+            .h(scaled(TAB_HEIGHT))
+            .test_support()
+            .into_any_element()
+    }
+}
+
 /// The card behind the selected tab.
-pub fn tab_card<E: Styled>(el: E, p: &Palette) -> E {
+fn tab_card<E: Styled>(el: E, p: &Palette) -> E {
     el.rounded(scaled(RADIUS))
         .bg(color(p.selected))
         .border_1()

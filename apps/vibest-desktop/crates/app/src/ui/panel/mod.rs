@@ -13,15 +13,14 @@ pub mod pulls;
 
 use std::collections::HashMap;
 
-use gpui_kit::base::motion::transition;
 use gpui_kit::base::{ElementExt as _, Tab, Tabs, TestSupportExt as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, AnyView, App, AppContext as _, ClickEvent, Context, Div, DragMoveEvent,
-    Empty, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, RenderOnce,
-    StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient, relative,
+    Empty, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Window, div, linear_color_stop, linear_gradient, relative,
 };
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
@@ -33,7 +32,7 @@ use vibest_state::pulls::{PullState, github_repositories};
 use super::Slot;
 use super::overlay::peek;
 use super::parts::{
-    Reveal, bar, card_tab, color, file_badge, file_glyph, icon, icon_button, id, menu_button, pane, tab_card, tab_text,
+    Reveal, TabMark, bar, card_tab, color, file_badge, file_glyph, icon, icon_button, id, menu_button, pane, tab_text,
     tip,
 };
 use super::shell::bar_beside_lights;
@@ -421,33 +420,6 @@ fn tab_body(name: &str, about: &str, size: PanelTabSize, on: bool, p: &Palette) 
         .cursor_pointer()
 }
 
-/// The card behind the selected tab of the row, which slides there from the one before.
-#[derive(IntoElement)]
-struct TabMark {
-    project: String,
-    at: Option<usize>,
-    width: f32,
-}
-
-impl RenderOnce for TabMark {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let mark = div().absolute();
-        let Some(at) = self.at else {
-            return mark.into_any_element();
-        };
-        let name = format!("tab-mark-{}", self.project);
-        let at = transition(name, at as f32, motion::glide(motion::MEDIUM), window, cx);
-        tab_card(mark, palette(cx))
-            .id("panel-tab-mark")
-            .top_0()
-            .left(scaled(at * (self.width + PANEL_TAB_GAP)))
-            .w(scaled(self.width))
-            .h(scaled(TAB_HEIGHT))
-            .test_support()
-            .into_any_element()
-    }
-}
-
 /// Shows that the row goes on at this edge: dim, from clear to a third.
 fn edge_fade(right: bool, p: &Palette) -> Div {
     let dim = color(p.dim);
@@ -575,6 +547,7 @@ impl Render for PanelTabs {
                     .overflow_x_scroll()
                     .track_scroll(&self.strip.scroll)
                     .child(TabMark {
+                        name: "panel-tab-mark",
                         project,
                         at: selected,
                         width: size.width,
