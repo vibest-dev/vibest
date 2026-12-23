@@ -349,7 +349,7 @@ fn the_comments_wait_for_another_choice_when_the_chosen_agent_is_gone(cx: &mut T
     // Both machines have a session of this name.
     let snapshot = snapshot_of("machines");
     let mut sessions = snapshot.state.sessions.iter();
-    let chosen = sessions.find(|session| session.id().to_string() == "ses_000000000004FixtureFixture");
+    let chosen = sessions.find(|session| session.id() == "ses_000000000004FixtureFixture");
     let chosen = chosen.unwrap().key();
     let choose = |cx: &mut TestAppContext, key: &str| {
         let row = format!("agent-{key}");
