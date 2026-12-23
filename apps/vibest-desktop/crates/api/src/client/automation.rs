@@ -1,0 +1,55 @@
+//! Automations.
+
+use hyper::Method;
+
+use super::{Client, Error, Target, encode, page};
+use crate::types::{AutomationInfo, AutomationPage};
+
+impl Client {
+    pub async fn automation_list(&self, target: &Target, cursor: Option<&str>) -> Result<AutomationPage, Error> {
+        self.get(page("/api/automation", &[], cursor), target).await
+    }
+
+    pub async fn automation_get(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {
+        self.get(format!("/api/automation/{}", encode(automation_id)), target)
+            .await
+    }
+
+    pub async fn automation_pause(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {
+        self.post(
+            format!("/api/automation/{}/pause", encode(automation_id)),
+            target,
+            None::<&()>,
+        )
+        .await
+    }
+
+    pub async fn automation_resume(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {
+        self.post(
+            format!("/api/automation/{}/resume", encode(automation_id)),
+            target,
+            None::<&()>,
+        )
+        .await
+    }
+
+    pub async fn automation_run_now(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {
+        self.post(
+            format!("/api/automation/{}/run-now", encode(automation_id)),
+            target,
+            None::<&()>,
+        )
+        .await
+    }
+
+    pub async fn automation_remove(&self, target: &Target, automation_id: &str) -> Result<(), Error> {
+        self.send(
+            Method::DELETE,
+            format!("/api/automation/{}", encode(automation_id)),
+            target,
+            None,
+        )
+        .await?;
+        Ok(())
+    }
+}
