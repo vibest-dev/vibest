@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router"
 import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
-import { useQueue } from "@vibest/app-api/queue"
 import { useRequests } from "@vibest/app-api/requests"
 import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
 import type { Request } from "@vibest/schema/request"
@@ -669,13 +668,13 @@ function useConversation(
   const {
     transcript,
     writing,
+    queue,
     failed: unread,
     loadOlder,
     echo,
     unecho,
   } = useTranscript(where.sessionId, where.environmentId)
 
-  const queue = useQueue(where)
   const requests = useRequests(where)
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
@@ -706,8 +705,6 @@ function useConversation(
     mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
       api.takeBack({ ...where, messageId }),
     onSuccess: (draft, { sendNow }) => {
-      unecho(draft.text)
-
       if (sendNow) send.mutate({ ...draft, delivery: "steer" })
       else putBack(draft)
     },
@@ -727,8 +724,6 @@ function useConversation(
 
     setFiles((attached) => [...attached, ...read])
   }
-
-  const echoes = (transcript?.echoes ?? []).filter((echoed) => !queue.some((message) => message.text === echoed))
 
   useLayoutEffect(() => {
     const el = scroller.current
@@ -771,14 +766,14 @@ function useConversation(
         unread ? null : (
           <Text tone="muted">Loading…</Text>
         )
-      ) : transcript.messages.length + echoes.length + queue.length === 0 ? (
+      ) : transcript.messages.length + transcript.echoes.length + queue.length === 0 ? (
         <Text tone="muted">No messages yet.</Text>
       ) : null}
       {transcript?.messages.map((message) => (
         <MessageView delegation={delegation} key={message.id} message={message} where={where} />
       ))}
       {writing.length === 0 ? null : <WritingView parts={writing} />}
-      {echoes.map((message, i) => (
+      {transcript?.echoes.map((message, i) => (
         <ChatTurn key={i} role="user">
           <Message from="me" meta="Sent">
             {message}

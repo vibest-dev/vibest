@@ -219,7 +219,7 @@ export interface Line {
   readonly text: string
 }
 
-export type Decode = (lines: ReadonlyArray<Line>, earlier?: ReadonlyArray<Line>) => ReadonlyArray<Message>
+export type Decode = (lines: ReadonlyArray<Line>) => ReadonlyArray<Message>
 
 const SUMMARY_TEXT = 200
 

@@ -28,12 +28,11 @@ const pi: LoadedHarness = {
   transcript: (_source, from) => Effect.sync(() => record.slice(from)),
 }
 
-const PICTURE = "/vibest/ses/files/shot.png"
-
 const attachments = Attachments.layer.pipe(
   Layer.provide([
     FileSystem.layerNoop({
-      readFile: (path) => (path === PICTURE ? Effect.succeed(new Uint8Array([1, 2, 3])) : Effect.die(path)),
+      readFile: (path) =>
+        path === "/vibest/ses/files/2/shot.png" ? Effect.succeed(new Uint8Array([1, 2, 3])) : Effect.die(path),
     }),
     Path.layer,
     Layer.succeed(Layout, { sessionFolder: () => "/vibest/ses" } as never),
@@ -181,7 +180,7 @@ describe("Transcript turns", () => {
   it.effect("a file the person sent shows as a part of their message, without the line that names its path", () =>
     Effect.gen(function* () {
       const { inbox, transcript, deliver } = yield* start
-      const sent = withAttachments("What is wrong here?", [PICTURE])
+      const sent = withAttachments("What is wrong here?", ["/vibest/ses/files/2/shot.png"])
       const row = (yield* inbox.sendOnce(S, sent))!.row!
       yield* deliver([row.id])
       say("user", 100_500, text(sent))
@@ -189,10 +188,10 @@ describe("Transcript turns", () => {
       const page = yield* transcript.page(S, { limit: 50 })
       assert.deepStrictEqual(page.messages[0]!.parts, [
         { type: "text", text: "What is wrong here?" },
-        T.file("file:shot.png", "image/png", "", "shot.png", 0),
+        T.file("file:2/shot.png", "image/png", "", "shot.png", 0),
       ])
 
-      const { part } = yield* transcript.part(S, "file:shot.png")
+      const { part } = yield* transcript.part(S, "file:2/shot.png")
       assert.strictEqual(part.type === "file" && part.url, "data:image/png;base64,AQID")
     }).pipe(Effect.provide(layer)),
   )

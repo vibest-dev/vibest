@@ -50,7 +50,9 @@ const relativeTo = (directory: string) => {
   }
 }
 
-const SENT_FILE = "file:"
+const sentFile = (messageId: number, name: string) => `file:${messageId}/${name}`
+
+const SENT_FILE = /^file:(\d+)\/(.+)$/
 
 const MEDIA_TYPES = new Map([
   ["png", "image/png"],
@@ -115,8 +117,8 @@ export const layer = Layer.effect(
       if (harnessSessionId === null) return { harness, supported: true }
       const local = relativeTo(directory)
 
-      const read = (from: number) =>
-        reader({ userHome, directory, harnessSessionId }, from).pipe(
+      const read = (from: number, onePart = false) =>
+        reader({ userHome, directory, harnessSessionId }, from, onePart).pipe(
           Effect.map((messages): Messages => messages.map((m) => ({ ...m, parts: m.parts.map(local) }))),
         )
 
@@ -133,7 +135,7 @@ export const layer = Layer.effect(
           ...row,
           parts: [
             ...(text === "" ? [] : [{ type: "text" as const, text }]),
-            ...files.map(({ name, size }) => T.file(`${SENT_FILE}${name}`, mediaTypeOf(name), "", name, size)),
+            ...files.map(({ name, size }) => T.file(sentFile(row.id, name), mediaTypeOf(name), "", name, size)),
           ],
         }))
       })
@@ -196,9 +198,11 @@ export const layer = Layer.effect(
         const at = parseRef(ref)
         const { conversation } = yield* source(sessionId)
 
-        if (conversation !== undefined && ref.startsWith(SENT_FILE)) {
+        const sent = SENT_FILE.exec(ref)
+
+        if (conversation !== undefined && sent !== null) {
           const { name, content } = yield* attachments
-            .read(conversation.session, ref.slice(SENT_FILE.length))
+            .read(conversation.session, Number(sent[1]), sent[2]!)
             .pipe(Effect.mapError(() => new T.PartNotFound({ part: ref })))
 
           const mediaType = mediaTypeOf(name)
@@ -207,7 +211,7 @@ export const layer = Layer.effect(
         }
 
         if (at === undefined || at.key !== conversation?.key) return yield* new T.PartNotFound({ part: ref })
-        const messages = yield* conversation.read(at.at)
+        const messages = yield* conversation.read(at.at, true)
         const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }

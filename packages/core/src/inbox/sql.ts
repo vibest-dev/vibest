@@ -139,7 +139,7 @@ export const moveInbox = (
     }),
   )
 
-const nextMessageId = (sql: SqlClient.SqlClient, sessionId: string) =>
+export const nextMessageId = (sql: SqlClient.SqlClient, sessionId: string) =>
   sql<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id FROM inbox
     WHERE recipient_session_id = ${sessionId}`.pipe(Effect.map((rows) => rows[0]?.id ?? 1))
 
