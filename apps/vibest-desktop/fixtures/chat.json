@@ -1,5 +1,5 @@
 {
-  "description": "Conversations for the chat view, with every kind of message, step and request, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue, experimental.session.request.list as requests, the last item of experimental.session.transcript.live as live. Played with --fixture and by crates/app/tests/ui/chat.rs.",
+  "description": "Conversations for the chat view, with every kind of message, step and request, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue, experimental.session.requests as requests, the last item of experimental.session.live as live. Played with --fixture and by crates/app/tests/ui/chat.rs.",
   "steps": [
     {
       "inventory": {
@@ -664,7 +664,8 @@
                     "toolCallId": "s13",
                     "path": "crates/state/src/split_layout.rs",
                     "added": 2,
-                    "removed": 1
+                    "removed": 0,
+                    "removedUnknown": true
                   }
                 },
                 {
@@ -738,7 +739,8 @@
                 {
                   "path": "crates/state/src/split_layout.rs",
                   "added": 2,
-                  "removed": 1
+                  "removed": 0,
+                  "removedUnknown": true
                 }
               ],
               "commands": {
@@ -779,7 +781,10 @@
               "files": [],
               "delivery": "queue"
             }
-          ]
+          ],
+          "cursor": {
+            "next": null
+          }
         },
         "live": {
           "parts": [
@@ -1048,7 +1053,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "cursor": {
+            "next": null
+          }
         }
       }
     }

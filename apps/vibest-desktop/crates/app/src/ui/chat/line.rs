@@ -383,13 +383,14 @@ fn markdown(key: &str, text: &Arc<str>) -> TextView {
 }
 
 /// Lines that went and lines that came, in the colours of a diff.
-pub(super) fn line_counts(added: usize, removed: usize, p: &Palette) -> Vec<AnyElement> {
+/// Nothing is said of the lines that went when nobody knows them.
+pub(super) fn line_counts(added: usize, removed: Option<usize>, p: &Palette) -> Vec<AnyElement> {
     let part = |many: usize, text: String, tone| {
         let text = div().text_color(themed(tone, p)).child(text);
         (many > 0).then(|| text.into_any_element())
     };
     let added = part(added, format!("+{added}"), ThemeColor::Ansi2);
-    let removed = part(removed, format!("−{removed}"), ThemeColor::Ansi1);
+    let removed = removed.and_then(|removed| part(removed, format!("−{removed}"), ThemeColor::Ansi1));
     added.into_iter().chain(removed).collect()
 }
 

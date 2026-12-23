@@ -151,6 +151,8 @@ pub struct EditData {
     pub tool_call_id: Option<String>,
     pub added: usize,
     pub removed: usize,
+    #[serde(default)]
+    pub removed_unknown: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -215,9 +217,12 @@ pub enum TurnOutcome {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileFacts {
     pub added: usize,
     pub removed: usize,
+    #[serde(default)]
+    pub removed_unknown: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -227,7 +232,7 @@ pub struct CommandFacts {
     pub failed: usize,
 }
 
-/// The answer of `experimental.session.queue`, in the order of delivery.
+/// The answer of `experimental.session.queue`, in the order of delivery. Its cursor is not read: the queue is short.
 #[derive(Debug, Default, Deserialize)]
 pub struct Queue {
     pub data: Vec<Queued>,
@@ -242,7 +247,7 @@ pub struct Queued {
     pub sender: Option<Actor>,
 }
 
-/// An item of `experimental.session.transcript.live`: what the agent is writing that the transcript does not have yet.
+/// An item of `experimental.session.live`: what the agent is writing that the transcript does not have yet.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Live {
@@ -256,7 +261,7 @@ pub enum LivePart {
     Reasoning { text: String },
 }
 
-/// The answer of `experimental.session.request.list`: what the agent asks and waits for, the first one first.
+/// The answer of `experimental.session.requests`: what the agent asks and waits for, the first one first.
 #[derive(Debug, Default, Deserialize)]
 pub struct Requests {
     pub data: Vec<Request>,
@@ -321,7 +326,7 @@ pub struct Choice {
     pub description: Option<String>,
 }
 
-/// What `experimental.session.request.answer` takes.
+/// What `experimental.session.answer` takes.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Answer {
@@ -352,6 +357,11 @@ pub fn set_live(chat: &mut Chat, parts: &[LivePart]) {
             },
         })
     }));
+}
+
+/// The lines that went, unless the harness did not say what was there.
+fn removed(removed: usize, unknown: bool) -> Option<usize> {
+    (!unknown).then_some(removed)
 }
 
 /// The chat of a transcript and its queue. A turn holds the messages of one execution; a message vibest did not see
@@ -422,7 +432,11 @@ fn turn_of(facts: &TurnFacts) -> Turn {
         result: TurnResult {
             files: facts.files.len(),
             added: facts.files.iter().map(|file| file.added).sum(),
-            removed: facts.files.iter().map(|file| file.removed).sum(),
+            removed: facts
+                .files
+                .iter()
+                .map(|file| removed(file.removed, file.removed_unknown))
+                .sum(),
             commands: facts.commands.total,
             failed: facts.commands.failed,
         },
@@ -511,9 +525,14 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
             }),
             Part::Edit { data } => {
                 change_step(turn, data.tool_call_id.as_deref(), |kind| {
-                    if let StepKind::Edit { added, removed, .. } = kind {
+                    if let StepKind::Edit {
+                        added, removed: before, ..
+                    } = kind
+                    {
                         *added += data.added;
-                        *removed += data.removed;
+                        *before = before
+                            .zip(removed(data.removed, data.removed_unknown))
+                            .map(|(a, b)| a + b);
                     }
                 });
                 continue;
@@ -559,7 +578,7 @@ fn step_kind(facts: &ToolFacts, input: &Value) -> StepKind {
         ToolKind::Edit => StepKind::Edit {
             path: title,
             added: 0,
-            removed: 0,
+            removed: Some(0),
         },
         ToolKind::Read => StepKind::Read { path: title },
         ToolKind::Search => StepKind::Search { pattern: title },
@@ -606,7 +625,8 @@ mod tests {
                 ] },
             ],
             "turns": [{ "executionId": 1, "allocatedAt": 10, "endedAt": null, "outcome": null, "failure": null,
-                "files": [{ "path": "a.rs", "added": 3, "removed": 1 }], "commands": { "total": 1, "failed": 1 } }],
+                "files": [{ "path": "a.rs", "added": 3, "removed": 1 }, { "path": "b.rs", "added": 9, "removed": 0, "removedUnknown": true }],
+                "commands": { "total": 1, "failed": 1 } }],
         });
         let queue = json!({ "data": [{ "messageId": 7, "text": "Next", "files": [], "delivery": "queue" }] });
         let chat = chat(
@@ -616,7 +636,8 @@ mod tests {
         assert_eq!(chat.turns.len(), 2);
         assert_eq!(chat.turns[0].ended_at, Some(5));
         let turn = &chat.turns[1];
-        assert!(chat.working() && turn.result.files == 1 && turn.result.failed == 1);
+        assert!(chat.working() && turn.result.files == 2 && turn.result.failed == 1);
+        assert_eq!(turn.result.removed, None, "a file whose earlier lines nobody knows");
         assert!(matches!(
             &*turn.items[0],
             Item::Message(Message {
@@ -629,7 +650,7 @@ mod tests {
             Item::Step(Step {
                 kind: StepKind::Edit {
                     added: 3,
-                    removed: 1,
+                    removed: Some(1),
                     ..
                 },
                 ..

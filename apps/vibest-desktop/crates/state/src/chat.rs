@@ -41,7 +41,8 @@ pub enum Outcome {
 pub struct TurnResult {
     pub files: usize,
     pub added: usize,
-    pub removed: usize,
+    /// None when the harness did not say what a file had before it wrote over it.
+    pub removed: Option<usize>,
     pub commands: usize,
     pub failed: usize,
 }
@@ -120,7 +121,8 @@ pub enum StepKind {
     Edit {
         path: String,
         added: usize,
-        removed: usize,
+        /// None when the harness did not say what the file had before.
+        removed: Option<usize>,
     },
     Read {
         path: String,
