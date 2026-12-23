@@ -88,6 +88,17 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
 }
 
 #[tokio::test]
+async fn a_session_is_known_by_the_address_of_its_terminal() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let snapshot = until(&mut snapshots, |s| !s.state.sessions.is_empty()).await;
+    for session in &snapshot.state.sessions {
+        let terminal = serde_json::to_value(&session.session.terminal).unwrap();
+        assert_eq!(session.address.as_deref(), terminal["target"]["address"].as_str());
+    }
+}
+
+#[tokio::test]
 async fn a_machine_that_fails_is_read_again_alone_while_the_others_stay_live() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
     let projects = format!("GET /api/project {MINI}");
