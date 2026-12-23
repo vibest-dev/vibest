@@ -145,7 +145,7 @@ const make = Effect.gen(function* () {
     clone: (input: { readonly url: string; readonly directory?: string | undefined }) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const { dest } = yield* cloneDestination(input.url, input.directory).pipe(
+          const dest = yield* cloneDestination(input.url, input.directory).pipe(
             Effect.provideService(Layout, layout),
             Effect.provideService(PluginLoader, loader),
             Effect.provideService(FileSystem.FileSystem, fs),

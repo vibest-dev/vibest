@@ -2,14 +2,14 @@ import { Debug } from "@vibest/schema/debug"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
-import { HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequest } from "../errors.ts"
+import { HeapSnapshotExists, HeapSnapshotUnwritable } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.debug").add(
   HttpApiEndpoint.post("debug.heapDump", "/api/debug/heap-dump", {
     payload: Debug.HeapDumpInput,
     success: Debug.HeapDump,
-    error: [InvalidRequest, HeapSnapshotExists, HeapSnapshotUnwritable],
+    error: [HeapSnapshotExists, HeapSnapshotUnwritable],
   }).pipe(
     described("Write a heap snapshot", "agent", {
       here: "process",

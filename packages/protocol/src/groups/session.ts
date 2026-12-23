@@ -83,7 +83,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List sessions", "agent", {
-      project: "open",
       codemode: "default",
       cli: {
         command: "ls",
@@ -132,7 +131,6 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described(
       "Get session statuses: a map from session id to the agent's observed status, finished turns and git state",
       "agent",
-      { project: "open" },
     ),
   ),
   HttpApiEndpoint.get("session.read", "/api/session/:sessionId/read", {

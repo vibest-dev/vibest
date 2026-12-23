@@ -184,8 +184,8 @@ affect it.
 ## M14. Cloning a project
 
 `vibest project clone <url> --environment <environment>` clones the repository on B into `~/code` of B under the repository name, or into
-`--directory`, shows git's progress, and prints the new project of B.
-Without `--environment` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
+`--directory`, an absolute path on B, shows git's progress, and prints the new project of B.
+Without `--environment` it clones here, and a relative `--directory` is from the caller's folder. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
 ## M9. Listing another environment's harnesses and models

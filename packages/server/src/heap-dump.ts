@@ -1,5 +1,5 @@
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequest } from "@vibest/protocol/errors"
+import { HeapSnapshotExists, HeapSnapshotUnwritable } from "@vibest/protocol/errors"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -12,7 +12,7 @@ export class Snapshot extends Context.Service<Snapshot, () => Uint8Array>()("@vi
 
 export const snapshotNode = LayerNode.unbound(Snapshot)
 
-export type Failure = InvalidRequest | HeapSnapshotExists | HeapSnapshotUnwritable
+export type Failure = HeapSnapshotExists | HeapSnapshotUnwritable
 
 export interface Interface {
   readonly write: (file: string | undefined) => Effect.Effect<{ readonly path: string }, Failure>
@@ -52,12 +52,7 @@ export const make = Effect.gen(function* () {
   })
 
   const target = Effect.fn("HeapDump.target")(function* (file: string | undefined) {
-    if (file !== undefined) {
-      if (!path.isAbsolute(file))
-        return yield* new InvalidRequest({ message: `${file} is not an absolute path`, field: "path" })
-
-      return file
-    }
+    if (file !== undefined) return file
 
     const dir = yield* folder().pipe(Effect.catchTag("PlatformError", failedAt(layout.heap)))
     const time = new Date(yield* Clock.currentTimeMillis).toISOString().replace(/[:.]/g, "")

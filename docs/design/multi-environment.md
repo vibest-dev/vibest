@@ -138,9 +138,9 @@ By default the lookup service stays on and the saved URL is a hint.
 
 On both Unix and authenticated TCP, `forward.ts` uses the matched HTTP endpoint. A malformed or repeated target
 is not a local call; an unknown UUID fails. A does not infer a destination from a name, URL fragment, session ID,
-runtime address, arbitrary JSON or text. The Go operation's `Environment` flag controls which generated commands
-offer header routing. A raw HTTP client can route a forwardable call such as `session.launch` when it supplies the
-destination's project. A's working directory is not B's project ID.
+runtime address, arbitrary JSON or text. The Go operation's `Environment` flag says which `vibest api` operations
+take `--environment-id`. A project-scoped call such as `session.launch` also needs the destination's project, with
+`--project-id`. A's working directory is not B's project ID.
 
 A consumes the target header, authenticates the local caller and sends `vibest-generation` and `via: 1.1 <A UUID>`
 with the caller's scoped project and full session ID when applicable. It does not send a bearer token, `prefer`
@@ -290,8 +290,8 @@ A local run does not accept `--project`.
 ### Cloning a project
 
 `vibest project clone <url> --environment <environment>` explicitly clones and registers a checkout on B. No run
-clones, fetches or pulls. The default is the repository name under `~/code` on the owner. A relative
-`--directory` sent to B is relative to B's clone base; without a target the CLI resolves a relative directory
+clones, fetches or pulls. The default is the repository name under `~/code` on the owner. A
+`--directory` sent to B is an absolute path there; without a target the CLI resolves a relative directory
 against its working directory. A nonempty destination is refused. Git checks out the default branch, not A's
 pinned commit. `project.clone` streams progress and ends with `{ projectId, directory }`. This copies a repository,
 not an environment, a project history or a session.
