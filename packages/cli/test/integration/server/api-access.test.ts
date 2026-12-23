@@ -191,6 +191,14 @@ describe("vibest.sock access and endpoint coverage", () => {
             payload: { type: "option", optionId: "allow" },
           }),
         ],
+        ["experimental.session.chat", c["server.session"]["experimental.session.chat"]({ params: { sessionId: id } })],
+        [
+          "experimental.session.control",
+          c["server.session"]["experimental.session.control"]({
+            params: { sessionId: id },
+            payload: { type: "effort", effort: "low" },
+          }),
+        ],
         ["fs.find", c["server.fs"]["fs.find"]({ query: {} })],
         ["vcs.get", c["server.vcs"]["vcs.get"]({ query: {} })],
         ["vcs.base", c["server.vcs"]["vcs.base"]({ query: {} })],
@@ -205,6 +213,13 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
         ["hook.live", c["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: { parts: [] } })],
+        [
+          "hook.chat",
+          c["server.hook"]["hook.chat"]({
+            params: { harness: "pi" },
+            payload: { model: null, effort: null, efforts: [], context: null, commands: [] },
+          }),
+        ],
         ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],
         [
           "remote.hello",

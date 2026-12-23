@@ -6,7 +6,7 @@ import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Project } from "@vibest/core/project"
 import { extension, services } from "@vibest/harness-pi/src/extension.ts"
-import { Pi } from "@vibest/harness-pi/src/pi.ts"
+import { Pi, type PiApi } from "@vibest/harness-pi/src/pi.ts"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, Effect, FileSystem, Layer, type Schema, Scope } from "effect"
 
@@ -20,6 +20,10 @@ export type FakeContext = {
   readonly abort?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
   readonly ui?: { readonly notify: (message: string) => void }
+  readonly model?: { readonly provider: string; readonly id: string; readonly reasoning: boolean }
+  readonly thinkingLevel?: string
+  readonly getContextUsage?: () => { readonly tokens: number; readonly contextWindow: number } | undefined
+  readonly modelRegistry?: { readonly find: (provider: string, id: string) => FakeContext["model"] }
 }
 
 export type FakeAnswer = Schema.Json | undefined | void
@@ -28,7 +32,7 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
-export const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, AGY] }
+export const pulled = { harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const }, CLAUDE, AGY] }
 
 export const pulling = () => testLayer(pulled)
 
@@ -75,10 +79,13 @@ export const session = (env: Record<string, string>) =>
     const handlers = new Map<string, Array<FakeHandler>>()
     const messages: Array<{ message: SentMessage; options: Parameters<ExtensionAPI["sendMessage"]>[1] }> = []
     const renderers: Array<unknown> = []
+    const controls: Array<string> = []
 
-    const fake: Pick<ExtensionAPI, "sendMessage" | "registerToolRenderer"> & {
-      on: (event: string, handler: FakeHandler) => () => void
-    } = {
+    const fake: Omit<PiApi, "on" | "getCommands"> &
+      Pick<ExtensionAPI, "registerToolRenderer"> & {
+        getCommands: () => ReadonlyArray<{ readonly name: string; readonly description: string }>
+        on: (event: string, handler: FakeHandler) => () => void
+      } = {
       on: (event, handler) => {
         handlers.set(event, [...(handlers.get(event) ?? []), handler])
 
@@ -89,15 +96,25 @@ export const session = (env: Record<string, string>) =>
           )
       },
       sendMessage: (message, options) => void messages.push({ message, options }),
+      sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
+      setModel: async ({ provider, id }) => controls.push(`model ${provider}/${id}`) > 0,
+      setThinkingLevel: (level) => void controls.push(`effort ${level}`),
+      getCommands: () => [{ name: "fix", description: "Fix it" }],
       registerToolRenderer: (resolver) => void renderers.push(resolver),
     }
 
-    const api = fake as Pick<ExtensionAPI, "on" | "sendMessage" | "registerToolRenderer">
+    const api = fake as PiApi & Pick<ExtensionAPI, "registerToolRenderer">
 
     const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
       Effect.promise(async () => {
         const results: Array<FakeAnswer> = []
-        const full = { sessionManager: { getSessionId: () => "pi-session" }, isIdle: () => true, ...ctx }
+
+        const full = {
+          sessionManager: { getSessionId: () => "pi-session" },
+          isIdle: () => true,
+          getContextUsage: () => undefined,
+          ...ctx,
+        }
 
         for (const h of handlers.get(event) ?? []) results.push(await h(e, full))
 
@@ -114,7 +131,7 @@ export const session = (env: Record<string, string>) =>
 
     yield* Effect.addFinalizer(() => emit("session_shutdown"))
 
-    return { handlers, messages, renderers, statuses, emit }
+    return { handlers, messages, renderers, controls, statuses, emit }
   })
 
 export const tuiStart = {

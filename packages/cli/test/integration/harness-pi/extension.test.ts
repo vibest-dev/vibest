@@ -715,6 +715,60 @@ describe("pi-vibest", () => {
   )
 
   test(
+    "what Pi runs with is listed, and what the person changes in the chat reaches Pi",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_eeeeeeeeeeee0000000000000E")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const params = { sessionId: id }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_CLI_PATH: "vibest",
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+      })
+
+      yield* s.emit(
+        "session_start",
+        { reason: "startup" },
+        {
+          ...tuiStart,
+          model: { provider: "zai", id: "glm-5.4", reasoning: true },
+          thinkingLevel: "high",
+          getContextUsage: () => ({ tokens: 4200, contextWindow: 200_000 }),
+          modelRegistry: { find: (provider, model) => ({ provider, id: model, reasoning: true }) },
+        },
+      )
+
+      assert.deepStrictEqual(
+        yield* until(user["experimental.session.chat"]({ params }), (chat) => chat.context !== null),
+        {
+          model: { provider: "zai", model: "glm-5.4" },
+          effort: "high",
+          efforts: ["off", "minimal", "low", "medium", "high"],
+          context: { tokens: 4200, window: 200_000 },
+          commands: [{ name: "fix", description: "Fix it" }],
+          changes: "session",
+        },
+      )
+
+      for (const payload of [
+        { type: "model", provider: "zai", model: "glm-5.4-air" },
+        { type: "effort", effort: "low" },
+        { type: "command", name: "fix", args: "the test" },
+      ] as const)
+        yield* user["experimental.session.control"]({ params, payload })
+
+      yield* until(
+        Effect.sync(() => s.controls.length),
+        (n) => n === 3,
+      )
+      assert.deepStrictEqual(s.controls, ["model zai/glm-5.4-air", "effort low", "say /fix the test"])
+    }),
+  )
+
+  test(
     "Coordinator: the execution never waits for the report; vibestd hanging or gone ends in a warning, and the next execution tries again",
     Effect.gen(function* () {
       const path = yield* Path.Path

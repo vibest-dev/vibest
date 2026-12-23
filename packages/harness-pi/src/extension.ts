@@ -204,7 +204,7 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string) {
       yield* hookCall(layout.socket, headers, (client) =>
         client["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload: facts }),
       )
-    })
+    }).pipe(Effect.ignore)
 
   const control = (order: Chat.Control, ctx: ExtensionContext) =>
     Effect.gen(function* () {
