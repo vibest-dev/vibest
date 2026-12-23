@@ -6,8 +6,8 @@ Implementation notes for [surfaces and protocol](architecture.md#13-surfaces-and
 
 A start lock is held by `flock` on
 `vibestd.json` (below); a socket that answers is never unlinked; the instance (pid, start id, argv) is in Ping and
-`vibestd.json`; a command that calls vibestd starts it when it is not running, the user's or an agent's (`vibest status`, `vibest skill` and `vibest config`
-without `set` do not): the CLI starts it with the
+`vibestd.json`; most commands start vibestd when it is not running, the user's or an agent's, but `vibest server status`, `stop`,
+`restart` and `heap-dump`, `vibest status`, `vibest skill` and `vibest config` without `set` do not; the CLI starts it with the
 caller's environment minus what a session carries (`SESSION_ENV_KEYS` in `packages/schema/src/caller-env.ts`, generated
 into Go as `sock.SessionEnvKeys`) and the harness markers, so vibestd never runs as an agent (`api.ServerEnv`). A
 sandbox the caller runs in is a process limit, not an environment variable, and is inherited all the same. `vibest server restart` replaces it only after yes or Enter on a terminal, or with `--yes`, `vibest upgrade` without asking, while agents keep running: the old

@@ -43,7 +43,7 @@ group so no empty "Additional Commands" heading is left. A command that is one v
 to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
 path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. Query values
 are encoded like `encodeURIComponent`. A `page` or `object` reply is printed without checking its JSON
-shape and an empty one is refused with exit 1; `output: "none"` does not read the reply. The other
+shape and an empty one is refused with exit 1; `output: "none"` discards the reply's body on success. The other
 commands are declared by hand in `go/cli` and joined in `go/cli/root.go`.
 `vibest connect` is hidden from the root help page. A peer runs it over SSH to reach the local vibestd.
 
