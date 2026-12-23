@@ -54,8 +54,6 @@ export const Info = Schema.Struct({ requestId: Schema.String, asked: Asked }).an
 
 export type Info = typeof Info.Type
 
-export const List = Schema.Struct({ data: Schema.Array(Info) }).annotate({ identifier: "SessionRequests" })
-
 export const Answer = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("option"),
@@ -77,7 +75,7 @@ export type Answer = typeof Answer.Type
 export class RequestNotOpen extends GuidedError<RequestNotOpen>()(
   "RequestNotOpen",
   { sessionId: Schema.String, requestId: Schema.String },
-  404,
+  409,
   (e) => ({
     message: `request ${e.requestId} of ${e.sessionId} is not open, or does not offer this answer`,
     action: "Read the session's requests again; nothing was answered.",

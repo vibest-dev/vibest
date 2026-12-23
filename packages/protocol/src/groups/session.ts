@@ -441,9 +441,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Only a message the person sent. Answers its text and files, in the form session.send takes, to change and send again.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.request.list", "/api/experimental/session/:sessionId/request", {
+  HttpApiEndpoint.get("experimental.session.requests", "/api/experimental/session/:sessionId/request", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Request.List,
+    success: Page("SessionRequests", Request.Info),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
     described("List what a session's harness asks the person", "user", {
@@ -451,16 +451,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Open permission requests, questions and plans to approve, with the harness's own choices. session.request.changed on event.subscribe says when to read again. The harness's terminal shows the same, and the first answer counts.",
     }),
   ),
-  HttpApiEndpoint.post(
-    "experimental.session.request.answer",
-    "/api/experimental/session/:sessionId/request/:requestId",
-    {
-      params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
-      payload: Request.Answer,
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
-    },
-  ).pipe(
+  HttpApiEndpoint.post("experimental.session.answer", "/api/experimental/session/:sessionId/request/:requestId", {
+    params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
+    payload: Request.Answer,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
+  }).pipe(
     described("Answer what a session's harness asks the person", "user", {
       description: "Gives the person's answer to the harness, which applies its own rules to it.",
     }),

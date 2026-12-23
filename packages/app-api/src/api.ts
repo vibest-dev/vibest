@@ -334,7 +334,7 @@ export const promiseApi = (
     requests: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Request.Info[]> =>
       read(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.request.list"]({ params: { sessionId } }),
+          client["server.session"]["experimental.session.requests"]({ params: { sessionId } }),
         ).pipe(
           Effect.map(({ data }) => data),
           on(target(environmentId)),
@@ -343,7 +343,7 @@ export const promiseApi = (
     answer: ({ sessionId, environmentId, requestId, answer }: AnswerRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.request.answer"]({
+          client["server.session"]["experimental.session.answer"]({
             params: { sessionId, requestId },
             payload: answer,
           }),

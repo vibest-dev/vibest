@@ -452,7 +452,7 @@ const checks: ReadonlyArray<Check> = [
         const open = async () =>
           (
             await w.json<typeof Request.List.Encoded>(
-              ["api", "experimental.session.request.list", "--session-id", claude],
+              ["api", "experimental.session.requests", "--session-id", claude],
               { env },
             )
           ).data
@@ -479,7 +479,7 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(
           [
             "api",
-            "experimental.session.request.answer",
+            "experimental.session.answer",
             "--session-id",
             claude,
             "--request-id",

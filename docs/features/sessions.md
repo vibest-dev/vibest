@@ -311,8 +311,8 @@ text; `files` from a session is refused.
 
 A harness that asks the person something in its terminal also asks it in the clients: Claude its permission dialogs, its
 questions and its plans, OpenCode its questions. The terminal and a client show the same request, and the first answer
-counts. `experimental.session.request.list` (the user only) lists what a session asks now, `session.request.changed` on the
-event stream says when to read it again, and `experimental.session.request.answer` answers one:
+counts. `experimental.session.requests` (the user only) lists what a session asks now, `session.request.changed` on the
+event stream says when to read it again, and `experimental.session.answer` answers one:
 
 - a permission: the tool, what would run (the command, the patch of an edit, else the tool's input) and the harness's own
   choices. Claude's are "Yes", "No" and, when Claude suggests a rule, a yes that says which rule it adds and where.

@@ -562,14 +562,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((resolved) => queue.remove(resolved, messageId)),
         ),
       )
-      .handle("experimental.session.request.list", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.request.list", id, PERSONS_ANSWER).pipe(
+      .handle("experimental.session.requests", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.requests", id, PERSONS_ANSWER).pipe(
           Effect.flatMap(requests.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => ({ data, cursor: {} })),
         ),
       )
-      .handle("experimental.session.request.answer", ({ params: { sessionId: id, requestId }, payload }) =>
-        personSession("experimental.session.request.answer", id, PERSONS_ANSWER).pipe(
+      .handle("experimental.session.answer", ({ params: { sessionId: id, requestId }, payload }) =>
+        personSession("experimental.session.answer", id, PERSONS_ANSWER).pipe(
           Effect.flatMap((resolved) => requests.answer(resolved, requestId, payload)),
         ),
       )

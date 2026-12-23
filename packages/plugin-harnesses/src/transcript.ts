@@ -125,7 +125,7 @@ const patchText = (edits: ReadonlyArray<FileChange>) => edits.map((edit) => edit
 
 export const askedStep = (dialect: Pick<Dialect, "kinds" | "edits">, toolName: string, given: Schema.Json) => {
   const { kind, input, title } = factsOf(dialect, toolName, given)
-  const patch = patchText(dialect.edits?.({ toolName, input, detail: undefined }) ?? [])
+  const patch = patchText(dialect.edits?.({ toolName, input, detail: undefined, output: "" }) ?? [])
   const command = kind === "command" ? T.field(input, ["command"]) : undefined
 
   return { toolName, kind, title, detail: command ?? (patch || JSON.stringify(input, null, 2)) }

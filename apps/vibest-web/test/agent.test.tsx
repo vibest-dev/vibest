@@ -320,6 +320,7 @@ describe("Agent view", () => {
               },
             },
           ],
+          cursor: {},
         },
       ],
       [`${ANSWER}/req_1`, NO_CONTENT],

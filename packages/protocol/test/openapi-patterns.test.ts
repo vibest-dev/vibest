@@ -115,6 +115,7 @@ const PATH_PARAMETERS = new Set([
   "issueId",
   "attentionId",
   "messageId",
+  "requestId",
   "harness",
   "environmentId",
   "secret",
