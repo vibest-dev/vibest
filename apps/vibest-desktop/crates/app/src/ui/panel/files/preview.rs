@@ -1,0 +1,271 @@
+//! The open file of the Files page: code, formatted Markdown or an image, or why it cannot be shown.
+
+use std::sync::Arc;
+
+use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::text::TextView;
+use gpui_kit::{
+    AppContext as _, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task,
+    Window, div, img, px,
+};
+use vibest_state::file_meta::markdown_document;
+use vibest_state::panel_tabs::{PanelFile, file_name};
+
+use crate::exec::{Command, Exec, Output};
+use crate::style::{BODY, MONO, TERMINAL, color, palette};
+
+/// The characters of a file that are shown.
+const MAX_CHARS: usize = 400_000;
+const MISSING: i32 = 3;
+const READ: &str = r#"[ -e "$1" ] || exit 3; cat "$1""#;
+
+enum Shown {
+    Message(SharedString),
+    Text {
+        code: Entity<EditorState>,
+        /// The document without its properties, for a Markdown file.
+        markdown: Option<SharedString>,
+    },
+    Image(Arc<Image>),
+}
+
+/// What a file holds.
+#[derive(Debug, PartialEq, Eq)]
+enum Content {
+    Text(String),
+    Image(ImageFormat, Vec<u8>),
+}
+
+pub struct Preview {
+    exec: Exec,
+    file: Option<PanelFile>,
+    shown: Shown,
+    /// Markdown as it is written.
+    source: bool,
+    wrap: bool,
+    reading: Option<Task<()>>,
+}
+
+impl Preview {
+    pub fn new(exec: Exec) -> Preview {
+        Preview {
+            exec,
+            file: None,
+            shown: Shown::Message("".into()),
+            source: false,
+            wrap: true,
+            reading: None,
+        }
+    }
+
+    /// Reads the file, unless it is the one shown.
+    pub fn show(&mut self, file: Option<&PanelFile>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.file.as_ref() == file {
+            return;
+        }
+        self.file = file.cloned();
+        self.reading = None;
+        cx.notify();
+        let Some(file) = file.cloned() else {
+            self.shown = Shown::Message("".into());
+            return;
+        };
+        let loading = match image_format(&file.path) {
+            Some(_) => "Loading image…",
+            None => "Loading file…",
+        };
+        self.shown = Shown::Message(loading.into());
+        let command = Command::new(file.on.as_deref(), None, &["sh", "-c", READ, "files", &file.path]);
+        let read = self.exec.run(command);
+        self.reading = Some(cx.spawn_in(window, async move |this, cx| {
+            let content = read.await.and_then(|output| content(&file.path, output));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.shown = match content {
+                    Err(message) => Shown::Message(message.into()),
+                    Ok(Content::Image(format, bytes)) => Shown::Image(Arc::new(Image::from_bytes(format, bytes))),
+                    Ok(Content::Text(text)) => Shown::Text {
+                        markdown: (language(&file.path) == "markdown")
+                            .then(|| markdown_document(&text).body.to_string().into()),
+                        code: cx.new(|cx| {
+                            EditorState::new(window, cx)
+                                .language(language(&file.path))
+                                .line_number(true)
+                                .folding(false)
+                                .soft_wrap(this.wrap)
+                                .default_value(cut(text))
+                        }),
+                    },
+                };
+                this.reading = None;
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn image(&self) -> Option<&Arc<Image>> {
+        match &self.shown {
+            Shown::Image(image) => Some(image),
+            _ => None,
+        }
+    }
+
+    pub fn is_markdown(&self) -> bool {
+        matches!(&self.shown, Shown::Text { markdown: Some(_), .. })
+    }
+
+    /// The file is shown as code, which can be wrapped.
+    pub fn is_code(&self) -> bool {
+        match &self.shown {
+            Shown::Text { markdown, .. } => markdown.is_none() || self.source,
+            _ => false,
+        }
+    }
+
+    pub fn is_source(&self) -> bool {
+        self.source
+    }
+
+    pub fn show_source(&mut self, source: bool, cx: &mut Context<Self>) {
+        self.source = source;
+        cx.notify();
+    }
+
+    pub fn wraps(&self) -> bool {
+        self.wrap
+    }
+
+    pub fn set_wrap(&mut self, wrap: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.wrap = wrap;
+        if let Shown::Text { code, .. } = &self.shown {
+            code.update(cx, |code, cx| code.set_soft_wrap(wrap, window, cx));
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Preview {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx);
+        let page = div().id("file-preview").size_full().min_h_0();
+        match &self.shown {
+            Shown::Message(message) => page
+                .px(px(12.))
+                .py(px(8.))
+                .text_size(px(BODY))
+                .text_color(color(p.dim))
+                .child(message.clone()),
+            Shown::Image(image) => page.p(px(12.)).flex().items_center().justify_center().child(
+                img(image.clone())
+                    .max_w_full()
+                    .max_h_full()
+                    .object_fit(ObjectFit::Contain),
+            ),
+            Shown::Text {
+                markdown: Some(markdown),
+                ..
+            } if !self.source => {
+                let path = self.file.as_ref().map_or("", |file| file.path.as_str());
+                page.overflow_y_scroll()
+                    .px(px(20.))
+                    .py(px(16.))
+                    .text_size(px(TERMINAL))
+                    .child(
+                        TextView::markdown(SharedString::from(format!("file-{path}")), markdown.clone())
+                            .selectable(true),
+                    )
+            }
+            Shown::Text { code, .. } => page.child(
+                Editor::new(code)
+                    .readonly(true)
+                    .appearance(false)
+                    .bordered(false)
+                    .font_family(MONO)
+                    .text_size(px(TERMINAL))
+                    .size_full(),
+            ),
+        }
+    }
+}
+
+/// The language of a file for the editor, by its name.
+fn language(path: &str) -> &str {
+    let name = file_name(path);
+    let extension = name.rsplit_once('.').map_or(name, |(_, extension)| extension);
+    match extension {
+        "mts" | "cts" => "ts",
+        "jsx" => "tsx",
+        "mjs" | "cjs" => "js",
+        "zsh" | "bash" => "bash",
+        "md" | "markdown" | "mdx" => "markdown",
+        "vue" | "htm" => "html",
+        "h" => "c",
+        "cc" | "hpp" => "cpp",
+        "Makefile" => "make",
+        extension => extension,
+    }
+}
+
+fn image_format(path: &str) -> Option<ImageFormat> {
+    let (_, extension) = file_name(path).rsplit_once('.')?;
+    match extension.to_lowercase().as_str() {
+        "png" => Some(ImageFormat::Png),
+        "jpg" | "jpeg" => Some(ImageFormat::Jpeg),
+        "gif" => Some(ImageFormat::Gif),
+        "webp" => Some(ImageFormat::Webp),
+        "svg" => Some(ImageFormat::Svg),
+        _ => None,
+    }
+}
+
+/// What the file holds, or why it is not shown.
+fn content(path: &str, output: Output) -> Result<Content, String> {
+    let format = image_format(path);
+    match (output.code, format) {
+        (Some(0), Some(format)) if !output.truncated => Ok(Content::Image(format, output.stdout)),
+        (Some(0), Some(_)) => Err("This image is too large to preview (8 MB or more)".into()),
+        (Some(0), None) if output.stdout.contains(&0) => Err("Binary file · no text preview".into()),
+        (Some(0), None) => Ok(Content::Text(output.text())),
+        (Some(MISSING), _) => Err("This file is no longer available".into()),
+        (_, Some(_)) => Err("Unable to load image preview".into()),
+        (_, None) => Err("Cannot preview this file (it cannot be read)".into()),
+    }
+}
+
+fn cut(mut text: String) -> String {
+    if let Some((end, _)) = text.char_indices().nth(MAX_CHARS) {
+        text.truncate(end);
+        text.push_str("\n… (file truncated)");
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(code: i32, stdout: &[u8]) -> Output {
+        Output {
+            code: Some(code),
+            stdout: stdout.into(),
+            ..Output::default()
+        }
+    }
+
+    #[test]
+    fn a_file_is_shown_by_what_it_holds() {
+        assert_eq!(content("/a/main.rs", read(0, b"fn")), Ok(Content::Text("fn".into())));
+        assert_eq!(
+            content("/a/logo.PNG", read(0, b"\0")),
+            Ok(Content::Image(ImageFormat::Png, vec![0]))
+        );
+        assert_eq!(
+            content("/a/vibest", read(0, b"a\0b")),
+            Err("Binary file · no text preview".into())
+        );
+        assert_eq!(
+            content("/a/gone.md", read(MISSING, b"")),
+            Err("This file is no longer available".into())
+        );
+    }
+}
