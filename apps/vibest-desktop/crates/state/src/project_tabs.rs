@@ -133,7 +133,7 @@ pub struct LiveSession {
     pub parent_id: Option<String>,
 }
 
-/// A terminal without a session, as its core lists it.
+/// A terminal of a project, as its core lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveTerminal {
@@ -141,21 +141,29 @@ pub struct LiveTerminal {
     pub project_key: String,
     pub terminal_id: String,
     pub title: String,
+    /// The session that was started in it.
+    #[serde(default)]
+    pub session_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSessions {
     pub sessions: Vec<LiveSession>,
-    /// The terminals without a session; None until they were read.
+    /// None until they were read.
     pub terminals: Option<Vec<LiveTerminal>>,
     /// The machines that are still being read; None while the client is not connected.
     pub pending_environments: Option<HashSet<String>>,
     pub down_environments: HashSet<String>,
 }
 
+/// The main sessions come before the others. A terminal keeps its place.
 fn tops_first(entries: &mut [TabEntry]) {
-    entries.sort_by_key(|entry| !entry.is_main());
+    let is_session = |entry: &TabEntry| matches!(entry, TabEntry::Session { .. });
+    let mut sessions: Vec<TabEntry> = entries.iter().filter(|entry| is_session(entry)).cloned().collect();
+    sessions.sort_by_key(|entry| !entry.is_main());
+    let places = entries.iter_mut().filter(|entry| is_session(entry));
+    places.zip(sessions).for_each(|(place, session)| *place = session);
 }
 
 impl ProjectTabList {
@@ -258,22 +266,11 @@ impl ProjectTabList {
             }
         });
         for top in live.running_tops().filter(|top| top.project_key == project_key) {
-            self.add(TabEntry::Session {
-                environment_id: top.environment_id.clone(),
-                session_id: top.session_id.clone(),
-                title: top.title.clone(),
-                top_level: true,
-                running: true,
-            });
+            self.add(top.entry());
         }
         let terminals = live.terminals.iter().flatten();
         for terminal in terminals.filter(|terminal| terminal.project_key == project_key) {
-            self.add(TabEntry::Terminal {
-                environment_id: terminal.environment_id.clone(),
-                terminal_id: terminal.terminal_id.clone(),
-                title: terminal.title.clone(),
-                name: None,
-            });
+            self.add(terminal.entry());
         }
         tops_first(&mut self.entries);
         let open: Vec<String> = self.entries.iter().map(TabEntry::key).collect();
@@ -286,9 +283,34 @@ impl ProjectTabList {
     }
 }
 
+impl LiveSession {
+    pub fn key(&self) -> String {
+        session_tab_key(&self.environment_id, &self.session_id)
+    }
+
+    pub fn entry(&self) -> TabEntry {
+        TabEntry::Session {
+            environment_id: self.environment_id.clone(),
+            session_id: self.session_id.clone(),
+            title: self.title.clone(),
+            top_level: self.is_top,
+            running: self.running,
+        }
+    }
+}
+
 impl LiveTerminal {
     pub fn key(&self) -> String {
         terminal_tab_key(&self.environment_id, &self.terminal_id)
+    }
+
+    pub fn entry(&self) -> TabEntry {
+        TabEntry::Terminal {
+            environment_id: self.environment_id.clone(),
+            terminal_id: self.terminal_id.clone(),
+            title: self.title.clone(),
+            name: None,
+        }
     }
 }
 

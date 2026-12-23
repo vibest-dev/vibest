@@ -14,14 +14,15 @@ use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_di
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
+use vibest_terminal::place::Place;
 
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
 };
 use crate::terminal::{look, view::cell_size};
-use crate::ui::live_terminal::{LiveTerminal, Refusal};
-use crate::ui::overlay::toast;
+use crate::ui::live_terminal::{LiveTerminal, Named, Refusal};
+use crate::ui::overlay::{peek, toast};
 use crate::ui::parts::{color, icon, pill};
 use crate::ui::session_text::SessionText;
 
@@ -82,8 +83,30 @@ impl TerminalPane {
 
     /// Its session; None for a terminal without one, and when the session ended or is not listed yet.
     fn session<'a>(&self, store: &'a Store) -> Option<&'a Session> {
-        let mut sessions = store.groups().iter().flat_map(|group| &group.sessions);
-        sessions.find(|session| session_tab_key(session.environment_id(), session.id()) == self.key)
+        sessions(store).find(|session| session_tab_key(session.environment_id(), session.id()) == self.key)
+    }
+
+    /// The terminal it is attached to.
+    pub fn place<'a>(&self, cx: &'a App) -> Option<&'a Place> {
+        Some(self.live.as_ref()?.read(cx).place())
+    }
+
+    /// The same terminal has another key once a session was started in it.
+    pub fn rename(&mut self, key: &str) {
+        if self.key != key {
+            self.key = key.into();
+        }
+    }
+
+    /// Opens the look into the session whose terminal has this address in the same core.
+    fn peek(&self, address: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.place(cx) else { return };
+        let named = neighbours(place, self.store.read(cx))
+            .find(|(there, _)| there == address)
+            .map(|(_, session)| (session.environment_id().to_string(), session.id().to_string()));
+        if let Some(((environment_id, session_id), open)) = named.zip(peek::OPEN) {
+            open(self.store.clone(), &environment_id, &session_id, window, cx);
+        }
     }
 
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -94,12 +117,17 @@ impl TerminalPane {
         let away = session
             .as_ref()
             .is_some_and(|session| is_disconnected(&store.snapshot().state, session.environment_id()));
-        let place = match (terminal_of(&self.key), &session) {
-            (Some(address), _) => Some(cores.at(address)),
-            (None, Some(session)) => cores.place(&session.session).and_then(Result::ok),
+        let plain = terminal_of(&self.key).is_some();
+        if !plain && session.is_none() {
             // Its last screen stays.
-            (None, None) => return,
-        };
+            return;
+        }
+        let place = place_of(&self.key, store);
+        let shown = place.iter().filter(|_| self.on_screen);
+        let others: Vec<String> = shown
+            .flat_map(|place| neighbours(place, store))
+            .map(|(address, _)| address)
+            .collect();
         // Relative paths in a terminal start in the folder it is in now; paths on another machine lead nowhere here.
         let here = place
             .as_ref()
@@ -122,10 +150,17 @@ impl TerminalPane {
         if self.live.is_none()
             && let Some(place) = place
         {
-            self.live = Some(cx.new(|cx| LiveTerminal::new(place, terminal_of(&self.key).is_some(), cores, cx)));
+            let terminal = cx.new(|cx| LiveTerminal::new(place, cores, cx));
+            cx.subscribe_in(&terminal, window, |this, _, Named(address): &Named, window, cx| {
+                this.peek(address, window, cx);
+            })
+            .detach();
+            self.live = Some(terminal);
         }
         if let Some(terminal) = &self.live {
             terminal.update(cx, |terminal, cx| {
+                terminal.plain = plain;
+                terminal.set_others(others);
                 if let Some(folder) = folder {
                     terminal.set_folder(folder, cx);
                 }
@@ -190,8 +225,13 @@ impl TerminalPane {
         };
         let Some(text) = self.screen.read(cx).text(session) else {
             let title = &session.session.title;
-            let why = why.unwrap_or_else(|| format!("{title}'s screen shows here once vibest reads it.").into());
-            return vec![placeholder("Terminal", &why, cx)];
+            // The terminal itself is there in a moment while it is attached.
+            let unread = self
+                .live
+                .is_none()
+                .then(|| format!("{title}'s screen shows here once vibest reads it."));
+            let why = why.or(unread.map(Refusal::from));
+            return why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect();
         };
         let [x, y] = look::get().terminal_padding;
         let line = cell_size(window).height;
@@ -231,6 +271,27 @@ impl TerminalPane {
         });
         std::iter::once(screen.into_any_element()).chain(why).collect()
     }
+}
+
+fn sessions(store: &Store) -> impl Iterator<Item = &Session> {
+    store.groups().iter().flat_map(|group| &group.sessions)
+}
+
+/// Where the terminal of the pane with this key is; None when it is out of this window's reach.
+pub fn place_of(key: &str, store: &Store) -> Option<Place> {
+    if let Some(address) = terminal_of(key) {
+        return Some(store.cores().at(address));
+    }
+    let session = sessions(store).find(|session| session_tab_key(session.environment_id(), session.id()) == key)?;
+    store.cores().place(&session.session)?.ok()
+}
+
+/// The other sessions in the core of this terminal, each with the address of its terminal.
+fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (String, &'a Session)> {
+    sessions(store).filter_map(move |session| {
+        let there = store.cores().place(&session.session)?.ok()?;
+        (there.socket == place.socket && there.address != place.address).then_some((there.address, session))
+    })
 }
 
 /// A command that helps, and a button that copies it.

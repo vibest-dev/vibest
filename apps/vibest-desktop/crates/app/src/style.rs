@@ -196,12 +196,3 @@ pub fn apply(window: &mut Window, cx: &mut App) {
     window.observe_window_appearance(|_, cx| load(cx)).detach();
     glass::install(window, cx);
 }
-
-/// Switches between light and dark (the settings button).
-pub fn toggle_mode(window: &mut Window, cx: &mut App) {
-    let next = match Kit::global(cx).is_dark() {
-        true => ThemeMode::Light,
-        false => ThemeMode::Dark,
-    };
-    Kit::change(next, Some(window), cx);
-}
