@@ -9,7 +9,7 @@ import {
   limited,
 } from "@vibest/cli/fakes/sessions-helpers"
 import { harnessIdOf, exitedAt, executionStateOf, terminalOf } from "@vibest/core/database/rows"
-import { PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import { CLAUDE, PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
@@ -17,6 +17,7 @@ import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
+import { claude } from "@vibest/plugin-harnesses"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { SessionId } from "@vibest/schema/id"
 import { Effect, HashMap, Ref } from "effect"
@@ -200,6 +201,35 @@ describe.concurrent("Session", () => {
         `(agy) hit a usage limit: rate_limit (5h exhausted; resets ${new Date(resetTime).toISOString()})`,
       )
     }),
+  )
+
+  test(
+    "a harness that reports its usage windows with the execution end has them listed, and its limit names the last reset",
+    Effect.gen(function* () {
+      const { id, row: started, sessionStore } = yield* runWorking(yield* makeRepository, "claude")
+      yield* (yield* Integration.Service).executionEnd(
+        { id, harness: "claude", process: started.process?.id },
+        JSON.stringify({
+          type: "execution.end",
+          reply: "",
+          failure: "usage limit: a usage window is used up",
+          rateLimits: [
+            { kind: "five_hour", percentUsed: 100, resetsAt: "2099-01-01T00:00:00Z" },
+            { kind: "seven_day", percentUsed: 100, resetsAt: "2099-01-03T00:00:00Z" },
+          ],
+        }),
+      )
+      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
+      assert.include((yield* sqlNotices(id)).at(-1), "(5h, 7d exhausted; resets 2099-01-03T00:00:00.000Z)")
+      assert.deepStrictEqual(
+        (yield* (yield* Subscriptions.Service).list).map((row) => [
+          row.harness,
+          row.limits.map((limit) => limit.window),
+        ]),
+        [["claude", ["5h", "7d"]]],
+      )
+    }),
+    { harnesses: [{ ...CLAUDE, executionEnd: claude.executionEnd! }] },
   )
 
   test(

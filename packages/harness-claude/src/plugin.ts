@@ -46,6 +46,7 @@ function nativeHost($: EngineInterface) {
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
     promptBox: async () => (await $.prompt.read()).text,
+    rateLimits: async () => (await $.session.usage()).rateLimits,
     abort: (turnId: string) => $.turn.abort({ turnId }),
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
@@ -514,19 +515,25 @@ export function register(on: On) {
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
 
       if (who) {
-        void inOrder(() => {
+        void inOrder(async () => {
           const executionId = bound
           bound = undefined
           initialPending = undefined
           launchOpen = false
+          const rateLimits = await host.rateLimits().catch(() => undefined)
 
           return report(host, hookRoute("claude", "execution-end"), {
             type: "execution.end",
             reply: event.answer,
             ...(event.reason === "aborted" && { interrupted: true }),
             ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
-            ...(event.reason === "error" && { failure: "error: the execution ended on an API error" }),
+            ...(event.reason === "error" && {
+              failure: rateLimits?.some((limit) => limit.percentUsed >= 100)
+                ? "usage limit: a usage window is used up"
+                : "error: the execution ended on an API error",
+            }),
             ...(executionId !== undefined && { executionId }),
+            ...(rateLimits !== undefined && { rateLimits }),
           })
         })
 
