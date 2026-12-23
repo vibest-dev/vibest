@@ -284,10 +284,11 @@ const make = Effect.gen(function* () {
     const now = yield* treeOf(at)
 
     if (blocked.length === 0) return { now, to: tree, files: yield* changed(at, now, tree) }
-    yield* onIndex(at, ["read-tree", "-m", tree])
-    yield* onFiles(at, ["update-index", "--force-remove"], blocked)
-    const to = yield* treeOf(at)
-    yield* onIndex(at, ["read-tree", "-m", now])
+    const goal = { ...at, index: `${at.index}.goal` }
+    yield* onIndex(goal, ["read-tree", tree])
+    yield* onFiles(goal, ["update-index", "--force-remove"], blocked)
+    const to = yield* treeOf(goal)
+    yield* fs.remove(goal.index)
 
     return { now, to, files: yield* changed(at, now, to) }
   })
