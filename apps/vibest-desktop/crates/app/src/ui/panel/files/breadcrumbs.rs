@@ -6,7 +6,7 @@ use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
 };
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, breadcrumb_menus};
 use vibest_state::panel_state::PanelItem;
@@ -15,7 +15,7 @@ use vibest_state::panel_tabs::{PanelFile, file_name};
 use super::folder::{PER_FOLDER, list_folder};
 use crate::exec::Exec;
 use crate::store::Store;
-use crate::style::{BODY, INLINE_ICON, META, RADIUS, color, palette};
+use crate::style::{BODY, INLINE_ICON, META, RADIUS, color, palette, scaled};
 use crate::ui::parts::{file_glyph, icon, id};
 
 /// The folder that is listed.
@@ -107,11 +107,11 @@ impl Breadcrumbs {
         let row = |name: String| -> Stateful<gpui_kit::Div> {
             h_flex()
                 .id(id(name))
-                .h(px(28.))
+                .h(scaled(28.))
                 .flex_none()
-                .gap(px(8.))
-                .px(px(8.))
-                .rounded(px(RADIUS))
+                .gap(scaled(8.))
+                .px(scaled(8.))
+                .rounded(scaled(RADIUS))
                 .cursor_pointer()
                 .hover(move |row| row.bg(hover))
         };
@@ -152,13 +152,13 @@ impl Breadcrumbs {
             .collect();
         v_flex()
             .id("file-path-folder")
-            .w(px(300.))
-            .max_h(px(320.))
+            .w(scaled(300.))
+            .max_h(scaled(320.))
             .overflow_y_scroll()
-            .text_size(px(BODY))
+            .text_size(scaled(BODY))
             .children(up)
             .when(!message.is_empty(), |list| {
-                list.child(div().p(px(8.)).text_color(color(p.muted)).child(message))
+                list.child(div().p(scaled(8.)).text_color(color(p.muted)).child(message))
             })
             .children(rows)
             .into_any_element()
@@ -178,9 +178,9 @@ impl Breadcrumbs {
             .tooltip(crumb.path.clone())
             .child(
                 div()
-                    .max_w(px(width))
+                    .max_w(scaled(width))
                     .truncate()
-                    .text_size(px(size))
+                    .text_size(scaled(size))
                     .text_color(color(tone))
                     .child(crumb.label),
             );

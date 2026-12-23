@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState, tree};
@@ -10,7 +11,7 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+    Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
 };
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{FolderEntry, dirty_folder_marks, filter_repo_files, is_muted_tree_entry};
@@ -21,7 +22,7 @@ use super::folder::{Folder, PER_FOLDER};
 use super::menu::tree_actions;
 use super::status::{status_color, status_letter};
 use crate::store::Store;
-use crate::style::{BODY, INLINE_ICON, META, RADIUS, color, palette};
+use crate::style::{BODY, INLINE_ICON, META, RADIUS, color, palette, scaled};
 use crate::ui::parts::{file_glyph, icon, icon_button, id};
 
 const ROW: f32 = 29.;
@@ -153,7 +154,8 @@ impl FileTree {
         let close = icon_button("files-filter-clear", "x", "Close search", false, cx)
             .on_click(cx.listener(|this, _, window, cx| this.end_search(window, cx)));
         let close_all = icon_button("files-collapse-all", "minus", "Collapse all folders", false, cx)
-            .on_click(cx.listener(|this, _, _, cx| this.folder.update(cx, |folder, cx| folder.close_all(cx))));
+            .on_click(cx.listener(|this, _, _, cx| this.folder.update(cx, |folder, cx| folder.close_all(cx))))
+            .test_support();
         let refresh = icon_button(
             "files-refresh",
             "mods/vibest-agents/refresh-cw.svg",
@@ -161,25 +163,26 @@ impl FileTree {
             false,
             cx,
         )
-        .on_click(cx.listener(|this, _, _, cx| this.folder.update(cx, |folder, cx| folder.refresh(cx))));
+        .on_click(cx.listener(|this, _, _, cx| this.folder.update(cx, |folder, cx| folder.refresh(cx))))
+        .test_support();
         h_flex()
-            .h(px(36.))
-            .px(px(8.))
-            .gap(px(4.))
+            .h(scaled(36.))
+            .px(scaled(8.))
+            .gap(scaled(4.))
             .flex_none()
             .map(|row| match self.searching {
                 true => row.child(
                     h_flex()
                         .flex_1()
                         .min_w_0()
-                        .h(px(28.))
-                        .rounded(px(RADIUS))
+                        .h(scaled(28.))
+                        .rounded(scaled(RADIUS))
                         .bg(color(p.hover))
                         .child(
                             Input::new(&self.query)
                                 .aria_label("Search files")
                                 .appearance(false)
-                                .text_size(px(META)),
+                                .text_size(scaled(META)),
                         )
                         .child(close),
                 ),
@@ -188,7 +191,7 @@ impl FileTree {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(META))
+                        .text_size(scaled(META))
                         .text_color(color(p.muted))
                         .child("workspace"),
                 ),
@@ -215,15 +218,15 @@ impl FileTree {
             let (parent, _) = path.rsplit_once('/').unwrap_or_default();
             ListItem::new(id(format!("filter-{path}")))
                 .selected(on)
-                .h(px(ROW))
-                .px(px(8.))
-                .rounded(px(RADIUS))
-                .text_size(px(BODY))
+                .h(scaled(ROW))
+                .px(scaled(8.))
+                .rounded(scaled(RADIUS))
+                .text_size(scaled(BODY))
                 .accessibility_label(path.clone())
                 .on_click(move |event, _, cx| open(&store, &folder, &target, event.click_count() == 2, cx))
                 .child(
                     h_flex()
-                        .gap(px(6.))
+                        .gap(scaled(6.))
                         .child(file_glyph(&path, palette(cx)))
                         .child(div().flex_none().child(file_name(&path).to_string()))
                         .child(
@@ -231,7 +234,7 @@ impl FileTree {
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(META))
+                                .text_size(scaled(META))
                                 .text_color(color(palette(cx).dim))
                                 .child(parent.to_string()),
                         )
@@ -241,7 +244,7 @@ impl FileTree {
         v_flex()
             .id("files-found")
             .size_full()
-            .p(px(4.))
+            .p(scaled(4.))
             .overflow_y_scroll()
             .children(rows)
             .when(none, |list| list.child(note("No matching files", cx)))
@@ -269,7 +272,7 @@ impl FileTree {
         let (store, files, dirty) = (self.store.clone(), self.folder.clone(), self.dirty.clone());
         v_flex()
             .size_full()
-            .p(px(4.))
+            .p(scaled(4.))
             .child(
                 div().flex_1().min_h_0().child(
                     tree(&self.tree, move |_, entry, selected, _, cx| {
@@ -308,9 +311,9 @@ impl Render for FileTree {
 
 fn note(text: impl Into<SharedString>, cx: &App) -> impl IntoElement + use<> {
     div()
-        .px(px(12.))
-        .py(px(8.))
-        .text_size(px(META))
+        .px(scaled(12.))
+        .py(scaled(8.))
+        .text_size(scaled(META))
         .text_color(color(palette(cx).dim))
         .child(text.into())
 }
@@ -359,7 +362,7 @@ fn row(
         (Some(status), _) => Some(status_letter(status, cx).into_any_element()),
         (None, Some(status)) => Some(
             div()
-                .size(px(6.))
+                .size(scaled(6.))
                 .flex_none()
                 .rounded_full()
                 .bg(status_color(*status, cx))
@@ -368,15 +371,15 @@ fn row(
         (None, None) => None,
     };
     ListItem::new(id(format!("file-{path}")))
-        .h(px(ROW))
-        .pl(px(10. + entry.depth() as f32 * INDENT))
-        .pr(px(8.))
-        .rounded(px(RADIUS))
-        .text_size(px(BODY))
+        .h(scaled(ROW))
+        .pl(scaled(10. + entry.depth() as f32 * INDENT))
+        .pr(scaled(8.))
+        .rounded(scaled(RADIUS))
+        .text_size(scaled(BODY))
         .text_color(color(if muted { p.dim } else { p.foreground }))
         .child(
             h_flex()
-                .gap(px(8.))
+                .gap(scaled(8.))
                 .child(glyph)
                 .child(div().flex_1().min_w_0().truncate().child(name))
                 .children(mark),

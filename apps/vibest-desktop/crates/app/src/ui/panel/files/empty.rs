@@ -1,10 +1,11 @@
 //! The Files page without an open file: what is changed in the folder.
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 use vibest_state::model::locale_compare;
 use vibest_state::panel_state::PanelItem;
@@ -13,7 +14,7 @@ use vibest_state::panel_tabs::{PanelTab, file_name};
 use super::folder::Folder;
 use super::status::status_letter;
 use crate::store::Store;
-use crate::style::{BODY, CHROME_ICON, META, RADIUS, color, palette};
+use crate::style::{BODY, CHROME_ICON, META, RADIUS, color, palette, scaled};
 use crate::ui::parts::{empty_state, file_glyph, icon, id};
 
 /// How many changed files are listed.
@@ -49,11 +50,11 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
         let (store, file) = (store.clone(), root.file(path));
         h_flex()
             .id(id(format!("changed-{path}")))
-            .h(px(29.))
+            .h(scaled(29.))
             .flex_none()
-            .px(px(8.))
-            .gap(px(6.))
-            .rounded(px(RADIUS))
+            .px(scaled(8.))
+            .gap(scaled(6.))
+            .rounded(scaled(RADIUS))
             .cursor_pointer()
             .hover(move |row| row.bg(hover))
             .on_click(move |_, _, cx| {
@@ -67,26 +68,27 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(META))
+                    .text_size(scaled(META))
                     .text_color(color(p.dim))
                     .child(parent.to_string()),
             )
             .child(status_letter(*status, cx))
+            .test_support()
     });
     v_flex()
         .id("files-empty-changed")
         .size_full()
         .overflow_y_scroll()
-        .p(px(20.))
-        .gap(px(10.))
-        .text_size(px(BODY))
+        .p(scaled(20.))
+        .gap(scaled(10.))
+        .text_size(scaled(BODY))
         .child(
             h_flex()
                 .justify_between()
-                .gap(px(8.))
+                .gap(scaled(8.))
                 .child(
                     h_flex()
-                        .gap(px(6.))
+                        .gap(scaled(6.))
                         .child(icon("git-compare", CHROME_ICON).text_color(color(p.muted)))
                         .child(
                             div()
@@ -98,19 +100,19 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
                     div()
                         .id("files-empty-open-changes")
                         .cursor_pointer()
-                        .text_size(px(META))
+                        .text_size(scaled(META))
                         .text_color(accent)
                         .hover(move |link| link.text_color(foreground))
                         .on_click(move |_, _, cx| open_changes(cx))
                         .child("Open diff →"),
                 ),
         )
-        .child(v_flex().gap(px(2.)).children(rows))
+        .child(v_flex().gap(scaled(2.)).children(rows))
         .when(shown < changed.len() || marks.more > 0, |page| {
             page.child(
                 div()
-                    .px(px(8.))
-                    .text_size(px(META))
+                    .px(scaled(8.))
+                    .text_size(scaled(META))
                     .text_color(color(p.dim))
                     .child(format!("Showing {shown} of {total}; Open diff shows them all")),
             )

@@ -110,27 +110,24 @@ impl Folder {
         self.entries.values().any(|entries| entries.len() > PER_FOLDER)
     }
 
-    /// Shows another folder, with the folders in it that were open the last time.
-    pub fn show(&mut self, root: TreeRoot, cx: &mut Context<Self>) {
-        if root == self.root {
+    /// Shows this folder until `rest`, with the folders in it that were open the last time: reads it now, and whenever it
+    /// may have changed.
+    pub fn follow(&mut self, root: TreeRoot, cx: &mut Context<Self>) {
+        let same = root == self.root;
+        if same && self.following.is_some() {
             return;
         }
-        let open = self.left_open.remove(&root.key).unwrap_or_default();
-        let left = std::mem::replace(&mut self.root, root);
-        self.left_open.insert(left.key, std::mem::replace(&mut self.open, open));
-        self.entries.clear();
-        self.marks = Marks::default();
-        self.files = None;
-        self.finding = None;
-        self.problem = None;
-        self.refresh(cx);
-        if self.following.is_some() {
-            self.follow(cx);
+        if !same {
+            let open = self.left_open.remove(&root.key).unwrap_or_default();
+            let left = std::mem::replace(&mut self.root, root);
+            self.left_open.insert(left.key, std::mem::replace(&mut self.open, open));
+            self.entries.clear();
+            self.marks = Marks::default();
+            self.files = None;
+            self.finding = None;
+            self.reading = None;
+            self.problem = None;
         }
-    }
-
-    /// Reads the folder now, and whenever it may have changed until `rest`.
-    pub fn follow(&mut self, cx: &mut Context<Self>) {
         let here = self.root.cwd.clone().filter(|_| self.root.on.is_none());
         self.following = Some(cx.spawn(async move |this, cx| {
             let watch = here.and_then(|folder| Watch::new(Path::new(&folder)));
@@ -146,6 +143,7 @@ impl Folder {
                 due(watch.as_ref(), cx.background_executor()).await;
             }
         }));
+        cx.notify();
     }
 
     /// The page is not shown any more.
