@@ -212,49 +212,12 @@ impl Shell {
             .into_any_element()
     }
 
-    /// What the window's keys do. A key of a page that is not built goes on to the program in the terminal.
-    fn actions(&self, window: Div) -> Div {
+    /// What the window's keys do. Those of a project are there while it is on screen, so that the lists of commands
+    /// leave them out elsewhere.
+    fn actions(&self, window: Div, cx: &App) -> Div {
         let store = &self.store;
         let window = window
             .on_action(Store::on::<keys::ToggleSidebar, _>(store, Store::toggle_sidebar))
-            .on_action(Store::on::<keys::TogglePanel, _>(store, |store, cx| {
-                let mode = match store.panel_mode() {
-                    PanelMode::Hidden => PanelMode::Split,
-                    _ => PanelMode::Hidden,
-                };
-                store.set_panel_mode(mode, cx);
-            }))
-            .on_action(Store::on::<keys::NewSession, _>(store, |store, cx| {
-                if let Some(project) = store.group().map(|group| group.key.clone()) {
-                    store.open_start(&project, None, cx);
-                }
-            }))
-            .on_action({
-                let store = store.clone();
-                move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx)
-            })
-            .on_action(Store::on::<keys::NextTab, _>(store, |store, cx| store.step_tab(1, cx)))
-            .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
-                store.step_tab(-1, cx)
-            }))
-            .on_action({
-                let store = store.clone();
-                move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&store, window, cx)
-            })
-            .on_action({
-                let store = store.clone();
-                move |select: &keys::SelectTab, _, cx| {
-                    store.update(cx, |store, cx| {
-                        let at = store.group().and_then(|group| {
-                            let tab = store.tabs(&group.key).get(select.0 - 1)?;
-                            Some((group.key.clone(), tab.key()))
-                        });
-                        if let Some((project, tab)) = at {
-                            store.select_tab(&project, &tab, cx);
-                        }
-                    });
-                }
-            })
             .on_action({
                 let store = store.clone();
                 move |select: &keys::SelectProject, _, cx| {
@@ -271,6 +234,9 @@ impl Shell {
                 window.on_action(Store::on::<keys::OpenSettings, _>(store, |store, cx| {
                     store.open(Page::Settings, cx);
                 }))
+            })
+            .when(store.read(cx).group().is_some(), |window| {
+                project_actions(window, store)
             });
         let window = opens::<keys::SwitchProject>(window, switcher::OPEN, store);
         let window = opens::<keys::SwitchProjectBack>(window, switcher::OPEN_BACK, store);
@@ -278,6 +244,48 @@ impl Shell {
         let window = opens::<keys::OpenGoTo>(window, go_to::OPEN, store);
         opens::<keys::OpenShortcuts>(window, shortcuts::OPEN, store)
     }
+}
+
+fn project_actions(window: Div, store: &Entity<Store>) -> Div {
+    window
+        .on_action(Store::on::<keys::TogglePanel, _>(store, |store, cx| {
+            let mode = match store.panel_mode() {
+                PanelMode::Hidden => PanelMode::Split,
+                _ => PanelMode::Hidden,
+            };
+            store.set_panel_mode(mode, cx);
+        }))
+        .on_action(Store::on::<keys::NewSession, _>(store, |store, cx| {
+            if let Some(project) = store.group().map(|group| group.key.clone()) {
+                store.open_start(&project, None, cx);
+            }
+        }))
+        .on_action({
+            let store = store.clone();
+            move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx)
+        })
+        .on_action(Store::on::<keys::NextTab, _>(store, |store, cx| store.step_tab(1, cx)))
+        .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
+            store.step_tab(-1, cx)
+        }))
+        .on_action({
+            let store = store.clone();
+            move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&store, window, cx)
+        })
+        .on_action({
+            let store = store.clone();
+            move |select: &keys::SelectTab, _, cx| {
+                store.update(cx, |store, cx| {
+                    let at = store.group().and_then(|group| {
+                        let tab = store.tabs(&group.key).get(select.0 - 1)?;
+                        Some((group.key.clone(), tab.key()))
+                    });
+                    if let Some((project, tab)) = at {
+                        store.select_tab(&project, &tab, cx);
+                    }
+                });
+            }
+        })
 }
 
 /// The window's width in points.
@@ -345,7 +353,7 @@ impl Render for Shell {
                 this.store
                     .update(cx, |store, cx| store.set_sidebar_width(shown.sidebar, cx));
             }));
-        let window = self.actions(window).children(sidebar).child(
+        let window = self.actions(window, cx).children(sidebar).child(
             v_flex()
                 .flex_1()
                 .min_w_0()

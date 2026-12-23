@@ -74,8 +74,8 @@ fn go_to_opens_the_terminal_that_is_typed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_shortcuts_are_listed_once_a_command(cx: &mut TestAppContext) {
-    let (window, _) = open_window(cx, snapshot_of("machines"));
+fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
+    let (window, store) = open_window(cx, snapshot_of("machines"));
     press(cx, window, "cmd-/");
     frame(cx, window);
     let listed = |cx: &mut TestAppContext, name: &str| {
@@ -87,4 +87,13 @@ fn the_shortcuts_are_listed_once_a_command(cx: &mut TestAppContext) {
         assert!(listed(cx, name), "{name}");
     }
     assert!(!listed(cx, "tab.select:2"));
+
+    // Where no project is on screen, its commands are not there either.
+    press(cx, window, "escape");
+    store.update(cx, |store, cx| store.open(Page::Attention, cx));
+    frame(cx, window);
+    press(cx, window, "cmd-/");
+    frame(cx, window);
+    assert!(listed(cx, "sidebar.toggle"));
+    assert!(!listed(cx, "tab.close") && !listed(cx, "panel.toggle"));
 }
