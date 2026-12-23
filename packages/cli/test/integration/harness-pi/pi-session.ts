@@ -20,10 +20,6 @@ export type FakeContext = {
   readonly abort?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
   readonly ui?: { readonly notify: (message: string) => void }
-  readonly model?: { readonly provider: string; readonly id: string; readonly reasoning: boolean }
-  readonly thinkingLevel?: string
-  readonly getContextUsage?: () => { readonly tokens: number; readonly contextWindow: number } | undefined
-  readonly modelRegistry?: { readonly find: (provider: string, id: string) => FakeContext["model"] }
 }
 
 export type FakeAnswer = Schema.Json | undefined | void
@@ -81,11 +77,9 @@ export const session = (env: Record<string, string>) =>
     const renderers: Array<unknown> = []
     const controls: Array<string> = []
 
-    const fake: Omit<PiApi, "on" | "getCommands"> &
-      Pick<ExtensionAPI, "registerToolRenderer"> & {
-        getCommands: () => ReadonlyArray<{ readonly name: string; readonly description?: string }>
-        on: (event: string, handler: FakeHandler) => () => void
-      } = {
+    const fake: Pick<ExtensionAPI, "sendMessage" | "registerToolRenderer"> & {
+      on: (event: string, handler: FakeHandler) => () => void
+    } = {
       on: (event, handler) => {
         handlers.set(event, [...(handlers.get(event) ?? []), handler])
 
@@ -96,14 +90,27 @@ export const session = (env: Record<string, string>) =>
           )
       },
       sendMessage: (message, options) => void messages.push({ message, options }),
-      sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
-      setModel: async ({ provider, id }) => controls.push(`model ${provider}/${id}`) > 0,
-      setThinkingLevel: (level) => void controls.push(`effort ${level}`),
-      getCommands: () => [{ name: "fix", description: "Fix it" }],
       registerToolRenderer: (resolver) => void renderers.push(resolver),
     }
 
-    const api = fake as PiApi & Pick<ExtensionAPI, "registerToolRenderer">
+    const controlled: Omit<PiApi, "on" | "sendMessage"> = {
+      sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
+      setModel: async ({ provider, id }) => controls.push(`model ${provider}/${id}`) > 0,
+      setThinkingLevel: (level) => void controls.push(`effort ${level}`),
+      getCommands: () => [
+        {
+          name: "fix",
+          description: "Fix it",
+          source: "prompt",
+          sourceInfo: { path: "fix.md", source: "local", scope: "user", origin: "top-level" },
+        },
+      ],
+    }
+
+    const api = {
+      ...(fake as Pick<ExtensionAPI, "on" | "sendMessage" | "registerToolRenderer">),
+      ...controlled,
+    }
 
     const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
       Effect.promise(async () => {

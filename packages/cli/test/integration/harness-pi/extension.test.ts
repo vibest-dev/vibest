@@ -729,17 +729,15 @@ describe("pi-vibest", () => {
         VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
       })
 
-      yield* s.emit(
-        "session_start",
-        { reason: "startup" },
-        {
-          ...tuiStart,
-          model: { provider: "zai", id: "glm-5.4", reasoning: true },
-          thinkingLevel: "high",
-          getContextUsage: () => ({ tokens: 4200, contextWindow: 200_000 }),
-          modelRegistry: { find: (provider, model) => ({ provider, id: model, reasoning: true }) },
-        },
-      )
+      const ctx = {
+        ...tuiStart,
+        model: { provider: "zai", id: "glm-5.4", reasoning: true },
+        thinkingLevel: "high",
+        getContextUsage: () => ({ tokens: 4200, contextWindow: 200_000 }),
+        modelRegistry: { find: (provider: string, id: string) => ({ provider, id, reasoning: true }) },
+      }
+
+      yield* s.emit("session_start", { reason: "startup" }, ctx)
 
       assert.deepStrictEqual(
         yield* until(user["experimental.session.chat"]({ params }), (chat) => chat.context !== null),
