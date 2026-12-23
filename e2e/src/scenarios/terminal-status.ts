@@ -9,6 +9,7 @@ import { Predicate, type Schema } from "effect"
 import type { Check } from "../check.ts"
 import { heldReplies, sseHeaders } from "../fake-model.ts"
 import { followingText } from "../live-text.ts"
+import { sessionChat } from "../session-chat.ts"
 import { binary, checkout, expect, needs, row, rows, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { inboxRows } from "./delivery.ts"
@@ -318,7 +319,9 @@ const piWorker = async (
   model: ReturnType<typeof fakeModel>,
   worker: (harness: string, flags: Array<string>) => Promise<string>,
 ) => {
-  const folder = await piShadow(path.join(w.root, "pi-status"), "first-run", { fake: { baseUrl: model.url + "/v1" } })
+  const folder = await piShadow(path.join(w.root, "pi-status"), "first-run", {
+    fake: { baseUrl: model.url + "/v1", models: ["m", "m2"] },
+  })
 
   return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
 }
@@ -607,6 +610,64 @@ const checks: ReadonlyArray<Check> = [
           expect(whole === "WRITTEN-one,SEND-NOW,WRITTEN-two", `the transcript: ${whole}`)
           expect(executions() === "completed", `the executions: ${executions()}`)
         })
+      }),
+  },
+  {
+    id: "S98",
+    title:
+      "a real Claude (fake model) reports its model, how full its context is and its commands; a new effort and a new model given through the api are what it goes on with, and Claude keeps the model as the person's default",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S98", "claude", async ({ env, model, worker }) => {
+        const claude = await worker("claude")
+        const at = { cwd: w.repository, env }
+        const chat = sessionChat(w, claude, at)
+        await model.next("ready")
+
+        const first = await chat.until(
+          "what Claude runs with",
+          (known) => known.model !== null && known.context !== null && known.commands.length > 0,
+        )
+
+        await w.writeEvidence(path.join(evidence, "S98-chat.json"), JSON.stringify(first, null, 2))
+        expect(first.changes === "default", `a change reaches: ${first.changes}`)
+        await chat.change({ type: "effort", effort: "low" })
+        await chat.until("the new effort", ({ effort }) => effort === "low")
+        await chat.change({ type: "model", provider: null, model: "haiku" })
+        await chat.until("the new model", (known) => known.model?.model.includes("haiku") === true)
+        const settings = await fs.readFile(path.join(w.config.claude, "settings.json"), "utf8")
+        await w.writeEvidence(path.join(evidence, "S98-settings.json"), settings)
+        expect(settings.includes("haiku"), "Claude did not keep the model as the default")
+        await w.ok(["send", claude, "--", "Go on."], at)
+        await model.next("on the new model")
+        const asked = model.stages.findLast(({ event }) => event.startsWith("model waiting"))?.event
+        expect(asked?.includes("haiku") === true, `the next turn: ${asked}`)
+      }),
+  },
+  {
+    id: "S98-pi",
+    covers: ["S98"],
+    title:
+      "a real Pi (fake model) reports its model and its commands; a model given through the api is what it goes on with, and a skill run through the api reaches the model",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S98-pi", "pi", async ({ env, model, worker }) => {
+        const pi = await piWorker(w, model, worker)
+        const chat = sessionChat(w, pi, { cwd: w.repository, env })
+        await model.next("ready")
+
+        const first = await chat.until(
+          "what Pi runs with",
+          (known) => known.model?.model === "m" && known.commands.some(({ name }) => name.startsWith("skill:")),
+        )
+
+        await w.writeEvidence(path.join(evidence, "S98-pi-chat.json"), JSON.stringify(first, null, 2))
+        expect(first.changes === "session", `a change reaches: ${first.changes}`)
+        await chat.change({ type: "model", provider: "fake", model: "m2" })
+        await chat.until("the new model", (known) => known.model?.model === "m2")
+        const skill = first.commands.find(({ name }) => name.startsWith("skill:"))!.name
+        await chat.change({ type: "command", name: skill, args: "" })
+        await model.next("the skill is read")
+        const asked = model.stages.findLast(({ event }) => event.startsWith("model waiting"))?.event
+        expect(asked === "model waiting m2", `the skill's turn: ${asked}`)
       }),
   },
 ]

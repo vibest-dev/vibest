@@ -7,6 +7,7 @@ import type { Check } from "../check.ts"
 import { entryRun, heldReplies, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
 import { followingText } from "../live-text.ts"
+import { sessionChat } from "../session-chat.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -638,10 +639,41 @@ const chat: Check = {
   },
 }
 
+const controls: Check = {
+  id: "S98-opencode",
+  covers: ["S98"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: it reports its model, and the model given through the api is what the session goes on with",
+  run: async (w, evidence) => {
+    const o = await openCodeWorld(w, "hc", "occontrols", twoModelsNoDefault)
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("oc-a-first")
+      ids.push(id)
+      await until("the first execution", () => o.ended(id, 1), 180_000)
+      const controlled = sessionChat(w, id, { cwd: o.repo, env: o.cliEnv })
+      const first = await controlled.until("what OpenCode runs with", ({ model }) => model !== null)
+      await w.writeEvidence(path.join(evidence, "S98-opencode-chat.json"), JSON.stringify(first, null, 2))
+      expect(first.changes === "session", `a change reaches: ${first.changes}`)
+      const other = first.model?.model === "a" ? "b" : "a"
+      await controlled.change({ type: "model", provider: "fake", model: other })
+      await controlled.until("the new model", ({ model }) => model?.model === other)
+      await o.send(id, "oc-a-again")
+      await until("the second execution", () => o.ended(id, 2), 60_000)
+      const asked = o.model.models.findLast(({ task }) => task.includes("oc-a-again"))?.model
+      expect(asked === other, `the next turn ran on ${asked}, not ${other}`)
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
 const checks: ReadonlyArray<Check> = [
   listed,
   steered,
   chat,
+  controls,
   fullIntegration("hc"),
   fullIntegration("rex"),
   draftAndChild,

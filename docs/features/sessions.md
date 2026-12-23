@@ -345,6 +345,21 @@ Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, an
 only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
 instead. What a subagent inside the harness writes is not part of it.
 
+## S98. What an agent runs with, and changing it
+
+`experimental.session.chat` (the user only) says what the harness of a running session reports: its model, its effort and
+the efforts it offers, how full its context is, and its commands and skills. `session.chat.changed` on the event stream
+says when to read it again. `experimental.session.control` changes the model or the effort, or runs one of the commands;
+the harness does it at once or when its turn ends, and the facts say so then. A session that does not run, or a harness
+that does not offer what is asked, answers `ControlNotOffered`. `harness.models` lists the models.
+
+`changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
+the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here. The
+views say it in the menu. A message that starts with one of the commands (`/compact keep the plan`) runs that command.
+
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed here. For Grok and agy the
+view shows the model the session started on, and the rest stays in the terminal. vibestd keeps the facts in memory.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
