@@ -172,6 +172,10 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.session"]["experimental.session.transcript"]({ params: { sessionId: id }, query: {} }),
         ],
         [
+          "experimental.session.transcript.live",
+          c["server.session"]["experimental.session.transcript.live"]({ params: { sessionId: id } }),
+        ],
+        [
           "experimental.session.queue",
           c["server.session"]["experimental.session.queue"]({ params: { sessionId: id } }),
         ],

@@ -16,6 +16,7 @@ import { SessionQueue } from "@vibest/core/session/queue"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
@@ -100,6 +101,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const transcript = yield* Transcript.Service
     const queue = yield* SessionQueue.Service
     const requests = yield* SessionRequests.Service
+    const writing = yield* SessionWriting.Service
 
     const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
       userOnly(method, why).pipe(
@@ -581,6 +583,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
             : yield* transcript.part(resolved, query.part)
         }),
+      )
+      .handle("experimental.session.transcript.live", ({ params: { sessionId: id } }) =>
+        Effect.map(personSession("experimental.session.transcript.live", id), writing.watch),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {
