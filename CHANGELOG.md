@@ -5,12 +5,12 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ## 0.0.4
 
-Machines are now called environments, and you can connect two of them without SSH. The first `vibest` sets up your defaults, `vibest web` opens a web UI, and a message sent with `--steer` reaches a working Claude, Pi or OpenCode agent without stopping it (agy and Grok are still interrupted). Several defaults, commands and JSON fields changed: read the breaking changes before you upgrade scripts or plugins.
+Machines are now called environments, and you can connect two of them without SSH. The first `vibest` guides you through setup, `vibest web` opens a web UI, and a message sent with `--steer` reaches a working Claude, Pi or OpenCode agent without stopping it (agy and Grok are still interrupted). Several defaults, commands and JSON fields changed: read the breaking changes before you upgrade scripts or plugins.
 
 ### New
 
-- **First run:** `vibest` finds your terminal runtime and harness (the coding CLI an agent runs in), asks when there is a choice, and saves the answers. With no runtime it offers to install herdr-core. `vibest config` shows the defaults and `vibest config set <key> <value>` changes them.
-- **Starting a session:** After the first run, `vibest` in a terminal lets you pick the agent for a new session. `vibest -- "fix the login page"` starts a session with its first prompt.
+- **First run:** `vibest` finds your terminal runtime (or offers to install herdr-core), asks which agent to start, and finds your harness (the coding CLI the agent runs in). It asks about the runtime and harness only when there is a choice, and saves both. `vibest config` shows the defaults and `vibest config set <key> <value>` changes them.
+- **Starting a session:** In a terminal, `vibest` asks which agent to start; press Enter for `coordinator`, the first in the list. The choice is not saved: run `vibest config set defaultVibestAgent <agent>` to start that agent without being asked. `vibest -- "fix the login page"` starts a session with its first prompt.
 - **Environments without SSH:** Run `vibest environment invite` on one machine and the command it prints on the other. The code works once, within 10 minutes, and gives control of the machine that made it.
 - **Web UI:** `vibest web` opens your projects, issues, agents, attention items and automations in the browser. It shows the conversations of Claude and agy sessions; other harnesses are not supported yet.
 - **Agents:** Your agent can hand work to three new agents: `explorer` finds code, `planner` writes a plan and `reviewer` reviews a change (`vibest run --agent explorer -- "<task>"`). All three are told to change no code. The new skills `brainstorm`, `bug-hunt`, `deep-research` and `swarm` describe ways for several agents to work together.
@@ -33,7 +33,7 @@ For a new installation, run `npm i -g @vibest/cli`. Vibest is still in public be
 
 - Replace `vibest machine` with `vibest environment` and `--machine <name>` with `--environment-id <uuid>`. `login`, `upgrade` and `remove` take the UUID from `vibest environment ls`, not the name.
 - In `vibest.json`, rename `defaultHarness` to `defaultVibestHarness` and `defaultRuntime` to `defaultVibestRuntime`; the old keys are ignored. They now apply only to sessions you open with `vibest`. Replace `vibest onboard` with `vibest config set <key> <value>`.
-- `vibest` starts the `general` agent instead of `coordinator`. To keep the old default, run `vibest config set defaultVibestAgent coordinator`.
+- In a terminal, `vibest` asks which agent to start instead of always starting `coordinator`. To start `coordinator` without being asked, run `vibest config set defaultVibestAgent coordinator`. Without a terminal and with no default set, `vibest` starts `general`.
 - Claude is no longer started when no harness was chosen. Without a terminal, pass `--detach`, `--harness` and `--runtime`, or set the last two as defaults first.
 - `vibest server restart` now offers to restart running agents even when they are up to date, and `--yes` restarts them without asking. Answer no to leave them running. When an agent runs it or `vibest upgrade`, only the agents of its project restart.
 - `vibest environment add --install` over SSH now also copies this machine's herdr-core to the other one, without asking, when no terminal runtime is running there. Leave out `--install` to be asked first.
