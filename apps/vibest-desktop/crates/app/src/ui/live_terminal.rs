@@ -1,5 +1,6 @@
 //! A herdr-core terminal in the window: herdr-app's view of it, attached once it is drawn and for as long as the entity
-//! exists. Hidden, it stays attached and keeps its images, scroll position, selection and find field.
+//! exists. Hidden, it stays attached and keeps its images, scroll position, selection and find field, and starts nothing:
+//! it looks for its core, attaches and takes the keyboard only between `show` and `hide`.
 //!
 //! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`: a split or a
 //! terminal without a session is one more of them. Opening a new terminal is a call on the core `Cores::open` returns.
@@ -15,7 +16,7 @@ use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
     Subscription, Task, Window, div,
 };
 use vibest_api::types::SessionInfo;
@@ -110,45 +111,31 @@ pub struct LiveTerminal {
     place: Place,
     /// Where relative paths in its text start.
     directory: Option<PathBuf>,
+    cores: Cores,
     /// Its view, once there is a core to attach to.
     shown: Option<Shown>,
     /// Attached at least once; its last screen stays after the program ends or the core goes away.
     live: bool,
     /// Why it is not live, while it is tried again.
     refusal: Option<String>,
-    /// The keyboard was asked for before there was a view to give it to.
-    wants_focus: bool,
-    _attach: Task<()>,
+    /// Has the keyboard until there is a view to give it to.
+    focus: FocusHandle,
+    /// Looks for the core while the terminal is on screen.
+    connecting: Option<Task<()>>,
     _theme: Subscription,
 }
 
 impl LiveTerminal {
-    pub fn new(
-        place: Place,
-        directory: Option<PathBuf>,
-        cores: Cores,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let socket = place.socket.clone();
-        let attach = cx.spawn_in(window, async move |this, cx| {
-            while let Ok(waits) = this.read_with(cx, |this, cx| this.waits_for_core(cx)) {
-                if waits {
-                    let (cores, socket) = (cores.clone(), socket.clone());
-                    let core = cx.background_executor().spawn(async move { cores.open(&socket) }).await;
-                    let _ = cx.update(|window, cx| this.update(cx, |this, cx| this.connected(core, window, cx)));
-                }
-                cx.background_executor().timer(RETRY).await;
-            }
-        });
+    pub fn new(place: Place, directory: Option<PathBuf>, cores: Cores, cx: &mut Context<Self>) -> Self {
         Self {
             place,
             directory,
+            cores,
             shown: None,
             live: false,
             refusal: None,
-            wants_focus: false,
-            _attach: attach,
+            focus: cx.focus_handle(),
+            connecting: None,
             _theme: cx.observe_global::<Theme>(|this, cx| {
                 if let Some(view) = this.view() {
                     view.read(cx).refresh_theme();
@@ -181,7 +168,7 @@ impl LiveTerminal {
     /// Gives it the keyboard, as a person's choice: a core that lets one viewer decide the size follows this one.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.view().cloned() else {
-            self.wants_focus = true;
+            self.focus.focus(window, cx);
             return;
         };
         if self.has_focus(window, cx) {
@@ -191,30 +178,48 @@ impl LiveTerminal {
         view.read(cx).focus_target(cx).focus(window, cx);
     }
 
-    /// Tells the program it lost the keyboard while the pane is not drawn.
-    pub fn hide(&self, cx: &mut Context<Self>) {
+    /// It is on screen: it looks for its core now, and again whenever the core goes away.
+    pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.connecting.is_some() {
+            return;
+        }
+        self.connecting = Some(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(waits) = this.read_with(cx, |this, cx| this.waits_for_core(cx)) {
+                if let Some((cores, socket)) = waits {
+                    let core = cx.background_executor().spawn(async move { cores.open(&socket) }).await;
+                    let _ = cx.update(|window, cx| this.update(cx, |this, cx| this.connected(core, window, cx)));
+                }
+                cx.background_executor().timer(RETRY).await;
+            }
+        }));
+    }
+
+    /// It is not on screen: it keeps the terminal it has, whose program hears that the keyboard is gone.
+    pub fn hide(&mut self, cx: &mut Context<Self>) {
+        self.connecting = None;
         if let Some(view) = self.view() {
             view.update(cx, |view, _| view.blur());
         }
     }
 
-    fn waits_for_core(&self, cx: &App) -> bool {
-        self.view().is_none_or(|view| view.read(cx).lost)
+    /// Where to look for its core, while it has none.
+    fn waits_for_core(&self, cx: &App) -> Option<(Cores, PathBuf)> {
+        self.view()
+            .is_none_or(|view| view.read(cx).lost)
+            .then(|| (self.cores.clone(), self.place.socket.clone()))
     }
 
     fn connected(&mut self, core: Result<Arc<Core>, String>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(view) = self.view() {
-            if let Ok(core) = core {
-                view.update(cx, |view, cx| view.reattach_if_needed(core, cx));
+        match (core, self.view().cloned()) {
+            (Ok(core), Some(view)) => view.update(cx, |view, cx| view.reattach_if_needed(core, cx)),
+            (Ok(core), None) => {
+                self.shown = Some(self.attach(core, window, cx));
+                if self.focus.is_focused(window) {
+                    self.focus(window, cx);
+                }
             }
-            return;
-        }
-        match core {
-            Ok(core) => self.shown = Some(self.attach(core, window, cx)),
-            Err(why) => self.refusal = Some(why),
-        }
-        if std::mem::take(&mut self.wants_focus) {
-            self.focus(window, cx);
+            (Err(_), Some(_)) => {}
+            (Err(why), None) => self.refusal = Some(why),
         }
         cx.notify();
     }

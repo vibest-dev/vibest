@@ -69,7 +69,7 @@ text and dropping a file work as in herdr-app, and Option is Alt. Choosing a ses
 keyboard. The app attaches to a terminal when its tab first shows, and stays attached behind other tabs, so images, the
 scroll position, the selection and the find field are there again; it lets go when the tab goes or the session ends, and
 nothing in the terminal ends with that. When the connection to herdr-core drops, the last screen stays until the app has
-attached again, which it does by itself.
+attached again, which it does by itself, for a terminal behind another tab when that tab shows again.
 
 A session in another runtime, one on a machine this machine's core does not show, and one whose herdr-core does not
 answer, does not fit or does not reach the terminal yet, shows its last screen as text, with a line that says why. The app never starts herdr-core. It finds the core as vibest does, from

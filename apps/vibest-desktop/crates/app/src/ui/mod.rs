@@ -315,7 +315,7 @@ impl Desktop {
             .collect();
     }
 
-    /// Attaches the shown session's terminal the first time it is on screen, and takes the keyboard from the others.
+    /// Tells each terminal whether it is on screen, and makes the shown session's the first time it is.
     fn follow_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = std::mem::take(&mut self.focus_terminal);
         let shown = self.shown_session().filter(|_| !self.panel_full);
@@ -337,14 +337,17 @@ impl Desktop {
                 };
                 let directory = session.local.then(|| PathBuf::from(&session.session.directory));
                 let cores = self.cores.clone();
-                let terminal = cx.new(|cx| LiveTerminal::new(place, directory, cores, window, cx));
+                let terminal = cx.new(|cx| LiveTerminal::new(place, directory, cores, cx));
                 self.terminals.insert(key, terminal.clone());
                 terminal
             }
         };
-        if chosen {
-            terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
-        }
+        terminal.update(cx, |terminal, cx| {
+            terminal.show(window, cx);
+            if chosen {
+                terminal.focus(window, cx);
+            }
+        });
     }
 
     fn terminal_of(&self, session: &Session) -> Option<&Entity<LiveTerminal>> {

@@ -1,9 +1,9 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/terminal.rs), Apache-2.0.
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
-//! over its own connection, Option is always Alt, a view attaches only once its pane is laid out, dropping it detaches it
-//! even while it attaches, its last screen stays until a new attach has succeeded, a right click is left to the element
-//! around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are
-//! gone.
+//! over its own connection, Option is always Alt, a view attaches, also again, only once its pane is laid out, dropping
+//! it detaches it even while it attaches, its last screen stays until a new attach has succeeded, a right click is left
+//! to the element around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or
+//! herdr-app's menus are gone.
 //!
 //! A pane showing one core terminal: bytes in from the core, frames drawn
 //! with GPUI, keys and mouse encoded by libghostty-vt and sent back.
@@ -444,6 +444,8 @@ impl TerminalView {
         self.ended = None;
         self.lost = false;
         self.reattaching = true;
+        // Its pane can have another size by now, or not be on screen.
+        self.grid.borrow_mut().attach_ready = false;
         self.connect(core, true, cx);
         cx.notify();
     }
