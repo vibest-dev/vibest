@@ -58,7 +58,7 @@
       "outputs": ["$TURBO_ROOT$/skills/a2ui/SKILL.md"]
     },
     "@vibest/website#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/features/**", "$TURBO_ROOT$/docs/design/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/*.md"],
       "outputs": [".vercel/output/**"]
     },
     "dev": {

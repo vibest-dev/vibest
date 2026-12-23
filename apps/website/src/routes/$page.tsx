@@ -1,11 +1,9 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router"
-import { sections } from "virtual:docs"
+import { pages } from "virtual:docs"
 
-export const Route = createFileRoute("/$section/$page")({
+export const Route = createFileRoute("/$page")({
   loader: async ({ params }) => {
-    const page = sections
-      .flatMap((section) => section.pages)
-      .find((candidate) => candidate.section === params.section && candidate.page === params.page)
+    const page = pages.find((candidate) => candidate.page === params.page)
 
     if (!page) throw notFound()
 
@@ -19,24 +17,15 @@ export const Route = createFileRoute("/$section/$page")({
       <div className="docs">
         <details className="sidebar" open>
           <summary>Menu</summary>
-          {sections.map((section) => (
-            <section key={section.title}>
-              <h2>{section.title}</h2>
-              <ul>
-                {section.pages.map((page) => (
-                  <li key={page.page}>
-                    <Link
-                      to="/$section/$page"
-                      params={{ section: page.section, page: page.page }}
-                      activeProps={{ className: "active" }}
-                    >
-                      {page.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+          <ul>
+            {pages.map((page) => (
+              <li key={page.page}>
+                <Link to="/$page" params={{ page: page.page }} activeProps={{ className: "active" }}>
+                  {page.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </details>
         <main className="doc" dangerouslySetInnerHTML={{ __html: doc.html }} />
         <nav className="outline" aria-label="On this page">

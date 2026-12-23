@@ -12,11 +12,10 @@ declare module "virtual:docs" {
   }
 
   export interface Page {
-    readonly section: string
     readonly page: string
     readonly title: string
     readonly load: () => Promise<{ readonly default: Doc }>
   }
 
-  export const sections: readonly { readonly title: string; readonly pages: readonly Page[] }[]
+  export const pages: readonly Page[]
 }

@@ -1,8 +1,8 @@
 # vibest website
 
 The landing page and the documentation, built with [TanStack Start](https://tanstack.com/start) (React) and deployed to
-Vercel. The documentation pages are rendered at build time from `docs/features` and `docs/design` in the repository
-root, and every page is prerendered.
+Vercel. The documentation pages are the files of `docs/` in the repository root that `published` in `markdown.ts` names,
+rendered at build time. A link in them to any other repository file goes to GitHub. Every page is prerendered.
 
 ## Develop
 
