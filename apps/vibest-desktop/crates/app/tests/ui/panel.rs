@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::store::Store;
+use vibest_desktop::ui::overlay::peek;
 use vibest_state::groups::group_agents;
 use vibest_state::panel_tabs::PanelTab;
 
@@ -219,11 +220,9 @@ fn an_issue_gets_another_status_and_another_title(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn an_agents_card_opens_its_session_and_its_issue_is_found_in_issues(cx: &mut TestAppContext) {
+fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestAppContext) {
     let mut fixture = fixture("focus");
     let issue = &mut fixture["issues"].as_object_mut().unwrap().values_mut().next().unwrap()[1];
-    // What is over is folded, until something leads to it.
-    issue["status"] = "done".into();
     issue["sessions"][0]["sessionId"] = "ses_000000000017FixtureFixture".into();
     let issue_id = issue["issueId"].as_str().unwrap().to_string();
     let snapshot = snapshot_from(&fixture);
@@ -247,9 +246,13 @@ fn an_agents_card_opens_its_session_and_its_issue_is_found_in_issues(cx: &mut Te
     click(cx, window, tab(top));
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-issue-{}-{issue_id}", agent.key()));
-    assert_eq!(shown(cx, window, &[issue_id]), [true]);
+    cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Issues)));
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-{}", agent.key()));
+    if peek::OPEN.is_some() {
+        until(cx, window, |window| window.try_find("peek-open").is_some());
+        click(cx, window, "peek-open");
+    }
     cx.read(|cx| assert_eq!(store.read(cx).session().unwrap().id(), agent.id()));
 }
 

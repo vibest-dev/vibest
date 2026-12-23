@@ -12,7 +12,9 @@ use vibest_state::focus::{AgentCard, first_branch};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{is_busy, relative_time, shown_status, status_label};
 use vibest_state::panel_data::{environment_note, project_offline_environments};
+use vibest_state::panel_tabs::PanelTab;
 
+use super::open_session;
 use crate::live::now;
 use crate::model::label_of;
 use crate::store::Store;
@@ -43,11 +45,10 @@ fn card_attribute(text: impl Into<String>, p: &Palette) -> Div {
         .child(text.into())
 }
 
-/// An issue the agent works on; a click shows it in Issues.
+/// An issue the agent works on; a click shows Issues.
 fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) -> AnyElement {
     let p = palette(cx);
     let hover = hover_fill(p);
-    let opens = issue.issue_id.to_string();
     h_flex()
         .id(id(format!("agent-issue-{agent}-{}", issue.issue_id.as_str())))
         .flex_none()
@@ -59,9 +60,9 @@ fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) ->
         .text_size(scaled(META))
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
-        .on_click(Store::on(store, move |store, cx| {
+        .on_click(Store::on(store, |store, cx| {
             cx.stop_propagation();
-            store.open_issue(&opens, cx);
+            store.show_tab(PanelTab::Issues, cx);
         }))
         .child(status_icon(issue.status, TAG_ICON, p))
         .child(format!("I-{}", issue.number))
@@ -139,12 +140,10 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
         })
         .when(s.address.is_some(), |card| {
             let hover = color(p.hover);
-            let (environment_id, session_id) = (s.environment_id().to_string(), s.id().to_string());
+            let (store, session) = (store.clone(), s.clone());
             card.cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .on_click(Store::on(store, move |store, cx| {
-                    store.open_session(&environment_id, &session_id, cx);
-                }))
+                .on_click(move |_, window, cx| open_session(&store, &session, window, cx))
         })
         .test_support()
         .into_any_element()

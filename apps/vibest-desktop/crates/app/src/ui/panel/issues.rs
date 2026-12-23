@@ -27,7 +27,7 @@ use vibest_state::panel_data::{ISSUES_NOT_LOADED, NO_PROJECT, artifact_file, art
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::PanelTab;
 
-use super::change;
+use super::{change, open_session};
 use crate::live::now;
 use crate::store::Store;
 use crate::style::{
@@ -83,8 +83,6 @@ pub struct Issues {
     hit: usize,
     /// The next frame scrolls to the current match.
     reveal: bool,
-    /// The issue another page opened, which the next frame scrolls to.
-    opened: Option<String>,
     /// The issue whose title is being changed.
     editing: Option<String>,
     /// The project the rest is of, by environment and id.
@@ -101,11 +99,7 @@ impl Issues {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search issues"));
         let rename = cx.new(|cx| InputState::new(window, cx));
-        cx.observe_in(&store, window, |issues, _, window, cx| {
-            issues.show_opened(window, cx);
-            issues.changed(cx);
-        })
-        .detach();
+        cx.observe(&store, |issues, _, cx| issues.changed(cx)).detach();
         cx.subscribe(&search, |issues, _, event: &InputEvent, cx| match event {
             InputEvent::Change => issues.searched(cx),
             InputEvent::PressEnter { shift, .. } => issues.step(*shift, cx),
@@ -130,7 +124,6 @@ impl Issues {
             flipped: HashSet::new(),
             hit: 0,
             reveal: false,
-            opened: None,
             editing: None,
             project: Default::default(),
             links: Links::default(),
@@ -142,32 +135,8 @@ impl Issues {
                 .map(|status| (status, ScrollHandle::new()))
                 .collect(),
         };
-        issues.show_opened(window, cx);
         issues.changed(cx);
         issues
-    }
-
-    /// Finds the issue another page opened, whatever was searched, filtered or folded here.
-    fn show_opened(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(opened) = self.store.update(cx, |store, _| store.take_issue()) else {
-            return;
-        };
-        self.search.update(cx, |search, cx| search.set_value("", window, cx));
-        self.statuses.clear();
-        let filter = self.filter(cx);
-        let store = self.store.read(cx);
-        let folded = store.project().and_then(|data| {
-            let issue = data.issues.iter().find(|issue| *issue.issue_id == opened)?;
-            let links = self.links.of(&store.snapshot().state.sessions);
-            let groups = issue_results(&data.issues, &links, &filter).groups;
-            let group = groups.into_iter().find(|group| group.status == issue.status)?;
-            group.folded.then_some(group.key)
-        });
-        if let Some(key) = folded {
-            self.toggle(&key, cx);
-        }
-        self.opened = Some(opened);
-        cx.notify();
     }
 
     fn filter(&self, cx: &Context<Self>) -> IssueFilter {
@@ -369,9 +338,7 @@ impl Issues {
     fn open(&mut self, target: Open, window: &mut Window, cx: &mut Context<Self>) {
         match target {
             Open::Url(url) => cx.open_url(&url),
-            Open::Session(session) => self.store.update(cx, |store, cx| {
-                store.open_session(session.environment_id(), session.id(), cx)
-            }),
+            Open::Session(session) => open_session(&self.store, &session, window, cx),
             Open::File(path) => self.open_artifact(path, window, cx),
         }
     }
@@ -871,8 +838,7 @@ impl Render for Issues {
         let found = std::mem::take(&mut self.reveal)
             .then(|| results.hits.get(self.hit))
             .flatten();
-        let opened = self.opened.take();
-        let current = opened.as_deref().or(found.map(|issue| issue.issue_id.as_str()));
+        let current = found.map(|issue| issue.issue_id.as_str());
         let board = filter.view == IssuesView::Board;
         let groups = &results.groups;
         let content = match groups.iter().any(|group| group.count > 0) {

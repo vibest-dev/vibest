@@ -19,6 +19,7 @@ use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_ca
 use vibest_state::panel_tabs::PanelTab;
 
 use super::changes::read::Git;
+use super::open_session;
 use crate::exec::Exec;
 use crate::store::{ProjectData, Store};
 use crate::style::{
@@ -72,15 +73,16 @@ fn focus_card(item: &FocusItem, disconnected: bool, store: &Entity<Store>, cx: &
         return card.into_any_element();
     };
     let session = match target {
-        FocusTarget::Session(session) => Some((session.environment_id().to_string(), session.id().to_string())),
+        FocusTarget::Session(session) => Some(session.clone()),
         FocusTarget::Issues => None,
     };
+    let store = store.clone();
     card.cursor_pointer()
         .hover(move |s| s.bg(hover))
-        .on_click(Store::on(store, move |store, cx| match &session {
-            Some((environment_id, session_id)) => store.open_session(environment_id, session_id, cx),
-            None => store.show_tab(PanelTab::Issues, cx),
-        }))
+        .on_click(move |_, window, cx| match &session {
+            Some(session) => open_session(&store, session, window, cx),
+            None => store.update(cx, |store, cx| store.show_tab(PanelTab::Issues, cx)),
+        })
         .test_support()
         .into_any_element()
 }
