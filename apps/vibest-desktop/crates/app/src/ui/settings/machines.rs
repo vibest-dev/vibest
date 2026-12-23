@@ -1,12 +1,12 @@
 //! The Machines page: the machines whose projects are shown here. A machine is an environment of vibestd.
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::h_flex;
-use gpui_kit::component::menu::PopupMenuItem;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::setting::{SettingField, SettingItem, SettingPage};
+use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::{
-    AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, Window,
+    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
 };
 use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
@@ -15,12 +15,11 @@ use vibest_state::model::is_connected;
 
 use super::{group, page as page_of};
 use crate::store::Store;
-use crate::style::{HIT_BOX, INLINE_GAP, RADIUS, palette, scaled};
+use crate::style::{INLINE_GAP, scaled};
 use crate::ui::overlay::confirm::confirm;
 use crate::ui::overlay::machine::{copy, open};
-use crate::ui::overlay::menu::menu_below;
 use crate::ui::overlay::toast;
-use crate::ui::parts::{color, machine_icon, pill, tip};
+use crate::ui::parts::{id, machine_icon, pill};
 
 static KINDS: [(EnvironmentInfoKind, &str); 7] = [
     (EnvironmentInfoKind::Laptop, "Laptop"),
@@ -59,16 +58,13 @@ pub fn page(store: &Entity<Store>, cx: &App) -> SettingPage {
 
 /// The icon of a machine, which opens a menu with the others.
 fn icon_menu(store: &Entity<Store>, environment_id: &str, cx: &App) -> impl IntoElement + use<> {
-    let icon = machine_icon(&store.read(cx).snapshot().state, environment_id);
-    let button = h_flex()
-        .id(SharedString::from(format!("machine-icon-{environment_id}")))
-        .size(scaled(HIT_BOX))
-        .justify_center()
-        .rounded(scaled(RADIUS))
-        .cursor_pointer()
-        .child(icon.text_color(color(palette(cx).foreground)));
+    let button = Button::new(id(format!("machine-icon-{environment_id}")))
+        .ghost()
+        .small()
+        .icon(machine_icon(&store.read(cx).snapshot().state, environment_id))
+        .tooltip("Choose its icon");
     let (store, machine) = (store.clone(), environment_id.to_string());
-    menu_below(tip(button, "Choose its icon"), move |menu, _, _| {
+    button.dropdown_menu(move |menu, _, _| {
         KINDS.iter().fold(menu, |menu, (kind, label)| {
             let (store, machine) = (store.clone(), machine.clone());
             menu.item(PopupMenuItem::new(*label).on_click(move |_, _, cx| {
