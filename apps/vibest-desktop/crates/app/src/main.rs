@@ -10,6 +10,7 @@ use vibest_desktop::assets::AppAssets;
 use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, RETRY, Snapshot};
 use vibest_desktop::style;
+use vibest_desktop::terminal;
 use vibest_desktop::ui::{Desktop, Start, TITLE_BAR};
 
 fn fixture() -> Option<serde_json::Value> {
@@ -85,6 +86,7 @@ fn main() {
     let (snapshots, calls) = connect(fixture, wake);
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
+        terminal::init(cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
