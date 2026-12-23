@@ -4,7 +4,7 @@
 
 **The multi-agent harness.** 把 Claude Code、Grok Build、Pi、Antigravity 和 OpenCode 当成一个系统来用。
 
-不管背后用的是哪个编程工具，任何一个 agent 都能启动别的 agent，给它们派活、发消息，再拿回结果。这样启动的每个 agent 都有自己的终端、收件箱和 Git worktree，所以很多个可以同时干活，不会改到同一份代码；你也可以随时打开其中一个，自己接着做。做到一半的任务可以换一个编程工具继续，消息和 worktree 都带过去；agent 也可以跑在你的其他机器上。
+不管背后用的是哪个编程工具，任何一个 agent 都能启动别的 agent，给它们派活、发消息，再拿回结果。这样启动的每个 agent 都有自己的终端、收件箱和 Git worktree，所以很多个可以同时干活，各在各的目录里改；你可以打开其中任何一个，直接插手。正在进行的任务可以换一个编程工具继续，消息和 worktree 都带过去；agent 也可以跑在你的其他机器上。
 
 关掉窗口，agent 照常工作。重启 Vibest，会话和还没送达的消息都在。基于 [herdr-core](https://github.com/herdrdev/herdr-core) 构建。
 
@@ -58,9 +58,9 @@ vibest handoff ses_7f3a --harness claude   # 同一个会话、同一个 worktre
 ```
 
 - **收件箱。** 发给正在忙的 agent 的消息，会等它这一轮结束再送达。
-- **互不干扰。** 由别的 agent 启动的 agent 都有自己的 worktree，同时干活也不会改到同一份代码。
+- **各用各的目录。** 由别的 agent 启动的 agent 都有自己的 worktree，并行时不会在同一个目录里改代码。
 - **终端。** agent 运行在 herdr-core 里，关掉窗口也会继续工作。
-- **会话不会丢。** 本地服务 `vibestd` 把会话、消息和回复存在 SQLite 里，重启之后，排队的消息还在。
+- **会话会保留。** 本地服务 `vibestd` 把会话、消息和回复存在 SQLite 里，重启之后，排队的消息还在。
 
 ## 状态
 
