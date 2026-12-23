@@ -2,7 +2,7 @@
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{Entity, TestAppContext, WindowHandle};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use serde_json::Value;
 use vibest_desktop::conversation::{Conversation, in_fixture};
 use vibest_desktop::store::Store;
