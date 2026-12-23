@@ -60,6 +60,14 @@ export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State 
           ? "stopped"
           : "open"
 
+export const needsOf = (row: SessionRow): SessionSchema.Needs | null => {
+  if (archived(row)) return null
+
+  if (row.status === "blocked" || row.asks) return "answer"
+
+  return row.unseen && row.openExecution === null ? "look" : null
+}
+
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const sessionLive = yield* SessionLive.Service
@@ -165,6 +173,7 @@ export const make = Effect.gen(function* () {
                 task: taskOf(briefs.get(row.id)?.task ?? null),
                 execution: executionOf(row),
                 state: stateOf(row, waiting.has(row.id)),
+                needs: needsOf(row),
                 createdAt: row.createdAt,
                 activeAt: row.lastActiveAt,
               }

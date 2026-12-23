@@ -177,7 +177,7 @@ export const PROJECTION_SCHEMA = [
     provider              TEXT,
     model                 TEXT,
     runtime               TEXT NOT NULL
-  ) STRICT`,
+  , unseen INTEGER NOT NULL DEFAULT 0) STRICT`,
   `CREATE INDEX session_project ON session (project_id)`,
   `CREATE INDEX session_parent ON session (parent_session_id)`,
   `CREATE INDEX session_live ON session (directory) WHERE ended_at IS NULL`,
