@@ -15,8 +15,9 @@ const handlers = SearchIndexRpcs.toLayer(
 
     return SearchIndexRpcs.of({
       known: ({ sessions }) => index.known(sessions),
-      read: ({ sessionId, conversation }) => index.read(sessionId, conversation),
-      newest: ({ query, sessions }) => index.newest(query, sessions),
+      read: ({ current, turns }) => index.read(current, turns),
+      copies: ({ sessions }) => index.copies(sessions),
+      newest: ({ query, sessions, among }) => index.newest(query, sessions, among),
     })
   }),
 )
@@ -46,4 +47,4 @@ const server = RpcServer.layer(SearchIndexRpcs).pipe(
   Layer.provide(BunWorkerRunner.layer),
 )
 
-Effect.runFork(Layer.launch(server))
+void Effect.runPromise(Layer.launch(server))

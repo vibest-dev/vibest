@@ -12,6 +12,7 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/plug
 export interface Store {
   readonly harness: string
   readonly file: (source: Harness.TranscriptSource) => Effect.Effect<string, Config.ConfigError>
+  readonly changed?: (conversation: string) => Effect.Effect<string | undefined, SqlError.SqlError, SqlClient.SqlClient>
   readonly read: (
     conversation: string,
     from: number,

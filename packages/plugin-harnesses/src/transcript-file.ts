@@ -1,6 +1,8 @@
-import type { Harness } from "@vibest/plugin/builtin"
+import { type Harness, paced } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { ByteSize, Effect, type FileSystem, Option, Stream } from "effect"
+
+import { saidLine, type Unsaid } from "./said-line.ts"
 
 const NEWLINE = 10
 
@@ -59,31 +61,35 @@ export const fileRecord = (
   fs: FileSystem.FileSystem,
   pathOf: (source: Harness.TranscriptSource) => Effect.Effect<string | undefined>,
   decode: T.Decode,
+  unsaid: Unsaid,
 ): Harness.TranscriptRecord => ({
   stamp: (source) =>
     Effect.flatMap(pathOf(source), (path) => (path === undefined ? Effect.undefined : fileStamp(fs, path))),
 
-  steps: (source, from) => {
-    const messagesOf = ({ at, chunks }: Held) => decode(linesOf(joined(chunks), source.harnessSessionId, at))
-
-    return Stream.unwrap(
+  said: (source, from) =>
+    Stream.unwrap(
       Effect.map(pathOf(source), (path) => (path === undefined ? Stream.empty : fs.stream(path, { offset: from }))),
     ).pipe(
       Stream.mapAccum(
         (): Held => ({ at: from, chunks: [], size: 0 }),
-        ({ at, chunks, size }, chunk) => {
+        ({ at, chunks, size }, chunk): readonly [Held, ReadonlyArray<Held>] => {
           const end = size + chunk.length < STEP ? 0 : chunk.lastIndexOf(NEWLINE) + 1
-          const held = { at, chunks: [...chunks, chunk], size: size + chunk.length }
 
-          if (end === 0) return [held, []]
+          if (end === 0) return [{ at, chunks: [...chunks, chunk], size: size + chunk.length }, []]
           const rest = chunk.subarray(end)
-          const step = { ...held, chunks: [...chunks, chunk.subarray(0, end)] }
 
-          return [{ at: at + size + end, chunks: [rest], size: rest.length }, [messagesOf(step)]]
+          return [
+            { at: at + size + end, chunks: [rest], size: rest.length },
+            [{ at, chunks: [...chunks, chunk.subarray(0, end)], size: size + end }],
+          ]
         },
-        { onHalt: (held) => [messagesOf(held)] },
+        { onHalt: (held) => [held] },
       ),
-      Stream.catch(() => Stream.empty),
-    )
-  },
+      Stream.mapEffect(({ at, chunks }) =>
+        paced(Effect.sync(() => linesOf(joined(chunks), source.harnessSessionId, at).map(saidLine(unsaid)))),
+      ),
+      Stream.runCollect,
+      Effect.flatMap((steps) => paced(Effect.sync(() => decode(steps.flat())))),
+      Effect.orDie,
+    ),
 })

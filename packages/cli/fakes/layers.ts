@@ -68,7 +68,7 @@ const searchRecords = Layer.effect(
       return (
         transcript && {
           stamp: () => Effect.sync(() => String(reads++)),
-          steps: (source, from) => Stream.fromEffect(transcript(source, from)),
+          said: transcript,
         }
       )
     }

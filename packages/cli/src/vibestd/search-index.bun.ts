@@ -40,8 +40,9 @@ export const layer = Layer.effect(
 
     return SearchIndex.Service.of({
       known: (sessions) => call((client) => client.known({ sessions })),
-      read: (sessionId, conversation) => call((client) => client.read({ sessionId, conversation })),
-      newest: (query, sessions) => call((client) => client.newest({ query, sessions })),
+      read: (current, turns) => call((client) => client.read({ current, turns })),
+      copies: (sessions) => call((client) => client.copies({ sessions })),
+      newest: (query, sessions, among) => call((client) => client.newest({ query, sessions, among })),
     })
   }),
 )

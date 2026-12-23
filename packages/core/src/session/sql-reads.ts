@@ -327,6 +327,13 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     Effect.orDie,
   ),
 
+  sessionsFor: Effect.fn("SessionStore.sessionsFor")((scope: RemoteScope) =>
+    sql<{ id: string }>`SELECT s.id FROM session s WHERE ${ofRemote(sql, sql`s.id`, scope)}`.pipe(
+      Effect.map((rows) => rows.map((row) => row.id)),
+      Effect.orDie,
+    ),
+  ),
+
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>
     sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,

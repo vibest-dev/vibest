@@ -1,23 +1,55 @@
-import type { Harness } from "@vibest/plugin/builtin"
+import { type Harness, paced } from "@vibest/plugin/builtin"
 import type { Search } from "@vibest/schema/search"
+import { InboxRow } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer, Predicate, Semaphore, Stream } from "effect"
+import { Context, Effect, Layer, Predicate, Schema, Struct } from "effect"
 
-import { unwrapped } from "../session/replies.ts"
-import { type Found, type Place, type Said, SearchStore } from "./store.ts"
+import { askedIn } from "../session/system-prompt.ts"
+import { inTurns, lastTurnStart, withSenders } from "../session/transcript-turns.ts"
+import { type Found, type Said, SearchStore } from "./store.ts"
 
 export * as SearchIndex from "./search-index.ts"
 
-export interface Conversation extends Harness.TranscriptSource {
-  readonly harness: string
-}
+export const Conversation = Schema.Struct({
+  harness: Schema.String,
+  userHome: Schema.String,
+  directory: Schema.String,
+  harnessSessionId: Schema.String,
+})
+
+export type Conversation = typeof Conversation.Type
+
+export const Turns = Schema.Struct({
+  since: Schema.Number,
+  executions: Schema.Array(Schema.Struct(Struct.omit(T.Turn.fields, ["files", "commands"]))),
+  handed: Schema.Array(
+    Schema.Tuple([Schema.Int, Schema.Array(Schema.Struct({ ...InboxRow.fields, handoff: Schema.Boolean }))]),
+  ),
+})
+
+export type Turns = typeof Turns.Type
+
+export type NeedsTurnsSince = number | undefined
+
+export const Current = Schema.Struct({ sessionId: Schema.String, conversation: Schema.UndefinedOr(Conversation) })
+
+export type Current = typeof Current.Type
+
+export const Copy = Schema.Literals(["same", "behind", "gone"])
+
+export type Copy = typeof Copy.Type
 
 export interface Interface {
   readonly known: (sessions: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>
-  readonly read: (sessionId: string, conversation: Conversation | undefined) => Effect.Effect<void>
-  readonly newest: (query: string, sessions: number) => Effect.Effect<ReadonlyArray<Found>>
+  readonly read: (current: Current, turns?: Turns) => Effect.Effect<NeedsTurnsSince>
+  readonly copies: (sessions: ReadonlyArray<Current>) => Effect.Effect<ReadonlyArray<Copy>>
+  readonly newest: (
+    query: string,
+    sessions: number,
+    among?: ReadonlyArray<string>,
+  ) => Effect.Effect<ReadonlyArray<Found>>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/SearchIndex") {}
@@ -33,7 +65,7 @@ const COMMAND_KEYS = ["command", "CommandLine"]
 const saidIn = (part: T.Part): ReadonlyArray<string> => {
   switch (part.type) {
     case "text":
-      return [unwrapped(part.text)]
+      return [askedIn(part.text)]
     case "dynamic-tool":
       return [T.field(part.input, COMMAND_KEYS), part.state === "output-error" ? part.errorText : undefined].filter(
         Predicate.isNotUndefined,
@@ -43,34 +75,43 @@ const saidIn = (part: T.Part): ReadonlyArray<string> => {
   return []
 }
 
-const speakerOf = ({ role, parts }: T.Message): Search.Speaker => {
+const speakerOf = ({ role, metadata: { sender } }: T.Message): Search.Speaker => {
   if (role === "assistant") return "agent"
-  const text = parts.find((part) => part.type === "text")?.text ?? ""
 
-  return text.startsWith("<vibest-agent-message>") ? "session" : text.startsWith("<vibest-message>") ? "vibest" : "user"
+  switch (sender?.type) {
+    case "session":
+    case "unresolved":
+      return "session"
+    case "vibest":
+    case "plugin":
+      return "vibest"
+  }
+
+  return "user"
 }
 
-const saidOf = (messages: ReadonlyArray<T.Message>, before: Said | undefined): ReadonlyArray<Said> => {
-  let saidAt = before?.saidAt ?? 0
+const saidOf = (messages: ReadonlyArray<T.Message>, handed: Turns["handed"]): ReadonlyArray<Said> => {
+  const copied = new Set(handed.flatMap(([, rows]) => rows.filter((row) => row.handoff).map((row) => row.id)))
+  let saidAt = 0
 
-  return messages.map((message, n) => {
-    const saidBy = speakerOf(message)
-    const goesOn = n === 0 && saidBy === "agent" && before?.saidBy === "agent"
-    saidAt = message.metadata.time ?? saidAt
+  return withSenders(messages, new Map(handed)).map((message) => {
+    const { time = saidAt, messageId } = message.metadata
+    saidAt = time
 
     return {
-      messageId: goesOn ? before.messageId : message.id,
-      saidBy,
+      messageId: message.id,
+      saidBy: speakerOf(message),
       saidAt,
-      text: message.parts.flatMap(saidIn).join("\n"),
+      text: messageId !== undefined && copied.has(messageId) ? "" : message.parts.flatMap(saidIn).join("\n"),
     }
   })
 }
 
-const startOf = (messageId: string, { harnessSessionId }: Conversation) =>
-  messageId.startsWith(T.refAt(harnessSessionId, 0).slice(0, -1))
-    ? Number.parseInt(messageId.slice(harnessSessionId.length + 1), 10)
-    : undefined
+const firstTime = (messages: ReadonlyArray<T.Message>) =>
+  messages.find(({ metadata }) => metadata.time !== undefined)?.metadata.time ?? 0
+
+const placeOf = (messageId: string, { harnessSessionId }: Conversation) =>
+  Number.parseInt(messageId.slice(harnessSessionId.length + 1), 10)
 
 const linesAround = (text: string, query: string) =>
   Text.around(text, Math.max(0, text.toLowerCase().indexOf(query.toLowerCase())), query.length, ROOM)
@@ -78,62 +119,78 @@ const linesAround = (text: string, query: string) =>
 export const make = Effect.gen(function* () {
   const store = yield* SearchStore.Service
   const recordOf = yield* Records
-  const reading = yield* Semaphore.make(1)
 
-  const follow = Effect.fnUntraced(function* (
-    sessionId: string,
-    steps: Stream.Stream<ReadonlyArray<T.Message>>,
-    known?: Place,
-  ) {
-    let started = yield* Clock.currentTimeMillis
-    let before: Said | undefined
-    let follows = false
+  const recordNow = Effect.fnUntraced(function* (conversation: Conversation | undefined) {
+    const record = conversation && recordOf(conversation.harness)
+    const stamp = conversation && (yield* record?.stamp(conversation) ?? Effect.undefined)
 
-    yield* Stream.runForEachWhile(steps, (messages) =>
-      Effect.gen(function* () {
-        if (!follows && known !== undefined && messages[0]?.id !== known.messageId) return false
+    return conversation === undefined || record === undefined || stamp === undefined
+      ? undefined
+      : { record, conversation, stamp: `${conversation.harnessSessionId} ${stamp}` }
+  })
 
-        if (!follows) yield* store.drop(sessionId, known?.id ?? 0)
-        follows = true
-        const said = saidOf(messages, before)
-        before = said.at(-1) ?? before
-        yield* store.add(sessionId, said)
-        yield* Effect.sleep((yield* Clock.currentTimeMillis) - started)
-        started = yield* Clock.currentTimeMillis
+  const copyOf = Effect.fnUntraced(function* (sessionId: string, now: Effect.Success<ReturnType<typeof recordNow>>) {
+    const read = yield* store.readOf(sessionId)
 
-        return true
-      }),
-    )
-
-    return follows
+    return read === undefined || !now || !read.stamp.startsWith(`${now.conversation.harnessSessionId} `)
+      ? { copy: "gone" as const, read: undefined }
+      : { copy: read.stamp === now.stamp ? ("same" as const) : ("behind" as const), read }
   })
 
   return {
     known: Effect.fn("SearchIndex.known")(function* (sessions: ReadonlyArray<string>) {
       yield* store.keep(sessions)
 
-      return yield* store.stamped
+      return yield* store.readSessions
     }),
 
-    read: Effect.fn("SearchIndex.read")(function* (sessionId: string, conversation: Conversation | undefined) {
-      const record = conversation && recordOf(conversation.harness)
-      const found = conversation && (yield* record?.stamp(conversation) ?? Effect.undefined)
+    read: Effect.fn("SearchIndex.read")(function* ({ sessionId, conversation: current }: Current, turns?: Turns) {
+      const now = yield* recordNow(current)
 
-      if (conversation === undefined || record === undefined || found === undefined)
-        return yield* store.forget(sessionId)
-      const stamp = `${conversation.harnessSessionId} ${found}`
+      if (now === undefined) {
+        yield* store.forget(sessionId)
 
-      if (stamp === (yield* store.stampOf(sessionId))) return
-      const last = yield* store.last(sessionId)
-      const from = last && startOf(last.messageId, conversation)
+        return undefined
+      }
 
-      if (from === undefined || !(yield* follow(sessionId, record.steps(conversation, from), last)))
-        yield* follow(sessionId, record.steps(conversation, 0))
-      yield* store.stamp(sessionId, stamp)
-    }, reading.withPermits(1)),
+      const { record, conversation, stamp } = now
+      const { copy, read } = yield* copyOf(sessionId, now)
 
-    newest: Effect.fn("SearchIndex.newest")(function* (query: string, sessions: number) {
-      const found = yield* store.newest(query, sessions)
+      if (copy === "same") return undefined
+
+      if (turns === undefined) return read?.turnAt ?? 0
+      const before = turns.since === 0 ? undefined : read
+      const messages = yield* record.said(conversation, before ? placeOf(before.turn, conversation) : 0)
+
+      if (before && (messages[0]?.id !== before.turn || firstTime(messages) !== before.turnAt)) return 0
+
+      yield* paced(
+        Effect.suspend(() => {
+          const placed = inTurns(messages, turns.executions)
+          const turn = lastTurnStart(placed)
+
+          return store.write(sessionId, before?.turn, saidOf(placed, turns.handed), {
+            stamp,
+            turn: turn?.id ?? "",
+            turnAt: turn === undefined ? 0 : firstTime(placed.slice(placed.indexOf(turn))),
+          })
+        }),
+      )
+
+      return undefined
+    }),
+
+    copies: Effect.fn("SearchIndex.copies")((sessions: ReadonlyArray<Current>) =>
+      Effect.forEach(
+        sessions,
+        ({ sessionId, conversation }) =>
+          Effect.flatMap(recordNow(conversation), (now) => Effect.map(copyOf(sessionId, now), ({ copy }) => copy)),
+        { concurrency: "unbounded" },
+      ),
+    ),
+
+    newest: Effect.fn("SearchIndex.newest")(function* (query: string, sessions: number, among?: ReadonlyArray<string>) {
+      const found = yield* store.newest(query, sessions, among)
 
       return found.map((said) => ({ ...said, text: linesAround(said.text, query) }))
     }),
