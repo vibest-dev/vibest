@@ -10,6 +10,7 @@ use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::{Page, Store};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::model::Session;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_tabs::session_tab_key;
 
@@ -160,6 +161,34 @@ fn the_start_page_starts_on_the_machine_the_person_picks(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn the_panel_follows_the_machine_the_person_picks(cx: &mut TestAppContext) {
+    let (vibestd, group, window, store) = open(cx);
+    let [here, there] = [0, 1].map(|at| group.members[at].place.environment_id.clone());
+    store.update(cx, |store, cx| store.show_tab(PanelTab::Notes, cx));
+    // The machine of the pages that ask vibestd, and the one of those that read a folder.
+    let shown = |cx: &mut TestAppContext| {
+        store.read_with(cx, |store, _| {
+            let member = store.project().unwrap().member.place.environment_id.clone();
+            (member, store.project_place().unwrap().place)
+        })
+    };
+    press(cx, window, "cmd-t");
+    frame(cx, window);
+    click(cx, window, "start-place");
+    click(cx, window, format!("machine-{there}"));
+    frame(cx, window);
+    let (member, place) = shown(cx);
+    assert_eq!([&member, &place.environment_id], [&there, &there]);
+    assert_eq!(place.wanted, group.members[1].project.project.directory);
+    let notes = vibestd.asked("GET /api/fs/read").pop().unwrap();
+    assert_eq!(notes.target.environment_id, Some(there));
+
+    press(cx, window, "cmd-w");
+    let (member, place) = shown(cx);
+    assert_eq!([&member, &place.environment_id], [&here, &here]);
+}
+
+#[gpui_kit::test]
 fn each_project_keeps_its_own_draft(cx: &mut TestAppContext) {
     let (vibestd, group, window, store) = open(cx);
     let groups = store.read_with(cx, |store, _| store.groups().to_vec());
@@ -193,6 +222,25 @@ fn a_project_without_a_session_opens_on_its_start_page_until_the_person_closes_i
     );
     store.update(cx, |store, cx| store.open(Page::Project(empty.key.clone()), cx));
     assert!(shows(cx, window, "tab-start"));
+}
+
+#[gpui_kit::test]
+fn a_start_page_that_comes_by_itself_leaves_the_keyboard_to_the_field_in_use(cx: &mut TestAppContext) {
+    let (_, group, window, store) = open(cx);
+    click(cx, window, "tab-issues");
+    click(cx, window, "issues-search");
+    frame(cx, window);
+    let focused = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| window.focused(cx))
+            .unwrap()
+    };
+    let field = focused(cx).expect("the search has the keyboard");
+    let mut ended = Snapshot::clone(&snapshot_of("machines"));
+    let of_group = |session: &Session| group.sessions.iter().any(|other| other.key() == session.key());
+    ended.state.sessions.retain(|session| !of_group(session));
+    store.update(cx, |store, cx| store.set(Arc::new(ended), cx));
+    assert!(shows(cx, window, "tab-start"));
+    assert_eq!(focused(cx), Some(field));
 }
 
 #[gpui_kit::test]
