@@ -25,7 +25,7 @@ Machines are now called environments, and you can connect two of them without SS
 - **Before 0.0.2-beta.17:** Run `npm i -g @vibest/cli@0.0.2-beta.17`, then `"$(npm prefix -g)/bin/vibest" server restart` (`server start` if no server is running), then `"$(npm prefix -g)/bin/vibest" upgrade --stable`. The full path makes sure you run that version.
 - **Claude Code:** 2.1.333 or newer is required (0.0.3 accepted 2.1.316). Run `vibest harness upgrade claude`.
 
-For a new installation, run `npm i -g @vibest/cli`. Vibest is still in public beta: before 1.0, the CLI, HTTP API and plugin API may change incompatibly.
+For a new installation, run `npm i -g @vibest/cli`. Vibest is still in public beta.
 
 ### Breaking changes
 
