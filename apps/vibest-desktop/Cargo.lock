@@ -8020,6 +8020,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "gpui-kit",
+ "gpui_platform_apple",
  "http-body-util",
  "serde_json",
  "tokio",
