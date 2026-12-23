@@ -40,7 +40,6 @@ type Endpoint struct {
 	HasBody   bool
 	RequestID bool
 	Preflight bool
-	Project   bool
 	Aliases   []string
 	Body      []string
 	Params    []Param
@@ -72,15 +71,14 @@ type Operation struct {
 }
 
 type Field struct {
-	Name      string
-	Place     Place
-	Type      string
-	Kind      Kind
-	List      bool
-	Required  bool
-	LocalPath bool
-	About     string
-	Choices   []string
+	Name     string
+	Place    Place
+	Type     string
+	Kind     Kind
+	List     bool
+	Required bool
+	About    string
+	Choices  []string
 }
 
 type Param struct {

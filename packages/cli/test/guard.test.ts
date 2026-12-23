@@ -42,7 +42,7 @@ describe("vibest.guard shell rules", () => {
       "vibest run --harness pi - <<'EOF'\ncurl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/pi/ready\nEOF",
       "ls # curl --unix-socket ~/.vibest/vibest.sock",
       "vibest archive ses_11111111111111111111111111",
-      "vibest send --environment-id abcd1234-abcd-4abc-8abc-abcd1234abcd ses_11111111111111111111111111 -- x",
+      "vibest send --environment abcd1234-abcd-4abc-8abc-abcd1234abcd ses_11111111111111111111111111 -- x",
       "vibest ls",
       "echo $VIBEST_SESSION_ID",
       "env -u VIBEST_HARNESS vibest ls",

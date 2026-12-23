@@ -196,11 +196,11 @@ catalogs:
       specifier: 4.1.7
       version: 4.1.7
     '@opencode/ai':
-      specifier: 2.4.4
-      version: 2.4.4
+      specifier: 2.6.7
+      version: 2.6.7
     '@opencode/schema':
-      specifier: 2.4.4
-      version: 2.4.4
+      specifier: 2.6.7
+      version: 2.6.7
     '@types/bun':
       specifier: 1.5.0
       version: 1.5.0
@@ -650,7 +650,7 @@ importers:
         version: 2.0.0
       '@opencode/ai':
         specifier: 'catalog:'
-        version: 2.4.4(supports-color@8.1.1)
+        version: 2.6.7(supports-color@8.1.1)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.5.0
@@ -808,7 +808,7 @@ importers:
     dependencies:
       '@opencode/ai':
         specifier: 'catalog:'
-        version: 2.4.4(supports-color@8.1.1)
+        version: 2.6.7(supports-color@8.1.1)
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -1385,7 +1385,7 @@ importers:
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0)))
       '@opencode/schema':
         specifier: 'catalog:'
-        version: 2.4.4
+        version: 2.6.7
       '@vibest/library':
         specifier: workspace:*
         version: link:../../tools/library
@@ -2823,11 +2823,11 @@ packages:
     resolution: {integrity: sha512-nxY0IuSe1WK4Ag5wGx1+fZBQyV2auhuL6ffac97QezSsGHe72T17d84mCXtxguu2eKRR9B8xXt2wp9uiziZMVw==}
     engines: {node: '>=20.0'}
 
-  '@opencode/ai@2.4.4':
-    resolution: {integrity: sha512-K0hiNz3ecjEE8uhz4+JMAnBGwU62VF21pEUZjk2ITgyfH7fgILHZaF00kxLM93qo40v+IkQvc9sNK3UrrWvVEg==}
+  '@opencode/ai@2.6.7':
+    resolution: {integrity: sha512-/WOwfBh9Hh6q7Vdi6J/GCGkVYwwKcCLbMBV/EMimfXs31bZADdjV/L1HR3e/SMO/no+bdswH/AP/M4XOT/M2dQ==}
 
-  '@opencode/schema@2.4.4':
-    resolution: {integrity: sha512-2+Y6jR58lu4hHA9kXZqRrBlJmnTUPGqagQ1T5PBfIHreDAUrkuKv/aPQ3Lgx9Bpdp2YZJUO4N50KbFZL9Zo+bQ==}
+  '@opencode/schema@2.6.7':
+    resolution: {integrity: sha512-kxcds3f+0CW9Xq1muuxgroPVezREYdsEpi8mixQTXaoebEwO/1/6zDIkRq3O7DPokyYGkVkFyTz1FMbtbrDXUQ==}
 
   '@oxc-project/types@0.153.0':
     resolution: {integrity: sha512-jSNrRIyvPVLL5E1z/tS5zLAprosGz/FuI1PWwEOz59j3E4TTTzSpqKb/RDGqJhhW0QHYISGXxq582wGx6T11Tw==}
@@ -8201,19 +8201,20 @@ snapshots:
 
   '@oozcitak/util@11.0.3': {}
 
-  '@opencode/ai@2.4.4(supports-color@8.1.1)':
+  '@opencode/ai@2.6.7(supports-color@8.1.1)':
     dependencies:
       '@aws-sdk/credential-providers': 3.1057.0
-      '@opencode/schema': 2.4.4
+      '@opencode/schema': 2.6.7
       '@smithy/eventstream-codec': 4.2.14
       '@smithy/util-utf8': 4.2.2
+      '@standard-schema/spec': 1.1.0
       aws4fetch: 1.0.20
       effect: 4.1.7
       google-auth-library: 10.9.1(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  '@opencode/schema@2.4.4':
+  '@opencode/schema@2.6.7':
     dependencies:
       '@standard-schema/spec': 1.1.0
       effect: 4.1.7

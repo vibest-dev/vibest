@@ -26,37 +26,28 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Prov
 const keyMethod = (label?: string): Integration.Method =>
   label === undefined ? { type: "key" } : { type: "key", label }
 
-export const entries = (catalog: ModelsDev.Catalog, configured: Configured): ReadonlyArray<Entry> => {
-  const found = new Map<string, Entry>(
-    [...catalog.values()].map(
-      (provider) =>
-        [
-          provider.id,
-          {
-            id: provider.id,
-            name: provider.name,
-            methods:
-              provider.env.length === 0 ? [keyMethod()] : [keyMethod(), { type: "env", names: [...provider.env] }],
-          },
-        ] as const,
-    ),
-  )
+export const keyVariables = (
+  id: string,
+  item: ConfigProvider.Info | undefined,
+  catalog: ModelsDev.Catalog,
+): ReadonlyArray<string> =>
+  (item?.env ?? catalog.get(item?.canonical ?? id)?.env ?? []).filter((name) => name !== ModelsDev.CREDENTIALS_FILE)
 
-  for (const [id, item] of Object.entries(configured)) {
-    const current = found.get(id)
-    const methods = current?.methods ?? [keyMethod("Manually enter API Key")]
-    found.set(id, {
-      id,
-      name: item.name || current?.name || id,
-      methods:
-        item.env === undefined
-          ? methods
-          : [...methods.filter((method) => method.type !== "env"), { type: "env", names: [...item.env] }],
+export const entries = (catalog: ModelsDev.Catalog, configured: Configured): ReadonlyArray<Entry> =>
+  [...new Set([...catalog.keys(), ...Object.keys(configured)])]
+    .map((id): Entry => {
+      const item = configured[id]
+      const known = catalog.get(id)
+      const key = keyMethod(known === undefined ? "Manually enter API Key" : undefined)
+      const names = keyVariables(id, item, catalog)
+
+      return {
+        id,
+        name: item?.name || known?.name || id,
+        methods: names.length === 0 ? [key] : [key, { type: "env", names: [...names] }],
+      }
     })
-  }
-
-  return [...found.values()].toSorted((a, b) => a.name.localeCompare(b.name))
-}
+    .toSorted((a, b) => a.name.localeCompare(b.name))
 
 export const make = Effect.gen(function* () {
   const config = yield* Config.Service

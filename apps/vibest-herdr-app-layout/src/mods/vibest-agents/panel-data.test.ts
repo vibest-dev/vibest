@@ -304,11 +304,14 @@ describe("panel-data", () => {
   })
 
   it("words a machine that is not connected by its state and why, and gives the login command when it needs one", () => {
-    expect(environmentNote(environmentOf(MINI, "mac-mini", "unreachable", "ssh timed out"))).toBe(
+    const login = environmentOf("vps-id", "vps", "needs_login", "ssh refused the key")
+
+    expect(environmentNote([], environmentOf(MINI, "mac-mini", "unreachable", "ssh timed out"))).toBe(
       "mac-mini · unreachable · ssh timed out",
     )
-    expect(environmentNote(environmentOf("vps-id", "vps", "connecting"))).toBe("vps · connecting")
-    expect(environmentNote(environmentOf("vps-id", "vps", "needs_login", "ssh refused the key"))).toBe(
+    expect(environmentNote([], environmentOf("vps-id", "vps", "connecting"))).toBe("vps · connecting")
+    expect(environmentNote([login], login)).toBe("vps needs a login: run vibest environment login vps")
+    expect(environmentNote([login, environmentOf("other-id", "vps", "connected")], login)).toBe(
       "vps needs a login: run vibest environment login vps-id",
     )
   })

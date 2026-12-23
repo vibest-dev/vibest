@@ -115,19 +115,90 @@ func TestAnUpgradeOverAnInviteNeedsVibestdOnTheVersionOfTheCommand(t *testing.T)
 func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 	h := newHarness(t, false)
 	for _, args := range [][]string{
-		{"environment", "remove", "mini"},
 		{"environment", "upgrade", strings.Replace(peerEnvironmentID, "4000", "7000", 1)},
 		{"environment", "login", "A" + peerEnvironmentID[1:]},
-		{"run", "--environment-id", "mini", "task"},
-		{"read", "ses_1", "--environment-id", "mini"},
-		{"api", "session.read", "--session-id", "ses_1", "--environment-id", "mini"},
-		{"api", "session.run", "--prompt", "task", "--environment-id", "mini"},
-		{"api", "environment.remove", "--data", `{"environmentId":"mini"}`},
+		{"run", "--environment", "A" + peerEnvironmentID[1:], "task"},
+		{"read", "ses_1", "--environment", "A" + peerEnvironmentID[1:]},
 	} {
 		out := h.run(t, args)
 		if out.Code != 2 || !strings.Contains(out.Stderr, "UUID") || h.sentinelRan() {
 			t.Errorf("%q: %+v", args, out)
 		}
+	}
+}
+
+const (
+	boxEnvironmentID   = "00000000-0000-4000-8000-000000000003"
+	otherEnvironmentID = "00000000-0000-4000-8000-000000000004"
+	namedPage          = `{"environmentId":"` + localEnvironmentID + `","data":[` +
+		`{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"u@mini"},"status":"connected"},` +
+		`{"name":"box","environmentId":"` + boxEnvironmentID + `","target":{"type":"ssh","destination":"u@box"},"status":"needs_login"},` +
+		`{"name":"box","environmentId":"` + otherEnvironmentID + `","target":{"type":"iroh"},"status":"unreachable"}],"cursor":{},` +
+		`"guests":[{"environmentId":"` + otherEnvironmentID + `","name":"laptop","connected":true,"createdAt":1}]}`
+	ambiguousBox = "AmbiguousEnvironment: 2 environments are named box:\n" +
+		"  box, ssh u@box, needs_login, " + boxEnvironmentID + "\n" +
+		"  box, invite code, unreachable, " + otherEnvironmentID + "\n" +
+		"Next: Use the UUID of the one you mean.\n"
+	unknownBoxx = "EnvironmentNotFound: unknown environment \"boxx\"\nNext: Run `vibest environment ls` and use a listed name or UUID.\n"
+)
+
+func TestAnEnvironmentNameIsMatchedExactlyAndAskedWhenSeveralHaveIt(t *testing.T) {
+	var page api.EnvironmentListResponse
+	if err := json.Unmarshal([]byte(namedPage), &page); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name        string
+		interactive bool
+		input       string
+		id          string
+		failure     string
+	}{
+		{name: "mini", id: peerEnvironmentID},
+		{name: "box", interactive: true, input: "2\n", id: otherEnvironmentID},
+		{name: "box", interactive: true, failure: ambiguousBox},
+		{name: "box", failure: ambiguousBox},
+		{name: "boxx", interactive: true, failure: unknownBoxx},
+	} {
+		id, err := environmentNamed(newScriptedUI(tc.interactive, tc.input), tc.name, savedEnvironments(page))
+		if id != tc.id || (err == nil) != (tc.failure == "") || err != nil && err.Error()+"\n" != tc.failure {
+			t.Errorf("%+v: %q %v", tc, id, err)
+		}
+	}
+}
+
+func TestCommandsSendTheUUIDOfANamedEnvironment(t *testing.T) {
+	h := newHarness(t, false)
+	removed := `{"environmentId":"` + peerEnvironmentID + `","name":"mini","notes":[]}`
+	out, reqs := h.mockScript(t, []string{"environment", "remove", "mini"}, ok200(namedPage), ok200(removed))
+	if out.Code != 0 || len(reqs) != 2 || reqs[0].Route != "/api/environment" || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/"+peerEnvironmentID {
+		t.Errorf("remove: %+v %+v", out, reqs)
+	}
+	revoked := `{"environmentId":"` + otherEnvironmentID + `","name":"laptop"}`
+	out, reqs = h.mockScript(t, []string{"environment", "revoke", "laptop"}, ok200(namedPage), ok200(revoked))
+	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+otherEnvironmentID {
+		t.Errorf("revoke: %+v %+v", out, reqs)
+	}
+	out, reqs = h.mockScript(t, []string{"read", "ses_1", "--environment", "mini"}, ok200(namedPage), ok200(`{"text":"hi"}`))
+	if out.Code != 0 || len(reqs) != 2 || reqs[0].Headers[sock.HeaderEnvironmentID] != "" || reqs[1].Route != "/api/session/ses_1/read" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
+		t.Errorf("read: %+v %+v", out, reqs)
+	}
+	for args, failure := range map[string]string{"environment remove box": ambiguousBox, "environment remove boxx": unknownBoxx, "read ses_1 --environment box": ambiguousBox} {
+		out, reqs = h.mockScript(t, strings.Fields(args), ok200(namedPage))
+		if len(reqs) != 1 {
+			t.Errorf("%s: requests %+v", args, reqs)
+		}
+		configWant(t, out, 1, "", failure)
+	}
+}
+
+func TestRunSendsTheUUIDOfANamedEnvironmentInItsBody(t *testing.T) {
+	h := newHarness(t, false)
+	server := spawnScriptedServer(t, h.sock, ok200(namedPage), ok200(fullPing()), ok200(sessionAckBody))
+	out := h.run(t, []string{"run", "--environment", "mini", "--harness", "pi", "task"}, "VIBEST_SESSION_ID="+firstSessionID)
+	reqs := server.wait(t)
+	if out.Code != 0 || len(reqs) != 3 || reqs[2].Route != "/api/session/run" || decoded(t, reqs[2].Body).(map[string]any)["environmentId"] != peerEnvironmentID {
+		t.Fatalf("%+v %+v", out, reqs)
 	}
 }
 

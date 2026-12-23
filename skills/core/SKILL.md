@@ -19,7 +19,7 @@ vibest runs coding agents (sessions) in terminal panes and carries messages betw
 
 ## Commands
 
-These examples use local sessions. `vibest environment ls` shows this environment's UUID and its peers. To start or address a session elsewhere, pass `--environment-id <uuid>`, for example `vibest send --environment-id <uuid> <id> -- '<text>'`. Use the sender's `<environment-id>` and `<session-id>` from the message envelope, not a display name.
+These examples use local sessions. `vibest environment ls` shows this environment's UUID and its peers. To start or address a session elsewhere, pass `--environment <environment-id>`, for example `vibest send --environment <environment-id> <id> -- '<text>'`. Use the sender's `<environment-id>` and `<session-id>` from the message envelope, not a display name.
 
 | Need                     | Command                                                                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------- |

@@ -42,10 +42,10 @@ const refusedOnAnotherEnvironment = (input: Session.RunInput) =>
   [
     input.env !== undefined ? "--env is not sent to another environment" : undefined,
     input.worktreeSessionId !== undefined
-      ? "--worktree does not go with --environment-id: the directory is on this environment"
+      ? "--worktree does not go with --environment: the directory is on this environment"
       : undefined,
     input.splitSessionId !== undefined
-      ? "--split does not go with --environment-id: its pane is on this environment"
+      ? "--split does not go with --environment: its pane is on this environment"
       : undefined,
     input.runtimeSessionId !== undefined ? "--runtime-session is not sent to another environment" : undefined,
   ].filter((line) => line !== undefined)
@@ -145,7 +145,7 @@ const make = Effect.gen(function* () {
     clone: (input: { readonly url: string; readonly directory?: string | undefined }) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const { dest } = yield* cloneDestination(input.url, input.directory).pipe(
+          const dest = yield* cloneDestination(input.url, input.directory).pipe(
             Effect.provideService(Layout, layout),
             Effect.provideService(PluginLoader, loader),
             Effect.provideService(FileSystem.FileSystem, fs),

@@ -271,7 +271,7 @@ export const setup = async (
 
   const run = async (marker: string) => {
     const printed = JSON.parse(
-      await w.okViaEntry(["run", "--environment-id", bId, "--harness", "pi", "--", ask(marker)], {
+      await w.okViaEntry(["run", "--environment", bId, "--harness", "pi", "--", ask(marker)], {
         env: aEnv,
         asIs: true,
         ...(options.aProject !== undefined && { cwd: options.aProject }),
@@ -298,7 +298,7 @@ export const setup = async (
   const log = path.join(w.root, "ssh.log")
 
   const refusedOnA = async (marker: string, ...texts: ReadonlyArray<string>) => {
-    const r = await w.viaEntry(["run", "--environment-id", bId, "--harness", "pi", "--", ask(marker)], {
+    const r = await w.viaEntry(["run", "--environment", bId, "--harness", "pi", "--", ask(marker)], {
       env: aEnv,
       asIs: true,
       ...(options.aProject !== undefined && { cwd: options.aProject }),
@@ -306,7 +306,7 @@ export const setup = async (
 
     expect(
       r.code !== 0 && texts.every((text) => r.stderr.includes(text)),
-      `run --environment-id <uuid>: ${r.code} ${r.stderr}`,
+      `run --environment <uuid>: ${r.code} ${r.stderr}`,
     )
   }
 
@@ -411,7 +411,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M1",
     title:
-      "environment add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --environment-id without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts it on B in the runtime of A's root session and prints B's environment and bare session ids, A keeps no row of it, A's ls lists it once with its environment id, A's root session gets one message with <session-id> and <environment-id>, B's outbox empties; send, result and read reach B with --environment-id (B's id alone is not found on A) and archive ends it on B; run --environment-id --file copies the file into B's project folder, the session on B gets a task naming A in <environment-id> and the copy in <attachment> and reads it there and archive removes it",
+      "environment add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --environment without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts it on B in the runtime of A's root session and prints B's environment and bare session ids, A keeps no row of it, A's ls lists it once with its environment id, A's root session gets one message with <session-id> and <environment-id>, B's outbox empties; send, result and read (by B's name) reach B with --environment (B's id alone is not found on A) and archive ends it on B; run --environment --file copies the file into B's project folder, the session on B gets a task naming A in <environment-id> and the copy in <attachment> and reads it there and archive removes it",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -480,21 +480,21 @@ const checks: ReadonlyArray<Check> = [
         )
         const bare = await s.onA(["result", id8])
         expect(bare.code !== 0, `B's id alone should not be found on A: ${bare.stdout}${bare.stderr}`)
-        await s.okA(["send", id8, "--environment-id", s.bId, "--", ask("mtwo")])
+        await s.okA(["send", id8, "--environment", s.bId, "--", ask("mtwo")])
         await until("the second notice", () => s!.notices(id8, "mtwo") === 1, 120_000)
         expect(s.notices(id8, "mone") === 1, "the first notice repeated")
 
         const result = (
-          JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as {
+          JSON.parse(await s.okA(["result", id8, "--environment", s.bId])) as {
             session: { sessionId: string; environmentId: string }
           }
         ).session
 
         expect(result.environmentId === s.bId && result.sessionId === id8, `result: ${JSON.stringify(result)}`)
-        await s.okA(["read", id8, "--environment-id", s.bId])
+        await s.okA(["read", id8, "--environment", "mb"])
         const listed = await s.listedOnA(id8)
         expect(listed.length === 1 && listed[0]!.environmentId === s.bId, `A's ls: ${JSON.stringify(listed)}`)
-        await s.okA(["archive", id8, "--environment-id", s.bId])
+        await s.okA(["archive", id8, "--environment", s.bId])
 
         const started = s.bDb<{ origin: string | null; facts: string }>(
           `SELECT origin_environment_id AS origin, (SELECT group_concat(type, ' ') FROM
@@ -530,7 +530,7 @@ const checks: ReadonlyArray<Check> = [
           await w.okViaEntry(
             [
               "run",
-              "--environment-id",
+              "--environment",
               s.bId,
               "--harness",
               "pi",
@@ -543,7 +543,7 @@ const checks: ReadonlyArray<Check> = [
           ),
         ) as { sessionId: string; environmentId: string }
 
-        expect(attached.environmentId === s.bId, `run --environment-id --file: ${JSON.stringify(attached)}`)
+        expect(attached.environmentId === s.bId, `run --environment --file: ${JSON.stringify(attached)}`)
         const remoteId = attached.sessionId
         const projects = path.join(s.bEnv.VIBEST_HOME, "projects")
 
@@ -573,7 +573,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the session on B answers with the word from its copy",
           async () => {
-            const r = await s!.onA(["result", remoteId, "--environment-id", s!.bId])
+            const r = await s!.onA(["result", remoteId, "--environment", s!.bId])
             answered = `${r.code} ${r.stdout}${r.stderr}`
 
             return (
@@ -585,7 +585,7 @@ const checks: ReadonlyArray<Check> = [
           },
           120_000,
         ).catch(() => fail(`result ${remoteId} on A: ${answered}`))
-        await s.okA(["archive", remoteId, "--environment-id", s.bId])
+        await s.okA(["archive", remoteId, "--environment", s.bId])
         await until(`B removed ${bFolder} after archive`, async () => (await sessionFolders()).length === 0, 30_000)
       } finally {
         await s?.stop()
@@ -617,7 +617,7 @@ const checks: ReadonlyArray<Check> = [
         expect(queued === 0, `${queued} remote.outbox.queued facts on B`)
         expect(s.notices(id8, "quietone") === 0, "A got a notice for an execution end")
 
-        const got = JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as {
+        const got = JSON.parse(await s.okA(["result", id8, "--environment", s.bId])) as {
           reply?: { text?: string | null } | null
         }
 
@@ -698,7 +698,7 @@ const checks: ReadonlyArray<Check> = [
         const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
         const listed = await w.run(outside, [binary, "ls"], { env: a2 })
         expect(listed.code === 0 && !listed.stdout.includes(id8), `second A's ls: ${listed.stdout}${listed.stderr}`)
-        const got = await w.run(w.repository, [binary, "result", id8, "--environment-id", s.bId], { env: a2 })
+        const got = await w.run(w.repository, [binary, "result", id8, "--environment", s.bId], { env: a2 })
         expect(got.code !== 0, `second A reached the first's session: ${got.stdout}`)
         await stopVibestd(a2.VIBEST_HOME)
       } finally {
@@ -748,7 +748,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --environment-id: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --environment-id <uuid> lists grok with the same shape, harness models pi --environment-id <uuid> answers B's own pi model list, with a model only B has, A's event stream relays mb's server.connected tagged with B's environment id once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --environment: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --environment <uuid> lists grok with the same shape, harness models pi --environment <uuid> answers B's own pi model list, with a model only B has, A's event stream relays mb's server.connected tagged with B's environment id once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -763,7 +763,7 @@ const checks: ReadonlyArray<Check> = [
         const local = (JSON.parse(await s.okA(["harness", "ls"])) as { data: Array<Entry> }).data
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
 
-        const remote = (JSON.parse(await s.okA(["harness", "ls", "--environment-id", s.bId])) as { data: Array<Entry> })
+        const remote = (JSON.parse(await s.okA(["harness", "ls", "--environment", s.bId])) as { data: Array<Entry> })
           .data
 
         const grok = remote.find((e) => e.harnessId === "grok")
@@ -777,14 +777,14 @@ const checks: ReadonlyArray<Check> = [
 
         const aModels = modelIds(await s.okA(["harness", "models", "pi"]))
         const bModels = modelIds(await s.okB(["harness", "models", "pi"]))
-        const routedModels = modelIds(await s.okA(["harness", "models", "pi", "--environment-id", s.bId]))
+        const routedModels = modelIds(await s.okA(["harness", "models", "pi", "--environment", s.bId]))
         expect(
           bModels.includes("m9-b") && !aModels.includes("m9-b") && routedModels === bModels,
-          `harness models pi --environment-id: ${routedModels}, B's own: ${bModels}, A's own: ${aModels}`,
+          `harness models pi --environment: ${routedModels}, B's own: ${bModels}, A's own: ${aModels}`,
         )
 
         const fromAgent = (
-          JSON.parse(await w.okViaEntry(["harness", "ls", "--environment-id", s.bId], { env: s.aEnv, asIs: true })) as {
+          JSON.parse(await w.okViaEntry(["harness", "ls", "--environment", s.bId], { env: s.aEnv, asIs: true })) as {
             data: Array<Entry>
           }
         ).data
@@ -800,7 +800,7 @@ const checks: ReadonlyArray<Check> = [
         )
         events.close()
         const unknownId = crypto.randomUUID()
-        const unknown = await s.onA(["harness", "ls", "--environment-id", unknownId])
+        const unknown = await s.onA(["harness", "ls", "--environment", unknownId])
         expect(unknown.code !== 0 && unknown.stderr.includes(`unknown environment ${unknownId}`), unknown.stderr)
 
         await fs.writeFile(path.join(w.root, "down"), "")
@@ -818,7 +818,7 @@ const checks: ReadonlyArray<Check> = [
           lost.code !== 0 && lost.stdout.trim() === "" && lost.stderr.includes(s.bId),
           `M10 mb down reads as a load: ${lost.stdout}${lost.stderr}`,
         )
-        const down = await s.onA(["harness", "ls", "--environment-id", s.bId])
+        const down = await s.onA(["harness", "ls", "--environment", s.bId])
         expect(
           down.code !== 0 && down.stdout.trim() === "" && down.stderr.includes(s.bId),
           `B down: ${down.stderr}${down.stdout}`,
@@ -831,7 +831,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M6",
     title:
-      "terminals in another environment: environment add mirrors B's hc core into A's hc; a run --environment-id row's address is A's hc terminal; typing into it on A starts a typed execution on B whose message arrives once; a rename in hc is followed; a mirror removed in hc is not added back by ls or result but by the next run --environment-id; environment rm removes it from hc whatever its name",
+      "terminals in another environment: environment add mirrors B's hc core into A's hc; a run --environment row's address is A's hc terminal; typing into it on A starts a typed execution on B whose message arrives once; a rename in hc is followed; a mirror removed in hc is not added back by ls or result but by the next run --environment; environment rm removes it from hc whatever its name",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -932,7 +932,7 @@ const checks: ReadonlyArray<Check> = [
             unrepaired.terminal.target.address?.startsWith("mb") !== true,
           `ls after hc machine rm: ${JSON.stringify(unrepaired)}`,
         )
-        const got = (JSON.parse(await s.okA(["result", id8, "--environment-id", s.bId])) as { session: Listed }).session
+        const got = (JSON.parse(await s.okA(["result", id8, "--environment", s.bId])) as { session: Listed }).session
         expect(
           got.terminal?.environmentId === s.bId && got.terminal.target.address?.startsWith("mb") !== true,
           `result after hc machine rm: ${JSON.stringify(got)}`,

@@ -117,7 +117,7 @@ of a file holding the whole answer, its size, the TypeScript type of what it hol
 holds. The CLI sends it only from an agent session (`VIBEST_SESSION_ID` set) on a command that prints a server answer;
 a person running a command always gets the whole answer. This is a buffered JSON 200 only: an event stream, an empty
 answer, an error and a smaller JSON answer stay as they are. It holds on the Unix socket and the TCP listener, and for
-a call routed with `--environment-id <uuid>`: the caller projects declared views, leaving session IDs and ordinary
+a call routed with `--environment <environment>`: the caller projects declared views, leaving session IDs and ordinary
 text alone, then writes the file locally (`prefer` is not forwarded). An unknown UUID is `404 EnvironmentNotFound`.
 A generation mismatch detected here is `EnvironmentIncompatible`; a peer that refuses the protocol answers
 `409 ProtocolRejected`. A session's file goes to its own folder in the

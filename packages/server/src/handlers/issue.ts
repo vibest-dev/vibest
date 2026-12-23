@@ -7,7 +7,7 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
-import { issueScope, Routing } from "./remote.ts"
+import { Routing } from "./remote.ts"
 
 export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>
   Effect.gen(function* () {
@@ -34,7 +34,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
       )
       .handle("issue.list", ({ query }) =>
         Effect.gen(function* () {
-          const project = yield* readProject("issue.list")
+          const project = yield* readProject
           const page = yield* pageRequest(query)
 
           const rows = yield* issues.list(project?.id, query.status, page)
@@ -44,14 +44,14 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
       )
       .handle("issue.get", ({ params }) =>
         Effect.gen(function* () {
-          const project = yield* readProject("issue.get")
+          const project = yield* readProject
 
           const issue =
             project === undefined
               ? yield* issues.anywhere(params.issueId)
               : yield* issues.get(project.id, params.issueId)
 
-          const scope = issueScope(yield* listScope(undefined), issue.projectId)
+          const scope = yield* listScope(issue.projectId)
 
           const away = yield* remote.list(scope, true, undefined, issue.sessions)
 

@@ -153,8 +153,8 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "run --environment-id places the session on the peer via the session.run body",
-    argv: (ids) => ["run", "--environment-id", ids.peer, "--agent", "general", "--", "check the build"],
+    name: "run --environment places the session on the peer via the session.run body",
+    argv: (ids) => ["run", "--environment", ids.peer, "--agent", "general", "--", "check the build"],
     as: "entry",
     check: (ran, out, ids) => {
       ok(ran)
@@ -164,8 +164,8 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "result --environment-id reads the session in that environment",
-    argv: (ids) => ["result", "--environment-id", ids.peer, ids.away!],
+    name: "result --environment reads the session in that environment",
+    argv: (ids) => ["result", "--environment", ids.peer, ids.away!],
     as: "entry",
     check: (ran, out, ids) => {
       ok(ran)
@@ -173,8 +173,8 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "send --environment-id addresses the peer's session",
-    argv: (ids) => ["send", "--environment-id", ids.peer, ids.away!, "--", "please report"],
+    name: "send --environment addresses the peer's session",
+    argv: (ids) => ["send", "--environment", ids.peer, ids.away!, "--", "please report"],
     as: "entry",
     check: (ran, out, ids) => {
       ok(ran)
@@ -392,8 +392,8 @@ const cases: ReadonlyArray<Case> = [
     check: refused(1, "InvalidCursor: "),
   },
   {
-    name: "harness ls --environment-id carries the UUID, which vibestd looks up",
-    argv: () => ["harness", "ls", "--environment-id", "00000000-0000-4000-8000-000000000001"],
+    name: "harness ls --environment carries the UUID, which vibestd looks up",
+    argv: () => ["harness", "ls", "--environment", "00000000-0000-4000-8000-000000000001"],
     check: refused(1, "EnvironmentNotFound: "),
   },
   {

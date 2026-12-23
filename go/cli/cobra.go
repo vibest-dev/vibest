@@ -242,6 +242,16 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 			return err
 		}
 		m.root = c.Root()
+		if spec.Check != nil {
+			if err := spec.Check(); err != nil {
+				*code = exitWith(err)
+				return nil
+			}
+		}
+		if err := resolveEnvironments(TerminalUI{}, m); err != nil {
+			*code = exitWith(err)
+			return nil
+		}
 		*code = spec.Run(m)
 		return nil
 	}

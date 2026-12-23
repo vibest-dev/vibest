@@ -101,7 +101,7 @@ last valid rules stay in force.
 `vibest run` returns the owning `environmentId` and a bare `sessionId` (`ses_` and 26 characters, newest first
 when sorted). herdr names the agent `s-` followed by that ID. The session's system prompt reaches its harness as launch text, not as a file the harness reads.
 `vibest result` and `vibest read` take a full ID or unique prefix in the selected environment
-(`--environment-id <uuid>`, local by default). `vibest read` prints at most N terminal lines with `--lines N`
+(`--environment <environment>`, local by default). `vibest read` prints at most N terminal lines with `--lines N`
 and refuses an unknown ID.
 
 ## S27. Archiving with a process in the worktree
@@ -249,7 +249,7 @@ the same conversation in a new terminal; a message that arrived before the stop 
 stop does nothing and says to archive with `--yes` to cancel it. For an exited session, it says a message resumes it.
 If the terminal does not close, the stop fails and the session keeps running with its execution as it was. The event log
 records the process's end as `stopped` and who stopped it. A session cannot stop a root; the user can. An archived
-session is refused. `vibest stop <id> --environment-id <uuid>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
+session is refused. `vibest stop <id> --environment <environment>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 

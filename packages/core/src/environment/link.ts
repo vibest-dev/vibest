@@ -91,7 +91,7 @@ export interface Link {
   readonly name: Environment.Name
   readonly environmentId: Environment.Id
   readonly version: string
-  readonly advice: string
+  readonly advice: (savedAs: string) => string
   readonly targetType: Environment.Target["type"]
   readonly offered: ReadonlySet<string>
   readonly exited: Effect.Effect<EnvironmentDown>
@@ -163,7 +163,7 @@ export interface Interface {
   readonly open: (
     name: Environment.Name,
     route: Route,
-    environmentId?: Environment.Id,
+    savedAs?: string,
   ) => Effect.Effect<Opened, EnvironmentDown, Scope.Scope>
   readonly version: (name: Environment.Name, address: Environment.Address) => Effect.Effect<string, EnvironmentDown>
   readonly upgrade: (

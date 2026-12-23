@@ -13,7 +13,8 @@ machine are not Vibest environments. See the [capabilities and CLI examples](../
 ```
 
 - `id` is a lowercase UUID v4 (`Environment.Id`), stable across restarts and upgrades. `name` starts as the short
-  hostname. A peer's chosen display name can differ. Labels are neither unique nor routing keys.
+  hostname. A peer's chosen display name can differ. Labels are neither unique nor routing keys;
+  the CLI resolves a typed name to its UUID before the call.
 - `machine_id` is the existing host fingerprint, not the environment ID. The platform reads `IOPlatformUUID` on
   macOS or `/etc/machine-id` then `/var/lib/dbus/machine-id` on Linux. The probe is bounded at 2 s. If unreadable,
   vibestd warns and keeps the identity; a first start records `null`. A later readable fingerprint can fill in a
@@ -86,7 +87,7 @@ The first dial has 30 s. A checks `server.ping` for the generation and the opera
 table. B reports its own `environmentId`, name, version, kind and runtimes. Only after this exchange does A save
 B in `environment`, keyed by UUID. A refuses itself or a duplicate B, even under a new label; distinct peers
 can use the same label. A reuses the first connection. A target answering later with a different UUID is
-`unreachable`; A does not retarget old references. `vibest environment remove <uuid>` stops the supervisor and
+`unreachable`; A does not retarget old references. `vibest environment remove <environment>` stops the supervisor and
 forgets the registration, not B's sessions or its pending messages.
 
 `environment.list` returns `{ environmentId, data, guests, cursor }`. The outer ID belongs to the serving environment;
@@ -130,16 +131,16 @@ By default the lookup service stays on and the saved URL is a hint.
 
 | Purpose                     | Selector                                                                     | Effect                                                                                                                                                  |
 | --------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Route a supported operation | `vibest-environment-id: <uuid>`, CLI `--environment-id <uuid>`               | The selected owner handles the request. Omission or self is local.                                                                                      |
-| Place new work              | `session.run` body `environmentId`, CLI `run --environment-id <uuid>`        | A handles the run for its calling session. Omission or self starts here; B is called via `remote.run`. Any routing header on `session.run` is an error. |
+| Route a supported operation | `vibest-environment-id: <uuid>`, CLI `--environment <environment>`           | The selected owner handles the request. Omission or self is local.                                                                                      |
+| Place new work              | `session.run` body `environmentId`, CLI `run --environment <environment>`    | A handles the run for its calling session. Omission or self starts here; B is called via `remote.run`. Any routing header on `session.run` is an error. |
 | Manage A's saved connection | `environment.connect` or `environment.remove` path parameter `environmentId` | A manages its registration for B. The path is not a forwarding header.                                                                                  |
 | Reference a session         | `{ environmentId, sessionId }`                                               | Both full IDs are required, even for a local endpoint. This names an object, not a route.                                                               |
 
 On both Unix and authenticated TCP, `forward.ts` uses the matched HTTP endpoint. A malformed or repeated target
 is not a local call; an unknown UUID fails. A does not infer a destination from a name, URL fragment, session ID,
-runtime address, arbitrary JSON or text. The Go operation's `Environment` flag controls which generated commands
-offer header routing. A raw HTTP client can route a forwardable call such as `session.launch` when it supplies the
-destination's project. A's working directory is not B's project ID.
+runtime address, arbitrary JSON or text. The Go operation's `Environment` flag says which `vibest api` operations
+take `--environment-id`. A project-scoped call such as `session.launch` also needs the destination's project, with
+`--project-id`. A's working directory never chooses a project on B.
 
 A consumes the target header, authenticates the local caller and sends `vibest-generation` and `via: 1.1 <A UUID>`
 with the caller's scoped project and full session ID when applicable. It does not send a bearer token, `prefer`
@@ -171,7 +172,7 @@ PATH, falling back to a non-interactive login shell, with 8 s per attempt and sh
 It prepends `$HOME/.local/bin` and that PATH before finding `vibest`. The Go CLI shares the control socket
 `<home>/ssh-<12 hex>` (low 48 bits of FNV-1a 64 over the destination) for probes, installation and login.
 
-`vibest environment login <uuid>` uses the saved destination, `ControlMaster=auto`, `ControlPersist=600` and
+`vibest environment login <environment>` uses the saved destination, `ControlMaster=auto`, `ControlPersist=600` and
 `BatchMode=no` in a terminal so SSH can ask for a password or code. It requests `environment.connect` immediately.
 
 Each registered UUID has one supervisor. `connecting` waits up to 30 s for a normal call. `connected` means the
@@ -199,7 +200,7 @@ call `environment.upgrade`, and it refuses a B added over SSH. An error answer c
 `--to` takes a semantic version, installs only a newer one, and always from the source B's install records.
 
 A B added over SSH is upgraded over ssh instead, which also works when its vibestd does not run.
-`vibest environment upgrade <uuid>` follows `hc machine update`: the CLI, not
+`vibest environment upgrade <environment>` follows `hc machine update`: the CLI, not
 vibestd, runs ssh to the saved target, so it works when the line is down, B speaks another generation or B's vibestd
 does not answer, and a B with no vibest or an install.sh one needs only ssh, sh, tar and curl, not a working vibest nor
 a network. In order:
@@ -249,7 +250,7 @@ otherwise the command fails naming `--install`, and nothing is recorded.
 
 ## Starting a session on B
 
-A session on A requests `vibest run --environment-id <uuid> -- <prompt>`. A resolves the chosen agent, optional
+A session on A requests `vibest run --environment <environment> -- <prompt>`. A resolves the chosen agent, optional
 issue and any `--from`, `--to` and `--with` references. A sends B the task, agent, carrier choices, files, runtime
 kind, request ID and pinned repository details. Remote runs reject `--env`, `--runtime-session`, `--worktree` and
 `--split`. The caller's terminal environment stays on A. The runtime is explicit or detected from the caller; B
@@ -288,9 +289,9 @@ A local run does not accept `--project`.
 
 ### Cloning a project
 
-`vibest project clone <url> --environment-id <uuid>` explicitly clones and registers a checkout on B. No run
-clones, fetches or pulls. The default is the repository name under `~/code` on the owner. A relative
-`--directory` sent to B is relative to B's clone base; without a target the CLI resolves a relative directory
+`vibest project clone <url> --environment <environment>` explicitly clones and registers a checkout on B. No run
+clones, fetches or pulls. The default is the repository name under `~/code` on the owner. A
+`--directory` sent to B is an absolute path there; without a target the CLI resolves a relative directory
 against its working directory. A nonempty destination is refused. Git checks out the default branch, not A's
 pinned commit. `project.clone` streams progress and ends with `{ projectId, directory }`. This copies a repository,
 not an environment, a project history or a session.
@@ -360,7 +361,7 @@ does not promise a terminal can be focused, or that another runtime's connection
 
 - The session keeps B's `environmentId`. A visible terminal uses `{ runtime, target }` in A's runtime. Otherwise
   the terminal retains B's target and carries B's `environmentId`. A session without a terminal has `null`.
-  `vibest read <id> --environment-id <uuid>` asks B for the screen even without a local mirror.
+  `vibest read <id> --environment <environment>` asks B for the screen even without a local mirror.
 - herdr-app uses environment UUIDs for Vibest requests, not the app's native machine labels. Its machine and
   workspace choices for files and terminals belong to the runtime. Terminal input travels through that runtime;
   the harness on B reports the execution to B's vibestd.

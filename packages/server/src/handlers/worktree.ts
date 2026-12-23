@@ -4,15 +4,15 @@ import { Git } from "@vibest/core/worktree/git"
 import { list } from "@vibest/core/worktree/list"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
-import { Caller } from "@vibest/protocol/middleware"
 import { pageReply } from "@vibest/schema/page"
 import { Effect, FileSystem, Path } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { projectOf } from "./caller.ts"
+import * as CallerChecks from "./caller.ts"
 
 export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree", (handlers) =>
   Effect.gen(function* () {
+    const { callProject } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const sessionStore = yield* SessionStore.Service
     const git = yield* Git.Service
@@ -31,8 +31,8 @@ export const WorktreeHandler = HttpApiBuilder.group(VibestApi, "server.worktree"
       )
 
     return handlers.handle("worktree.list", () =>
-      Caller.pipe(
-        Effect.flatMap((c) => listed(projectOf(c))),
+      callProject.pipe(
+        Effect.flatMap(listed),
         Effect.map((data) => pageReply({ data })),
       ),
     )

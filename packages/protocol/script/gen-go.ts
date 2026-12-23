@@ -6,7 +6,6 @@ import { Config } from "@vibest/schema/config"
 import { ENVIRONMENT_ID_HEADER, MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { generatedId, UUID_V4 } from "@vibest/schema/id-form"
-import { LOCAL_PATH_FORMAT } from "@vibest/schema/local-path"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import { SchemaType } from "@vibest/util/schema-type"
@@ -680,17 +679,10 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
 const hasHeader = (parameters: ReadonlyArray<Json>, name: string): boolean =>
   parameters.some((parameter) => member(parameter, "in") === "header" && member(parameter, "name") === name)
 
-const environmentEligible = (operation: Json, parameters: ReadonlyArray<Json>, fields: ReadonlySet<string>): boolean =>
-  hasHeader(parameters, ENVIRONMENT_ID_HEADER) &&
-  !fields.has("environmentId") &&
-  !(hasHeader(parameters, PROJECT_HEADER) && member(operation, "x-vibest-project") !== "open")
-
 const renderEndpoint = (root: Json, routePath: string, method: string, operation: Json): string => {
   const cli = member(operation, "x-cli")!
 
   const parameters = items(member(operation, "parameters"))
-
-  const scoped = hasHeader(parameters, PROJECT_HEADER)
 
   const fields: Array<CliField> = parameters
     .filter((parameter) => member(parameter, "in") !== "header")
@@ -737,7 +729,6 @@ const renderEndpoint = (root: Json, routePath: string, method: string, operation
     ...(Predicate.isObject(body) && !Array.isArray(body) ? ["HasBody: true"] : []),
     ...(requestId ? ["RequestID: true"] : []),
     ...(member(cli, "preflight") === true ? ["Preflight: true"] : []),
-    ...(scoped ? ["Project: true"] : []),
     ...(aliases.length > 0 ? [`Aliases: ${goStrings(aliases)}`] : []),
     ...(bodyOrder.length > 0 ? [`Body: ${goStrings(bodyOrder)}`] : []),
     ...(params.length > 0 ? [`Params: []Param{${params.join(", ")}}`] : []),
@@ -757,13 +748,6 @@ const callableFromCli = (access: Json | undefined): boolean =>
 
 const listed = (operation: Json): boolean =>
   callableFromCli(member(operation, "x-vibest-access")) && member(operation, "x-vibest-raw") !== false
-
-const localPath = (root: Json, schema: Json | undefined): boolean => {
-  const resolved = nonNull(root, schema)
-  const leaf = member(resolved, "type") === "array" ? nonNull(root, member(resolved, "items")) : resolved
-
-  return member(leaf, "format") === LOCAL_PATH_FORMAT
-}
 
 const nonNull = (root: Json, schema: Json | undefined): Json | undefined => {
   const reference = text(member(schema, "$ref"))
@@ -839,7 +823,6 @@ const renderOperationField = (
     `Kind: Kind${field.kind}`,
     ...(field.list ? ["List: true"] : []),
     ...(required ? ["Required: true"] : []),
-    ...(localPath(root, schema) ? ["LocalPath: true"] : []),
     ...(about === undefined ? [] : [`About: ${JSON.stringify(about)}`]),
     ...(field.choices.length > 0 ? [`Choices: ${goStrings(field.choices)}`] : []),
   ]
@@ -925,7 +908,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
     ...(member(success, "application/octet-stream") === undefined ? [] : ["Binary: true"]),
     ...(member(operation, "requestBody") === undefined ? [] : ["HasBody: true"]),
     ...(hasHeader(parameters, PROJECT_HEADER) ? ["Project: true"] : []),
-    ...(environmentEligible(operation, parameters, names) ? ["Environment: true"] : []),
+    ...(hasHeader(parameters, ENVIRONMENT_ID_HEADER) && !names.has("environmentId") ? ["Environment: true"] : []),
     ...(member(operation, "x-vibest-raw") === false ? [] : ["Raw: true"]),
     `Example: ${JSON.stringify(commandExample(root, id, shown, bodySchema))}`,
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),

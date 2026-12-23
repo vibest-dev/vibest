@@ -143,7 +143,7 @@ func TestProjectCloneStreamsSSEProgressAndHandlesFailures(t *testing.T) {
 		done := cloneServer(3, "data: {\"progress\":\"Cloning into 'repo'...\"}\n\n"+
 			"data: {\"progress\":\"Receiving objects: 100%\"}\n\n"+
 			"data: {\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n\n")
-		out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--environment-id", id, "--directory", "custom"})
+		out := h.run(t, []string{"project", "clone", "https://example.com/repo.git", "--environment", id, "--directory", "custom"})
 		seen := <-done
 		configWant(t, out, 0, "{\"projectId\":\"prj_clone1234\",\"directory\":\"/code/repo\"}\n", "Cloning into 'repo'...\nReceiving objects: 100%\n")
 		want := `{"url":"https://example.com/repo.git","directory":"` + directory + `"}`

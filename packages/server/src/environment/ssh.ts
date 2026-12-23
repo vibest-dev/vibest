@@ -61,9 +61,9 @@ export const sshArgv = (target: string, control: string) => {
   ]
 }
 
-const upgradeOf = (name: Environment.Name, target: string) => (environmentId: Environment.Id | undefined) =>
-  environmentId !== undefined
-    ? `run vibest environment upgrade ${environmentId}`
+const upgradeOf = (name: Environment.Name, target: string) => (savedAs: string | undefined) =>
+  savedAs !== undefined
+    ? `run vibest environment upgrade ${savedAs}`
     : `vibest environment add ${name} --ssh ${target} --install installs this version there`
 
 const exitReason = (exit: PipeExit) =>
@@ -74,7 +74,7 @@ export const dial = (
   home: string,
   name: Environment.Name,
   target: string,
-  savedId: Environment.Id | undefined,
+  savedAs: string | undefined,
 ): Effect.Effect<Dialed, EnvironmentDown, Scope.Scope> =>
   spawn(sshArgv(target, controlPath(home, target))).pipe(
     Effect.mapError((e) => new EnvironmentDown({ message: `cannot run ssh: ${e.message}` })),
@@ -83,7 +83,7 @@ export const dial = (
       ended: Effect.map(exited, (exit) =>
         exit.code === 127
           ? new EnvironmentDown({
-              message: `vibest is not installed on ${name}; ${upgradeOf(name, target)(savedId)}`,
+              message: `vibest is not installed on ${name}; ${upgradeOf(name, target)(savedAs)}`,
               stop: "mismatch",
             })
           : wantsLogin(exit.stderr)

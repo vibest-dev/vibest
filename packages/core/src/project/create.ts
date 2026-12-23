@@ -33,20 +33,16 @@ export interface CreatedProject {
   readonly folders: ReadonlyArray<ProjectFolder>
 }
 
-const resolveAgainst = (path: Path.Path, base: string | undefined, given: string) =>
-  base === undefined ? path.resolve(given) : path.resolve(base, given)
-
-const inspect = (directory: string, given: string, base: string | undefined) =>
+const inspect = (directory: string, given: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const fs = yield* FileSystem.FileSystem
     const refuse = (why: string) => new ProjectCreateFailed({ message: `${given}: ${why}` })
-    const absolute = resolveAgainst(path, base, given)
-    const info = yield* fs.stat(absolute).pipe(Effect.mapError(() => refuse("not found")))
+    const info = yield* fs.stat(given).pipe(Effect.mapError(() => refuse("not found")))
 
     if (info.type !== "Directory") return yield* refuse("not a directory")
     const git = yield* Git.Service
-    const top = yield* git.topLevel(absolute).pipe(Effect.mapError(() => refuse("not a git repository")))
+    const top = yield* git.topLevel(given).pipe(Effect.mapError(() => refuse("not a git repository")))
     const source = yield* fs.realPath(top).pipe(Effect.mapError((e) => refuse(e.message)))
     const inside = path.relative(source, directory)
 
@@ -77,14 +73,13 @@ const copy = (folder: ProjectFolder) =>
 export const createProject = Effect.fn("Project.createProject")(function* (
   directory: string,
   sources: ReadonlyArray<string>,
-  base?: string,
 ) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const refuse = (message: string) => new ProjectCreateFailed({ message })
 
   if (sources.length === 0) return yield* refuse("at least one --from repository is needed")
-  const target = resolveAgainst(path, base, directory)
+  const target = path.normalize(directory)
 
   const existing = yield* fs.stat(target).pipe(
     Effect.map((info) => info.type),
@@ -110,7 +105,7 @@ export const createProject = Effect.fn("Project.createProject")(function* (
   const folders: ProjectFolder[] = []
 
   for (const source of sources) {
-    const folder = yield* inspect(real, source, base)
+    const folder = yield* inspect(real, source)
     const clash = folders.find((f) => sameWorktreeBucket(f.name, folder.name))
 
     if (clash)

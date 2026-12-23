@@ -84,6 +84,7 @@ const make = Effect.gen(function* () {
                 status: e.status,
                 ...(e.targetType !== undefined && { targetType: e.targetType }),
                 message: partly(e.message),
+                action: e.action,
               }),
             ),
           EnvironmentIncompatible: (e) =>
@@ -92,6 +93,7 @@ const make = Effect.gen(function* () {
                 ...(e.environmentId !== undefined && { environmentId: e.environmentId }),
                 ...(e.targetType !== undefined && { targetType: e.targetType }),
                 message: partly(e.message),
+                action: e.action,
               }),
             ),
         }),

@@ -29,7 +29,7 @@ type Given<Fields extends Schema.Struct.Fields> = Schema.Struct.Type<Own<Fields>
 
 type Input<Fields extends Schema.Struct.Fields, Cases> = ([Cases] extends [never]
   ? Schema.Struct.MakeIn<Own<Fields>>
-  : Cases) & { readonly actionBy?: ActionBy }
+  : Cases) & { readonly action?: string; readonly actionBy?: ActionBy }
 
 export const GuidedError =
   <Self, Cases = never>() =>

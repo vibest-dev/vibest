@@ -218,7 +218,7 @@ describe("environment add, ls and rm", () => {
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("harness ls --environment-id asks B; a peer cannot forward again; an unknown UUID is refused", () =>
+  it.effect("harness ls --environment asks B; a peer cannot forward again; an unknown UUID is refused", () =>
     Effect.gen(function* () {
       const { a, b } = yield* routedPair
       yield* a.add(MB, "b-host")
@@ -401,10 +401,7 @@ describe("environment add, ls and rm", () => {
 
         const failed = yield* Effect.flip(a.on(b.id, a.raw["server.harness"]["harness.list"]()))
 
-        assert.include(
-          String(failed),
-          `${b.id} needs a login typed by a person; in a terminal: vibest environment login ${b.id}`,
-        )
+        assert.include(String(failed), "mb needs a login typed by a person; in a terminal: vibest environment login mb")
         net.route("b-host", b.layout.socket)
 
         const now = yield* a.cli(
@@ -451,7 +448,7 @@ describe("environment add, ls and rm", () => {
 
         const [gone] = yield* until(a.list, (r) => r[0]?.status === "needs_upgrade")
 
-        assert.strictEqual(gone!.why, `vibest is not installed on mb; run vibest environment upgrade ${b.id}`)
+        assert.strictEqual(gone!.why, "vibest is not installed on mb; run vibest environment upgrade mb")
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 

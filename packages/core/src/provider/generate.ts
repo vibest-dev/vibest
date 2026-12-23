@@ -1,4 +1,4 @@
-import type { AIError, DecisionResponse } from "@opencode/ai/effect"
+import type { AIError, DecisionModel, DecisionResponse } from "@opencode/ai/effect"
 import type * as OpencodeAI from "@opencode/ai/effect"
 import { InvalidRequest } from "@vibest/schema/error"
 import {
@@ -34,9 +34,9 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Gene
 
 const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
 
-const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
 const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
-const PROVIDER_VARIABLE = /\$\{([^}]+)\}/g
+
+const NO_CATALOG: ModelsDev.Catalog = new Map()
 
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
 const decodeString = Schema.decodeUnknownOption(Schema.String)
@@ -53,14 +53,10 @@ const nativeSettings = (...layers: ReadonlyArray<ConfigProvider.Settings | undef
       }),
   )
 
-const hasConfiguredAuth = (settings: Schema.JsonObject) =>
-  CONFIGURED_AUTH.some((name) => {
-    const value = settings[name]
+const hasCredential = (settings: Schema.JsonObject) =>
+  CREDENTIAL_SETTINGS.some((name) => Option.exists(decodeString(settings[name]), (value) => value !== ""))
 
-    return Predicate.isString(value) && value !== ""
-  })
-
-const plainJson = (metadata: NonNullable<DecisionResponse["providerMetadata"]>): Schema.JsonObject =>
+const plainJson = (metadata: NonNullable<DecisionResponse["native"]>): Schema.JsonObject =>
   Option.getOrElse(decodeJsonObject(JSON.parse(JSON.stringify(metadata))), (): Schema.JsonObject => ({}))
 
 const decodeJsonObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))
@@ -84,37 +80,46 @@ const unsupported = (ref: Model.Ref, message: string) =>
 
 const providerFailure = {
   InvalidRequest: "invalid_request",
+  ContextOverflow: "invalid_request",
+  PayloadTooLarge: "invalid_request",
+  MediaLimit: "invalid_request",
+  InvalidReasoning: "invalid_request",
   Authentication: "authentication",
   RateLimit: "rate_limit",
   QuotaExceeded: "rate_limit",
-  ContentPolicy: "content_filter",
-  ProviderInternal: "provider",
-  Transport: "provider",
-  InvalidProviderOutput: "provider",
-  UnknownProvider: "provider",
+  ContentFilter: "content_filter",
+  Provider: "provider",
+  Network: "provider",
+  InvalidOutput: "provider",
   Timeout: "provider",
-} satisfies Record<Exclude<AIError["reason"]["_tag"], "UnsupportedOperation">, typeof ProviderFailure.Type>
+  Incomplete: "provider",
+  JobIncomplete: "provider",
+} satisfies Record<
+  Exclude<AIError["reason"]["_tag"], "Unsupported" | "ProviderConfiguration">,
+  typeof ProviderFailure.Type
+>
 
 const providerError = (ref: Model.Ref, error: AIError) => {
   const reason = error.reason
 
-  if (Predicate.isTagged(reason, "InvalidRequest") && reason.http === undefined)
+  if (Predicate.isTagged(reason, "Unsupported") || Predicate.isTagged(reason, "ProviderConfiguration"))
     return new InvalidRequest({ message: reason.message })
+  const failure = providerFailure[reason._tag]
 
-  if (Predicate.isTagged(reason, "UnsupportedOperation")) return new InvalidRequest({ message: reason.message })
-  const status = "http" in reason ? reason.http?.status : undefined
-  const overloaded = Predicate.isTagged(reason, "ProviderInternal") && (status === 503 || status === 529)
+  if (failure === "invalid_request" && reason.http === undefined) return new InvalidRequest({ message: reason.message })
+  const status = reason.http?.status
+  const overloaded = Predicate.isTagged(reason, "Provider") && (status === 503 || status === 529)
 
   return new ProviderRequestFailed({
     providerId: ref.providerID,
-    reason: overloaded ? "overloaded" : providerFailure[reason._tag],
+    reason: overloaded ? "overloaded" : failure,
     message: reason.message,
     status,
     retryAfterMs: "retryAfterMs" in reason ? reason.retryAfterMs : undefined,
   })
 }
 
-export type AILayer = (sdk: typeof OpencodeAI) => typeof OpencodeAI.AI.fetchLayer
+export type AILayer = (sdk: typeof OpencodeAI) => typeof OpencodeAI.AI.layerFetch
 
 export const make = (aiLayer: AILayer) =>
   Effect.gen(function* () {
@@ -140,32 +145,40 @@ export const make = (aiLayer: AILayer) =>
         ),
       )
 
-    const apiKey = Effect.fn("Generate.apiKey")(function* (providerID: string, env: ReadonlyArray<string>) {
+    const apiKey = Effect.fn("Generate.apiKey")(function* (
+      providerID: string,
+      item: ConfigProvider.Info | undefined,
+      catalog: ModelsDev.Interface["catalog"],
+    ) {
       const active = (yield* credentials.list).find((entry) => entry.integrationID === providerID && entry.active)
 
       if (active?.value.type === "key") return active.value.key
 
-      return yield* envValue(env)
+      return yield* envValue(Provider.keyVariables(providerID, item, yield* catalog))
     })
 
     const runtimeInfo = Effect.fn("Generate.runtimeInfo")(function* (ref: Model.Ref) {
       const item = (yield* provider.configured)[ref.providerID]
       const config = item?.models?.[ref.id]
       const complete = config?.type === "decision" && (config.package ?? item?.package) !== undefined
-      const source = complete ? undefined : (yield* modelsDev.catalog).get(item?.canonical ?? ref.providerID)
+      const catalog = yield* Effect.cached(modelsDev.catalog)
+      const source = complete ? undefined : (yield* catalog).get(item?.canonical ?? ref.providerID)
       const base = source?.models.get(config?.modelID ?? ref.id) ?? source?.models.get(ref.id)
 
       if ((config === undefined && base === undefined) || config?.disabled === true) return yield* notFound(ref)
-      const key = yield* apiKey(ref.providerID, item?.env ?? source?.env ?? [])
-
-      if (item === undefined && key === undefined) return yield* notFound(ref)
+      const entry = DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? "")
       const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
+      const namesOwnKey = item?.env !== undefined || (complete && hasCredential(settings))
+      const key = yield* apiKey(ref.providerID, item, namesOwnKey ? Effect.succeed(NO_CATALOG) : catalog)
+
+      if (item === undefined && key === undefined && !DecisionPackages.usesMachineCredentials(entry))
+        return yield* notFound(ref)
 
       return {
         key,
         modelID: config?.modelID ?? ref.id,
         type: config?.type ?? base?.type ?? "chat",
-        package: DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? ""),
+        package: entry,
         canonical: item?.canonical,
         settings: settings.apiKey === "" ? Struct.omit(settings, ["apiKey"]) : settings,
         headers: mergeHeaders(item?.headers, config?.headers),
@@ -180,7 +193,7 @@ export const make = (aiLayer: AILayer) =>
       const baseURL = Option.getOrUndefined(decodeString(settings.baseURL))
 
       if (baseURL === undefined || !baseURL.includes("${")) return settings
-      const names = [...new Set(Array.from(baseURL.matchAll(PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
+      const names = [...new Set(Array.from(baseURL.matchAll(ModelsDev.PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
       const region = Option.getOrUndefined(decodeString(settings.region))
 
       const values = new Map(
@@ -204,8 +217,16 @@ export const make = (aiLayer: AILayer) =>
           field: "model",
         })
 
-      return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
+      return {
+        ...settings,
+        baseURL: baseURL.replace(ModelsDev.PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? ""),
+      }
     })
+
+    const addressSettings = (name: string) =>
+      Effect.forEach(Object.entries(DecisionPackages.ADDRESS_SETTINGS.get(name) ?? {}), ([setting, variables]) =>
+        envValue(variables).pipe(Effect.map((value) => (value === undefined ? [] : [[setting, value] as const]))),
+      ).pipe(Effect.map((found): Schema.JsonObject => Object.fromEntries(found.flat())))
 
     const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
       Effect.forEach(
@@ -230,18 +251,17 @@ export const make = (aiLayer: AILayer) =>
 
       if (load === undefined) return yield* noRoute
       const prepared = yield* expandBaseURL(ref, runtime.settings).pipe(Effect.flatMap(withSecrets))
+      const fromEnv = yield* addressSettings(runtime.package)
       const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
 
-      const keyless =
-        runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
-
       const settings: DecisionPackages.Settings = {
+        ...DecisionPackages.withoutKey(runtime.package),
+        ...fromEnv,
         ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
         ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
         ...(headers !== undefined && { headers }),
         ...(runtime.body !== undefined && { body: runtime.body }),
         ...(runtime.key !== undefined && { apiKey: runtime.key }),
-        ...(keyless && { apiKey: false }),
       }
 
       const invalid = (cause: unknown) =>
@@ -253,8 +273,10 @@ export const make = (aiLayer: AILayer) =>
       const module = yield* Effect.tryPromise({ try: load, catch: invalid })
       const { sdk } = yield* loadSdk
 
+      const isDecisionModel = (value: unknown): value is DecisionModel => Schema.is(sdk.DecisionModelSchema)(value)
+
       const built = yield* Effect.try({
-        try: () => DecisionPackages.construct(module, runtime.modelID, settings, Schema.is(sdk.DecisionModelSchema)),
+        try: () => DecisionPackages.construct(module, runtime.modelID, settings, isDecisionModel),
         catch: invalid,
       })
 
@@ -262,13 +284,7 @@ export const make = (aiLayer: AILayer) =>
 
       return runtime.mediaInput === undefined
         ? built
-        : new sdk.DecisionModel({
-            ...built,
-            compatibility: sdk.DecisionModelCompatibility.make({
-              ...built.compatibility,
-              mediaInput: runtime.mediaInput,
-            }),
-          })
+        : { ...built, compatibility: { ...built.compatibility, mediaInput: runtime.mediaInput } }
     })
 
     const decisions = Effect.fn("Generate.decisions")(function* (input: Schemas.DecisionRequest) {
@@ -296,9 +312,9 @@ export const make = (aiLayer: AILayer) =>
 
       return {
         answers: response.answers,
-        cost: usage?.cost === undefined ? undefined : Money.USD.make(usage.cost),
+        cost: usage?.cost?.source === "provider" ? Money.USD.make(usage.cost.usd) : undefined,
         tokens: counted ? { input: usage?.inputTokens, output: usage?.outputTokens } : undefined,
-        native: response.providerMetadata === undefined ? undefined : plainJson(response.providerMetadata),
+        native: response.native === undefined ? undefined : plainJson(response.native),
       } satisfies Schemas.DecisionResult
     })
 
@@ -307,7 +323,7 @@ export const make = (aiLayer: AILayer) =>
 
 export const layer = Layer.effect(
   Service,
-  make((sdk) => sdk.AI.fetchLayer),
+  make((sdk) => sdk.AI.layerFetch),
 )
 
 export const node = LayerNode.make({

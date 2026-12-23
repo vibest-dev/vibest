@@ -44,7 +44,9 @@ read-only `vibest` queries are derived directly from `OpenApi.fromApi(VibestApi)
 (default allowlist: `project.current`, `project.search`, `session.list`, `session.get`, `session.read`, `agent.list`,
 `harness.list`, `harness.get`, `harness.models`, `automation.list`, `automation.get`, `mcp.list`, `experimental.mcp.skills`, `experimental.mcp.read`; configurable via
 `codemode.vibest` in `~/.vibest/vibest.json`) and dispatched through the unified `VibestApi` HTTP pipeline with the
-caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP.
+caller's headers so parameters, return shapes, and access control stay 100% identical to CLI and HTTP. A person's script
+carries the folder it was started in, so `tools.vibest.session_list({})` there lists the sessions of that folder's
+Project, as `vibest ls` does (P15).
 
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `server.ping` keeps the frozen `capabilities.codemode: true` of

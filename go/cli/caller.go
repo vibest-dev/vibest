@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
-	"net/url"
 	"os"
 	"strings"
 	"syscall"
@@ -17,9 +15,9 @@ import (
 type CallerContext struct {
 	Cwd           string
 	SessionID     string
-	ProjectID     string
+	ProjectID     *string
 	Process       string
-	EnvironmentID string
+	EnvironmentID *string
 	Detected      harnessdetect.Result
 	Minimal       bool
 }
@@ -32,7 +30,8 @@ func callerOf(m *Matches) (CallerContext, bool) {
 	sessionID, _ := sock.AgentSessionFromEnv()
 	process, _ := sock.NonEmptyEnv("VIBEST_PROCESS_ID")
 	caller := CallerContext{Cwd: cwd, SessionID: sessionID, Process: process, Minimal: minimalAnswer(m)}
-	caller.EnvironmentID, _ = m.Value("routeEnvironmentId")
+	caller.EnvironmentID = m.Optional("routeEnvironmentId")
+	caller.ProjectID = m.Optional("routeProjectId")
 	if sessionID == "" {
 		caller.Detected = harnessdetect.Detect(environment())
 	}
@@ -56,12 +55,13 @@ func (c CallerContext) isSession() bool {
 func (c CallerContext) headers() sock.Headers {
 	if !c.isSession() {
 		return sock.VibestHeaders{
-			ProjectID:      c.ProjectID,
+			ProjectID:      valueOr(c.ProjectID, ""),
 			Harness:        c.Detected.Harness,
 			HarnessSession: c.Detected.HarnessSessionID,
 			App:            c.Detected.Host,
 			AppSession:     c.Detected.HostSessionID,
-			EnvironmentID:  c.EnvironmentID,
+			Directory:      c.Cwd,
+			EnvironmentID:  valueOr(c.EnvironmentID, ""),
 			UserAgent:      userAgent(),
 			Prefer:         c.prefer(),
 		}.ToHeaders()
@@ -70,7 +70,7 @@ func (c CallerContext) headers() sock.Headers {
 		SessionID:     c.SessionID,
 		Process:       c.Process,
 		Directory:     c.Cwd,
-		EnvironmentID: c.EnvironmentID,
+		EnvironmentID: valueOr(c.EnvironmentID, ""),
 		UserAgent:     userAgent(),
 		Prefer:        c.prefer(),
 	}.ToHeaders()
@@ -96,18 +96,20 @@ func optional(value string) *string {
 
 func (c CallerContext) apiHeaders() api.CallerHeaders {
 	if !c.isSession() {
-		headers := api.UserHeaders(optional(c.ProjectID))
-		headers.EnvironmentID = optional(c.EnvironmentID)
+		headers := api.UserHeaders(c.ProjectID)
+		headers.EnvironmentID = c.EnvironmentID
 		headers.Harness = optional(c.Detected.Harness)
 		headers.HarnessSession = optional(c.Detected.HarnessSessionID)
 		headers.App = optional(c.Detected.Host)
 		headers.AppSession = optional(c.Detected.HostSessionID)
+		headers.Directory = optional(c.Cwd)
 		headers.UserAgent = new(userAgent())
 		headers.Prefer = optional(c.prefer())
 		return headers
 	}
 	headers := api.SessionHeaders(c.SessionID)
-	headers.EnvironmentID = optional(c.EnvironmentID)
+	headers.ProjectID = c.ProjectID
+	headers.EnvironmentID = c.EnvironmentID
 	headers.Directory = new(c.Cwd)
 	headers.Process = optional(c.Process)
 	headers.UserAgent = new(userAgent())
@@ -115,12 +117,8 @@ func (c CallerContext) apiHeaders() api.CallerHeaders {
 	return headers
 }
 
-func (c CallerContext) targetsLocal() (bool, error) {
-	target := c.EnvironmentID
-	if target == "" {
-		return true, nil
-	}
-	c.EnvironmentID = ""
+func (c CallerContext) environments() (api.EnvironmentListResponse, error) {
+	c.EnvironmentID = nil
 	c.Minimal = false
 	var data []byte
 	var err error
@@ -130,62 +128,21 @@ func (c CallerContext) targetsLocal() (bool, error) {
 		data, err = answerAutostart(c, "GET", api.EndpointEnvironmentList.Path, nil)
 	}
 	_, environments, err := answerAs[api.EnvironmentListResponse](data, err)
+	return environments, err
+}
+
+func (c CallerContext) targetsLocal() (bool, error) {
+	if c.EnvironmentID == nil {
+		return true, nil
+	}
+	environments, err := c.environments()
 	if err != nil {
 		return false, err
 	}
 	if environmentIDValue(environments.EnvironmentID) != nil {
 		return false, errors.New(unexpectedPayload)
 	}
-	return target == environments.EnvironmentID, nil
-}
-
-func (c *CallerContext) locateProject() bool {
-	if c.isSession() || c.ProjectID != "" {
-		return true
-	}
-	local, err := c.targetsLocal()
-	if err != nil {
-		exitWith(err)
-		return false
-	}
-	if !local {
-		return true
-	}
-	found, err := locateProject(c.Cwd)
-	if err != nil {
-		exitWith(err)
-		return false
-	}
-	c.ProjectID = found
-	return true
-}
-
-func locateProject(directory string) (string, error) {
-	socket := socketPath()
-	user := CallerContext{Cwd: directory}
-	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
-	response, err := sendSocketRequest(socket, user, "GET", route, nil)
-	if isUnreachable(err) {
-		if _, startErr := ensureServer(socket); startErr != nil {
-			return "", startErr
-		}
-		response, err = sendSocketRequest(socket, user, "GET", route, nil)
-	}
-	if err != nil {
-		return "", errors.New(requestErrorLine(err, socket))
-	}
-	if !response.IsSuccess() {
-		apiErr := api.ApiErrorFromResponse(response.Status, response.Body)
-		if apiErr.Tagged != nil && apiErr.Tagged.Tag == "NotInRepository" {
-			return "", nil
-		}
-		return "", errors.New(rawErrorLine(apiErr))
-	}
-	var found api.ProjectLocateResponse
-	if err := json.Unmarshal(response.Body, &found); err != nil {
-		return "", errors.New(malformedResponse)
-	}
-	return found.ProjectId, nil
+	return *c.EnvironmentID == environments.EnvironmentID, nil
 }
 
 func currentDirectory() (string, bool) {

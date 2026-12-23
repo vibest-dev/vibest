@@ -11,7 +11,7 @@ test("an exit status file counts as published only once it holds an integer", ()
 })
 
 test("the simulated agent uses the creator's full send command here and in another environment", () => {
-  for (const route of ["", "--environment-id 00000000-0000-4000-8000-000000000002 "]) {
+  for (const route of ["", "--environment 00000000-0000-4000-8000-000000000002 "]) {
     const send = `vibest send ${route}ses_0123456789abABCDEFGHIJKLMN`
     const system = `To send it your report or a message, run \`${send} -- '<message>'\` in your shell.`
     expect(sendOrReply([{ role: "system", content: system }], "done")).toBe(

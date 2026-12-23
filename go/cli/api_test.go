@@ -72,6 +72,28 @@ func TestApiRunPlacesTheSessionInTheBodyWithoutRouting(t *testing.T) {
 	}
 }
 
+func TestApiSendsAnEnvironmentIDAsGivenForVibestdToRefuse(t *testing.T) {
+	call := func(args ...string) testkit.Request {
+		called := callEndpoint(t, append([]string{"api"}, args...), nil, ok200(fullPing()), reply("403 Forbidden", `{"_tag":"InvalidCaller","message":"no"}`))
+		if called.out.Code != 1 || !strings.HasPrefix(called.out.Stderr, "InvalidCaller: no") || len(called.requests) != 2 {
+			t.Fatalf("%q: %+v", args, called)
+		}
+		return called.requests[1]
+	}
+	if req := call("environment.remove", "--environment-id", "mini"); req.Route != "/api/environment/mini" {
+		t.Errorf("path: %+v", req)
+	}
+	if req := call("session.run", "--prompt", "task", "--environment-id", "mini", "--data", `{"callerEnv":{}}`); !strings.Contains(req.Body, `"environmentId":"mini"`) {
+		t.Errorf("body: %+v", req)
+	}
+	for _, id := range []string{"mini", ""} {
+		req := call("harness.list", "--environment-id", id)
+		if sent, ok := req.Headers[sock.HeaderEnvironmentID]; !ok || sent != id {
+			t.Errorf("header %q: %+v", id, req)
+		}
+	}
+}
+
 func TestApiPutsQueryFieldsInTheQuery(t *testing.T) {
 	got := apiCase(t, "api", "session.list", "--all-projects", "--limit", "5")
 	if got.code != 0 {
@@ -108,6 +130,10 @@ func TestApiTakesFlagsLiterallyAndReadsAFileOrStdinOnlyForData(t *testing.T) {
 func TestApiRefusesAMissingRequiredFieldAsAUsageError(t *testing.T) {
 	got := apiCase(t, "api", "session.send", "--session-id", "ses_1")
 	if got.code != 2 || got.stderr != "InvalidInput: --text is required\n" || len(got.requests) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+	got = apiCase(t, "api", "session.run", "--prompt", "task")
+	if got.code != 2 || got.stderr != "InvalidInput: callerEnv is required; give it in --data\n" || len(got.requests) != 0 {
 		t.Fatalf("got %+v", got)
 	}
 	got = apiCase(t, "api", "session.link", "--data", "[]")
@@ -174,52 +200,45 @@ func TestApiSearchListsTheOperationsMatchingEveryWord(t *testing.T) {
 	}
 }
 
-func TestApiResolvesLocalPathsAgainstTheCallerDirectoryAndSendsEnvironment(t *testing.T) {
-	h := newHarness(t, false)
-	call := func(routedPath bool, args ...string) []string {
-		_ = os.Remove(h.sock)
-		steps := []*mockStep{ok200(pingReply(true)), malformed("200 OK", `{}`)}
-		if routedPath {
-			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
+func apiSent(t *testing.T, args ...string) testkit.Request {
+	t.Helper()
+	called := callEndpoint(t, append([]string{"api"}, args...), nil, ok200(fullPing()), malformed("200 OK", `{}`))
+	if called.out.Code != 0 || len(called.requests) != 2 {
+		t.Fatalf("%q: %+v", args, called)
+	}
+	return called.requests[1]
+}
+
+func TestApiSendsPathsAsGivenAndTheEnvironment(t *testing.T) {
+	create := []string{"project.create", "--directory", "combo", "--repositories", "app", "--repositories", "/abs/sdk"}
+	want := `{"directory":"combo","repositories":["app","/abs/sdk"]}`
+	if req := apiSent(t, create...); !sameJSON(t, req.Body, want) || req.Headers[sock.HeaderEnvironmentID] != "" {
+		t.Errorf("here: %+v", req)
+	}
+	for _, id := range []string{localEnvironmentID, peerEnvironmentID} {
+		if req := apiSent(t, append(create, "--environment-id", id)...); !sameJSON(t, req.Body, want) || req.Headers[sock.HeaderEnvironmentID] != id {
+			t.Errorf("routed: %+v", req)
 		}
-		server := spawnScriptedServer(t, h.sock, steps...)
-		out := h.run(t, args, "VIBEST_SESSION_ID=ses_caller")
-		reqs := server.wait(t)
-		last := reqs[len(reqs)-1]
-		if out.Code != 0 {
-			t.Fatalf("%q: %+v", args, out)
-		}
-		return []string{last.Route, last.Body, last.Headers[sock.HeaderEnvironmentID]}
 	}
-	here, err := filepath.EvalSymlinks(h.dir)
-	if err != nil {
-		t.Fatal(err)
+	if req := apiSent(t, "harness.list", "--environment-id", peerEnvironmentID); req.Route != "/api/harness" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
+		t.Errorf("environment: %+v", req)
 	}
-	create := []string{"api", "project.create", "--directory", "combo", "--repositories", "app", "--repositories", "/abs/sdk"}
-	got := call(false, create...)
-	want := `{"directory":"` + filepath.Join(here, "combo") + `","repositories":["` + filepath.Join(here, "app") + `","/abs/sdk"]}`
-	if !sameJSON(t, got[1], want) || got[2] != "" {
-		t.Errorf("local: %q", got)
-	}
-	got = call(true, append(create, "--environment-id", localEnvironmentID)...)
-	if !sameJSON(t, got[1], want) || got[2] != localEnvironmentID {
-		t.Errorf("explicit local: %q", got)
-	}
-	got = call(false, "api", "harness.list", "--environment-id", peerEnvironmentID)
-	if got[0] != "/api/harness" || got[2] != peerEnvironmentID {
-		t.Errorf("environment: %q", got)
-	}
-	got = call(false, "api", "experimental.environment.load", "--environment-id", peerEnvironmentID)
-	if got[0] != "/api/experimental/environment/load" || got[2] != peerEnvironmentID {
-		t.Errorf("environment load: %q", got)
-	}
-	got = call(true, "api", "project.add", "--directory", "repo", "--environment-id", peerEnvironmentID)
-	if !sameJSON(t, got[1], `{"directory":"repo"}`) || got[2] != peerEnvironmentID {
-		t.Errorf("remote path: %q", got)
+	if req := apiSent(t, "experimental.environment.load", "--environment-id", peerEnvironmentID); req.Route != "/api/experimental/environment/load" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
+		t.Errorf("environment load: %+v", req)
 	}
 }
 
-func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) {
+func TestApiSendsTheFolderAndAProjectOnlyWhenGiven(t *testing.T) {
+	if req := apiSent(t, "issue.create", "--title", "Ship"); req.Headers[sock.HeaderDirectory] == "" || req.Headers[sock.HeaderProjectId] != "" {
+		t.Errorf("not given: %+v", req)
+	}
+	req := apiSent(t, "issue.create", "--title", "Ship", "--project-id", "prj_1", "--environment-id", peerEnvironmentID)
+	if req.Headers[sock.HeaderProjectId] != "prj_1" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || req.Body != `{"title":"Ship"}` {
+		t.Errorf("given: %+v", req)
+	}
+}
+
+func TestApiOpenReadsForwardWithoutAProjectOrAWidenedSession(t *testing.T) {
 	h := newHarness(t, false)
 	issue := `{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2}`
 	page := `{"data":[],"cursor":{}}`
@@ -234,11 +253,7 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 	}
 	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
-		steps := []*mockStep{ok200(pingReply(true)), ok200(bodies[id])}
-		if env == "" {
-			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
-		}
-		server := spawnScriptedServer(t, h.sock, steps...)
+		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(bodies[id]))
 		args := []string{"api", id, "--environment-id", peerEnvironmentID}
 		if id == "issue.get" {
 			args = append(args, "--issue-id", "iss_1")
@@ -250,10 +265,10 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 			out = h.run(t, args, env)
 		}
 		reqs := server.wait(t)
-		if out.Code != 0 || len(reqs) != len(steps) {
+		if out.Code != 0 || len(reqs) != 2 {
 			t.Fatalf("%s %q %+v requests %d", env, id, out, len(reqs))
 		}
-		return reqs[len(reqs)-1].Headers
+		return reqs[1].Headers
 	}
 	for id := range bodies {
 		headers := run("", id)
@@ -265,29 +280,14 @@ func TestApiOpenReadsForwardWithoutALocalProjectOrAWidenedSession(t *testing.T) 
 	if session[sock.HeaderEnvironmentID] != peerEnvironmentID || session["vibest-project-id"] != "" || !strings.Contains(session["vibest-session-id"], "ses_caller") {
 		t.Fatalf("session %+v", session)
 	}
-	for _, args := range [][]string{
-		{"api", "issue.update", "--environment-id", peerEnvironmentID, "--issue-id", "iss_1"},
-		{"api", "attention.open", "--environment-id", peerEnvironmentID, "--summary", "Help"},
-	} {
-		_ = os.Remove(h.sock)
-		if out := h.run(t, args); out.Code != 2 {
-			t.Fatalf("%q %+v", args, out)
-		}
-	}
 }
 
-func TestApiOffersEnvironmentOnlyWhenTheCallForwardsWithoutALocalProject(t *testing.T) {
+func TestApiOffersEnvironmentWhenTheCallForwards(t *testing.T) {
 	c := readContract(t)
 	here := map[string]bool{}
-	scoped := map[string]bool{}
 	for _, methods := range c.Paths {
 		for _, operation := range methods {
 			here[operation.ID] = operation.Here != ""
-			for _, parameter := range operation.Parameters {
-				if parameter.In == "header" && parameter.Name == "vibest-project-id" && operation.Project != "open" {
-					scoped[operation.ID] = true
-				}
-			}
 		}
 	}
 	for _, op := range Operations {
@@ -297,7 +297,7 @@ func TestApiOffersEnvironmentOnlyWhenTheCallForwardsWithoutALocalProject(t *test
 				own = true
 			}
 		}
-		want := !here[op.ID] && !scoped[op.ID] && !own
+		want := !here[op.ID] && !own
 		if op.Environment != want {
 			t.Errorf("%s: Environment %v, want %v", op.ID, op.Environment, want)
 		}

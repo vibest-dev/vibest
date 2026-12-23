@@ -16,7 +16,7 @@ A verb names what happens to the user's thing, as `docker stop` and `docker rm`,
 
 Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias, and prints a page `{ data, cursor }`. Removing is `remove` (alias `rm`).
 
-`vibest environment remove <uuid>` forgets a connection, not the sessions there.
+`vibest environment remove <environment>` forgets a connection, not the sessions there.
 
 ## Questions
 
@@ -55,13 +55,20 @@ JSON line per event). It is generated from `packages/protocol/openapi.json` into
 in `--data '<json object>'`, which the flags override; flags take their value literally, and only `--data` takes `@path` (a file)
 or `-` (stdin). `hook.*`, `inbox.*`, `session.attach` and `session.claim` stay on the HTTP API for the built-in
 integrations and are omitted from discovery, search and invocation; their output metadata stays for commands that print
-those answers. The generated operation's `Environment` flag enables `--environment-id <uuid>` for routing when
-it declares the header, has no `environmentId` field and does not require a local project. A routed path stays as
-given; a local path is resolved from the caller's directory. An HTTP client can route `session.launch` with the
-destination project ID. `session.launch` and `session.claim` take an optional `prompt`, the new root session's first
+those answers. `session.launch` and `session.claim` take an optional `prompt`, the new root session's first
 prompt (seen by `session.start.before`, given to the harness at launch) or a user message queued to a reopened one;
-`vibest api session.launch --prompt <text>` starts a root session that works on it at once. `session.run` uses body `environmentId` for placement instead. The call carries the
-same caller headers as every vibest command. Discovery has four levels, all from the contract: `vibest api` lists the
+`vibest api session.launch --prompt <text>` starts a root session that works on it at once.
+
+The command mirrors the contract and does nothing else: a field is a flag or a key in `--data`, a declared header that
+selects something is a flag (`--project-id`, `--environment-id`), and each value goes out as given. The CLI fills in no
+field and changes no value; the ordinary commands do that. So a path must be absolute: vibestd refuses any other local
+path in the API (`LocalPath` in `packages/schema/src/local-path.ts`). A field named `environmentId` takes
+`--environment-id` for itself, as in `session.run`, where it places the session.
+
+The caller's context is not a value of the call, and the CLI sends it as in every other command: the session, or the
+folder, whose project vibestd finds ([server.md](server.md#session-requests)). `--project-id` wins over that folder.
+
+Discovery has four levels, all from the contract: `vibest api` lists the
 groups with their operation count and description, `vibest api <group>` lists its operations one line each,
 `vibest api <operationId> --help` shows the description, the fields and one example, and `vibest api --search '<words>'`
 lists the operations whose id or description holds every word. Exit codes: 0 success, 1 the call failed, 2 the command
@@ -95,10 +102,19 @@ vibest never hands a session over on its own, and a root session is switched wit
 
 ## Other environments
 
-`vibest run --environment-id <uuid> -- <prompt>` starts work there. To reach a session, pass the owner's UUID
-separately from the bare session ID, for example `vibest result <id> --environment-id <uuid>`. This also applies
+`vibest run --environment <environment> -- <prompt>` starts work there. To reach a session, pass its environment
+separately from the bare session ID, for example `vibest result <id> --environment <environment>`. This also applies
 to `send`, `read`, `interrupt`, `stop`, `handoff` and `archive`. Without a target, lookup is local. A project-scoped
 `vibest ls` can include rows from multiple owners.
+
+`vibest api` mirrors the API, with `--environment-id` and UUIDs only; every other command takes `--environment` with a
+name or a UUID.
+
+`<environment>` is a name or a UUID from `vibest environment ls`: of a saved environment, or of a guest for
+`vibest environment revoke`. A value in UUID form is only ever an ID. Any other value must equal a name; the CLI looks it
+up with `environment.list` and sends the UUID. When several environments have the name, the command asks which one in a
+terminal; otherwise it fails and lists them with their UUIDs. No match is `EnvironmentNotFound`. Session
+references take UUIDs only. A printed command shows the name when one saved environment has it, else the UUID.
 
 `session link`, `session unlink`, the repeatable `run` flags `--from`, `--to` and `--with` and the issue flags
 `--session`, `--add-session` and `--remove-session` take one JSON object per endpoint, with both full IDs:

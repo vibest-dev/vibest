@@ -327,18 +327,7 @@ func mcpExec(m *Matches) int {
 		payload.Limits = &api.CodeModeExecutionLimits{TimeoutMs: &timeout}
 		httpTimeout = max(httpTimeout, time.Duration(timeout+30_000)*time.Millisecond)
 	}
-	run := func(client *api.Client, _ api.PingResult) (int, error) {
+	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.WithTimeout(httpTimeout).Answer("POST", api.EndpointExperimentalCodemodeExecute.Path, nil, payload))
-	}
-	if codeFile == nil {
-		return runVibest(m, run)
-	}
-	caller, ok := callerOf(m)
-	if !ok {
-		return exitText(noCurrentDir)
-	}
-	if !caller.locateProject() {
-		return 1
-	}
-	return runVibestWithHeaders(caller.apiHeaders(), !caller.isSession(), run)
+	})
 }

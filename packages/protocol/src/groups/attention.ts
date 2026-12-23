@@ -89,7 +89,6 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List attention items", "agent", {
-      project: "open",
       cli: {
         command: "attention ls",
         output: "page",

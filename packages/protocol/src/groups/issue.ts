@@ -84,7 +84,6 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     error: [Forbidden, ProjectNotFound, InvalidCursor],
   }).pipe(
     described("List issues", "agent", {
-      project: "open",
       cli: {
         command: "issue ls",
         output: "page",
@@ -100,7 +99,6 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     error: [Forbidden, ProjectNotFound, Issue.IssueNotFound, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
     described("Get one issue and its sessions", "agent", {
-      project: "open",
       cli: {
         command: "issue get",
         output: "object",

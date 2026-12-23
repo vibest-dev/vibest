@@ -12,20 +12,21 @@ func headerOf(headers sock.Headers, name string) string {
 	return value
 }
 
-func TestCLICallerEmitsProtocolCallerAndProjectOnly(t *testing.T) {
-	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: "prj_1", Process: "42"}
-	headers := ctx.headers()
-	want := map[string]string{sock.HeaderProtocol: sock.Protocol, sock.HeaderProjectId: "prj_1", sock.HeaderUserAgent: "vibest/" + Version}
-	for _, name := range []string{sock.HeaderProtocol, sock.HeaderSessionId, sock.HeaderProjectId, sock.HeaderDirectory, sock.HeaderHarness, sock.HeaderUserAgent} {
-		got, present := headers.Get(name)
-		if got != want[name] || present != (want[name] != "") {
-			t.Errorf("%s: got %q present=%v", name, got, present)
+func TestUserCallerSendsItsFolderAndTheProjectItNames(t *testing.T) {
+	ctx := CallerContext{Cwd: "/tmp/my repo", ProjectID: new("prj_1"), Process: "42"}
+	want := map[string]string{sock.HeaderProtocol: sock.Protocol, sock.HeaderProjectId: "prj_1", sock.HeaderDirectory: "/tmp/my repo", sock.HeaderUserAgent: "vibest/" + Version}
+	for _, headers := range []sock.Headers{ctx.headers(), mustHeaderList(t, ctx)} {
+		for _, name := range []string{sock.HeaderProtocol, sock.HeaderSessionId, sock.HeaderProjectId, sock.HeaderDirectory, sock.HeaderHarness, sock.HeaderUserAgent} {
+			got, present := headers.Get(name)
+			if got != want[name] || present != (want[name] != "") {
+				t.Errorf("%s: got %q present=%v", name, got, present)
+			}
 		}
 	}
 }
 
 func TestUserCallerNamesTheHarnessAndAppItRunsIn(t *testing.T) {
-	ctx := CallerContext{ProjectID: "prj_1", Detected: harnessdetect.Detect(map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "c1", "CONDUCTOR_SESSION_ID": "w\"1"})}
+	ctx := CallerContext{ProjectID: new("prj_1"), Detected: harnessdetect.Detect(map[string]string{"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "c1", "CONDUCTOR_SESSION_ID": "w\"1"})}
 	for _, headers := range []sock.Headers{ctx.headers(), mustHeaderList(t, ctx)} {
 		if got := headerOf(headers, sock.HeaderHarness); got != `claude;session="c1"` {
 			t.Errorf("harness: %q", got)

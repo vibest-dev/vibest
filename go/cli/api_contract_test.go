@@ -21,7 +21,6 @@ type contractOperation struct {
 	Access     any    `json:"x-vibest-access"`
 	Raw        *bool  `json:"x-vibest-raw"`
 	Here       string `json:"x-vibest-here"`
-	Project    string `json:"x-vibest-project"`
 	Parameters []struct {
 		Name string `json:"name"`
 		In   string `json:"in"`

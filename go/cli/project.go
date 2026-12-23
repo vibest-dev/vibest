@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -28,11 +30,11 @@ func projectCommand() *Command {
 			},
 			{
 				Name:  "clone",
-				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --environment-id in another environment; it clones the default branch, and vibest run --environment-id still needs the exact commit there. The folder is --directory, or the repository name under ~/code in the environment that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
+				About: "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --environment in another environment; it clones the default branch, and vibest run --environment still needs the exact commit there. The folder is --directory, or the repository name under ~/code in the environment that clones; a folder that is not empty is refused. Prints the project id and folder as JSON once the clone succeeded, and then git's progress on stderr; a failed clone prints only its error",
 				Args: []*Arg{
 					{ID: "url", ValueName: "url", Required: true},
 					environmentFlag(),
-					{ID: "directory", Long: "directory", Help: "The folder to clone into; a relative folder is under ~/code in the environment that clones", ValueName: "directory"},
+					{ID: "directory", Long: "directory", Help: "The folder to clone into; with --environment for another environment it must be absolute", ValueName: "directory"},
 				},
 				Run:     projectClone,
 				Returns: []string{"ProjectCloned"},
@@ -209,6 +211,33 @@ func projectMove(m *Matches) int {
 		}
 		return printThenNotice(data, notices)
 	})
+}
+
+func locateProject(directory string) (string, error) {
+	socket := socketPath()
+	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
+	response, err := sendSocketRequest(socket, CallerContext{}, "GET", route, nil)
+	if isUnreachable(err) {
+		if _, startErr := ensureServer(socket); startErr != nil {
+			return "", startErr
+		}
+		response, err = sendSocketRequest(socket, CallerContext{}, "GET", route, nil)
+	}
+	if err != nil {
+		return "", errors.New(requestErrorLine(err, socket))
+	}
+	if !response.IsSuccess() {
+		apiErr := api.ApiErrorFromResponse(response.Status, response.Body)
+		if apiErr.Tagged != nil && apiErr.Tagged.Tag == "NotInRepository" {
+			return "", nil
+		}
+		return "", errors.New(rawErrorLine(apiErr))
+	}
+	var found api.ProjectLocateResponse
+	if err := json.Unmarshal(response.Body, &found); err != nil {
+		return "", errors.New(malformedResponse)
+	}
+	return found.ProjectId, nil
 }
 
 func projectArchive(m *Matches) int {

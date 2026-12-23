@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M7",
     title:
-      "herdr terminals in another environment: an agent started by run --environment-id opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; a plain herdr server on B is refused at environment add with a restart note and nothing saved; environment ls saves nothing; the first run --environment-id saves B's default session as a herdr machine on A (isolated XDG state, through herdr's own command); a run --environment-id row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is not added back by ls but by the next run --environment-id; after B's session stops, B's vibestd starts it again for the next run --environment-id, whose notice arrives through the same saved machine; environment rm removes it",
+      "herdr terminals in another environment: an agent started by run --environment opens in herdr's default session on B; a run with no --agent runs as general, chosen on A, in B's row and in A's; a run with an agent B does not know fails with B's reason and starts nothing there; a plain herdr server on B is refused at environment add with a restart note and nothing saved; environment ls saves nothing; the first run --environment saves B's default session as a herdr machine on A (isolated XDG state, through herdr's own command); a run --environment row's address names B's pane under that machine; a prompt typed into that pane through herdr --machine starts a typed execution on B whose result arrives once; a profile removed in herdr is not added back by ls but by the next run --environment; after B's session stops, B's vibestd starts it again for the next run --environment, whose notice arrives through the same saved machine; environment rm removes it",
     run: async (w, evidence) => {
       let s: Setup | undefined
 
@@ -246,7 +246,7 @@ const checks: ReadonlyArray<Check> = [
 
         const printed = await runId(
           w,
-          { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hseven") },
+          { harness: "pi", flags: ["--environment", bId], prompt: ask("hseven") },
           { env: s.aEnv, asIs: true },
         )
 
@@ -275,7 +275,7 @@ const checks: ReadonlyArray<Check> = [
         expect(aRow?.agent === "general", `A's row: ${JSON.stringify(aRow)}`)
 
         const unknown = await w.viaEntry(
-          ["run", "--environment-id", bId, "--agent", "nosuch", "--harness", "pi", "--", ask("hnone")],
+          ["run", "--environment", bId, "--agent", "nosuch", "--harness", "pi", "--", ask("hnone")],
           {
             env: s.aEnv,
             asIs: true,
@@ -289,7 +289,7 @@ const checks: ReadonlyArray<Check> = [
 
         const coordinator = await runId(
           w,
-          { harness: "pi", flags: ["--environment-id", bId, "--agent", "coordinator"], prompt: ask("hcoord") },
+          { harness: "pi", flags: ["--environment", bId, "--agent", "coordinator"], prompt: ask("hcoord") },
           {
             env: s.aEnv,
             asIs: true,
@@ -360,7 +360,7 @@ const checks: ReadonlyArray<Check> = [
         )
         await runId(
           w,
-          { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hrepair") },
+          { harness: "pi", flags: ["--environment", bId], prompt: ask("hrepair") },
           { env: s.aEnv, asIs: true },
         )
         expect(
@@ -374,7 +374,7 @@ const checks: ReadonlyArray<Check> = [
 
         const again = await runId(
           w,
-          { harness: "pi", flags: ["--environment-id", bId], prompt: ask("hnine") },
+          { harness: "pi", flags: ["--environment", bId], prompt: ask("hnine") },
           { env: s.aEnv, asIs: true },
         )
 
