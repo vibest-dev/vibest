@@ -16,6 +16,7 @@ import { spaceTrees } from "./space-tree.ts"
 import { start } from "./start.ts"
 import { switcher } from "./switcher.ts"
 import { worktrees } from "./worktrees.ts"
+import { zoom } from "./zoom.ts"
 
 export const logic = () => ({
   branch: branch(),
@@ -36,4 +37,5 @@ export const logic = () => ({
   start: start(),
   switcher: switcher(),
   worktrees: worktrees(),
+  zoom: zoom(),
 })

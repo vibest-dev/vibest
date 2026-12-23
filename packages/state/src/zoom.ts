@@ -1,4 +1,12 @@
-import type { Point, Size } from "gpui-kit"
+export interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+export interface Size {
+  readonly width: number
+  readonly height: number
+}
 
 export interface Zoomed {
   readonly zoom: number

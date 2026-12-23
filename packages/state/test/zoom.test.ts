@@ -1,6 +1,6 @@
 import { expect, it } from "vitest"
 
-import { FIT, fitIn, panTo, zoomBy } from "./zoom.ts"
+import { FIT, fitIn, panTo, zoomBy } from "../src/zoom.ts"
 
 const box = { width: 800, height: 600 }
 const canvas = fitIn(box, { width: 1600, height: 1200 })
