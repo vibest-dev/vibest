@@ -160,8 +160,10 @@ impl Preview {
     }
 
     pub fn show_source(&mut self, source: bool, cx: &mut Context<Self>) {
-        self.source = source;
-        cx.notify();
+        if self.source != source {
+            self.source = source;
+            cx.notify();
+        }
     }
 
     pub fn wraps(&self) -> bool {

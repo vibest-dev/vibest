@@ -14,12 +14,13 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window, div, px,
 };
 use vibest_state::file_meta::{TreeRoot, tree_root};
-use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_state::PanelState;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
+use vibest_state::worktrees::ProjectPlace;
 
 use self::breadcrumbs::Breadcrumbs;
 use self::folder::{Folder, Reread};
@@ -45,14 +46,12 @@ pub struct Files {
     preview: Entity<Preview>,
     /// The open file.
     file: Option<PanelFile>,
-    /// The tree is shown beside a file.
-    tree_open: bool,
     _changes: [Subscription; 4],
 }
 
 impl Files {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Files {
-        let exec = store.read(cx).exec();
+        let exec = store.read(cx).exec().clone();
         let folder = cx.new(|_| Folder::new(exec.clone()));
         let tree = cx.new(|cx| FileTree::new(store.clone(), folder.clone(), window, cx));
         let path = cx.new(|_| Breadcrumbs::new(store.clone(), exec.clone()));
@@ -72,7 +71,6 @@ impl Files {
             path,
             preview,
             file: None,
-            tree_open: true,
             _changes: changes,
         };
         files.locate(window, cx);
@@ -91,11 +89,12 @@ impl Files {
     fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let file = store.panel().visible_file().cloned();
-        let root = tree_root(file.as_ref(), || match store.place() {
-            Some(place) => TreeRoot {
-                key: format!("{} {}", place.key, place.wanted),
-                cwd: Some(place.wanted.clone()),
-                on: place.on.clone(),
+        let source = store.panel().md_source;
+        let root = tree_root(file.as_ref(), || match store.project_place() {
+            Some(ProjectPlace { place, .. }) => TreeRoot {
+                key: place.key,
+                cwd: Some(place.wanted),
+                on: place.on,
                 project: None,
             },
             None => TreeRoot::default(),
@@ -105,8 +104,10 @@ impl Files {
         self.tree.update(cx, |tree, cx| tree.show(file.as_ref(), cx));
         self.path
             .update(cx, |path, cx| path.show(file.as_ref(), cwd.as_deref(), cx));
-        self.preview
-            .update(cx, |preview, cx| preview.show(file.as_ref(), window, cx));
+        self.preview.update(cx, |preview, cx| {
+            preview.show_source(source, cx);
+            preview.show(file.as_ref(), window, cx);
+        });
         self.file = file;
         cx.notify();
     }
@@ -142,9 +143,7 @@ impl Files {
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.store.update(cx, |store, cx| {
-                        store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
-                    });
+                    this.store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx));
                 }))
                 .into_any_element(),
         };
@@ -171,7 +170,7 @@ impl Files {
             .child(
                 icon_button("files-search", "search", "Search files", false, cx).on_click(cx.listener(
                     |this, _, window, cx| {
-                        this.tree_open = true;
+                        change_panel(&this.store, |panel| panel.files_tree_open = true, cx);
                         this.tree.update(cx, |tree, cx| tree.search(window, cx));
                         cx.notify();
                     },
@@ -182,8 +181,8 @@ impl Files {
                 bar.child(
                     icon_button("files-toggle-tree", "sidebar", label, tree_shown, cx).on_click(cx.listener(
                         |this, _, _, cx| {
-                            this.tree_open = !this.tree_open;
-                            cx.notify();
+                            let toggle = |panel: &mut PanelState| panel.files_tree_open = !panel.files_tree_open;
+                            change_panel(&this.store, toggle, cx);
                         },
                     )),
                 )
@@ -196,7 +195,7 @@ impl Files {
         [("Preview", false), ("Source", true)].map(|(label, source)| {
             pill(format!("files-md-{label}"), label, source == shown, false, cx).on_click(cx.listener(
                 move |this, _, _, cx| {
-                    this.preview.update(cx, |preview, cx| preview.show_source(source, cx));
+                    change_panel(&this.store, |panel| panel.md_source = source, cx);
                 },
             ))
         })
@@ -212,7 +211,7 @@ impl Files {
 
 impl Render for Files {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let tree_shown = self.tree_open || self.file.is_none();
+        let tree_shown = self.store.read(cx).panel().files_tree_open || self.file.is_none();
         v_flex()
             .size_full()
             .min_h_0()
@@ -231,6 +230,15 @@ impl Render for Files {
                 ),
             )
     }
+}
+
+/// Changes what the panel keeps for the project on screen.
+pub fn change_panel(store: &Entity<Store>, change: impl FnOnce(&mut PanelState), cx: &mut App) {
+    store.update(cx, |store, cx| {
+        if let Some(project) = store.group().map(|group| group.key.clone()) {
+            store.update_panel(&project, change, cx);
+        }
+    });
 }
 
 fn folder_name(folder: Option<&str>) -> String {
