@@ -18,5 +18,5 @@ Use each operation's header parameters, `x-vibest-access` and `x-vibest-here` to
    during the read, then apply them in order. Track session changes independently of project changes. Skip unknown event types.
 3. The stream is live, not a replay. If it ends, including with `EventDeliveryFailed`, subscribe and read again.
 
-An agent session receives only its own project's rows and facts plus environment and harness rows, not peer streams.
-See the operation description for filtering and scope. For stored facts about one session, use `experimental.session.log`.
+An agent session receives project-scoped events only for its own project, plus local environment, harness and runtime events.
+It receives no peer streams. Use the `types` query parameter to filter events. For stored facts about one session, use `experimental.session.log`.
