@@ -17,6 +17,7 @@ export interface PackageModule {
 
 export const loaders: ReadonlyMap<string, () => Promise<PackageModule>> = new Map<string, () => Promise<PackageModule>>(
   [
+    ["@opencode/ai/providers/azure/decisions", () => import("@opencode/ai/providers/azure/decisions")],
     ["@opencode/ai/providers/baseten/decisions", () => import("@opencode/ai/providers/baseten/decisions")],
     [
       "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
@@ -28,6 +29,8 @@ export const loaders: ReadonlyMap<string, () => Promise<PackageModule>> = new Ma
     ],
     ["@opencode/ai/providers/digitalocean/decisions", () => import("@opencode/ai/providers/digitalocean/decisions")],
     ["@opencode/ai/providers/google/decisions", () => import("@opencode/ai/providers/google/decisions")],
+    ["@opencode/ai/providers/google-vertex/decisions", () => import("@opencode/ai/providers/google-vertex/decisions")],
+    ["@opencode/ai/providers/openai/decisions", () => import("@opencode/ai/providers/openai/decisions")],
     [
       "@opencode/ai/providers/openai-compatible/decisions",
       () => import("@opencode/ai/providers/openai-compatible/decisions"),
@@ -58,12 +61,16 @@ export const ADDRESS_SETTINGS: ReadonlyMap<string, Readonly<Record<string, strin
   string,
   Readonly<Record<string, string>>
 >([
+  ["@opencode/ai/providers/azure/decisions", { resourceName: "AZURE_RESOURCE_NAME" }],
   [
     "@opencode/ai/providers/cloudflare-ai-gateway/decisions",
     { accountId: "CLOUDFLARE_ACCOUNT_ID", gatewayId: "CLOUDFLARE_GATEWAY_ID" },
   ],
   ["@opencode/ai/providers/cloudflare-workers-ai/decisions", { accountId: "CLOUDFLARE_ACCOUNT_ID" }],
+  ["@opencode/ai/providers/google-vertex/decisions", {}],
 ])
+
+export const MACHINE_CREDENTIALS: ReadonlySet<string> = new Set(["@opencode/ai/providers/google-vertex/decisions"])
 
 export const USES_API_KEY: ReadonlySet<string> = new Set(["@opencode/ai/providers/openai-compatible/decisions"])
 

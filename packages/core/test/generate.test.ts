@@ -1,6 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AI } from "@opencode/ai/effect"
-import { RequestExecutor } from "@opencode/ai/route"
 import { inertSecret } from "@vibest/core/fakes/secret"
 import { Credential } from "@vibest/core/provider/credential"
 import { Generate } from "@vibest/core/provider/generate"
@@ -34,6 +33,26 @@ const catalog = ModelsDev.normalize({
           },
         },
         recommended_api: "workers-ai-run",
+      },
+    },
+  },
+  "google-vertex": {
+    id: "google-vertex",
+    name: "Vertex",
+    env: ["GOOGLE_VERTEX_PROJECT", "GOOGLE_VERTEX_LOCATION", "GOOGLE_APPLICATION_CREDENTIALS"],
+    models: {
+      gemini: {
+        id: "gemini",
+        type: "decision",
+        name: "Gemini",
+        api: {
+          "gemini-decisions": {
+            base_url:
+              "https://${GOOGLE_VERTEX_ENDPOINT}/v1beta1/projects/${GOOGLE_VERTEX_PROJECT}/locations/${GOOGLE_VERTEX_LOCATION}",
+            sdk: { opencodeai: "@opencode/ai/providers/google-vertex/decisions" },
+          },
+        },
+        recommended_api: "gemini-decisions",
       },
     },
   },
@@ -71,9 +90,7 @@ const generateWith = (input: {
 
   return Layer.effect(
     Generate.Service,
-    Generate.make(() =>
-      AI.layerWith(RequestExecutor.layer).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, http))),
-    ),
+    Generate.make(() => AI.layerWith(Layer.succeed(HttpClient.HttpClient, http))),
   ).pipe(
     Layer.provide(
       Layer.succeed(
@@ -149,6 +166,38 @@ describe("Generate.decisions", () => {
         Environment.layer(
           Environment.fromUnknown({ CLOUDFLARE_ACCOUNT_ID: "test-account", CLOUDFLARE_API_KEY: "test-key" }),
         ),
+      ),
+    )
+  })
+
+  it.effect("lets Google Vertex build its address and never sends the credentials file's path as a key", () => {
+    const sent: Array<Sent> = []
+
+    return Effect.gen(function* () {
+      const result = yield* (yield* Generate.Service).decisions(request("google-vertex", "gemini"))
+
+      assert.deepStrictEqual(sent, [
+        {
+          url: "https://us-central1-aiplatform.googleapis.com/v1beta1/projects/test-project/locations/us-central1/decisions",
+          authorization: "Bearer test-token",
+        },
+      ])
+      assert.deepStrictEqual(result.answers, [{ type: "predicate", name: "ready", probability: 0.9 }])
+    }).pipe(
+      Effect.provide(
+        generateWith({
+          configured: {
+            "google-vertex": Schema.decodeUnknownSync(ConfigProvider.Info)({
+              settings: { project: "test-project", location: "us-central1", accessToken: "test-token" },
+            }),
+          },
+          catalog: Effect.succeed(catalog),
+          answer: systemOneAnswer,
+          sent,
+        }),
+      ),
+      Effect.provide(
+        Environment.layer(Environment.fromUnknown({ GOOGLE_APPLICATION_CREDENTIALS: "/test/credentials.json" })),
       ),
     )
   })

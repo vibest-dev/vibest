@@ -13,15 +13,16 @@ catalog (`https://models.opencode.ai`, with no setting to change it) overlaid by
 with comments and trailing commas, the same file as every other key). Vibest applies `name`, `env`, `canonical`,
 `package`, `headers`, `body`, model `modelID`, `type`, `package`, `disabled` and `compatibility.mediaInput`, and any
 other `settings` key (such as `baseURL`). OpenCode fields it does not read are named and ignored, and the value is not
-shown: provider `compatibility`; model `family`, `name`, `releaseDate`, `capabilities`, `variants`, `cost` and `limit`;
-compatibility other than `mediaInput`; and settings `timeout`, `headerTimeout`, `chunkTimeout`, `compaction`, `cache`,
-`transport`, `encoding` and `tls`. A `providers` value that does not decode is a
-problem in `vibest doctor` and an error from `experimental.generate.decisions`; `vibest auth` goes on with the last valid
+shown: provider `compatibility`, `identity` and `discovery`; model `family`, `name`, `releaseDate`, `capabilities`,
+`variants`, `cost`, `limit` and `realtime`; compatibility other than `mediaInput`; and settings `timeout`,
+`headerTimeout`, `chunkTimeout`, `compaction`, `cache`, `transport`, `encoding` and `tls`. A `providers` value that does not
+decode is a problem in `vibest doctor` and an error from `experimental.generate.decisions`; `vibest auth` goes on with the last valid
 value, so signing in to an MCP server or another provider works. It does not discard the file's other keys or rewrite
 `vibest.json`. vibestd downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/models-dev.json` for five minutes
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
 catalog once, and a catalog provider shows a key method and the environment variables that can hold its key. A variable
-that the catalog puts in a provider's address, such as `CLOUDFLARE_ACCOUNT_ID`, is not a key and is not listed.
+that the catalog puts in a provider's address, such as `CLOUDFLARE_ACCOUNT_ID`, is not a key and is not listed. Google
+Vertex lists `GOOGLE_APPLICATION_CREDENTIALS`, which names a credentials file and is never sent as a key.
 
 ## PRV3. `experimental.generate.decisions`
 
@@ -30,10 +31,24 @@ and predicate, choice or score questions) and returns the `DecisionResult` bare:
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
 its environment variable, authenticates the call; a variable of the provider's address fills the address and is never sent
 as the key (Cloudflare: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID`, unless `vibest.json` sets `accountId` or
-`gatewayId`). Failures carry OpenCode's errors (`ModelNotFound` 404,
-`ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502). Working means a decision model
-answers through a saved key, a chat model is refused as not a decision model, an unknown model is not found, and
-repeated question names are refused.
+`gatewayId`).
+
+Vibest calls every `providers/<name>/decisions` entry point of the installed `@opencode/ai`; the unit test
+`packages/core/test/decision-packages.test.ts` fails when an upgrade brings one that vibest does not load. Two providers need
+more than a key:
+
+- **Google Vertex** needs a project, from `settings.project` or `GOOGLE_VERTEX_PROJECT`, and takes a location from
+  `settings.location` or `GOOGLE_VERTEX_LOCATION` (`global` when neither is set). It signs with the machine's Google
+  credentials (`gcloud auth application-default login` or `GOOGLE_APPLICATION_CREDENTIALS`). With a saved key, which is an
+  Express Mode key, it needs no project.
+- **Azure OpenAI** (`@opencode/ai/providers/azure/decisions`) is in no catalog model, so `vibest.json` names the package and
+  the model. It needs `settings.resourceName`, `AZURE_RESOURCE_NAME` or `settings.baseURL`.
+
+Without a project or resource, the call fails with an `InvalidRequest` that says what the provider requires. Failures carry
+OpenCode's errors (`ModelNotFound` 404, `ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502).
+
+Working means a decision model answers through a saved key, a chat model is refused as not a decision model, an unknown
+model is not found, and repeated question names are refused.
 
 ## PRV4. Working without models.dev
 
