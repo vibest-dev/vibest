@@ -2,12 +2,12 @@
 
 use hyper::Method;
 
-use super::{Client, Error, Target, encode, json_body, page};
-use crate::types::{IssueInfo, IssuePage, IssueResult, IssueUpdateInput};
+use super::{Client, Error, Target, encode, json_body};
+use crate::types::{IssueInfo, IssueResult, IssueUpdateInput};
 
 impl Client {
-    pub async fn issue_list(&self, target: &Target, cursor: Option<&str>) -> Result<IssuePage, Error> {
-        self.get(page("/api/issue", &[], cursor), target).await
+    pub async fn issue_list(&self, target: &Target) -> Result<Vec<IssueInfo>, Error> {
+        self.list("/api/issue", &[], target).await
     }
 
     pub async fn issue_get(&self, target: &Target, issue_id: &str) -> Result<IssueResult, Error> {

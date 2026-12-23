@@ -23,11 +23,12 @@ use gpui_kit::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
     div, px,
 };
-use tokio::sync::{oneshot, watch};
+use tokio::sync::watch;
+use vibest_api::types::AttentionResolveInput;
+use vibest_api::{Client, Target};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, is_disconnected, shown_status};
 
-use crate::api::{Call, Calls};
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, palette};
@@ -102,7 +103,7 @@ pub struct Desktop {
     project: Option<ProjectData>,
     starting: bool,
     start: Start,
-    calls: Calls,
+    client: Client,
     sidebar_open: bool,
     // Attention.
     selected_ask: Option<AskKey>,
@@ -133,7 +134,7 @@ pub struct Desktop {
 pub const TITLE_BAR: f32 = 40.;
 
 impl Desktop {
-    pub fn new(snapshot: Arc<Snapshot>, start: Start, calls: Calls, cx: &mut Context<Self>) -> Self {
+    pub fn new(snapshot: Arc<Snapshot>, start: Start, client: Client, cx: &mut Context<Self>) -> Self {
         let mut desktop = Self {
             snapshot,
             page: Page::Home,
@@ -143,7 +144,7 @@ impl Desktop {
             project: None,
             starting: false,
             start,
-            calls,
+            client,
             sidebar_open: true,
             selected_ask: None,
             hovered_ask: None,
@@ -192,7 +193,7 @@ impl Desktop {
     pub fn watch(
         mut receiver: watch::Receiver<Arc<Snapshot>>,
         start: Start,
-        calls: Calls,
+        client: Client,
         cx: &mut Context<Self>,
     ) -> Self {
         let first = receiver.borrow_and_update().clone();
@@ -205,7 +206,7 @@ impl Desktop {
             }
         })
         .detach();
-        Self::new(first, start, calls, cx)
+        Self::new(first, start, client, cx)
     }
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
@@ -288,11 +289,7 @@ impl Desktop {
         self.read_session(
             |desktop| &mut desktop.screen,
             read,
-            |environment_id, session_id, reply| Call::Screen {
-                environment_id,
-                session_id,
-                reply,
-            },
+            async |client, to, session_id| Some(client.session_read(&to, &session_id).await.ok()?.text),
             cx,
         );
     }
@@ -302,11 +299,7 @@ impl Desktop {
         self.read_session(
             |desktop| &mut desktop.reply,
             read,
-            |environment_id, session_id, reply| Call::LastReply {
-                environment_id,
-                session_id,
-                reply,
-            },
+            async |client, to, session_id| client.session_get(&to, &session_id).await.ok()?.reply?.text,
             cx,
         );
     }
@@ -317,7 +310,7 @@ impl Desktop {
         &mut self,
         slot: fn(&mut Self) -> &mut Screen,
         read: Read,
-        call: fn(String, String, oneshot::Sender<Option<String>>) -> Call,
+        text: impl AsyncFnOnce(Client, Target, String) -> Option<String> + 'static,
         cx: &mut Context<Self>,
     ) {
         let Read {
@@ -334,12 +327,9 @@ impl Desktop {
             screen.text = None;
         }
         (screen.key, screen.stamp) = (key.clone(), stamp.clone());
-        let (reply, answer) = oneshot::channel();
-        if self.calls.send(call(environment_id, session_id, reply)).is_err() {
-            return;
-        }
+        let client = self.client.clone();
         cx.spawn(async move |this, cx| {
-            let text = answer.await.ok().flatten();
+            let text = text(client, Target::environment(&environment_id), session_id).await;
             let _ = this.update(cx, |desktop, cx| {
                 let screen = slot(desktop);
                 if screen.key == key && screen.stamp == stamp {
@@ -357,30 +347,26 @@ impl Desktop {
             return;
         }
         self.refusals.remove(&key);
-        let (reply, answer) = tokio::sync::oneshot::channel();
-        let call = Call::Resolve {
-            environment_id: key.0.clone(),
-            project_id,
-            attention_id: key.1.clone(),
+        let client = self.client.clone();
+        let to = Target::project(&key.0, &project_id);
+        let input = AttentionResolveInput {
+            attention_id: Some(key.1.clone()),
+            all: None,
             message,
-            reply,
         };
-        let _ = self.calls.send(call);
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let done = answer
-                .await
-                .unwrap_or_else(|_| Err("vibest stopped before it answered.".into()));
+            let done = client.attention_resolve(&to, &input).await;
             let _ = this.update(cx, |desktop, cx| {
                 desktop.busy.remove(&key);
                 match done {
-                    Ok(()) => {
+                    Ok(_) => {
                         desktop.done.insert(key.clone());
                         desktop.forms.remove(&key);
                         desktop.derive();
                     }
-                    Err(refusal) => {
-                        desktop.refusals.insert(key.clone(), refusal);
+                    Err(error) => {
+                        desktop.refusals.insert(key.clone(), error.message());
                     }
                 }
                 cx.notify();

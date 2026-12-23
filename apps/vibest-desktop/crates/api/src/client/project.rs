@@ -1,10 +1,10 @@
 //! Projects.
 
-use super::{Client, Error, Target, page};
-use crate::types::ProjectPage;
+use super::{Client, Error, Target};
+use crate::types::ProjectInfo;
 
 impl Client {
-    pub async fn project_list(&self, target: &Target, cursor: Option<&str>) -> Result<ProjectPage, Error> {
-        self.get(page("/api/project", &[], cursor), target).await
+    pub async fn project_list(&self, target: &Target) -> Result<Vec<ProjectInfo>, Error> {
+        self.list("/api/project", &[], target).await
     }
 }

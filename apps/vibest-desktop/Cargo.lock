@@ -8021,8 +8021,6 @@ dependencies = [
  "bytes",
  "gpui-kit",
  "http-body-util",
- "hyper",
- "hyper-util",
  "serde_json",
  "tokio",
  "vibest-api",

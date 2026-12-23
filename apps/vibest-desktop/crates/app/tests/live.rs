@@ -1,28 +1,11 @@
-//! The connection loop against the fake Api and, through the real client, a fake vibestd on a temporary Unix socket:
-//! no vibestd, no ~/.vibest.
+//! The connection loop against a fake vibestd played from memory: no vibestd, no ~/.vibest.
 
-use std::convert::Infallible;
-use std::path::PathBuf;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
-use bytes::Bytes;
-use http_body_util::Full;
-use hyper::{
-    Request, Response,
-    body::{Body, Frame, Incoming},
-    service::service_fn,
-};
-use hyper_util::rt::TokioIo;
-use serde_json::Value;
-use tokio::net::UnixListener;
+use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
-use tokio::task::LocalSet;
-use vibest_api::Client;
-use vibest_desktop::fake::{FakeApi, Stream};
+use vibest_desktop::fake::{FakeVibestd, Stream, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_state::watch::RECONNECTING;
 
@@ -51,199 +34,130 @@ async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Sna
     .unwrap_or_else(|_| panic!("the snapshot never got there: {:?}", receiver.borrow()))
 }
 
+/// Runs the connection loop: its snapshots, and what wakes it.
+fn follow(vibestd: &FakeVibestd, retry: Duration) -> (watch::Receiver<Arc<Snapshot>>, Arc<Notify>) {
+    let wake = Arc::new(Notify::new());
+    let (live, snapshots) = Live::new(vibestd.client(), retry, wake.clone());
+    tokio::spawn(live.run());
+    (snapshots, wake)
+}
+
+const SOON: Duration = Duration::from_millis(10);
+const NEVER: Duration = Duration::from_secs(3600);
+
+fn event(kind: &str, environment_id: &str, data: Value) -> Value {
+    json!({
+        "type": kind,
+        "eventId": "evt_000000000099FixtureFixture",
+        "createdAt": 99,
+        "environmentId": environment_id,
+        "data": data,
+    })
+}
+
+fn connected(stream: &str) -> Value {
+    event("server.connected", LOCAL, json!({ "stream": stream }))
+}
+
 #[tokio::test]
 async fn reads_each_machine_once_and_again_after_a_reconnect() {
-    let api = FakeApi::from_state_fixture(&fixture("attention")).unwrap();
-    let events = match api.0.borrow_mut().streams.pop_front() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let events = match vibestd.data().streams.pop_front() {
         Some(Stream::Events { events, .. }) => events,
         other => panic!("{other:?}"),
     };
-    api.0.borrow_mut().streams.extend([
+    vibestd.data().streams.extend([
         Stream::Events {
             events: events.clone(),
             open: false,
         },
         Stream::Events { events, open: true },
     ]);
-    let wake = Arc::new(Notify::new());
-    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_millis(10), wake);
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
-            api.0.borrow_mut().calls.clear();
-            let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.attention.len() == 2).await;
-            assert_eq!(snapshot.state.projects.len(), 4);
-            assert_eq!(snapshot.problem, None);
-            let calls = api.0.borrow().calls.clone();
-            let count = |call: &str| calls.iter().filter(|c| c.split(' ').next() == Some(call)).count();
-            assert_eq!(count("subscribe"), 1);
-            for read in ["lists", "attention", "automations"] {
-                assert_eq!(count(read), 2, "one {read} call per machine");
-            }
-            assert_eq!(count("issues"), 4);
-        })
-        .await;
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
+    vibestd.data().requests.clear();
+    let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.attention.len() == 2).await;
+    assert_eq!(snapshot.state.projects.len(), 4);
+    assert_eq!(snapshot.problem, None);
+    assert_eq!(vibestd.asked("GET /api/event").len(), 1);
+    for listing in ["project", "session", "attention", "automation"] {
+        let asked = vibestd.asked(&format!("GET /api/{listing}")).len();
+        assert_eq!(asked, 2, "one {listing} listing per machine");
+    }
+    assert_eq!(vibestd.asked("GET /api/issue").len(), 4);
 }
 
 #[tokio::test]
 async fn a_machine_that_fails_is_read_again_alone_while_the_others_stay_live() {
-    let api = FakeApi::from_state_fixture(&fixture("attention")).unwrap();
-    api.0.borrow_mut().failing.insert(MINI.into());
-    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_millis(10), Arc::new(Notify::new()));
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            let local = until(&mut snapshots, |s| s.state.note.is_empty()).await;
-            assert_eq!(local.attention.keys().collect::<Vec<_>>(), [LOCAL]);
-            api.0.borrow_mut().failing.clear();
-            until(&mut snapshots, |s| s.attention.contains_key(MINI)).await;
-            let calls = api.0.borrow().calls.clone();
-            assert_eq!(calls.iter().filter(|c| *c == "subscribe").count(), 1);
-            assert_eq!(calls.iter().filter(|c| **c == format!("lists {LOCAL}")).count(), 1);
-        })
-        .await;
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let projects = format!("GET /api/project {MINI}");
+    let answer = vibestd.data().answers.remove(&projects).unwrap();
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let local = until(&mut snapshots, |s| s.state.note.is_empty()).await;
+    assert_eq!(local.attention.keys().collect::<Vec<_>>(), [LOCAL]);
+    vibestd.data().answers.insert(projects, answer);
+    until(&mut snapshots, |s| s.attention.contains_key(MINI)).await;
+    assert_eq!(vibestd.asked("GET /api/event").len(), 1);
+    let asked = vibestd.asked("GET /api/project");
+    let local = asked
+        .iter()
+        .filter(|r| r.target.environment_id.as_deref() == Some(LOCAL));
+    assert_eq!(local.count(), 1);
 }
 
 #[tokio::test]
 async fn applies_attention_rows_without_reading_attention_again() {
     let fixture = fixture("attention");
-    let api = FakeApi::from_state_fixture(&fixture).unwrap();
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
     let (environment_id, list) = fixture["attention"].as_object().unwrap().iter().next().unwrap();
     let asked = list[0].clone();
-    let row = |attention: Value| {
-        serde_json::from_value(serde_json::json!({
-            "type": "attention.updated",
-            "eventId": "evt_000000000099FixtureFixture",
-            "createdAt": 99,
-            "environmentId": environment_id,
-            "data": { "attention": attention },
-        }))
-        .unwrap()
-    };
+    let row = |attention: Value| event("attention.updated", environment_id, json!({ "attention": attention }));
     let mut opened = asked.clone();
     opened["attentionId"] = "att_000000000099FixtureFixture".into();
     let mut resolved = asked.clone();
     resolved["resolvedAt"] = 99.into();
-    if let Some(Stream::Events { events, .. }) = api.0.borrow_mut().streams.front_mut() {
+    if let Some(Stream::Events { events, .. }) = vibestd.data().streams.front_mut() {
         events.extend([row(opened), row(resolved)]);
     }
-    let wake = Arc::new(Notify::new());
-    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_millis(10), wake);
-    let key = environment_id.clone();
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            let snapshot = until(&mut snapshots, |s| {
-                s.attention.get(&key).is_some_and(|l| {
-                    l.first()
-                        .is_some_and(|a| a.attention_id.as_str() == "att_000000000099FixtureFixture")
-                })
-            })
-            .await;
-            let ids: Vec<&str> = snapshot.attention[&key]
-                .iter()
-                .map(|a| a.attention_id.as_str())
-                .collect();
-            assert!(!ids.contains(&asked["attentionId"].as_str().unwrap()));
-            let calls = api.0.borrow().calls.clone();
-            assert_eq!(calls.iter().filter(|c| c.starts_with("attention ")).count(), 2);
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let snapshot = until(&mut snapshots, |s| {
+        s.attention.get(environment_id).is_some_and(|l| {
+            l.first()
+                .is_some_and(|a| a.attention_id.as_str() == "att_000000000099FixtureFixture")
         })
-        .await;
+    })
+    .await;
+    let ids: Vec<&str> = snapshot.attention[environment_id]
+        .iter()
+        .map(|a| a.attention_id.as_str())
+        .collect();
+    assert!(!ids.contains(&asked["attentionId"].as_str().unwrap()));
+    assert_eq!(vibestd.asked("GET /api/attention").len(), 2);
 }
 
 #[tokio::test]
 async fn shows_not_running_and_a_refusal_and_retries_at_once_when_woken() {
-    let api = FakeApi::default();
-    api.0.borrow_mut().streams.push_back(Stream::Refused {
-        tag: "ProtocolRejected".into(),
-        message: "vibest is newer than this app".into(),
-        action: Some("vibest upgrade".into()),
-    });
-    let wake = Arc::new(Notify::new());
-    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_secs(3600), wake.clone());
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            let refused = until(&mut snapshots, |s| s.problem.is_some()).await;
-            assert_eq!(
-                refused.problem,
-                Some(Problem::Refused {
-                    message: "vibest is newer than this app".into(),
-                    action: Some("vibest upgrade".into())
-                })
-            );
-            wake.notify_one();
-            until(&mut snapshots, |s| s.problem == Some(Problem::NotRunning)).await;
+    let vibestd = FakeVibestd::default();
+    vibestd.data().streams.push_back(Stream::Refused(json!({
+        "_tag": "ProtocolRejected",
+        "message": "vibest is newer than this app",
+        "action": "vibest upgrade",
+    })));
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
+    let refused = until(&mut snapshots, |s| s.problem.is_some()).await;
+    assert_eq!(
+        refused.problem,
+        Some(Problem::Refused {
+            message: "vibest is newer than this app".into(),
+            action: Some("vibest upgrade".into())
         })
-        .await;
-}
-
-/// A response body that never ends when `open`.
-struct Reply {
-    text: Full<Bytes>,
-    open: bool,
-}
-
-impl Body for Reply {
-    type Data = Bytes;
-    type Error = Infallible;
-
-    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
-        match Pin::new(&mut self.text).poll_frame(cx) {
-            Poll::Ready(None) if self.open => Poll::Pending,
-            polled => polled,
-        }
-    }
-}
-
-/// A fake vibestd answering `answer(path, connection)`, where `connection` counts event subscriptions. The first event
-/// stream ends at once and the later ones stay open.
-async fn fake_vibestd(answer: fn(&str, usize) -> (&'static str, String)) -> Client {
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let socket: PathBuf = std::env::temp_dir().join(format!(
-        "vibest-desktop-{}-{}.sock",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_file(&socket);
-    let listener = UnixListener::bind(&socket).unwrap();
-    let subscriptions = Arc::new(AtomicUsize::new(0));
-    tokio::spawn(async move {
-        loop {
-            let (stream, _) = listener.accept().await.unwrap();
-            let subscriptions = subscriptions.clone();
-            tokio::spawn(async move {
-                let service = service_fn(move |request: Request<Incoming>| {
-                    let path = request.uri().path().to_string();
-                    let count = match path.as_str() {
-                        "/api/event" => subscriptions.fetch_add(1, Ordering::Relaxed) + 1,
-                        _ => subscriptions.load(Ordering::Relaxed),
-                    };
-                    let open = path == "/api/event" && count > 1;
-                    async move {
-                        let (content_type, body) = answer(&path, count);
-                        let response = Response::builder()
-                            .header("content-type", content_type)
-                            .body(Reply {
-                                text: Full::new(Bytes::from(body)),
-                                open,
-                            })
-                            .unwrap();
-                        Ok::<_, Infallible>(response)
-                    }
-                });
-                let _ = hyper::server::conn::http1::Builder::new()
-                    .serve_connection(TokioIo::new(stream), service)
-                    .await;
-            });
-        }
-    });
-    Client::new(socket)
+    );
+    wake.notify_one();
+    until(&mut snapshots, |s| s.problem == Some(Problem::NotRunning)).await;
 }
 
 fn project(n: u32) -> Value {
-    serde_json::json!({
+    json!({
         "projectId": format!("prj_{n:012x}FixtureFixture"),
         "directory": format!("/work/p{n}"),
         "archivedAt": null,
@@ -251,51 +165,40 @@ fn project(n: u32) -> Value {
     })
 }
 
+/// A vibestd with one machine, no rows but what `answers` adds, and one event stream.
+fn one_machine(answers: Value, stream: Stream) -> FakeVibestd {
+    let vibestd = FakeVibestd::from_state_fixture(&json!({
+        "steps": [
+            { "inventory": { "environmentId": LOCAL, "data": [] } },
+            { "lists": { "environmentId": LOCAL, "projects": [], "sessions": [], "statuses": [], "harnesses": [] } },
+        ],
+        "answers": answers,
+    }));
+    vibestd.data().streams.push_back(stream);
+    vibestd
+}
+
 #[tokio::test]
 async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() {
-    let client = fake_vibestd(|path, connection| {
-        let page = |data: Value| serde_json::json!({ "cursor": {}, "data": data }).to_string();
-        match path {
-            "/api/event" => {
-                let connected = serde_json::json!({
-                    "type": "server.connected", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
-                    "environmentId": LOCAL, "data": { "stream": format!("s{connection}") },
-                });
-                ("text/event-stream", format!("data: {connected}\n\n"))
-            }
-            "/api/environment" => (
-                "application/json",
-                serde_json::json!({ "cursor": {}, "environmentId": LOCAL, "data": [], "guests": [] }).to_string(),
-            ),
-            "/api/project" => (
-                "application/json",
-                page(Value::Array((1..=connection as u32).map(project).collect())),
-            ),
-            "/api/session/status" => ("application/json", "{}".into()),
-            "/api/server/ping" => (
-                "application/json",
-                serde_json::from_str::<Value>(include_str!("../../api/tests/samples.json")).unwrap()["answers"]
-                    ["GET /api/server/ping"]
-                    .to_string(),
-            ),
-            "/api/session" => (
-                "application/json",
-                serde_json::json!({ "cursor": {}, "data": [], "environments": [] }).to_string(),
-            ),
-            _ => ("application/json", page(Value::Array(vec![]))),
-        }
-    })
-    .await;
-    use vibest_desktop::api::Api;
-    client.lists(LOCAL, true).await.unwrap();
-    let (live, mut snapshots) = Live::new(client, Duration::from_millis(10), Arc::new(Notify::new()));
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            let again = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
-            assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
-        })
-        .await;
+    let projects = format!("GET /api/project {LOCAL}");
+    let vibestd = one_machine(
+        json!({ projects.clone(): page(&json!([project(1)])) }),
+        Stream::Events {
+            events: vec![connected("s1")],
+            open: false,
+        },
+    );
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
+    until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
+    let both = page(&json!([project(1), project(2)]));
+    vibestd.data().answers.insert(projects, both);
+    vibestd.data().streams.push_back(Stream::Events {
+        events: vec![connected("s2")],
+        open: true,
+    });
+    wake.notify_one();
+    let again = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
+    assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
 }
 
 #[tokio::test]
@@ -305,104 +208,62 @@ async fn reads_the_issues_of_a_project_added_after_the_lists() {
     let project_id = added["projectId"].as_str().unwrap().to_string();
     let mut issue = samples["answers"]["GET /api/issue"]["data"][0].clone();
     issue["projectId"] = project_id.clone().into();
-    let event = |kind: &str, data: Value| {
-        serde_json::from_value(serde_json::json!({
-            "type": kind, "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
-            "environmentId": LOCAL, "data": data,
-        }))
-        .unwrap()
-    };
-    let api = FakeApi::default();
-    {
-        let mut data = api.0.borrow_mut();
-        data.inventory = Some(vibest_desktop::api::Inventory {
-            local: LOCAL.into(),
-            environments: vec![],
-        });
-        data.issues.insert(
-            (LOCAL.into(), project_id.clone()),
-            vec![serde_json::from_value(issue).unwrap()],
-        );
-        data.streams.push_back(Stream::Events {
+    let vibestd = one_machine(
+        json!({ format!("GET /api/issue {LOCAL} {project_id}"): page(&json!([issue])) }),
+        Stream::Events {
             events: vec![
-                event("server.connected", serde_json::json!({ "stream": "s1" })),
-                event("project.updated", serde_json::json!({ "project": added })),
+                connected("s1"),
+                event("project.updated", LOCAL, json!({ "project": added })),
             ],
             open: true,
-        });
-    }
-    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_secs(3600), Arc::new(Notify::new()));
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            let snapshot = until(&mut snapshots, |s| {
-                s.issues
-                    .get(&(LOCAL.to_string(), project_id.clone()))
-                    .is_some_and(|i| i.len() == 1)
-            })
-            .await;
-            assert_eq!(snapshot.state.projects.len(), 1);
-        })
-        .await;
+        },
+    );
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| {
+        s.issues
+            .get(&(LOCAL.to_string(), project_id.clone()))
+            .is_some_and(|i| i.len() == 1)
+    })
+    .await;
+    assert_eq!(snapshot.state.projects.len(), 1);
 }
 
 #[tokio::test]
 async fn applies_automation_rows_without_reading_automations_again() {
     let fixture = fixture("attention");
-    let api = FakeApi::from_state_fixture(&fixture).unwrap();
-    let environment_id = fixture["attention"].as_object().unwrap().keys().next().unwrap().clone();
-    let automation = |id: &str, status: &str| {
-        serde_json::json!({
-            "automationId": id, "name": "PR gate", "projectId": "prj_000000000001TestTestTestTe",
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let environment_id = fixture["attention"].as_object().unwrap().keys().next().unwrap();
+    let project_id = "prj_000000000001TestTestTestTe";
+    let updated = |id: &str, status: &str| {
+        let automation = json!({
+            "automationId": id, "name": "PR gate", "projectId": project_id,
             "actor": {"type": "user"}, "trigger": {"type": "every", "every": "5m"}, "timeZone": "UTC",
             "action": {"type": "prompt", "prompt": "Check the PR"}, "status": status, "nextDueAt": 4000000000000u64,
             "runCount": 0, "failures": 0, "createdAt": 1, "updatedAt": 1,
-        })
-    };
-    let row = |kind: &str, data: Value| {
-        serde_json::from_value(serde_json::json!({
-            "type": kind,
-            "eventId": "evt_000000000099FixtureFixture",
-            "createdAt": 99,
-            "environmentId": environment_id,
-            "data": data,
-        }))
-        .unwrap()
+        });
+        event(
+            "automation.updated",
+            environment_id,
+            json!({ "automation": automation }),
+        )
     };
     let (kept, gone) = ("aut_000000000001TestTestTestTe", "aut_000000000002TestTestTestTe");
-    if let Some(Stream::Events { events, .. }) = api.0.borrow_mut().streams.front_mut() {
+    let removed = json!({ "automationId": gone, "projectId": project_id });
+    if let Some(Stream::Events { events, .. }) = vibestd.data().streams.front_mut() {
         events.extend([
-            row(
-                "automation.updated",
-                serde_json::json!({ "automation": automation(kept, "active") }),
-            ),
-            row(
-                "automation.updated",
-                serde_json::json!({ "automation": automation(gone, "active") }),
-            ),
-            row(
-                "automation.removed",
-                serde_json::json!({ "automationId": gone, "projectId": "prj_000000000001TestTestTestTe" }),
-            ),
-            row(
-                "automation.updated",
-                serde_json::json!({ "automation": automation(kept, "paused") }),
-            ),
+            updated(kept, "active"),
+            updated(gone, "active"),
+            event("automation.removed", environment_id, removed),
+            updated(kept, "paused"),
         ]);
     }
-    let (live, mut snapshots) = Live::new(api.clone(), Duration::from_secs(3600), Arc::new(Notify::new()));
-    LocalSet::new()
-        .run_until(async move {
-            tokio::task::spawn_local(live.run());
-            let snapshot = until(&mut snapshots, |s| {
-                s.automations
-                    .get(&environment_id)
-                    .is_some_and(|l| l.len() == 1 && serde_json::to_value(&l[0]).unwrap()["status"] == "paused")
-            })
-            .await;
-            assert_eq!(snapshot.automations[&environment_id][0].automation_id.as_str(), kept);
-            let calls = api.0.borrow().calls.clone();
-            assert_eq!(calls.iter().filter(|c| c.starts_with("automations ")).count(), 2);
-        })
-        .await;
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| {
+        s.automations
+            .get(environment_id)
+            .is_some_and(|l| l.len() == 1 && serde_json::to_value(&l[0]).unwrap()["status"] == "paused")
+    })
+    .await;
+    assert_eq!(snapshot.automations[environment_id][0].automation_id.as_str(), kept);
+    assert_eq!(vibestd.asked("GET /api/automation").len(), 2);
 }

@@ -1,11 +1,11 @@
 //! Attention.
 
-use super::{Client, Error, Target, encode, page};
-use crate::types::{AttentionPage, AttentionResolveInput, AttentionResolvePage, AttentionUiMessages};
+use super::{Client, Error, Target, encode};
+use crate::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage, AttentionUiMessages};
 
 impl Client {
-    pub async fn attention_list(&self, target: &Target, cursor: Option<&str>) -> Result<AttentionPage, Error> {
-        self.get(page("/api/attention", &[], cursor), target).await
+    pub async fn attention_list(&self, target: &Target) -> Result<Vec<AttentionInfo>, Error> {
+        self.list("/api/attention", &[], target).await
     }
 
     pub async fn attention_resolve(
