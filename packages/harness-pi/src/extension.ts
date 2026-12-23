@@ -516,10 +516,13 @@ const inbox = (
                   switch (signal.type) {
                     case "interrupt":
                       return interrupts.interrupt(signal.executionId, ctx)
-                    case "control":
-                      return chat.control(signal.control, ctx)
                     case "wake":
-                      return takeNext(ctx)
+                      return Effect.andThen(
+                        Effect.forEach(signal.controls ?? [], (control) => chat.control(control, ctx), {
+                          discard: true,
+                        }),
+                        takeNext(ctx),
+                      )
                   }
                 }),
               ),

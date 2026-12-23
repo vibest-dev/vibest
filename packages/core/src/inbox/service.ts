@@ -173,13 +173,10 @@ export const layer = Layer.effect(
 
     const stream = (sessionId: string, process: number | undefined) =>
       signals(sessionId, process).pipe(
-        Stream.flatMap((signal) => {
+        Stream.map((signal): InboxSignal => {
           const given = signal.type === "wake" ? (controls.get(sessionId)?.splice(0) ?? []) : []
 
-          return Stream.fromIterable<InboxSignal>([
-            ...given.map((next) => ({ type: "control" as const, control: next })),
-            signal,
-          ])
+          return given.length === 0 ? signal : { type: "wake", controls: given }
         }),
       )
 

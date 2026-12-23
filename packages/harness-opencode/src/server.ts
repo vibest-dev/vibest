@@ -519,10 +519,8 @@ const integration = (ctx: Context, sessionId: string) =>
               switch (signal.type) {
                 case "interrupt":
                   return Effect.andThen(Ref.set(asked, signal.executionId), settle)
-                case "control":
-                  return control(signal.control)
                 case "wake":
-                  return takeNext
+                  return Effect.andThen(Effect.forEach(signal.controls ?? [], control, { discard: true }), takeNext)
               }
             }),
           ),

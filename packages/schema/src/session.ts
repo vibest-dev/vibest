@@ -215,9 +215,13 @@ export type Taken = typeof Taken.Type
 export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
 export const InboxSignal = Schema.Union([
-  Schema.Struct({ type: Schema.tag("wake") }),
+  Schema.Struct({
+    type: Schema.tag("wake"),
+    controls: Schema.optionalKey(Schema.Array(Chat.Control)).annotate({
+      description: "What the person changed in the chat, to do before the next take",
+    }),
+  }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
-  Schema.Struct({ type: Schema.tag("control"), control: Chat.Control }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
 export type InboxSignal = typeof InboxSignal.Type
