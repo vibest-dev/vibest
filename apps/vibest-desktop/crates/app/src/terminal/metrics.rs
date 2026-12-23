@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use gpui_kit::{FontId, LineLayout, Pixels, ShapedGlyphs, ShapedLine, ShapedRun, WindowTextSystem, px};
 
-use crate::style::MONO_FILE;
+use super::look;
+use crate::style::{MONO, MONO_FILE};
 
 /// A font's metrics in font units.
 pub struct FontUnits {
@@ -24,8 +25,12 @@ pub fn font_units(text: &WindowTextSystem, id: FontId) -> FontUnits {
     }
 }
 
-/// An OpenType table of the terminal's font, by its tag.
+/// An OpenType table of the terminal's font, by its tag. None for an installed font: `font_units` and the glyphs' own
+/// sizes stand in for its tables.
 pub fn font_table(tag: &[u8; 4]) -> Option<&'static [u8]> {
+    if look::terminal_font().as_ref() != MONO {
+        return None;
+    }
     ttf_parser::RawFace::parse(MONO_FILE, 0)
         .ok()?
         .table(ttf_parser::Tag::from_bytes(tag))

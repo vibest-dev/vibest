@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
+use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
@@ -21,7 +22,6 @@ use vibest_state::project_tabs::TabEntry;
 use super::{Sidebar, row, title};
 use crate::glass;
 use crate::live::now;
-use crate::model::ago;
 use crate::store::{Page, Store};
 use crate::style::{META, RADIUS, palette, scaled};
 use crate::ui::overlay::confirm::confirm;

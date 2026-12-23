@@ -28,7 +28,7 @@ use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
-use crate::{glass, keys, motion};
+use crate::{glass, keys, motion, terminals};
 
 /// Starts vibest (`$SHELL -lic 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -223,12 +223,23 @@ impl Shell {
                 };
                 store.set_panel_mode(mode, cx);
             }))
-            .on_action(Store::on::<keys::CloseTab, _>(store, |store, cx| {
-                let shown = store.group().zip(store.tab());
-                if let Some((project, tab)) = shown.map(|(group, tab)| (group.key.clone(), tab.key())) {
-                    store.close_tab(&project, &tab, cx);
+            .on_action(Store::on::<keys::NewSession, _>(store, |store, cx| {
+                if let Some(project) = store.group().map(|group| group.key.clone()) {
+                    store.open_start(&project, None, cx);
                 }
             }))
+            .on_action({
+                let store = store.clone();
+                move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx)
+            })
+            .on_action(Store::on::<keys::NextTab, _>(store, |store, cx| store.step_tab(1, cx)))
+            .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
+                store.step_tab(-1, cx)
+            }))
+            .on_action({
+                let store = store.clone();
+                move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&store, window, cx)
+            })
             .on_action({
                 let store = store.clone();
                 move |select: &keys::SelectTab, _, cx| {
