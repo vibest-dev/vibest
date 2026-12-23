@@ -67,25 +67,28 @@ const gate = () => {
 }
 
 describe("the pull-request skill's gate", () => {
-  it.effect("names a failed check once, then says green once the next commit stays green, and ends at the merge", () =>
-    Effect.gen(function* () {
-      const read = gate()
-      const failed = at("a1", check("lint", "success"), check("test", "failure"))
+  it.effect(
+    "names the failed checks once all have finished, then says green once the next commit stays green, and ends at the merge",
+    () =>
+      Effect.gen(function* () {
+        const read = gate()
+        const failed = at("a1", check("lint", "failure"), check("test", "failure"))
 
-      assert.isUndefined((yield* read(at("a1", check("lint", "success"), check("test")))).said)
-      assert.deepStrictEqual((yield* read(failed)).said, [
-        "test: failure https://github.com/o/r/actions/runs/1/job/test",
-        "Repair 1 of 3.",
-      ])
-      assert.isUndefined((yield* read(failed)).said)
+        assert.isUndefined((yield* read(at("a1", check("lint", "failure"), check("test")))).said)
+        assert.deepStrictEqual((yield* read(failed)).said, [
+          "lint: failure https://github.com/o/r/actions/runs/1/job/lint",
+          "test: failure https://github.com/o/r/actions/runs/1/job/test",
+          "Repair 1 of 3.",
+        ])
+        assert.isUndefined((yield* read(failed)).said)
 
-      const green = at("b2", check("lint", "success"), check("test", "success"))
-      assert.isUndefined((yield* read(green)).said)
-      assert.deepStrictEqual((yield* read(green)).said, ["Every check is green; merge state clean."])
-      assert.isUndefined((yield* read(green)).said)
+        const green = at("b2", check("lint", "success"), check("test", "success"))
+        assert.isUndefined((yield* read(green)).said)
+        assert.deepStrictEqual((yield* read(green)).said, ["Every check is green; merge state clean."])
+        assert.isUndefined((yield* read(green)).said)
 
-      assert.deepStrictEqual(yield* read({ get: { ...quiet.get, state: "closed" } }), { said: undefined, done: true })
-    }),
+        assert.deepStrictEqual(yield* read({ get: { ...quiet.get, state: "closed" } }), { said: undefined, done: true })
+      }),
   )
 
   it.effect("names who wrote a new comment, once", () =>

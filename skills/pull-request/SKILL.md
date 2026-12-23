@@ -22,7 +22,7 @@ vibest skill get pull-request pr-gate.js > '<codemode folder>/pr-gate.js'
 vibest automation create pr-<n> --every 2m --expires 'in 30 days' --code-file pr-gate.js --code-args '{"owner":"<owner>","repo":"<repo>","n":<n>}'
 ```
 
-The codemode folder is in your Session section. One gate serves one pull request for its whole life: it follows every new commit and ends by itself when the pull request is merged or closed. It wakes you for a conflict, a failed check, a new comment, and when every check is green. After 3 repairs in a row that did not help it says so and ends; `"tries":<number>` in the arguments changes that.
+The codemode folder is in your Session section. One gate serves one pull request for its whole life: it follows every new commit and ends by itself when the pull request is merged or closed. It wakes you for a conflict, for failed checks once all checks have finished, for a new comment, and when every check is green. After 3 repairs in a row that did not help it says so and ends; `"tries":<number>` in the arguments changes that.
 
 Tell the user in one line that you look after it, and end your execution. Do not read the checks in your shell while they run.
 

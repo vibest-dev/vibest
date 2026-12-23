@@ -1,10 +1,7 @@
 const { owner, repo, n, tries = 3 } = input.args
 const last = { key: "", said: "", seen: "", tried: 0, ...input.state }
 
-const read = (method) =>
-  tools.github
-    .pull_request_read({ method, owner, repo, pullNumber: n, perPage: 100 })
-    .then((r) => (typeof r === "string" ? JSON.parse(r) : r))
+const read = (method) => tools.github.pull_request_read({ method, owner, repo, pullNumber: n, perPage: 100 })
 
 const pr = await read("get")
 
@@ -32,11 +29,11 @@ const results = [
 const failed = results.filter((r) => !["success", "skipped", "neutral", "pending"].includes(r.result))
 const pending = results.some((r) => r.result === "pending")
 const conflict = pr.mergeable_state === "dirty"
-const verdict = conflict ? "conflict" : failed.length > 0 ? "failed" : pending ? "pending" : "green"
+const verdict = conflict ? "conflict" : pending ? "pending" : failed.length > 0 ? "failed" : "green"
 const key = `${pr.head.sha} ${verdict}`
 
 const greenTwice = verdict === "green" && key === last.key
-const broken = conflict || failed.length > 0
+const broken = verdict === "conflict" || verdict === "failed"
 const news = key !== last.said && (broken || greenTwice)
 const stuck = news && broken && last.tried >= tries
 
