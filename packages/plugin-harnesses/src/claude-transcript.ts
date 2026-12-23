@@ -1,7 +1,7 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { activeBranch, lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -16,6 +16,8 @@ const Block = Schema.Struct({
 })
 
 type Block = typeof Block.Type
+
+const Content = Schema.Union([Schema.String, Schema.Array(Block)])
 
 const Link = Schema.Struct({
   type: Schema.optional(Schema.Json),
@@ -34,7 +36,14 @@ const ClaudeRecord = Schema.Struct({
   isSidechain: Schema.optional(Schema.Boolean),
   isCompactSummary: Schema.optional(Schema.Boolean),
   timestamp: Schema.optional(Schema.String),
-  message: Schema.optional(Schema.Struct({ content: Schema.Union([Schema.String, Schema.Array(Block)]) })),
+  message: Schema.optional(Schema.Struct({ id: Schema.optional(Schema.String), content: Content })),
+  attachment: Schema.optional(
+    Schema.Struct({
+      type: Schema.String,
+      commandMode: Schema.optional(Schema.String),
+      prompt: Schema.optional(Content),
+    }),
+  ),
   toolUseResult: Schema.optional(Schema.Json),
 })
 
@@ -113,33 +122,46 @@ const outputOf = (content: Schema.Json | undefined): string =>
       ? content.flatMap((block) => T.field(block, ["text"]) ?? []).join("\n")
       : ""
 
-const activeBranch = (records: ReadonlyArray<Link | undefined>) => {
-  const byUuid = new Map<string, Link>()
-  let last: string | undefined
+const activeRecords = (links: ReadonlyArray<Link | undefined>, records: ReadonlyArray<ClaudeRecord | undefined>) => {
+  const active = activeBranch(
+    links.flatMap((link) =>
+      link?.uuid === undefined
+        ? []
+        : [{ id: link.uuid, parent: link.parentUuid ?? link.logicalParentUuid ?? undefined }],
+    ),
+  )
 
-  for (const record of records)
-    if (record?.uuid !== undefined) {
-      byUuid.set(record.uuid, record)
-      last = record.uuid
-    }
+  const messages = new Set(
+    records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
+  )
 
-  const active = new Set<string>()
+  for (const record of records) {
+    if (record?.uuid === undefined) continue
+    const content = record.message?.content
+    const parallelCall = record.type === "assistant" && messages.has(record.message?.id ?? "")
 
-  for (let id = last; id !== undefined && !active.has(id);) {
-    active.add(id)
-    const record = byUuid.get(id)
-    id = record?.parentUuid ?? record?.logicalParentUuid ?? undefined
+    const itsResult =
+      active.has(record.parentUuid ?? "") &&
+      Array.isArray(content) &&
+      content.some((block) => block.type === "tool_result")
+
+    if (parallelCall || itsResult) active.add(record.uuid)
   }
 
   return active
 }
+
+const steeredPrompt = (attachment: ClaudeRecord["attachment"]) =>
+  attachment?.type === "queued_command" && (attachment.commandMode ?? "prompt") === "prompt"
+    ? attachment.prompt
+    : undefined
 
 export const claudeTranscript: T.Decode = (lines) => {
   const transcript = transcriptBuilder("claude", claudeEdit)
   const shown = lines.filter((line) => line.text.trim() !== "")
   const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))
   const records = shown.map((line) => Option.getOrUndefined(decodeRecord(line.text)))
-  const active = activeBranch(links)
+  const active = activeRecords(links, records)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")
@@ -207,12 +229,18 @@ export const claudeTranscript: T.Decode = (lines) => {
 
     if (record.uuid === undefined || !active.has(record.uuid) || record.isSidechain === true) return
     const at = record.timestamp
-    const content = record.message?.content
+    const steered = steeredPrompt(record.attachment)
+    const content = steered ?? record.message?.content
 
     if (record.type === "system" && record.subtype === "compact_boundary")
       return transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
 
-    if (record.type === "user" && content !== undefined && record.isMeta !== true && record.isCompactSummary !== true) {
+    if (
+      (record.type === "user" || steered !== undefined) &&
+      content !== undefined &&
+      record.isMeta !== true &&
+      record.isCompactSummary !== true
+    ) {
       if (Predicate.isString(content)) return transcript.user(line.ref, at, [{ type: "text", text: content }])
 
       return userBlocks(line.ref, at, content, record.toolUseResult)

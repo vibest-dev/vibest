@@ -184,4 +184,44 @@ describe("transcript decoders", () => {
     assert.deepStrictEqual(launches(agy), [{ sessionId: "ses_2", environmentId: "env_2", title: "Agy" }])
     assert.lengthOf(await validated([...claude, ...agy]), claude.length + agy.length)
   })
+
+  it("Claude: every call of a parallel batch gets its result, and a message sent while Claude works shows where it was read", () => {
+    const record = (uuid: string, parentUuid: string | null, value: Schema.JsonObject) => ({
+      ref: `k:${uuid}`,
+      text: JSON.stringify({ uuid, parentUuid, ...value }),
+    })
+
+    const call = (id: string) => ({
+      type: "assistant",
+      message: { id: "msg_1", content: [{ type: "tool_use", id, name: "Read", input: { file_path: `/${id}` } }] },
+    })
+
+    const result = (id: string) => ({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: id, content: `text of ${id}` }] },
+    })
+
+    const queued = (prompt: string, commandMode: string) => ({
+      type: "attachment",
+      attachment: { type: "queued_command", prompt, commandMode },
+    })
+
+    const messages = claudeTranscript([
+      record("p", null, { type: "user", message: { content: "Read both" } }),
+      record("a", "p", call("a")),
+      record("b", "a", call("b")),
+      record("ra", "a", result("a")),
+      record("rb", "b", result("b")),
+      record("q", "rb", queued("And the third", "prompt")),
+      record("n", "q", queued("a task ended", "task-notification")),
+      record("e", "n", { type: "assistant", message: { id: "msg_2", content: [{ type: "text", text: "Done." }] } }),
+    ])
+
+    assert.deepStrictEqual(conversation(messages), [
+      ["user", ["text:Read both"]],
+      ["assistant", ["tool:Read:output-available:text of a:/a", "tool:Read:output-available:text of b:/b"]],
+      ["user", ["text:And the third"]],
+      ["assistant", ["text:Done."]],
+    ])
+  })
 })
