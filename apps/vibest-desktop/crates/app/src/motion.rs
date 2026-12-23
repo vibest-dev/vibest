@@ -151,6 +151,7 @@ impl<T> Row<T> {
         match way {
             Way::In => {
                 let name = SharedString::from(format!("comes-{}", self.key));
+                let row = div().w_full().child(row).into_any_element();
                 place.child(MotionReveal::new(name, open, row))
             }
             // What is on its way out takes no press.

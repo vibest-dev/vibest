@@ -121,7 +121,14 @@ fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(c
     let card = format!("agent-{}", agent.key());
     let drawn = |cx: &mut TestAppContext| drawn(cx, window, &card);
     let show = |cx: &mut TestAppContext, snapshot: &Snapshot| show(cx, &store, snapshot);
+    let width = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, _| {
+            window.find(card.clone()).bounds().size.width
+        })
+        .unwrap()
+    };
     assert!(drawn(cx));
+    let stands = width(cx);
 
     show(cx, &without);
     frames(cx, window, 2);
@@ -131,7 +138,9 @@ fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(c
 
     show(cx, &there);
     assert!(!drawn(cx), "it has not begun to come in");
-    frames(cx, window, 6);
+    frames(cx, window, 2);
+    assert_eq!(width(cx), stands, "it comes in at its full width");
+    frames(cx, window, 4);
     assert!(drawn(cx));
 
     show(cx, &lost);
