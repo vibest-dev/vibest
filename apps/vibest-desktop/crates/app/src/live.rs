@@ -4,13 +4,15 @@
 //! task, so a machine that is slow or fails is read again alone while the events of the others go on. Each change is
 //! published as a shared [`Snapshot`]; an event that changes nothing publishes nothing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
-use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo};
+use vibest_api::types::{
+    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo, UsagePageDataItem,
+};
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::watch::{
@@ -19,6 +21,8 @@ use vibest_state::watch::{
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
+/// The used limits are read this long after a session changed, once for the changes that come together.
+const USAGE_WAIT: Duration = Duration::from_secs(1);
 
 /// A project on one environment: (environment id, project id).
 pub type ProjectKey = (String, String);
@@ -40,6 +44,8 @@ pub struct Snapshot {
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
+    /// What each harness has used of its limits, by environment id.
+    pub usage: HashMap<String, Vec<UsagePageDataItem>>,
     pub problem: Option<Problem>,
 }
 
@@ -50,6 +56,7 @@ impl Default for Snapshot {
             attention: HashMap::new(),
             issues: HashMap::new(),
             automations: HashMap::new(),
+            usage: HashMap::new(),
             problem: None,
         }
     }
@@ -92,6 +99,7 @@ struct Machine {
 enum Done {
     Machine(ListRead, Result<Box<Machine>, Error>),
     Issues(ProjectKey, Result<Vec<IssueInfo>, Error>),
+    Usage(String, Result<Vec<UsagePageDataItem>, Error>),
 }
 
 /// The reads of one event stream; they end with it.
@@ -141,6 +149,8 @@ pub struct Live {
     retry: Duration,
     wake: Arc<Notify>,
     snapshot: Snapshot,
+    /// The machines whose used limits are being read.
+    usage_reads: HashSet<String>,
     publish: watch::Sender<Arc<Snapshot>>,
 }
 
@@ -153,6 +163,7 @@ impl Live {
             retry,
             wake,
             snapshot: Snapshot::default(),
+            usage_reads: HashSet::new(),
             publish,
         };
         (live, receive)
@@ -182,6 +193,7 @@ impl Live {
     async fn follow(&mut self, mut events: Events) {
         let mut order = ListOrder::default();
         let mut reads = Reads::new();
+        self.usage_reads.clear();
         let mut ready = false;
         loop {
             let changed = tokio::select! {
@@ -241,6 +253,19 @@ impl Live {
         });
     }
 
+    /// Reads what is used of a machine's limits, beside its lists: a vibestd that cannot say it shows the rest.
+    fn read_usage(&mut self, environment_id: &str, reads: &mut Reads) {
+        if !self.usage_reads.insert(environment_id.into()) {
+            return;
+        }
+        let (client, environment_id) = (self.client.clone(), environment_id.to_string());
+        reads.spawn(async move {
+            tokio::time::sleep(USAGE_WAIT).await;
+            let usage = client.usage_list(&Target::environment(&environment_id)).await;
+            Done::Usage(environment_id, usage)
+        });
+    }
+
     /// Applies a read that ended, then the events that waited for it: whether it changed the snapshot.
     fn settle(&mut self, done: Done, order: &mut ListOrder, reads: &mut Reads) -> bool {
         match done {
@@ -254,6 +279,7 @@ impl Live {
                 } = *machine;
                 lists_read(&mut self.snapshot.state, &read, &lists, &held, now());
                 self.snapshot.issues.extend(issues);
+                self.read_usage(&read.environment_id, reads);
                 self.snapshot.attention.insert(read.environment_id.clone(), attention);
                 self.snapshot.automations.insert(read.environment_id, automations);
                 for event in &held {
@@ -272,6 +298,13 @@ impl Live {
                 true
             }
             Done::Issues(_, Err(_)) => false,
+            Done::Usage(environment_id, usage) => {
+                self.usage_reads.remove(&environment_id);
+                if let Ok(usage) = usage {
+                    self.snapshot.usage.insert(environment_id, usage);
+                }
+                true
+            }
         }
     }
 
@@ -288,6 +321,10 @@ impl Live {
                         Done::Issues(key, issues)
                     });
                 }
+                false
+            }
+            Event::SessionUpdated(e) => {
+                self.read_usage(e.environment_id.as_str(), reads);
                 false
             }
             Event::AttentionUpdated(e) => {
@@ -321,6 +358,7 @@ impl Live {
             Event::EnvironmentRemoved(e) => {
                 self.snapshot.attention.remove(e.data.environment_id.as_str());
                 self.snapshot.automations.remove(e.data.environment_id.as_str());
+                self.snapshot.usage.remove(e.data.environment_id.as_str());
                 true
             }
             _ => false,
