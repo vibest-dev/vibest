@@ -156,6 +156,8 @@ pub enum TaskState {
     Open,
     Doing,
     Done,
+    /// Given up.
+    Dropped,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

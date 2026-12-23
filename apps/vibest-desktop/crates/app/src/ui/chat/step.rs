@@ -249,8 +249,9 @@ fn end(step: &Step, p: &Palette) -> Option<AnyElement> {
 
 /// "3 of 7".
 pub(super) fn tasks_done(tasks: &[ChatTask]) -> String {
-    let done = tasks.iter().filter(|task| task.state == TaskState::Done).count();
-    format!("{done} of {}", tasks.len())
+    let many = |state| tasks.iter().filter(|task| task.state == state).count();
+    let (done, dropped) = (many(TaskState::Done), many(TaskState::Dropped));
+    format!("{done} of {}", tasks.len() - dropped)
 }
 
 pub(super) fn task(task: &ChatTask, p: &Palette) -> AnyElement {
@@ -261,6 +262,7 @@ pub(super) fn task(task: &ChatTask, p: &Palette) -> AnyElement {
             p.foreground,
         ),
         TaskState::Done => (icon("check", INLINE_ICON).text_color(color(p.done)), p.dim),
+        TaskState::Dropped => (icon("square", INLINE_ICON).text_color(color(p.dim)), p.dim),
     };
     h_flex()
         .min_w_0()
@@ -268,7 +270,12 @@ pub(super) fn task(task: &ChatTask, p: &Palette) -> AnyElement {
         .gap(scaled(INLINE_GAP))
         .text_color(color(tone))
         .child(mark)
-        .child(div().min_w_0().child(task.text.clone()))
+        .child(
+            div()
+                .min_w_0()
+                .when(task.state == TaskState::Dropped, |el| el.line_through())
+                .child(task.text.clone()),
+        )
         .into_any_element()
 }
 

@@ -11,7 +11,7 @@ use crate::chat::{
     Chat, ChatTask, Item, Message, Outcome, Sender, Step, StepKind, StepState, TaskState, Turn, TurnResult, Waiting,
 };
 
-// ponytail: the fields the view reads, written out here until the generated API types have turns and step kinds.
+// ponytail: the fields the view reads, written out here until feat/desktop-app has the generated types of #1443.
 
 /// A page of `experimental.session.transcript`.
 #[derive(Debug, Default, Deserialize)]
@@ -59,6 +59,13 @@ pub enum Actor {
         plugin: String,
     },
     Vibest,
+    /// An agent vibest could not find.
+    Unresolved {
+        session_id: String,
+        agent: Option<String>,
+        title: Option<String>,
+    },
+    /// The person, also from another app.
     #[serde(other)]
     Person,
 }
@@ -167,6 +174,7 @@ pub enum TodoStatus {
     Pending,
     InProgress,
     Completed,
+    Cancelled,
 }
 
 #[derive(Debug, Deserialize)]
@@ -311,6 +319,16 @@ fn sender(actor: Option<&Actor>) -> Sender {
         },
         Some(Actor::Plugin { plugin }) => Sender::System { name: plugin.clone() },
         Some(Actor::Vibest) => Sender::System { name: "Vibest".into() },
+        Some(Actor::Unresolved {
+            session_id,
+            agent,
+            title,
+        }) => Sender::System {
+            name: title
+                .clone()
+                .or_else(|| agent.clone())
+                .unwrap_or_else(|| session_id.clone()),
+        },
     }
 }
 
@@ -391,6 +409,7 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                         TodoStatus::Pending => TaskState::Open,
                         TodoStatus::InProgress => TaskState::Doing,
                         TodoStatus::Completed => TaskState::Done,
+                        TodoStatus::Cancelled => TaskState::Dropped,
                     },
                 });
                 let tasks = tasks.collect();
