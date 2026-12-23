@@ -34,6 +34,7 @@ actions!(
         TogglePanel,
         OpenPalette,
         OpenGoTo,
+        OpenNextNeeded,
         OpenShortcuts,
         OpenSettings,
         ZoomIn,
@@ -137,6 +138,12 @@ pub fn commands() -> Vec<Command> {
         command("panel.toggle", "Show or hide the panel", &["cmd-shift-b"], TogglePanel),
         command("palette.open", "Command palette", &["cmd-shift-p"], OpenPalette),
         command("go-to.open", "Go to…", &["cmd-p"], OpenGoTo),
+        command(
+            "go-to.needs-you",
+            "Go to what needs you next",
+            &["cmd-j"],
+            OpenNextNeeded,
+        ),
         command(
             "shortcuts.open",
             "Keyboard shortcuts",

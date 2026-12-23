@@ -28,7 +28,7 @@ use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
-use crate::{alerts, glass, keys, motion, terminals};
+use crate::{alerts, glass, keys, motion, needs, terminals};
 
 /// Starts vibest (`$SHELL -lic 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -265,6 +265,10 @@ impl Shell {
                         }
                     });
                 }
+            })
+            .on_action({
+                let (store, attention) = (store.clone(), self.attention.clone());
+                move |_: &keys::OpenNextNeeded, window, cx| needs::next(&store, &attention, window, cx)
             })
             .on_action(|_: &keys::Minimize, window, _| window.minimize_window())
             .when(settings::VIEW.is_some(), |window| {

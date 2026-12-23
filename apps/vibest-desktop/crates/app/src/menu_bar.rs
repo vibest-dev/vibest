@@ -67,6 +67,7 @@ pub fn menus(commands: &[Command]) -> Vec<Menu> {
             item("window.minimize"),
             line(),
             item("go-to.open"),
+            item("go-to.needs-you"),
             item("tab.next"),
             item("tab.previous"),
             item("project.switch"),

@@ -65,6 +65,16 @@ impl Attention {
         }
     }
 
+    /// The item last shown.
+    pub fn selected(&self) -> Option<&AskKey> {
+        self.selected.as_ref()
+    }
+
+    pub fn select(&mut self, ask: AskKey, cx: &mut Context<Self>) {
+        self.selected = Some(ask);
+        cx.notify();
+    }
+
     /// The selected item, else the first of the list.
     fn chosen(&self, cx: &Context<Self>) -> Option<Chosen> {
         let store = self.store.read(cx);
@@ -176,10 +186,7 @@ impl Attention {
                 }
                 cx.notify();
             }))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.selected = Some(select.clone());
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.select(select.clone(), cx)))
             .child(
                 v_flex()
                     .flex_1()
