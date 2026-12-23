@@ -14,7 +14,7 @@ use gpui_kit::{
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{
-    BLOCKERS, Blocker, PULL_STATES, PullGroup, PullRow, PullState, pull_agents, pull_groups, searched_note,
+    BLOCKERS, Blocker, PULL_STATES, PullFilter, PullGroup, PullRow, PullState, pull_agents, pull_groups, searched_note,
 };
 
 use super::{ProjectPulls, Pulls, line_counts, pull_icon, toggle};
@@ -72,7 +72,11 @@ impl Pulls {
             };
         };
         let mut rows: Vec<AnyElement> = vec![];
-        for group in pull_groups(list, &pulls.filter, &pulls.folds) {
+        let filter = PullFilter {
+            query: self.search.read(cx).value().to_string(),
+            ..pulls.filter.clone()
+        };
+        for group in pull_groups(list, &filter, &pulls.folds) {
             rows.push(self.heading(&group, cx).into_any_element());
             if !group.folded {
                 rows.extend(
@@ -83,7 +87,7 @@ impl Pulls {
                 );
             }
         }
-        let searched = pulls.filter.filtering().then(|| searched_note(&list.totals)).flatten();
+        let searched = filter.filtering().then(|| searched_note(&list.totals)).flatten();
         let agents: Vec<String> = pull_agents(&list.rows).into_iter().map(String::from).collect();
         let p = palette(cx);
         v_flex()
@@ -143,9 +147,9 @@ impl Pulls {
             .hover(move |row| row.bg(hover))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {
+                let searching = !this.search.read(cx).value().trim().is_empty();
                 if let Some(list) = this.list_mut() {
                     let folds = &mut list.folds;
-                    let searching = !list.filter.query.trim().is_empty();
                     toggle(
                         if searching {
                             &mut folds.search
@@ -271,6 +275,7 @@ impl Pulls {
             .child(
                 div().flex_1().max_w(scaled(320.)).child(
                     Input::new(&self.search)
+                        .id("prs-search")
                         .small()
                         .aria_label("Search pull requests")
                         .prefix(icon("search", INLINE_ICON).text_color(color(p.muted))),
@@ -299,7 +304,7 @@ impl Pulls {
             None => return menu.into_any_element(),
             Some(Menu::All) => {
                 let filter = self.shown_list().map(|pulls| &pulls.filter);
-                let count = |of: fn(&vibest_state::pulls::PullFilter) -> usize| filter.map_or(0, of);
+                let count = |of: fn(&PullFilter) -> usize| filter.map_or(0, of);
                 return menu
                     .child(self.section(Menu::Status, "Status", count(|filter| filter.states.len()), cx))
                     .child(self.section(Menu::Blockers, "Blockers", count(|filter| filter.blockers.len()), cx))
