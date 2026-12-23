@@ -81,6 +81,8 @@ fn a_changed_setting_and_key_are_there_after_a_restart(cx: &mut TestAppContext) 
 fn a_file_changed_by_an_editor_is_read_again(cx: &mut TestAppContext) {
     let folder = folder("edited");
     start(&folder, cx);
+    // It waits for a change from here on.
+    cx.run_until_parked();
     let deadline = Instant::now() + Duration::from_secs(10);
     while cx.update(|cx| style::look(cx).zoom) != 1.3 {
         assert!(Instant::now() < deadline, "nobody read the file again");

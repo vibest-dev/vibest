@@ -237,6 +237,7 @@ fn a_newer_request_leaves_the_form_that_is_being_filled_in(cx: &mut TestAppConte
         .unwrap();
     let mut newer = json!(ask);
     newer["attentionId"] = json!("att_000000000001TestTestTestTe");
+    newer["ui"] = Value::Null;
     let newer = serde_json::from_value(newer).unwrap();
     store.update(cx, |store, cx| {
         store.set(with_asks(&snapshot, vec![newer, ask.clone()]), cx)
