@@ -24,7 +24,7 @@ func defaultCommand() *Command {
 			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; a new session uses defaultVibestHarness. When nothing names one, an interactive terminal takes the only usable harness or asks, and saves it; without a terminal the start fails", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to pick one on an interactive terminal, with defaultVibestAgent (else general) preselected. There is no picker without a terminal, or in the run that chooses and saves your default harness with no user plugin loaded; a new session then uses defaultVibestAgent, else general. A reopened session keeps the agent it started with", ValueName: "agent"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to use defaultVibestAgent. While that is not set, an interactive terminal asks each time, with coordinator preselected; without a terminal the session runs as general. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "The terminal runtime the session runs in. Overrides what this terminal's environment detects; required when none is detected", ValueName: "runtime"},
@@ -246,20 +246,13 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if moved != nil {
 		harnessSession, sessionID = api.EntryHarnessSessionMove, moved
 	}
-	if cmd.Agent == nil && harnessSession == api.EntryHarnessSessionNew && ui.IsInteractive() {
-		savesFirstHarness := false
-		if cmd.Harness == nil {
-			if savesFirstHarness, err = willSaveHarness(client, ctx.Env.Home); err != nil {
-				return entryOutcome{}, err
-			}
+	_, hasDefaultAgent := setting(savedDefaults(ctx.Env.Home).DefaultVibestAgent)
+	if cmd.Agent == nil && !hasDefaultAgent && harnessSession == api.EntryHarnessSessionNew && ui.IsInteractive() {
+		picked, err := chooseAgent(client, ui, "Agent for this session:")
+		if err != nil {
+			return entryOutcome{}, err
 		}
-		if !savesFirstHarness {
-			picked, err := chooseAgent(client, ui, "Agent for this session:", preferredAgent(ctx.Env.Home))
-			if err != nil {
-				return entryOutcome{}, err
-			}
-			cmd.Agent = optional(picked.AgentId)
-		}
+		cmd.Agent = optional(picked.AgentId)
 	}
 	start := func(harness *string) (entryOutcome, error) {
 		if launch := placed.Place.Launch; launch != nil {

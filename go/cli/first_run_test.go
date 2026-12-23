@@ -12,13 +12,11 @@ import (
 )
 
 const (
-	available    = `{"type":"available"}`
-	notOnPath    = `{"type":"missing","message":"not on PATH"}`
-	needsSetup   = `{"type":"setup","message":"not set up","setup":["vibest","harness","setup","agy"]}`
-	launchPlace  = `{"type":"launch","runtime":"hc"}`
-	inHerdr      = `{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}}`
-	routerPlugin = `{"pluginId":"router","source":"/h/plugins/router.ts","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}`
-	guardPlugin  = `{"pluginId":"vibest.guard","source":"builtin:vibest.guard","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}`
+	available   = `{"type":"available"}`
+	notOnPath   = `{"type":"missing","message":"not on PATH"}`
+	needsSetup  = `{"type":"setup","message":"not set up","setup":["vibest","harness","setup","agy"]}`
+	launchPlace = `{"type":"launch","runtime":"hc"}`
+	inHerdr     = `{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}}`
 )
 
 func harnessRow(id, status string) string {
@@ -29,9 +27,6 @@ type firstRunWorld struct {
 	mu        sync.Mutex
 	place     string
 	harnesses map[string]string
-	plugins   string
-	agents    string
-	decides   bool
 	starts    []string
 	env       HostEnv
 	client    *api.Client
@@ -39,7 +34,7 @@ type firstRunWorld struct {
 
 func newFirstRunWorld(t *testing.T, harnesses map[string]string) *firstRunWorld {
 	dir := testkit.TempDir(t)
-	w := &firstRunWorld{place: launchPlace, harnesses: harnesses, plugins: guardPlugin, agents: agentPage, env: hostEnvIn(dir, "http://127.0.0.1:1")}
+	w := &firstRunWorld{place: launchPlace, harnesses: harnesses, env: hostEnvIn(dir, "http://127.0.0.1:1")}
 	w.client = userClient(startScriptedServer(t, dir, w.answer))
 	return w
 }
@@ -50,10 +45,8 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 	switch path {
 	case "/api/session/attach":
 		return 200, `{"projectId":"prj_1","directory":"/repo/root","place":` + w.place + `,"running":null}`
-	case "/api/plugin":
-		return 200, `{"data":[` + w.plugins + `],"cursor":{},"problems":[]}`
 	case "/api/agent":
-		return 200, w.agents
+		return 200, agentPage
 	case "/api/harness":
 		var rows []string
 		for _, id := range []string{"claude", "pi", "agy"} {
@@ -73,7 +66,7 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 	case "/api/session/launch", "/api/session/claim":
 		w.starts = append(w.starts, body)
 		_, saved := setting(savedDefaults(w.env.Home).DefaultVibestHarness)
-		if !strings.Contains(body, `"harness":`) && !saved && !w.decides {
+		if !strings.Contains(body, `"harness":`) && !saved {
 			return 500, `{"_tag":"SessionLaunchFailed","message":"no harness was chosen: pass --harness, or save a default with vibest config set defaultVibestHarness <harness>"}`
 		}
 		if path == "/api/session/claim" {
@@ -114,21 +107,30 @@ func (w *firstRunWorld) write(t *testing.T, config string) {
 	}
 }
 
-func TestFirstRunTakesTheOnlyHarnessWithoutAPickerAndTheNextRunShowsThePicker(t *testing.T) {
+const agentQuestion = "Agent for this session:\n  1. coordinator   directs the work\n  2. general       does the work itself\n  3. reviewer      reviews\nChoose [1]: "
+
+func TestTheFirstRunAndTheNextAskForTheAgentWithCoordinatorPreselectedAndSaveOnlyTheHarness(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": notOnPath})
-	ui := newScriptedUI(true, "")
+	ui := newScriptedUI(true, "\n")
 	if err := w.run(entryArgs{}, ui); err != nil {
 		t.Fatal(err)
 	}
-	w.started(t, "claude", "")
+	if got := ui.asked.String(); got != agentQuestion {
+		t.Fatalf("asked %q", got)
+	}
+	w.started(t, "claude", "coordinator")
 	if strings.Join(ui.stdout, "\n") != "defaultVibestHarness: claude (the only one found)\nsession ses_new is starting in hc t1" {
 		t.Fatalf("stdout %q", ui.stdout)
 	}
-	if saved(t, w.env.Home, "defaultVibestHarness") != "claude" {
-		t.Fatal("the harness was not saved")
+	if saved(t, w.env.Home, "defaultVibestHarness") != "claude" || saved(t, w.env.Home, "defaultVibestAgent") != "" {
+		t.Fatal("not just the harness was saved")
 	}
-	if err := w.run(entryArgs{}, newScriptedUI(true, "3\n")); err != nil {
+	next := newScriptedUI(true, "3\n")
+	if err := w.run(entryArgs{}, next); err != nil {
 		t.Fatal(err)
+	}
+	if got := next.asked.String(); got != agentQuestion {
+		t.Fatalf("asked %q", got)
 	}
 	w.started(t, "", "reviewer")
 	if len(w.starts) != 1 {
@@ -140,14 +142,14 @@ func TestFirstRunInARuntimesTerminalAsksAmongSeveralHarnessesAndKeepsTheOtherKey
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
 	w.place = inHerdr
 	w.write(t, `{"plugins":["-vibest.idle-stop"],"providers":{}}`)
-	ui := newScriptedUI(true, "2\n")
+	ui := newScriptedUI(true, "\n2\n")
 	if err := w.run(entryArgs{}, ui); err != nil {
 		t.Fatal(err)
 	}
-	if got := ui.asked.String(); got != "Which coding agent should vibest open? (saved as defaultVibestHarness)\n  1. claude\n  2. pi\nChoose [1]: " {
+	if got := ui.asked.String(); got != agentQuestion+"Which coding agent should vibest open? (saved as defaultVibestHarness)\n  1. claude\n  2. pi\nChoose [1]: " {
 		t.Fatalf("asked %q", got)
 	}
-	w.started(t, "pi", "")
+	w.started(t, "pi", "coordinator")
 	data, _ := os.ReadFile(filepath.Join(w.env.Home, "vibest.json"))
 	if string(data) != "{\n  \"plugins\": [\n    \"-vibest.idle-stop\"\n  ],\n  \"providers\": {},\n  \"defaultVibestHarness\": \"pi\"\n}\n" {
 		t.Fatalf("saved %q", data)
@@ -156,7 +158,7 @@ func TestFirstRunInARuntimesTerminalAsksAmongSeveralHarnessesAndKeepsTheOtherKey
 
 func TestFirstRunWithoutAUsableHarnessSaysWhatToInstall(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": notOnPath})
-	err := w.run(entryArgs{}, newScriptedUI(true, ""))
+	err := w.run(entryArgs{}, newScriptedUI(true, "\n"))
 	if err == nil || err.Error() != "SessionLaunchFailed: "+noHarnessHelp {
 		t.Fatalf("%v", err)
 	}
@@ -167,54 +169,36 @@ func TestFirstRunWithoutAUsableHarnessSaysWhatToInstall(t *testing.T) {
 
 func TestFirstRunOffersTheSetupOfTheChosenHarnessOnly(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "agy": needsSetup})
-	err := w.run(entryArgs{}, newScriptedUI(true, "2\nn\n"))
+	err := w.run(entryArgs{}, newScriptedUI(true, "\n2\nn\n"))
 	if err == nil || !strings.Contains(err.Error(), "agy is not set up") || saved(t, w.env.Home, "defaultVibestHarness") != "" {
 		t.Fatalf("declined: %v", err)
 	}
-	ui := newScriptedUI(true, "2\ny\n")
+	ui := newScriptedUI(true, "\n2\ny\n")
 	if err := w.run(entryArgs{}, ui); err != nil {
 		t.Fatal(err)
 	}
-	w.started(t, "agy", "")
+	w.started(t, "agy", "coordinator")
 	if saved(t, w.env.Home, "defaultVibestHarness") != "agy" || !anyLine(ui.stdout, func(line string) bool { return line == "agy is set up." }) {
 		t.Fatalf("stdout %q", ui.stdout)
 	}
 }
 
-func TestTheAgentPickerStaysWhenSomethingElseNamesTheHarness(t *testing.T) {
-	harnesses := map[string]string{"claude": available, "pi": available}
-
-	flag := newFirstRunWorld(t, harnesses)
-	for range 2 {
-		if err := flag.run(entryArgs{Harness: new("pi")}, newScriptedUI(true, "3\n")); err != nil {
-			t.Fatal(err)
-		}
-		flag.started(t, "pi", "reviewer")
+func TestAHarnessNamedByFlagIsUsedAndNotSaved(t *testing.T) {
+	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
+	if err := w.run(entryArgs{Harness: new("pi")}, newScriptedUI(true, "3\n")); err != nil {
+		t.Fatal(err)
 	}
-	if saved(t, flag.env.Home, "defaultVibestHarness") != "" {
+	w.started(t, "pi", "reviewer")
+	if saved(t, w.env.Home, "defaultVibestHarness") != "" {
 		t.Fatal("--harness was saved")
 	}
-
-	router := newFirstRunWorld(t, harnesses)
-	router.plugins, router.decides = guardPlugin+","+routerPlugin, true
-	if err := router.run(entryArgs{}, newScriptedUI(true, "3\n")); err != nil {
-		t.Fatal(err)
-	}
-	router.started(t, "", "reviewer")
-
-	definition := newFirstRunWorld(t, harnesses)
-	definition.agents, definition.decides = strings.Replace(agentPage, `"agentId":"general"`, `"agentId":"general","harness":"pi"`, 1), true
-	if err := definition.run(entryArgs{}, newScriptedUI(true, "\n")); err != nil {
-		t.Fatal(err)
-	}
-	definition.started(t, "", "general")
 }
 
-func TestAFileWithCommentsKeepsThePickerOnEveryRun(t *testing.T) {
+func TestAFileWithCommentsIsLeftAsItIsAndTheHarnessIsAskedForOnEveryRun(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
 	commented := "// mine\n{ \"logLevel\": \"debug\" }\n"
 	w.write(t, commented)
-	for _, run := range []struct{ answers, harness, agent string }{{"\n2\n", "pi", "general"}, {"3\n1\n", "claude", "reviewer"}} {
+	for _, run := range []struct{ answers, harness, agent string }{{"\n2\n", "pi", "coordinator"}, {"3\n1\n", "claude", "reviewer"}} {
 		if err := w.run(entryArgs{}, newScriptedUI(true, run.answers)); err != nil {
 			t.Fatal(err)
 		}
@@ -225,19 +209,12 @@ func TestAFileWithCommentsKeepsThePickerOnEveryRun(t *testing.T) {
 	}
 }
 
-func TestAHarnessIsStillAskedForWhenAPluginLeavesItOpenOrAnAgentIsNamed(t *testing.T) {
+func TestAHarnessIsAskedForWhenAnAgentIsNamed(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
-	w.plugins = routerPlugin
-	if err := w.run(entryArgs{}, newScriptedUI(true, "3\n2\n")); err != nil {
+	if err := w.run(entryArgs{Agent: new("coordinator")}, newScriptedUI(true, "1\n")); err != nil {
 		t.Fatal(err)
 	}
-	w.started(t, "pi", "reviewer")
-
-	named := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
-	if err := named.run(entryArgs{Agent: new("coordinator")}, newScriptedUI(true, "1\n")); err != nil {
-		t.Fatal(err)
-	}
-	named.started(t, "claude", "coordinator")
+	w.started(t, "claude", "coordinator")
 }
 
 func TestWithoutATerminalTheServersRefusalIsShownAndNothingIsAsked(t *testing.T) {

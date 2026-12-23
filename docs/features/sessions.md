@@ -132,8 +132,8 @@ guard rules come from plugins, not from the definition. The builtins are `genera
 `planner` (returns a plan for someone else to implement) and `reviewer` (reports the problems in a change); the last three are told to change nothing. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
 environment that starts it. For a root session the event starts with `defaultVibestAgent` from `vibest.json`, and the builtin `vibest.agent` sets
 `general` when it is unset, so bare `vibest` starts `defaultVibestAgent`, else `general`, and `vibest run` always starts `general`, unless `--agent` names
-another registered id; `coordinator` runs only when chosen. Bare `vibest` starting a new session on an interactive terminal
-first offers the agent definitions as a picker, except in the run that saves the default harness (S69); a run on another environment sends the chosen id, which is looked up there. An
+another registered id; `coordinator` runs only when chosen. While `defaultVibestAgent` is unset, bare `vibest` starting a new session on an interactive terminal
+asks for the agent first, with `coordinator` preselected (S69); a run on another environment sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
 interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).

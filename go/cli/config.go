@@ -14,7 +14,7 @@ func configCommand() *Command {
 		About:     "Show or set your default agent, harness and runtime",
 		LongAbout: "Print the defaults a bare vibest uses, from vibest.json: the agent a new session runs as, the harness (the coding CLI the agent runs in) and the runtime where agent terminals open. vibest config set <key> <value> changes one",
 		Run:       configShow,
-		Prints:    "plain text: the file the defaults are kept in, one line per default, its key then its value (general (default) for an unset agent, not set for an unset harness or runtime), then how to set one",
+		Prints:    "plain text: the file the defaults are kept in, one line per default, its key then its value (not set when unset), then how to set one",
 		Subcommands: []*Command{
 			{
 				Name:  "set",
@@ -39,13 +39,9 @@ func configShow(*Matches) int {
 
 func configLines(home string) []string {
 	defaults := savedDefaults(home)
-	agent := "general (default)"
-	if saved, ok := setting(defaults.DefaultVibestAgent); ok {
-		agent = saved
-	}
 	return []string{
 		"Defaults (" + configShown(home) + "):",
-		"defaultVibestAgent    " + agent,
+		"defaultVibestAgent    " + shownSetting(settingOrNil(defaults.DefaultVibestAgent)),
 		"defaultVibestHarness  " + shownSetting(settingOrNil(defaults.DefaultVibestHarness)),
 		"defaultVibestRuntime  " + shownSetting(settingOrNil(defaults.DefaultVibestRuntime)),
 		"Set one: vibest config set <key> <value>",

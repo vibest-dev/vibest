@@ -36,7 +36,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	home := hostEnvIn(dir, "").Home
 	config := filepath.Join(home, "vibest.json")
 	defaultsIn := "Defaults (" + configShown(home) + "):\n"
-	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    general (default)\ndefaultVibestHarness  not set\ndefaultVibestRuntime  not set\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    not set\ndefaultVibestHarness  not set\ndefaultVibestRuntime  not set\n"+setOne {
 		t.Fatalf("missing file: %q", got)
 	}
 	ui := newScriptedUI(false, "")
@@ -46,7 +46,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 	if data, _ := os.ReadFile(config); string(data) != "{\n  \"defaultVibestHarness\": \"claude\"\n}\n" {
 		t.Fatalf("created %q", data)
 	}
-	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    general (default)\ndefaultVibestHarness  claude\ndefaultVibestRuntime  not set\n"+setOne {
+	if got := strings.Join(configLines(home), "\n"); got != defaultsIn+"defaultVibestAgent    not set\ndefaultVibestHarness  claude\ndefaultVibestRuntime  not set\n"+setOne {
 		t.Fatalf("only the harness saved: %q", got)
 	}
 	if err := os.WriteFile(config, []byte(`{"logLevel":"debug","defaultVibestHarness":"claude"}`), 0o644); err != nil {
