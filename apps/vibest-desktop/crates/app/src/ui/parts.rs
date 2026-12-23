@@ -24,7 +24,7 @@ use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP,
-    INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+    INLINE_ICON, META, PANEL_INSET, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
 use crate::theme::Palette;
 
@@ -456,17 +456,30 @@ pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
         .child(text.to_string())
 }
 
-pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
-    v_flex()
-        .id(id(name))
-        .flex_none()
-        .gap(px(INLINE_GAP_TIGHT))
-        .px(px(CARD_INSET_X))
-        .py(px(CARD_INSET_Y))
-        .rounded(px(RADIUS))
+/// A surface that stands out from its pane (tokens.ts raisedSurface).
+pub fn raised<E: Styled>(el: E, p: &Palette) -> E {
+    el.rounded(px(RADIUS))
         .border_1()
         .border_color(color(p.border))
         .bg(color(p.selected))
+}
+
+pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
+    raised(v_flex().id(id(name)), p)
+        .flex_none()
+        .px(px(CARD_INSET_X))
+        .py(px(CARD_INSET_Y))
+}
+
+pub const ISSUES_NOT_LOADED: &str = "Couldn't load issues";
+
+/// What a tab of the panel says when it has nothing to show (panel-parts.ts paneText).
+pub fn pane_text(text: &'static str, p: &Palette) -> Div {
+    div()
+        .p(px(PANEL_INSET))
+        .text_size(px(BODY))
+        .text_color(color(p.muted))
+        .child(text)
 }
 
 pub fn small(text: impl Into<String>, p: &Palette) -> Div {

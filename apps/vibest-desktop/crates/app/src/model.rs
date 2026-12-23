@@ -2,34 +2,27 @@
 //! project groups (one per project, merged across machines), each group's attention, issues, agent cards and focus.
 
 use serde_json::Value;
-use vibest_api::types::{AttentionInfo, AutomationInfo, IssueInfo, IssueStatus, SessionState};
+use vibest_api::types::{AttentionInfo, AutomationInfo, EnvironmentInfoStatus, IssueInfo, IssueStatus, SessionState};
 use vibest_state::focus::{
     AgentCards, Attention, Focus, ISSUE_ORDER, OpenAsk, agent_cards, focus_of, is_closed_issue, merge_issues,
     open_attention, open_issue_count,
 };
-use vibest_state::groups::{ProjectGroup, ProjectMember, project_groups};
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, project_groups};
 use vibest_state::model::{Session, SessionReply, relative_time};
 
 use crate::live::Snapshot;
 
-/// An issue with the environment it was read from.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlacedIssue {
-    pub issue: IssueInfo,
-    pub environment_id: String,
-}
-
-/// An attention item with the environment it was read from.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlacedAttention {
-    pub info: AttentionInfo,
-    pub environment_id: String,
-}
-
-/// What one project's pages show. It owns its data, so the window keeps it from one change to the next.
+/// What the panel of an open project shows. It owns its data, so the window keeps it from one change to the next.
 pub struct ProjectData {
-    pub attention: Vec<PlacedAttention>,
-    pub issues: Vec<PlacedIssue>,
+    /// The project on the machine of the open conversation: its folder, issues and attention are the ones shown.
+    pub member: ProjectMember,
+    /// The folder the open conversation works in.
+    pub directory: String,
+    /// Its issues are not read yet.
+    pub loading: bool,
+    /// Its machine does not answer; what was read before stays.
+    pub load_failed: bool,
+    pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
     pub cards: AgentCards,
     pub focus: Focus,
@@ -53,46 +46,39 @@ fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Atten
         .collect()
 }
 
-pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup) -> ProjectData {
-    let attention: Vec<Attention> = group.members.iter().flat_map(|m| attention_of(snapshot, m)).collect();
-    let issues: Vec<PlacedIssue> = group
-        .members
+pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup, session: Option<&Session>) -> Option<ProjectData> {
+    let member = active_project_member(group, session)?;
+    let at = key(member);
+    let listed = snapshot.issues.get(&at);
+    let updates: Vec<IssueInfo> = snapshot
+        .state
+        .issues
         .iter()
-        .flat_map(|member| {
-            let at = key(member);
-            let listed = snapshot.issues.get(&at);
-            let (environment_id, project_id) = at;
-            let updates: Vec<IssueInfo> = snapshot
-                .state
-                .issues
-                .iter()
-                .filter(|u| u.environment_id == environment_id && u.issue.project_id.as_str() == project_id)
-                .map(|u| u.issue.clone())
-                .collect();
-            merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates)
-                .into_iter()
-                .map(move |issue| PlacedIssue {
-                    issue,
-                    environment_id: environment_id.clone(),
-                })
-        })
+        .filter(|u| u.environment_id == at.0 && u.issue.project_id.as_str() == at.1)
+        .map(|u| u.issue.clone())
         .collect();
-    let plain: Vec<IssueInfo> = issues.iter().map(|i| i.issue.clone()).collect();
-    let cards = agent_cards(&group.sessions, &plain);
-    let focus = focus_of(&cards, &plain, &attention);
-    ProjectData {
-        attention: attention
-            .iter()
-            .map(|a| PlacedAttention {
-                info: a.info.clone(),
-                environment_id: a.environment_id.to_string(),
-            })
-            .collect(),
-        open_issues: open_issue_count(&plain),
+    let issues = merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates);
+    let load_failed = snapshot.state.environments.iter().any(|e| {
+        e.environment_id.as_str() == at.0
+            && !matches!(
+                e.status,
+                EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Connecting
+            )
+    });
+    let cards = agent_cards(&group.sessions, &issues);
+    let here = session.filter(|s| s.environment_id() == at.0);
+    Some(ProjectData {
+        directory: here
+            .map_or(&member.project.project.directory, |s| &s.session.directory)
+            .to_string(),
+        loading: listed.is_none() && !load_failed,
+        load_failed,
+        open_issues: open_issue_count(&issues),
+        focus: focus_of(&cards, &issues, &attention_of(snapshot, member)),
         issues,
         cards,
-        focus,
-    }
+        member: member.clone(),
+    })
 }
 
 /// Open attention across every project, in sidebar order.
@@ -228,7 +214,7 @@ pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &st
 /// One status column of the issue board.
 pub struct IssueColumn<'i> {
     pub status: IssueStatus,
-    pub issues: Vec<&'i PlacedIssue>,
+    pub issues: Vec<&'i IssueInfo>,
 }
 
 fn matches(issue: &IssueInfo, query: &str) -> bool {
@@ -240,7 +226,7 @@ fn matches(issue: &IssueInfo, query: &str) -> bool {
 }
 
 /// The issues matching a search, by status in board order, without empty statuses; closed ones only when asked.
-pub fn issue_columns<'i>(issues: &'i [PlacedIssue], query: &str, closed: bool) -> Vec<IssueColumn<'i>> {
+pub fn issue_columns<'i>(issues: &'i [IssueInfo], query: &str, closed: bool) -> Vec<IssueColumn<'i>> {
     ISSUE_ORDER
         .iter()
         .filter(|status| closed || !is_closed_issue(**status))
@@ -248,7 +234,7 @@ pub fn issue_columns<'i>(issues: &'i [PlacedIssue], query: &str, closed: bool) -
             status: *status,
             issues: issues
                 .iter()
-                .filter(|i| i.issue.status == *status && matches(&i.issue, query))
+                .filter(|i| i.status == *status && matches(i, query))
                 .collect(),
         })
         .filter(|column| !column.issues.is_empty())

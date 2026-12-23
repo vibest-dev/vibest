@@ -15,7 +15,7 @@ use super::Desktop;
 use super::parts::{card, color, harness_tile, small, tone};
 use crate::live::now;
 use crate::model::{ProjectData, label_of, latest_reply, state_word};
-use crate::style::{BODY, CARD_INSET_X, CARD_STACK_GAP, EDGE, INLINE_GAP, META, palette};
+use crate::style::{BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, EDGE, INLINE_GAP, META, palette};
 
 fn agent_card(card_: &AgentCard, replies: &[SessionReply], now: i64, group: &ProjectGroup, cx: &App) -> AnyElement {
     let p = palette(cx);
@@ -45,6 +45,7 @@ fn agent_card(card_: &AgentCard, replies: &[SessionReply], now: i64, group: &Pro
     }
     place.extend(machine);
     card(format!("agent-{}", s.key()), p)
+        .gap(px(CARD_PART_GAP))
         .child(
             h_flex()
                 .gap(px(INLINE_GAP))

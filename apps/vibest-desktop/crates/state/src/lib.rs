@@ -12,6 +12,7 @@ pub mod harness;
 pub mod machine_links;
 pub mod mark;
 pub mod model;
+pub mod panel_data;
 pub mod panel_tabs;
 pub mod project_card;
 pub mod watch;

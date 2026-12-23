@@ -332,6 +332,22 @@ fn a_page_takes_the_hidden_sidebars_room_and_leaves_the_traffic_lights_theirs(cx
 }
 
 #[gpui_kit::test]
+fn the_overview_leads_to_agents_and_issues(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let (window, desktop) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        for (jump, to) in [("overview-agents", Tab::Agents), ("overview-issues", Tab::Issues)] {
+            window.render_frame(cx);
+            window.click("tab-overview", cx);
+            window.render_frame(cx);
+            window.click(jump, cx);
+            assert!(matches!(desktop.read(cx).page(), Page::Project { tab, .. } if *tab == to));
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn the_panel_in_full_screen_leads_back_to_the_conversation(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let session = format!("session-tab-{}", model::groups(&snapshot)[0].tops[0].key());

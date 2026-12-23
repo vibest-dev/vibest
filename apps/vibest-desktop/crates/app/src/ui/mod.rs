@@ -228,7 +228,9 @@ impl Desktop {
             .flatten()
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
-        self.project = self.current().map(|(group, _)| project_data(&self.snapshot, group));
+        self.project = self
+            .current()
+            .and_then(|(group, _)| project_data(&self.snapshot, group, self.selected_session(group)));
     }
 
     /// Shows each snapshot the connection loop publishes.
@@ -334,6 +336,7 @@ impl Desktop {
 
     fn select_session(&mut self, group_key: String, session_key: String, cx: &mut Context<Self>) {
         self.sessions.insert(group_key, session_key);
+        self.derive();
         self.follow_screen(cx);
         cx.notify();
     }

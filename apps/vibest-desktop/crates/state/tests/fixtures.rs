@@ -10,12 +10,13 @@ use vibest_api::types::{AttentionInfo, EnvironmentInfo, Event, IssueInfo};
 use vibest_state::focus::{
     AgentCard, Attention, FocusItem, FocusKind, agent_cards, focus_of, merge_issues, open_attention,
 };
-use vibest_state::groups::project_groups;
+use vibest_state::groups::{ProjectGroup, project_groups};
 use vibest_state::harness::harness_view;
 use vibest_state::machine_links::machine_links;
 use vibest_state::mark::project_mark;
+use vibest_state::panel_data::{FocusTarget, focus_card_target};
 use vibest_state::panel_tabs::{panel_tab_size, panel_tab_strip};
-use vibest_state::project_card::{project_card, short_path, tail_folder};
+use vibest_state::project_card::{project_card, short_folder, short_path, tail_folder};
 use vibest_state::watch::{ListOrder, ListRead, Lists, apply_event, empty_state, lists_read, with_inventory};
 use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
 
@@ -277,6 +278,12 @@ fn watched(scenario: &Value) -> Watched {
     run(&serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap())
 }
 
+fn group_of(input: &Value) -> ProjectGroup {
+    let groups = project_groups(&watched(&input["scenario"]));
+    let key = input["project"].as_str().unwrap_or_default();
+    groups.into_iter().find(|g| g.key == key).expect("the project")
+}
+
 /// What the Rust port answers to a logic case, without the parts of an answer only herdr-app uses; None for a function
 /// that is not ported.
 fn answer(call: &str, input: &Value) -> Option<Value> {
@@ -286,15 +293,37 @@ fn answer(call: &str, input: &Value) -> Option<Value> {
         "shortPath" => json!(short_path(text("directory"), text("home"))),
         "tailFolder" => json!(tail_folder(text("folder"))),
         "projectCard" => {
-            let groups = project_groups(&watched(&input["scenario"]));
-            let group = groups.iter().find(|g| g.key == text("project")).expect("the project");
-            let card = project_card(group, text("home"));
+            let card = project_card(&group_of(input), text("home"));
             let places: Vec<Value> = card
                 .places
                 .iter()
                 .map(|place| json!({ "machine": place.machine, "folder": place.folder }))
                 .collect();
             json!({ "places": places, "agents": card.agents, "status": card.status, "lastActive": card.last_active })
+        }
+        "shortFolder" => json!(short_folder(text("directory"), text("root"))),
+        "focusCardTarget" => {
+            let key = |s: &Value| Some(session_key(s["environmentId"].as_str()?, s["sessionId"].as_str()?));
+            let at = key(&input["session"]);
+            let item = FocusItem {
+                id: String::new(),
+                title: String::new(),
+                detail: String::new(),
+                session: watched(&input["scenario"])
+                    .sessions
+                    .into_iter()
+                    .find(|s| Some(s.key()) == at),
+                kind: match text("kind") {
+                    "session" => FocusKind::Session,
+                    "issue" => FocusKind::Issue,
+                    _ => FocusKind::Attention,
+                },
+            };
+            match focus_card_target(&item) {
+                Some(FocusTarget::Session(session)) => json!(session.key()),
+                Some(FocusTarget::Issues) => json!("issues"),
+                None => Value::Null,
+            }
         }
         "machineLinkRows" => machine_links(&field::<Vec<EnvironmentInfo>>(input, "environments"))
             .into_iter()
@@ -340,7 +369,14 @@ fn shared(value: &Value) -> Value {
 fn rust_port_answers_the_logic_cases_as_the_typescript_code_does() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/state/fixtures/logic");
     let mut ported = BTreeSet::new();
-    for path in ["machine-links", "panel-tabs", "project-card", "start"] {
+    for path in [
+        "branch",
+        "machine-links",
+        "panel-data",
+        "panel-tabs",
+        "project-card",
+        "start",
+    ] {
         // Some cases name their machines env_a, env_b; the wire type wants a UUID.
         let text = std::fs::read_to_string(folder.join(format!("{path}.json")))
             .unwrap()
@@ -354,10 +390,12 @@ fn rust_port_answers_the_logic_cases_as_the_typescript_code_does() {
         }
     }
     let calls = [
+        "focusCardTarget",
         "machineLinkRows",
         "panelTabSize",
         "panelTabStrip",
         "projectCard",
+        "shortFolder",
         "shortPath",
         "tailFolder",
     ];

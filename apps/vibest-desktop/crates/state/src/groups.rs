@@ -31,6 +31,16 @@ pub fn group_key(p: &Project) -> String {
     identities.join("+")
 }
 
+/// The project on the machine of the selected session, which the panel shows; without a session its first machine.
+pub fn active_project_member<'g>(group: &'g ProjectGroup, session: Option<&Session>) -> Option<&'g ProjectMember> {
+    let of_session = |member: &&ProjectMember| {
+        session.is_some_and(|s| {
+            member.place.environment_id == s.environment_id() && member.project.id() == s.session.project_id.as_str()
+        })
+    };
+    group.members.iter().find(of_session).or(group.members.first())
+}
+
 fn last_segment(path: &str) -> &str {
     path.split('/').rfind(|s| !s.is_empty()).unwrap_or(path)
 }

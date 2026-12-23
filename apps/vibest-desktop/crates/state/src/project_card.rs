@@ -29,6 +29,14 @@ pub fn short_path(directory: &str, home: &str) -> String {
     }
 }
 
+/// branch.ts shortFolder: the project's own folder by its name, another one, such as a worktree, by its last two parts.
+pub fn short_folder(directory: &str, root: &str) -> String {
+    let directory = directory.trim_end_matches('/');
+    let keep = if directory == root.trim_end_matches('/') { 1 } else { 2 };
+    let parts: Vec<&str> = directory.split('/').collect();
+    parts[parts.len().saturating_sub(keep)..].join("/")
+}
+
 /// A long folder as its last two parts.
 pub fn tail_folder(folder: &str) -> String {
     let parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
