@@ -8,6 +8,7 @@ use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
+use super::change_panel;
 use super::preview::Preview;
 use crate::store::Store;
 use crate::style::INLINE_ICON;
@@ -26,9 +27,9 @@ pub fn file_actions(
     let menu = match (shown.is_markdown(), shown.is_source()) {
         (true, source) => {
             let label = if source { "Preview Markdown" } else { "View source" };
-            let preview = preview.clone();
+            let store = store.clone();
             menu.item(item(label, "file-text", move |cx| {
-                preview.update(cx, |preview, cx| preview.show_source(!source, cx));
+                change_panel(&store, |panel| panel.md_source = !source, cx);
             }))
         }
         (false, _) => menu,
@@ -50,9 +51,7 @@ pub fn file_actions(
     let store = store.clone();
     let menu = menu
         .item(item("Show changes", "git-compare", move |cx| {
-            store.update(cx, |store, cx| {
-                store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
-            });
+            store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx));
         }))
         .separator();
     path_actions(menu, file, relative_file_path(file, cwd), "Copy path")

@@ -41,11 +41,7 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
     let shown = changed.len().min(CHANGED);
     let open_changes = {
         let store = store.clone();
-        move |cx: &mut App| {
-            store.update(cx, |store, cx| {
-                store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
-            })
-        }
+        move |cx: &mut App| store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx))
     };
     let (accent, foreground, hover) = (color(p.accent), color(p.foreground), color(p.hover));
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {
