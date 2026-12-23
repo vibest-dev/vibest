@@ -14,9 +14,11 @@ use vibest_state::model::Session;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_tabs::session_tab_key;
 
+use crate::terminals::two_tabs;
 use crate::{click, fixture, frame, groups_of, no_start, open_on, press, snapshot_from, snapshot_of, with_screens};
 
 const LAUNCH: &str = "POST /api/session/launch";
+const NOTES: &str = "GET /api/fs/read";
 const STARTED: &str = "ses_000000000099FixtureFixture";
 
 /// The machines fixture with a session that a launch started in this project.
@@ -164,6 +166,7 @@ fn the_start_page_starts_on_the_machine_the_person_picks(cx: &mut TestAppContext
 fn the_panel_follows_the_machine_the_person_picks(cx: &mut TestAppContext) {
     let (vibestd, group, window, store) = open(cx);
     let [here, there] = [0, 1].map(|at| group.members[at].place.environment_id.clone());
+    vibestd.data().answers.insert(NOTES.into(), json!("# Plan"));
     store.update(cx, |store, cx| store.show_tab(PanelTab::Notes, cx));
     // The machine of the pages that ask vibestd, and the one of those that read a folder.
     let shown = |cx: &mut TestAppContext| {
@@ -180,7 +183,7 @@ fn the_panel_follows_the_machine_the_person_picks(cx: &mut TestAppContext) {
     let (member, place) = shown(cx);
     assert_eq!([&member, &place.environment_id], [&there, &there]);
     assert_eq!(place.wanted, group.members[1].project.project.directory);
-    let notes = vibestd.asked("GET /api/fs/read").pop().unwrap();
+    let notes = vibestd.asked(NOTES).pop().unwrap();
     assert_eq!(notes.target.environment_id, Some(there));
 
     press(cx, window, "cmd-w");
@@ -226,16 +229,18 @@ fn a_project_without_a_session_opens_on_its_start_page_until_the_person_closes_i
 
 #[gpui_kit::test]
 fn a_start_page_that_comes_by_itself_leaves_the_keyboard_to_the_field_in_use(cx: &mut TestAppContext) {
-    let (_, group, window, store) = open(cx);
+    let snapshot = snapshot_of("focus");
+    let group = two_tabs(&snapshot);
+    let (window, store) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    click(cx, window, format!("project-{}", group.key));
     click(cx, window, "tab-issues");
     click(cx, window, "issues-search");
-    frame(cx, window);
     let focused = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| window.focused(cx))
             .unwrap()
     };
     let field = focused(cx).expect("the search has the keyboard");
-    let mut ended = Snapshot::clone(&snapshot_of("machines"));
+    let mut ended = Snapshot::clone(&snapshot);
     let of_group = |session: &Session| group.sessions.iter().any(|other| other.key() == session.key());
     ended.state.sessions.retain(|session| !of_group(session));
     store.update(cx, |store, cx| store.set(Arc::new(ended), cx));
