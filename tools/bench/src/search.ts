@@ -131,7 +131,7 @@ const untilQuiet = async (pid: number) => {
     await Bun.sleep(3_000)
     const now = cpuSeconds(pid)
 
-    if (now - before < 0.1) return now
+    if (now - before < 0.5) return now
     before = now
   }
 }
@@ -169,6 +169,9 @@ await inWorld(SESSIONS, conversationOf, async ({ home, userHome, directory, env,
   }
 
   const took = (performance.now() - started) / 1_000
+
+  if ((await search(RARE)).found !== 1) throw new Error("the made-up conversations were not read")
+
   const { size } = await fs.stat(path.join(home, "search.db"))
 
   console.log(

@@ -39,12 +39,11 @@ const clock = (text: string) => {
 }
 
 export const cpuSeconds = (pid: number) => {
-  const out = new TextDecoder().decode(Bun.spawnSync({ cmd: ["ps", "-p", String(pid), "-o", "utime=,stime="] }).stdout)
-  const parts = out.trim().split(/\s+/)
+  const out = new TextDecoder().decode(Bun.spawnSync({ cmd: ["ps", "-p", String(pid), "-o", "time="] }).stdout)
 
-  if (parts.length < 2) throw new Error(`ps ${pid}: ${JSON.stringify(out)}`)
+  if (out.trim() === "") throw new Error(`no process ${pid}`)
 
-  return clock(parts[0]!) + clock(parts[1]!)
+  return clock(out.trim())
 }
 
 const envFor = (home: string, userHome: string) => {
@@ -134,7 +133,7 @@ const seed = (file: string, directory: string, n: number, conversationOf: (i: nu
           lastActiveAt: now,
         },
         project,
-        { task: "seed" },
+        { task: "seed", cwd: directory },
       )
 
       if (inserted !== true) return yield* Effect.die(`session ${i} was not inserted`)
