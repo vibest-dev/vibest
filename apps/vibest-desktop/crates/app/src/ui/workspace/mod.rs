@@ -6,13 +6,11 @@ pub mod start;
 pub mod tabs;
 pub mod terminal;
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{AnyView, AppContext as _, Context, Entity, IntoElement, ParentElement, Render, Styled, Window};
 
 use super::panel::PanelTabs;
 use super::parts::pane;
 use crate::store::{PanelMode, Store};
-use crate::style::{MAIN_MIN, scaled};
 use tabs::Tabs;
 use terminal::TerminalPane;
 
@@ -53,8 +51,7 @@ impl Render for Workspace {
         };
         pane(cx)
             .flex_1()
-            .when(mode == PanelMode::Split, |el| el.flex_grow(store.main_share()))
-            .min_w(scaled(MAIN_MIN))
+            .min_w_0()
             // The panel's tabs stand above it while they lead back to the conversation.
             .children((mode == PanelMode::Chat).then(|| self.panel_tabs.clone()))
             .child(self.tabs.clone())

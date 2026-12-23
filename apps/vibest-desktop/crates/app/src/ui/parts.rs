@@ -6,15 +6,17 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
+    AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
+use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
@@ -25,7 +27,7 @@ use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, ROW_HEIGHT, TITLE, hex, palette, scaled,
+    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE, hex, palette, scaled, themed,
 };
 use crate::theme::Palette;
 
@@ -82,9 +84,13 @@ pub fn divider<T: 'static>(name: &'static str, edge: T) -> impl IntoElement {
 }
 
 /// A tab's look (tokens.ts cardTab): a card while it is selected.
-pub fn card_tab(tab: Stateful<Div>, on: bool, p: &Palette) -> Stateful<Div> {
+pub fn card_tab<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, p: &Palette) -> E {
     let (hover, foreground) = (color(p.hover), color(p.foreground));
+    let ring = BoxShadow::new(px(0.), px(0.), color(p.accent))
+        .spread_radius(px(2.))
+        .inset();
     tab.rounded(scaled(RADIUS))
+        .focus_visible(move |s| s.shadow(vec![ring]))
         .when(on, |el| {
             el.bg(color(p.selected))
                 .border_1()
@@ -128,7 +134,7 @@ pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
 }
 
 /// A tooltip with this text.
-pub fn tip(el: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
+pub fn tip<E: StatefulInteractiveElement>(el: E, text: impl Into<SharedString>) -> E {
     let text = text.into();
     el.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
 }
@@ -152,6 +158,15 @@ pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, 
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon(glyph, CHROME_ICON));
     tip(button, label.to_string())
+}
+
+/// An icon button that opens a menu, with Kit's `dropdown_menu`.
+pub fn menu_button(name: impl Into<String>, glyph: &str, label: &'static str) -> Button {
+    Button::new(id(name))
+        .ghost()
+        .small()
+        .icon(icon(glyph, CHROME_ICON))
+        .tooltip(label)
 }
 
 /// A small outlined button (card.ts actionPill); a primary one is solid ink on paper.
@@ -391,6 +406,56 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> Icon {
         IssueStatus::Canceled => p.issue_canceled,
     };
     icon(&format!("mods/vibest-agents/status-{status}.svg"), size).text_color(color(tone))
+}
+
+const FILE_ICON: &str = "mods/files/file.svg";
+
+/// A file's kind in the room of an icon: its letters, or a sign for a picture and for settings.
+pub fn file_glyph(path: &str, p: &Palette) -> AnyElement {
+    let visual = file_visual(path);
+    if visual.kind == FileVisualKind::File {
+        return icon(FILE_ICON, INLINE_ICON)
+            .text_color(color(p.muted))
+            .into_any_element();
+    }
+    let mark = match visual.badge {
+        Some("CFG") => "≡",
+        Some(badge) => badge,
+        None => "▧",
+    };
+    h_flex()
+        .w(scaled(INLINE_ICON))
+        .flex_none()
+        .justify_center()
+        .text_size(scaled(META))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(themed(visual.color, p))
+        .child(mark)
+        .into_any_element()
+}
+
+/// A file's kind as a small label on its colour; a `compact` one fits a row.
+pub fn file_badge(path: &str, compact: bool, p: &Palette) -> AnyElement {
+    let visual = file_visual(path);
+    let tone = themed(visual.color, p);
+    let (width, height) = if compact { (26., 18.) } else { (28., 20.) };
+    let badge = h_flex().h(scaled(height)).flex_none().justify_center();
+    if visual.kind == FileVisualKind::File {
+        return badge
+            .w(scaled(width))
+            .child(icon(FILE_ICON, INLINE_ICON).text_color(tone))
+            .into_any_element();
+    }
+    badge
+        .min_w(scaled(width))
+        .px(scaled(3.))
+        .rounded(scaled(RADIUS_SMALL))
+        .bg(tone.alpha(31. / 255.))
+        .text_size(scaled(META))
+        .font_weight(FontWeight::BOLD)
+        .text_color(tone)
+        .child(visual.badge.unwrap_or("IMG"))
+        .into_any_element()
 }
 
 /// What a tab of the panel says when it has nothing to show (panel-parts.ts paneText).
