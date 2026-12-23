@@ -47,8 +47,8 @@ It starts the two agents, each in its own terminal and its own copy of the repos
 ## Uninstall
 
 ```sh
-vibest server stop
+vibest server stop &&
 rm -rf ~/.local/share/vibest ~/.local/bin/vibest
 ```
 
-If you installed with npm or Bun, run `npm rm -g @vibest/cli` or `bun remove -g @vibest/cli` instead of the second line. Your sessions and projects stay in `~/.vibest`; delete that folder too if you do not want to keep them.
+If you installed with npm or Bun, run `npm rm -g @vibest/cli` or `bun remove -g @vibest/cli` instead of the second line. Your sessions and projects stay in `~/.vibest`. If you delete that folder too, you also delete the agents' worktrees in it, with any changes they have not committed.
