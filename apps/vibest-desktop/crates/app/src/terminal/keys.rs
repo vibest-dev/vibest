@@ -28,9 +28,11 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("cmd-left", Send("\x01"), here),
         KeyBinding::new("cmd-right", Send("\x05"), here),
         KeyBinding::new("cmd-backspace", Send("\x15"), here),
-        // The window moves its focus with these; here they belong to the program.
+        // The window moves its focus with these, and a dialog confirms or closes; here they belong to the program.
         KeyBinding::new("tab", NoAction, here),
         KeyBinding::new("shift-tab", NoAction, here),
+        KeyBinding::new("enter", NoAction, here),
+        KeyBinding::new("escape", NoAction, here),
     ]);
 }
 

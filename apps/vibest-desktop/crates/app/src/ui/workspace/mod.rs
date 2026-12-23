@@ -12,15 +12,15 @@ use gpui_kit::{AppContext as _, Context, Entity, IntoElement, ParentElement, Ren
 use super::panel::PanelTabs;
 use super::parts::{empty_state, pane};
 use crate::store::{PanelMode, Store};
+use split::TabPanes;
 use start::StartPage;
 use tabs::Tabs;
-use terminal::TerminalPane;
 
 pub struct Workspace {
     store: Entity<Store>,
     panel_tabs: Entity<PanelTabs>,
     tabs: Entity<Tabs>,
-    terminal: Entity<TerminalPane>,
+    panes: Entity<TabPanes>,
     start: Entity<StartPage>,
 }
 
@@ -34,7 +34,7 @@ impl Workspace {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         Self {
             tabs: cx.new(|cx| Tabs::new(store.clone(), cx)),
-            terminal: cx.new(|cx| TerminalPane::new(store.clone(), window, cx)),
+            panes: cx.new(|cx| TabPanes::new(store.clone(), window, cx)),
             start: cx.new(|cx| StartPage::new(store.clone(), window, cx)),
             store,
             panel_tabs,
@@ -49,7 +49,7 @@ impl Render for Workspace {
         let shown = if store.start().is_some() {
             self.start.clone().into_any_element()
         } else if store.tab().is_some() {
-            self.terminal.clone().into_any_element()
+            self.panes.clone().into_any_element()
         } else {
             let start = "The plus button above opens an agent or a terminal.";
             div()

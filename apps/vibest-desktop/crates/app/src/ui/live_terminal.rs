@@ -2,8 +2,7 @@
 //! exists. Hidden, it stays attached and keeps its images, scroll position, selection and find field, and starts nothing:
 //! it looks for its core, attaches and takes the keyboard only between `show` and `hide`.
 //!
-//! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`: a split or a
-//! terminal without a session is one more of them.
+//! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,9 +11,10 @@ use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::motion::{Transition, transition};
-use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
     Subscription, Task, Window, div,
@@ -23,6 +23,7 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
+use crate::keys::ClosePane;
 use crate::live::RETRY;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
 
@@ -161,6 +162,8 @@ struct Shown {
 
 pub struct LiveTerminal {
     place: Place,
+    /// It has no session, so a person can end it here.
+    plain: bool,
     /// The folder it is in, where relative paths in its text start; None on another machine.
     folder: Option<PathBuf>,
     cores: Cores,
@@ -178,10 +181,11 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
-    pub fn new(place: Place, folder: Option<PathBuf>, cores: Cores, cx: &mut Context<Self>) -> Self {
+    pub fn new(place: Place, plain: bool, cores: Cores, cx: &mut Context<Self>) -> Self {
         Self {
             place,
-            folder,
+            plain,
+            folder: None,
             cores,
             shown: None,
             live: false,
@@ -337,18 +341,33 @@ impl Render for LiveTerminal {
         let opacity = transition("reveal", opacity, Transition::new(REVEAL), window, cx);
         TerminalView::set_padding_extension(&view, true, cx);
         view.read(cx).mark_shown();
-        let focus = view.read(cx).focus_handle().clone();
+        let (focus, plain) = (view.read(cx).focus_handle().clone(), self.plain);
+        let shown = view.clone();
         div()
             .id("live-terminal")
             .size_full()
             .opacity(opacity)
             .child(view)
             .test_support()
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, _, cx| {
+                let to_program = shown.read(cx).right_click_to_program;
+                let label = match to_program {
+                    true => "Use this menu again",
+                    false => "Send right-clicks to app",
+                };
+                let view = shown.clone();
+                let to_other = PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    view.update(cx, |view, _| view.right_click_to_program = !to_program);
+                });
                 menu.action_context(focus.clone())
                     .menu("Copy", Box::new(keys::Copy))
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
+                    .separator()
+                    .item(to_other)
+                    .when(plain, |menu| {
+                        menu.separator().menu("Close terminal", Box::new(ClosePane))
+                    })
             })
             .into_any_element()
     }

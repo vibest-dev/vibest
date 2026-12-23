@@ -1,26 +1,25 @@
-//! The terminal of the tab on screen (herdr-app vibest-topbar): the session's own while herdr-core runs it here
-//! (live_terminal.rs), or one without a session. Otherwise, and until it is attached, the pane shows the session's screen
-//! as vibestd reads it (`session.read`), read again when the session's activity or status changes, and says why it is not
-//! live and what helps.
+//! One terminal of a tab (herdr-app vibest-topbar): a session's, live while herdr-core runs it here (live_terminal.rs), or
+//! one without a session. Otherwise, and until it is attached, a session's pane shows its screen as vibestd reads it
+//! (`session.read`), read again when the session's activity or status changes, and says why it is not live and what helps.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Task, Window, div, px,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
-use vibest_state::model::{Session, is_disconnected};
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::model::{Session, environment_down, is_disconnected};
+use vibest_state::project_tabs::session_tab_key;
+use vibest_state::split_layout::{environment_of, terminal_of};
+use vibest_state::watch::pending_environments;
 
-use crate::store::{PanelMode, Store, TerminalChosen, session_of};
+use crate::store::Store;
 use crate::style::{
-    BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
+    BODY, CARD_INSET_X, CARD_INSET_Y, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
 };
 use crate::terminal::{look, view::cell_size};
-use crate::terminals;
 use crate::ui::live_terminal::{LiveTerminal, Refusal};
 use crate::ui::overlay::toast;
 use crate::ui::parts::{color, icon, pill};
@@ -28,123 +27,116 @@ use crate::ui::session_text::SessionText;
 
 pub struct TerminalPane {
     store: Entity<Store>,
-    /// The terminal of each tab shown so far, by the tab's key, until the tab goes. Hidden ones stay attached.
-    terminals: HashMap<String, Entity<LiveTerminal>>,
+    /// The key a tab has for it: `session_tab_key` or `terminal_tab_key`.
+    key: String,
+    /// Attached from the first time it is on screen, until the pane goes or its session is in another terminal.
+    live: Option<Entity<LiveTerminal>>,
     screen: Entity<SessionText>,
-    _following: Task<()>,
+    on_screen: bool,
 }
 
 impl TerminalPane {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(store: Entity<Store>, key: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let screen = cx.new(|_| SessionText::default());
         cx.observe(&screen, |_, _, cx| cx.notify()).detach();
-        cx.observe_in(&store, window, |this, _, window, cx| this.follow(false, window, cx))
+        cx.observe_in(&store, window, |this, _, window, cx| this.follow(window, cx))
             .detach();
-        cx.subscribe_in(&store, window, |this, _, _: &TerminalChosen, window, cx| {
-            this.follow(true, window, cx);
-        })
-        .detach();
         let mut pane = Self {
-            _following: terminals::follow(&store, cx),
             store,
-            terminals: HashMap::new(),
+            key,
+            live: None,
             screen,
+            on_screen: true,
         };
-        pane.follow(false, window, cx);
+        pane.follow(window, cx);
         pane
     }
 
-    /// Lets go of the terminals whose tab is gone, and of those whose session is in another terminal now. Whether one of
-    /// them had the keyboard.
-    fn close_gone(&mut self, window: &Window, cx: &App) -> bool {
-        let store = self.store.read(cx);
-        let had_keyboard = self.has_focus(window, cx);
-        let mut open = std::mem::take(&mut self.terminals);
-        for group in store.groups() {
-            for tab in store.tabs(&group.key) {
-                let Some((key, terminal)) = open.remove_entry(&tab.key()) else {
-                    continue;
-                };
-                let same = |session: &Session| match store.cores().place(&session.session) {
-                    Some(Ok(place)) => *terminal.read(cx).place() == place,
-                    _ => false,
-                };
-                if session_of(group, tab).is_none_or(same) {
-                    self.terminals.insert(key, terminal);
-                }
-            }
-        }
-        had_keyboard && !self.has_focus(window, cx)
+    pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
+        self.live
+            .as_ref()
+            .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx))
     }
 
-    fn has_focus(&self, window: &Window, cx: &App) -> bool {
-        self.terminals
-            .values()
-            .any(|terminal| terminal.read(cx).has_focus(window, cx))
-    }
-
-    /// Relative paths in a terminal start in the folder it is in now.
-    fn follow_folders(&self, cx: &mut Context<Self>) {
-        for terminal in self.terminals.values() {
-            let store = self.store.read(cx);
-            let place = terminal.read(cx).place();
-            let here = !place.address.contains('/') && *place == store.cores().at(&place.address);
-            let folder = store
-                .terminals()
-                .filter(|_| here)
-                .and_then(|core| core.folder(&place.address));
-            if let Some(folder) = folder.map(PathBuf::from) {
-                terminal.update(cx, |terminal, cx| terminal.set_folder(folder, cx));
-            }
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        if let Some(terminal) = &self.live {
+            terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
         }
     }
 
-    /// Shows the terminal of the tab on screen, which is made the first time, and tells the others that they are not.
-    /// `chosen` gives it the keyboard, as the end of the one that had it does.
-    fn follow(&mut self, chosen: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = self.close_gone(window, cx) || chosen;
-        self.follow_folders(cx);
+    pub fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.on_screen {
+            self.on_screen = true;
+            self.follow(window, cx);
+        }
+    }
+
+    /// It stays attached, and its program hears that the keyboard is gone.
+    pub fn hide(&mut self, cx: &mut Context<Self>) {
+        self.on_screen = false;
+        if let Some(terminal) = &self.live {
+            terminal.update(cx, |terminal, cx| terminal.hide(cx));
+        }
+    }
+
+    /// Its session; None for a terminal without one, and when the session ended or is not listed yet.
+    fn session<'a>(&self, store: &'a Store) -> Option<&'a Session> {
+        let mut sessions = store.groups().iter().flat_map(|group| &group.sessions);
+        sessions.find(|session| session_tab_key(session.environment_id(), session.id()) == self.key)
+    }
+
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         let store = self.store.read(cx);
-        let tab = store.tab().filter(|_| store.panel_mode() != PanelMode::Panel).cloned();
-        let key = tab.as_ref().map(TabEntry::key);
-        let session = store.group().zip(tab.as_ref());
-        let session = session.and_then(|(group, tab)| session_of(group, tab)).cloned();
+        let session = self.session(store).cloned();
         let (client, cores) = (store.client().clone(), store.cores().clone());
         let away = session
             .as_ref()
             .is_some_and(|session| is_disconnected(&store.snapshot().state, session.environment_id()));
-        for (hidden, terminal) in &self.terminals {
-            if Some(hidden) != key.as_ref() {
-                terminal.update(cx, |terminal, cx| terminal.hide(cx));
-            }
-        }
-        let Some((tab, key)) = tab.zip(key) else { return };
-        let (place, folder) = match (&tab, &session) {
-            (TabEntry::Terminal { terminal_id, .. }, _) => (Some(cores.at(terminal_id)), None),
-            (_, Some(session)) => (
-                cores.place(&session.session).and_then(Result::ok),
-                session.local.then(|| PathBuf::from(&session.session.directory)),
-            ),
-            _ => return,
+        let place = match (terminal_of(&self.key), &session) {
+            (Some(address), _) => Some(cores.at(address)),
+            (None, Some(session)) => cores.place(&session.session).and_then(Result::ok),
+            // Its last screen stays.
+            (None, None) => return,
         };
-        let attached = self.terminals.get(&key).cloned().or_else(|| {
-            let place = place?;
-            let terminal = cx.new(|cx| LiveTerminal::new(place, folder, cores, cx));
-            self.terminals.insert(key, terminal.clone());
-            Some(terminal)
-        });
-        if let Some(terminal) = &attached {
+        // Relative paths in a terminal start in the folder it is in now; paths on another machine lead nowhere here.
+        let here = place
+            .as_ref()
+            .filter(|place| !place.address.contains('/') && **place == cores.at(&place.address));
+        let folder = here
+            .and_then(|place| store.terminals()?.folder(&place.address))
+            .or_else(|| {
+                let session = session.as_ref().filter(|session| session.local)?;
+                Some(session.session.directory.as_str())
+            })
+            .map(PathBuf::from);
+        let had_keyboard = self.has_focus(window, cx);
+        self.live = self
+            .live
+            .take()
+            .filter(|terminal| Some(terminal.read(cx).place()) == place.as_ref());
+        if !self.on_screen {
+            return;
+        }
+        if self.live.is_none()
+            && let Some(place) = place
+        {
+            self.live = Some(cx.new(|cx| LiveTerminal::new(place, terminal_of(&self.key).is_some(), cores, cx)));
+        }
+        if let Some(terminal) = &self.live {
             terminal.update(cx, |terminal, cx| {
-                terminal.show(window, cx);
-                if chosen {
-                    terminal.focus(window, cx);
+                if let Some(folder) = folder {
+                    terminal.set_folder(folder, cx);
                 }
+                terminal.show(window, cx);
             });
+        }
+        if had_keyboard {
+            self.focus(window, cx);
         }
         // Nothing is read from a machine that is away, nor for a terminal that is live.
         if let Some(session) = session.filter(|_| !away)
-            && attached.is_none_or(|terminal| !terminal.read(cx).is_live())
+            && !self.is_live(cx)
         {
             self.screen.update(cx, |screen, cx| {
                 screen.follow(
@@ -157,16 +149,44 @@ impl TerminalPane {
         }
     }
 
+    fn is_live(&self, cx: &App) -> bool {
+        self.live.as_ref().is_some_and(|terminal| terminal.read(cx).is_live())
+    }
+
+    fn refusal(&self, cx: &App) -> Option<Refusal> {
+        self.live.as_ref()?.read(cx).refusal().cloned()
+    }
+
+    /// Why there is no screen of a session that is not listed.
+    fn without_session(&self, store: &Store) -> Refusal {
+        let state = &store.snapshot().state;
+        let environment_id = environment_of(&self.key).unwrap_or_default();
+        let pending = pending_environments(state);
+        match environment_down(state, environment_id) {
+            Some(why) => why.into(),
+            None if pending.as_ref().is_none_or(|pending| pending.contains(environment_id)) => {
+                "This session's screen shows here once vibest reads it."
+                    .to_string()
+                    .into()
+            }
+            None => "This session has ended.".to_string().into(),
+        }
+    }
+
     /// The session's screen as it was last read, set as the live terminal sets it, and why it is not live.
-    fn still(&self, session: &Session, terminal: Option<&LiveTerminal>, window: &Window, cx: &App) -> Vec<AnyElement> {
+    fn still(&self, session: &Session, window: &Window, cx: &App) -> Vec<AnyElement> {
         let p = palette(cx);
-        let why = match self.store.read(cx).cores().place(&session.session) {
+        let store = self.store.read(cx);
+        let away = environment_down(&store.snapshot().state, session.environment_id());
+        let why = match store.cores().place(&session.session) {
+            _ if away.is_some() => away.map(Refusal::from),
             None => None,
             Some(Err(why)) => Some(why.into()),
-            Some(Ok(_)) => terminal.and_then(LiveTerminal::refusal).cloned(),
+            Some(Ok(_)) => self.refusal(cx),
         };
         let Some(text) = self.screen.read(cx).text(session) else {
-            let why = why.unwrap_or_else(|| not_read(&session.session.title).into());
+            let title = &session.session.title;
+            let why = why.unwrap_or_else(|| format!("{title}'s screen shows here once vibest reads it.").into());
             return vec![placeholder("Terminal", &why, cx)];
         };
         let [x, y] = look::get().terminal_padding;
@@ -175,8 +195,8 @@ impl TerminalPane {
             .id("terminal")
             .flex_1()
             .min_h_0()
-            .px(px(EDGE + x))
-            .py(px(EDGE + y))
+            .px(px(x))
+            .py(px(y))
             .overflow_y_scroll()
             .font_family(MONO)
             .text_size(px(look::font_size()))
@@ -207,10 +227,6 @@ impl TerminalPane {
         });
         std::iter::once(screen.into_any_element()).chain(why).collect()
     }
-}
-
-fn not_read(title: &str) -> String {
-    format!("{title}'s screen shows here once vibest reads it.")
 }
 
 /// A command that helps, and a button that copies it.
@@ -270,29 +286,22 @@ fn placeholder(title: &'static str, why: &Refusal, cx: &App) -> AnyElement {
 impl Render for TerminalPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let store = self.store.read(cx);
-        let Some((group, tab)) = store.group().zip(store.tab()) else {
-            let start = "Start one from a terminal in the project folder: vibest";
-            return placeholder("No sessions yet", &start.to_string().into(), cx);
-        };
-        let terminal = self.terminals.get(&tab.key());
-        let shown = terminal.map(|terminal| terminal.read(cx));
-        let still = match (tab, session_of(group, tab)) {
-            (TabEntry::Session { title, .. }, None) => {
-                return placeholder("Terminal", &not_read(title).into(), cx);
-            }
-            _ if shown.is_some_and(LiveTerminal::is_live) => vec![],
-            (_, Some(session)) => self.still(session, shown, window, cx),
-            (_, None) => {
-                let why = shown.and_then(LiveTerminal::refusal);
-                why.map(|why| placeholder("Terminal", why, cx)).into_iter().collect()
+        let still = match self.session(store) {
+            _ if self.is_live(cx) => vec![],
+            Some(session) => self.still(session, window, cx),
+            None => {
+                let why = match terminal_of(&self.key) {
+                    Some(_) => self.refusal(cx),
+                    None => Some(self.without_session(store)),
+                };
+                why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect()
             }
         };
+        let live = self.live.clone();
         v_flex()
             .relative()
-            .flex_1()
-            .min_h_0()
+            .size_full()
             .children(still)
-            .children(terminal.map(|terminal| div().absolute().inset(px(EDGE)).child(terminal.clone())))
-            .into_any_element()
+            .children(live.map(|terminal| div().absolute().inset_0().child(terminal)))
     }
 }
