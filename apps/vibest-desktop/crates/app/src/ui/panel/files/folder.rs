@@ -49,7 +49,8 @@ pub struct Folder {
     marks: Marks,
     /// None until a search asks for them.
     files: Option<RepoFiles>,
-    unreadable: bool,
+    /// Why the folder cannot be shown.
+    problem: Option<String>,
     reading: Option<Task<()>>,
     finding: Option<Task<()>>,
     following: Option<Task<()>>,
@@ -65,7 +66,7 @@ impl Folder {
             left_open: HashMap::new(),
             marks: Marks::default(),
             files: None,
-            unreadable: false,
+            problem: None,
             reading: None,
             finding: None,
             following: None,
@@ -101,8 +102,8 @@ impl Folder {
         self.files.as_ref()
     }
 
-    pub fn is_unreadable(&self) -> bool {
-        self.unreadable
+    pub fn problem(&self) -> Option<&str> {
+        self.problem.as_deref()
     }
 
     /// A folder has more entries than are shown.
@@ -122,7 +123,7 @@ impl Folder {
         self.marks = Marks::default();
         self.files = None;
         self.finding = None;
-        self.unreadable = false;
+        self.problem = None;
         self.refresh(cx);
         if self.following.is_some() {
             self.follow(cx);
@@ -196,16 +197,16 @@ impl Folder {
         cx.notify();
     }
 
-    fn listed(&mut self, folder: String, listed: Option<Vec<FolderEntry>>, cx: &mut Context<Self>) {
+    fn listed(&mut self, folder: String, listed: Result<Vec<FolderEntry>, String>, cx: &mut Context<Self>) {
         if folder.is_empty() {
-            self.unreadable = listed.is_none();
+            self.problem = listed.as_ref().err().cloned();
         }
         match listed {
-            Some(entries) => {
+            Ok(entries) => {
                 self.entries.insert(folder, entries);
             }
             // It is gone since the folder above it was listed.
-            None => {
+            Err(_) => {
                 self.open.remove(&folder);
                 self.entries.remove(&folder);
             }
@@ -258,24 +259,25 @@ impl Folder {
     }
 }
 
-/// What is in a folder, folders first; None for one that cannot be read.
-pub async fn list_folder(exec: &Exec, on: Option<&str>, path: &str) -> Option<Vec<FolderEntry>> {
+/// What is in a folder, folders first, or why it cannot be read.
+pub async fn list_folder(exec: &Exec, on: Option<&str>, path: &str) -> Result<Vec<FolderEntry>, String> {
     let listing = exec
         .run(Command::new(on, None, &["sh", "-c", LIST, "files", path]))
-        .await
-        .ok()
-        .filter(|output| output.ok())?;
+        .await?;
+    if !listing.ok() {
+        return Err("Can't read this folder".into());
+    }
     let mut entries = folder_entries(&listing.text());
     entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| locale_compare(&a.name, &b.name)));
-    Some(entries)
+    Ok(entries)
 }
 
-async fn list(exec: &Exec, root: &TreeRoot, folder: &str) -> Option<Vec<FolderEntry>> {
+async fn list(exec: &Exec, root: &TreeRoot, folder: &str) -> Result<Vec<FolderEntry>, String> {
     let mut entries = list_folder(exec, root.on.as_deref(), &root.file(folder).path).await?;
     if root.project.is_some() && folder.is_empty() {
         entries.retain(|entry| PROJECT_FILES.contains(&entry.name.as_str()));
     }
-    Some(entries)
+    Ok(entries)
 }
 
 /// None are there for a folder without a repository.
