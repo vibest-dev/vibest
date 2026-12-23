@@ -173,6 +173,19 @@ pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPl
     }
 }
 
+/// machine-icons.ts detectedKind: what kind of machine an environment is, for its icon.
+pub fn machine_kind(state: &Watched, environment_id: &str) -> EnvironmentInfoKind {
+    if state.local_environment_id.as_deref() == Some(environment_id) {
+        return state.local_kind.unwrap_or(EnvironmentInfoKind::Desktop);
+    }
+    state
+        .environments
+        .iter()
+        .find(|e| e.environment_id.as_str() == environment_id)
+        .and_then(|e| e.kind)
+        .unwrap_or(EnvironmentInfoKind::Server)
+}
+
 pub fn is_connected(environment: &EnvironmentInfo) -> bool {
     environment.status == EnvironmentInfoStatus::Connected
 }

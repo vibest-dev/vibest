@@ -23,8 +23,8 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, Styled,
-    Subscription, Window, div, point, px,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, ScrollHandle,
+    Styled, Subscription, Window, div, point, px,
 };
 use tokio::sync::watch;
 use vibest_api::types::AttentionResolveInput;
@@ -108,6 +108,10 @@ pub struct Desktop {
     start: Start,
     client: Client,
     sidebar_open: bool,
+    sidebar_scroll: ScrollHandle,
+    /// The open project's place in the sidebar and the window's height, when the project was last scrolled into view.
+    sidebar_shown: Option<(Option<usize>, Pixels)>,
+    copied_login: Option<String>,
     // Attention.
     selected_ask: Option<AskKey>,
     hovered_ask: Option<AskKey>,
@@ -152,6 +156,9 @@ impl Desktop {
             start,
             client,
             sidebar_open: true,
+            sidebar_scroll: ScrollHandle::new(),
+            sidebar_shown: None,
+            copied_login: None,
             selected_ask: None,
             hovered_ask: None,
             busy: HashSet::new(),
@@ -450,7 +457,7 @@ impl Render for Desktop {
         let p = palette(cx);
         let body = self.body(window, cx);
         let banner = self.banner(cx);
-        let sidebar = sidebar::sidebar(self, cx);
+        let sidebar = sidebar::sidebar(self, window, cx);
         let window = h_flex()
             .relative()
             .size_full()

@@ -93,7 +93,6 @@ fn the_sidebar_opens_a_project_merged_across_machines_and_its_tabs(cx: &mut Test
         .iter()
         .find(|g| g.members.len() > 1)
         .expect("a project on two machines");
-    assert_eq!(model::elsewhere(merged).as_deref(), Some("Also on mac-mini"));
     let key = merged.key.clone();
     let (window, desktop) = open(cx, snapshot, no_start());
     cx.update_window(window.into(), |_, window, cx| {
@@ -290,6 +289,22 @@ fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
         window.click("toggle-sidebar", cx);
         window.render_frame(cx);
         assert!(window.try_find(first.clone()).is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_machine_that_needs_a_login_offers_the_command(cx: &mut TestAppContext) {
+    let mut snapshot = Snapshot::clone(&snapshot_of("machines"));
+    let machine = &mut snapshot.state.environments[0];
+    machine.status = EnvironmentInfoStatus::NeedsLogin;
+    let copy = format!("machine-login-copy-{}", machine.environment_id.as_str());
+    let login = format!("vibest environment login {}", machine.name.as_str());
+    let (window, _) = open_window(cx, Arc::new(snapshot));
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(copy, cx);
+        assert_eq!(cx.read_from_clipboard().and_then(|item| item.text()), Some(login));
     })
     .unwrap();
 }

@@ -1,29 +1,41 @@
 //! The sidebar (herdr-app vibest-sidebar-header, vibest-sidebar, vibest-sidebar-footer): the traffic lights and the
-//! sidebar toggle; Attention and Automation with their counts; Projects, each an app-icon tile with its status word;
-//! Spaces; and the settings button at the bottom.
+//! sidebar toggle; Attention and Automation with their counts; Projects, each an app-icon tile with its status word and
+//! a card with more beside it; the machines that are not connected; Spaces; and the settings button at the bottom.
 
 use std::path::Path;
+use std::time::Duration;
 
-use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::base::{HoverCard, TestSupportExt as _};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, div, px,
+    Anchor, AnyElement, App, ClipboardItem, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, px, transparent_black,
 };
 use vibest_state::groups::ProjectGroup;
+use vibest_state::machine_links::{MachineLink, machine_links};
+use vibest_state::project_card;
 
-use super::parts::{color, drag_area, group_status, icon, icon_button, id, status_word, tile, tip};
+use super::parts::{color, drag_area, group_status, icon, icon_button, id, machine_icon, pill, status_word, tile, tip};
 use super::{Desktop, Page, Tab};
-use crate::model::elsewhere;
+use crate::glass;
+use crate::live::now;
+use crate::model::ago;
 use crate::style::{BAR_TOP, BODY, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, palette, toggle_mode};
 
 /// layouts/vibest.json: the sidebar's width, and the heights of its header and footer.
 const WIDTH: f32 = 256.;
 const HEADER: f32 = 41.;
 const FOOTER: f32 = 32.;
+/// projects-view.ts and sidebar.ts.
 const ROW: f32 = 32.;
 const TILE: f32 = 22.;
+const CARD_WIDTH: f32 = 280.;
+const CARD_DELAY: Duration = Duration::from_millis(500);
+const LINK_ROW: f32 = 44.;
+const HEADING: f32 = 32.;
+const HUB_TOP: f32 = 8.;
+const BOTTOM: f32 = 16.;
 
 fn row(name: impl Into<String>, on: bool, cx: &Context<Desktop>) -> Stateful<Div> {
     let p = palette(cx);
@@ -35,14 +47,15 @@ fn row(name: impl Into<String>, on: bool, cx: &Context<Desktop>) -> Stateful<Div
         .mx(px(4.))
         .px(px(8.))
         .gap(px(8.))
-        .items_center()
         .rounded(px(RADIUS))
+        .border_1()
+        .border_color(if on { color(p.border) } else { transparent_black() })
         .when(on, |el| el.bg(color(p.selected)).shadow_xs())
         .when(!on, |el| el.hover(move |s| s.bg(hover)))
         .cursor_pointer()
 }
 
-fn title(text: impl Into<SharedString>, cx: &Context<Desktop>) -> Div {
+fn title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .flex_1()
         .min_w_0()
@@ -80,7 +93,7 @@ fn hub_row(
             el.child(
                 div()
                     .flex_none()
-                    .text_size(px(META + 1.))
+                    .text_size(px(META))
                     .text_color(color(if loud { p.foreground } else { p.dim }))
                     .when(loud, |s| s.font_weight(FontWeight::MEDIUM))
                     .child(count.to_string()),
@@ -91,46 +104,162 @@ fn hub_row(
         .into_any_element()
 }
 
+/// What the card beside a project says: its machines and folders, its agents, and when one was last active.
+fn project_card(desktop: &Desktop, group: &ProjectGroup, cx: &App) -> Stateful<Div> {
+    let p = palette(cx);
+    let state = &desktop.snapshot.state;
+    let card = project_card::project_card(group, &std::env::var("HOME").unwrap_or_default());
+    let active = card.last_active.map(|at| format!("Active {}", ago(at, now())));
+    let places = card.places.into_iter().map(|place| {
+        h_flex()
+            .gap(px(8.))
+            .text_size(px(META))
+            .child(machine_icon(state, &place.environment_id).text_color(color(p.dim)))
+            .child(div().flex_none().text_color(color(p.foreground)).child(place.machine))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(color(p.dim))
+                    .child(place.folder),
+            )
+    });
+    glass::surface(v_flex(), cx)
+        .id(id(format!("project-card-{}", group.key)))
+        .w(px(CARD_WIDTH))
+        .p(px(10.))
+        .gap(px(8.))
+        .rounded(px(RADIUS))
+        .border_1()
+        .border_color(color(p.border))
+        .shadow_md()
+        .child(
+            h_flex()
+                .gap(px(8.))
+                .child(tile(&group.label, desktop.favicon(group), TILE))
+                .child(title(group.label.clone(), cx))
+                .children(status_word(group_status(group), cx)),
+        )
+        .children(places)
+        .child(
+            div()
+                .pt(px(8.))
+                .border_t_1()
+                .border_color(color(p.border))
+                .text_size(px(META))
+                .text_color(color(p.dim))
+                .child(
+                    [Some(card.agents), active]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                ),
+        )
+}
+
 fn project_row(group: &ProjectGroup, favicon: Option<&Path>, on: bool, cx: &mut Context<Desktop>) -> AnyElement {
     let key = group.key.clone();
-    let row = row(format!("project-{}", group.key), on, cx)
+    let row = row(format!("project-{key}"), on, cx)
         .child(tile(&group.label, favicon, TILE))
         .child(title(group.label.clone(), cx))
         .children(status_word(group_status(group), cx))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.open(
-                Page::Project {
-                    key: key.clone(),
-                    tab: Tab::Overview,
-                },
-                cx,
-            )
+        .on_click(cx.listener({
+            let key = key.clone();
+            move |this, _, _, cx| {
+                this.open(
+                    Page::Project {
+                        key: key.clone(),
+                        tab: Tab::Overview,
+                    },
+                    cx,
+                )
+            }
         }));
-    let row = match elsewhere(group) {
-        Some(on) => tip(row, on),
-        None => row,
-    };
-    row.test_support().into_any_element()
+    let desktop = cx.entity();
+    HoverCard::new(id(format!("project-hover-{key}")))
+        .anchor(Anchor::LeftCenter)
+        .open_delay(CARD_DELAY)
+        .close_delay(Duration::ZERO)
+        .trigger(row.test_support())
+        .content(move |_, _, cx| {
+            let desktop = desktop.read(cx);
+            match desktop.groups.iter().find(|group| group.key == key) {
+                Some(group) => project_card(desktop, group, cx),
+                None => div().id("project-gone"),
+            }
+        })
+        .into_any_element()
 }
 
-/// A section heading with its add button (projects-view.ts section header).
-fn heading(text: &'static str, add: Stateful<Div>, cx: &Context<Desktop>) -> impl IntoElement {
+/// A machine that is not connected: what it needs, and the command that logs in.
+fn machine_row(desktop: &Desktop, link: MachineLink, cx: &mut Context<Desktop>) -> AnyElement {
+    let p = palette(cx);
+    let about = match &link.login {
+        Some(login) => format!("{} needs a login: run {login}", link.name),
+        None if link.why.is_empty() => format!("{} · {}", link.name, link.note),
+        None => format!("{} · {}", link.name, link.why),
+    };
+    let copy = link.login.map(|login| {
+        let label = match desktop.copied_login.as_ref() == Some(&login) {
+            true => "Copied",
+            false => "Copy login",
+        };
+        pill(
+            format!("machine-login-copy-{}", link.environment_id),
+            label,
+            false,
+            false,
+            cx,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(login.clone()));
+            this.copied_login = Some(login.clone());
+            cx.notify();
+        }))
+        .test_support()
+    });
+    let row = h_flex()
+        .id(id(format!("machine-link-{}", link.environment_id)))
+        .flex_none()
+        .h(px(LINK_ROW))
+        .mx(px(4.))
+        .px(px(8.))
+        .gap(px(8.))
+        .text_size(px(META))
+        .child(machine_icon(&desktop.snapshot.state, &link.environment_id).text_color(color(p.dim)))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(div().truncate().text_color(color(p.muted)).child(link.name))
+                .child(div().truncate().text_color(color(p.dim)).child(link.note)),
+        )
+        .children(copy);
+    tip(row, about).test_support().into_any_element()
+}
+
+/// A section's heading with its note and its add button (projects-view.ts section header).
+fn heading(text: &'static str, note: String, add: Stateful<Div>, cx: &Context<Desktop>) -> impl IntoElement {
     let p = palette(cx);
     h_flex()
         .flex_none()
-        .h(px(32.))
-        .mt(px(4.))
+        .h(px(HEADING))
         .pl(px(12.))
         .pr(px(8.))
         .gap(px(8.))
-        .items_center()
+        .text_size(px(META))
+        .text_color(color(p.dim))
         .child(
             div()
-                .flex_1()
-                .text_size(px(SECTION + 1.))
+                .flex_none()
+                .text_size(px(SECTION))
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color(p.muted))
                 .child(text),
         )
+        .child(div().flex_1().min_w_0().truncate().text_right().child(note))
         .child(add)
 }
 
@@ -160,7 +289,21 @@ fn title_bar(open: bool, cx: &mut Context<Desktop>) -> impl IntoElement {
         .child(drag_area().flex_1())
 }
 
-pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
+/// The settings button.
+fn footer(cx: &mut Context<Desktop>) -> impl IntoElement {
+    h_flex()
+        .flex_none()
+        .h(px(FOOTER))
+        .px(px(4. + (HIT_BOX - CHROME_ICON) / 2.))
+        .gap(px(8.))
+        .child(
+            icon_button("settings", "settings", "Switch between light and dark", false, cx)
+                .on_click(cx.listener(|_, _, window, cx| toggle_mode(window, cx)))
+                .test_support(),
+        )
+}
+
+pub fn sidebar(desktop: &mut Desktop, window: &Window, cx: &mut Context<Desktop>) -> AnyElement {
     if !desktop.sidebar_open {
         return v_flex()
             .flex_none()
@@ -169,35 +312,49 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
             .child(title_bar(false, cx))
             .into_any_element();
     }
-    let selected = desktop.current().map(|(g, _)| g.key.clone());
-    let page = desktop.page.clone();
+    let open = desktop.current().map(|(group, _)| group.key.clone());
+    let open = open.and_then(|key| desktop.groups.iter().position(|group| group.key == key));
+    // The open project is scrolled into view when it changes, and when the list gets another height.
+    let shown = (open, window.viewport_size().height);
+    if desktop.sidebar_shown != Some(shown) {
+        desktop.sidebar_shown = Some(shown);
+        if let Some(open) = open {
+            desktop.sidebar_scroll.scroll_to_item(1 + open);
+        }
+    }
+    let desktop: &Desktop = desktop;
+    let state = &desktop.snapshot.state;
     let hubs = [
-        hub_row(Page::Attention, "Attention", desktop.open, true, &page, cx),
-        hub_row(Page::Automation, "Automation", desktop.automations, false, &page, cx),
+        hub_row(Page::Attention, "Attention", desktop.open, true, &desktop.page, cx),
+        hub_row(
+            Page::Automation,
+            "Automation",
+            desktop.automations,
+            false,
+            &desktop.page,
+            cx,
+        ),
     ];
-    let projects: Vec<AnyElement> = match desktop.groups.is_empty() {
-        true => vec![
-            div()
-                .mx(px(4.))
-                .px(px(8.))
-                .pt(px(8.))
-                .text_color(color(palette(cx).muted))
-                .child("No vibest projects yet.")
-                .into_any_element(),
-        ],
-        false => desktop
-            .groups
-            .iter()
-            .map(|group| {
-                project_row(
-                    group,
-                    desktop.favicon(group),
-                    selected.as_deref() == Some(group.key.as_str()),
-                    cx,
-                )
-            })
-            .collect(),
+    let empty = desktop.groups.is_empty().then(|| {
+        div()
+            .mx(px(4.))
+            .px(px(8.))
+            .pt(px(8.))
+            .text_size(px(BODY))
+            .text_color(color(palette(cx).muted))
+            .child("No vibest projects yet.")
+    });
+    let projects: Vec<AnyElement> = desktop
+        .groups
+        .iter()
+        .enumerate()
+        .map(|(at, group)| project_row(group, desktop.favicon(group), open == Some(at), cx))
+        .collect();
+    let links = match state.note.is_empty() {
+        true => machine_links(&state.environments),
+        false => vec![],
     };
+    let links: Vec<AnyElement> = links.into_iter().map(|link| machine_row(desktop, link, cx)).collect();
     let add_project = icon_button(
         "add-project",
         "plus",
@@ -212,9 +369,6 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         false,
         cx,
     );
-    let settings = icon_button("settings", "settings", "Switch between light and dark", false, cx)
-        .on_click(cx.listener(|_, _, window, cx| toggle_mode(window, cx)))
-        .test_support();
     v_flex()
         .w(px(WIDTH))
         .h_full()
@@ -222,23 +376,26 @@ pub fn sidebar(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         .child(title_bar(true, cx))
         .child(
             v_flex()
-                .id("sidebar-lists")
                 .flex_1()
                 .min_h_0()
-                .gap(px(2.))
-                .overflow_y_scroll()
-                .children(hubs)
-                .child(heading("Projects", add_project, cx))
-                .children(projects)
-                .child(heading("Spaces", add_space, cx)),
+                .gap(px(4.))
+                .child(v_flex().flex_none().pt(px(HUB_TOP)).gap(px(4.)).children(hubs))
+                .child(
+                    v_flex()
+                        .id("sidebar-lists")
+                        .flex_1()
+                        .min_h_0()
+                        .gap(px(4.))
+                        .overflow_y_scroll()
+                        .track_scroll(&desktop.sidebar_scroll)
+                        .child(heading("Projects", state.note.clone(), add_project, cx))
+                        .children(empty)
+                        .children(projects)
+                        .children(links)
+                        .child(heading("Spaces", String::new(), add_space, cx))
+                        .child(div().flex_none().h(px(BOTTOM))),
+                ),
         )
-        .child(
-            h_flex()
-                .flex_none()
-                .h(px(FOOTER))
-                .px(px(8.))
-                .items_center()
-                .child(settings),
-        )
+        .child(footer(cx))
         .into_any_element()
 }

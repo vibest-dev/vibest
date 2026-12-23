@@ -11,15 +11,16 @@ use gpui_kit::{
     AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, Stateful, StatefulInteractiveElement, Styled, WindowControlArea, black, div, img, px, svg, white,
 };
+use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
-use vibest_state::model::{AgentStatus, status_label_of, status_tone};
+use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
 
 use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP,
-    INLINE_GAP_TIGHT, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+    INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
 use crate::theme::Palette;
 
@@ -93,6 +94,20 @@ pub fn icon(name: &str, size: f32) -> Icon {
     };
     debug_assert!(assets::icon(&path).is_some(), "no icon {path}");
     Icon::empty().path(path).size(px(size)).flex_none()
+}
+
+/// A machine's icon, by the kind of machine it says it is (machine-icons.ts).
+pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
+    let name = match machine_kind(state, environment_id) {
+        EnvironmentInfoKind::Server => "server",
+        EnvironmentInfoKind::Desktop => "monitor",
+        EnvironmentInfoKind::Linux => "mods/vibest-sidebar/machine-linux.svg",
+        EnvironmentInfoKind::Cloud => "mods/vibest-sidebar/machine-cloud.svg",
+        EnvironmentInfoKind::Laptop => "mods/vibest-sidebar/machine-laptop.svg",
+        EnvironmentInfoKind::MacMini => "mods/vibest-sidebar/machine-mac-mini.svg",
+        EnvironmentInfoKind::MacStudio => "mods/vibest-sidebar/machine-mac-studio.svg",
+    };
+    icon(name, INLINE_ICON)
 }
 
 /// A tooltip with this text.
