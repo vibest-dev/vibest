@@ -329,7 +329,7 @@ fn columns(size: impl IntoElement, modified: impl IntoElement, cx: &gpui_kit::Ap
         .child(h_flex().w(px(80.)).justify_end().child(modified.into_any_element()))
 }
 
-fn is_markdown(path: &str) -> bool {
+pub fn is_markdown(path: &str) -> bool {
     path.ends_with(".md") || path.ends_with(".markdown")
 }
 
