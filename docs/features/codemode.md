@@ -49,20 +49,20 @@ caller's headers so parameters, return shapes, and access control stay 100% iden
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `server.ping` keeps the frozen `capabilities.codemode: true` of
 0.0.2-beta.17, `vibestd` serves `POST /api/experimental/codemode/execute` and `GET /api/experimental/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
-`--file`, `--input`, `--server`, `--timeout-ms`) and `vibest mcp types [server]`. A script's MCP servers are those of
+`--code-file <file name>`, `--input`, `--server`, `--timeout-ms`) and `vibest mcp types [server]`. A script's MCP servers are those of
 `~/.vibest/mcp.json`, run as in MCP1; no request names a folder. A script runs only on the vibestd of its caller:
 `experimental.codemode.execute` is not forwarded to another environment, and a call from one is refused.
 
 ## CM6. Zero-WASM single binary
 
-Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or WebAssembly blobs, `vibest mcp exec`
-runs directly out of the compiled single binary with no asset extraction.
+`vibest mcp exec` runs in `vibestd`. The compiled server includes the pure JavaScript interpreter; it needs no separate
+native library or WebAssembly file.
 
 ## CM7. `tools.vibest.experimental_generate_decisions`, off by default
 
 `experimental.generate.decisions` (PRV3) is the one `POST` operation besides `experimental.mcp.read` that `codemode.vibest` can list. It is not in
 the default allowlist, so a script reaches `tools.vibest.experimental_generate_decisions(request)` only after the user adds
-`"experimental.generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json` (read when vibestd starts). Working means the tool
+`"experimental.generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json`. Working means the tool
 is absent without that entry and returns the decision result with it.
 
 ## CM8. Unknown `codemode.vibest` keys are reported

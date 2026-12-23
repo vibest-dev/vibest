@@ -29,11 +29,9 @@ is run from changes neither the version it finds nor what it installs.
 
 ## U2. Updating with a Pi root session mid-execution
 
-`vibest upgrade` replaces vibestd with the new version and then asks once whether to restart the running agents (U23). No
-keeps them running; `vibest server restart` offers it again later. A restart ends an old Pi root session that is
-mid-execution: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
-continue ("This agent was restarted by vibest; …"), which resumes the same session and conversation with a new harness process, in a new terminal (the old one closed with its harness, S68); the next
-execution takes that message and continues the work, and messages still arrive.
+When the user accepts the agent restart after `vibest upgrade` (U23), a working Pi root’s execution ends interrupted.
+Vibest queues a message telling it to continue ("This agent was restarted by vibest; …"). The next execution takes
+that message on the same conversation in a new terminal (S68). Messages still arrive.
 
 ## U3. A refused stop leaves the old vibestd serving
 
@@ -52,36 +50,31 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 ## U6. Restarting agents onto another vibest
 
-`vibest server restart` onto another vibest replaces vibestd, then asks once and restarts the running agents in
-place: each harness process ends. The question counts the working agents, which the restart interrupts, and the idle
-ones; Enter means yes, also when agents are working. A working agent, a root session or a subagent,
-gets the same continue message as in U2 and resumes on it; an idle one gets none and resumes on its next message. Either
-resumes in a new pane on the same conversation, with a new harness process and the new integration version.
+After `vibest server restart` replaces vibestd and the user accepts the agent restart (U23), working agents get the
+continue message in U2. Idle agents resume on their next message. Both resume the same conversation in a new pane,
+with a new harness process and the new integration version.
 
 ## U23. Restarting every agent
 
-Agents restart one way, offered by `vibest upgrade` and `vibest server restart` once they replaced vibestd:
-every running agent in place, whatever its integration version, the way U6 does: the same conversation, a new harness process, and the continue message only for an
-agent that was working. A person restarts the agents of every project; when an agent session runs it, the agents
-restarted are those of that session's project. It asks once for the agents, counting those that are working, whose turns the restart interrupts. `--agents`
-answers that question yes, and `--yes` skips every question; with no terminal and neither flag no agent is restarted, and one line says so. An agent that cannot be restarted in place (its conversation id is not known, or its harness has no
-integration that reports its pid) keeps running; one line gives the number of such agents and their harnesses. With no agent running it says so. A
-`vibest upgrade` that finds vibestd
-already on that version asks nothing and leaves the agents alone.
+After replacing vibestd, `vibest upgrade` and `vibest server restart` offer to restart all running agents, regardless
+of integration version (U6). A person restarts agents across all projects; an agent restarts only agents in its project.
+The question counts working and idle agents. Enter means yes. No leaves them running. `--agents` confirms only the
+agent restart. `--yes` confirms it and skips the earlier question about replacing vibestd on `server restart`. An
+upgrade without a terminal leaves agents running and says so unless either flag is set.
+
+An agent whose conversation id is unknown or whose harness lacks a reported pid keeps running. Vibest gives the count
+and harnesses of agents it could not restart and says when none are running. An upgrade that keeps the current
+vibestd asks nothing and leaves agents alone.
 
 ## U11. An older release moves onto this version by install.sh
 
-An older release, installed with `install.sh`, with vibestd and Pi agents running, moves onto this version by
-`install.sh` of this version and then `vibest server restart`: the restart asks the older vibestd to stop with
-`server.stop` and starts this version's; vibestd answers with the new version, the root
-session and the subagent restart in new panes with their session and conversation and a new harness process,
-sessions are still listed, and so are the issues the older release made. The older release is the last release a
-user updates from: its published GitHub release assets and npm tarballs, installed with its own install.sh or npm. A release older than
-0.0.2-beta.17 is not updated from: such a machine installs 0.0.2-beta.17 once, then runs vibest upgrade.
+Install this version with `install.sh` over an older release, then run `vibest server restart` and accept both
+confirmations (U23). The old vibestd stops through `server.stop` and the new one reports this version. The Pi root and
+subagent resume in new panes with their sessions and conversations intact. Existing sessions and issues remain listed.
 
-The checks that need a release newer than this one (U14 to U19) use a build of this checkout labelled 99.0.0. The
-older release (`OLDER_VERSION` in `e2e/src/world/release-build.ts`) moves to each new release once
-it is published.
+For versions older than 0.0.2-beta.17, install 0.0.2-beta.17 once before running `vibest upgrade`. The checks use the
+published assets and npm tarballs pinned by `OLDER_VERSION` in `e2e/src/world/release-build.ts`. Checks needing a newer
+release use this checkout built as `99.0.0`.
 
 ## U13. Installing a channel
 
@@ -92,9 +85,9 @@ install ends with `Run vibest in a Git repository to start.`; one that replaces 
 
 ## U12. This vibest replaces an older release's vibestd
 
-One `vibest upgrade` run by this vibest, while vibestd is an older release installed with `install.sh` whose link already runs this vibest (as an update leaves it), replaces that
-vibestd and restarts the running agents: the root session and the subagent keep
-their session and conversation, with a new harness process in a new pane, and the new vibestd is no child of a vibest process.
+If the `install.sh` link already points to this version but the old vibestd is still running, one `vibest upgrade`
+replaces it. The new vibestd is not a child of a `vibest` process. Accepting the agent restart (U23) preserves the root
+and child sessions and conversations in new panes.
 
 ## U14. A download that fails installs nothing
 
@@ -112,9 +105,8 @@ manager's own integrity check (U18).
 
 ## U16. A new vibestd that does not start is rolled back
 
-When the new version is installed and the old vibestd stopped, but the new vibestd exits without coming up, `vibest
-update` (an `install.sh` install) puts the old version back by itself: the link runs the old version again and the old
-vibestd is started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back.
+If the new vibestd exits before it is ready on an `install.sh` install, `vibest upgrade` restores the old link and
+restarts the old vibestd. It exits 1 with the startup failure, log location and rollback result.
 When the old vibestd does not start either, it says so and names `vibest server start`. A new vibestd that is still starting
 when vibest stops waiting is not rolled back: `vibest upgrade` exits 1 saying it may still be starting and names the
 command that links the old version by hand.
@@ -134,8 +126,8 @@ install exactly that version (`npm install -g --prefix <prefix> @vibest/cli@<ver
 @vibest/cli@<version>`, `bun add -g @vibest/cli@<version> @vibest/cli-<target>@<version>`), so the new version is
 downloaded once. It runs the package manager that lives beside the install when there is one and otherwise the one on
 `PATH`, so an npm prefix set with `npm config set prefix`, which holds no npm of its own, is updated in place. Then the
-vibest it installed takes over the update: vibestd answers with the new version and the agents restart, as for an
-`install.sh` install. When the package manager fails, `vibest upgrade` exits 1 with its output, says which version the
+new CLI takes over: vibestd answers with the new version and agent restarts follow U23. When the package manager
+fails, `vibest upgrade` exits 1 with its output, says which version the
 installed vibest reports, and leaves vibestd running; when it was refused permission (an npm prefix such as `/usr/local`
 that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest upgrade`. When it succeeds but the vibest it links does not report the new version (it
 put it somewhere else), `vibest upgrade` says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
@@ -151,14 +143,14 @@ new version is downloaded once.
 
 ## U20. An older npm install moves onto this version
 
-An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
-`npm install -g` of this version and then `vibest upgrade`: it exits 0, vibestd answers with the new version, and the root
-session and the subagent restart in new panes with their session and conversation and a new harness process.
+Install this version with `npm install -g` over an older npm release and run `vibest upgrade`. It exits 0 and vibestd
+reports the new version. Accepting the agent restart (U23) preserves the Pi root and child sessions and conversations
+in new panes with new harness processes.
 
 ## U21. A turn that ends before the restart keeps its reply
 
 After `vibest upgrade` replaced vibestd and the agents on the older integration were not restarted (the person answered
-No, or there was no terminal and no `--yes`), an agent on the older integration that ends its turn has its execution
+No, or there was no terminal and neither `--yes` nor `--agents`), an agent on the older integration that ends its turn has its execution
 completed with its reply, readable by its creator; the end is not refused for its older protocol and the execution is not closed as lost. A
 later `vibest server restart --yes` restarts that agent.
 

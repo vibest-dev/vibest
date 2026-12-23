@@ -1,7 +1,6 @@
 # Sessions
 
-A session is one agent working on a task in its own pane and worktree. Each capability below says what it is and when it
-counts as working.
+A session keeps its identity across harness runs. By default a child starts in a new pane and worktree.
 
 vibest sets these variables in the agent's environment. A runtime may set its own caller variables beside them.
 
@@ -38,7 +37,10 @@ sessions) or, when it has no session, its folder. The short commit remains visib
 
 ## S78. `--worktree` alone
 
-`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--runtime-session` still place the pane. Placement in another environment is refused because the directory stays here. A session that is archived, in another project, or whose directory is gone, is refused.
+`vibest run --worktree <id>` uses that session's directory and opens the pane as usual. Vibest keeps the directory
+while another live session uses it. After the last one leaves, S6 and S27 govern cleanup. `--runtime` and
+`--runtime-session` still place the pane. A remote placement, an archived session, a session in another project or a
+missing directory is refused.
 
 ## S79. Both flags
 
@@ -46,13 +48,14 @@ sessions) or, when it has no session, its folder. The short commit remains visib
 
 ## S5. Reading sessions
 
-`vibest result` has no `reply` before a session's first execution ends and then holds its reply as `reply` (the latest ended
-execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
-reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
-running and which process it is; `vibest ls` lists each session with its latest reply, its agent,
-its `state`: `queued` (for a slot), `running` (an execution is open), `open`, `stopped` (by
-`vibest stop`, until the next message) or `archived`. For one issue, `vibest issue get <n>` lists its sessions.
-`vibest result` prints `{ session, reply }`, the session as `vibest ls` lists it with its task uncut. The agent's observed
+`vibest result` prints `{ session, reply }`. Before the first execution ends, `reply` is null. After that it holds the
+latest ended execution’s status and reply text. An execution Vibest ended as lost or on exit has no reply text. A late
+reply to a lost execution belongs to that execution, never a later one. The result must include the full task.
+Currently both `vibest result` and `vibest ls` cut it at 500 characters.
+
+`vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
+first-line reply summary, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
+(by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
@@ -63,13 +66,11 @@ After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set,
 
 ## S6. Archiving
 
-`vibest archive` of a clean session closes its pane, ends its harness process and removes its worktree. The
-session's own processes — the harness it recorded, that process's children, and the shell that started it — get up to
-10s to exit after the pane closes before the worktree is judged, so a process that is only still exiting does not
-keep it. Uncommitted changes, or commits on no branch, keep the worktree and say why; commits on a branch let the
-worktree go and the branch keeps them. `--keep-worktree` keeps a clean worktree and says it was asked to. A worktree kept
-because another live session still works in it (`--worktree`), or because some other process works in it, is named in the
-reasons, and the archive is still finished: the session counts as ended, and nothing about it comes back later.
+`vibest archive` closes the pane and ends the harness. It removes a clean Vibest-managed worktree once no other live
+session uses it and the process checks in S27 allow removal. After the pane closes, the recorded harness, its children
+and the shell that started it have up to 10 seconds to exit. Uncommitted changes, commits on no branch or
+`--keep-worktree` keep the worktree. A branch preserves its commits even if they have not been pushed. Archive names
+each reason for keeping a worktree and still finishes; the session does not come back.
 `vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
 not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
 `--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
@@ -78,15 +79,14 @@ anyone. `vibest project archive --force` and the sweep of projects whose directo
 
 ## S9. A limit on running harnesses
 
-`"concurrency": [{ "max": N }]` in `~/.vibest/vibest.json` lets at most N harness processes run at once on this
-environment, across all projects and the root sessions included; without the key there is no limit, and a change to it
-applies without a restart. When the limit is reached, `vibest run` still records the session and its task and returns
-at once, but its harness starts only when a running harness on this environment ends (it exits, is stopped or archived) or
-the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
-`queued`. A send to a session whose harness has exited waits the same way. Root sessions always open,
-and their harnesses count toward the limit. Archiving a session that waits is refused because its task is queued (S6); `vibest archive --yes` takes it out of the
-line at once: it never starts, not when a slot frees and not after vibestd restarts, and its task is dropped without a
-notice; `vibest stop` refuses it (S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
+`"concurrency": [{ "max": N }]` in `~/.vibest/vibest.json` limits child starts across projects on this environment.
+Root sessions always open but count toward the limit. Without the key there is no limit. Edits apply without a restart.
+
+When all slots are taken, `vibest run` records the task and returns at once. `vibest ls` and `vibest result` show
+`queued`. A send that would resume an exited harness waits the same way. Starts proceed in order as harnesses exit,
+stop or are archived, or the limit rises or is removed. `vibest archive` refuses a queued session unless given `--yes`
+(S6), which cancels the start and drops its task without a notice, even across a restart. `vibest stop` leaves it queued
+(S66). Sessions still waiting when vibestd restarts start after it is back, in the order they were
 accepted and with the harness, provider and model they were accepted with. A run with `--env` is refused when it
 would have to wait (S1). A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit. A rule with `harness` or `agent`, an unknown field, or a `max` that is not a
 positive integer is a problem and is not applied. A `concurrency` value that is not a list is a problem too, and the
@@ -129,11 +129,11 @@ refuses nothing.
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
 guard rules come from plugins, not from the definition. The builtins are `general`, `coordinator`, `explorer` (finds where things are in the code),
-`planner` (returns a plan for someone else to implement) and `reviewer` (reports the problems in a change); the last three are told to change nothing. The agent of a new session is the one `--agent` names, else it is chosen once, by the `agent.hook("experimental.choose.before")` hooks on the
-environment that starts it. For a root session the event starts with `defaultVibestAgent` from `vibest.json`, and the builtin `vibest.agent` sets
-`general` when it is unset, so bare `vibest` starts `defaultVibestAgent`, else `general`, and `vibest run` always starts `general`, unless `--agent` names
-another registered id; `coordinator` runs only when chosen. While `defaultVibestAgent` is unset, bare `vibest` starting a new session on an interactive terminal
-asks for the agent first, with `coordinator` preselected (S69); a run on another environment sends the chosen id, which is looked up there. An
+`planner` (returns a plan for someone else to implement) and `reviewer` (reports problems in a change). The last three
+are told to change nothing. `--agent` names the agent. Otherwise `agent.hook("experimental.choose.before")` hooks
+choose it once. A child defaults to `general`. A new root starts with `defaultVibestAgent` if set; see
+[S69](entry.md#s69-the-first-run-asks-only-what-it-needs) for the interactive choice and non-interactive default.
+A remote run sends the chosen id for lookup in the destination environment. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
 interrupt, read and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
@@ -240,12 +240,12 @@ directly with `vibest send`.
 
 `vibest stop <id>`, run by the session that started it, ends the session's harness process and closes its terminal; a
 working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed: the harness reports the end of that execution through its end hook within the stop wait (the terminal status is not read). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
-worktree and branch, and its messages stay: `vibest ls --stopped` lists it as exited, and the next `vibest send` to it
-resumes the same conversation in a new terminal, where the message is answered; a message that arrived before the stop does not wake it. A session with no live process is refused: one that
-still waits to start with `<id> is not running; archive it with --yes to cancel the queued start`, one whose harness exited with
-`<id> is not running; a message resumes it`. If its terminal does not close, the stop fails and the session keeps running with its
-execution as it was. The event log records the process's end as `stopped` and who stopped it. The root session
-and an archived session are refused. `vibest stop <id> --environment-id <uuid>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
+worktree, branch and messages stay. `vibest ls --stopped` lists the session as `stopped`. The next `vibest send` resumes
+the same conversation in a new terminal; a message that arrived before the stop does not wake it. For a queued start,
+stop does nothing and says to archive with `--yes` to cancel it. For an exited session, it says a message resumes it.
+If the terminal does not close, the stop fails and the session keeps running with its execution as it was. The event log
+records the process's end as `stopped` and who stopped it. A session cannot stop a root; the user can. An archived
+session is refused. `vibest stop <id> --environment-id <uuid>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 

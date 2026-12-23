@@ -47,9 +47,9 @@ pinned server never runs another version. With a tag such as `@latest`, a range 
 Sessions sharing identical server identity (command/URL, args, resolved `directory`, secret fingerprints, credential ID) share
 one pooled connection in `McpPool`; servers that negotiate legacy protocol or refuse the shared handshake fall back
 automatically to a private connection. Slots live in an Effect `RcMap`: each holder and each active event stream holds
-a reference, and when the last one is released the slot is evicted after `idleTimeoutMs` (default 180s for global
-servers, 60s for workspace-`directory` servers; `0` evicts at once) and its child process group is killed. A slot whose
-holders all leave while it is still connecting finishes connecting and then idles out the same way. A slot that fails,
+a reference. After the last release the slot idles for `idleTimeoutMs`, then Vibest evicts it and kills its child
+process group. The default is 60 seconds for a local server without `directory` and 180 seconds otherwise; `0` evicts
+immediately. A slot still connecting finishes first and then idles out. A slot that fails,
 falls back to legacy or is closed by its server is invalidated only while it is still the live slot for its key, so a
 late failure never evicts a newer slot.
 
@@ -73,10 +73,10 @@ are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` wit
 
 ## MCP6. Safe fingerprint metadata cache and TypeScript signatures
 
-Tool metadata is cached by SHA-256 fingerprint of server identity and tool filters, rendering compact TypeScript
-signatures via `renderTsShape`. Listings marked `cacheScope: "private"`, `ttlMs: 0`, or from local servers with unfixed
-workspace-dependent `directory` stay in memory only and are never written to disk. Stale-while-revalidate updates the cache on
-connect, on `notifications/tools/list_changed`, and once automatically when `callTool` hits `-32602` or an unknown tool.
+Vibest caches tool metadata by server identity and tool filters, and renders TypeScript signatures with `renderTsShape`.
+Listings marked `cacheScope: "private"` or `ttlMs: 0` and listings from local servers without `directory` stay in memory
+only. Vibest refreshes on connection and `notifications/tools/list_changed`. An unknown tool or `-32602` must trigger
+one automatic refresh. Currently neither does. A call retries only when the session expires.
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard
 

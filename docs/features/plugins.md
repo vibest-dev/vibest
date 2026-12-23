@@ -1,14 +1,10 @@
 # Plugins
 
-vibestd loads plugins from the vibest home's plugins folder and from `vibest.json`. A `plugins` entry is a path
-(`./`, `../`, `/` or `file://`), a builtin id (`vibest.` is reserved for builtins), or `-id` to remove one. An object
-entry is `{ "plugin", "options" }`. `vibest doctor` names an unknown key, a bad section and an entry it did not load;
-one bad section does not drop the others. The file is JSON with comments and trailing commas, and an edit is read
-without a restart. When a section does not decode: `plugins` and `concurrency` keep the last value that did; `codemode`
-keeps the last allowlist that did; `providers` fails that call and does not apply it when a field vibest reads is invalid; a field it does not read is named and ignored; `defaultVibestHarness` is unset, so a new
-session that nothing else gives a harness asks for one on an interactive terminal (S69), else fails naming `--harness` and `vibest config set defaultVibestHarness <harness>`; there is no built-in default. A missing file is an empty config (`codemode` then uses its default allowlist). Any other read
-error keeps what was in force for `plugins`, `concurrency` and `codemode`, and fails the `providers` call. Each
-capability below says what it is and when it counts as working.
+Vibest loads plugins from its home’s plugins folder and from [vibest.json](config.md). A `plugins` entry is a path
+(`./`, `../`, `/` or `file://`), a builtin id (`vibest.` is reserved for builtins), or `-id` to remove one. An object entry
+is `{ "plugin", "options" }`. `vibest doctor` names entries that did not load. A bad section does not drop the others.
+See [PRV1](providers.md) for provider errors and [CM8](codemode.md#cm8-unknown-codemodevibest-keys-are-reported)
+for CodeMode settings.
 
 ## G1. Listing plugins
 
@@ -148,7 +144,13 @@ plugin keeps no state of its own: it reads each session's last activity, so a vi
 
 ## G21. Tool calls are guarded with `tool.hook("experimental.execute.before")`
 
-The built-in `vibest.guard` registers `tool.hook("experimental.execute.before")` and enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them. A built-in plugin receives `{ session: { sessionId, agent, projectId, projectDir, directory }, tool, input, cwd }`; a user plugin, through the experimental public hook, receives the picked `{ session: { sessionId, agent, directory }, tool, input, cwd }`. Either refuses a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and each increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`).
+The built-in `vibest.guard` checks shell calls for attempts to change or clear `VIBEST_SESSION_ID` when running `vibest`,
+invoke the internal `harness hook` command directly or access `vibest.sock` with a socket or HTTP tool. Other commands are allowed
+unless a plugin refuses them.
+
+A built-in plugin receives `{ session: { sessionId, agent, projectId, projectDir, directory }, tool, input, cwd }`.
+The experimental public hook gives user plugins only `sessionId`, `agent` and `directory` in `session`. Either can return
+`ToolRefused({ reason })`; the harness receives that reason. `GET /api/plugin` counts `calls` and `refused` for each plugin.
 
 ## G22. A failure escaping a plugin does not stop vibestd
 

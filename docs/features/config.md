@@ -1,23 +1,23 @@
 # vibest.json
 
-`~/.vibest/vibest.json` holds the user's settings. It is JSON with comments and trailing commas allowed. vibestd reads it
-when a setting is used and watches it, so an edit applies without a restart, except for `relays`. A bad key is one problem shown by
-`vibest doctor`; that key is not applied and its last valid value stays in effect, and an unknown key is named and
-ignored. Each capability below says what it is and when it counts as working.
+`~/.vibest/vibest.json` accepts comments and trailing commas. Vibest reads settings when needed and watches for edits.
+`vibest doctor` names unknown keys and invalid values. An unknown key is ignored. An invalid setting keeps its last
+valid value, with two exceptions: [provider errors](providers.md) can block decisions, and invalid relays prevent a
+new iroh endpoint from opening. A missing file means no settings.
 
 ## CFG1. Keys
 
-| Key                    | What it sets                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugins`              | Plugins to load: paths (`./`, `../`, `/`, `file://`), opt-in builtin ids (`vibest.`), or `-<id>` to remove one ([plugins.md](plugins.md)) |
-| `concurrency`          | Limits on how many sessions run at once, such as `[{ "max": 4 }]`                                                                         |
-| `defaultVibestHarness` | The harness a new root session (bare `vibest`) uses when none is given; a child keeps its parent's                                        |
-| `defaultVibestRuntime` | The terminal runtime bare `vibest` uses when none is given and none is detected                                                           |
-| `defaultVibestAgent`   | The agent a new root session (bare `vibest`) runs as; unset, an interactive terminal asks each time (S69). `vibest run` starts `general`  |
-| `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                      |
-| `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                            |
-| `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                   |
-| `relays`               | The only iroh relay servers for environments added by code; an edit needs `vibest server restart` ([environments.md](environments.md))    |
+| Key                    | What it sets                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugins`              | Plugins to load: paths (`./`, `../`, `/`, `file://`), opt-in builtin ids (`vibest.`), or `-<id>` to remove one ([plugins.md](plugins.md))     |
+| `concurrency`          | Limits child starts, counting root sessions too, e.g. `[{ "max": 4 }]` ([S9](sessions.md#s9-a-limit-on-running-harnesses))                    |
+| `defaultVibestHarness` | Fallback for a new root session after flags, the agent definition and plugins ([H7](harnesses.md#h7-there-is-no-built-in-default-harness))    |
+| `defaultVibestRuntime` | The terminal runtime bare `vibest` uses when none is given and none is detected                                                               |
+| `defaultVibestAgent`   | Agent for a new root session. When unset, an interactive terminal asks each time ([S69](entry.md#s69-the-first-run-asks-only-what-it-needs)). |
+| `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                          |
+| `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                |
+| `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                       |
+| `relays`               | Allowed iroh relays. Restart an active endpoint with `vibest server restart` after editing ([environments.md](environments.md)).              |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
 and a wrong value is reported by `vibest doctor` without stopping the other keys.

@@ -40,11 +40,11 @@ address is refused, and so are an address and a code together.
   cannot show them. `vibest read --environment-id <uuid>` shows a session's screen either way.
 - vibest must already run on B: after B reboots, start it there first.
 
-`"relays": ["https://relay.example.com"]` in `vibest.json` lists the only iroh relay servers this environment may use;
-vibestd reads it when it starts. An environment whose own relay is not in the list is not dialed, and the error names that
-relay: add it to the list, or set the same relays on both machines and pair again. Without `relays` this side dials any
-relay, and iroh's public relays and lookup service see both machines' public keys and network addresses, never the
-content.
+`"relays": ["https://relay.example.com"]` in `vibest.json` limits this environment to the listed iroh relays. Vibest
+reads the list when it opens the endpoint. Restart vibestd to apply edits to an active endpoint. If the other
+environment uses a relay outside the list, the connection fails and the error names that relay. Add it to the list,
+or set the same relays on both machines and pair again. Without `relays` this side dials any relay. The public iroh
+relays and lookup service see both machines' public keys and network addresses, never the content.
 
 vibestd loads iroh and opens its network socket only when it has a guest, a live invite or an environment added by code.
 Checked by `packages/cli/test/integration/server/environment-invite.test.ts` over a fake iroh network; no test in the
@@ -157,9 +157,8 @@ way and adds B, connected, also when B already speaks this generation and a plai
 release. Without `--install`, an add that cannot connect because B has no vibest or an older one fails without a
 terminal naming `--install` and records nothing; in a terminal it asks first. A B with a newer incompatible vibest
 gets the message to update this environment, with no install offer.
-The E2E check M21 starts B on the previous published release (`OLDER_VERSION` in
-`e2e/src/world/release-build.ts`, downloaded from GitHub Releases) and runs in the E2E jobs of a release and of ci.yml
-started by hand, not on a pull request.
+M21 uses the published build pinned by `OLDER_VERSION` in `e2e/src/world/release-build.ts`. It runs in release and
+manually started E2E jobs, not on pull requests.
 
 ## M24. hc for a B with no terminal runtime
 
@@ -222,8 +221,8 @@ fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/
 
 `vibest status` reports local load. `vibest api experimental.environment.load --environment-id <uuid>` asks B for
 its usable cores, CPU utilization over 200 ms, total and available memory, and working executions. Agent sessions
-can read both. B has 3 s to answer; an unavailable or incompatible peer is not reported as idle. Local status omits
-`load` on failure or after one second. Readings are reused for 5 s, not stored or polled. On macOS available memory
+can read both. B has 3 s to answer; an unavailable or incompatible peer is not reported as idle. Local status returns
+`load: null` on failure or after one second. Readings are reused for 5 s, not stored or polled. On macOS available memory
 includes free, inactive and speculative pages. Linux uses MemAvailable, CPU affinity and the tightest cgroup
 limits up to the root, counting reclaimable page cache as available.
 

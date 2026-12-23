@@ -1,18 +1,16 @@
 # Delivery
 
-Messages between a root session and its sessions: tasks and sends. An execution end sends nothing; an agent sends when it
-decides to, and the reply of an execution is read with `vibest result`. Each capability below says what it is and when it
-counts as working.
+A task starts a session. Agents use `vibest send` to message one another and `vibest result` to read an execution’s reply.
 
 ## S2. Send while busy
 
-`vibest send` to a session that is mid-execution queues the message; once the session is idle, every queued message is
-delivered, together as one prompt in one execution.
+`vibest send` queues a message when the session is busy. Once idle, the session takes queued messages in batches
+(S70), one prompt and one execution per batch.
 
 ## S3. An execution end sends nothing
 
-When a session's execution ends without the session sending anything, nothing is sent to anyone: the execution completes with its
-reply, no message has the session as sender, and the root session's model gets no request.
+Completing an execution records its reply, not a send. By default the root session’s model gets no request. An
+optional [reminder plugin](plugins.md#g18-a-reminder-when-a-subagents-execution-sends-nothing) can send its own message.
 
 ## S4. Send after an interrupt
 
@@ -22,14 +20,13 @@ arrive through the wake line (S86).
 
 ## S74. Steer a working session
 
-`vibest send --steer` is delivered at the session's next step without stopping it; a harness that cannot take it
-mid-turn is interrupted first. Claude Code, Pi and OpenCode take it between tool calls under the line `Steer: arrived
-while you worked.`, the model's next request carries it, and its row is delivered into that execution. Several steers
-waiting together go in one batch, in the order they were sent. A plain send made meanwhile still waits for the execution to end (S2),
-and a session that makes no further tool call gets the steer when the execution ends, first. A typed harness (agy,
-grok) has its running execution ended interrupted, as with `vibest interrupt`, and the steer is the next input, before
-any message queued earlier, batched as in S2 and S70; that needs the right to interrupt the session as well as to send
-to it. To a pull harness a steer needs only the right to send. A routed steer must reach the owner live. A queued return to the sender’s origin cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
+`vibest send --steer` reaches Claude Code, Pi and OpenCode between tool calls (S85). Waiting steers arrive together,
+in order, under `Steer: arrived while you worked.` If there is no further tool call, steers go first when the turn
+ends. A plain send still waits (S2).
+
+For a typed harness (agy, grok), Vibest interrupts the execution first and puts the steer ahead of earlier messages.
+This requires permission to interrupt as well as to send. A pull harness needs only permission to send. A routed steer
+must reach the owner live; a queued return cannot steer ([M2](environments.md#m2-messages-survive-a-lost-connection)).
 On an idle session it is a plain send, a session waiting for a free slot keeps its place, and on a session with no live
 process it is plain pending input, which starts or resumes the session.
 
@@ -62,13 +59,10 @@ received: the draft is still on screen, or it went out with the message.
 
 ## S53. A Claude session takes its messages when idle
 
-A Claude session takes a send when it is idle: the send is one inbox row delivered into one execution of its own, a send
-made while an execution runs waits until it ends and then opens the next execution, and every execution has its own reply.
-Taking a send opens no execution; the send opens one when Claude starts it. A prompt the person types after a send was
-taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
-reply. A send taken and never started ends in a `not_started` execution and is not delivered again. A prompt the person
-types takes nothing: a waiting send starts its own execution when Claude is idle, and a steer reaches a working
-session between tool calls (S85).
+Claude takes a batch when idle (S70). Taking it does not start an execution. If the person types a prompt before
+Claude starts the batch, that prompt gets its own execution and reply. The batch gets the next execution and reply.
+If Claude never accepts the claim, the attempt ends `not_started` and the batch waits for the next take. A steer can
+reach a working session between tool calls (S85).
 
 ## S82. A runtime's idle report does not end an execution
 
@@ -85,23 +79,26 @@ do. Any other message that arrives while that execution is still open stays out 
 
 ## Unconfirmed hand-over
 
-A row is delivered only when a handoff report names its id. A take, a claim, launch arguments, a start report, a working
-terminal, or another input on the same execution do not. What those leave behind stays `delivering`: not delivered again,
-and not a failure. Launch arguments of a resume that failed, or whose harness exited before it took them, are the
-exception: those messages failed (S48). Withdrawal before launch drops that original message. A handoff that failed for a recorded reason is a
-failure, and the two are different. An inbound transfer id is one receipt: a repeat of that inbound id does not enqueue another, also when an
-outbound row carries the same id. `vibest result` and the task line follow the message recorded with the session, not `sent` and not the
-earliest inbox row.
+A handoff report must name the row for it to count as delivered. A take, launch arguments, a start report, terminal
+activity or another input on the same execution is not enough. An expired, unaccepted pull claim returns to `pending`;
+a late acceptance before the next take still delivers it once. If the harness may already have received the input,
+the row stays `delivering`: Vibest neither repeats it nor reports failure. A failed resume or an exit before the
+harness took its launch messages fails those messages (S48). A reported handoff failure also counts as a failure.
+Withdrawal before launch drops the original message.
+
+A repeated inbound transfer id never queues a second message, even when an outbound row has that id.
+`vibest result` and the task line use the message recorded with the session, not `sent` or the earliest inbox row.
 
 ## S11. Claude root session inbox
 
 A Claude root session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
 and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id> on <uuid>)` plus its first line, with its context after the
-conversation is cleared, and after the root session is stopped and resumed in the same pane.
+conversation is cleared, and after the root session is stopped and resumed on the same conversation in a new pane.
 
 ## S12. Pi root session inbox and its screen
 
-A Pi root session takes each message from a session when it is idle, in an execution of its own, also after a server restart.
+An idle Pi root takes a message as a new execution, also after a server restart. Messages already waiting together
+follow the same batching rules as other harnesses (S39, S70).
 A steer is handed to Pi while it works and read before its next model request; a prompt the person types carries what is
 waiting as a vibest message after it.
 
@@ -111,8 +108,8 @@ A change in an agent's terminal status reaches vibestd without waiting for a tim
 
 ## S15. Claude root session across sessions and restarts
 
-A Claude root session with two sessions gets each one's messages matched to it; a message that arrives mid-execution still
-arrives once the execution it interrupted ends; delivery continues after `vibest server restart`.
+A Claude root matches messages to the two sessions that sent them. A plain send during an execution arrives once it
+ends, without interrupting it. Delivery continues after `vibest server restart`.
 
 ## S18. A long first execution keeps its terminal
 
@@ -130,16 +127,15 @@ A send repeated with the same request id gets the same answer and makes one mess
 
 ## S39. Sends from one session merge
 
-Two sends from the same session that are waiting together reach the root session as one message.
+Two consecutive sends from the same session waiting together reach the root session as one message (S70).
 
 ## S70. A backlog reaches a session once, in one file
 
-Messages from sessions, plugins and vibest that wait together are delivered in one execution, whoever sent them; a
-message the user sent is never in the same execution as them, and the user's own messages that wait together go in one
-execution of their own. Whoever sent them, three or more messages in one execution (or two over 16 KiB) are written to
-one file in the Project scratchpad, and the session gets one short vibest message naming that file with one line per
-message; every message is in the file in full, and all of them are delivered in that one execution. A single message is
-delivered as it is. When the file cannot be written, the messages are delivered inline instead.
+A batch contains consecutive messages from the user or consecutive messages from sessions, plugins and Vibest.
+The two groups never mix. A handoff goes alone. Three or more messages, or two over 16 KiB, go into one file in
+the project scratchpad. The session gets one notice naming the file and previewing up to 20 entries. The file holds
+every message in full, delivered in that one execution. A single message arrives as is. If the file cannot be written,
+Vibest delivers the batch inline.
 
 ## S45. A session sends to a root session
 

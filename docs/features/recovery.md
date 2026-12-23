@@ -1,7 +1,7 @@
 # Recovery
 
-What happens when a pane, a harness, herdr or vibestd dies mid-work: no reply is lost and nothing is sent twice. Each
-capability below says what it is and when it counts as working.
+Recovery must preserve every reply and never send the same input twice. Currently, if a harness exits before
+reporting its reply, the execution can fail without reply text (S21).
 
 ## S8. Self-healing and a bad model
 
@@ -10,14 +10,15 @@ does not list is refused before any pane opens, naming the model, and no session
 
 ## S21. Pane killed mid-execution
 
-When a session's pane is killed mid-execution, the execution fails with its failure, the session's process ends (the session stays, and nothing restarts it until
-its next input), and its creator gets one notice that carries the failure, how to
-read its terminal and resume it, and the text of every send that was queued for it and not delivered; the time it took is recorded.
+Killing a pane mid-execution fails the execution and ends the process. Nothing restarts it until the next input.
+Vibest records the elapsed time and tells the creator once what failed, how to read the terminal and how to resume.
+The creator’s notice must include every undelivered send. Currently, messages from other sessions go back to their
+senders instead ([S48](inbox.md#s48-an-undeliverable-send-goes-back-to-its-sender)).
 
 ## S22. Harness killed
 
-When a session's harness process is killed, the same happens as in S21, and the notice ends with the last lines its
-terminal showed (at most 10, each cut to 200 characters with a mark). When anything was left out, the notice says so and
+Killing the harness has the same effect as S21. The notice includes the last lines shown in the terminal (at most
+10, each cut to 200 characters with a mark). When anything was left out, the notice says so and
 names the file in the project's scratchpad that holds every line read (up to 500). vibest then closes that pane (S68), so a day of
 exits leaves no terminals open behind it.
 
