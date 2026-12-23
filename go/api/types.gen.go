@@ -49,6 +49,7 @@ var EndpointExperimentalMcpSkills = Endpoint{ID: "experimental.mcp.skills", Meth
 var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.doctor", Method: "POST", Path: "/api/experimental/runtime/doctor", SSE: false, JSON: true}
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
+var EndpointExperimentalSessionSearch = Endpoint{ID: "experimental.session.search", Method: "GET", Path: "/api/experimental/session/search", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
@@ -170,6 +171,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalRuntimeDoctor,
 	EndpointExperimentalServerConcurrency,
 	EndpointExperimentalServerRequests,
+	EndpointExperimentalSessionSearch,
 	EndpointExperimentalSessionLog,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
@@ -287,6 +289,7 @@ var RouteExperimentalMcpSkills = Route[ExperimentalMcpSkillsResponse]{EndpointEx
 var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{EndpointExperimentalRuntimeDoctor}
 var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
+var RouteExperimentalSessionSearch = Route[ExperimentalSessionSearchResponse]{EndpointExperimentalSessionSearch}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
@@ -428,6 +431,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerConcurrency.Decode(data)
 	case "experimental.server.requests":
 		return true, RouteExperimentalServerRequests.Decode(data)
+	case "experimental.session.search":
+		return true, RouteExperimentalSessionSearch.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
 	case "experimental.session.transcript":
@@ -7687,6 +7692,70 @@ func (v *SessionScreen) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionSearchHitSaidBy string
+
+const SessionSearchHitSaidByUser SessionSearchHitSaidBy = "user"
+const SessionSearchHitSaidByAgent SessionSearchHitSaidBy = "agent"
+const SessionSearchHitSaidBySession SessionSearchHitSaidBy = "session"
+const SessionSearchHitSaidByVibest SessionSearchHitSaidBy = "vibest"
+
+func (v SessionSearchHitSaidBy) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionSearchHitSaidBy", variants: []string{"user", "agent", "session", "vibest"}}
+}
+
+func (v *SessionSearchHitSaidBy) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionSearchHit struct {
+	EnvironmentID    EnvironmentID          `json:"environmentId"`
+	SessionId        string                 `json:"sessionId"`
+	Title            string                 `json:"title"`
+	ProjectId        string                 `json:"projectId"`
+	ProjectDirectory *string                `json:"projectDirectory" vibest:"nullable"`
+	MessageId        string                 `json:"messageId"`
+	SaidBy           SessionSearchHitSaidBy `json:"saidBy"`
+	SaidAt           Float                  `json:"saidAt"`
+	Text             string                 `json:"text"`
+}
+
+func (v SessionSearchHit) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionSearchHit) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionSearchPage struct {
+	Data       []SessionSearchHit        `json:"data"`
+	Cursor     PageCursor                `json:"cursor"`
+	Unread     int64                     `json:"unread"`
+	Unanswered []SessionSearchUnanswered `json:"unanswered"`
+}
+
+func (v SessionSearchPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionSearchPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionSearchUnanswered struct {
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	Name          string        `json:"name"`
+	Message       string        `json:"message"`
+}
+
+func (v SessionSearchUnanswered) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionSearchUnanswered) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionSendInputActor struct {
 	Type          string        `json:"type"`
 	EnvironmentID EnvironmentID `json:"environmentId"`
@@ -11168,6 +11237,20 @@ type ExperimentalRuntimeDoctorResponse = RuntimeDoctorPage
 type ExperimentalServerConcurrencyResponse = ServerConcurrency
 
 type ExperimentalServerRequestsResponse = RequestCountPage
+
+type ExperimentalSessionSearchQuery struct {
+	Query string `json:"query"`
+}
+
+func (v ExperimentalSessionSearchQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalSessionSearchQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalSessionSearchResponse = SessionSearchPage
 
 type ExperimentalSessionLogQuery struct {
 	After *string `json:"after,omitzero"`
