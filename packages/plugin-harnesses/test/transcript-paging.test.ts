@@ -13,6 +13,7 @@ import type { Transcript as T } from "@vibest/schema/transcript"
 import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, type Schema, Stream } from "effect"
 
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
+import { fileTranscript, linesOf } from "../src/transcript-file.ts"
 
 const HOME = "/home/u"
 const DIRECTORY = "/work/repo"
@@ -45,21 +46,20 @@ const noop = FileSystem.makeNoop({})
 const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
   options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
 
+const disk = FileSystem.makeNoop({
+  stream: (path, options) =>
+    path === FILE ? Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options))) : noop.stream(path),
+})
+
 const claude: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("claude"),
-  transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
+  transcript: fileTranscript(disk, claudeTranscriptPath, claudeTranscript),
 }
 
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      FileSystem.layerNoop({
-        stream: (path, options) =>
-          path === FILE
-            ? Stream.make(new TextEncoder().encode(file.text).subarray(startOf(options)))
-            : noop.stream(path),
-      }),
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: () =>
@@ -90,11 +90,11 @@ const toolOf = (message: T.Message | undefined) => message?.parts.find((part) =>
 
 describe("Claude transcript paging", () => {
   it.effect(
-    "over a long history: the latest page, older pages back to the first message, and a tool result written later comes back as the one message it completes",
+    "over a long history: the latest page without a line still being written, older pages back to the first message, and a tool result written later comes back as the one message it completes",
     () =>
       Effect.gen(function* () {
         const service = yield* Transcript.Service
-        file.text = history + call
+        file.text = `${history}${call}{"uuid":"half a line`
 
         const first = yield* service.page("ses_a", { limit: 50 })
         assert.lengthOf(first.messages, 50)
@@ -109,7 +109,7 @@ describe("Claude transcript paging", () => {
         }
 
         const whole = new TextEncoder().encode(history + call)
-        const decoded = claudeTranscript(Transcript.linesOf(whole, CONVERSATION).lines)
+        const decoded = claudeTranscript(linesOf(whole, CONVERSATION))
         assert.deepStrictEqual(
           seen.map((m) => m.id),
           decoded.map((m) => m.id),
@@ -128,7 +128,7 @@ describe("Claude transcript paging", () => {
         assert.deepInclude(done.parts.at(-1), { type: "text", text: "All green." })
 
         const quiet = yield* service.page("ses_a", { after: after.cursor.after!, limit: 50 })
-        assert.deepStrictEqual(quiet.messages, [])
+        assert.deepStrictEqual(quiet, after, "nothing new is the last message again")
 
         const ref = toolOf(done)?.callProviderMetadata.vibest.ref
         assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })

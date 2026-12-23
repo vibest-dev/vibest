@@ -72,10 +72,10 @@ export interface TranscriptSource {
   readonly harnessSessionId: string
 }
 
-export interface TranscriptReader {
-  readonly path: (source: TranscriptSource) => string
-  readonly decode: Transcript.Decode
-}
+export type TranscriptReader = (
+  source: TranscriptSource,
+  from: number,
+) => Effect.Effect<ReadonlyArray<Transcript.Message>>
 
 export interface HarnessDefinition {
   readonly id: string

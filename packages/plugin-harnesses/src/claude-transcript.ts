@@ -103,7 +103,7 @@ const claudeEdit: EditOf = (toolName, input, detail) => {
   const path = T.field(input, PATH_KEYS)
   const counts = path === undefined ? undefined : (patchCounts(detail) ?? snippetCounts(toolName, input))
 
-  return path === undefined || counts === undefined || !EDIT_TOOLS.has(toolName) ? undefined : { path, ...counts }
+  return path === undefined || counts === undefined || !EDIT_TOOLS.has(toolName) ? [] : [{ path, ...counts }]
 }
 
 const outputOf = (content: Schema.Json | undefined): string =>

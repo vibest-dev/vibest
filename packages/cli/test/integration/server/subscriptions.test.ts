@@ -101,7 +101,10 @@ const fakeEnvironment = (options: {
       yield* plugin.effect(ctx)
 
       return added[0]!
-    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(FileSystem.FileSystem, FileSystem.makeNoop({})),
+    )
 
   const definitions = Effect.all([registered(claudePlugin), registered(piPlugin)]).pipe(
     Effect.map(([claudeDefinition, piDefinition]) => [claudeDefinition, piDefinition]),

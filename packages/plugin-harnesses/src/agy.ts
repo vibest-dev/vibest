@@ -5,6 +5,7 @@ import { agyTranscript, agyTranscriptPath } from "./agy-transcript.ts"
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
+import { fileTranscript } from "./transcript-file.ts"
 
 export const agyModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const start = lines.findIndex((line) => line.startsWith("{"))
@@ -167,11 +168,11 @@ const agyDefinition: Harness.HarnessDefinition = {
   prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
-  transcript: { path: agyTranscriptPath, decode: agyTranscript },
 }
 
 export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   ...agyDefinition,
+  transcript: fileTranscript(fs, agyTranscriptPath, agyTranscript),
   executionEnd: (event) => {
     const end = agyExecutionEnd(event)
 

@@ -121,6 +121,8 @@ export class PartNotFound extends GuidedError<PartNotFound>()(
   }),
 ) {}
 
+export const refAt = (key: string, at: number) => `${key}:${at}`
+
 export interface Line {
   readonly ref: string
   readonly text: string

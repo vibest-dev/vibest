@@ -40,33 +40,35 @@ const replaced = (input: Schema.Json, target: ReadonlyArray<string>, replacement
 const agyEdit: EditOf = (toolName, input) => {
   const path = T.field(input, PATH_KEYS)
 
-  if (path === undefined) return undefined
+  if (path === undefined) return []
 
   switch (toolName) {
     case "write_file":
     case "write_to_file":
-      return { path, added: lines(input, ["Content", "CodeContent"]), removed: 0 }
+      return [{ path, added: lines(input, ["Content", "CodeContent"]), removed: 0 }]
     case "edit_file":
     case "replace_file_content":
-      return { path, ...replaced(input, ["Target", "TargetContent"], ["Replacement", "ReplacementContent"]) }
+      return [{ path, ...replaced(input, ["Target", "TargetContent"], ["Replacement", "ReplacementContent"]) }]
     case "multi_replace_file_content": {
       const chunks =
         Predicate.isObject(input) && "ReplacementChunks" in input && Array.isArray(input.ReplacementChunks)
           ? input.ReplacementChunks
           : []
 
-      return chunks.reduce<typeof T.Edit.Type>(
-        (sum, chunk) => {
-          const counts = replaced(chunk, ["TargetContent", "Target"], ["ReplacementContent", "Replacement"])
+      return [
+        chunks.reduce<typeof T.Edit.Type>(
+          (sum, chunk) => {
+            const counts = replaced(chunk, ["TargetContent", "Target"], ["ReplacementContent", "Replacement"])
 
-          return { path, added: sum.added + counts.added, removed: sum.removed + counts.removed }
-        },
-        { path, added: 0, removed: 0 },
-      )
+            return { path, added: sum.added + counts.added, removed: sum.removed + counts.removed }
+          },
+          { path, added: 0, removed: 0 },
+        ),
+      ]
     }
   }
 
-  return undefined
+  return []
 }
 
 const SKIPPED = new Set(["SYSTEM_MESSAGE"])

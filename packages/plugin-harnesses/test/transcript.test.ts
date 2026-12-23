@@ -1,44 +1,17 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { linesOf } from "@vibest/core/session/transcript"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { Schema } from "effect"
 
 import { agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript } from "../src/claude-transcript.ts"
-
-const resultOf = (part: T.ToolPart) => {
-  switch (part.state) {
-    case "output-available":
-      return part.output
-    case "output-error":
-      return part.errorText
-    case "input-available":
-      return ""
-  }
-}
+import { linesOf } from "../src/transcript-file.ts"
+import { conversation } from "./shown.ts"
 
 const fixture = (name: string) =>
   linesOf(new Uint8Array(fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))), "key")
-
-const shown = (part: T.Part) => {
-  switch (part.type) {
-    case "text":
-      return `text:${part.text}`
-    case "reasoning":
-      return `reasoning:${part.text}`
-    case "dynamic-tool":
-      return ["tool", part.toolName, part.state, resultOf(part), part.callProviderMetadata.vibest.title].join(":")
-    case "data-vibest-edit":
-      return `edit:${part.data.path}:+${part.data.added}-${part.data.removed}`
-    case "data-vibest-notice":
-      return `notice:${part.data.kind}:${part.data.text}`
-  }
-}
-
-const conversation = (messages: ReadonlyArray<T.Message>) => messages.map((m) => [m.role, m.parts.map(shown)])
 
 const standard = <S extends Schema.Codec<unknown, unknown>>(schema: S) =>
   Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))
@@ -59,7 +32,7 @@ const assignableToAny: UIMessage = {} as T.Message
 
 describe("transcript decoders", () => {
   it("Claude: the active branch after a rewind, a tool and its result as one part, an edit as path and the lines it changed (Claude's own patch, else a line diff), compaction and unknown lines as notices", async () => {
-    const { lines } = fixture("claude-transcript.jsonl")
+    const lines = fixture("claude-transcript.jsonl")
     const messages = claudeTranscript(lines)
 
     assert.deepStrictEqual(conversation(messages), [
@@ -93,7 +66,7 @@ describe("transcript decoders", () => {
   })
 
   it("agy: tool calls pair with the steps after them in order, an edit tool becomes an edit, errors and unknown steps show", async () => {
-    const messages = agyTranscript(fixture("agy-transcript.jsonl").lines)
+    const messages = agyTranscript(fixture("agy-transcript.jsonl"))
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:Fix the failing test"]],
@@ -147,8 +120,8 @@ describe("transcript decoders", () => {
         .filter((p) => p.type === "dynamic-tool")
         .at(-1)
 
-    const claude = pending(claudeTranscript(fixture("claude-transcript.jsonl").lines.slice(0, 8)))
-    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").lines.slice(0, 6)))
+    const claude = pending(claudeTranscript(fixture("claude-transcript.jsonl").slice(0, 8)))
+    const agy = pending(agyTranscript(fixture("agy-transcript.jsonl").slice(0, 6)))
 
     assert.deepInclude(claude, { toolName: "Edit", state: "input-available", input: { path: "/work/repo/src/sum.ts" } })
     assert.deepInclude(agy, {
