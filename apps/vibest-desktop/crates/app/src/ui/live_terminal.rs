@@ -275,7 +275,7 @@ impl Render for LiveTerminal {
         // The text below stays within reach while the terminal is out of it.
         let reached = |view: &&Entity<TerminalView>| self.live || !view.read(cx).lost;
         let Some(view) = self.view().filter(reached).cloned() else {
-            return div().into_any_element();
+            return div().track_focus(&self.focus).into_any_element();
         };
         let opacity = if self.live { 1_f32 } else { 0. };
         let opacity = transition("reveal", opacity, Transition::new(REVEAL), window, cx);

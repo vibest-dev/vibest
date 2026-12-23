@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
-use gpui_kit::{App, FontWeight, Hsla, Window, rgba};
+use gpui_kit::{App, FontWeight, Hsla, Rems, Window, rems, rgba};
 use serde_json::json;
 
 use crate::glass;
@@ -23,6 +23,20 @@ pub const TERMINAL: f32 = 14.;
 pub const TERMINAL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 /// The file of MONO at TERMINAL_WEIGHT, for its line height and underline: CoreText does not find a bundled font by name.
 pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
+
+/// The text size GPUI counts a rem as, without zoom.
+const REM: f32 = 16.;
+
+/// A size of the interface in points, which follows the zoom. In `px`, which does not, stay hairlines, shadows, the
+/// room of the traffic lights and the terminal's text.
+pub fn scaled(points: f32) -> Rems {
+    rems(points / REM)
+}
+
+/// How far the interface is zoomed: what the window measures in pixels is this much more than its points.
+pub fn zoom(window: &Window) -> f32 {
+    f32::from(window.rem_size()) / REM
+}
 
 pub fn color(c: Rgba) -> Hsla {
     rgba(c.0).into()

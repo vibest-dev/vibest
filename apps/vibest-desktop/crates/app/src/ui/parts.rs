@@ -2,14 +2,13 @@
 //! card.ts, mark-tile.ts, tool-tile.ts).
 
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
-
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla, InteractiveElement,
     IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
@@ -19,14 +18,14 @@ use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
-use vibest_state::panel_tabs::{TabSize, TabStrip, panel_tab_size, panel_tab_strip};
+use vibest_state::panel_tabs::{PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
 
 use crate::assets;
 use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, ROW_HEIGHT, TITLE, hex, palette, scaled,
 };
 use crate::theme::Palette;
 
@@ -50,7 +49,7 @@ pub fn pane(cx: &App) -> Div {
     gpui_kit::component::v_flex()
         .h_full()
         .min_w_0()
-        .rounded(px(RADIUS))
+        .rounded(scaled(RADIUS))
         .border_1()
         .border_color(color(p.border))
         .bg(color(p.background))
@@ -63,11 +62,11 @@ pub fn bar() -> Div {
         .flex()
         .flex_none()
         .items_center()
-        .h(px(BAR_HEIGHT))
-        .pt(px(BAR_PAD))
-        .px(px(EDGE))
-        .gap(px(4.))
-        .text_size(px(BODY))
+        .h(scaled(BAR_HEIGHT))
+        .pt(scaled(BAR_PAD))
+        .px(scaled(EDGE))
+        .gap(scaled(4.))
+        .text_size(scaled(BODY))
 }
 
 /// The room between two panes. A drag on it carries `edge`, for the listener that resizes them.
@@ -75,7 +74,7 @@ pub fn divider<T: 'static>(name: &'static str, edge: T) -> impl IntoElement {
     div()
         .id(name)
         .flex_none()
-        .w(px(GAP))
+        .w(scaled(GAP))
         .h_full()
         .cursor_col_resize()
         .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
@@ -85,7 +84,7 @@ pub fn divider<T: 'static>(name: &'static str, edge: T) -> impl IntoElement {
 /// A tab's look (tokens.ts cardTab): a card while it is selected.
 pub fn card_tab(tab: Stateful<Div>, on: bool, p: &Palette) -> Stateful<Div> {
     let (hover, foreground) = (color(p.hover), color(p.foreground));
-    tab.rounded(px(RADIUS))
+    tab.rounded(scaled(RADIUS))
         .when(on, |el| {
             el.bg(color(p.selected))
                 .border_1()
@@ -111,7 +110,7 @@ pub fn icon(name: &str, size: f32) -> Icon {
         false => format!("mods/workspace-chrome/{name}.svg"),
     };
     debug_assert!(assets::icon(&path).is_some(), "no icon {path}");
-    Icon::empty().path(path).size(px(size)).flex_none()
+    Icon::empty().path(path).size(scaled(size)).flex_none()
 }
 
 /// A machine's icon, by the kind of machine it says it is (machine-icons.ts).
@@ -140,12 +139,12 @@ pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, 
     let (hover, foreground) = (color(p.hover), color(p.foreground));
     let button = div()
         .id(id(name))
-        .size(px(HIT_BOX))
+        .size(scaled(HIT_BOX))
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(RADIUS))
+        .rounded(scaled(RADIUS))
         .when(on, |el| el.bg(color(p.selected)))
         .text_color(if on { foreground } else { color(p.muted) })
         .hover(move |s| s.bg(hover).text_color(foreground))
@@ -170,15 +169,15 @@ pub fn pill(
         .id(id(name))
         .flex()
         .flex_none()
-        .h(px(ROW_HEIGHT))
-        .px(px(CONTROL_INSET_X))
+        .h(scaled(ROW_HEIGHT))
+        .px(scaled(CONTROL_INSET_X))
         .items_center()
         .justify_center()
-        .rounded(px(RADIUS))
+        .rounded(scaled(RADIUS))
         .border_1()
         .border_color(color(if solid { p.solid } else { p.border }))
         .bg(color(if solid { p.solid } else { p.background }))
-        .text_size(px(META))
+        .text_size(scaled(META))
         .text_color(color(match (disabled, primary) {
             (true, _) => p.dim,
             (false, true) => p.solid_foreground,
@@ -208,41 +207,6 @@ pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement 
         }
     }
 }
-
-/// Where a project's favicon is in its folder on this machine (project-mark.ts FAVICONS), if it has one.
-pub fn favicon_of(group: &ProjectGroup) -> Option<PathBuf> {
-    let folder = group.members.iter().find(|m| m.place.label.is_none())?;
-    let folder = Path::new(&folder.project.project.directory);
-    FAVICONS
-        .iter()
-        .map(|file| folder.join(file))
-        .find(|path| path.is_file())
-}
-
-const FAVICONS: [&str; 22] = [
-    "favicon.svg",
-    "favicon.ico",
-    "favicon.png",
-    "public/favicon.svg",
-    "public/favicon.ico",
-    "public/favicon.png",
-    "app/favicon.ico",
-    "app/favicon.png",
-    "app/icon.svg",
-    "app/icon.png",
-    "app/icon.ico",
-    "src/favicon.ico",
-    "src/favicon.svg",
-    "src/app/favicon.ico",
-    "src/app/icon.svg",
-    "src/app/icon.png",
-    "assets/icon.svg",
-    "assets/icon.png",
-    "assets/logo.svg",
-    "assets/logo.png",
-    ".idea/icon.svg",
-    "web/favicon.png",
-];
 
 /// An app-icon tile: the card of crate::icons in one colour, with its content.
 fn app_tile(size: f32, fill: Hsla, content: impl IntoElement) -> Div {
@@ -290,10 +254,14 @@ impl Default for Reveal {
 }
 
 impl Reveal {
-    /// How a row of the panel's tabs scrolls in this frame.
-    pub fn strip(&self, count: usize) -> (TabSize, TabStrip) {
-        let (room, offset) = (self.room.get(), -f32::from(self.scroll.offset().x));
-        (panel_tab_size(room), panel_tab_strip(room, count, offset, self.to))
+    /// How a row of the panel's tabs scrolls in this frame, in points at this zoom.
+    pub fn strip(&self, count: usize, zoom: f32) -> (PanelTabSize, PanelTabStrip) {
+        let room = self.room.get() / zoom;
+        let offset = -f32::from(self.scroll.offset().x) / zoom;
+        (
+            panel_tab_size(room),
+            panel_tab_strip(room, count, offset, self.to, None),
+        )
     }
 
     /// Keeps the item with this key, at this place in the list, in view.
@@ -345,7 +313,7 @@ pub fn status_word(status: AgentStatus, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .flex_none()
-            .text_size(px(META))
+            .text_size(scaled(META))
             .text_color(tone(status, cx))
             .child(label)
             .into_any_element(),
@@ -364,17 +332,17 @@ pub fn empty_state(title: &'static str, description: impl Into<SharedString>, cx
         .size_full()
         .items_center()
         .justify_center()
-        .gap(px(INLINE_GAP))
+        .gap(scaled(INLINE_GAP))
         .child(
             div()
-                .text_size(px(TITLE))
+                .text_size(scaled(TITLE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color(p.foreground))
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(META))
+                .text_size(scaled(META))
                 .text_color(color(p.muted))
                 .child(description.into()),
         )
@@ -383,9 +351,9 @@ pub fn empty_state(title: &'static str, description: impl Into<SharedString>, cx
 
 pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
     h_flex()
-        .h(px(ROW_HEIGHT))
-        .px(px(CARD_INSET_X))
-        .text_size(px(META))
+        .h(scaled(ROW_HEIGHT))
+        .px(scaled(CARD_INSET_X))
+        .text_size(scaled(META))
         .font_weight(FontWeight::MEDIUM)
         .text_color(tone)
         .child(text.to_string())
@@ -393,7 +361,7 @@ pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
 
 /// A surface that stands out from its pane (tokens.ts raisedSurface).
 pub fn raised<E: Styled>(el: E, p: &Palette) -> E {
-    el.rounded(px(RADIUS))
+    el.rounded(scaled(RADIUS))
         .border_1()
         .border_color(color(p.border))
         .bg(color(p.selected))
@@ -402,8 +370,8 @@ pub fn raised<E: Styled>(el: E, p: &Palette) -> E {
 pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
     raised(v_flex().id(id(name)), p)
         .flex_none()
-        .px(px(CARD_INSET_X))
-        .py(px(CARD_INSET_Y))
+        .px(scaled(CARD_INSET_X))
+        .py(scaled(CARD_INSET_Y))
 }
 
 /// What a button or a tag on a hovered surface turns to under the pointer (tokens.ts hoverFill).
@@ -428,12 +396,15 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> Icon {
 /// What a tab of the panel says when it has nothing to show (panel-parts.ts paneText).
 pub fn pane_text(text: &'static str, p: &Palette) -> Div {
     div()
-        .p(px(PANEL_INSET))
-        .text_size(px(BODY))
+        .p(scaled(PANEL_INSET))
+        .text_size(scaled(BODY))
         .text_color(color(p.muted))
         .child(text)
 }
 
 pub fn small(text: impl Into<String>, p: &Palette) -> Div {
-    div().text_size(px(META)).text_color(color(p.muted)).child(text.into())
+    div()
+        .text_size(scaled(META))
+        .text_color(color(p.muted))
+        .child(text.into())
 }
