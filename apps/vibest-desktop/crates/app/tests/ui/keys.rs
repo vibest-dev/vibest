@@ -1,14 +1,18 @@
 //! The window's keys.
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext as _, TestAppContext};
+use gpui_kit::{AppContext as _, Modifiers, TestAppContext};
 use serde_json::{Value, json};
 use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::store::{Page, PanelMode};
+use vibest_state::groups::ProjectGroup;
+use vibest_state::model::Session;
 use vibest_state::project_tabs::terminal_tab_key;
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
-use crate::{frame, groups_of, open_window, press, snapshot_of, tab};
+use crate::overlay::hold;
+use crate::terminals::{channel, live, on_core, two_tabs, types};
+use crate::{click, frame, groups_of, no_start, open_on, open_window, press, snapshot_of, tab, until, with_screens};
 
 #[gpui_kit::test]
 fn the_keys_change_what_the_window_shows(cx: &mut TestAppContext) {
@@ -27,6 +31,38 @@ fn the_keys_change_what_the_window_shows(cx: &mut TestAppContext) {
         assert!(!store.sidebar_open());
         assert_eq!(store.panel_mode(), PanelMode::Hidden);
     });
+}
+
+#[gpui_kit::test]
+fn what_the_person_chooses_has_the_keyboard(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (snapshot, attaches, cores) = on_core("keyboard", 1, |_| None);
+    let group = two_tabs(&snapshot);
+    let groups = groups_of(&snapshot);
+    let is_other = |g: &ProjectGroup| g.key != group.key && !g.tops.is_empty();
+    let other = groups.iter().position(is_other).expect("a second project");
+    let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    let mut core = None;
+    let mut types_into = |cx: &mut TestAppContext, key: &str, session: &Session| {
+        until(cx, window, |window| {
+            live(window) && channel(&attaches, session).is_some()
+        });
+        let core = core.get_or_insert_with(|| cores.recv().unwrap());
+        types(cx, window, core, key, channel(&attaches, session).unwrap());
+    };
+
+    click(cx, window, format!("project-{}", group.key));
+    types_into(cx, "a", &group.tops[0]);
+    press(cx, window, &format!("ctrl-{}", other + 1));
+    types_into(cx, "b", &groups[other].tops[0]);
+    hold(cx, window, Modifiers::control());
+    press(cx, window, "ctrl-tab");
+    hold(cx, window, Modifiers::none());
+    types_into(cx, "c", &group.tops[0]);
+    press(cx, window, "cmd-t");
+    frame(cx, window);
+    press(cx, window, "cmd-2");
+    types_into(cx, "d", &group.tops[1]);
 }
 
 #[gpui_kit::test]
