@@ -211,8 +211,8 @@ root started with `vibest -- <prompt>`. On resume, the supplied text is a messag
 | `prompt`          | `string`                             | write      | the first prompt for a new session                                           | `SessionStart.prompt`                            |
 | `files`           | `ReadonlyArray<string>`              | read       | absolute paths of the session copies of `--file` attachments; `[]` if none   | `SessionStart.files`                             |
 | `agent`           | `string`                             | read       | the agent id of the session (`--agent` or the one chosen for it)             | `SessionStart.agent`                             |
-| `directory`       | `string`                             | read       | the directory the session will run in                                        | `SessionStart.directory`                         |
-| `parentSessionId` | `string \| undefined`                | read       | the session that started this one; `undefined` for a root session            | `SessionStart.parentSessionId`                   |
+| `directory`       | `string`                             | read       | the start directory, before a child worktree is created or selected          | `SessionStart.directory`                         |
+| `parentSessionId` | `string \| undefined`                | read       | the local parent; `undefined` for roots and remotely dispatched children     | `SessionStart.parentSessionId`                   |
 | `harnesses`       | `ReadonlyArray<Session.HarnessInfo>` | read       | every harness vibest knows and whether it can start                          | `SessionStart.harnesses` (`Session.HarnessInfo`) |
 | `harness`         | `string \| undefined`                | write      | the harness id to run; `undefined` lets a later plugin or the default decide | `SessionStart.harness`                           |
 | `provider`        | `string \| undefined`                | write      | the provider, for a harness that has several                                 | `SessionStart.provider`                          |
@@ -232,7 +232,7 @@ Harness, provider and model are one group, decided in this order on a new start:
 
 The routing record names who set each field: `flag`, `agent:<id>`, `parent`, `plugin:<id>`, `default` or `stored`.
 
-**Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before any terminal or worktree exists, and the
+**Refuse**: fail with `new SessionRefused({ reason })` (the Promise form throws it). The start fails before Vibest creates a terminal or worktree, and the
 caller (for example `vibest run`) prints the reason. **Crash or timeout**: the start fails the same way with
 `plugin <id> crashed: <error>` or `plugin <id> timed out after 5s`.
 
@@ -245,10 +245,10 @@ started and is not archived, and one waiting to start. A stopped session is omit
 an archived session is omitted. `get(sessionId)` answers one session, stopped or archived included, or `undefined`
 when the id is unknown.
 
-Each `Session.Info` identifies the session by `environmentId` and `sessionId`, with `projectId` and a nullable
-`parentSessionId` (null for a root). Its `state` is `queued`, `running`, `open`, `stopped` or `archived`. This is
-separate from the agent’s observed status. `execution` is the open or latest execution, if any; its `outcome`
-is null until it ends. A successful execution ends with `completed`.
+Each `Session.Info` identifies the session by `environmentId` and `sessionId`. It includes `projectId` and a local
+`parentSessionId` (null for roots and remotely dispatched children). Its `state` is `queued`, `running`, `open`,
+`stopped` or `archived`, separate from the agent’s observed status. `execution` is the open or latest execution,
+if any; its `outcome` is null until it ends. A successful execution ends with `completed`.
 
 `Session.Info` is this list and get shape, not the full `vibest ls` row.
 
@@ -311,12 +311,12 @@ Fires in this environment, before `start.before`, when a start here names no age
 forwards to another environment: the agent is chosen here and sent with the call, and the other environment does not ask again.
 A caller that names an agent is final and this hook is not asked.
 
-| Field             | Type                  | Read/write | Meaning                               | Picked from                   |
-| ----------------- | --------------------- | ---------- | ------------------------------------- | ----------------------------- |
-| `directory`       | `string`              | read       | the directory the session will run in | `AgentChoice.directory`       |
-| `parentSessionId` | `string \| undefined` | read       | the session that starts it            | `AgentChoice.parentSessionId` |
-| `prompt`          | `string`              | read       | its task                              | `AgentChoice.prompt`          |
-| `agent`           | `string \| undefined` | write      | the agent id to use                   | `AgentChoice.agent`           |
+| Field             | Type                  | Read/write | Meaning                                                             | Picked from                   |
+| ----------------- | --------------------- | ---------- | ------------------------------------------------------------------- | ----------------------------- |
+| `directory`       | `string`              | read       | the start directory, before a child worktree is created or selected | `AgentChoice.directory`       |
+| `parentSessionId` | `string \| undefined` | read       | the parent in the environment choosing the agent, if any            | `AgentChoice.parentSessionId` |
+| `prompt`          | `string`              | read       | its task                                                            | `AgentChoice.prompt`          |
+| `agent`           | `string \| undefined` | write      | the agent id to use                                                 | `AgentChoice.agent`           |
 
 For a root session `agent` starts as `defaultVibestAgent` from `vibest.json` (unset when there is none); for any other start (a
 `vibest run`, local or dispatched from another environment) it starts unset. The built-in `vibest.agent` hook runs before a user hook and sets `general` when `agent` is unset. A user hook sees that
@@ -405,7 +405,7 @@ export default Plugin.define({
 
 ### A policy that refuses
 
-Refuse agent runs in a protected checkout, named in the plugin's options:
+Refuse starts from directories whose paths begin with a configured prefix:
 
 ```ts
 import { Plugin, SessionRefused } from "@vibest/plugin"
@@ -419,7 +419,7 @@ export default Plugin.define({
     return session
       .hook("start.before", (event) =>
         protectedDirs.some((dir) => event.directory.startsWith(dir))
-          ? Effect.fail(new SessionRefused({ reason: `${event.directory} is protected; run in a worktree` }))
+          ? Effect.fail(new SessionRefused({ reason: `${event.directory} is protected` }))
           : Effect.void,
       )
       .pipe(Effect.asVoid)
@@ -431,7 +431,7 @@ export default Plugin.define({
 
 ### A notifier
 
-Tell a session's parent when one of its subagents fails, once per execution:
+Notify the local parent once per failed execution, if there is one:
 
 ```ts
 import { Plugin } from "@vibest/plugin"
@@ -460,7 +460,7 @@ export default Plugin.define({
 })
 ```
 
-The same notifier in the Promise form:
+The Promise form also skips sessions without a local parent:
 
 ```ts
 import { Plugin } from "@vibest/plugin"
