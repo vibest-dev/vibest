@@ -55,16 +55,16 @@ pub fn start(folder: Option<PathBuf>, cx: &mut App) {
     if let Some(zoom) = zoom.filter(|zoom| *zoom != get(cx).zoom) {
         change(cx, |settings| settings.zoom = zoom);
     }
+    let mut known = texts(&folder);
     let follow = cx.spawn(async move |cx| {
         let Some(watch) = Watch::new(&folder) else { return };
-        let mut known = texts(&folder);
         loop {
-            watch.changed().await;
             let now = texts(&folder);
             if now != known {
                 known = now;
                 cx.update(read);
             }
+            watch.changed().await;
         }
     });
     follow.detach();
