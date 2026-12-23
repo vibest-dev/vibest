@@ -1,8 +1,9 @@
 //! A project (herdr-app vibest-topbar, vibest-panel-tabs, vibest-agents): its sessions as tabs over the selected
 //! session's terminal, and the panel beside it with Overview, Agents and Issues.
 //!
-//! The terminal is read-only: it shows the session's screen as vibestd reads it (`session.read`), read again when
-//! the session's activity or status changes. Typing into it needs a terminal vibestd does not serve.
+//! The terminal is the session's own while herdr-core runs it here (live_terminal.rs). Otherwise, and until it is
+//! attached, the pane shows the session's screen as vibestd reads it (`session.read`), read again when the session's
+//! activity or status changes, and says why it is not live.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
@@ -53,7 +54,7 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
     let Some((group, tab, data)) = desktop.project() else {
         return div().into_any_element();
     };
-    let terminal = (!desktop.panel_full).then(|| terminal(desktop, group, cx));
+    let terminal = (!desktop.panel_full).then(|| terminal(desktop, group, window, cx));
     let panel = desktop.panel_open.then(|| panel(desktop, group, tab, data, cx));
     h_flex()
         .flex_1()
@@ -110,7 +111,7 @@ fn session_tab(session: &Session, group: &ProjectGroup, active: bool, cx: &mut C
         .into_any_element()
 }
 
-fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
+fn terminal(desktop: &Desktop, group: &ProjectGroup, window: &Window, cx: &mut Context<Desktop>) -> AnyElement {
     let p = palette(cx);
     let selected = desktop.selected_session(group);
     let mut shown: Vec<&Session> = group.tops.iter().collect();
@@ -143,36 +144,29 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) 
             "Start one from a terminal in the project folder: vibest".into(),
             p,
         ),
-        Some(session) => match &desktop.screen.text {
-            Some(text) if desktop.screen.key == session.key() => v_flex()
-                .id("terminal")
-                .flex_1()
-                .min_h_0()
-                .px(px(CARD_INSET_X))
-                .py(px(8.))
-                .overflow_y_scroll()
-                .font_family(MONO)
-                .text_size(px(13.))
-                .text_color(color(p.foreground))
-                .children(
-                    text.trim_end()
-                        .lines()
-                        .map(|line| div().h(px(SCREEN_LINE)).whitespace_nowrap().child(line.to_string())),
-                )
-                .into_any_element(),
-            _ => placeholder(
-                "Terminal",
-                format!(
-                    "{}'s screen shows here once vibest reads it. Typing into the session needs a terminal, which vibestd does not serve yet.",
-                    session.session.title
-                ),
-                p,
-            ),
-        },
+        Some(session) => v_flex()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .when(!desktop.shows_live(session, cx), |el| {
+                el.children(still(desktop, session, cx))
+            })
+            .children(
+                desktop
+                    .terminal
+                    .clone()
+                    .map(|terminal| div().absolute().inset_0().child(terminal)),
+            )
+            .into_any_element(),
     };
+    let focused = desktop
+        .terminal
+        .as_ref()
+        .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx));
     pane(cx)
         .flex_1()
         .min_w(px(320.))
+        .when(focused, |el| el.border_color(color(p.dim)))
         .child(
             bar(cx)
                 .child(
@@ -192,6 +186,60 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) 
         )
         .child(screen)
         .into_any_element()
+}
+
+/// The session's screen as it was last read, and why it is not live.
+fn still(desktop: &Desktop, session: &Session, cx: &App) -> Vec<AnyElement> {
+    let p = palette(cx);
+    let why = match desktop.cores.place(&session.session) {
+        None => None,
+        Some(Err(why)) => Some(why),
+        Some(Ok(_)) => desktop
+            .terminal
+            .as_ref()
+            .and_then(|terminal| terminal.read(cx).refusal().map(String::from)),
+    };
+    let Some(text) = desktop
+        .screen
+        .text
+        .as_ref()
+        .filter(|_| desktop.screen.key == session.key())
+    else {
+        let text =
+            why.unwrap_or_else(|| format!("{}'s screen shows here once vibest reads it.", session.session.title));
+        return vec![placeholder("Terminal", text, p)];
+    };
+    let screen = v_flex()
+        .id("terminal")
+        .flex_1()
+        .min_h_0()
+        .px(px(CARD_INSET_X))
+        .py(px(8.))
+        .overflow_y_scroll()
+        .font_family(MONO)
+        .text_size(px(13.))
+        .text_color(color(p.foreground))
+        .children(
+            text.trim_end()
+                .lines()
+                .map(|line| div().h(px(SCREEN_LINE)).whitespace_nowrap().child(line.to_string())),
+        )
+        .test_support();
+    let why = why.map(|why| {
+        div()
+            .id("terminal-not-live")
+            .flex_none()
+            .px(px(CARD_INSET_X))
+            .py(px(CARD_INSET_Y))
+            .border_t_1()
+            .border_color(color(p.border))
+            .text_size(px(META))
+            .text_color(color(p.muted))
+            .child(why)
+            .test_support()
+            .into_any_element()
+    });
+    std::iter::once(screen.into_any_element()).chain(why).collect()
 }
 
 /// A bounded placeholder where a pane has nothing to show.

@@ -11,7 +11,7 @@ use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, RETRY, Snapshot};
 use vibest_desktop::style;
 use vibest_desktop::terminal;
-use vibest_desktop::ui::{Desktop, Start, TITLE_BAR};
+use vibest_desktop::ui::{Cores, Desktop, Start, TITLE_BAR};
 
 fn fixture() -> Option<serde_json::Value> {
     let args: Vec<String> = std::env::args().collect();
@@ -83,6 +83,11 @@ fn main() {
     let fixture = fixture();
     let wake = Arc::new(Notify::new());
     let start = starter(fixture.is_some(), wake.clone());
+    // A fixture names terminals that are not on this machine's core.
+    let cores = Cores::new(match fixture {
+        Some(_) => |_| None,
+        None => |name| std::env::var(name).ok(),
+    });
     let (snapshots, calls) = connect(fixture, wake);
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
@@ -106,7 +111,7 @@ fn main() {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            cx.new(|cx| Desktop::watch(snapshots, start, calls, cx))
+            cx.new(|cx| Desktop::watch(snapshots, start, calls, cores, cx))
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();

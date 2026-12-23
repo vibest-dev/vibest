@@ -1,7 +1,8 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/terminal.rs), Apache-2.0.
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
-//! over its own connection, Option is always Alt, dropping the view detaches it, and Windows, WSL, the benchmark and the
-//! tests that need Linux, a settings file or herdr-app's menus are gone.
+//! over its own connection, Option is always Alt, dropping the view detaches it, a right click is left to the element
+//! around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are
+//! gone.
 //!
 //! A pane showing one core terminal: bytes in from the core, frames drawn
 //! with GPUI, keys and mouse encoded by libghostty-vt and sent back.
@@ -80,8 +81,6 @@ pub enum TerminalEvent {
     ScrollChanged,
     /// The program ended.
     Ended,
-    /// Right-click where the program doesn't take the mouse: the pane menu.
-    ContextMenu(Point<Pixels>),
     /// Something the person asked for failed: an error toast.
     Notice { title: String, body: String },
 }
@@ -641,6 +640,10 @@ impl TerminalView {
         if let Some(ch) = g.channel {
             g.core.detach(ch);
         }
+    }
+
+    pub fn attached(&self) -> bool {
+        self.grid.borrow().channel.is_some()
     }
 
     /// Feeds relayed bytes in; returns false once the stream is over.
@@ -3160,6 +3163,7 @@ impl Render for TerminalView {
             .relative()
             // Below 1, the layout's background shows through (cells a program colors stay solid).
             .bg(hsla(vt::theme().bg).opacity(look::get().terminal_opacity))
+            .rounded_b(px(look::CORNER))
             .on_action(cx.listener(|this, _: &keys::Find, window, cx| this.open_search(window, cx)))
             .on_action(cx.listener(|this, _: &keys::SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &keys::Copy, _, cx| if !this.copy(cx) { cx.propagate(); }))
@@ -3210,15 +3214,13 @@ impl Render for TerminalView {
                     this.start_selection(ev.position, ev.modifiers.shift && ev.click_count <= 1, cx);
                 }
             }))
-            // Right-click is Herdr's menu, even when the program tracks the mouse
-            // (agent TUIs do, and then a pane had no menu at all), unless the pane
-            // sends right-clicks to its program.
+            // Right-click is the pane's menu (the element around this one), even when the
+            // program tracks the mouse (agent TUIs do, and then a pane had no menu at all),
+            // unless the pane sends right-clicks to its program.
             .on_mouse_down(MouseButton::Right, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                cx.stop_propagation();
                 if this.right_click_to_program && this.takes_mouse(ev.modifiers) {
+                    cx.stop_propagation();
                     this.mouse(GHOSTTY_MOUSE_ACTION_PRESS, Some(ev.button), ev.position, ev.modifiers);
-                } else {
-                    cx.emit(TerminalEvent::ContextMenu(ev.position));
                 }
             }))
             .on_mouse_down(MouseButton::Middle, cx.listener(|this, ev: &MouseDownEvent, _, _cx| {

@@ -4,6 +4,7 @@
 
 mod form;
 mod hub;
+mod live_terminal;
 mod parts;
 mod project;
 mod sidebar;
@@ -20,8 +21,8 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    div, px,
+    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
+    Subscription, Window, div, px,
 };
 use tokio::sync::{oneshot, watch};
 use vibest_state::groups::ProjectGroup;
@@ -31,7 +32,10 @@ use crate::api::{Call, Calls};
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, palette};
+use crate::terminal::view::next_frame;
 
+pub use live_terminal::Cores;
+use live_terminal::LiveTerminal;
 pub use parts::drag_area;
 use parts::{color, empty_state, pane};
 
@@ -115,6 +119,11 @@ pub struct Desktop {
     /// The selected session of each project group, by group key.
     sessions: HashMap<String, String>,
     screen: Screen,
+    cores: Cores,
+    /// The selected session's terminal, while herdr-core runs it here.
+    terminal: Option<Entity<LiveTerminal>>,
+    /// A session was just chosen: its terminal takes the keyboard.
+    focus_terminal: bool,
     panel_open: bool,
     panel_full: bool,
     board: bool,
@@ -133,7 +142,7 @@ pub struct Desktop {
 pub const TITLE_BAR: f32 = 40.;
 
 impl Desktop {
-    pub fn new(snapshot: Arc<Snapshot>, start: Start, calls: Calls, cx: &mut Context<Self>) -> Self {
+    pub fn new(snapshot: Arc<Snapshot>, start: Start, calls: Calls, cores: Cores, cx: &mut Context<Self>) -> Self {
         let mut desktop = Self {
             snapshot,
             page: Page::Home,
@@ -152,6 +161,9 @@ impl Desktop {
             forms: HashMap::new(),
             sessions: HashMap::new(),
             screen: Screen::default(),
+            cores,
+            terminal: None,
+            focus_terminal: false,
             panel_open: true,
             panel_full: false,
             board: true,
@@ -193,6 +205,7 @@ impl Desktop {
         mut receiver: watch::Receiver<Arc<Snapshot>>,
         start: Start,
         calls: Calls,
+        cores: Cores,
         cx: &mut Context<Self>,
     ) -> Self {
         let first = receiver.borrow_and_update().clone();
@@ -205,7 +218,7 @@ impl Desktop {
             }
         })
         .detach();
-        Self::new(first, start, calls, cx)
+        Self::new(first, start, calls, cores, cx)
     }
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
@@ -270,17 +283,49 @@ impl Desktop {
 
     fn select_session(&mut self, group_key: String, session_key: String, cx: &mut Context<Self>) {
         self.sessions.insert(group_key, session_key);
+        self.focus_terminal = true;
         self.follow_screen(cx);
         cx.notify();
     }
 
-    /// Reads the selected session's screen when it changed since the last read, on a disconnected machine once it is
+    fn shown_session(&self) -> Option<&Session> {
+        self.current().and_then(|(group, _)| self.selected_session(group))
+    }
+
+    /// Attaches the shown session's terminal and lets go of the one shown before.
+    fn follow_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.shown_session();
+        let place = session.and_then(|s| self.cores.place(&s.session)).and_then(Result::ok);
+        if place.as_ref() != self.terminal.as_ref().map(|t| t.read(cx).place()) {
+            let directory = session.filter(|s| s.local).map(|s| PathBuf::from(&s.session.directory));
+            let cores = self.cores.clone();
+            self.terminal = place.map(|place| cx.new(|cx| LiveTerminal::new(place, directory, cores, window, cx)));
+        }
+        let chosen = std::mem::take(&mut self.focus_terminal);
+        if let Some(terminal) = &self.terminal {
+            terminal.update(cx, |terminal, cx| match (self.panel_full, chosen) {
+                (true, _) => terminal.hide(cx),
+                (false, true) => terminal.focus(window, cx),
+                (false, false) => {}
+            });
+        }
+    }
+
+    /// Whether the shown session's own terminal is on screen, so that its text need not be read.
+    fn shows_live(&self, session: &Session, cx: &Context<Self>) -> bool {
+        self.terminal.as_ref().is_some_and(|terminal| {
+            let terminal = terminal.read(cx);
+            terminal.is_live() && self.cores.place(&session.session) == Some(Ok(terminal.place().clone()))
+        })
+    }
+
+    /// Reads the shown session's screen when it changed since the last read, on a disconnected machine once it is
     /// back.
     fn follow_screen(&mut self, cx: &mut Context<Self>) {
         let Some(session) = self
-            .current()
-            .and_then(|(group, _)| self.selected_session(group))
+            .shown_session()
             .filter(|s| !is_disconnected(&self.snapshot.state, s.environment_id()))
+            .filter(|s| !self.shows_live(s, cx))
         else {
             return;
         };
@@ -455,6 +500,8 @@ impl Desktop {
 
 impl Render for Desktop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        next_frame();
+        self.follow_terminal(window, cx);
         let p = palette(cx);
         let body = self.body(window, cx);
         let banner = self.banner(cx);
