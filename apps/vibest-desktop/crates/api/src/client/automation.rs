@@ -2,12 +2,12 @@
 
 use hyper::Method;
 
-use super::{Client, Error, Target, encode, page};
-use crate::types::{AutomationInfo, AutomationPage};
+use super::{Client, Error, Target, encode};
+use crate::types::AutomationInfo;
 
 impl Client {
-    pub async fn automation_list(&self, target: &Target, cursor: Option<&str>) -> Result<AutomationPage, Error> {
-        self.get(page("/api/automation", &[], cursor), target).await
+    pub async fn automation_list(&self, target: &Target) -> Result<Vec<AutomationInfo>, Error> {
+        self.list("/api/automation", &[], target).await
     }
 
     pub async fn automation_get(&self, target: &Target, automation_id: &str) -> Result<AutomationInfo, Error> {

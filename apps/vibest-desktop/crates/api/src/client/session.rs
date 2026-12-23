@@ -1,6 +1,6 @@
 //! Sessions: lists, a session's screen, last reply and transcript, and messages to it.
 
-use super::{Client, Error, Target, encode, knows, page};
+use super::{Client, Error, Target, encode, knows};
 use crate::PART_KINDS;
 use crate::types::*;
 
@@ -15,9 +15,8 @@ pub enum TranscriptQuery {
 
 impl Client {
     /// Sessions of every project.
-    pub async fn session_list(&self, target: &Target, cursor: Option<&str>) -> Result<SessionPage, Error> {
-        self.get(page("/api/session", &[("allProjects", "true")], cursor), target)
-            .await
+    pub async fn session_list(&self, target: &Target) -> Result<Vec<SessionInfo>, Error> {
+        self.list("/api/session", &[("allProjects", "true")], target).await
     }
 
     pub async fn session_status(&self, target: &Target) -> Result<SessionStatuses, Error> {

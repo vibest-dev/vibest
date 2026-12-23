@@ -11,12 +11,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo};
+use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::watch::{
     ListOrder, ListRead, Lists, RECONNECTING, apply_event, empty_state, lists_read, with_inventory,
 };
-
-use crate::api::{Api, Error, EventSource};
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
@@ -91,22 +90,34 @@ enum Done {
 type Reads = JoinSet<Done>;
 
 /// `reread` takes the machine's place in this one's runtimes from a new inventory.
-async fn read_machine<A: Api>(api: &A, environment_id: &str, local: bool, reread: bool) -> Result<Box<Machine>, Error> {
-    let mut lists = api.lists(environment_id, local).await?;
+async fn read_machine(client: &Client, environment_id: &str, local: bool, reread: bool) -> Result<Box<Machine>, Error> {
+    let to = &Target::environment(environment_id);
+    let mut lists = Lists {
+        projects: client.project_list(to).await?,
+        sessions: client.session_list(to).await?,
+        statuses: client.session_status(to).await?.0.into_values().collect(),
+        harnesses: client.harness_list(to).await?.data,
+        local_kind: None,
+        peer: None,
+    };
+    if local {
+        let kind = client.server_ping().await?.kind;
+        lists.local_kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
+    }
     if reread {
-        lists.peer = api
-            .inventory()
+        lists.peer = client
+            .environment_list()
             .await?
-            .environments
+            .data
             .into_iter()
             .find(|e| e.environment_id.as_str() == environment_id);
     }
-    let attention = api.attention(environment_id).await?;
-    let automations = api.automations(environment_id).await?;
+    let attention = client.attention_list(to).await?;
+    let automations = client.automation_list(to).await?;
     let mut issues = vec![];
     for project in &lists.projects {
         let project_id = project.project_id.to_string();
-        let listed = api.issues(environment_id, &project_id).await?;
+        let listed = client.issue_list(&Target::project(environment_id, &project_id)).await?;
         issues.push(((environment_id.to_string(), project_id), listed));
     }
     Ok(Box::new(Machine {
@@ -117,20 +128,20 @@ async fn read_machine<A: Api>(api: &A, environment_id: &str, local: bool, reread
     }))
 }
 
-pub struct Live<A> {
-    api: A,
+pub struct Live {
+    client: Client,
     retry: Duration,
     wake: Arc<Notify>,
     snapshot: Snapshot,
     publish: watch::Sender<Arc<Snapshot>>,
 }
 
-impl<A: Api + Clone + 'static> Live<A> {
+impl Live {
     /// `wake` cuts the wait before the next attempt short, after vibest was started.
-    pub fn new(api: A, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Arc<Snapshot>>) {
+    pub fn new(client: Client, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Arc<Snapshot>>) {
         let (publish, receive) = watch::channel(Arc::default());
         let live = Self {
-            api,
+            client,
             retry,
             wake,
             snapshot: Snapshot::default(),
@@ -143,10 +154,10 @@ impl<A: Api + Clone + 'static> Live<A> {
         self.publish.send_replace(Arc::new(self.snapshot.clone()));
     }
 
-    /// Runs until every receiver is gone, on a `LocalSet`.
+    /// Runs until every receiver is gone.
     pub async fn run(mut self) {
         while !self.publish.is_closed() {
-            match self.api.subscribe().await {
+            match self.client.event_subscribe().await {
                 Ok(events) => self.follow(events).await,
                 Err(error) => self.snapshot.problem = problem_of(&error),
             }
@@ -156,7 +167,7 @@ impl<A: Api + Clone + 'static> Live<A> {
         }
     }
 
-    async fn follow(&mut self, mut events: A::Events) {
+    async fn follow(&mut self, mut events: Events) {
         let mut order = ListOrder::default();
         let mut reads = Reads::new();
         let mut ready = false;
@@ -166,9 +177,10 @@ impl<A: Api + Clone + 'static> Live<A> {
                     let Some(Ok(event)) = event else { return };
                     let mut changed = !ready;
                     if !ready {
-                        match self.api.inventory().await {
+                        match self.client.environment_list().await {
                             Ok(inventory) => {
-                                with_inventory(&mut self.snapshot.state, &inventory.local, &inventory.environments);
+                                let state = &mut self.snapshot.state;
+                                with_inventory(state, inventory.environment_id.as_str(), &inventory.data);
                                 self.snapshot.problem = None;
                                 ready = true;
                             }
@@ -207,9 +219,9 @@ impl<A: Api + Clone + 'static> Live<A> {
             .iter()
             .find(|e| e.environment_id.as_str() == read.environment_id);
         let reread = !local && peer.is_none_or(|p| p.here.is_none() || !vibest_state::is_connected(p));
-        let (api, retry) = (self.api.clone(), self.retry);
-        reads.spawn_local(async move {
-            let machine = read_machine(&api, &read.environment_id, local, reread).await;
+        let (client, retry) = (self.client.clone(), self.retry);
+        reads.spawn(async move {
+            let machine = read_machine(&client, &read.environment_id, local, reread).await;
             if machine.is_err() {
                 tokio::time::sleep(retry).await;
             }
@@ -258,9 +270,9 @@ impl<A: Api + Clone + 'static> Live<A> {
                 // A project added after its environment's lists were read (`vibest project add`).
                 let key = (e.environment_id.to_string(), e.data.project.project_id.to_string());
                 if !self.snapshot.issues.contains_key(&key) {
-                    let api = self.api.clone();
-                    reads.spawn_local(async move {
-                        let issues = api.issues(&key.0, &key.1).await;
+                    let client = self.client.clone();
+                    reads.spawn(async move {
+                        let issues = client.issue_list(&Target::project(&key.0, &key.1)).await;
                         Done::Issues(key, issues)
                     });
                 }

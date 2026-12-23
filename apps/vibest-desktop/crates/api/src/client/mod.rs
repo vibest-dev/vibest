@@ -1,6 +1,5 @@
-//! HTTP/1.1 to vibestd over its Unix socket (`${VIBEST_HOME:-~/.vibest}/vibest.sock`, no token): the operations the
-//! desktop client calls, a file for each group, each taking the generated request type and answering the generated success
-//! type or [`Error`].
+//! vibestd's operations the desktop client calls, a file for each group, each taking the generated request type and
+//! answering the generated success type or [`Error`]. A listing answers every row.
 
 mod attention;
 mod automation;
@@ -10,16 +9,15 @@ mod issue;
 mod project;
 mod session;
 
-use std::{fmt, path::PathBuf};
+use std::{fmt, sync::Arc};
 
-use bytes::Bytes;
-use http_body_util::{BodyExt, Full};
-use hyper::{Method, Request, Response, body::Incoming};
-use hyper_util::rt::TokioIo;
-use serde::{Serialize, de::DeserializeOwned};
-use tokio::net::UnixStream;
+use http_body_util::BodyExt;
+use hyper::Method;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
-use crate::PROTOCOL;
+use crate::transport::{Body, Request, Response, Transport};
+use crate::types::PageCursor;
 
 pub use event::Events;
 pub use session::TranscriptQuery;
@@ -29,6 +27,22 @@ pub use session::TranscriptQuery;
 pub struct Target {
     pub environment_id: Option<String>,
     pub project_id: Option<String>,
+}
+
+impl Target {
+    pub fn environment(environment_id: &str) -> Self {
+        Self {
+            environment_id: Some(environment_id.into()),
+            project_id: None,
+        }
+    }
+
+    pub fn project(environment_id: &str, project_id: &str) -> Self {
+        Self {
+            environment_id: Some(environment_id.into()),
+            project_id: Some(project_id.into()),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -64,28 +78,58 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+impl Error {
+    /// What to tell the person: what vibestd said when it refused the call, else what went wrong.
+    pub fn message(&self) -> String {
+        match self {
+            Error::Api { message, .. } => message.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
 const LIMIT: &str = "500";
 
-#[derive(Clone, Debug)]
+#[derive(Deserialize)]
+struct Page<T> {
+    data: Vec<T>,
+    cursor: PageCursor,
+}
+
+/// Calls run at the same time, and each can be awaited on any thread.
+#[derive(Clone)]
 pub struct Client {
-    socket: PathBuf,
+    transport: Arc<dyn Transport>,
 }
 
 impl Client {
-    pub fn new(socket: impl Into<PathBuf>) -> Self {
-        Self { socket: socket.into() }
-    }
-
-    /// `${VIBEST_HOME:-~/.vibest}/vibest.sock`.
-    pub fn default_socket() -> Option<PathBuf> {
-        let home = std::env::var_os("VIBEST_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".vibest")))?;
-        Some(home.join("vibest.sock"))
+    pub fn new(transport: impl Transport + 'static) -> Self {
+        Self {
+            transport: Arc::new(transport),
+        }
     }
 
     async fn get<T: DeserializeOwned>(&self, path: String, target: &Target) -> Result<T, Error> {
         self.json(Method::GET, path, target, None).await
+    }
+
+    /// Every row of a listing, page after page.
+    async fn list<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        target: &Target,
+    ) -> Result<Vec<T>, Error> {
+        let mut rows = vec![];
+        let mut cursor: Option<String> = None;
+        loop {
+            let Page { data, cursor: at } = self.get(page(path, query, cursor.as_deref()), target).await?;
+            rows.extend(data);
+            match at.next {
+                Some(next) => cursor = Some(next),
+                None => return Ok(rows),
+            }
+        }
     }
 
     async fn post<T: DeserializeOwned>(
@@ -103,65 +147,40 @@ impl Client {
         method: Method,
         path: String,
         target: &Target,
-        body: Option<Vec<u8>>,
+        body: Option<Value>,
     ) -> Result<T, Error> {
-        let response = self.send(method, path, target, body).await?;
-        let bytes = response.into_body().collect().await.map_err(Error::Http)?.to_bytes();
+        let answer = self.send(method, path, target, body).await?;
+        let bytes = answer.collect().await?.to_bytes();
         serde_json::from_slice(&bytes).map_err(Error::Decode)
     }
 
-    async fn send(
-        &self,
-        method: Method,
-        path: String,
-        target: &Target,
-        body: Option<Vec<u8>>,
-    ) -> Result<Response<Incoming>, Error> {
-        let stream = UnixStream::connect(&self.socket).await.map_err(Error::Connect)?;
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-            .await
-            .map_err(Error::Http)?;
-        tokio::spawn(connection);
-
-        let mut request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header("host", "localhost")
-            .header("vibest-protocol", PROTOCOL);
-        if let Some(environment_id) = &target.environment_id {
-            request = request.header("vibest-environment-id", environment_id);
+    async fn send(&self, method: Method, path: String, target: &Target, body: Option<Value>) -> Result<Body, Error> {
+        let request = Request {
+            method,
+            path,
+            target: target.clone(),
+            body,
+        };
+        let Response { status, body } = self.transport.send(request).await?;
+        if (200..300).contains(&status) {
+            return Ok(body);
         }
-        if let Some(project_id) = &target.project_id {
-            request = request.header("vibest-project-id", project_id);
-        }
-        if body.is_some() {
-            request = request.header("content-type", "application/json");
-        }
-        let request = request
-            .body(Full::new(Bytes::from(body.unwrap_or_default())))
-            .expect("valid request");
-        let response = sender.send_request(request).await.map_err(Error::Http)?;
-        if response.status().is_success() {
-            return Ok(response);
-        }
-        let status = response.status().as_u16();
-        let bytes = response.into_body().collect().await.map_err(Error::Http)?.to_bytes();
-        Err(api_error(status, &bytes))
+        Err(api_error(status, &body.collect().await?.to_bytes()))
     }
 }
 
-fn knows(kinds: &[&[(&str, &str)]], value: &serde_json::Value) -> bool {
+fn knows(kinds: &[&[(&str, &str)]], value: &Value) -> bool {
     kinds
         .iter()
         .any(|kind| kind.iter().all(|(name, literal)| value[*name] == *literal))
 }
 
-fn json_body(input: &impl Serialize) -> Result<Vec<u8>, Error> {
-    serde_json::to_vec(input).map_err(Error::Decode)
+fn json_body(input: &impl Serialize) -> Result<Value, Error> {
+    serde_json::to_value(input).map_err(Error::Decode)
 }
 
 fn api_error(status: u16, body: &[u8]) -> Error {
-    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    let value: Value = serde_json::from_slice(body).unwrap_or_default();
     let text = |key: &str| value[key].as_str().map(String::from);
     Error::Api {
         status,

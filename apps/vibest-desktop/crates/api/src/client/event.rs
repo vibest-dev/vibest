@@ -3,11 +3,12 @@
 use std::collections::VecDeque;
 
 use http_body_util::BodyExt;
-use hyper::{Method, body::Incoming};
+use hyper::Method;
 
 use super::{Client, Error, Target, knows};
 use crate::EVENT_KINDS;
 use crate::sse::{Frame, SseReader};
+use crate::transport::Body;
 use crate::types::Event;
 
 const FAILURE_EVENT: &str = "effect/http-api/stream/failure";
@@ -15,11 +16,11 @@ const FAILURE_EVENT: &str = "effect/http-api/stream/failure";
 impl Client {
     /// `GET /api/event`: every event of this vibestd and the environments it reaches.
     pub async fn event_subscribe(&self) -> Result<Events, Error> {
-        let response = self
+        let body = self
             .send(Method::GET, "/api/event".into(), &Target::default(), None)
             .await?;
         Ok(Events {
-            body: response.into_body(),
+            body,
             reader: SseReader::default(),
             ready: VecDeque::new(),
         })
@@ -28,7 +29,7 @@ impl Client {
 
 /// The event stream of [`Client::event_subscribe`].
 pub struct Events {
-    body: Incoming,
+    body: Body,
     reader: SseReader,
     ready: VecDeque<Frame>,
 }
@@ -52,7 +53,7 @@ impl Events {
                         self.ready.extend(self.reader.push(&data));
                     }
                 }
-                Err(e) => return Some(Err(Error::Http(e))),
+                Err(e) => return Some(Err(e)),
             }
         }
     }
