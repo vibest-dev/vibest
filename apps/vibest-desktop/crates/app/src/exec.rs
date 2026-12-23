@@ -12,6 +12,9 @@ use tokio::sync::oneshot;
 
 use crate::ui::live_terminal::Cores;
 
+/// Why no program runs.
+pub const NO_CORE: &str = "Vibest reads files and git through herdr-core, and none answers";
+
 /// How long a program may run.
 const LIMIT: Duration = Duration::from_secs(60);
 /// The core answers a little after the program's limit.
@@ -110,7 +113,7 @@ impl Exec {
 fn call(cores: &Cores, command: &Command) -> Result<Output, String> {
     let result = cores
         .local()
-        .map_err(|_| "Vibest reads files and git through herdr-core, and none answers".to_string())?
+        .map_err(|_| NO_CORE.to_string())?
         .call_timeout("machine.exec", params(command), ANSWER)
         .map_err(|error| format!("{error:#}"))?;
     output(&result)

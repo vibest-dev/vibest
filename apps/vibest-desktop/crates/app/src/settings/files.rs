@@ -13,6 +13,7 @@ use super::{ColorMode, DARK, LIGHT, Settings, change, first_zoom, get, zoom_by};
 use crate::keys::{self, Keys, ZoomIn, ZoomOut, ZoomReset};
 use crate::style::{self, Look};
 use crate::theme::{self, Palette};
+use crate::watch_files::Watch;
 
 pub(super) const SETTINGS: &str = "settings.json";
 const KEYS: &str = "keys.json";
@@ -33,7 +34,8 @@ fn folder(cx: &App) -> Option<PathBuf> {
     cx.try_global::<Files>()?.folder.clone()
 }
 
-/// Reads the folder and draws the interface as it says. Kit and the terminal have bound their keys before.
+/// Reads the folder, now and whenever it changes, and draws the interface as it says. Kit and the terminal have bound
+/// their keys before.
 pub fn start(folder: Option<PathBuf>, cx: &mut App) {
     cx.on_action(|_: &ZoomIn, cx| zoom_by(1, cx));
     cx.on_action(|_: &ZoomOut, cx| zoom_by(-1, cx));
@@ -53,6 +55,29 @@ pub fn start(folder: Option<PathBuf>, cx: &mut App) {
     if let Some(zoom) = zoom.filter(|zoom| *zoom != get(cx).zoom) {
         change(cx, |settings| settings.zoom = zoom);
     }
+    let follow = cx.spawn(async move |cx| {
+        let Some(watch) = Watch::new(&folder) else { return };
+        let mut known = texts(&folder);
+        loop {
+            watch.changed().await;
+            let now = texts(&folder);
+            if now != known {
+                known = now;
+                cx.update(read);
+            }
+        }
+    });
+    follow.detach();
+}
+
+/// What stands in the person's files. state.json is in the same folder and changes far more often.
+fn texts(folder: &Path) -> Vec<(PathBuf, Option<String>)> {
+    let themes = std::fs::read_dir(folder.join(THEMES)).into_iter().flatten().flatten();
+    let files = [SETTINGS, KEYS].map(|file| folder.join(file)).into_iter();
+    let files = files.chain(themes.map(|theme| theme.path()));
+    files
+        .map(|file| (file.clone(), std::fs::read_to_string(file).ok()))
+        .collect()
 }
 
 fn read(cx: &mut App) {

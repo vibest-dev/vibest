@@ -10,13 +10,29 @@ use crate::model::{ThemeColor, locale_compare};
 use crate::panel_tabs::{FileProject, PanelFile, file_name};
 use crate::worktrees::trimmed;
 
+/// What a person reads in the folder of a project.
+pub const PROJECT_FILES: [&str; 4] = ["notes.md", "preferences.md", "artifacts", "memory"];
+
 /// The folder the file tree shows.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct TreeRoot {
     pub key: String,
     pub cwd: Option<String>,
     pub on: Option<String>,
     pub project: Option<FileProject>,
+}
+
+impl TreeRoot {
+    /// A file or folder of the tree, by its path from the root.
+    pub fn file(&self, path: &str) -> PanelFile {
+        let cwd = self.cwd.as_deref().unwrap_or_default();
+        PanelFile {
+            path: format!("{}/{path}", cwd.trim_end_matches('/')),
+            on: self.on.clone(),
+            project: self.project.clone(),
+            ..PanelFile::default()
+        }
+    }
 }
 
 /// A document of a project is shown in the folder of the project, another file in the repository.
@@ -235,7 +251,7 @@ fn cap<T>(mut items: Vec<T>, max: usize) -> (Vec<T>, usize) {
 const MARKS_LIMIT: usize = 5000;
 const FILES_LIMIT: usize = 4000;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Marks {
     /// By the whole path.
     pub marks: HashMap<String, FileStatus>,

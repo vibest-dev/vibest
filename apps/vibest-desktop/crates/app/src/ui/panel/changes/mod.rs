@@ -1,0 +1,626 @@
+//! The Changes page: what is changed in a worktree or on a branch, and the diff of one file.
+
+pub(super) mod read;
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::diff::{Diff, DiffFile, DiffParseOptions, DiffState};
+use gpui_kit::component::popover::Popover;
+use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{
+    AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, uniform_list,
+};
+use vibest_api::Target as At;
+use vibest_state::changes::{
+    BranchOption, ChangedFile, FileGroup, FileStatus, GroupKind, Selection, Target, kept_selection, repository_options,
+    shown_patch, target_of,
+};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_state::worktrees::OwnerSession;
+
+use self::read::{Read, read};
+use super::files::{on_screen, status_color, status_letter};
+use crate::exec::Exec;
+use crate::store::Store;
+use crate::style::{
+    BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, TERMINAL, color,
+    palette, scaled,
+};
+use crate::ui::Slot;
+use crate::ui::parts::{icon, icon_button, id, tip};
+use crate::watch_files::{Watch, due};
+
+const HEADER: f32 = 36.;
+const ROW: f32 = 26.;
+const NO_BASE: &str = "No main or origin/main to compare this branch's commits against";
+
+pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Changes::new(store, window, cx)).into());
+
+/// The diff of the open file.
+#[derive(Default)]
+struct Shown {
+    patch: String,
+    /// The lines that are left out.
+    more: usize,
+    /// Why there is no diff.
+    problem: Option<SharedString>,
+}
+
+pub struct Changes {
+    store: Entity<Store>,
+    exec: Exec,
+    target: Option<Target>,
+    /// The branch picked for each project.
+    picks: HashMap<String, String>,
+    picker_open: bool,
+    /// The sessions that worked in the worktrees of a project, by `Place.project`; read for the picker.
+    past: HashMap<String, Vec<OwnerSession>>,
+    read: Option<Read>,
+    problem: Option<String>,
+    folded: HashSet<GroupKind>,
+    open: Option<Selection>,
+    shown: Shown,
+    diff: Entity<DiffState>,
+    following: Option<Task<()>>,
+    loading: Option<Task<()>>,
+    asking: Option<Task<()>>,
+    _changes: Subscription,
+}
+
+/// A row of the list.
+#[derive(Clone)]
+enum Row {
+    Group(GroupKind),
+    File(Selection),
+    NoBase,
+}
+
+impl Changes {
+    pub fn new(store: Entity<Store>, _: &mut Window, cx: &mut Context<Self>) -> Changes {
+        let mut changes = Changes {
+            exec: store.read(cx).exec().clone(),
+            target: None,
+            picks: HashMap::new(),
+            picker_open: false,
+            past: HashMap::new(),
+            read: None,
+            problem: None,
+            folded: HashSet::new(),
+            open: None,
+            shown: Shown::default(),
+            diff: cx.new(|cx| DiffState::new([], cx)),
+            following: None,
+            loading: None,
+            asking: None,
+            _changes: cx.observe(&store, |this, _, cx| this.locate(cx)),
+            store,
+        };
+        changes.locate(cx);
+        changes
+    }
+
+    /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
+    /// page is on screen.
+    fn locate(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        if !on_screen(store, PanelTab::Changes) {
+            self.following = None;
+            return;
+        }
+        let target = store.project_place().map(|at| target_of(at.place, &self.picks));
+        let key = |target: &Option<Target>| target.as_ref().map(|target| target.key.clone());
+        let same = key(&target) == key(&self.target);
+        self.target = target;
+        if !same {
+            self.read = None;
+            self.problem = None;
+            self.open = None;
+            self.show_patch(Ok(String::new()), cx);
+        }
+        if !same || self.following.is_none() {
+            self.follow(cx);
+        }
+        cx.notify();
+    }
+
+    /// Reads the changes now, and again whenever there may be others.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.target.clone() else {
+            self.following = None;
+            return;
+        };
+        let exec = self.exec.clone();
+        self.following = Some(cx.spawn(async move |this, cx| {
+            let mut watch: Option<(String, Option<Watch>)> = None;
+            loop {
+                let read = read(&exec, &target).await;
+                let folder = read.as_ref().ok().filter(|read| read.on.is_none());
+                if let Some(folder) = folder.map(|read| &read.branch.path)
+                    && watch.as_ref().is_none_or(|(watched, _)| watched != folder)
+                {
+                    watch = Some((folder.clone(), Watch::new(Path::new(folder))));
+                }
+                if this.update(cx, |this, cx| this.show(read, cx)).is_err() {
+                    return;
+                }
+                let watch = watch.as_ref().and_then(|(_, watch)| watch.as_ref());
+                due(watch, cx.background_executor()).await;
+            }
+        }));
+    }
+
+    fn show(&mut self, read: Result<Read, String>, cx: &mut Context<Self>) {
+        match read {
+            Ok(read) => {
+                self.open = kept_selection(&read.groups, self.open.as_ref());
+                self.read = Some(read);
+                self.problem = None;
+                self.load(cx);
+            }
+            Err(problem) => self.problem = Some(problem),
+        }
+        cx.notify();
+    }
+
+    fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
+        if self.open.as_ref() != Some(&selection) {
+            self.open = Some(selection);
+            self.show_patch(Ok(String::new()), cx);
+            self.load(cx);
+        }
+    }
+
+    /// Reads the diff of the open file.
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let (Some(read), Some(open)) = (self.read.clone(), self.open.clone()) else {
+            self.loading = None;
+            self.show_patch(Ok(String::new()), cx);
+            return;
+        };
+        let exec = self.exec.clone();
+        self.loading = Some(cx.spawn(async move |this, cx| {
+            let patch = read.patch(&exec, &open).await;
+            let _ = this.update(cx, |this, cx| this.show_patch(patch, cx));
+        }));
+    }
+
+    fn show_patch(&mut self, patch: Result<String, String>, cx: &mut Context<Self>) {
+        let (patch, more) = shown_patch(patch.as_deref().unwrap_or_default());
+        // The same diff keeps its place and what is selected in it.
+        if patch == self.shown.patch && self.shown.problem.is_none() && !patch.is_empty() {
+            return;
+        }
+        let files = DiffFile::parse_with(&patch, DiffParseOptions::new().truncated_hunks(true));
+        self.shown = Shown {
+            problem: files.is_err().then(|| "Cannot preview this diff".into()),
+            patch,
+            more,
+        };
+        self.diff
+            .update(cx, |diff, cx| diff.set_files(files.unwrap_or_default(), cx));
+        cx.notify();
+    }
+
+    fn pick(&mut self, key: String, cx: &mut Context<Self>) {
+        self.picker_open = false;
+        if let Some(target) = &self.target {
+            self.picks.insert(target.place.project.clone(), key);
+        }
+        self.locate(cx);
+    }
+
+    fn set_picker(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.picker_open = open;
+        if open {
+            self.ask_past(cx);
+        }
+        cx.notify();
+    }
+
+    /// A worktree without a branch is named after the session that worked in it, which may be archived.
+    fn ask_past(&mut self, cx: &mut Context<Self>) {
+        let (Some(target), Some(read)) = (&self.target, &self.read) else {
+            return;
+        };
+        if read
+            .lists
+            .iter()
+            .flat_map(|list| &list.worktrees)
+            .all(|worktree| worktree.branch.is_some())
+        {
+            return;
+        }
+        let place = target.place.clone();
+        let client = self.store.read(cx).client().clone();
+        self.asking = Some(cx.spawn(async move |this, cx| {
+            let at = At::project(&place.environment_id, &place.project_id);
+            let Ok(projects) = client.worktree_list(&at).await else {
+                return;
+            };
+            let owners = projects
+                .into_iter()
+                .flat_map(|project| project.worktrees)
+                .flat_map(|tree| {
+                    let directory = tree.path;
+                    tree.sessions.into_iter().map(move |session| OwnerSession {
+                        directory: directory.clone(),
+                        title: session.title,
+                    })
+                });
+            let owners = owners.collect();
+            let _ = this.update(cx, |this, cx| {
+                this.past.insert(place.project, owners);
+                cx.notify();
+            });
+        }));
+    }
+
+    fn options(&self) -> Vec<BranchOption> {
+        let (Some(target), Some(read)) = (&self.target, &self.read) else {
+            return vec![];
+        };
+        let mut owners = target.place.owners.clone();
+        owners.extend(self.past.get(&target.place.project).into_iter().flatten().cloned());
+        read.lists
+            .iter()
+            .flat_map(|list| repository_options(list, &owners))
+            .collect()
+    }
+
+    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        h_flex()
+            .h(scaled(HEADER))
+            .flex_none()
+            .justify_between()
+            .gap(scaled(INLINE_GAP))
+            .px(scaled(EDGE))
+            .border_b_1()
+            .border_color(color(palette(cx).border))
+            .when(self.target.is_some(), |header| {
+                header.child(self.picker(cx)).child(
+                    icon_button(
+                        "changes-refresh",
+                        "mods/vibest-agents/refresh-cw.svg",
+                        "Refresh changes",
+                        false,
+                        cx,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.follow(cx)))
+                    .test_support(),
+                )
+            })
+    }
+
+    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = palette(cx);
+        let options = self.options();
+        let key = self.read.as_ref().map(|read| read.branch.key.clone());
+        let shown = options.iter().find(|option| Some(&option.key) == key.as_ref());
+        let title = shown.map_or("Branch", |option| option.title.as_deref().unwrap_or(&option.name));
+        let trigger = Button::new("changes-branch").ghost().small().child(
+            h_flex()
+                .min_w_0()
+                .gap(scaled(INLINE_GAP_TIGHT))
+                .text_size(scaled(BODY))
+                .child(icon("git-branch", INLINE_ICON).text_color(color(p.muted)))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(title.to_string()),
+                )
+                .children(shown.filter(|option| option.title.is_some()).map(|option| {
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(scaled(META))
+                        .text_color(color(p.dim))
+                        .child(option.name.clone())
+                }))
+                .child(icon("chevron-down", INLINE_ICON).text_color(color(p.dim))),
+        );
+        let this = cx.entity();
+        Popover::new("changes-branch-picker")
+            .open(self.picker_open)
+            .on_open_change(cx.listener(|this, open: &bool, _, cx| this.set_picker(*open, cx)))
+            .trigger(trigger)
+            .content(move |_, _, cx| this.update(cx, |this, cx| this.branches(cx)))
+    }
+
+    /// The worktrees and branches that can be shown.
+    fn branches(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = palette(cx);
+        let hover = color(p.hover);
+        let key = self.read.as_ref().map(|read| read.branch.key.clone());
+        let rows = self.options().into_iter().map(|option| {
+            let picked = option.key.clone();
+            v_flex()
+                .id(id(format!("changes-branch-{}", option.key)))
+                .flex_none()
+                .px(scaled(CONTROL_INSET_X))
+                .py(scaled(INLINE_GAP_TIGHT))
+                .rounded(scaled(RADIUS))
+                .cursor_pointer()
+                .when(Some(&option.key) == key.as_ref(), |row| row.bg(color(p.selected)))
+                .hover(move |row| row.bg(hover))
+                .on_click(cx.listener(move |this, _, _, cx| this.pick(picked.clone(), cx)))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(scaled(BODY))
+                        .child(option.title.clone().unwrap_or(option.name.clone())),
+                )
+                .children(option.title.map(|_| {
+                    div()
+                        .truncate()
+                        .text_size(scaled(META))
+                        .text_color(color(p.dim))
+                        .child(option.name)
+                }))
+                .test_support()
+        });
+        v_flex()
+            .id("changes-branches")
+            .w(scaled(320.))
+            .max_h(scaled(360.))
+            .overflow_y_scroll()
+            .gap(scaled(2.))
+            .children(rows)
+            .into_any_element()
+    }
+
+    /// Why there are no files.
+    fn note(&self) -> SharedString {
+        match (&self.target, &self.problem, &self.read) {
+            (None, ..) => "Open a project to see its changes".into(),
+            (_, Some(problem), None) => format!("Can't read this branch's changes. {}", problem.trim()).into(),
+            (_, _, None) => "Loading changes…".into(),
+            (_, _, Some(read)) if read.base.is_none() => NO_BASE.into(),
+            _ => "No changes on this branch".into(),
+        }
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        let Some(read) = &self.read else { return vec![] };
+        let mut rows = vec![];
+        for group in &read.groups {
+            rows.push(Row::Group(group.kind));
+            if !self.folded.contains(&group.kind) {
+                rows.extend(group.files.iter().map(|file| {
+                    Row::File(Selection {
+                        group: group.kind,
+                        path: file.path.clone(),
+                    })
+                }));
+            }
+        }
+        if !rows.is_empty() && read.base.is_none() {
+            rows.push(Row::NoBase);
+        }
+        rows
+    }
+
+    fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+        let Some(read) = &self.read else {
+            return div().into_any_element();
+        };
+        match row {
+            Row::Group(kind) => match read.groups.iter().find(|group| group.kind == *kind) {
+                Some(group) => self.group(group, cx).into_any_element(),
+                None => div().h(scaled(ROW)).into_any_element(),
+            },
+            Row::File(selection) => match read.file(selection) {
+                Some(file) => self.file(selection.clone(), file, cx).into_any_element(),
+                None => div().h(scaled(ROW)).into_any_element(),
+            },
+            Row::NoBase => h_flex()
+                .h(scaled(ROW))
+                .px(scaled(CONTROL_INSET_X))
+                .text_size(scaled(META))
+                .text_color(color(palette(cx).dim))
+                .child(NO_BASE)
+                .into_any_element(),
+        }
+    }
+
+    fn group(&self, group: &FileGroup, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = palette(cx);
+        let kind = group.kind;
+        let folded = self.folded.contains(&kind);
+        let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
+        h_flex()
+            .id(id(format!("changes-{kind:?}")))
+            .h(scaled(ROW))
+            .w_full()
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP))
+            .text_size(scaled(META))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.folded.remove(&kind) {
+                    this.folded.insert(kind);
+                }
+                cx.notify();
+            }))
+            .child(icon(if folded { "chevron-right" } else { "chevron-down" }, INLINE_ICON).text_color(color(p.dim)))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(color(p.muted))
+                    .child(group.title.clone()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .text_color(color(p.dim))
+                    .child(group.files.len().to_string()),
+            )
+            .children(line_counts(sum(|file| file.stat.add), sum(|file| file.stat.del), cx))
+            .test_support()
+    }
+
+    fn file(&self, selection: Selection, file: &ChangedFile, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = palette(cx);
+        let hover = color(p.hover);
+        let open = self.open.as_ref() == Some(&selection);
+        let (folder, name) = match file.path.rfind('/') {
+            Some(end) => file.path.split_at(end + 1),
+            None => ("", file.path.as_str()),
+        };
+        let row = h_flex()
+            .id(id(format!("change-{:?}-{}", selection.group, file.path)))
+            .h(scaled(ROW))
+            .w_full()
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP))
+            .rounded(scaled(RADIUS))
+            .cursor_pointer()
+            .when(open, |row| row.bg(color(p.selected)))
+            .when(!open, |row| row.hover(move |row| row.bg(hover)))
+            .on_click(cx.listener(move |this, _, _, cx| this.select(selection.clone(), cx)))
+            .child(
+                div()
+                    .w(scaled(INLINE_ICON))
+                    .flex_none()
+                    .child(status_letter(file.status, cx)),
+            )
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(color(p.dim))
+                            .child(folder.to_string()),
+                    )
+                    .child(div().flex_none().max_w_full().truncate().child(name.to_string())),
+            )
+            .children(line_counts(file.stat.add, file.stat.del, cx));
+        tip(row, file.path.clone()).test_support()
+    }
+
+    /// The open file: its state, its path and its diff.
+    fn open_file(&self, file: &ChangedFile, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = palette(cx);
+        let state = match file.status {
+            FileStatus::Added => "Added",
+            FileStatus::Modified => "Modified",
+            FileStatus::Deleted => "Deleted",
+            FileStatus::Conflicted => "Unmerged",
+        };
+        let note = match (&self.shown.problem, self.shown.more) {
+            (Some(problem), _) => Some(problem.clone()),
+            (None, 0) => None,
+            (None, more) => Some(format!("… {more} more lines").into()),
+        };
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .child(
+                h_flex()
+                    .h(scaled(ROW))
+                    .flex_none()
+                    .px(scaled(EDGE + CONTROL_INSET_X))
+                    .gap(scaled(INLINE_GAP))
+                    .border_b_1()
+                    .border_color(color(p.border))
+                    .text_size(scaled(META))
+                    .child(div().flex_none().text_color(status_color(file.status, cx)).child(state))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(file.path.clone()),
+                    ),
+            )
+            .child(
+                div().flex_1().min_h_0().child(
+                    Diff::new(&self.diff)
+                        .header_visible(false)
+                        .font_family(MONO)
+                        .text_size(scaled(TERMINAL))
+                        .size_full(),
+                ),
+            )
+            .children(note.map(|note| {
+                div()
+                    .flex_none()
+                    .px(scaled(EDGE + CONTROL_INSET_X))
+                    .py(scaled(INLINE_GAP_TIGHT))
+                    .text_size(scaled(META))
+                    .text_color(color(p.dim))
+                    .child(note)
+            }))
+    }
+}
+
+impl Render for Changes {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = palette(cx);
+        let rows = self.rows();
+        let page = v_flex()
+            .id("changes")
+            .size_full()
+            .min_h_0()
+            .text_size(scaled(BODY))
+            .child(self.header(cx));
+        if rows.is_empty() {
+            return page.child(
+                div()
+                    .px(scaled(EDGE + INLINE_GAP))
+                    .py(scaled(10.))
+                    .text_color(color(p.dim))
+                    .child(self.note()),
+            );
+        }
+        let file = self
+            .read
+            .as_ref()
+            .zip(self.open.as_ref())
+            .and_then(|(read, open)| read.file(open).cloned());
+        let height = rows.len() as f32 * ROW + 12.;
+        let list = uniform_list(
+            "changes-list",
+            rows.len(),
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                rows[range].iter().map(|row| this.row(row, cx)).collect()
+            }),
+        );
+        page.child(
+            div()
+                .flex_1()
+                .min_h(scaled(44.))
+                .max_h(scaled(height))
+                .border_b_1()
+                .border_color(color(p.border))
+                .child(list.size_full().p(scaled(EDGE))),
+        )
+        .children(file.map(|file| self.open_file(&file, cx)))
+    }
+}
+
+/// "+3" and "−1"; a file without either shows neither.
+fn line_counts(add: u64, del: u64, cx: &gpui_kit::App) -> Vec<AnyElement> {
+    let count = |text: String, status| {
+        div()
+            .flex_none()
+            .text_size(scaled(META))
+            .text_color(status_color(status, cx))
+            .child(text)
+            .into_any_element()
+    };
+    let added = (add > 0).then(|| count(format!("+{add}"), FileStatus::Added));
+    let removed = (del > 0).then(|| count(format!("−{del}"), FileStatus::Deleted));
+    added.into_iter().chain(removed).collect()
+}
