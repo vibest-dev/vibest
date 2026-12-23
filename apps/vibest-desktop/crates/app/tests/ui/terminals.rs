@@ -545,16 +545,16 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
     let snapshot = snapshot_of("machines");
     let group = groups_of(&snapshot).remove(0);
     let home = &group.members[0];
-    let (calls, core) = default_core("split", vec![shell("t1", &labels(home.project.id()))]);
+    let (calls, core) = default_core("split", vec![shell("t80", &labels(home.project.id()))]);
     let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("split")));
     let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
-    let [first, second] = ["t1", "t90"].map(|id| terminal_tab_key(&home.place.environment_id, id));
+    let [first, second] = ["t80", "t90"].map(|id| terminal_tab_key(&home.place.environment_id, id));
     let [left, right] = [&first, &second].map(|key| format!("pane-{key}"));
     until(cx, window, |window| window.try_find(format!("tab-{first}")).is_some());
     store.update(cx, |store, cx| store.select_tab(&group.key, &first, cx));
-    until(cx, window, |_| channel_of(&calls, "t1").is_some());
+    until(cx, window, |_| channel_of(&calls, "t80").is_some());
     let core = core.recv().unwrap();
-    types_into(cx, window, &core, "a", channel_of(&calls, "t1").unwrap());
+    types_into(cx, window, &core, "a", channel_of(&calls, "t80").unwrap());
 
     press(cx, window, "cmd-d");
     until(cx, window, |_| channel_of(&calls, "t90").is_some());
@@ -578,7 +578,7 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
     types_into(cx, window, &core, "b", channel_of(&calls, "t90").unwrap());
     press(cx, window, "cmd-alt-left");
     frame(cx, window);
-    types_into(cx, window, &core, "c", channel_of(&calls, "t1").unwrap());
+    types_into(cx, window, &core, "c", channel_of(&calls, "t80").unwrap());
 
     let edge = bounds(cx, window, "pane-edge-0").center();
     let to = point(whole.left() + whole.size.width * 0.7, edge.y);
@@ -603,7 +603,7 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
         assert_eq!(*store.splits(), splits);
     });
 
-    tell(&core, "finished", "t1", json!({ "reason": "exited", "exit_code": 0 }));
+    tell(&core, "finished", "t80", json!({ "reason": "exited", "exit_code": 0 }));
     until(cx, window, own_tab);
     assert_eq!(share(bounds(cx, window, &right)), [0, 0, 10, 10]);
     types_into(cx, window, &core, "d", channel_of(&calls, "t90").unwrap());

@@ -13,7 +13,7 @@ use vibest_state::terminal_tabs;
 use vibest_terminal::hc::{Core, Events, Stream};
 
 use crate::live::RETRY;
-use crate::store::Store;
+use crate::store::{Store, TerminalChosen};
 use crate::ui::live_terminal::Cores;
 use crate::ui::overlay::{confirm, toast};
 
@@ -251,7 +251,7 @@ fn end(
     let programs = addresses.iter().filter_map(|address| core?.program(address));
     let programs: Vec<String> = programs.map(String::from).collect();
     let store = store.clone();
-    let end = move |window: &mut Window, cx: &mut App| {
+    let end = move |asked: bool, window: &mut Window, cx: &mut App| {
         store.update(cx, &also);
         for address in &addresses {
             ask(
@@ -259,15 +259,21 @@ fn end(
                 "terminal.kill",
                 json!({ "terminal": address }),
                 "Couldn't close the terminal",
-                |_, _, _| {},
+                move |store, _, cx| {
+                    // The question gives the keyboard back to the terminal that had it, and that one is gone.
+                    if asked {
+                        store.update(cx, |_, cx| cx.emit(TerminalChosen));
+                    }
+                },
                 window,
                 cx,
             );
         }
     };
     if programs.is_empty() {
-        return end(window, cx);
+        return end(false, window, cx);
     }
+    let end = move |window: &mut Window, cx: &mut App| end(true, window, cx);
     let text = format!("This ends what runs there: {}.", name_list(&programs));
     confirm::confirm(title, text, "Close", end, window, cx);
 }
