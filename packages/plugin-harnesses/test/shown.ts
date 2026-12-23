@@ -25,6 +25,8 @@ const shown = (part: T.Part) => {
       return `edit:${part.data.path}:+${part.data.added}-${part.data.removed}`
     case "data-vibest-todos":
       return `todos:${part.data.items.map((item) => `${item.status}=${item.text}`).join()}`
+    case "data-vibest-background":
+      return `background:${part.data.text}`
     case "data-vibest-notice":
       return `notice:${part.data.kind}:${part.data.text}`
   }

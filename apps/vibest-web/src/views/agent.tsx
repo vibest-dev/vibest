@@ -534,6 +534,7 @@ function PartView({ row: { part, opens }, role, sender, where }: PartProps) {
     }
 
     case "data-vibest-notice":
+    case "data-vibest-background":
       return (
         <ChatLine data-kind="notice">
           <Glyph icon={InfoIcon} />

@@ -26,6 +26,7 @@ const validated = (messages: ReadonlyArray<T.Message>) =>
       "vibest-todos": standard(T.Todos),
       "vibest-session": standard(T.Launch),
       "vibest-notice": standard(T.Notice),
+      "vibest-background": standard(T.Background),
     },
   })
 
@@ -324,7 +325,7 @@ describe("transcript decoders", () => {
       ["user", ["text:Read both"]],
       ["assistant", ["tool:Read:output-available:text of a:/a", "tool:Read:output-available:text of b:/b"]],
       ["user", ["text:And the third"]],
-      ["assistant", ["notice:background:The build ended", "text:Done."]],
+      ["assistant", ["background:The build ended", "text:Done."]],
     ])
   })
 

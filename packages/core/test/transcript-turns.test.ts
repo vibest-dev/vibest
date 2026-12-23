@@ -8,6 +8,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { ConfigProvider, Effect, Layer } from "effect"
@@ -19,6 +20,7 @@ const record: Array<T.Message> = []
 
 const pi: LoadedHarness = {
   ...PI,
+  id: Harness.Id.make("pi"),
   transcript: (_source, from) => Effect.sync(() => record.slice(from)),
 }
 
@@ -127,7 +129,7 @@ describe("Transcript turns", () => {
         const newer = yield* transcript.page(S, { after: page.cursor.after!, limit: 50 })
         assert.isFalse(newer.replaced)
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
-        assert.deepStrictEqual(newer.turns, page.turns.slice(-1))
+        assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
       }).pipe(Effect.provide(layer)),
   )
 
