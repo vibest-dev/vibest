@@ -1,5 +1,6 @@
 //! The list of pull requests: search, filters, and a group for each state.
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::Input;
@@ -8,7 +9,7 @@ use gpui_kit::component::{Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
+    SharedString, StatefulInteractiveElement as _, Styled as _, div,
 };
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile};
@@ -20,7 +21,7 @@ use super::{ProjectPulls, Pulls, line_counts, pull_icon, toggle};
 use crate::live::now;
 use crate::style::{
     BODY, CARD_INSET_Y, CARD_STACK_GAP, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    PANEL_INSET, RADIUS, ROW_HEIGHT, color, palette,
+    PANEL_INSET, RADIUS, ROW_HEIGHT, color, palette, scaled,
 };
 use crate::ui::parts::{empty_state, icon, id, tip};
 use vibest_state::model::relative_time;
@@ -43,11 +44,15 @@ enum Choice {
 }
 
 pub fn note(text: impl Into<SharedString>, cx: &App) -> impl IntoElement + use<> {
+    let text = text.into();
     div()
-        .p(px(PANEL_INSET + CONTROL_INSET_X))
-        .text_size(px(BODY))
+        .id("prs-note")
+        .aria_label(text.clone())
+        .p(scaled(PANEL_INSET + CONTROL_INSET_X))
+        .text_size(scaled(BODY))
         .text_color(color(palette(cx).muted))
-        .child(text.into())
+        .child(text)
+        .test_support()
 }
 
 impl Pulls {
@@ -85,15 +90,15 @@ impl Pulls {
             .id("prs")
             .size_full()
             .min_h_0()
-            .p(px(PANEL_INSET))
-            .gap(px(CARD_STACK_GAP))
-            .text_size(px(BODY))
+            .p(scaled(PANEL_INSET))
+            .gap(scaled(CARD_STACK_GAP))
+            .text_size(scaled(BODY))
             .child(self.toolbar(pulls, agents, cx))
             .when(!notice.is_empty(), |page| {
                 page.child(
                     div()
-                        .px(px(CONTROL_INSET_X))
-                        .text_size(px(META))
+                        .px(scaled(CONTROL_INSET_X))
+                        .text_size(scaled(META))
                         .text_color(color(p.muted))
                         .child(notice),
                 )
@@ -101,7 +106,7 @@ impl Pulls {
             .child(match rows.is_empty() {
                 true => div()
                     .flex_1()
-                    .px(px(CONTROL_INSET_X))
+                    .px(scaled(CONTROL_INSET_X))
                     .text_color(color(p.muted))
                     .child("No matching pull requests")
                     .into_any_element(),
@@ -109,15 +114,15 @@ impl Pulls {
                     .id("prs-list")
                     .flex_1()
                     .min_h_0()
-                    .gap(px(2.))
+                    .gap(scaled(2.))
                     .overflow_y_scroll()
                     .children(rows)
                     .into_any_element(),
             })
             .children(searched.map(|searched| {
                 div()
-                    .px(px(CONTROL_INSET_X))
-                    .text_size(px(META))
+                    .px(scaled(CONTROL_INSET_X))
+                    .text_size(scaled(META))
                     .text_color(color(p.dim))
                     .child(searched)
             }))
@@ -130,10 +135,10 @@ impl Pulls {
         h_flex()
             .id(id(format!("prs-group-{}", state.label())))
             .flex_none()
-            .h(px(ROW_HEIGHT))
-            .px(px(CONTROL_INSET_X))
-            .gap(px(INLINE_GAP))
-            .rounded(px(RADIUS))
+            .h(scaled(ROW_HEIGHT))
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP))
+            .rounded(scaled(RADIUS))
             .bg(color(p.hover))
             .hover(move |row| row.bg(hover))
             .cursor_pointer()
@@ -159,10 +164,11 @@ impl Pulls {
             .child(div().font_weight(FontWeight::SEMIBOLD).child(state.label()))
             .child(
                 div()
-                    .text_size(px(META))
+                    .text_size(scaled(META))
                     .text_color(color(p.dim))
                     .child(group.count.clone()),
             )
+            .test_support()
     }
 
     fn row(&self, pull: &PullRow, many: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -191,18 +197,23 @@ impl Pulls {
             .id(id(format!("pull-{}", pull.url)))
             .w_full()
             .flex_none()
-            .min_h(px(58.))
-            .px(px(CONTROL_INSET_X))
-            .py(px(CARD_INSET_Y))
-            .gap(px(INLINE_GAP))
-            .rounded(px(RADIUS))
+            .min_h(scaled(58.))
+            .px(scaled(CONTROL_INSET_X))
+            .py(scaled(CARD_INSET_Y))
+            .gap(scaled(INLINE_GAP))
+            .rounded(scaled(RADIUS))
             .cursor_pointer()
             .hover(move |row| row.bg(hover))
             .on_click(cx.listener(move |this, event: &gpui_kit::ClickEvent, _, cx| {
                 let (item, keep) = (item.clone(), event.click_count() == 2);
                 this.store.update(cx, |store, cx| store.open_item(item, keep, cx));
             }))
-            .child(div().w(px(CHROME_ICON)).flex_none().child(pull_icon(pull.state, cx)))
+            .child(
+                div()
+                    .w(scaled(CHROME_ICON))
+                    .flex_none()
+                    .child(pull_icon(pull.state, cx)),
+            )
             .child(
                 v_flex()
                     .flex_1()
@@ -216,8 +227,8 @@ impl Pulls {
                     .child(
                         h_flex()
                             .min_w_0()
-                            .gap(px(INLINE_GAP))
-                            .text_size(px(META))
+                            .gap(scaled(INLINE_GAP))
+                            .text_size(scaled(META))
                             .text_color(color(p.dim))
                             .child(div().min_w_0().truncate().child(about.join(" · ")))
                             .children(blockers),
@@ -227,12 +238,12 @@ impl Pulls {
             .child(
                 h_flex()
                     .flex_none()
-                    .min_w(px(36.))
+                    .min_w(scaled(36.))
                     .justify_end()
                     .text_color(color(p.dim))
                     .child(relative_time(Some(pull.updated_at), now())),
             );
-        tip(row, format!("#{} · {}", pull.number, pull.title))
+        tip(row, format!("#{} · {}", pull.number, pull.title)).test_support()
     }
 
     fn toolbar(&self, pulls: &ProjectPulls, agents: Vec<String>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -254,11 +265,11 @@ impl Pulls {
         let this = cx.entity();
         h_flex()
             .flex_none()
-            .h(px(ROW_HEIGHT))
+            .h(scaled(ROW_HEIGHT))
             .justify_between()
-            .gap(px(INLINE_GAP_TIGHT))
+            .gap(scaled(INLINE_GAP_TIGHT))
             .child(
-                div().flex_1().max_w(px(320.)).child(
+                div().flex_1().max_w(scaled(320.)).child(
                     Input::new(&self.search)
                         .small()
                         .aria_label("Search pull requests")
@@ -283,7 +294,7 @@ impl Pulls {
     }
 
     fn filters(&self, agents: &[String], cx: &mut Context<Self>) -> AnyElement {
-        let menu = v_flex().id("prs-filter").w(px(208.)).text_size(px(BODY));
+        let menu = v_flex().id("prs-filter").w(scaled(208.)).text_size(scaled(BODY));
         let choices: Vec<(Choice, String)> = match self.menu {
             None => return menu.into_any_element(),
             Some(Menu::All) => {
@@ -318,7 +329,7 @@ impl Pulls {
         .when(none, |menu| {
             menu.child(
                 div()
-                    .px(px(CONTROL_INSET_X))
+                    .px(scaled(CONTROL_INSET_X))
                     .text_color(color(p.muted))
                     .child("No agents"),
             )
@@ -343,9 +354,10 @@ impl Pulls {
             .on_click(cx.listener(move |this, _, _, cx| this.set_menu(Some(menu), cx)))
             .child(div().flex_1().child(label))
             .when(count > 0, |row| {
-                row.child(div().text_size(px(META)).text_color(muted).child(count.to_string()))
+                row.child(div().text_size(scaled(META)).text_color(muted).child(count.to_string()))
             })
             .child(icon("chevron-right", INLINE_ICON).text_color(muted))
+            .test_support()
     }
 
     fn choice(&self, choice: Choice, label: String, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -355,7 +367,7 @@ impl Pulls {
             Choice::Blocker(blocker) => filter.blockers.contains(blocker),
             Choice::Agent(agent) => filter.agents.contains(agent),
         });
-        div().px(px(CONTROL_INSET_X)).py(px(INLINE_GAP_TIGHT)).child(
+        div().px(scaled(CONTROL_INSET_X)).py(scaled(INLINE_GAP_TIGHT)).child(
             Checkbox::new(id(format!("prs-choice-{label}")))
                 .label(label)
                 .checked(on)
@@ -377,10 +389,10 @@ fn item(name: &str, cx: &App) -> gpui_kit::Stateful<gpui_kit::Div> {
     let hover = color(palette(cx).hover);
     h_flex()
         .id(id(name))
-        .h(px(32.))
-        .px(px(CONTROL_INSET_X))
-        .gap(px(INLINE_GAP))
-        .rounded(px(RADIUS))
+        .h(scaled(32.))
+        .px(scaled(CONTROL_INSET_X))
+        .gap(scaled(INLINE_GAP))
+        .rounded(scaled(RADIUS))
         .cursor_pointer()
         .hover(move |row| row.bg(hover))
 }

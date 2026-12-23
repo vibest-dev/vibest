@@ -8,17 +8,16 @@ mod preview;
 mod status;
 mod tree;
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::DropdownMenu as _;
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window, div, px,
 };
 use vibest_state::file_meta::{TreeRoot, tree_root};
-use vibest_state::panel_state::PanelState;
+use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_state::worktrees::ProjectPlace;
 
@@ -27,8 +26,10 @@ use self::folder::{Folder, Reread};
 use self::menu::file_actions;
 use self::preview::Preview;
 use self::tree::FileTree;
-use crate::store::Store;
-use crate::style::{BODY, CHROME_ICON, META, color, palette};
+use crate::store::{PanelMode, Store};
+use crate::style::{BODY, CHROME_ICON, META, color, palette, scaled, zoom};
+use crate::ui::Slot;
+use crate::ui::overlay::menu::menu_below;
 use crate::ui::parts::{icon, icon_button, pill};
 
 const TOOLBAR: f32 = 44.;
@@ -37,6 +38,8 @@ const TREE_LEAST: f32 = 176.;
 const TREE_MOST: f32 = 420.;
 
 pub use self::status::{status_color, status_letter};
+
+pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Files::new(store, window, cx)).into());
 
 pub struct Files {
     store: Entity<Store>,
@@ -77,17 +80,13 @@ impl Files {
         files
     }
 
-    /// The page is shown or hidden. Only a page that is shown reads the disk.
-    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
-        self.folder.update(cx, |folder, cx| match active {
-            true => folder.follow(cx),
-            false => folder.rest(),
-        });
-    }
-
     /// Shows the file the store has open, in the folder it belongs to.
     fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
+        if !on_screen(store, PanelTab::Files) {
+            self.folder.update(cx, |folder, _| folder.rest());
+            return;
+        }
         let file = store.panel().visible_file().cloned();
         let source = store.panel().md_source;
         let root = tree_root(file.as_ref(), || match store.project_place() {
@@ -100,7 +99,7 @@ impl Files {
             None => TreeRoot::default(),
         });
         let cwd = root.cwd.clone();
-        self.folder.update(cx, |folder, cx| folder.show(root, cx));
+        self.folder.update(cx, |folder, cx| folder.follow(root, cx));
         self.tree.update(cx, |tree, cx| tree.show(file.as_ref(), cx));
         self.path
             .update(cx, |path, cx| path.show(file.as_ref(), cwd.as_deref(), cx));
@@ -124,7 +123,7 @@ impl Files {
             None => h_flex()
                 .flex_1()
                 .min_w_0()
-                .gap(px(6.))
+                .gap(scaled(6.))
                 .child(icon("folder", CHROME_ICON).text_color(color(p.muted)))
                 .child(div().truncate().child(folder_name(root.cwd.as_deref())))
                 .into_any_element(),
@@ -133,58 +132,58 @@ impl Files {
             Some(file) => {
                 let (file, cwd) = (file.clone(), root.cwd.clone());
                 let (store, preview) = (self.store.clone(), self.preview.clone());
-                Button::new("files-more-actions")
-                    .ghost()
-                    .small()
-                    .icon(icon("mods/vibest-files/ellipsis.svg", CHROME_ICON))
-                    .tooltip("File actions")
-                    .dropdown_menu(move |menu, _, cx| file_actions(menu, &file, cwd.as_deref(), &store, &preview, cx))
-                    .into_any_element()
+                let dots = "mods/vibest-files/ellipsis.svg";
+                menu_below(
+                    icon_button("files-more-actions", dots, "File actions", false, cx),
+                    move |menu, _, cx| file_actions(menu, &file, cwd.as_deref(), &store, &preview, cx),
+                )
+                .into_any_element()
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx));
+                .on_click(Store::on(&self.store, |store, cx| {
+                    store.show_tab(PanelTab::Changes, cx)
                 }))
+                .test_support()
                 .into_any_element(),
         };
         h_flex()
-            .h(px(TOOLBAR))
+            .h(scaled(TOOLBAR))
             .w_full()
             .flex_none()
-            .px(px(10.))
-            .gap(px(4.))
-            .text_size(px(BODY))
+            .px(scaled(10.))
+            .gap(scaled(4.))
+            .text_size(scaled(BODY))
             .border_b_1()
             .border_color(color(p.border))
             .child(title)
             .children(machine.map(|machine| {
                 div()
-                    .max_w(px(80.))
+                    .max_w(scaled(80.))
                     .truncate()
-                    .text_size(px(META))
+                    .text_size(scaled(META))
                     .text_color(color(p.muted))
                     .child(machine)
             }))
             .when(self.preview.read(cx).is_markdown(), |bar| bar.children(self.modes(cx)))
             .child(actions)
             .child(
-                icon_button("files-search", "search", "Search files", false, cx).on_click(cx.listener(
-                    |this, _, window, cx| {
+                icon_button("files-search", "search", "Search files", false, cx)
+                    .on_click(cx.listener(|this, _, window, cx| {
                         change_panel(&this.store, |panel| panel.files_tree_open = true, cx);
                         this.tree.update(cx, |tree, cx| tree.search(window, cx));
                         cx.notify();
-                    },
-                )),
+                    }))
+                    .test_support(),
             )
             .when(self.file.is_some(), |bar| {
                 let label = if tree_shown { "Hide files" } else { "Show files" };
                 bar.child(
-                    icon_button("files-toggle-tree", "sidebar", label, tree_shown, cx).on_click(cx.listener(
-                        |this, _, _, cx| {
+                    icon_button("files-toggle-tree", "sidebar", label, tree_shown, cx)
+                        .on_click(cx.listener(|this, _, _, cx| {
                             let toggle = |panel: &mut PanelState| panel.files_tree_open = !panel.files_tree_open;
                             change_panel(&this.store, toggle, cx);
-                        },
-                    )),
+                        }))
+                        .test_support(),
                 )
             })
     }
@@ -193,11 +192,11 @@ impl Files {
     fn modes(&self, cx: &mut Context<Self>) -> [impl IntoElement + use<>; 2] {
         let shown = self.preview.read(cx).is_source();
         [("Preview", false), ("Source", true)].map(|(label, source)| {
-            pill(format!("files-md-{label}"), label, source == shown, false, cx).on_click(cx.listener(
-                move |this, _, _, cx| {
+            pill(format!("files-md-{label}"), label, source == shown, false, cx)
+                .on_click(cx.listener(move |this, _, _, cx| {
                     change_panel(&this.store, |panel| panel.md_source = source, cx);
-                },
-            ))
+                }))
+                .test_support()
         })
     }
 
@@ -210,7 +209,8 @@ impl Files {
 }
 
 impl Render for Files {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let zoom = zoom(window);
         let tree_shown = self.store.read(cx).panel().files_tree_open || self.file.is_none();
         v_flex()
             .size_full()
@@ -223,13 +223,22 @@ impl Render for Files {
                         .child(
                             resizable_panel()
                                 .visible(tree_shown)
-                                .size(px(TREE))
-                                .size_range(px(TREE_LEAST)..px(TREE_MOST))
+                                .size(px(TREE * zoom))
+                                .size_range(px(TREE_LEAST * zoom)..px(TREE_MOST * zoom))
                                 .child(self.tree.clone()),
                         ),
                 ),
             )
     }
+}
+
+/// Whether this page of the panel is on screen, maybe with something it has open: only then it reads anything.
+pub fn on_screen(store: &Store, page: PanelTab) -> bool {
+    let shown = match &store.panel().active {
+        PanelItem::Tab(tab) => *tab,
+        file => panel_child(file),
+    };
+    shown == page && store.group().is_some() && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
 }
 
 /// Changes what the panel keeps for the project on screen.

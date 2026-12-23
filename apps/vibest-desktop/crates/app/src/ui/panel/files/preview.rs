@@ -2,18 +2,21 @@
 
 use std::sync::Arc;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Editor, EditorState};
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AppContext as _, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task,
-    Window, div, img, px,
+    Window, div, img,
 };
 use vibest_state::file_meta::markdown_document;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use crate::exec::{Command, Exec, Output};
-use crate::style::{BODY, MONO, TERMINAL, color, palette};
+use crate::style::{BODY, MONO, TERMINAL, color, palette, scaled};
+use crate::ui::overlay::image;
+use crate::ui::parts::id;
 
 /// The characters of a file that are shown.
 const MAX_CHARS: usize = 400_000;
@@ -136,13 +139,6 @@ impl Preview {
         cx.notify();
     }
 
-    pub fn image(&self) -> Option<&Arc<Image>> {
-        match &self.shown {
-            Shown::Image(image) => Some(image),
-            _ => None,
-        }
-    }
-
     pub fn is_markdown(&self) -> bool {
         matches!(&self.shown, Shown::Text { markdown: Some(_), .. })
     }
@@ -182,44 +178,59 @@ impl Preview {
 impl Render for Preview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let page = div().id("file-preview").size_full().min_h_0();
-        match &self.shown {
-            Shown::Message(message) => page
-                .px(px(12.))
-                .py(px(8.))
-                .text_size(px(BODY))
+        // Each kind scrolls by itself.
+        let page = |kind: &str| div().id(id(format!("file-{kind}"))).size_full().min_h_0();
+        let shown = match &self.shown {
+            Shown::Message(message) => page("message")
+                .px(scaled(12.))
+                .py(scaled(8.))
+                .text_size(scaled(BODY))
                 .text_color(color(p.dim))
                 .child(message.clone()),
-            Shown::Image(image) => page.p(px(12.)).flex().items_center().justify_center().child(
-                img(image.clone())
-                    .max_w_full()
-                    .max_h_full()
-                    .object_fit(ObjectFit::Contain),
-            ),
+            Shown::Image(image) => {
+                let title = self.file.as_ref().map_or("", |file| file_name(&file.path)).to_string();
+                let whole = image.clone();
+                page("image")
+                    .p(scaled(12.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .aria_label("Open image")
+                    .on_click(move |_, window, cx| image::open(whole.clone(), title.clone(), window, cx))
+                    .child(
+                        img(image.clone())
+                            .max_w_full()
+                            .max_h_full()
+                            .object_fit(ObjectFit::Contain),
+                    )
+            }
             Shown::Text {
                 markdown: Some(markdown),
                 ..
             } if !self.source => {
                 let path = self.file.as_ref().map_or("", |file| file.path.as_str());
-                page.overflow_y_scroll()
-                    .px(px(20.))
-                    .py(px(16.))
-                    .text_size(px(TERMINAL))
+                page("document")
+                    .overflow_y_scroll()
+                    .px(scaled(20.))
+                    .py(scaled(16.))
+                    .text_size(scaled(TERMINAL))
                     .child(
                         TextView::markdown(SharedString::from(format!("file-{path}")), markdown.clone())
                             .selectable(true),
                     )
             }
-            Shown::Text { code, .. } => page.child(
+            Shown::Text { code, .. } => page("code").child(
                 Editor::new(code)
                     .readonly(true)
                     .appearance(false)
                     .bordered(false)
                     .font_family(MONO)
-                    .text_size(px(TERMINAL))
+                    .text_size(scaled(TERMINAL))
                     .size_full(),
             ),
-        }
+        };
+        shown.test_support()
     }
 }
 

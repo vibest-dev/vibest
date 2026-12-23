@@ -2,14 +2,14 @@
 
 use std::time::Duration;
 
-use gpui_kit::base::HoverCard;
+use gpui_kit::base::{HoverCard, TestSupportExt as _};
 use gpui_kit::component::diff::{Diff, DiffFile, DiffParseOptions, DiffState};
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, AppContext as _, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use vibest_state::model::{ThemeColor, relative_time};
 use vibest_state::pulls::{CheckState, PullDetail, PullFile, PullReview, shown_of};
@@ -18,7 +18,7 @@ use super::{Patch, Pull, Pulls, line_counts, pull_icon};
 use crate::live::now;
 use crate::style::{
     BODY, CARD_INSET_Y, CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO,
-    PANEL_INSET, RADIUS, SECTION_GAP, TERMINAL, TITLE, color, palette, themed,
+    PANEL_INSET, RADIUS, SECTION_GAP, TERMINAL, TITLE, color, palette, scaled, themed,
 };
 use crate::ui::parts::{icon, icon_button, id, tip};
 
@@ -43,9 +43,9 @@ impl Pulls {
             .id("pull")
             .size_full()
             .min_h_0()
-            .p(px(PANEL_INSET))
-            .gap(px(SECTION_GAP))
-            .text_size(px(BODY))
+            .p(scaled(PANEL_INSET))
+            .gap(scaled(SECTION_GAP))
+            .text_size(scaled(BODY))
             .child(self.header(pull, cx));
         let Some(detail) = &page.detail.value else {
             let text = match notice.is_empty() {
@@ -53,14 +53,14 @@ impl Pulls {
                 false => notice,
             };
             return shell
-                .child(div().px(px(CONTROL_INSET_X)).text_color(color(p.muted)).child(text))
+                .child(div().px(scaled(CONTROL_INSET_X)).text_color(color(p.muted)).child(text))
                 .into_any_element();
         };
         let branches = h_flex()
             .flex_none()
             .min_w_0()
-            .px(px(INLINE_GAP_TIGHT))
-            .gap(px(INLINE_GAP_TIGHT))
+            .px(scaled(INLINE_GAP_TIGHT))
+            .gap(scaled(INLINE_GAP_TIGHT))
             .children(detail.author.as_ref().map(|author| copy("author", author, true, cx)))
             .child(copy("head branch", &detail.head, false, cx))
             .child(div().flex_none().text_color(color(p.dim)).child("→"))
@@ -68,8 +68,8 @@ impl Pulls {
         shell
             .child(
                 div()
-                    .px(px(CONTROL_INSET_X))
-                    .text_size(px(TITLE))
+                    .px(scaled(CONTROL_INSET_X))
+                    .text_size(scaled(TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(detail.title.clone()),
             )
@@ -77,8 +77,8 @@ impl Pulls {
             .when(!notice.is_empty(), |page| {
                 page.child(
                     div()
-                        .px(px(CONTROL_INSET_X))
-                        .text_size(px(META))
+                        .px(scaled(CONTROL_INSET_X))
+                        .text_size(scaled(META))
                         .text_color(color(p.muted))
                         .child(notice),
                 )
@@ -96,14 +96,14 @@ impl Pulls {
         let (copied, opened) = (pull.url.clone(), pull.url.clone());
         h_flex()
             .flex_none()
-            .h(px(HEADING_HEIGHT + PANEL_INSET))
-            .gap(px(INLINE_GAP))
+            .h(scaled(HEADING_HEIGHT + PANEL_INSET))
+            .gap(scaled(INLINE_GAP))
             .child(
                 h_flex()
                     .flex_none()
-                    .h(px(HEADING_HEIGHT))
-                    .px(px(CONTROL_INSET_X))
-                    .gap(px(INLINE_GAP_TIGHT))
+                    .h(scaled(HEADING_HEIGHT))
+                    .px(scaled(CONTROL_INSET_X))
+                    .gap(scaled(INLINE_GAP_TIGHT))
                     .rounded_full()
                     .bg(tone.alpha(0.15))
                     .text_color(tone)
@@ -118,7 +118,8 @@ impl Pulls {
             )
             .child(
                 icon_button("pull-copy-link", "mods/vibest-prs/link.svg", "Copy link", false, cx)
-                    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()))),
+                    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copied.clone())))
+                    .test_support(),
             )
             .child(
                 icon_button(
@@ -166,7 +167,7 @@ impl Pulls {
         h_flex()
             .id("pull-sections")
             .flex_none()
-            .gap(px(INLINE_GAP_TIGHT))
+            .gap(scaled(INLINE_GAP_TIGHT))
             .overflow_x_scroll()
             .child(self.tab(Section::Description, shown, None, cx))
             .child(changes)
@@ -186,16 +187,16 @@ impl Pulls {
         shown: Section,
         extra: Option<AnyElement>,
         cx: &mut Context<Self>,
-    ) -> gpui_kit::Stateful<gpui_kit::Div> {
+    ) -> impl IntoElement + use<> {
         let p = palette(cx);
         let hover = color(p.hover);
         h_flex()
             .id(id(format!("pull-section-{section:?}")))
             .flex_none()
-            .h(px(HEADING_HEIGHT))
-            .px(px(CONTROL_INSET_X))
-            .gap(px(INLINE_GAP_TIGHT))
-            .rounded(px(RADIUS))
+            .h(scaled(HEADING_HEIGHT))
+            .px(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP_TIGHT))
+            .rounded(scaled(RADIUS))
             .cursor_pointer()
             .map(|tab| match section == shown {
                 true => tab.bg(color(p.selected)),
@@ -211,6 +212,7 @@ impl Pulls {
             }))
             .child(format!("{section:?}"))
             .children(extra)
+            .test_support()
     }
 
     /// Reads the diff when Changes is shown.
@@ -251,12 +253,17 @@ impl Pulls {
             return div()
                 .flex_1()
                 .min_h_0()
-                .child(Diff::new(diff).font_family(MONO).text_size(px(TERMINAL)).size_full())
+                .child(
+                    Diff::new(diff)
+                        .font_family(MONO)
+                        .text_size(scaled(TERMINAL))
+                        .size_full(),
+                )
                 .into_any_element();
         }
         let p = palette(cx);
         let empty = |text: &'static str| {
-            let row = div().px(px(CONTROL_INSET_X)).text_color(color(p.muted)).child(text);
+            let row = div().px(scaled(CONTROL_INSET_X)).text_color(color(p.muted)).child(text);
             vec![row.into_any_element()]
         };
         let (rows, more) = match shown {
@@ -295,8 +302,8 @@ impl Pulls {
             .id("pull-section-body")
             .flex_1()
             .min_h_0()
-            .gap(px(INLINE_GAP_TIGHT))
-            .px(px(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP_TIGHT))
+            .px(scaled(CONTROL_INSET_X))
             .overflow_y_scroll()
             .children(rows)
             .children(more.map(|more| cut_note(more, cx)))
@@ -313,8 +320,8 @@ fn copy(label: &str, text: &str, strong: bool, cx: &App) -> impl IntoElement + u
         .id(id(format!("pull-{label}")))
         .min_w_0()
         .truncate()
-        .px(px(INLINE_GAP_TIGHT))
-        .rounded(px(RADIUS))
+        .px(scaled(INLINE_GAP_TIGHT))
+        .rounded(scaled(RADIUS))
         .text_color(if strong { foreground } else { color(p.muted) })
         .cursor_pointer()
         .hover(move |word| word.bg(hover).text_color(foreground))
@@ -325,8 +332,8 @@ fn copy(label: &str, text: &str, strong: bool, cx: &App) -> impl IntoElement + u
 
 fn cut_note(text: String, cx: &App) -> impl IntoElement + use<> {
     div()
-        .px(px(CONTROL_INSET_X))
-        .text_size(px(META))
+        .px(scaled(CONTROL_INSET_X))
+        .text_size(scaled(META))
         .text_color(color(palette(cx).dim))
         .child(text)
 }
@@ -336,9 +343,9 @@ fn list_row(name: String) -> gpui_kit::Stateful<gpui_kit::Div> {
         .id(id(name))
         .min_w_0()
         .flex_none()
-        .min_h(px(HEADING_HEIGHT))
-        .px(px(CONTROL_INSET_X))
-        .gap(px(INLINE_GAP))
+        .min_h(scaled(HEADING_HEIGHT))
+        .px(scaled(CONTROL_INSET_X))
+        .gap(scaled(INLINE_GAP))
 }
 
 fn file_row(list: &str, file: &PullFile, cx: &App) -> AnyElement {
@@ -346,6 +353,7 @@ fn file_row(list: &str, file: &PullFile, cx: &App) -> AnyElement {
         .child(icon("file-text", INLINE_ICON).text_color(color(palette(cx).muted)))
         .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
         .child(line_counts(file.additions, file.deletions, META, cx))
+        .test_support()
         .into_any_element()
 }
 
@@ -354,14 +362,14 @@ fn files_card(files: &[PullFile], more: Option<String>, cx: &App) -> gpui_kit::S
     let p = palette(cx);
     v_flex()
         .id("pull-changed-files")
-        .w(px(360.))
-        .max_h(px(320.))
-        .text_size(px(BODY))
+        .w(scaled(360.))
+        .max_h(scaled(320.))
+        .text_size(scaled(BODY))
         .child(
             div()
-                .px(px(CONTROL_INSET_X))
-                .py(px(CARD_INSET_Y))
-                .text_size(px(META))
+                .px(scaled(CONTROL_INSET_X))
+                .py(scaled(CARD_INSET_Y))
+                .text_size(scaled(META))
                 .text_color(color(p.muted))
                 .child("Changed Files"),
         )
@@ -380,7 +388,7 @@ fn commits(detail: &PullDetail, cx: &App) -> Vec<AnyElement> {
     let small = |text: String, tone| {
         div()
             .flex_none()
-            .text_size(px(META))
+            .text_size(scaled(META))
             .text_color(color(tone))
             .child(text)
     };
@@ -390,6 +398,7 @@ fn commits(detail: &PullDetail, cx: &App) -> Vec<AnyElement> {
             .child(div().flex_1().min_w_0().truncate().child(commit.headline.clone()))
             .children(commit.author.clone().map(|author| small(author, p.muted)))
             .child(small(relative_time(Some(commit.at), now()), p.dim))
+            .test_support()
             .into_any_element()
     };
     detail.commits.iter().map(row).collect()
@@ -406,6 +415,7 @@ fn checks(detail: &PullDetail, cx: &App) -> Vec<AnyElement> {
         list_row(format!("pull-check-{at}"))
             .child(icon(glyph, INLINE_ICON).text_color(themed(tone, palette(cx))))
             .child(div().flex_1().min_w_0().truncate().child(check.name.clone()))
+            .test_support()
             .into_any_element()
     });
     rows.collect()
@@ -414,13 +424,14 @@ fn checks(detail: &PullDetail, cx: &App) -> Vec<AnyElement> {
 fn review(at: usize, review: &PullReview, cx: &App) -> AnyElement {
     let p = palette(cx);
     v_flex()
+        .id(("pull-review", at))
         .flex_none()
-        .gap(px(INLINE_GAP_TIGHT))
-        .px(px(CONTROL_INSET_X))
-        .py(px(CARD_INSET_Y))
+        .gap(scaled(INLINE_GAP_TIGHT))
+        .px(scaled(CONTROL_INSET_X))
+        .py(scaled(CARD_INSET_Y))
         .child(
             h_flex()
-                .gap(px(INLINE_GAP))
+                .gap(scaled(INLINE_GAP))
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
@@ -429,7 +440,7 @@ fn review(at: usize, review: &PullReview, cx: &App) -> AnyElement {
                 .child(div().text_color(color(p.muted)).child(review.state.clone()))
                 .child(
                     div()
-                        .text_size(px(META))
+                        .text_size(scaled(META))
                         .text_color(color(p.dim))
                         .child(relative_time(review.at, now())),
                 ),
@@ -437,6 +448,7 @@ fn review(at: usize, review: &PullReview, cx: &App) -> AnyElement {
         .when(!review.body.trim().is_empty(), |row| {
             row.child(markdown(format!("pull-review-{at}").into(), &review.body))
         })
+        .test_support()
         .into_any_element()
 }
 

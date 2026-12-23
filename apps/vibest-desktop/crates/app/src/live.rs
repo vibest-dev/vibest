@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
-use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo};
+use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo};
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::watch::{
@@ -70,6 +70,14 @@ fn problem_of(error: &Error) -> Option<Problem> {
         }),
         _ => None,
     }
+}
+
+/// What names a session's terminal in its runtime: the address, or what a runtime without one has instead.
+fn terminal_address(session: &SessionInfo) -> Option<String> {
+    let target = &session.terminal.as_ref()?.target;
+    let address = target.iter().find(|(key, _)| key.as_str() == "address");
+    let (_, address) = address.or_else(|| target.iter().next())?;
+    Some(address.to_string())
 }
 
 /// What one machine answers on its `server.connected`.
@@ -151,7 +159,11 @@ impl Live {
     }
 
     fn send(&self) {
-        self.publish.send_replace(Arc::new(self.snapshot.clone()));
+        let mut snapshot = self.snapshot.clone();
+        for session in &mut snapshot.state.sessions {
+            session.address = terminal_address(&session.session);
+        }
+        self.publish.send_replace(Arc::new(snapshot));
     }
 
     /// Runs until every receiver is gone.

@@ -12,19 +12,22 @@ use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
-    Task, Window, div, px,
+    Task, Window, div,
 };
-use vibest_state::panel_tabs::FilePull;
+use vibest_state::panel_tabs::{FilePull, PanelTab};
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
 
 use self::github::GitHub;
 use self::list::Menu;
 use self::page::Section;
-use super::files::change_panel;
+use super::files::{change_panel, on_screen};
 use crate::exec::Exec;
 use crate::store::Store;
-use crate::style::{INLINE_GAP_TIGHT, INLINE_ICON, palette, themed};
+use crate::style::{INLINE_GAP_TIGHT, INLINE_ICON, palette, scaled, themed};
+use crate::ui::Slot;
 use crate::ui::parts::icon;
+
+pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Pulls::new(store, window, cx)).into());
 
 const REFRESH: Duration = Duration::from_secs(60);
 
@@ -120,7 +123,6 @@ pub struct Pulls {
     pages: HashMap<String, PullPage>,
     search: Entity<InputState>,
     menu: Option<Menu>,
-    active: bool,
     asking: Option<Task<()>>,
     _changes: [Subscription; 2],
 }
@@ -147,7 +149,6 @@ impl Pulls {
             pages: HashMap::new(),
             search,
             menu: None,
-            active: false,
             asking: None,
             _changes: changes,
         };
@@ -155,15 +156,14 @@ impl Pulls {
         pulls
     }
 
-    /// The page is shown or hidden. Only a page that is shown asks GitHub.
-    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
-        self.active = active;
-        self.ask(false, cx);
-    }
-
-    /// Shows the pull request the panel has open, else the list of the project.
+    /// Shows the pull request the panel has open, else the list of the project. GitHub is asked only while the page is on
+    /// screen.
     fn locate(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
+        if !on_screen(store, PanelTab::Prs) {
+            self.asking = None;
+            return;
+        }
         let project = store
             .project_place()
             .filter(|place| !place.github.is_empty())
@@ -190,6 +190,8 @@ impl Pulls {
         self.pull = pull;
         if !same {
             self.menu = None;
+        }
+        if !same || self.asking.is_none() {
             self.ask(false, cx);
         }
         cx.notify();
@@ -207,7 +209,7 @@ impl Pulls {
 
     /// Asks for what is shown once a minute; `now` does not wait for the minute since the last time.
     fn ask(&mut self, now: bool, cx: &mut Context<Self>) {
-        let Some((key, github)) = self.project.clone().filter(|_| self.active) else {
+        let Some((key, github)) = self.project.clone() else {
             self.asking = None;
             return;
         };
@@ -312,8 +314,8 @@ fn line_counts(additions: u64, deletions: u64, size: f32, cx: &gpui_kit::App) ->
     let count = |text: String, tone| div().text_color(crate::style::color(tone)).child(text);
     h_flex()
         .flex_none()
-        .gap(px(INLINE_GAP_TIGHT))
-        .text_size(px(size))
+        .gap(scaled(INLINE_GAP_TIGHT))
+        .text_size(scaled(size))
         .child(count(format!("+{additions}"), p.ansi[2]))
         .child(count(format!("-{deletions}"), p.ansi[1]))
 }
