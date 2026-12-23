@@ -35,8 +35,14 @@ describe("the person's files", () => {
     )
 
     for (const text of ["Look\n\nat this", ""])
-      assert.deepStrictEqual(splitAttachments(withAttachments(text, files)), { text, files })
-    assert.deepStrictEqual(splitAttachments("No files"), { text: "No files", files: [] })
+      assert.deepStrictEqual(splitAttachments(withAttachments(text, files), "/p"), { text, files })
+
+    const quoted = withAttachments("Not mine:", files)
+    assert.deepStrictEqual(splitAttachments(quoted, "/p/8"), { text: quoted, files: [] })
+    assert.deepStrictEqual(splitAttachments(withAttachments(quoted, ["/p/8/d.png"]), "/p/8"), {
+      text: quoted,
+      files: ["/p/8/d.png"],
+    })
   })
 })
 

@@ -299,13 +299,14 @@ text, the names of the files sent with it, whether it waits for the end of the t
 not the person. The `session.inbox` events say when to read it again. `experimental.session.takeBack` takes back a
 message the person sent: the agent never sees it, and the answer has its text and files, to change and send again. The
 views show waiting messages under the conversation with "Edit", which puts the message back into the field, and "Send
-now", which takes it back and sends it as a steer (S74). A message that was already handed to the agent, or that another
-agent sent, answers `MessageNotQueued`.
+now", which takes it back and sends it as a steer (S74). A message that is being handed to the agent or was handed to
+it, or that another agent sent, answers `MessageNotQueued`.
 
-`session.send` takes `files` from the person: vibestd writes them to `<project folder>/sessions/<session id>/files/`, as
-S57 does, and names each path on a line of its own after the text, `<attachment><absolute path></attachment>`, which the
-agent reads. The transcript and the queue show the files by name instead of those lines. An agent names a path in its
-text; `files` from a session is refused.
+`session.send` takes `files` from the person: vibestd writes them to a folder of their own for each message,
+`<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
+`<attachment><absolute path></attachment>`, which the agent reads. The transcript and the queue show the files by name
+instead of those lines; a text that quotes such a line of another message shows it as text. Taking a message back deletes
+its folder. An agent names a path in its text; `files` from a session is refused.
 
 ## S89. A session's transcript
 

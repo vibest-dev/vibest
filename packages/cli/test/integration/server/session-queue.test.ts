@@ -5,7 +5,7 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { Effect } from "effect"
 
 test(
-  "the person lists what waits for a session and takes their own message back with its files",
+  "the person lists what waits for a session and takes their own message back with its files, not with those a text quotes",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id, inboxStore } = yield* runWorking(repo)
@@ -22,9 +22,12 @@ test(
 
     const [mine, plugins] = yield* inboxStore.pendingInbox(id)
     assert.match(
-      mine!.text,
-      /^What is wrong here\?\n\n<attachment>\/.*\/files\/shot\.png<\/attachment>\n<attachment>\/.*\/files\/shot-2\.png<\/attachment>$/,
+      mine!.text.replaceAll(`/files/${mine!.id}/`, "/files/own/"),
+      /^What is wrong here\?\n\n<attachment>\/.*\/files\/own\/shot\.png<\/attachment>\n<attachment>\/.*\/files\/own\/shot-2\.png<\/attachment>$/,
     )
+
+    yield* user["session.send"]({ headers: {}, params: { sessionId: id }, payload: { text: mine!.text } })
+    const quote = (yield* inboxStore.pendingInbox(id))[2]!
     const { data } = yield* user["experimental.session.queue"]({ params: { sessionId: id } })
     assert.deepStrictEqual(data, [
       {
@@ -40,11 +43,13 @@ test(
         files: [],
         delivery: "queue",
       },
+      { messageId: quote.id, text: mine!.text, files: [], delivery: "queue" },
     ])
 
     const remove = (messageId: number) =>
       user["experimental.session.takeBack"]({ params: { sessionId: id, messageId } })
 
+    assert.deepStrictEqual(yield* remove(quote.id), { text: mine!.text, files: [] })
     assert.deepStrictEqual(yield* remove(mine!.id), {
       text: "What is wrong here?",
       files: [picture, { ...picture, name: "shot-2.png" }],
