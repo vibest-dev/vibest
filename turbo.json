@@ -110,7 +110,7 @@
     },
     "@vibest/server#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**/*.md", "$TURBO_ROOT$/docs/features/**/*.md"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/skills/**/*.{js,md}", "$TURBO_ROOT$/docs/features/**/*.md"],
       "outputs": []
     },
     "@vibest/harness-agy#test": {
@@ -174,7 +174,7 @@
         "$TURBO_ROOT$/packages/client/src/pipe-frame.ts",
         "$TURBO_ROOT$/packages/cli/package.json",
         "$TURBO_ROOT$/packages/protocol/openapi.json",
-        "$TURBO_ROOT$/skills/**/*.md",
+        "$TURBO_ROOT$/skills/**/*.{js,md}",
         "$TURBO_ROOT$/docs/**/*.md",
         "$TURBO_ROOT$/README.md",
         "$TURBO_ROOT$/README.zh-CN.md",
