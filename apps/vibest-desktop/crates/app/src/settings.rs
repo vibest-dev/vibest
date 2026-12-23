@@ -117,7 +117,7 @@ impl Default for Settings {
             terminal_line_height: 1.,
             terminal_cell_width: 1.,
             terminal_scroll_speed: 1.,
-            project_marks: Marks::Color,
+            project_marks: Marks::Letter,
             option_key: OptionKey::On,
             sounds: true,
             sound_needs_you: "Ping".into(),
