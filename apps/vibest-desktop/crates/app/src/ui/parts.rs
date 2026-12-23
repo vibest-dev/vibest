@@ -18,9 +18,10 @@ use vibest_state::model::{AgentStatus, status_label_of, status_tone};
 use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
 use crate::style::{
-    BAR_HEIGHT, BAR_PAD, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP, META, RADIUS, ROW_HEIGHT, TITLE, hex,
-    palette,
+    BAR_HEIGHT, BAR_PAD, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, INLINE_GAP,
+    INLINE_GAP_TIGHT, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
+use crate::theme::Palette;
 
 /// Blank title-bar room: drags the window, and a double click zooms it as the system title bar would.
 pub fn drag_area() -> Div {
@@ -327,4 +328,30 @@ pub fn empty_state(title: &'static str, description: impl Into<SharedString>, cx
                 .child(description.into()),
         )
         .into_any_element()
+}
+
+pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
+    div()
+        .px(px(CARD_INSET_X))
+        .text_size(px(META))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(tone)
+        .child(text.to_string())
+}
+
+pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
+    v_flex()
+        .id(id(name))
+        .flex_none()
+        .gap(px(INLINE_GAP_TIGHT))
+        .px(px(CARD_INSET_X))
+        .py(px(CARD_INSET_Y + 2.))
+        .rounded(px(RADIUS))
+        .border_1()
+        .border_color(color(p.border))
+        .bg(color(p.selected))
+}
+
+pub fn small(text: impl Into<String>, p: &Palette) -> Div {
+    div().text_size(px(META)).text_color(color(p.muted)).child(text.into())
 }

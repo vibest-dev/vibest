@@ -2,11 +2,16 @@
 //! and rounded panes on the chrome beside it. The page is Attention, Automation, or a project (its sessions' tabs, the
 //! selected session's terminal and the Overview, Agents and Issues panel). The connection banner sits on top.
 
+mod agents;
 mod form;
 mod hub;
+mod issues;
+mod overview;
+mod panel_tabs;
 mod parts;
 mod project;
 mod sidebar;
+mod topbar;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
