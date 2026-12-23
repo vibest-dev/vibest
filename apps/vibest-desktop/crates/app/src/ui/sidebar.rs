@@ -16,12 +16,16 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::{MachineLink, machine_links};
 use vibest_state::project_card;
 
-use super::parts::{color, drag_area, group_status, icon, icon_button, id, machine_icon, pill, status_word, tile, tip};
+use super::parts::{
+    bar, color, drag_area, group_status, icon, icon_button, id, machine_icon, pill, status_word, tile, tip,
+};
 use super::{Desktop, Page, Tab};
 use crate::glass;
 use crate::live::now;
 use crate::model::ago;
-use crate::style::{BAR_TOP, BODY, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, palette, toggle_mode};
+use crate::style::{
+    BAR_TOP, BODY, CARD_BORDER, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, palette, toggle_mode,
+};
 
 /// layouts/vibest.json: the sidebar's width, and the heights of its header and footer.
 const WIDTH: f32 = 256.;
@@ -263,30 +267,37 @@ fn heading(text: &'static str, note: String, add: Stateful<Div>, cx: &Context<De
         .child(add)
 }
 
-/// The title-bar row: the traffic lights' room and the sidebar toggle.
-fn title_bar(open: bool, cx: &mut Context<Desktop>) -> impl IntoElement {
-    h_flex()
-        .h(px(HEADER))
+/// The title-bar row: the traffic lights' room and the button that hides the sidebar.
+fn header(cx: &mut Context<Desktop>) -> impl IntoElement {
+    let hide = "mods/vibest-sidebar-header/panel-left-close.svg";
+    drag_area()
+        .flex()
         .flex_none()
-        .pt(px(BAR_TOP))
+        .items_center()
+        .h(px(HEADER))
+        .pl(px(LIGHTS_INSET))
         .pr(px(16.))
-        .child(drag_area().w(px(LIGHTS_INSET)).flex_none())
-        .child(
-            icon_button(
-                "toggle-sidebar",
-                if open {
-                    "mods/vibest-sidebar-header/panel-left-close.svg"
-                } else {
-                    "mods/vibest-topbar/panel-left-open.svg"
-                },
-                if open { "Hide sidebar" } else { "Show sidebar" },
-                false,
-                cx,
-            )
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
-            .test_support(),
-        )
-        .child(drag_area().flex_1())
+        .pt(px(BAR_TOP))
+        .child(toggle(hide, "Hide sidebar", cx))
+}
+
+fn toggle(glyph: &str, label: &str, cx: &mut Context<Desktop>) -> impl IntoElement {
+    icon_button("toggle-sidebar", glyph, label, false, cx)
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx)))
+        .test_support()
+}
+
+/// A page's first bar (sidebar-toggle.ts). With the sidebar hidden it has the button that shows it again, and leaves
+/// room for the traffic lights, unless they stand over the banner above it.
+pub fn first_bar(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
+    match desktop.sidebar_open {
+        true => bar(),
+        false => bar()
+            .when(desktop.snapshot.problem.is_none(), |bar| {
+                bar.pl(px(LIGHTS_INSET - CARD_BORDER))
+            })
+            .child(toggle("mods/vibest-topbar/panel-left-open.svg", "Show sidebar", cx)),
+    }
 }
 
 /// The settings button.
@@ -304,14 +315,6 @@ fn footer(cx: &mut Context<Desktop>) -> impl IntoElement {
 }
 
 pub fn sidebar(desktop: &mut Desktop, window: &Window, cx: &mut Context<Desktop>) -> AnyElement {
-    if !desktop.sidebar_open {
-        return v_flex()
-            .flex_none()
-            .h_full()
-            .w(px(LIGHTS_INSET + HIT_BOX))
-            .child(title_bar(false, cx))
-            .into_any_element();
-    }
     let open = desktop.current().map(|(group, _)| group.key.clone());
     let open = open.and_then(|key| desktop.groups.iter().position(|group| group.key == key));
     // The open project is scrolled into view when it changes, and when the list gets another height.
@@ -373,7 +376,7 @@ pub fn sidebar(desktop: &mut Desktop, window: &Window, cx: &mut Context<Desktop>
         .w(px(WIDTH))
         .h_full()
         .flex_none()
-        .child(title_bar(true, cx))
+        .child(header(cx))
         .child(
             v_flex()
                 .flex_1()

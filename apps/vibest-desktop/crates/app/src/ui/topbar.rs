@@ -9,7 +9,8 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, shown_status, status_label_of};
 
 use super::Desktop;
-use super::parts::{bar, card_tab, color, harness_tile, icon_button, id, tip, tone};
+use super::parts::{card_tab, color, harness_tile, icon_button, id, tip, tone};
+use super::sidebar::first_bar;
 use crate::style::{TAB_HEIGHT, palette};
 
 /// A session tab fits its title, up to herdr-app's tab width; the strip scrolls when the tabs do not fit.
@@ -75,7 +76,7 @@ pub fn topbar(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>
             }))
             .test_support()
     });
-    bar()
+    first_bar(desktop, cx)
         .child(
             h_flex()
                 .id("session-tabs")

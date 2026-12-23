@@ -13,7 +13,8 @@ use gpui_kit::{
 use vibest_state::focus::OpenAsk;
 use vibest_state::model::{environment_place, is_disconnected, millis};
 
-use super::parts::{bar, color, drag_area, icon_button, id, pane, pill, tile};
+use super::parts::{color, icon_button, id, pane, pill, tile};
+use super::sidebar::first_bar;
 use super::{AskKey, Desktop, Page, Read, Tab, form};
 use crate::live::now;
 use crate::model::{ago, ask_key, ask_sections, ask_target, asker, automation_row, issue_line, open_asks};
@@ -31,21 +32,30 @@ fn one_line(text: &str) -> String {
 }
 
 /// The page's pane: its title level with the traffic lights, its one-line description, then its body.
-fn page(title: &'static str, description: &'static str, body: AnyElement, cx: &Context<Desktop>) -> AnyElement {
+fn page(
+    desktop: &Desktop,
+    title: &'static str,
+    description: &'static str,
+    body: AnyElement,
+    cx: &mut Context<Desktop>,
+) -> AnyElement {
     let p = palette(cx);
     pane(cx)
         .flex_1()
         .child(
-            bar().px(px(PAGE_X)).child(
-                drag_area()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .text_size(px(TITLE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(p.foreground))
-                    .child(title),
-            ),
+            first_bar(desktop, cx)
+                .when(desktop.sidebar_open, |bar| bar.pl(px(PAGE_X)))
+                .gap(px(INLINE_GAP * 2.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(TITLE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(color(p.foreground))
+                        .child(title),
+                ),
         )
         .child(
             v_flex()
@@ -210,6 +220,7 @@ pub fn attention(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<De
         }
     };
     page(
+        desktop,
         "Attention",
         "Decisions, reviews and blockers your agents are waiting on, in every project.",
         body,
@@ -550,6 +561,7 @@ pub fn automation(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         }
     };
     page(
+        desktop,
         "Automation",
         "Scheduled and event-driven runs your agents set up, in every project.",
         body,

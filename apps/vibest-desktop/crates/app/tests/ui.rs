@@ -15,6 +15,7 @@ use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::fake::{FakeVibestd, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
+use vibest_desktop::style::{CARD_BORDER, EDGE, LIGHTS_INSET};
 use vibest_desktop::ui::{Desktop, Page, Start, Tab};
 use vibest_state::model::Session;
 
@@ -289,6 +290,43 @@ fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
         window.click("toggle-sidebar", cx);
         window.render_frame(cx);
         assert!(window.try_find(first.clone()).is_some());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn a_page_takes_the_hidden_sidebars_room_and_leaves_the_traffic_lights_theirs(cx: &mut TestAppContext) {
+    let left = |window: &gpui_kit::Window, id: &'static str| f32::from(window.find(id).bounds().left());
+    let snapshot = snapshot_of("machines");
+    let (window, desktop) = open_window(cx, snapshot.clone());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("toggle-sidebar", cx);
+        for page in [
+            Page::Home,
+            Page::Attention,
+            Page::Automation,
+            Page::Project {
+                key: "gone".into(),
+                tab: Tab::Overview,
+            },
+        ] {
+            desktop.update(cx, |desktop, cx| desktop.open(page, cx));
+            window.render_frame(cx);
+            assert_eq!(left(window, "page"), EDGE);
+            assert_eq!(left(window, "toggle-sidebar"), EDGE + LIGHTS_INSET);
+        }
+        let refused = Snapshot {
+            problem: Some(Problem::Refused {
+                message: "vibest is newer than this app.".into(),
+                action: None,
+            }),
+            ..Snapshot::clone(&snapshot)
+        };
+        desktop.update(cx, |desktop, cx| desktop.set(Arc::new(refused), cx));
+        window.render_frame(cx);
+        assert_eq!(left(window, "refused"), EDGE + LIGHTS_INSET);
+        assert_eq!(left(window, "toggle-sidebar"), EDGE + CARD_BORDER + EDGE);
     })
     .unwrap();
 }

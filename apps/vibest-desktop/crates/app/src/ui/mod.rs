@@ -22,6 +22,7 @@ use gpui_kit::component::alert::Alert;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, ScrollHandle,
     Styled, Subscription, Window, div, point, px,
@@ -35,7 +36,7 @@ use vibest_state::model::{Session, is_disconnected, shown_status};
 use crate::glass;
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
-use crate::style::{BODY, EDGE, palette};
+use crate::style::{BODY, EDGE, LIGHTS_INSET, palette};
 
 use parts::{color, empty_state, pane};
 
@@ -417,7 +418,12 @@ impl Desktop {
                     .into_any_element()
             }
         };
-        Some(div().pb(px(EDGE)).child(element).into_any_element())
+        // With the sidebar hidden the traffic lights stand over the banner.
+        let banner = div()
+            .pb(px(EDGE))
+            .when(!self.sidebar_open, |banner| banner.pl(px(LIGHTS_INSET)))
+            .child(element);
+        Some(banner.into_any_element())
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -446,7 +452,7 @@ impl Desktop {
         };
         pane(cx)
             .flex_1()
-            .child(parts::bar())
+            .child(sidebar::first_bar(self, cx))
             .child(div().flex_1().flex().items_center().justify_center().child(empty))
             .into_any_element()
     }
@@ -457,7 +463,7 @@ impl Render for Desktop {
         let p = palette(cx);
         let body = self.body(window, cx);
         let banner = self.banner(cx);
-        let sidebar = sidebar::sidebar(self, window, cx);
+        let sidebar = self.sidebar_open.then(|| sidebar::sidebar(self, window, cx));
         let window = h_flex()
             .relative()
             .size_full()
@@ -466,7 +472,7 @@ impl Render for Desktop {
             .bg(glass::chrome(cx))
             .text_size(px(BODY))
             .text_color(color(p.foreground))
-            .child(sidebar)
+            .children(sidebar)
             .child(
                 v_flex()
                     .flex_1()
@@ -474,7 +480,7 @@ impl Render for Desktop {
                     .h_full()
                     .py(px(EDGE))
                     .children(banner)
-                    .child(h_flex().flex_1().min_h_0().child(body)),
+                    .child(h_flex().id("page").flex_1().min_h_0().child(body).test_support()),
             );
         #[cfg(feature = "driver")]
         let window = window.child(traffic_lights());
