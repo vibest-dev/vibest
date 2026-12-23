@@ -110,9 +110,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const writing = yield* SessionWriting.Service
     const chat = yield* SessionChat.Service
 
-    const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
+    const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
+      scope === undefined || scope.session !== undefined ? scope : { remote: scope.remote, project: "" }
+
+    const personSession = (method: MethodOf<"user">, input: string, why?: Parameters<typeof userOnly>[1]) =>
       userOnly(method, why).pipe(
-        Effect.andThen(sessionStore.resolveSession(input)),
+        Effect.andThen(reach(method)),
+        Effect.flatMap(({ scope }) => sessionStore.resolveSession(input, byId(scope))),
         Effect.catchTag("AmbiguousSession", (e) =>
           Effect.fail(new SessionNotFound({ sessionId: input, message: e.message })),
         ),
@@ -146,9 +150,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         return matches.length === 1 ? SessionId.make(matches[0]!) : yield* missing
       })
-
-    const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
-      scope === undefined || scope.session !== undefined ? scope : { remote: scope.remote, project: "" }
 
     const managed = (method: MethodOf<"owner">, input: string) =>
       Effect.gen(function* () {
