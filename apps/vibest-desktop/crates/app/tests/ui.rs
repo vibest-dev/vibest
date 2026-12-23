@@ -28,7 +28,7 @@ use vibest_desktop::style::{
 use vibest_desktop::terminal;
 use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::{Cores, Desktop, Page, Start, Tab};
-use vibest_state::groups::ProjectGroup;
+use vibest_state::groups::{ProjectGroup, group_agents};
 use vibest_state::model::Session;
 use vibest_terminal::hc;
 use vibest_terminal::place::Place;
@@ -376,6 +376,45 @@ fn dragging_the_room_between_panes_resizes_them_within_the_layouts_limits(cx: &m
         let (_, most) = drag("panel-edge", 1190.);
         let between = f32::from(page.size.width - (most.left() - least.left()));
         assert!((between - (MAIN_MIN + GAP + PANEL_MIN)).abs() < 1.);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_overview_leads_to_agents_and_issues(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let (window, desktop) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        for (jump, to) in [("overview-agents", Tab::Agents), ("overview-issues", Tab::Issues)] {
+            window.render_frame(cx);
+            window.click("tab-overview", cx);
+            window.render_frame(cx);
+            window.click(jump, cx);
+            assert!(matches!(desktop.read(cx).page(), Page::Project { tab, .. } if *tab == to));
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn agents_lists_those_under_the_open_conversation(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let group = model::groups(&snapshot).remove(0);
+    let (window, _) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("tab-agents", cx);
+        for top in &group.tops {
+            window.render_frame(cx);
+            window.click(format!("session-tab-{}", top.key()), cx);
+            window.render_frame(cx);
+            let under = group_agents(&group, top);
+            assert!(!under.is_empty());
+            for session in &group.sessions {
+                let shown = window.try_find(format!("agent-{}", session.key())).is_some();
+                assert_eq!(shown, under.contains(session), "{}", session.key());
+            }
+        }
     })
     .unwrap();
 }

@@ -8,12 +8,12 @@ use gpui_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Stateful,
     StatefulInteractiveElement, Styled, div, px, relative,
 };
-use vibest_api::types::IssueStatus;
+use vibest_api::types::IssueInfo;
 use vibest_state::focus::issue_label;
 
 use super::Desktop;
-use super::parts::{color, icon, icon_button, id};
-use crate::model::{IssueColumn, PlacedIssue, ProjectData, artifact_label, issue_columns};
+use super::parts::{color, icon, icon_button, id, status_icon};
+use crate::model::{IssueColumn, ProjectData, artifact_label, issue_columns};
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, CONTROL_INSET_X, EDGE,
     HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, SECTION, SECTION_GAP, palette,
@@ -21,19 +21,6 @@ use crate::style::{
 use crate::theme::Palette;
 
 const COLUMN_WIDTH: f32 = 268.;
-
-fn issue_icon(status: IssueStatus, p: &Palette) -> impl IntoElement {
-    let tone = match status {
-        IssueStatus::Backlog => p.issue_backlog,
-        IssueStatus::Todo => p.issue_todo,
-        IssueStatus::InProgress => p.issue_in_progress,
-        IssueStatus::InReview => p.issue_in_review,
-        IssueStatus::Blocked => p.issue_blocked,
-        IssueStatus::Done => p.issue_done,
-        IssueStatus::Canceled => p.issue_canceled,
-    };
-    icon(&format!("mods/vibest-agents/status-{status}.svg"), CHROME_ICON).text_color(color(tone))
-}
 
 /// A column's or a list group's heading (issues-panel.ts heading).
 fn issue_heading(column: &IssueColumn, board: bool, p: &Palette) -> Div {
@@ -46,7 +33,7 @@ fn issue_heading(column: &IssueColumn, board: bool, p: &Palette) -> Div {
         .rounded(px(RADIUS))
         .bg(color(p.hover))
         .text_size(px(SECTION + 1.))
-        .child(issue_icon(column.status, p))
+        .child(status_icon(column.status, CHROME_ICON, p))
         .child(
             div()
                 .font_weight(FontWeight::MEDIUM)
@@ -65,13 +52,13 @@ fn issue_heading(column: &IssueColumn, board: bool, p: &Palette) -> Div {
         })
 }
 
-fn chips(issue: &PlacedIssue, board: bool, p: &Palette) -> Div {
+fn chips(issue: &IssueInfo, board: bool, p: &Palette) -> Div {
     h_flex()
         .min_w_0()
         .flex_wrap()
         .gap(px(INLINE_GAP_TIGHT))
         .when(!board, |el| el.justify_end())
-        .children(issue.issue.artifacts.iter().map(|artifact| {
+        .children(issue.artifacts.iter().map(|artifact| {
             h_flex()
                 .h(px(24.))
                 .px(px(6.))
@@ -89,11 +76,11 @@ fn chips(issue: &PlacedIssue, board: bool, p: &Palette) -> Div {
         }))
 }
 
-fn issue_card(issue: &PlacedIssue, board: bool, p: &Palette) -> Stateful<Div> {
+fn issue_card(issue: &IssueInfo, board: bool, p: &Palette) -> Stateful<Div> {
     let hover = color(if board { p.selected } else { p.hover });
-    let has_chips = !issue.issue.artifacts.is_empty();
+    let has_chips = !issue.artifacts.is_empty();
     v_flex()
-        .id(id(format!("issue-{}", issue.issue.issue_id.as_str())))
+        .id(id(format!("issue-{}", issue.issue_id.as_str())))
         .w_full()
         .min_w_0()
         .flex_none()
@@ -112,14 +99,14 @@ fn issue_card(issue: &PlacedIssue, board: bool, p: &Palette) -> Stateful<Div> {
             h_flex()
                 .items_center()
                 .gap(px(INLINE_GAP_TIGHT + 2.))
-                .child(issue_icon(issue.issue.status, p))
+                .child(status_icon(issue.status, CHROME_ICON, p))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(BODY))
-                        .child(issue.issue.title.to_string()),
+                        .child(issue.title.to_string()),
                 )
                 .when(!board && has_chips, |el| {
                     el.child(chips(issue, board, p).max_w(relative(0.6)))

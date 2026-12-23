@@ -15,7 +15,7 @@ use gpui_kit::{
     IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
 };
-use vibest_api::types::EnvironmentInfoKind;
+use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
@@ -26,7 +26,7 @@ use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
 };
 use crate::theme::Palette;
 
@@ -391,17 +391,47 @@ pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
         .child(text.to_string())
 }
 
-pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
-    v_flex()
-        .id(id(name))
-        .flex_none()
-        .gap(px(INLINE_GAP_TIGHT))
-        .px(px(CARD_INSET_X))
-        .py(px(CARD_INSET_Y))
-        .rounded(px(RADIUS))
+/// A surface that stands out from its pane (tokens.ts raisedSurface).
+pub fn raised<E: Styled>(el: E, p: &Palette) -> E {
+    el.rounded(px(RADIUS))
         .border_1()
         .border_color(color(p.border))
         .bg(color(p.selected))
+}
+
+pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
+    raised(v_flex().id(id(name)), p)
+        .flex_none()
+        .px(px(CARD_INSET_X))
+        .py(px(CARD_INSET_Y))
+}
+
+/// What a button or a tag on a hovered surface turns to under the pointer (tokens.ts hoverFill).
+pub fn hover_fill(p: &Palette) -> Hsla {
+    color(p.border).alpha(128. / 255.)
+}
+
+/// An issue status's icon in its colour (panel-parts.ts statusIcon).
+pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> Icon {
+    let tone = match status {
+        IssueStatus::Backlog => p.issue_backlog,
+        IssueStatus::Todo => p.issue_todo,
+        IssueStatus::InProgress => p.issue_in_progress,
+        IssueStatus::InReview => p.issue_in_review,
+        IssueStatus::Blocked => p.issue_blocked,
+        IssueStatus::Done => p.issue_done,
+        IssueStatus::Canceled => p.issue_canceled,
+    };
+    icon(&format!("mods/vibest-agents/status-{status}.svg"), size).text_color(color(tone))
+}
+
+/// What a tab of the panel says when it has nothing to show (panel-parts.ts paneText).
+pub fn pane_text(text: &'static str, p: &Palette) -> Div {
+    div()
+        .p(px(PANEL_INSET))
+        .text_size(px(BODY))
+        .text_color(color(p.muted))
+        .child(text)
 }
 
 pub fn small(text: impl Into<String>, p: &Palette) -> Div {

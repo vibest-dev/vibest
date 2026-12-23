@@ -212,7 +212,7 @@ fn panel(
     cx: &mut Context<Desktop>,
 ) -> AnyElement {
     let body = match tab {
-        Tab::Overview => overview(desktop, data, group, cx),
+        Tab::Overview => overview(desktop, data, cx),
         Tab::Agents => agents(desktop, data, group, cx),
         Tab::Issues => issues(desktop, data, cx),
     };

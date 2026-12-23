@@ -118,9 +118,16 @@ pub fn panel_tabs(
             .on_click(cx.listener(|this, _, _, cx| this.set_panel(PanelMode::Chat, cx)));
         tip(body, group.label.clone()).test_support()
     });
-    let agents = data.cards.active.len() + data.cards.finished.len();
     let tabs = [
-        tab("tab-agents", "layers", Tab::Agents, agents, size, desktop, cx),
+        tab(
+            "tab-agents",
+            "layers",
+            Tab::Agents,
+            data.agents.len(),
+            size,
+            desktop,
+            cx,
+        ),
         tab(
             "tab-issues",
             "circle-check",

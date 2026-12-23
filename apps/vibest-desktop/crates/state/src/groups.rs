@@ -31,6 +31,16 @@ pub fn group_key(p: &Project) -> String {
     identities.join("+")
 }
 
+/// The agents a session started, each followed by those it started itself (groupAgents).
+pub fn group_agents(group: &ProjectGroup, parent: &Session) -> Vec<Session> {
+    let started =
+        |s: &&Session| s.environment_id() == parent.environment_id() && s.parent.as_deref() == Some(parent.id());
+    let agents = group.sessions.iter().filter(started);
+    agents
+        .flat_map(|s| std::iter::once(s.clone()).chain(group_agents(group, s)))
+        .collect()
+}
+
 fn last_segment(path: &str) -> &str {
     path.split('/').rfind(|s| !s.is_empty()).unwrap_or(path)
 }

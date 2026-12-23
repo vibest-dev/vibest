@@ -170,7 +170,6 @@ pub struct Desktop {
     focus_terminal: bool,
     board: bool,
     closed_issues: bool,
-    show_finished: bool,
     search: Option<(Entity<InputState>, Subscription)>,
     /// The last reply of the session the selected attention item asks from (`session.get`).
     reply: Screen,
@@ -219,7 +218,6 @@ impl Desktop {
             focus_terminal: false,
             board: true,
             closed_issues: false,
-            show_finished: false,
             search: None,
             reply: Screen::default(),
             refusals: HashMap::new(),
@@ -248,7 +246,9 @@ impl Desktop {
             .flatten()
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
-        self.project = self.current().map(|(group, _)| project_data(&self.snapshot, group));
+        self.project = self
+            .current()
+            .and_then(|(group, _)| project_data(&self.snapshot, group, self.selected_session(group)));
     }
 
     /// Shows each snapshot the connection loop publishes.
@@ -287,7 +287,6 @@ impl Desktop {
 
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
-        self.show_finished = false;
         self.derive();
         self.follow_screen(cx);
         cx.notify();
@@ -358,6 +357,7 @@ impl Desktop {
         self.sessions.insert(group_key, session_key);
         self.focus_terminal = true;
         self.close_terminals(cx);
+        self.derive();
         self.follow_screen(cx);
         cx.notify();
     }
