@@ -8016,15 +8016,28 @@ dependencies = [
 name = "vibest-desktop"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "async-channel",
+ "base64 0.22.1",
  "bytes",
+ "fancy-regex",
+ "ghostty-sys",
  "gpui-kit",
  "gpui_platform_apple",
  "http-body-util",
+ "image",
  "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-core-text",
+ "regex",
+ "serde",
  "serde_json",
  "tokio",
+ "ttf-parser",
+ "unicode-bidi",
  "vibest-api",
  "vibest-state",
+ "vibest-terminal",
 ]
 
 [[package]]

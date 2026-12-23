@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use fake_core::FakeCore;
 use serde_json::{Value, json};
-use vibest_terminal::hc::{self, Core, GENERATION, Mismatch, Stream, USES};
+use vibest_terminal::hc::{self, Core, GENERATION, Mismatch, Stream, USES, Unclaimed};
 
 fn next(stream: &async_channel::Receiver<Stream>) -> Stream {
     stream.recv_blocking().expect("the stream is open")
@@ -81,6 +81,17 @@ fn an_attached_terminal_streams_until_its_program_exits() {
     fake.send(5, hc::CLOSE, br#"{"reason":"exited"}"#);
     assert!(matches!(next(&attached.stream), Stream::Closed(why) if why["reason"] == "exited"));
     assert!(attached.stream.recv_blocking().is_err());
+}
+
+#[test]
+fn an_attach_nobody_claims_is_let_go() {
+    let (core, fake) = FakeCore::open(&[], |_| Ok(json!({"channel": 5})));
+    let attach = || Unclaimed::new(core.clone(), core.attach("t1", 80, 24, json!({}), true).unwrap());
+    let claimed = attach().claim();
+    core.input(claimed.channel, b"x");
+    assert_eq!(fake.received(), (5, hc::DATA, b"x".to_vec()));
+    drop(attach());
+    assert_eq!(fake.received(), (5, hc::CLOSE, vec![]));
 }
 
 #[test]

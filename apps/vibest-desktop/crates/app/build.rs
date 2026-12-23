@@ -125,16 +125,28 @@ fn rgba(name: &str, value: &Value) -> String {
     }
 }
 
-/// The theme's background and selection, then its `colors` by name.
+/// The terminal's colours (the theme's top level), then its `colors`, by name.
 fn colours(mode: &str) -> Vec<(String, String)> {
     let theme: Map<String, Value> =
         serde_json::from_str(&read(&format!("{LAYOUT}/themes/vibest-{mode}.json"))).expect("theme JSON");
     let colors = theme["colors"].as_object().expect("theme colors");
     let mut out = vec![];
-    // `colors` names its own foreground; the top-level one is the terminal's.
-    for key in ["background", "selection"] {
-        out.push((key.to_string(), rgba(key, &theme[key])));
+    // `colors` names its own foreground.
+    for (name, key) in [
+        ("background", "background"),
+        ("terminal_foreground", "foreground"),
+        ("selection", "selection"),
+        ("cursor", "cursor"),
+    ] {
+        out.push((name.to_string(), rgba(key, &theme[key])));
     }
+    let ansi: Vec<String> = theme["ansi"]
+        .as_array()
+        .expect("theme ansi")
+        .iter()
+        .map(|c| rgba("ansi", c))
+        .collect();
+    out.push(("ansi".to_string(), format!("[{}]", ansi.join(", "))));
     for (key, value) in colors {
         out.push((key.clone(), rgba(key, value)));
     }
@@ -151,7 +163,8 @@ fn main() {
     );
     let mut out = String::from("#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Palette {\n");
     for key in &keys {
-        writeln!(out, "    pub {key}: Rgba,").unwrap();
+        let kind = if *key == "ansi" { "[Rgba; 16]" } else { "Rgba" };
+        writeln!(out, "    pub {key}: {kind},").unwrap();
     }
     out.push_str("}\n");
     for (name, colours) in &modes {

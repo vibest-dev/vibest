@@ -336,7 +336,7 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
             cx,
         )
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.sessions.insert(group_key.clone(), session_key.clone());
+            this.select_session(group_key.clone(), session_key.clone(), cx);
             if this.panel == PanelMode::Panel {
                 this.panel = PanelMode::Split;
             }
