@@ -4,7 +4,7 @@ import { NotInRepository } from "@vibest/schema/session"
 import type { Vcs as VcsSchema } from "@vibest/schema/vcs"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { type ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { GitError } from "./worktree/git.ts"
@@ -30,6 +30,7 @@ const CONFIG = ["--no-optional-locks", "-c", "core.quotepath=false"]
 const CREATED_FROM = "branch: Created from "
 const DEFAULT_CONTEXT = 3
 const DIFFERS = [0, 1]
+const DIFF = ["diff", "--no-ext-diff", "--no-renames"]
 
 interface Item {
   readonly file: string
@@ -85,21 +86,68 @@ export const patchesByFile = (text: string): ReadonlyMap<string, string> =>
       }),
   )
 
+interface GitOptions {
+  readonly ok?: ReadonlyArray<number> | undefined
+  readonly env?: Record<string, string> | undefined
+  readonly stdin?: ChildProcess.CommandInput | undefined
+}
+
+const byFile = <A extends { readonly file: string }>(rows: ReadonlyArray<A>) =>
+  rows.toSorted((a, b) => a.file.localeCompare(b.file))
+
+export const makeGit = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+  const git = (cwd: string, args: ReadonlyArray<string>, { ok = [0], env, stdin }: GitOptions = {}) =>
+    Host.capture("git", [...CONFIG, ...args], { cwd, stdin, ...(env !== undefined && { env, extendEnv: true }) }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
+      Effect.flatMap((run) =>
+        run !== undefined && ok.includes(run.exitCode)
+          ? Effect.succeed(run.stdout)
+          : Effect.fail(new GitError({ args, message: run?.stderr.trim() || "git failed" })),
+      ),
+    )
+
+  const repository = (directory: string) =>
+    git(directory, ["rev-parse", "--show-prefix"]).pipe(
+      Effect.flatMap((prefix) => (prefix.trim() === "" ? Effect.void : Effect.fail(prefix))),
+      Effect.mapError(() => new NotInRepository({ path: directory })),
+    )
+
+  const countsOf = (directory: string, range: ReadonlyArray<string>) =>
+    Effect.map(git(directory, [...DIFF, "--numstat", "-z", ...range]), numstat)
+
+  const changes = Effect.fn("Vcs.changes")(function* (
+    directory: string,
+    range: ReadonlyArray<string>,
+    context = DEFAULT_CONTEXT,
+  ) {
+    const items = nul(yield* git(directory, [...DIFF, "--name-status", "-z", ...range])).flatMap((entry, index, all) =>
+      index % 2 === 0 && all[index + 1] !== undefined ? [{ code: entry, file: all[index + 1]! }] : [],
+    )
+
+    if (items.length === 0) return []
+    const counts = yield* countsOf(directory, range)
+    const patches = patchesByFile(yield* git(directory, [...DIFF, `--unified=${context}`, ...range]))
+
+    return byFile(
+      items.map((item) => ({
+        file: item.file,
+        patch: patches.get(item.file) ?? "",
+        ...(counts.get(item.file) ?? { additions: 0, deletions: 0 }),
+        status: statusOf(item.code),
+      })),
+    )
+  })
+
+  return { git, repository, countsOf, changes }
+})
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-
-    const git = (cwd: string, args: ReadonlyArray<string>, ok: ReadonlyArray<number> = [0]) =>
-      Host.capture("git", [...CONFIG, ...args], { cwd }).pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
-        Effect.flatMap((run) =>
-          run !== undefined && ok.includes(run.exitCode)
-            ? Effect.succeed(run.stdout)
-            : Effect.fail(new GitError({ args, message: run?.stderr.trim() || "git failed" })),
-        ),
-      )
+    const { git, repository, countsOf, changes } = yield* makeGit
 
     const tryGit = (cwd: string, args: ReadonlyArray<string>) =>
       git(cwd, args).pipe(
@@ -108,13 +156,7 @@ export const layer = Layer.effect(
       )
 
     const mustGit = (cwd: string, args: ReadonlyArray<string>, ok?: ReadonlyArray<number>) =>
-      git(cwd, args, ok).pipe(Effect.orDie)
-
-    const repository = (directory: string) =>
-      git(directory, ["rev-parse", "--show-prefix"]).pipe(
-        Effect.flatMap((prefix) => (prefix.trim() === "" ? Effect.void : Effect.fail(prefix))),
-        Effect.mapError(() => new NotInRepository({ path: directory })),
-      )
+      git(cwd, args, { ok }).pipe(Effect.orDie)
 
     const hasHead = (directory: string) =>
       Effect.map(tryGit(directory, ["rev-parse", "--verify", "--quiet", "HEAD"]), (head) => head !== undefined)
@@ -165,9 +207,6 @@ export const layer = Layer.effect(
         ? Effect.succeed("")
         : mustGit(directory, ["diff", "--no-index", `--unified=${context}`, "--", "/dev/null", file], DIFFERS)
 
-    const byFile = <A extends { readonly file: string }>(rows: ReadonlyArray<A>) =>
-      rows.toSorted((a, b) => a.file.localeCompare(b.file))
-
     return Service.of({
       info: Effect.fn("Vcs.info")(function* (directory) {
         yield* repository(directory)
@@ -196,7 +235,7 @@ export const layer = Layer.effect(
         const items = yield* statusItems(directory, "all")
 
         const counts = (yield* hasHead(directory))
-          ? numstat(yield* mustGit(directory, ["diff", "--no-ext-diff", "--no-renames", "--numstat", "-z", "HEAD"]))
+          ? yield* countsOf(directory, ["HEAD"]).pipe(Effect.orDie)
           : new Map<string, Counts>()
 
         const rows = yield* Effect.forEach(items, (item) =>
@@ -240,26 +279,8 @@ export const layer = Layer.effect(
                 return mergeBase
               })
 
-        const range = from === undefined ? [] : [from, ...target]
-        const diffArgs = ["diff", "--no-ext-diff", "--no-renames"]
-
         const tracked =
-          from === undefined
-            ? []
-            : nul(yield* mustGit(directory, [...diffArgs, "--name-status", "-z", ...range])).flatMap(
-                (entry, index, all) =>
-                  index % 2 === 0 && all[index + 1] !== undefined ? [{ code: entry, file: all[index + 1]! }] : [],
-              )
-
-        const counts =
-          from === undefined
-            ? new Map<string, Counts>()
-            : numstat(yield* mustGit(directory, [...diffArgs, "--numstat", "-z", ...range]))
-
-        const patches =
-          tracked.length === 0
-            ? new Map<string, string>()
-            : patchesByFile(yield* mustGit(directory, [...diffArgs, `--unified=${context}`, ...range]))
+          from === undefined ? [] : yield* changes(directory, [from, ...target], context).pipe(Effect.orDie)
 
         const untracked =
           mode === "committed"
@@ -278,14 +299,7 @@ export const layer = Layer.effect(
           })),
         )
 
-        const changed = tracked.map((item) => ({
-          file: item.file,
-          patch: patches.get(item.file) ?? "",
-          ...(counts.get(item.file) ?? { additions: 0, deletions: 0 }),
-          status: statusOf(item.code),
-        }))
-
-        return byFile([...changed, ...added])
+        return byFile([...tracked, ...added])
       }),
     })
   }),

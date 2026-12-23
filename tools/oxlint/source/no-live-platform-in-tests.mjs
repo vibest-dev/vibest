@@ -2,6 +2,7 @@ import { normalized } from "../shared.mjs"
 
 const contractTests = [
   "/packages/core/test/list-models-descendant.test.ts",
+  "/packages/core/test/turns-git.test.ts",
   "/packages/plugin-harnesses/test/harness-locate.test.ts",
   "/packages/herdr-core-sdk/test/client.test.ts",
   "/packages/herdr-sdk/test/client.test.ts",

@@ -56,6 +56,7 @@ export class Layout extends Context.Service<
     readonly project: (projectId: string) => string
     readonly artifacts: (projectId: string) => string
     readonly sessionFolder: (projectId: string, sessionId: string) => string
+    readonly turnIndex: (projectId: string, sessionId: string) => string
     readonly codemodeFolder: (projectId: string, sessionId?: string) => string
     readonly scratchpadDir: (projectId: string) => string
   }
@@ -99,6 +100,8 @@ export class Layout extends Context.Service<
         project: (projectId) => inside(path, projects, projectId),
         artifacts: (projectId) => inside(path, projects, projectId, ProjectFolder.artifacts),
         sessionFolder: (projectId, sessionId) => inside(path, projects, projectId, ProjectFolder.sessions, sessionId),
+        turnIndex: (projectId, sessionId) =>
+          inside(path, projects, projectId, ProjectFolder.sessions, sessionId, "turns.index"),
         codemodeFolder: (projectId, sessionId) =>
           sessionId === undefined
             ? inside(path, projects, projectId, ProjectFolder.codemode)
