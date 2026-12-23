@@ -165,7 +165,7 @@ describe("Transcript turns", () => {
         yield* deliver([run, push, built, late])
 
         say("user", 100_500, text("Run it\n\nThen push"))
-        say("user", 101_000, text("Message from Vibest · reminder\nThe build finished"))
+        say("user", 101_000, text("Message from Vibest · reminder\nThe build finished…"))
         say("user", 102_000, text("vibest: you have new messages [abc123]"))
 
         assert.deepStrictEqual(shown(yield* transcript.page(S, { limit: 50 })), [
