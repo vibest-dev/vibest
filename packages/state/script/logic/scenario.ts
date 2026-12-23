@@ -9,7 +9,7 @@ export const watched = (scenario: Scenario): WatchedState => {
   const state = run(fixtures()[scenario])
 
   const terminals = state.sessions.flatMap(({ session: { sessionId, terminal } }) =>
-    terminal?.runtime === "hc" ? [[sessionId, terminal.target.address] as const] : [],
+    terminal?.runtime === "hc" ? [[sessionId, terminal.target.address!] as const] : [],
   )
 
   return placed(state, new Map(terminals))
