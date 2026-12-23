@@ -21,7 +21,7 @@ const MINUTE = 60_000
 const NOW = 100 * MINUTE
 
 const automation = (over: Partial<HubAutomation> = {}): HubAutomation => ({
-  automationId: "aut_1",
+  automationId: id("aut", 1),
   name: "Nightly triage",
   projectId: id("prj", 1),
   actor: { type: "user" },
@@ -45,7 +45,7 @@ const sections = answers("automationSections", (i: { automations: readonly HubAu
   automationSections(i.automations, i.now).map(({ title, shown, items }) => ({
     title,
     shown,
-    items: items.map((item) => item.automationId),
+    items: items.map((item) => item.name),
   })),
 )
 
@@ -85,6 +85,12 @@ export const automations = () => [
   cron("on workdays", "30 8 * * 1-5"),
   cron("every few hours at a minute", "15 */2 * * *"),
   cron("on a day of the month", "0 0 1 * *"),
+  cron("every hour", "0 * * * *"),
+  cron("every few hours", "0 */6 * * *"),
+  cron("every few minutes of a working day", "*/10 9-17 * * 1-5"),
+  cron("at three times on the weekend", "0 8,12,18 * * 0,6"),
+  cron("on two days of the month or on a day of the week", "0 9 1,15 * 5"),
+  cron("on one day of the year, with names for the month and the day", "5 4 * JAN SUN"),
   cron("one that cannot be read is shown as it is", "not cron"),
   trigger("one time", { trigger: { type: "at", at: "2026-10-27T09:00" } }),
   trigger("an event", { trigger: { type: "event", server: "github", event: "push" } }),
@@ -93,12 +99,12 @@ export const automations = () => [
   }),
   sections("what runs first is on top, and a one-time automation whose time passed is finished", {
     automations: [
-      automation({ automationId: "done", status: "done", lastRunAt: 1 }),
-      automation({ automationId: "missed", status: "paused", trigger: once, nextDueAt: NOW - MINUTE, updatedAt: 2 }),
-      automation({ automationId: "upcoming", status: "paused", trigger: once, nextDueAt: NOW + MINUTE, updatedAt: 1 }),
-      automation({ automationId: "paused", status: "paused", updatedAt: 3 }),
-      automation({ automationId: "later", nextDueAt: NOW + 9 * MINUTE }),
-      automation({ automationId: "soon", nextDueAt: NOW + 6 * MINUTE }),
+      automation({ name: "done", status: "done", lastRunAt: 1 }),
+      automation({ name: "missed", status: "paused", trigger: once, nextDueAt: NOW - MINUTE, updatedAt: 2 }),
+      automation({ name: "upcoming", status: "paused", trigger: once, nextDueAt: NOW + MINUTE, updatedAt: 1 }),
+      automation({ name: "paused", status: "paused", updatedAt: 3 }),
+      automation({ name: "later", nextDueAt: NOW + 9 * MINUTE }),
+      automation({ name: "soon", nextDueAt: NOW + 6 * MINUTE }),
     ],
     now: NOW,
   }),

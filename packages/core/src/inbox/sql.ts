@@ -254,7 +254,7 @@ export const queueSend = (
       senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
       sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
-      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text)),
+      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local),
       request,
       delivery,
     })

@@ -79,7 +79,7 @@ const replayOneTurn = async (inboxAfterwards: ReadonlyArray<string>) => {
   return model
 }
 
-test("agent envelopes must identify the local environment, not just any UUID", async () => {
+test("an agent envelope that names an environment matches no message recorded in the World", async () => {
   const local = "00000000-0000-4000-8000-000000000001"
   const other = "00000000-0000-4000-8000-000000000002"
 
@@ -94,7 +94,7 @@ test("agent envelopes must identify the local environment, not just any UUID", a
       "</vibest-agent-message>",
     ].join("\n")
 
-  const dir = await oneTurn(envelope("<id:1>", "<environment>"))
+  const dir = await oneTurn(envelope("<id:1>", ""))
 
   for (const id of [local, other, ""]) {
     let environment = ""
@@ -109,9 +109,9 @@ test("agent envelopes must identify the local environment, not just any UUID", a
     try {
       environment = local
       const response = await request(model.url, envelope(SESSION, id))
-      expect(response.status).toBe(id === local ? 200 : 500)
+      expect(response.status).toBe(id === "" ? 200 : 500)
 
-      if (id === local) await model.finish()
+      if (id === "") await model.finish()
       else await expect(model.missed).rejects.toThrow("no held request is the recorded one")
     } finally {
       model.stop()

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_kit::Hsla;
 
-use crate::style::{self, MONO};
+use crate::style::{self, MONO, TERMINAL, TERMINAL_WEIGHT};
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
 pub const DEFAULT_FONT: &str = MONO;
@@ -38,7 +38,7 @@ static LOOK: Look = Look {
     terminal_line_height: 1.,
     terminal_cell_width: 1.,
     terminal_rtl: false,
-    font_weight: 500,
+    font_weight: TERMINAL_WEIGHT.0 as u16,
     font_weight_bold: 700,
     font_ligatures: false,
     pane_scrollbars: true,
@@ -58,7 +58,7 @@ pub fn terminal_font() -> &'static str {
 }
 
 pub fn font_size() -> f32 {
-    14.
+    TERMINAL
 }
 
 pub fn set_dark(dark: bool) {

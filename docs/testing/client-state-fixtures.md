@@ -24,7 +24,7 @@ thing.
 - **What fails.** `packages/state/test/fixtures.test.ts` fails when a committed fixture differs from what the TypeScript
   code computes, so a behaviour change rewrites the fixture in the same change. `cargo test` in
   `apps/vibest-desktop` (the CI `desktop` job) fails when the Rust port computes anything else, so the port changes in
-  the same change too.
+  the same change too. A logic module's cases are played by `crates/state/tests/logic/<module>.rs`.
 - **What stays in vitest.** Fixtures cover projections a person sees. Tests of single functions (`groupKey`,
   `mainSession`, `agentTree`, `extraLinks`, `mergeIssues`), of herdr-app's published view and of properties
   checked over many inputs stay in `packages/state/test`.

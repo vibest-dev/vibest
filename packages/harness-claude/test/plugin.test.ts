@@ -486,7 +486,7 @@ describe("Claude plugin inbox", () => {
     assert.strictEqual(await h.draw(), "drawn", "draws nothing of its own")
 
     const first = [
-      `Message from @General · Upgrade (ses_6b8b00e4111141118111111111 on ${environmentId})`,
+      "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
       "hello",
       "",
       "Message from Vibest",

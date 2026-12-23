@@ -31,6 +31,7 @@ exceptions = [
 [advisories]
 yanked = "deny"
 ignore = [
+  { id = "RUSTSEC-2025-0141", reason = "Unmaintained, not vulnerable. syntect reads the syntaxes built into it with bincode. Remove when syntect drops it." },
   { id = "RUSTSEC-2026-0192", reason = "Unmaintained, not vulnerable. The terminal view shares ttf-parser with GPUI. Remove when GPUI drops it." },
 ]
 

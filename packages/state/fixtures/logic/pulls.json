@@ -77,6 +77,26 @@
     ]
   },
   {
+    "rule": "the pull requests of every repository are read with one question to GitHub",
+    "call": "listQuery",
+    "input": {
+      "repositories": [
+        "shop/web",
+        "shop/api"
+      ]
+    },
+    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } r1: repository(owner: \"shop\", name: \"api\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+  },
+  {
+    "rule": "the page of a pull request is read with another",
+    "call": "detailQuery",
+    "input": {
+      "repository": "shop/web",
+      "number": 25
+    },
+    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequest(number: 25) {\n      number title url state isDraft body author { login } headRefName baseRefName additions deletions\n      files(first: 100) { totalCount nodes { path additions deletions } }\n      commits(first: 100) { totalCount nodes { commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } } }\n      tip: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { totalCount nodes {\n        __typename ... on CheckRun { name conclusion } ... on StatusContext { context state }\n      } } } } } }\n      reviews(first: 100) { totalCount nodes { author { login } state body submittedAt } }\n    } } }"
+  },
+  {
     "rule": "a row says what blocks the pull request and which agent works on its branch",
     "call": "pullRows",
     "input": {
