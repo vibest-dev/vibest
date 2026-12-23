@@ -8,6 +8,7 @@ use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
+use vibest_api::types::SessionState;
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
 use vibest_desktop::live::Snapshot;
@@ -217,8 +218,10 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
         let mut sessions = snapshot.state.sessions.iter_mut();
         let session = sessions.find(|session| session.key() == agent.key()).unwrap();
         session.status = status;
+        session.session.state = SessionState::Running;
         Arc::new(snapshot)
     };
+    let started = with(AgentStatus::Unknown);
     let working = with(AgentStatus::Working);
     let idle = with(AgentStatus::Idle);
     let key = agent.key();
@@ -231,6 +234,10 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
     assert_eq!(told(&working, &blocked, &[pane.as_str()]), Some(News::NeedsYou));
     assert_eq!(told(&blocked, &working, &[]), None);
     assert_eq!(told(&working, &idle, &[pane.as_str()]), None);
+    // Its harness is ready before it takes the task.
+    for (before, after) in [(&started, &idle), (&idle, &working)] {
+        assert_eq!(told(before, after, &[]), None);
+    }
 
     let (window, store) = open_window(cx, working);
     cx.update(|cx| settings::change(cx, |settings| settings.sounds = false));
