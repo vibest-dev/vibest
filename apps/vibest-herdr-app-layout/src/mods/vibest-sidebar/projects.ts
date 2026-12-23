@@ -1,3 +1,4 @@
+import { archiveFailure, archiveOffer } from "@vibest/state/archive-failure"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
@@ -19,7 +20,6 @@ import {
   viewMode,
 } from "../../shared/session-ui.ts"
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
-import { archiveFailure, archiveOffer } from "./archive-failure.ts"
 import { machineLinkRows, upgradeCommand } from "./machine-links.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 

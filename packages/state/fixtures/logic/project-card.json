@@ -1,0 +1,144 @@
+[
+  {
+    "rule": "the card names each machine with its folder, this computer's under ~, and counts the agents that run and work",
+    "call": "projectCard",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "home": "/Users/me"
+    },
+    "answer": {
+      "places": [
+        {
+          "machine": "This computer",
+          "iconMachine": null,
+          "folder": "~/code/vibest"
+        },
+        {
+          "machine": "mac-mini",
+          "iconMachine": "mini-hc",
+          "folder": "/Volumes/SSD/vibest"
+        }
+      ],
+      "agents": "5 agents running · 3 working",
+      "status": "Working",
+      "lastActive": 1799999940000
+    }
+  },
+  {
+    "rule": "the card says that agents wait for the person",
+    "call": "projectCard",
+    "input": {
+      "scenario": "focus",
+      "project": "h/focus",
+      "home": "/Users/me"
+    },
+    "answer": {
+      "places": [
+        {
+          "machine": "This computer",
+          "iconMachine": null,
+          "folder": "/work/focus"
+        }
+      ],
+      "agents": "5 agents running · 2 working · 1 needs you",
+      "status": "Needs you",
+      "lastActive": 1799999940000
+    }
+  },
+  {
+    "rule": "no agent runs in the project",
+    "call": "projectCard",
+    "input": {
+      "scenario": "machines",
+      "project": "h/tool",
+      "home": "/Users/me"
+    },
+    "answer": {
+      "places": [
+        {
+          "machine": "mac-mini",
+          "iconMachine": "mini-hc",
+          "folder": "/srv/tool"
+        }
+      ],
+      "agents": "No agent running",
+      "status": null,
+      "lastActive": null
+    }
+  },
+  {
+    "rule": "a short folder is written whole",
+    "call": "tailFolder",
+    "input": {
+      "folder": "~/code/shop"
+    },
+    "answer": "~/code/shop"
+  },
+  {
+    "rule": "a long one shows its last two parts",
+    "call": "tailFolder",
+    "input": {
+      "folder": "/private/tmp/claude-501/s/047855196667/scratchpad/demo-repo"
+    },
+    "answer": "…/scratchpad/demo-repo"
+  },
+  {
+    "rule": "archiving a project with running sessions asks first",
+    "call": "archiveOffer",
+    "input": {
+      "force": false,
+      "refused": {
+        "tag": "ProjectArchiveRefused",
+        "reason": {
+          "type": "live_sessions"
+        }
+      }
+    },
+    "answer": "confirm"
+  },
+  {
+    "rule": "a refusal after the person agreed is reported, not asked about again",
+    "call": "archiveOffer",
+    "input": {
+      "force": true,
+      "refused": {
+        "tag": "ProjectArchiveRefused",
+        "reason": {
+          "type": "live_sessions"
+        }
+      }
+    },
+    "answer": "failure"
+  },
+  {
+    "rule": "any other refusal is reported",
+    "call": "archiveOffer",
+    "input": {
+      "force": false,
+      "refused": {
+        "tag": "ProjectArchiveRefused",
+        "reason": {
+          "type": "session_archive_failed"
+        }
+      }
+    },
+    "answer": "failure"
+  },
+  {
+    "rule": "the machine that could not archive its part is named",
+    "call": "archiveFailure",
+    "input": {
+      "machine": "mini"
+    },
+    "answer": "Couldn't archive the project on mini"
+  },
+  {
+    "rule": "this machine",
+    "call": "archiveFailure",
+    "input": {
+      "machine": null
+    },
+    "answer": "Couldn't archive the project on this machine"
+  }
+]

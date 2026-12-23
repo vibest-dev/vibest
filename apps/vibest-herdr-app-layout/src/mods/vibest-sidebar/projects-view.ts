@@ -1,3 +1,4 @@
+import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
@@ -18,7 +19,6 @@ import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
 import type { MachineLinkRow } from "./machine-links.ts"
-import { projectCard } from "./project-card.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null

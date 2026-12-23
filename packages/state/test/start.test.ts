@@ -33,6 +33,7 @@ describe("chosenHarness", () => {
 })
 
 it("writes a folder under home the way a shell prompt does", () => {
+  expect(shortPath("/Users/me", "/Users/me")).toBe("~")
   expect(shortPath("/Users/me/code/demo", "/Users/me")).toBe("~/code/demo")
   expect(shortPath("/Users/meet/demo", "/Users/me")).toBe("/Users/meet/demo")
 })

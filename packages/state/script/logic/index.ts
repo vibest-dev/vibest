@@ -8,6 +8,7 @@ import { library } from "./library.ts"
 import { panelData } from "./panel-data.ts"
 import { panelState } from "./panel-state.ts"
 import { panelTabs } from "./panel-tabs.ts"
+import { projectCards } from "./project-card.ts"
 import { projectPage } from "./project-page.ts"
 import { projectTabs } from "./project-tabs.ts"
 import { pulls } from "./pulls.ts"
@@ -29,6 +30,7 @@ export const logic = () => ({
   "panel-data": panelData(),
   "panel-state": panelState(),
   "panel-tabs": panelTabs(),
+  "project-card": projectCards(),
   "project-page": projectPage(),
   "project-tabs": projectTabs(),
   pulls: pulls(),

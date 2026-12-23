@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { archiveFailure, archiveOffer } from "./archive-failure.ts"
+import { archiveFailure, archiveOffer } from "../src/archive-failure.ts"
 
 describe("a failed archive", () => {
   it("names the machine whose copy of the project could not be archived", () => {
