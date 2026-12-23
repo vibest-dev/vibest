@@ -2,7 +2,13 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
 import { isProjectSpace } from "@vibest/state/project-space"
 import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
-import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
+import {
+  downEnvironments,
+  environmentDown,
+  hiddenTerminalNote,
+  sameSession,
+  sessionKey,
+} from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
@@ -43,7 +49,7 @@ import {
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
-import { SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
+import { markSeen, SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
 import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
@@ -75,6 +81,7 @@ export default class Topbar extends View {
   selectedIndex = -1
   feed: SharedVibestState
   owner: VibestFeed | null = null
+  markedSeen: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
@@ -201,6 +208,15 @@ export default class Topbar extends View {
     else if (synced.focused)
       this.shown = { projectKey: synced.focused.group.key, session: synced.focused.session.session, spaceId }
     else if (this.shown?.spaceId !== spaceId) this.shown = null
+
+    const lookedAt = page === null && window()?.active ? synced.focused?.session.session : undefined
+    const unseen = lookedAt?.needs === "look" ? sessionKey(lookedAt) : null
+
+    if (unseen !== this.markedSeen) {
+      this.markedSeen = unseen
+
+      if (lookedAt && unseen !== null) void markSeen(lookedAt).catch(() => undefined)
+    }
 
     const state = topbarState({
       layout: tree,
