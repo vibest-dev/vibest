@@ -266,6 +266,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return
             yield* Ref.set(current, event.sessionID)
+            yield* FiberMap.clear(forms)
             yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
           }
 
