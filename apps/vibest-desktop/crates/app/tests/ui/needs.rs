@@ -205,7 +205,14 @@ fn a_look_into_a_session_covers_the_panes_under_it(cx: &mut TestAppContext) {
     let told = cx.update_window(window.into(), |_, window, cx| window.notifications(cx).len());
     assert_eq!(told.unwrap(), 1, "only the one under it makes a message");
     assert!(vibestd.asked(&seen(under)).is_empty());
+    // The message lies over the button.
+    cx.update_window(window.into(), |_, window, cx| window.clear_notifications(cx))
+        .unwrap();
+    frame(cx, window);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    frame(cx, window);
     click(cx, window, "peek-close");
+    until(cx, window, |window| window.try_find("peek-close").is_none());
     until(cx, window, |_| vibestd.asked(&seen(under)).len() == 1);
 }
 
