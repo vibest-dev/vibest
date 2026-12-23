@@ -1,0 +1,226 @@
+//! What the window's keys do: every command with its name in keys.json, its label and its usual keys. A view handles the
+//! action of a command; a key whose action nothing handles goes on to the program in the terminal. The terminal's own
+//! keys are in terminal/keys.rs.
+
+use std::collections::BTreeMap;
+
+use gpui_kit::{Action, App, Global, KeyBinding, Keystroke, actions};
+
+actions!(
+    vibest,
+    [
+        NewSession,
+        CloseTab,
+        NextTab,
+        PreviousTab,
+        RenameTab,
+        ClosePane,
+        SplitRight,
+        SplitDown,
+        ZoomPane,
+        PaneLeft,
+        PaneRight,
+        PaneUp,
+        PaneDown,
+        SwapPaneLeft,
+        SwapPaneRight,
+        SwapPaneUp,
+        SwapPaneDown,
+        SwitchProject,
+        SwitchProjectBack,
+        ToggleSidebar,
+        TogglePanel,
+        OpenPalette,
+        OpenGoTo,
+        OpenShortcuts,
+        OpenSettings,
+        ZoomIn,
+        ZoomOut,
+        ZoomReset,
+        Minimize,
+        Hide,
+        HideOthers,
+        Quit,
+    ]
+);
+
+/// Shows a tab of the project by its place in the row, from 1.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = vibest, no_json)]
+pub struct SelectTab(pub usize);
+
+/// Shows a project by its place in the sidebar, from 1.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = vibest, no_json)]
+pub struct SelectProject(pub usize);
+
+/// Which command each key has, by key, as keys.json writes it.
+pub type Keys = BTreeMap<String, String>;
+
+/// The name that gives a key back to the program in the terminal.
+pub const TERMINAL: &str = "terminal";
+
+pub struct Command {
+    /// Its name in keys.json.
+    pub name: String,
+    pub label: String,
+    /// The keys it has when keys.json says nothing about it.
+    pub keys: Vec<String>,
+    pub action: Box<dyn Action>,
+}
+
+fn command(name: impl Into<String>, label: impl Into<String>, keys: &[&str], action: impl Action) -> Command {
+    Command {
+        name: name.into(),
+        label: label.into(),
+        keys: keys.iter().map(|key| key.to_string()).collect(),
+        action: Box::new(action),
+    }
+}
+
+/// Every command, in the order a list shows them.
+pub fn commands() -> Vec<Command> {
+    let mut commands = vec![
+        command("session.new", "New session", &["cmd-t", "cmd-n"], NewSession),
+        command("tab.close", "Close tab", &["cmd-w"], CloseTab),
+        command("tab.next", "Next tab", &["cmd-}"], NextTab),
+        command("tab.previous", "Previous tab", &["cmd-{"], PreviousTab),
+        command("tab.rename", "Rename tab", &["f2"], RenameTab),
+        command("pane.close", "Close pane", &["cmd-shift-w"], ClosePane),
+        command("pane.split-right", "Split right", &["cmd-d"], SplitRight),
+        command("pane.split-down", "Split down", &["cmd-shift-d"], SplitDown),
+        command("pane.zoom", "Zoom pane", &["cmd-shift-enter"], ZoomPane),
+        command("pane.left", "Go to the pane on the left", &["cmd-alt-left"], PaneLeft),
+        command(
+            "pane.right",
+            "Go to the pane on the right",
+            &["cmd-alt-right"],
+            PaneRight,
+        ),
+        command("pane.up", "Go to the pane above", &["cmd-alt-up"], PaneUp),
+        command("pane.down", "Go to the pane below", &["cmd-alt-down"], PaneDown),
+        command(
+            "pane.swap-left",
+            "Swap with the pane on the left",
+            &["cmd-alt-shift-left"],
+            SwapPaneLeft,
+        ),
+        command(
+            "pane.swap-right",
+            "Swap with the pane on the right",
+            &["cmd-alt-shift-right"],
+            SwapPaneRight,
+        ),
+        command(
+            "pane.swap-up",
+            "Swap with the pane above",
+            &["cmd-alt-shift-up"],
+            SwapPaneUp,
+        ),
+        command(
+            "pane.swap-down",
+            "Swap with the pane below",
+            &["cmd-alt-shift-down"],
+            SwapPaneDown,
+        ),
+        command("project.switch", "Switch project", &["ctrl-tab"], SwitchProject),
+        command(
+            "project.switch-back",
+            "Switch project, going back",
+            &["ctrl-shift-tab"],
+            SwitchProjectBack,
+        ),
+        command("sidebar.toggle", "Show or hide the sidebar", &["cmd-b"], ToggleSidebar),
+        command("panel.toggle", "Show or hide the panel", &["cmd-shift-b"], TogglePanel),
+        command("palette.open", "Command palette", &["cmd-shift-p"], OpenPalette),
+        command("go-to.open", "Go to…", &["cmd-p"], OpenGoTo),
+        command(
+            "shortcuts.open",
+            "Keyboard shortcuts",
+            &["cmd-/", "cmd-?"],
+            OpenShortcuts,
+        ),
+        command("settings.open", "Settings", &["cmd-,"], OpenSettings),
+        command("zoom.in", "Zoom in", &["cmd-=", "cmd-+"], ZoomIn),
+        command("zoom.out", "Zoom out", &["cmd--"], ZoomOut),
+        command("zoom.reset", "Actual size", &["cmd-0"], ZoomReset),
+        command("window.minimize", "Minimize", &["cmd-m"], Minimize),
+        command("app.hide", "Hide Vibest", &["cmd-h"], Hide),
+        command("app.hide-others", "Hide others", &["cmd-alt-h"], HideOthers),
+        command("app.quit", "Quit Vibest", &["cmd-q"], Quit),
+    ];
+    for at in 1..=9 {
+        let key = format!("cmd-{at}");
+        commands.push(command(
+            format!("tab.select:{at}"),
+            format!("Go to tab {at}"),
+            &[&key],
+            SelectTab(at),
+        ));
+    }
+    for at in 1..=9 {
+        let key = format!("ctrl-{at}");
+        commands.push(command(
+            format!("project.select:{at}"),
+            format!("Go to project {at}"),
+            &[&key],
+            SelectProject(at),
+        ));
+    }
+    commands
+}
+
+/// The bindings the window's keys are added to: Kit's and the terminal's.
+struct Others(Vec<KeyBinding>);
+
+impl Global for Others {}
+
+/// Gives the commands their keys, with the changes in the person's keys.json, in place of the ones they had. It is
+/// called the first time after Kit and the terminal bound theirs. Answers the entries it cannot read, by key.
+pub fn install(person: &Keys, cx: &mut App) -> Vec<String> {
+    let others = match cx.try_global::<Others>() {
+        Some(others) => others.0.clone(),
+        None => {
+            let others: Vec<KeyBinding> = cx.key_bindings().borrow().bindings().cloned().collect();
+            cx.set_global(Others(others.clone()));
+            others
+        }
+    };
+    let commands = commands();
+    let named = |name: &str| commands.iter().find(|command| command.name == name);
+    let os = cx.platform_info().os;
+    // One key can be written in several ways, so they are compared as GPUI writes them.
+    let written = |key: &str| {
+        let strokes = key
+            .split_whitespace()
+            .map(|stroke| Keystroke::parse_with_os(stroke, os));
+        let strokes: Vec<String> = strokes
+            .map(|stroke| Some(stroke.ok()?.unparse(os)))
+            .collect::<Option<_>>()?;
+        (!strokes.is_empty()).then(|| strokes.join(" "))
+    };
+    let usual = commands
+        .iter()
+        .flat_map(|command| command.keys.iter().map(|key| (key, &command.name)));
+    let mut keys = Keys::new();
+    let mut unreadable = vec![];
+    for (key, name) in usual.chain(person) {
+        match written(key) {
+            Some(written) if name == TERMINAL || named(name).is_some() => {
+                keys.insert(written, name.clone());
+            }
+            _ => unreadable.push(key.clone()),
+        }
+    }
+    let ours: Vec<KeyBinding> = keys
+        .iter()
+        .filter_map(|(key, name)| {
+            let action = named(name)?.action.boxed_clone();
+            KeyBinding::load(key, action, None, true, None, cx).ok()
+        })
+        .collect();
+    cx.clear_key_bindings();
+    cx.bind_keys(others);
+    cx.bind_keys(ours);
+    unreadable
+}

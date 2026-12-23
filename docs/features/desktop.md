@@ -1,0 +1,44 @@
+# The desktop client
+
+What the native macOS client (`apps/vibest-desktop`) does, by part of the window. Each part says what a person can do
+there and when it counts as working. It follows the layout of herdr-app without reading or writing herdr-app's own
+document. The live terminal itself is [S91](herdr-core.md#s91-live-terminals-in-the-desktop-app).
+
+## Window
+
+One window: the sidebar, the open project's workspace and its panel, with room between them that a drag moves. The
+sidebar and the panel hide, and the panel can fill the window. What you select stays on screen while lists are read
+again. Without a vibestd the window says so and offers to start it.
+
+Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `ctrl-1` to `ctrl-9` a
+project, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. A question that would lose something asks first.
+
+## Terminals
+
+## Sidebar
+
+Every project once, merged across the machines it is on, with its open sessions, and each machine with its status. A
+machine that needs a login offers the command.
+
+## Panel
+
+The open project's pages. Overview leads to its agents and issues, Agents lists those under the open conversation, and
+Issues shows the board or the list, and finds an issue by its words.
+
+## Files, Library and Changes
+
+Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
+tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
+editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
+search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
+changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+
+## Pull requests
+
+## Attention and Automation
+
+Attention lists every open item of every project, with the session that asks and its form; an answer sent there resolves
+the item. An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next
+run.
+
+## Settings

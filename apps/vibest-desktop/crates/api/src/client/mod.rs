@@ -52,10 +52,12 @@ pub enum Error {
     /// The socket is missing or refuses: vibestd is not running.
     Connect(std::io::Error),
     Http(hyper::Error),
-    /// vibestd refused the call: its error tag (`ProtocolRejected`, `SessionNotFound`, ...), message and action.
+    /// vibestd refused the call: its error tag (`ProtocolRejected`, `SessionNotFound`, ...), the kind of its reason
+    /// when it names one, message and action.
     Api {
         status: u16,
         tag: String,
+        reason: Option<String>,
         message: String,
         action: Option<String>,
     },
@@ -187,6 +189,7 @@ fn api_error(status: u16, body: &[u8]) -> Error {
     Error::Api {
         status,
         tag: text("_tag").unwrap_or_else(|| "Unknown".into()),
+        reason: value["reason"]["type"].as_str().map(String::from),
         message: text("message").unwrap_or_else(|| String::from_utf8_lossy(body).into_owned()),
         action: text("action"),
     }
@@ -222,6 +225,12 @@ mod tests {
             page("/api/issue", &[], Some("x+y")),
             "/api/issue?limit=500&cursor=x%2By"
         );
+    }
+
+    #[test]
+    fn reads_the_kind_of_the_reason() {
+        let error = api_error(409, br#"{"_tag":"Refused","message":"no","reason":{"type":"dirty"}}"#);
+        assert!(matches!(error, Error::Api { reason: Some(ref kind), .. } if kind == "dirty"));
     }
 
     #[test]
