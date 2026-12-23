@@ -350,6 +350,7 @@ describe("Agent view", () => {
       facts: ["Also asks to allow Bash: run any test command"],
       options: [{ optionId: "allow", label: "Yes", effect: "allow" }],
     }
+
     await open([[REQUESTS, { data: [{ requestId: "req_1", asked }], cursor: {} }]])
 
     await screen.findByText("Run the tests first")
