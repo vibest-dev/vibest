@@ -1,6 +1,6 @@
 //! Every kind of floating surface over text and over colour, and a sidebar over the desktop: the app itself has only
-//! tooltips so far. With the driver, the buttons' centres are at x = 700 in a window of 1200x800:
-//! `GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x800 cargo run --example glass --features driver`
+//! tooltips so far. With the driver, the buttons' centres are at x = 700 in a window of 1200x760:
+//! `GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x760 cargo run --example glass --features driver`
 
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
