@@ -396,6 +396,9 @@ The vibest install itself is not in `~/.vibest` (or `VIBEST_HOME`) ([distributio
 | `projects/<project id>/`                         | the [Project folder](../features/project.md), read and written by the Project's agents                                                                          |
 | `worktrees/<repository>/<name>/`                 | the sessions' worktrees, unless [`worktree.directory`](../features/config.md#cfg2-where-new-worktrees-go) moves them                                            |
 
+- **`search.db` is built again when what it holds changes.** Raise `LAYOUT` in
+  [`search/store.ts`](../../packages/core/src/search/store.ts) with every change of its tables, and with every change of
+  what is read from a record, which would otherwise leave the text of unchanged records as it was read before.
 - **The system prompt is not stored.** It is generated from the session's row and the Project's files on every harness start
   ([`system-prompt.ts`](../../packages/core/src/session/system-prompt.ts)), so an edited preference or memory reaches the next
   start, and handed to the CLI as text. agy, which has no option for it, gets it once, in its first message. Lists

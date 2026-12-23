@@ -438,7 +438,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         command: "search",
         brief: "Find the sessions in which a text was said, as JSON",
         about:
-          "Find the sessions in which a text was said, as JSON, newest first and at most 50, archived ones too, in every project and on every connected environment. It looks for the exact text, in any case, in what you and the agents wrote, the commands that ran and the errors of failed steps. Only the user may run it",
+          "Find the sessions in which a text was said, as JSON, newest first and at most 50, archived ones too, in every project and on every connected environment. It looks for the exact text, with English letters in any case, in what you and the agents wrote, the commands that ran and the errors of failed steps. The text goes to every connected environment. Only the user may run it",
         args: ["query"],
         fields: { query: "The text to find. Put -- before it when it starts with -" },
         output: "page",

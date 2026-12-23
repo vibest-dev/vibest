@@ -347,27 +347,33 @@ reads the messages from a place on; core only pages them.
 text was said: running, ended and archived ones, in every project and on every connected environment. It prints JSON, the
 newest first, one row per session and at most 50: the session, its title and Project, the message, who said it (`saidBy`:
 the `user`, the session's own `agent`, another `session` or `vibest`), when, and the line of the text with one line before
-and after it. The text is taken as it is written, in any case. What was typed or sent to the session is searched, the
-agent's answers, the commands it ran and the errors of its failed steps; not its reasoning, the output of its steps or the
-content of files.
+and after it. The text is taken as it is written; upper and lower case count as the same for English letters only, so
+`ÉTÉ` does not find `été`. Searched are the messages as the [transcript](#s89-a-sessions-transcript) shows them, a delivered
+one with its whole text and its sender, the agent's answers, the commands it ran and the errors of its failed steps; not
+its reasoning, the output of its steps, the content of files, Vibest's own instructions or the history a handoff copies.
 
-Each environment searches its own sessions. One that is away, too old to know the search or gives no answer in 3 s is named
-in `unanswered` with the reason, and the others' rows are shown.
+The words of a search go to every connected environment. Each searches its own sessions and answers only for those the
+person who asks can list there, so not for one that a third environment started. One that is away, too old to know the
+search or gives no answer in 3 s is named in `unanswered` with the reason, and the others' rows are shown. So is one whose
+search is switched off or does not work.
 
-vibestd searches a copy of that text, `~/.vibest/search.db`, which only the user can read. It reads a session's
-[transcript](#s89-a-sessions-transcript) from the last message it knows on when a turn ends and when the session is
-archived, and after each start of vibestd every session whose record changed since, the ones it never read first. `unread`
-counts those that are not read yet. A worker beside vibestd does the reading and the searching: one conversation at a time,
-a file in steps of 4 MB with a rest after each as long as the step took. It ends after a minute without work, and with
-vibestd.
+vibestd searches a copy of that text, `~/.vibest/search.db`, which only the user can read. It reads a session's record from
+the start of the last turn it knows on, or from the first message when that turn is not there any more, when a turn ends,
+when the session is handed off, begins another conversation or is archived, and after each start of vibestd when the record
+changed since, the sessions it never read first. `unread` counts those that are not read yet or could not be read. A worker
+beside vibestd does the reading and the searching: one conversation at a time, a file in steps of 4 MB with a rest after
+each as long as the step took. It ends after a minute without work, and with vibestd.
 
 The copy follows the record: a message that was rewound and a conversation left behind by `/clear` or a handoff leave the
 search. So does a conversation whose record its harness deleted, because it cannot be opened any more: Claude Code removes
-old conversations by itself after some weeks.
+old conversations by itself after some weeks. Before vibestd answers, it looks at the record of each session it found: it
+leaves out one whose record is gone or belongs to another conversation, and reads one that changed again for the next
+search. Text that leaves the copy is overwritten in the file.
 
 What was said can hold a secret that somebody pasted, and the copy holds it too. `"search": false` in
-[vibest.json](config.md) and `vibest server restart` remove the copy and switch the search off. With only `search.db`
-deleted, vibestd builds it again at the next start.
+[vibest.json](config.md) and `vibest server restart` remove the copy of this environment and switch its search off, and the
+answer names a file that could not be removed; other environments keep their own copies. With only `search.db` deleted,
+vibestd builds it again at the next start.
 
 The web app's **Search** page shows the same rows, and opens a session's conversation at the found message with the text
 selected. When the text is inside a folded step, the page shows the start of the message.

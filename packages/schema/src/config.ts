@@ -160,7 +160,7 @@ export const Info = Schema.Struct({
   search: Schema.optional(
     Schema.Boolean.annotate({
       description:
-        "false keeps no copy of what was said in sessions, so vibest search finds nothing; read when vibestd starts",
+        "false keeps no copy of what was said in the sessions of this environment, so vibest search finds nothing in them; read when vibestd starts",
     }),
   ),
 })
