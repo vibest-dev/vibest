@@ -361,6 +361,54 @@ describe("Agent view", () => {
     expect(screen.queryByText("Latest reply")).toBeNull()
   })
 
+  it("shows what each turn changed, down to the lines of one file", async () => {
+    const turns = `GET /api/experimental/session/${RUNNER}/execution`
+    const turn = { allocatedAt: 1, endedAt: 2, outcome: "completed" }
+
+    await open([
+      [
+        turns,
+        {
+          data: [
+            {
+              ...turn,
+              executionId: 3,
+              summary: "Looked around",
+              changes: { fileCount: 0, additions: 0, deletions: 0 },
+            },
+            { ...turn, executionId: 2, summary: "Fixed it", changes: { fileCount: 1, additions: 1, deletions: 1 } },
+            { ...turn, executionId: 1, summary: "Not saved", changes: null },
+          ],
+          cursor: {},
+        },
+      ],
+      [
+        `${turns}/2/diff`,
+        {
+          data: [
+            {
+              file: "src/replay.ts",
+              status: "modified",
+              additions: 1,
+              deletions: 1,
+              patch: "diff --git a/src/replay.ts b/src/replay.ts\n@@ -1 +1 @@\n-old line\n+new line\n",
+            },
+          ],
+          cursor: {},
+        },
+      ],
+    ])
+
+    await userEvent.click(await screen.findByText("Changes by turn"))
+    expect(screen.queryByText("Looked around")).toBeNull()
+    expect(screen.queryByText("Not saved")).toBeNull()
+
+    await userEvent.click(await screen.findByText("Fixed it"))
+    await userEvent.click(await screen.findByText("src/replay.ts"))
+    expect((await screen.findByText("+new line")).dataset.kind).toBe("+")
+    expect(screen.getByText("-old line").dataset.kind).toBe("-")
+  })
+
   it("wraps the header's branch, counts and buttons at phone width instead of painting over each other", async () => {
     const branch = "feat/web-chat-additions-with-a-long-branch-name"
 

@@ -15,6 +15,8 @@ import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/
 import type { Issue } from "@vibest/schema/issue"
 import type { Delivery, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
+import type { Turn } from "@vibest/schema/turn"
+import type { Vcs } from "@vibest/schema/vcs"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
@@ -124,6 +126,7 @@ export const remoteLayer = (
 ) => fetchLayer(signedOut, remote)
 
 const LIMIT = 500
+const TURNS = 20
 
 interface Page<T> {
   readonly data: readonly T[]
@@ -356,6 +359,24 @@ export const promiseApi = (
           Effect.flatMap((answer) =>
             "part" in answer ? Effect.succeed(answer.part) : Effect.fail(new Error("expected a transcript part")),
           ),
+          on(target(environmentId)),
+        ),
+      ),
+    turns: (sessionId: string, environmentId: string): Promise<readonly Turn.Info[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.turns"]({ params: { sessionId }, query: { limit: TURNS } }),
+        ).pipe(
+          Effect.map((page) => page.data),
+          on(target(environmentId)),
+        ),
+      ),
+    turnDiff: (sessionId: string, environmentId: string, executionId: number): Promise<readonly Vcs.FileDiff[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.turnDiff"]({ params: { sessionId, executionId } }),
+        ).pipe(
+          Effect.map((page) => page.data),
           on(target(environmentId)),
         ),
       ),
