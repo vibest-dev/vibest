@@ -1,8 +1,7 @@
-import { githubRepositories } from "@vibest/state/github-pull"
-import { activeProjectMember } from "@vibest/state/project-groups"
-import type { StartPlace } from "@vibest/state/project-page"
-
-import type { FocusedVibestSession, Selected } from "./focus-target.ts"
+import { githubRepositories } from "./github-pull.ts"
+import { activeProjectMember, type ProjectGroup } from "./project-groups.ts"
+import type { StartPlace } from "./project-page.ts"
+import type { VibestSession } from "./vibest-model.ts"
 
 export interface Worktree {
   readonly path: string
@@ -57,7 +56,11 @@ export interface Place {
   readonly owners: readonly OwnerSession[]
 }
 
-export const placeIn = (chosen: Selected, focus: FocusedVibestSession | null, page: StartPlace | undefined) => {
+export const placeIn = (
+  chosen: { readonly group: ProjectGroup; readonly top: VibestSession | null },
+  focus: { readonly group: ProjectGroup; readonly session: VibestSession } | null,
+  page: StartPlace | undefined,
+) => {
   const session = focus?.group.key === chosen.group.key ? focus.session : chosen.top
 
   const member = page

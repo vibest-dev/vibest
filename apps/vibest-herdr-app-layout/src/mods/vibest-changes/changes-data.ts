@@ -1,7 +1,7 @@
 import { Text } from "@vibest/schema/text"
+import { type OwnerSession, ownsWorktree, type Place, trimmed, type Worktree } from "@vibest/state/worktrees"
 
 import type { ChangedFile } from "../../shared/changed-files.ts"
-import { type OwnerSession, ownsWorktree, type Place, trimmed, type Worktree } from "../../shared/worktrees.ts"
 
 export interface BranchOption {
   readonly key: string

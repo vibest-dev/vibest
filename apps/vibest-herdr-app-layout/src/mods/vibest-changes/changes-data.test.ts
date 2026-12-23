@@ -1,12 +1,12 @@
 import { MINI, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type ProjectTabsState, sessionTabKey } from "@vibest/state/project-tabs"
+import { parseWorktrees, type Place, placeIn, repositoriesOf, type Worktree } from "@vibest/state/worktrees"
 import { describe, expect, it } from "vitest"
 
 import { changedFiles } from "../../shared/changed-files.ts"
 import { lastSelection, resolveSelection } from "../../shared/focus-target.ts"
 import { compareBase } from "../../shared/git-refs.ts"
-import { type Place, parseWorktrees, placeIn, repositoriesOf, type Worktree } from "../../shared/worktrees.ts"
 import {
   branchOptions,
   diffRows,

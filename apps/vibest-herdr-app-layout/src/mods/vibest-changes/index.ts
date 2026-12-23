@@ -1,3 +1,4 @@
+import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, readTextFile, watchFolder } from "herdr"
@@ -8,7 +9,6 @@ import { panelShows } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { type OwnerSession, parseWorktrees, type Place } from "../../shared/worktrees.ts"
 import {
   type FileGroup,
   fileGroups,

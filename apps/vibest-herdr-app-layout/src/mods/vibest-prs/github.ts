@@ -1,6 +1,6 @@
+import { type OwnerSession, parseWorktrees } from "@vibest/state/worktrees"
 import type { exec } from "herdr"
 
-import { parseWorktrees, type OwnerSession } from "../../shared/worktrees.ts"
 import { detailQuery, type GitHubRepository, listQuery, pullDetail, pullRows } from "./prs-data.ts"
 
 export class GitHubNotice extends Error {}
