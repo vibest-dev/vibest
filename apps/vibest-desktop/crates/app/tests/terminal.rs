@@ -172,8 +172,6 @@ fn a_pane_that_goes_while_its_terminal_attaches_leaves_no_viewer(cx: &mut TestAp
     });
     let (pane, cx) = cx.add_window_view(|_, _| Pane(None));
     pane.update(cx, |pane, cx| {
-        // The window keeps the connection open for its other terminals.
-        let core = core.clone();
         let view =
             |cx: &mut Context<TerminalView>| TerminalView::attach_with_mode(core, "t1".into(), (80, 24), true, cx);
         pane.0 = Some(cx.new(view));
