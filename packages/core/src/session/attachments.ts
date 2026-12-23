@@ -27,10 +27,15 @@ export interface Interface {
   readonly add: (
     session: Owner,
     given: ReadonlyArray<Attachment>,
+    messageId?: number,
   ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>
-  readonly shown: (session: Owner, message: Pick<InboxRow, "sender" | "text">) => Effect.Effect<Shown>
-  readonly read: (session: Owner, name: string) => Effect.Effect<Attachment, PlatformError.PlatformError>
-  readonly remove: (session: Owner, name: string) => Effect.Effect<void>
+  readonly shown: (session: Owner, message: Pick<InboxRow, "id" | "sender" | "text">) => Effect.Effect<Shown>
+  readonly read: (
+    session: Owner,
+    messageId: number,
+    name: string,
+  ) => Effect.Effect<Attachment, PlatformError.PlatformError>
+  readonly remove: (session: Owner, messageId: number) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Attachments") {}
@@ -61,27 +66,23 @@ export const layer = Layer.effect(
     const path = yield* Path.Path
     const layout = yield* Layout
 
-    const folderOf = ({ projectId, id }: Owner) => path.join(layout.sessionFolder(projectId, id), "files")
-    const placeOf = (session: Owner, name: string) => path.join(folderOf(session), path.basename(name))
+    const folderOf = ({ projectId, id }: Owner, messageId?: number) =>
+      path.join(layout.sessionFolder(projectId, id), "files", ...(messageId === undefined ? [] : [String(messageId)]))
 
     return Service.of({
-      add: Effect.fn("Attachments.add")(function* (session, given) {
+      add: Effect.fn("Attachments.add")(function* (session, given, messageId) {
         if (given.length === 0) return []
-        const folder = folderOf(session)
+        const folder = folderOf(session, messageId)
         yield* fs.makeDirectory(folder, { recursive: true })
-        const kept = yield* fs.readDirectory(folder)
-        const names = attachmentNames([...kept, ...given.map((file) => path.basename(file.name))]).slice(kept.length)
+        const names = attachmentNames(given.map((file) => path.basename(file.name)))
         const files = names.map((name) => path.join(folder, name))
         yield* Effect.forEach(given, (file, i) => fs.writeFile(files[i]!, file.content), { discard: true })
 
         return files
       }),
-      shown: Effect.fn("Attachments.shown")(function* (session, { sender, text }) {
+      shown: Effect.fn("Attachments.shown")(function* (session, { id, sender, text }) {
         if (sender.type !== "user") return { text: unwrapped(text), files: [] }
-        const folder = folderOf(session)
-        const said = splitAttachments(text)
-
-        if (!said.files.every((file) => path.dirname(file) === folder)) return { text, files: [] }
+        const said = splitAttachments(text, folderOf(session, id))
 
         const files = yield* Effect.forEach(said.files, (file) =>
           fs.stat(file).pipe(
@@ -92,11 +93,14 @@ export const layer = Layer.effect(
 
         return { text: said.text, files }
       }),
-      read: Effect.fn("Attachments.read")((session, name) =>
-        Effect.map(fs.readFile(placeOf(session, name)), (content) => ({ name, content })),
+      read: Effect.fn("Attachments.read")((session, messageId, name) =>
+        Effect.map(fs.readFile(path.join(folderOf(session, messageId), path.basename(name))), (content) => ({
+          name,
+          content,
+        })),
       ),
-      remove: Effect.fn("Attachments.remove")((session, name) =>
-        fs.remove(placeOf(session, name), { force: true }).pipe(Effect.ignore),
+      remove: Effect.fn("Attachments.remove")((session, messageId) =>
+        fs.remove(folderOf(session, messageId), { recursive: true, force: true }).pipe(Effect.ignore),
       ),
     })
   }),

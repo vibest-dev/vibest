@@ -4,7 +4,6 @@ import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
-import { useQueue } from "@vibest/app-api/queue"
 import { useRequests } from "@vibest/app-api/requests"
 import { type Row as PartRow, rowsOf, useTranscript } from "@vibest/app-api/transcript"
 import type { Request } from "@vibest/schema/request"
@@ -270,8 +269,7 @@ export function AgentScreen({
   })
 
   const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
-  const { transcript, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
-  const queue = useQueue({ sessionId, environmentId })
+  const { transcript, queue, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
   const requests = useRequests({ sessionId, environmentId })
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
@@ -322,8 +320,6 @@ export function AgentScreen({
     mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
       api.takeBack({ sessionId, environmentId, messageId }),
     onSuccess: (draft, { sendNow }) => {
-      unecho(draft.text)
-
       if (sendNow) send.mutate({ ...draft, delivery: "steer" })
       else putBack(draft)
     },
@@ -357,9 +353,7 @@ export function AgentScreen({
       ? []
       : [
           ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
-          ...transcript.echoes
-            .filter((echoed) => !queue.some((message) => message.text === echoed))
-            .map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
+          ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
           ...queue.map((message): Line => ({ kind: "queued", key: `queued-${message.messageId}`, message })),
         ]
 

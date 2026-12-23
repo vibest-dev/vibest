@@ -18,27 +18,23 @@ export const linesOf = (bytes: Uint8Array, key: string, base = 0): ReadonlyArray
   return lines
 }
 
+export const readLines = (fs: FileSystem.FileSystem, path: string, key: string, from: number) =>
+  fs.stream(path, { offset: from }).pipe(
+    Stream.runCollect,
+    Effect.map((chunks) => {
+      const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
+      chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
+
+      return linesOf(bytes, key, from)
+    }),
+    Effect.orElseSucceed((): ReadonlyArray<T.Line> => []),
+  )
+
 export const fileTranscript =
   (
     fs: FileSystem.FileSystem,
     path: (source: Harness.TranscriptSource) => string,
     decode: T.Decode,
-    remembered?: RegExp,
   ): Harness.TranscriptReader =>
-  (source, from) => {
-    const start = remembered === undefined ? from : 0
-    const key = source.harnessSessionId
-
-    return fs.stream(path(source), { offset: start }).pipe(
-      Stream.runCollect,
-      Effect.map((chunks) => {
-        const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
-        chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
-
-        const earlier = linesOf(bytes.subarray(0, from - start), key).filter(({ text }) => remembered?.test(text))
-
-        return decode(linesOf(bytes.subarray(from - start), key, from), earlier)
-      }),
-      Effect.orElseSucceed(() => []),
-    )
-  }
+  (source, from) =>
+    Effect.map(readLines(fs, path(source), source.harnessSessionId, from), decode)

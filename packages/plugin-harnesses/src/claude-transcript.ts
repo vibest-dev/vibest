@@ -1,8 +1,9 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { type FileSystem, Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { creating, type FileChange, overwriting, patchOf, replacing } from "./patch.ts"
-import { fileTranscript } from "./transcript-file.ts"
+import { readLines } from "./transcript-file.ts"
 import { activeBranch, type Attached, type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
 
 const Source = Schema.Struct({
@@ -140,13 +141,19 @@ const decodeListed = Schema.decodeUnknownOption(
   }),
 )
 
-const taskList = () => {
-  const tasks = new Map<string, T.Todo>()
+const FIRST_TASK = "1"
+
+const taskList = (before?: ReadonlyMap<string, T.Todo>) => {
+  const tasks = new Map(before)
+  let complete = before !== undefined
+  let lacking = false
 
   const created = (detail: Step["detail"]) => {
     const made = Option.getOrUndefined(decodeCreated(detail))?.task
 
     if (made !== undefined) tasks.set(made.id, { text: made.subject, status: "pending" })
+
+    if (made?.id === FIRST_TASK) complete = true
 
     return made !== undefined
   }
@@ -172,6 +179,7 @@ const taskList = () => {
     const all = Option.getOrUndefined(decodeListed(detail))?.tasks
 
     if (all === undefined) return false
+    complete = true
     tasks.clear()
 
     for (const { id, subject, status } of all) tasks.set(id, { text: subject, status })
@@ -179,7 +187,7 @@ const taskList = () => {
     return true
   }
 
-  const todos = ({ toolName, input, detail }: Omit<Step, "output">) => {
+  const todos = ({ toolName, input, detail }: Step) => {
     if (toolName === "TodoWrite") return writtenTodos(input)
 
     const known =
@@ -187,10 +195,12 @@ const taskList = () => {
       (toolName === "TaskUpdate" && updated(input)) ||
       (toolName === "TaskList" && listed(detail))
 
+    if (toolName === "TaskCreate" || toolName === "TaskUpdate") lacking ||= !complete
+
     return known ? [...tasks.values()] : undefined
   }
 
-  return todos
+  return { tasks, todos, lacksEarlier: () => lacking }
 }
 
 const answersCall = (content: typeof Content.Type | undefined) =>
@@ -257,31 +267,12 @@ const decodeBlocks = Schema.decodeUnknownOption(Schema.Array(Block))
 const filesOf = (content: Schema.Json | undefined) =>
   Option.getOrElse(decodeBlocks(content), () => []).flatMap((block) => attachedOf(block) ?? [])
 
-const OF_TASKS = /"name":"Task(?:Create|Update|List)"|"toolUseResult":.*"task(?:s|Id)?":/
-
-const tasksSince = (earlier: ReadonlyArray<T.Line>) => {
-  const todos = taskList()
-  const calls = new Map<string, { readonly toolName: string; readonly input: Schema.Json }>()
-
-  for (const { text } of earlier) {
-    const record = Option.getOrUndefined(decodeRecord(text))
-    const content = record?.message?.content
-
-    if (record?.isSidechain === true || !Array.isArray(content)) continue
-
-    for (const { type, id, name, input = {}, tool_use_id = "", is_error } of content) {
-      if (type === "tool_use" && id !== undefined && name !== undefined) calls.set(id, { toolName: name, input })
-      const call = type === "tool_result" && is_error !== true ? calls.get(tool_use_id) : undefined
-
-      if (call !== undefined) todos({ ...call, detail: record?.toolUseResult })
-    }
-  }
-
-  return todos
-}
-
-export const claudeTranscript: T.Decode = (lines, earlier = []) => {
-  const transcript = transcriptBuilder({ ...CLAUDE_STEPS, todos: tasksSince(earlier) })
+const decode = (
+  lines: ReadonlyArray<T.Line>,
+  { todos }: ReturnType<typeof taskList>,
+  until?: string,
+): ReadonlyArray<T.Message> => {
+  const transcript = transcriptBuilder({ ...CLAUDE_STEPS, todos })
 
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
@@ -386,7 +377,9 @@ export const claudeTranscript: T.Decode = (lines, earlier = []) => {
     if (parts.length > 0) transcript.user(ref, at, parts)
   }
 
-  shown.forEach((line, i) => {
+  const end = shown.findIndex((line) => line.ref === until)
+
+  shown.slice(0, end < 0 ? undefined : end).forEach((line, i) => {
     const record = records[i]
 
     if (record === undefined) {
@@ -424,6 +417,8 @@ export const claudeTranscript: T.Decode = (lines, earlier = []) => {
   return transcript.messages
 }
 
+export const claudeTranscript: T.Decode = (lines) => decode(lines, taskList())
+
 export const claudeTranscriptPath = (source: {
   readonly userHome: string
   readonly directory: string
@@ -431,5 +426,24 @@ export const claudeTranscriptPath = (source: {
 }) =>
   `${source.userHome}/.claude/projects/${source.directory.replace(/[^a-zA-Z0-9]/g, "-")}/${source.harnessSessionId}.jsonl`
 
-export const claudeTranscriptReader = (fs: FileSystem.FileSystem) =>
-  fileTranscript(fs, claudeTranscriptPath, claudeTranscript, OF_TASKS)
+export const claudeTranscriptReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => {
+  const earlier = new Map<string, { readonly from: number; readonly tasks: ReadonlyMap<string, T.Todo> }>()
+
+  return Effect.fnUntraced(function* (source, from, onePart) {
+    const key = source.harnessSessionId
+    const read = (at: number) => readLines(fs, claudeTranscriptPath(source), key, at)
+    const lines = yield* read(from)
+    const list = taskList()
+    const messages = decode(lines, list)
+
+    if (from === 0 || onePart === true || !list.lacksEarlier()) return messages
+
+    if (earlier.get(key)?.from !== from) {
+      const before = taskList()
+      decode(yield* read(0), before, lines[0]?.ref)
+      earlier.set(key, { from, tasks: before.tasks })
+    }
+
+    return decode(lines, taskList(earlier.get(key)?.tasks))
+  })
+}
