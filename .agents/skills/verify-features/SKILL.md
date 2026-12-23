@@ -29,7 +29,7 @@ id starts its name (`S10-launch` is about `S10`) and also about each id in its `
 
 - Read the checks about it (`e2e/src/scenarios/`) and compare what they assert with the capability's text. A
   passing check is evidence only for what it asserts; where the text says more, the rest is still open.
-- Count unit evidence only where the [E2E plan](../../../docs/testing/e2e-plan.md) identifies a unit test for the capability and that test passed on this commit.
+- For capabilities outside the gate, follow [provenElsewhere](../../../e2e/test/capabilities.test.ts). Count a listed unit test only if it passed on this commit.
 - A capability is verified by scripts only when every part of its text is covered by passing checks of this run. A
   `cached` outcome counts as a pass only when its inputs match this commit; its cache key hashes the built binary, the
   harness plugins, the E2E runner and checks, and the tool versions, so a key that matches means they do. A release
