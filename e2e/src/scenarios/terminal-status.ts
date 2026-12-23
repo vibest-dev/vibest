@@ -551,7 +551,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "S97-pi",
-    covers: ["S95", "S97"],
+    covers: ["S97"],
     title:
       "a client that follows a real Pi (fake model) gets the answer while it is written; a waiting message sent now, in the middle of that answer, is read after it in the same turn: the first answer stands once in the transcript and the live text starts anew with the second",
     run: (w, evidence) =>
