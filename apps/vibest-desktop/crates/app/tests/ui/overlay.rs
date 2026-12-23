@@ -52,7 +52,7 @@ fn a_new_name_takes_the_place_of_the_old_one(cx: &mut TestAppContext) {
     }
 }
 
-fn hold(cx: &mut TestAppContext, window: WindowHandle<Root>, held: Modifiers) {
+pub fn hold(cx: &mut TestAppContext, window: WindowHandle<Root>, held: Modifiers) {
     VisualTestContext::from_window(window.into(), cx).simulate_modifiers_change(held);
     frame(cx, window);
 }

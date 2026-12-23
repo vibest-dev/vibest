@@ -61,6 +61,13 @@ pub struct Shell {
 impl Shell {
     pub fn new(store: Entity<Store>, start: Start, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        store.update(cx, |store, cx| store.set_visible(window.is_visible(), cx));
+        let seen = store.clone();
+        window
+            .observe_window_visibility(move |now, _, cx| {
+                seen.update(cx, |store, cx| store.set_visible(now.is_visible(), cx));
+            })
+            .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx))
