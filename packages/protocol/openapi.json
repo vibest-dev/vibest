@@ -6714,7 +6714,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "Messages written since a page, its last message again included: the cursor.after of that page"
+                  "description": "Messages written since a page, its last turn again included: the cursor.after of that page"
                 }
               ]
             },
@@ -6727,7 +6727,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "Answer one reasoning or tool part's full content instead of a page: the part's ref"
+                  "description": "Answer one reasoning, tool or file part's full content instead of a page: the part's ref"
                 }
               ]
             },
@@ -6954,7 +6954,7 @@
             }
           }
         },
-        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text or tool output; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). turns says what each turn on the page did. Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
         "summary": "Read the session transcript",
         "x-vibest-access": "user",
         "x-vibest-header-sets": [
@@ -41380,6 +41380,60 @@
               "type": {
                 "type": "string",
                 "enum": [
+                  "file"
+                ]
+              },
+              "mediaType": {
+                "type": "string"
+              },
+              "filename": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "providerMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "mediaType",
+              "url",
+              "providerMetadata"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
                   "dynamic-tool"
                 ]
               },
@@ -41406,12 +41460,60 @@
                       },
                       "title": {
                         "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "command",
+                          "edit",
+                          "read",
+                          "search",
+                          "web",
+                          "agent",
+                          "other"
+                        ]
+                      },
+                      "startedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "exitCode": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
                       "ref",
                       "size",
-                      "title"
+                      "title",
+                      "kind"
                     ],
                     "additionalProperties": false
                   }
@@ -41470,12 +41572,60 @@
                       },
                       "title": {
                         "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "command",
+                          "edit",
+                          "read",
+                          "search",
+                          "web",
+                          "agent",
+                          "other"
+                        ]
+                      },
+                      "startedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "exitCode": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
                       "ref",
                       "size",
-                      "title"
+                      "title",
+                      "kind"
                     ],
                     "additionalProperties": false
                   }
@@ -41536,12 +41686,60 @@
                       },
                       "title": {
                         "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "command",
+                          "edit",
+                          "read",
+                          "search",
+                          "web",
+                          "agent",
+                          "other"
+                        ]
+                      },
+                      "startedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      },
+                      "exitCode": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
                       }
                     },
                     "required": [
                       "ref",
                       "size",
-                      "title"
+                      "title",
+                      "kind"
                     ],
                     "additionalProperties": false
                   }
@@ -41584,6 +41782,9 @@
               "data": {
                 "type": "object",
                 "properties": {
+                  "toolCallId": {
+                    "type": "string"
+                  },
                   "path": {
                     "type": "string"
                   },
@@ -41599,9 +41800,64 @@
                   }
                 },
                 "required": [
+                  "toolCallId",
                   "path",
                   "added",
                   "removed"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data-vibest-todos"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "toolCallId": {
+                    "type": "string"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pending",
+                            "in_progress",
+                            "completed",
+                            "cancelled"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "toolCallId",
+                  "items"
                 ],
                 "additionalProperties": false
               }
@@ -41624,6 +41880,9 @@
               "data": {
                 "type": "object",
                 "properties": {
+                  "toolCallId": {
+                    "type": "string"
+                  },
                   "sessionId": {
                     "type": "string"
                   },
@@ -41649,6 +41908,7 @@
                   }
                 },
                 "required": [
+                  "toolCallId",
                   "sessionId",
                   "environmentId",
                   "title"
@@ -41679,6 +41939,7 @@
                     "enum": [
                       "compacted",
                       "cleared",
+                      "background",
                       "unsupported"
                     ]
                   },
@@ -41709,6 +41970,13 @@
             "items": {
               "$ref": "#/components/schemas/VibestUIMessage"
             }
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionTranscriptTurn"
+            },
+            "description": "One for each executionId on the page"
           },
           "cursor": {
             "type": "object",
@@ -41746,8 +42014,138 @@
         },
         "required": [
           "messages",
+          "turns",
           "cursor",
           "replaced"
+        ],
+        "additionalProperties": false
+      },
+      "SessionTranscriptTurn": {
+        "type": "object",
+        "properties": {
+          "executionId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "allocatedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              }
+            ]
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "failed",
+                  "interrupted",
+                  "lost",
+                  "not_started"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the turn failed, as the harness said it"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "added": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "removed": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "path",
+                "added",
+                "removed"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What the turn's edit steps changed"
+          },
+          "commands": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "total",
+              "failed"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "executionId",
+          "allocatedAt",
+          "endedAt",
+          "outcome",
+          "failure",
+          "files",
+          "commands"
         ],
         "additionalProperties": false
       },
@@ -41784,6 +42182,147 @@
                     ]
                   }
                 ]
+              },
+              "executionId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "The turn the message belongs to; absent when vibest did not see it"
+              },
+              "messageId": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "On a message vibest delivered: the id session.send answered"
+              },
+              "sender": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "session"
+                        ]
+                      },
+                      "environmentId": {
+                        "$ref": "#/components/schemas/EnvironmentId"
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+                      },
+                      "agent": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "environmentId",
+                      "sessionId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "plugin"
+                        ]
+                      },
+                      "plugin": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "plugin"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "vibest"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "user"
+                        ]
+                      },
+                      "harness": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "harnessSessionId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "app": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "appSessionId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "unresolved"
+                        ]
+                      },
+                      "sessionId": {
+                        "type": "string"
+                      },
+                      "environmentName": {
+                        "type": "string"
+                      },
+                      "agent": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "sessionId"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "description": "Who sent a message vibest delivered; absent for the person"
               }
             },
             "required": [
