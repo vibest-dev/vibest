@@ -3,13 +3,11 @@
 One ordinary Claude Code plugin, one hooks module. Every call to vibest is an HTTP request from `$.http.fetch` to
 vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` process.
 
-- `turn.complete` posts each main-loop execution end to `/api/hook/claude/execution-end` with its `reason`, the answer and the
-  current Claude session id. vibest maps the reason: `answer` is the result as it is; `aborted` is an interrupted
-  (failed) result when the person pressed Esc, and nothing when `vibest interrupt` (or remove, archive) stopped the
-  execution; `refusal` and `error` are failed results. A subagent's loop (`agentId` set) reports nothing. For the
-  root session vibestd records only the conversation id.
-- `prompt.submit` posts a worker's prompt with its `origin.kind` to `/api/hook/claude/prompt`; vibest keeps only what
-  the person submitted (`composer`, or `bridge` for Remote Control).
+- `turn.complete` reports each main-loop execution end, including a root session's, to `/api/hook/claude/execution-end`.
+  The plugin sends the reply and maps `aborted` to `interrupted` for both Esc and `vibest interrupt`. Refusals and errors
+  report failures. Claude subagent loops (`agentId` set) do not report execution ends.
+- The plugin filters `prompt.submit` by origin locally. It reports human input (`composer` or `bridge`) as
+  `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID.
 - `tool.call` posts each tool call, a subagent's included, to `/api/hook/claude/guard` and returns `{ deny }` when vibest
   refuses it. It tries for 2 s, then again after 100, 300 and 900 ms; when nothing answers, the call is refused.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
@@ -21,16 +19,14 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   queued prompts back in the box and forgets them, and a queued prompt whose turn has not started 5 s after the turn it
   waited behind ended (the person took it back to edit) is forgotten too. A prompt typed while idle holds the inbox from
   its submit until its turn has started, so no batch is taken while that prompt is still entering. Reports to vibestd go out one at a time, retries
-  included, so a turn's end always arrives before the next prompt. The module claims a batch only while idle, so a claimed batch never waits
-  behind a queued turn. While a turn runs it asks with `{ turn: true }` and takes only steered messages; such a batch is submitted
+  included, so a turn's end arrives before the next prompt. Ordinary batches are taken only while idle.
+  During a turn the plugin takes only steered messages with `{ turn: true }` and submits them
   at once with `wait: false` (Claude Code 2.1.333), which enters the running turn at its next step and interrupts nothing. A batch comes with its row ids,
   the two-line form (`Message from @General · <title> (<id> on <uuid>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
-  hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
-  (`{ type: "accepted", messageIds }`, the body every vibest integration writes) before the prompt goes on, or, for a batch submitted over a
-  running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
-  names it. A
-  `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
+  hook attaches the full text as context. The plugin acknowledges a batch with `{ type: "accepted", messageIds }`
+  and uses the execution ID returned by vibestd in the end report. A `drop` (Claude refuses a plugin's submit
+  after the person pressed Esc, until someone types) is reported with
   `refused: true`; vibestd returns the rows to the queue and types only `vibest: you have new messages [<id>]` (a random 6-character id it keeps for the session), and the module
   stops asking until a turn starts. When `$.prompt.read` shows a draft in the box (any text but the last prompt the
   person sent, which Claude can put back after an Esc), the report adds `draft: true` and vibestd types nothing; the
@@ -44,20 +40,15 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   and the line went out without its full text. Full texts wait for `prompt.submit` for at most the last 100 lines. When the submitted text already ends with the full content, that content is not attached again. Using the AbovePrompt render hook as a place to submit from is undocumented; E2E covers it.
 
 Reports (execution end, prompt) retry in the background after 1, 2, 4, 8, 15 and 30 s while vibestd does not take them.
-A failed report never blocks or continues a stopped execution. Five failed waits in a row put "vibestd unreachable" on the
-status line. `Session.Ready` goes with Claude Code's own pid, read as the `$PPID` of a command the module runs, since
-a restart signals that process. A failed hook is skipped unless its handler answers, so outside vibest every listener
+After five failed waits the status line says that vibestd does not answer and the plugin is still trying.
+`hook.ready` reports Claude Code's pid when available, read as the `$PPID` of a command the module runs,
+since a restart signals that process. Outside a Vibest session every listener
 answers with a pass. The tool arguments sent to the guard are the `tool.call` input without its reserved keys
 (`tool`, `tool_use_id`, `consent`, `agentId`).
 
-Every request carries the session headers from `@vibest/protocol` `sessionHeaders`: protocol, `VIBEST_SESSION_ID`,
-the current Claude session id, the harness name `claude`, the cwd and the plugin version; vibestd takes the project from
-the session. Paths carry no version; the only one is `PROTOCOL` in the `vibest-protocol` header. vibestd refuses a
-request with an unknown session (404), a wrong project id (403) or another protocol (409). A 409 body holds
-vibestd's protocol and version, a message and the command to run (`action`); the plugin puts them on the status line
-until a request goes through again, and the guard still refuses each tool call, giving them as the reason.
-
-It ships inside `@vibest/cli` and is loaded only into the Claude sessions vibest starts (see Use).
+The plugin sends `sessionHeaders` from `@vibest/protocol`. A 409 shows the response message or error on the
+status line, with a fallback restart instruction. [Protocol matching](https://github.com/vibest-dev/vibest/blob/main/.agents/rules/protocol-versioning.md)
+exempts execution ends so an older integration can finish reporting after a server upgrade.
 
 ## Build
 
@@ -90,20 +81,17 @@ nothing into `~/.claude`. Plain `claude` sessions never load it, and in a Claude
 `VIBEST_SESSION_ID` every listener returns `next` and sends nothing.
 
 **Launch.** Claude's trust and bypass menus are answered in the pane, one key at a time (Down until the accept option is
-under `❯`, then Enter), because the trust menu preselects "No, exit" and no flag skips it. The project folder is granted
-with `Read(//<dir>/**)` and `Edit(//<dir>/**)`: Claude matches file tools only against Read and Edit rules (an Edit rule
-covers Write), and `//` starts an absolute path. The models come from the stream-json `initialize` control request under
+under `❯`, then Enter), because the trust menu preselects "No, exit" and no flag skips it. The launcher adds the
+project folder and, when supplied, the scratchpad to `--settings` and grants `Read(//<dir>/**)` and `Edit(//<dir>/**)`
+via `--allowedTools`. An Edit rule covers Write. The models come from the stream-json `initialize` control request under
 `--safe-mode`, so no hooks or plugins run; `--bare` would skip OAuth and return a short list. A subagent is resumed with
 `--resume` once Claude has taken an input in that conversation; before that it starts with `--session-id`.
 
 **Why these hooks.** The module listens to `turn.complete` and `prompt.submit`, not `Stop` and `UserPromptSubmit`: Claude fires
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from.
 
-**Mods are not sandboxed.** The module is code that Claude Code runs in its own process with your permissions. What it
-does is narrow: POST to the fixed vibestd socket and submit the inbox line as a prompt. Its `tool.call` listener only
-refuses; it registers no `tool.check` approval and changes no permission or policy setting. A module that does not
-load guards nothing: vibest's `--settings` only grants the project folder, so the guard rules hold only while this
-module runs.
+**Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
+`tool.call` listener can refuse calls but grants no approvals. If the module does not load, the guard does not run.
 
 **`/clear`.** Claude Code 2.1.316 changes `$.session.id()` on `/clear`, fires `session.end` for the old id and no new
 `session.start`; the wait loop keeps running. The plugin therefore has no `session.end` handler and sends the
@@ -116,20 +104,9 @@ does not read or change either. The AbovePrompt drain needs an interactive UI: u
 
 ## API source
 
-`src/plugin.ts` imports types from `claude-code`. Those declarations are not in this repository. `bun scripts/prepare-claude-types.ts`,
-which `pnpm run typecheck` runs before the plugin project (`tsconfig.check.json`), writes an ignored cache at
-`packages/harness-claude/.cache/claude-code.d.ts`. A cold cache needs network access to GitHub.
-It reuses that file only when its SHA-256 is `182706f36df66d3d25a204b994f1c1a0d704a7069f6a3888735e29b290e328cd`, including a copy placed there by hand for offline use. Otherwise it fetches
-`https://raw.githubusercontent.com/anthropics/claude-code/e57d9b7ab960f16828911520e991df989ca2c3f1/mods/types/claude-code.d.ts` and keeps the result only when that checksum matches.
-The pin is anthropics/claude-code `e57d9b7ab960f16828911520e991df989ca2c3f1`, `mods/types/claude-code.d.ts`. The file's own
-"Written by Claude Code 2.1.277" header is stale and does not date that pin. Upstream marks the file all rights reserved
-under Anthropic's commercial terms. This repository does not assert permission to redistribute it, and a missing or
-unverified cache fails typecheck instead of skipping the plugin project. The cache was not produced by running Claude or `/plugin-types`.
+`pnpm run typecheck` runs `script/prepare-claude-types.ts` before checking
+`src/plugin.ts`. The script pins the upstream revision and SHA-256. For offline use, supply the matching file at
+`.cache/claude-code.d.ts`. Otherwise the script fetches it from GitHub. A missing or unverified file fails typecheck.
 
-The listeners are `session.start`, `turn.start`, `ui.render` (AbovePrompt), `turn.complete`, `prompt.submit` and `tool.call`. Native
-calls stay in `register` or the top-level `nativeHost`: `$.http.fetch`, `$.session.cwd`, `$.session.id`, `$.env.get`,
-`$.prompt.submit`, `$.prompt.read`, `$.clock.after`, `$.ui.invalidate`, `$.ui.status`.
-
-Hooks modules are early access and may change between releases. `claude plugin validate` and `claude plugin test` have
-not been run on this revision. The E2E check I4 loads it with `--plugin-dir` into a real Claude: the guard refuses and the
-execution end reports.
+The declarations are not in this repository. Upstream reserves all rights under Anthropic's commercial terms;
+this repository does not assert permission to redistribute them.

@@ -11,4 +11,4 @@ Business code has zero intrusion from proprietary Bun APIs:
 
 - Bun imports and `Bun.*` APIs belong in `platform/` directories, build scripts and `bun.ts` / `*.bun.ts` adapters; everywhere else code uses standard Node.js / Web / POSIX APIs.
 - Commands built for agents or prompt text (`VibestCommand`) may use PATH lookup or an absolute binary path, but must never leak internal compiled packaging paths such as `/$bunfs/`.
-- Bun keeps a TTY stdin that was read referenced after the stream ends or `pause()`, so the platform's Stdio unrefs stdin when a read finishes; otherwise `vibest` would not exit after a `[y/N]` answer.
+- Do not leave stdin referenced after reading it. The Bun Stdio adapter closes its TTY handle and unrefs non-TTY stdin.

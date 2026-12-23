@@ -5,11 +5,9 @@ Use the [design and review checklist](.agents/rules/way-of-working.md) when plan
 
 ## Rules and skills
 
-- A **rule** ([`.agents/rules/`](.agents/rules/)) is a constraint that is always true whenever someone changes code: what
-  must or must not hold. Rules are short and declarative, with no step-by-step procedure. Read them before changing code.
-- A **skill** ([`.agents/skills/<name>/SKILL.md`](.agents/skills/)) is the procedure for a task done occasionally and on
-  request: when to use it, the steps, the commands, what to check and what to report. Load it only when doing that task.
-  Pi reads `.agents/skills/` itself; Claude Code finds a skill through a symlink in [`.claude/skills/`](.claude/skills/).
+- A **rule** is a constraint that always applies. Keep procedures out of rules.
+- A **skill** is a procedure for a specific task. Load it only for that task. Pi reads [`.agents/skills/`](.agents/skills/);
+  [Claude Code's release link](.claude/skills/release) points to the same release skill.
 
 ## Engineering principles
 

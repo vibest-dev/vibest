@@ -14,8 +14,7 @@ and its endpoints, the CLI commands and their JSON output, the configuration fil
    graduate by dropping the prefix with a changelog note. A breaking move of a stable name keeps the old one as a
    `@deprecated` alias naming the replacement, removed in the next minor.
 
-5. An HttpApi endpoint whose access level does not admit the user caller (`session`: `hook.*` and `inbox.*` for
-   harness integrations; `remote`: `remote.*` for other environments) is internal: it stays in the one OpenAPI document,
-   which shows each operation's level as `x-vibest-access`, and it is never declared stable.
+5. An endpoint that does not admit a user caller is internal and is never declared stable. Keep it in the same OpenAPI
+   document; `x-vibest-access` identifies the callers each operation admits.
 
 Status: in force; no API is declared stable yet.

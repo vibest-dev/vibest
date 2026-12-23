@@ -1,51 +1,30 @@
 # @vibest/verify
 
-Private workspace package. Not published. `pnpm verify` proves vibest works the way a user gets it; it is the superset
-of every other gate.
+See the [testing rules](../../.agents/rules/testing.md) for when to use this private runner. It checks installed
+copies of Vibest. It does not publish anything or assess capability text; the
+[verification skill](../../.agents/skills/verify-features/SKILL.md) maps results to capabilities.
 
 ```sh
-pnpm verify          # everything
-pnpm verify vibestd integration   # install as a user, then only these areas of E2E checks
-pnpm verify --no-cache           # before a release: every check runs, as in the Release workflow
-pnpm verify --elsewhere RX1     # leave these checks out, reported as not run (the workflows pass the ids in
-                                 # .github/e2e-elsewhere, which says why each is left out)
-pnpm verify --keep-archive <dir> # build this platform's release archive into <dir> and keep it: the Release workflow
-                                 # publishes the archive the curl install was checked with
-pnpm verify --packs <dir>        # empty <dir>: pack this host's CLI packages plus @vibest/schema and
-                                 # @vibest/plugin into it once and keep the tarballs; with tarballs in it: pack
-                                 # nothing. Either way the npm install takes @vibest/cli and this platform's
-                                 # binary package from <dir>, so the Release workflow publishes what it checked
+pnpm verify                      # default stages and install checks
+pnpm verify server integration   # select E2E areas or give individual check IDs
+pnpm verify --no-cache           # bypass caches for the selected tasks and checks
+pnpm verify --elsewhere RX1      # report a check as not run
+pnpm verify --keep-archive <dir> # keep the archive used for the curl install
+pnpm verify --packs <dir>        # keep npm tarballs or reuse those already in the directory
 ```
 
-verify is a deterministic program: CI runs it and it passes or fails. It does not read the capability docs in
-`docs/features/`; an agent does, with the `verify-features` skill (`.agents/skills/verify-features/SKILL.md`), and uses
-verify's results as evidence.
+By default the runner builds, typechecks and tests before packing. Giving areas or IDs skips typecheck and test.
+See the [catalogue](../../e2e/src/catalog.ts) for areas and `bun e2e/src/main.ts --list` for checks.
 
-A failed build, typecheck, test, pack or install stops the run; a failed E2E leg does not stop the other leg, and the
-run fails at the end naming each failed leg:
+The two paths use temporary installs and run in parallel:
 
-1. Run the selected gates in order: `build`, `typecheck`, `test`. Giving areas or ids skips typecheck and test.
-   Tests and packing can both rebuild `dist/library`, so packing waits for the gates even when `build` is omitted.
-   With `--no-cache`, packing reuses a successful build from this run. The two install paths run in parallel in
-   temporary directories:
-   - **curl**: this platform's release archive (`script/build-archive.ts`), installed by `install.sh` run as
-     `curl … | sh` with its internal arguments: `--from` the archive's folder, `--root` the temp directory, and `--releases`
-     a `file://` stand-in that names this checkout's version as the latest, so the install's update check and
-     `vibest upgrade` never reach GitHub.
-   - **npm**: `pnpm pack` of `@vibest/cli` and this platform's binary package, then `npm install` of both tarballs.
-2. Both installs at the same time, `e2e --strict` with `VIBEST_E2E_METHOD` (`curl` or `npm`) and
-   `VIBEST_E2E_INSTALL`: every check drives the installed `vibest` on `PATH` and the plugins it ships, with real herdr
-   and real harnesses; a skipped check fails. The curl install runs the whole gate. The npm install holds the same
-   binary bytes, so it runs only the checks whose behaviour depends on how vibest is installed and launched
-   (`NPM_CHECKS` in `src/verify.ts`: the vibestd start D1, harness and plugin lookup H1, H8, I1, I2, I3, I7, I9, I11,
-   a root session typed into a terminal S10-launch, `vibest upgrade` U1, U2, U12); with areas or ids
-   given, both installs run those. Checks whose key is unchanged are cache hits (docs/testing/e2e-plan.md §3).
-3. Prints `verify: passed.` when every leg passed.
+- **curl** installs this platform's archive with `install.sh` and a local release feed.
+- **npm** installs the CLI and this platform's binary package from tarballs.
 
-Areas: `vibestd`, `project`, `plugins`, `harness`, `integration`, `update`, `start`, `inbox`, `exits`, `restart`, `hc`,
-`sessions`, `delivery`, `routing`, `entry`, `machines`, `terminal-status`; or check ids.
-
-Nothing is published: no GitHub Release, no npm package, nothing in `~/.local`.
+The [runner](src/verify.ts) selects the default npm checks (`NPM_CHECKS`) and excludes npm-only checks
+(`NPM_ONLY`) from curl. The workflows also report [deferred checks](../../.github/e2e-elsewhere).
+Both legs run E2E in strict mode: a skipped check fails. A failed E2E leg does not stop the other leg;
+the runner reports failed legs at the end.
 
 `bun tools/verify/src/release-artifacts.ts <version> --from <dir>` is the Release workflow's check before Publish, on
 the combined tarballs assembled from all six native platform builds; it packs nothing. It checks `<dir>` holds exactly

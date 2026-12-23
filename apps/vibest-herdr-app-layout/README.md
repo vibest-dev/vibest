@@ -77,33 +77,8 @@ The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
 
-```
-root (row, padding 0 4)
-├─ sidebar (column, 256 px, 208 to 480 px)
-│  ├─ sidebar-header   vibest-sidebar-header: the sidebar toggle beside the traffic lights
-│  ├─ sidebar-lists    vibest-sidebar: one scrolling list. Projects (merged by repository) and Spaces
-│  │                   (herdr spaces for quick terminals) are two parts of it
-│  └─ sidebar-footer   vibest-sidebar-footer: settings
-└─ workspace-frame (column): the workspace, then sidebar-keys and topbar-keys, 0 px copies of vibest-sidebar and
-   │                    vibest-topbar that take their commands and draw nothing
-   └─ workspace (stack: one view shows)
-      ├─ project-view (row)   a project's conversations
-      │  ├─ workspace-main (column, at least 320 px)
-      │  │  ├─ chat-tabs      vibest-panel-tabs: only when the chat is the full-screen tab
-      │  │  ├─ topbar         vibest-topbar: the project's tabs, the new-tab menu, panel toggles
-      │  │  └─ main (stack)   terminals | start | project-home (vibest-start)
-      │  └─ right-panel (column, 7/12 of the workspace by default, at least 364 px)
-      │     ├─ right-tabs     vibest-panel-tabs
-      │     └─ right-body (row)
-      │        └─ right-stack changes (vibest-changes) | prs (vibest-prs) | files (vibest-files) | agents (vibest-agents)
-      ├─ space-view (column)  a herdr space
-      │  ├─ space-topbar      vibest-space-tabs: the space's tabs, window buttons
-      │  └─ space-body        space-terminals: the shown tab's terminals
-      └─ hub-view (column)    vibest-hub: the Attention or Automation page, across every project; Attention lists items
-                              by project and draws the chosen item's context and its A2UI form, which answers it;
-                              Automation lists automations by project (active, then paused, then done); a click draws
-                              the chosen one's trigger, prompt or CodeMode code, last run output and saved state
-```
+See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sidebar and top bar (`sidebar-keys` and
+`topbar-keys`) keep their commands available even when the corresponding view is hidden.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
 third, `hub-view`, over either): `project-view` has the project's conversations as
@@ -150,21 +125,12 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 
 ## vibest data
 
-Live vibest state comes from one connection to vibestd's event stream (`GET /api/event`), held by `topbar-keys`, which is
-shown on every page (`startFeed` in `src/shared/vibest-source.ts`). It publishes the state as the herdr shared values
-`vibest.environment.state` (projects, sessions, environments), `vibest.environment.harnesses` (each environment's harnesses), `vibest.environment.issues`
-(the latest issue rows), `vibest.environment.replies` (each session's latest turn-end reply), `vibest.attention` (every environment's
-open attention items), `vibest.hub` (every environment's automations) and `vibest.hub-counts` (the two numbers the
-sidebar shows). The other mods read those values. The owner writes each value once when it starts and then only when that part changed (`VibestFeed.set` in
-`vibest-feed.ts`): herdr-app saves every shared value again on each write.
-Before applying events, the owner reads `environment.list`: the top-level `environmentId` identifies the local daemon,
-even with no projects, and `data` lists only peers. Each event carries its source `environmentId`. Sessions are keyed by
-`(environmentId, sessionId)`; environment names are display labels and need not be unique.
-On each `server.connected`, the owner reads that source's lists through vibestd (`project.list`, `session.list`,
-`session.status`, `harness.list`, `attention.list`, `automation.list` and, locally, `server.ping`). While a read is in
-flight, the owner buffers the source's updates and replays them in order after the lists (`ListOrder` in
-`watch-state.ts`); `attention.updated`, `automation.updated` and `automation.removed` rows keep the Attention and
-Automation counts and pages current (`hubEvent` in `hub-data.ts`). Nothing polls.
+`topbar-keys` owns the single event stream on every page. Other mods read the shared values
+`vibest.environment.state`, `vibest.environment.harnesses`, `vibest.environment.issues`, `vibest.environment.replies`,
+`vibest.attention`, `vibest.hub` and `vibest.hub-counts`. Write only changed values after startup: herdr-app saves them all on every write.
+
+Key sessions by `(environmentId, sessionId)`, never by display name. See [startFeed](src/shared/vibest-source.ts)
+for per-environment reads and [ListOrder](../../packages/state/src/watch-state.ts) for buffering and replay.
 The vibestd home is `home` in `vibest.json` in the herdr-app home, or `~/.vibest`.
 
 On reload the app rebuilds its view from vibestd; it does not replay old launch requests. An empty daemon shows
