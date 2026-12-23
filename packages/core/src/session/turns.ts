@@ -89,11 +89,11 @@ export const goalOf = (saved: ReadonlyMap<number, Saved>, executionId: number | 
   }
 
   const turn = Math.max(...[...saved].flatMap(([id, { undone }]) => (undone === undefined ? [] : [id])))
-  const { undone, back } = saved.get(turn) ?? {}
+  const { undone, back, after, before } = saved.get(turn) ?? {}
 
   return undone === undefined
     ? undefined
-    : { turn, tree: undone, from: { executionId: turn + 1, before: back ?? undone } }
+    : { turn, tree: undone, from: { executionId: turn + 1, before: back ?? after ?? before ?? undone } }
 }
 
 const make = Effect.gen(function* () {
@@ -136,6 +136,8 @@ const make = Effect.gen(function* () {
   })
 
   const keep = (at: Place, ref: string, tree: string) => git(at.directory, [...NO_HOOKS, "update-ref", ref, tree])
+
+  const drop = (at: Place, ref: string) => git(at.directory, [...NO_HOOKS, "update-ref", "-d", ref])
 
   const note = (sessionId: string, executionId: number, moment: "before" | "after") =>
     Effect.gen(function* () {
@@ -300,16 +302,21 @@ const make = Effect.gen(function* () {
     const last = Math.max(...saved.keys())
     const { back, undone: earlier } = saved.get(last) ?? {}
     const undone = back === now && earlier !== undefined ? earlier : now
+    const returned = executionId === null && undone === goal.tree
     yield* keep(at, refOf(sessionId, last, "undone"), undone).pipe(Effect.orDie)
     const left = yield* putBack(at, now, goal.tree).pipe(Effect.orDie)
     const after = yield* save(at).pipe(Effect.orDie)
-    yield* keep(at, refOf(sessionId, last, "back"), after).pipe(Effect.orDie)
+
+    if (executionId !== null) yield* keep(at, refOf(sessionId, last, "back"), after).pipe(Effect.orDie)
+    else if (back !== undefined) yield* drop(at, refOf(sessionId, last, "back")).pipe(Effect.orDie)
+
+    if (returned) yield* drop(at, refOf(sessionId, last, "undone")).pipe(Effect.orDie)
 
     return {
       sessionId,
       executionId,
       files: files.filter((file) => !left.has(file)),
-      undo: undoOf(sessionId, undone, after),
+      undo: returned ? null : undoOf(sessionId, undone, after),
     }
   })
 

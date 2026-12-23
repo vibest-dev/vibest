@@ -327,8 +327,8 @@ session's folder when a turn starts and when it ends, for every harness. All thr
   too. Commits, the branch and the index stay as they are, and the agent is not told. Going back to before a later turn
   puts its files back again.
 - `vibest turn restore <session>` returns the files to what they were before going back, with everything a person had
-  changed then. The answer of going back names this command in `undo`. Only the last state is kept: going back again
-  without changing a file in between keeps the first one.
+  changed then. The answer of going back names this command in `undo`. One such state is kept: going back a second time
+  replaces it only when a file was changed in between.
 
 Going back is refused, and no file is changed: while the session is in a turn (`SessionBusy`); when another session
 worked in the same folder since the turn began (`TurnRestoreRefused`, `shared`), since its work would be undone too; and

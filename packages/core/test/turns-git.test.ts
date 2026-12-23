@@ -208,6 +208,10 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
         assert.strictEqual(w.read("made/file.txt"), "hi\n")
         assert.strictEqual(w.read(".env"), "KEY=1\n")
         assert.strictEqual(w.read("ignored.txt"), "kept\n")
+
+        assert.strictEqual((yield* Effect.flip(turns.restore(S, null, false)))._tag, "TurnUnavailable")
+        const again = yield* Effect.flip(turns.restore(S, turn, false))
+        assert.deepStrictEqual("files" in again && again.files, ["local.txt"])
       }).pipe(Effect.provide(layer), Effect.scoped),
     60_000,
   )
