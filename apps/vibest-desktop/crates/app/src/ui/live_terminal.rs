@@ -21,7 +21,7 @@ use gpui_kit::{
 };
 use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
-use vibest_terminal::place::{Place, Unreachable, place};
+use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
 use crate::live::RETRY;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
@@ -59,6 +59,11 @@ impl Cores {
             .collect();
         let found = place(&terminal.runtime, terminal.environment_id.is_some(), &target, self.env);
         Some(found.map_err(out_of_reach))
+    }
+
+    /// The core of this computer. Blocks, as `open` does.
+    pub fn local(&self) -> Result<Arc<Core>, String> {
+        self.open(&default_socket(self.env))
     }
 
     /// The core at `socket`, connecting when there is no connection yet. Blocks, so not on the window's thread.
