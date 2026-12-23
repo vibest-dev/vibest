@@ -75,6 +75,11 @@ export const attention = () => [
     project: "h/quiet",
     item: ask(1, { projectId: id("prj", 13) }),
   }),
+  opens("with the project on two machines, the main session on the machine of the question", {
+    scenario: "machines",
+    project: "github.com/acme/vibest",
+    item: ask(1, { environmentId: MINI, projectId: id("prj", 2) }),
+  }),
   opens("when that session is gone, the start page of the project on the machine of the question", {
     ...FOCUS,
     item: ask(1, { projectId: id("prj", 12), sessionId: id("ses", 99) }),

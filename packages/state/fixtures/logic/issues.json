@@ -546,6 +546,131 @@
     }
   },
   {
+    "rule": "without files the row opens the pull request, also while a session is running",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Fix the panel",
+          "status": "in_review",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000061FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000062FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000020FixtureFixture"
+            }
+          ],
+          "artifacts": [
+            "https://github.com/acme/vibest/pull/123/files"
+          ],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {
+        "00000000-0000-4000-8000-000000000001:ses_000000000061FixtureFixture": {
+          "title": "Reviewer",
+          "state": "stopped"
+        },
+        "00000000-0000-4000-8000-000000000001:ses_000000000062FixtureFixture": {
+          "title": "Planner",
+          "state": "archived"
+        }
+      },
+      "headings": {},
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Fix the panel",
+                "matches": []
+              },
+              "subtitle": "Needs you",
+              "chips": [
+                {
+                  "name": "Open pull request #123",
+                  "label": {
+                    "value": "#123",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "pr",
+                    "url": "https://github.com/acme/vibest/pull/123/files"
+                  },
+                  "note": null
+                },
+                {
+                  "name": "Session details Reviewer",
+                  "label": {
+                    "value": "Stopped · Reviewer",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is stopped. Send it a message with vibest send to resume it."
+                },
+                {
+                  "name": "Session details Planner",
+                  "label": {
+                    "value": "Archived · Planner",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is archived."
+                },
+                {
+                  "name": "Open session Stuck",
+                  "label": {
+                    "value": "Needs you · Stuck",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "pr",
+                "url": "https://github.com/acme/vibest/pull/123/files"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "in_review",
+          "folded": false
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
     "rule": "without files and pull requests the row opens the running session",
     "call": "issueResults",
     "input": {

@@ -106,6 +106,40 @@
     "answer": "fix the tests"
   },
   {
+    "rule": "each project keeps its own draft; back on its start page the text is there again",
+    "call": "switchDraft",
+    "input": {
+      "switches": [
+        {
+          "from": null,
+          "current": "",
+          "to": "a"
+        },
+        {
+          "from": "a",
+          "current": "fix the login",
+          "to": "b"
+        },
+        {
+          "from": "b",
+          "current": "write docs",
+          "to": "a"
+        },
+        {
+          "from": "a",
+          "current": "fix the login page",
+          "to": "b"
+        }
+      ]
+    },
+    "answer": [
+      "",
+      "",
+      "fix the login",
+      "write docs"
+    ]
+  },
+  {
     "rule": "1 to 9 start the harnesses that can start; each of the others says why it cannot",
     "call": "harnessRows",
     "input": {

@@ -341,7 +341,7 @@ const machines = (): Fixture => {
   const event = eventsOf()
 
   const entry = (n: number, p: number, minutes: number, environmentId = LOCAL) =>
-    session({ n, project: p, environmentId, title: "entry", agent: "coordinator", activeAt: ago(minutes) })
+    session({ n, project: p, environmentId, title: "entry", agent: "coordinator", activeAt: ago(minutes), hc: true })
 
   const helper = (n: number, p: number, parent: number, title: string, minutes: number, environmentId = LOCAL) =>
     session({ n, project: p, environmentId, title, parent, activeAt: ago(minutes) })

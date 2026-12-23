@@ -109,6 +109,11 @@ export const issues = () => [
     past,
     headings: { "docs/report.md": "Panel notes" },
   }),
+  results("without files the row opens the pull request, also while a session is running", {
+    ...plain,
+    issues: [{ ...linked, artifacts: linked.artifacts.slice(0, 1) }],
+    past,
+  }),
   results("without files and pull requests the row opens the running session", {
     ...plain,
     issues: [{ ...linked, artifacts: [] }],
