@@ -40,6 +40,17 @@ artifact, pull request, link or session it leads to. Its icon sets the status, a
 
 ## Files, Library and Changes
 
+Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
+tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
+editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
+search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
+changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+
+Changes shows what differs in the worktree of the open conversation, or on a branch or another worktree picked there: the
+staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
+A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
+nothing is changed or git cannot be read.
+
 ## Pull requests
 
 ## Attention and Automation

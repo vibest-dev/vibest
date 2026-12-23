@@ -1,0 +1,120 @@
+//! The Files page, on a machine whose folder is played from memory.
+
+use gpui_kit::base::Root;
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{Entity, TestAppContext, WindowHandle};
+use vibest_desktop::exec::{Command, Exec, Output};
+use vibest_desktop::store::Store;
+use vibest_state::panel_tabs::PanelTab;
+
+use crate::{click, frame, no_start, open_with, press, snapshot_of, until, with_screens};
+
+const FILES: [(&str, &str); 5] = [
+    ("README.md", "# Cards\n\nA *deck* of cards.\n"),
+    ("data.bin", "a\0b"),
+    (
+        "logo.svg",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"/>",
+    ),
+    ("notes.txt", "To do\n"),
+    ("src/main.rs", "fn main() {}\n"),
+];
+
+/// A repository at `/work`: `src/main.rs` is changed and `notes.txt` is new.
+fn answer(command: &Command) -> Output {
+    let argv: Vec<&str> = command.argv.iter().map(String::as_str).collect();
+    let said = |text: String| Output {
+        code: Some(0),
+        stdout: text.into_bytes(),
+        ..Output::default()
+    };
+    match argv.as_slice() {
+        ["sh", "-c", _, "files", "/work"] => {
+            let files = FILES.iter().filter(|(path, _)| !path.contains('/'));
+            let files: String = files.map(|(path, _)| format!("f\0{path}\0")).collect();
+            said(format!("d\0src\0{files}"))
+        }
+        ["sh", "-c", _, "files", "/work/src"] => said("f\0main.rs\0".into()),
+        ["sh", "-c", _, "files", path] => match FILES.iter().find(|(name, _)| *path == format!("/work/{name}")) {
+            Some((_, text)) => said(text.to_string()),
+            None => Output {
+                code: Some(3),
+                ..Output::default()
+            },
+        },
+        ["git", .., "rev-parse", "--show-toplevel"] => said("/work\n".into()),
+        argv if argv.contains(&"status") => said(" M src/main.rs\0?? notes.txt\0".into()),
+        argv if argv.contains(&"ls-files") => said(FILES.map(|(path, _)| format!("{path}\0")).concat()),
+        _ => Output::default(),
+    }
+}
+
+fn open_files(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
+    let snapshot = snapshot_of("focus");
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), Exec::fake(answer));
+    store.update(cx, |store, cx| store.show_tab(PanelTab::Files, cx));
+    shows(cx, window, "file-src");
+    (window, store)
+}
+
+fn shows(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &'static str) {
+    until(cx, window, |window| window.try_find(id).is_some());
+}
+
+#[gpui_kit::test]
+fn without_an_open_file_it_lists_what_is_changed(cx: &mut TestAppContext) {
+    let (window, store) = open_files(cx);
+    shows(cx, window, "changed-src/main.rs");
+    shows(cx, window, "changed-notes.txt");
+    click(cx, window, "changed-src/main.rs");
+    shows(cx, window, "file-code");
+    // The folder it is in opened with it.
+    shows(cx, window, "file-src/main.rs");
+    let path = store.read_with(cx, |store, _| {
+        store.panel().visible_file().map(|file| file.path.clone())
+    });
+    assert_eq!(path.as_deref(), Some("/work/src/main.rs"));
+}
+
+#[gpui_kit::test]
+fn the_tree_opens_folders_and_shows_each_kind_of_file(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    click(cx, window, "file-src");
+    for (row, kind) in [
+        ("file-src/main.rs", "file-code"),
+        ("file-README.md", "file-document"),
+        ("file-logo.svg", "file-image"),
+        ("file-data.bin", "file-message"),
+    ] {
+        shows(cx, window, row);
+        click(cx, window, row);
+        shows(cx, window, kind);
+    }
+    click(cx, window, "files-collapse-all");
+    until(cx, window, |window| window.try_find("file-src/main.rs").is_none());
+}
+
+#[gpui_kit::test]
+fn markdown_shows_its_source_and_the_tree_hides(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    click(cx, window, "file-README.md");
+    shows(cx, window, "files-md-Source");
+    click(cx, window, "files-md-Source");
+    shows(cx, window, "file-code");
+    click(cx, window, "files-toggle-tree");
+    until(cx, window, |window| window.try_find("file-src").is_none());
+}
+
+#[gpui_kit::test]
+fn a_search_finds_a_file_by_its_name(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    click(cx, window, "files-search");
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, cx| window.input("main", cx))
+        .unwrap();
+    shows(cx, window, "filter-src/main.rs");
+    until(cx, window, |window| window.try_find("filter-README.md").is_none());
+    press(cx, window, "enter");
+    shows(cx, window, "file-code");
+}
