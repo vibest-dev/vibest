@@ -192,7 +192,7 @@ const check =
     return value
   }
 
-const id = (prefix: string, n: number) => `${prefix}_${n.toString(16).padStart(12, "0")}FixtureFixture`
+export const id = (prefix: string, n: number) => `${prefix}_${n.toString(16).padStart(12, "0")}FixtureFixture`
 
 export const LOCAL = "00000000-0000-4000-8000-000000000001"
 export const MINI = "00000000-0000-4000-8000-000000000002"

@@ -1,10 +1,10 @@
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { followedTop, type StartRequest } from "@vibest/state/project-page"
 import type { IssueUpdate, VibestProject, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import type { HubAutomation } from "../../shared/hub-data.ts"
-import { followedTop, type StartRequest } from "../../shared/project-page.ts"
 import {
   actionText,
   attentionTarget,

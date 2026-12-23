@@ -1,8 +1,8 @@
 import { activeProjectMember } from "@vibest/state/project-groups"
+import type { StartPlace } from "@vibest/state/project-page"
 
 import type { FocusedVibestSession, Selected } from "./focus-target.ts"
 import { githubRepositories } from "./github-pull.ts"
-import type { StartPlace } from "./project-page.ts"
 
 export interface Worktree {
   readonly path: string

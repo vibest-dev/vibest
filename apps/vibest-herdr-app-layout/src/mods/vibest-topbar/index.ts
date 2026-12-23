@@ -1,4 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
 import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
@@ -42,13 +43,7 @@ import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
 import { SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
-import {
-  activeTopbarTab,
-  projectAfterLastTab,
-  type ShownConversation,
-  topbarState,
-  type TopbarTab,
-} from "./topbar-state.ts"
+import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
 interface ActiveProject {

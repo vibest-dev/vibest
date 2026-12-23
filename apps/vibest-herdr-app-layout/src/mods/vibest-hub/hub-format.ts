@@ -1,6 +1,7 @@
 import type { Automation } from "@vibest/schema/automation"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import type { SessionOrStart } from "@vibest/state/project-page"
 import {
   type IssueUpdate,
   relativeTime,
@@ -11,7 +12,6 @@ import {
 
 import { sessionName } from "../../shared/control-name.ts"
 import type { HubAutomation } from "../../shared/hub-data.ts"
-import type { SessionOrStart } from "../../shared/project-page.ts"
 
 const UNITS = new Map([
   ["ms", "millisecond"],
