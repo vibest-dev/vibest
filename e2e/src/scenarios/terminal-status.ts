@@ -542,7 +542,7 @@ const checks: ReadonlyArray<Check> = [
           const parts = page.messages.flatMap((message) => message.parts)
           expect(
             parts.some((part) => part.type === "text" && part.text === "LIVE-ANSWER"),
-            "the transcript has the answer",
+            `the transcript has the answer; Claude wrote to ${await fs.readdir(path.join(folder, "projects"))}`,
           )
           const step = parts.find((part) => part.type === "dynamic-tool")
           const opened = await w.ok([...read, "--part", step?.callProviderMetadata.vibest.ref ?? ""], { env })
