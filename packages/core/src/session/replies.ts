@@ -1,7 +1,9 @@
+import type { Environment } from "@vibest/schema/environment"
 import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
 import { Effect, Option, Schema } from "effect"
 
+import { sameEnvironment } from "../database/rows.ts"
 import { pulls } from "../harness/registry.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 
@@ -67,7 +69,7 @@ export const sessionEnvelope = (
 
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
-export const envelopeOf = (sender: Actor, message: string) => {
+export const envelopeOf = (sender: Actor, message: string, local: Environment.Id) => {
   switch (sender.type) {
     case "user":
       return message
@@ -76,7 +78,9 @@ export const envelopeOf = (sender: Actor, message: string) => {
     case "plugin":
       return envelope("vibest-message", [["plugin", sender.plugin]], ["message", message])
     case "session":
-      return sessionEnvelope(sender.sessionId, message, { environmentId: sender.environmentId })
+      return sessionEnvelope(sender.sessionId, message, {
+        environmentId: sameEnvironment(sender, local) ? undefined : sender.environmentId,
+      })
   }
 }
 

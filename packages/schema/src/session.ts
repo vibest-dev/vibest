@@ -167,10 +167,9 @@ const PREVIEW = 120
 const titledSender = (agent: string) => (agent === "" ? "" : `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`)
 
 const sessionHead = (sender: SessionActor) => {
-  const identity = `${sender.sessionId} on ${sender.environmentId}`
   const label = [sender.agent ? `@${titledSender(sender.agent)}` : "", sender.title].filter(Boolean).join(" · ")
 
-  return label ? `Message from ${label} (${identity})` : `Message from ${identity}`
+  return label ? `Message from ${label} (${sender.sessionId})` : `Message from ${sender.sessionId}`
 }
 
 export const senderHead = (sender: Detail["sender"]) => {
@@ -182,7 +181,7 @@ export const senderHead = (sender: Detail["sender"]) => {
     case "plugin":
       return `Message from Vibest · ${sender.plugin}`
     case "unresolved":
-      return `Message from ${sender.sessionId} on ${sender.environmentName ?? "an unknown environment"} (unresolved)`
+      return `Message from ${sender.sessionId} (unresolved)`
     case "session":
       return sessionHead(sender)
   }
