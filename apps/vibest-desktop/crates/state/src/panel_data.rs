@@ -22,6 +22,13 @@ pub fn focus_card_target(item: &FocusItem) -> Option<FocusTarget<'_>> {
     }
 }
 
+/// The path of a project's artifact under its artifacts folder; None for a link and any other file.
+pub fn artifact_rel_path(reference: &str) -> Option<&str> {
+    let path = reference.trim();
+    let path = path.strip_prefix("./").unwrap_or(path);
+    path.strip_prefix("artifacts/").filter(|rel| !rel.is_empty())
+}
+
 /// One card per session, the newest first, so that a card stays where it is.
 pub fn steady_agents(sessions: &[Session], issues: &[IssueInfo]) -> Vec<AgentCard> {
     let cards = agent_cards(sessions, issues);

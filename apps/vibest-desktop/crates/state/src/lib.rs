@@ -9,6 +9,7 @@
 pub mod focus;
 pub mod groups;
 pub mod harness;
+pub mod issues;
 pub mod machine_links;
 pub mod mark;
 pub mod model;
