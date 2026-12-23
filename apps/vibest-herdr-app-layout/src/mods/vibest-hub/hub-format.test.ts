@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest"
 import type { HubAutomation } from "../../shared/hub-data.ts"
 import { followedTop, type StartRequest } from "../../shared/project-page.ts"
 import {
-  actionText,
   attentionTarget,
   chosenAttention,
   durationText,
@@ -15,9 +14,10 @@ import {
   lastReplyId,
   nextRun,
   triggerLabel,
+  triggerWithZone,
   oneLine,
-  automationMeta,
-  automationsInOrder,
+  automationNow,
+  automationSections,
   type Creator,
   creatorOf,
   fenced,
@@ -135,9 +135,19 @@ describe("triggerLabel", () => {
   it("names each trigger the way a person says it", () => {
     expect(triggerLabel({ type: "every", every: "5m" })).toBe("Every 5 minutes")
     expect(triggerLabel({ type: "every", every: "2 hours" })).toBe("Every 2 hours")
-    expect(triggerLabel({ type: "cron", cron: "0 9 * * 1" })).toBe("Cron 0 9 * * 1")
-    expect(triggerLabel({ type: "at", at: "2026-10-27T09:00" })).toBe("At 2026-10-27 09:00")
+    expect(triggerLabel({ type: "cron", cron: "0 9 * * 1" })).toBe("At 09:00, only on Monday")
+    expect(triggerLabel({ type: "cron", cron: "0 9,18 * * *" })).toBe("At 09:00 and 18:00, every day")
+    expect(triggerLabel({ type: "cron", cron: "*/5 * * * *" })).toBe("Every 5 minutes")
+    expect(triggerLabel({ type: "cron", cron: "not cron" })).toBe("Cron not cron")
+    expect(triggerLabel({ type: "at", at: "2026-10-27T09:00" })).toBe("Once, 2026-10-27 09:00")
     expect(triggerLabel({ type: "event", server: "github", event: "push" })).toBe("On github push")
+  })
+
+  it("shows a one-time instant without seconds, and a wall-clock time with its zone", () => {
+    const once = (at: string) => triggerWithZone(automation({ trigger: { type: "at", at } }))
+
+    expect(once("2026-12-13T16:39:55.050Z")).toMatch(/^Once, 2026-12-1[34] \d\d:\d\d$/)
+    expect(once("2026-10-27T09:00")).toBe("Once, 2026-10-27 09:00 · UTC")
   })
 
   it("keeps one unit singular", () => {
@@ -148,19 +158,15 @@ describe("triggerLabel", () => {
 describe("nextRun", () => {
   it("counts down to an active automation's next run and shows none for a paused one", () => {
     expect(nextRun(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("in 10m")
-    expect(nextRun(automation({ nextDueAt: 0 }), 0)).toBe("Now")
+    expect(nextRun(automation({ nextDueAt: 0 }), 0)).toBe("now")
     expect(nextRun(automation({ status: "paused", nextDueAt: 10 * MINUTE }), 0)).toBe("—")
   })
 
   it("counts down to the retry of a failed run, whose own time has passed", () => {
     expect(nextRun(automation({ nextDueAt: 0, retryAt: 6 * MINUTE }), MINUTE)).toBe("in 5m")
     expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE / 2)).toBe("in <1m")
-    expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE)).toBe("Now")
+    expect(nextRun(automation({ nextDueAt: 0, retryAt: MINUTE }), MINUTE)).toBe("now")
   })
-})
-
-it("describes a code automation by its file", () => {
-  expect(actionText(automation({ action: { type: "code", codeFile: "triage.ts", code: "x" } }))).toBe("triage.ts")
 })
 
 it("groups open items under the project they belong to, keeping their order", () => {
@@ -242,20 +248,37 @@ describe("issueUpdate", () => {
 })
 
 describe("automation detail text", () => {
-  it("lists active automations first, then paused, then done", () => {
+  it("lists what runs first, and puts a one-time automation whose time passed with the finished ones", () => {
+    const at = { type: "at", at: "2026-12-13T16:39:55.050Z" } as const
+
     const list = [
-      automation({ automationId: "aut_done", status: "done" }),
-      automation({ automationId: "aut_paused", status: "paused" }),
-      automation({ automationId: "aut_active" }),
+      automation({ automationId: "aut_done", status: "done", lastRunAt: 1 }),
+      automation({ automationId: "aut_missed", status: "paused", trigger: at, nextDueAt: MINUTE, updatedAt: 2 }),
+      automation({ automationId: "aut_upcoming", status: "paused", trigger: at, nextDueAt: 9 * MINUTE, updatedAt: 1 }),
+      automation({ automationId: "aut_paused", status: "paused", updatedAt: 3 }),
+      automation({ automationId: "aut_later", nextDueAt: 9 * MINUTE }),
+      automation({ automationId: "aut_soon", nextDueAt: 6 * MINUTE }),
     ]
 
-    expect(automationsInOrder(list).map((a) => a.automationId)).toEqual(["aut_active", "aut_paused", "aut_done"])
+    expect(automationSections(list, 5 * MINUTE).map((s) => [s.title, s.items.map((a) => a.automationId)])).toEqual([
+      ["Active", ["aut_soon", "aut_later"]],
+      ["Paused", ["aut_paused", "aut_upcoming"]],
+      ["Finished", ["aut_missed", "aut_done"]],
+    ])
   })
 
-  it("says when an active one runs next, and when a done one last ran", () => {
-    expect(automationMeta(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("Every 5 minutes · in 10m")
-    expect(automationMeta(automation({ status: "done", lastRunAt: 0 }), 3 * MINUTE)).toBe("Done · ran 3m ago")
-    expect(automationMeta(automation({ status: "done", lastRunAt: 0 }), MINUTE / 2)).toBe("Done · ran now")
+  it("leaves out a section with nothing in it", () => {
+    expect(automationSections([automation({})], 0).map((s) => s.title)).toEqual(["Active"])
+  })
+
+  it("says when an active one runs next, when another last ran, and that a run failed", () => {
+    expect(automationNow(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("Next run in 10m")
+    expect(automationNow(automation({ nextDueAt: 10 * MINUTE, lastOutcome: "failed" }), 0)).toBe("Last run failed")
+    expect(automationNow(automation({ status: "paused" }), 0)).toBe("Never ran")
+    expect(automationNow(automation({ status: "paused", lastOutcome: "failed" }), 0)).toBe("Last run failed")
+    expect(automationNow(automation({ status: "done", lastRunAt: 0, lastOutcome: "failed" }), 3 * MINUTE)).toBe(
+      "Ran 3m ago",
+    )
   })
 
   it("counts successful runs, and failures in a row while there are any", () => {
