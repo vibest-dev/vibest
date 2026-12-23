@@ -1,5 +1,18 @@
 import { Text } from "@vibest/schema/text"
 import { libraryRoots } from "@vibest/state/file-meta"
+import {
+  fileSize,
+  folderKey,
+  type LibraryColumn,
+  libraryEntries,
+  type LibraryEntry,
+  libraryRows,
+  type LibrarySort,
+  listLibrary,
+  modifiedDate,
+  recentFiles,
+  sortBy,
+} from "@vibest/state/library"
 import { markdownDocument } from "@vibest/state/markdown"
 import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import { fileName } from "@vibest/state/panel-file"
@@ -16,19 +29,6 @@ import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, panelDivider, RADIUS } from "../../shared/tokens.ts"
-import {
-  fileSize,
-  folderKey,
-  libraryEntries,
-  type LibraryColumn,
-  type LibraryEntry,
-  type LibrarySort,
-  libraryRows,
-  listLibrary,
-  modifiedDate,
-  recentFiles,
-  sortBy,
-} from "./library-data.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
 interface Location {

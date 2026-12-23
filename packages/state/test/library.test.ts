@@ -8,7 +8,7 @@ import {
   recentFiles,
   sortBy,
   type LibrarySort,
-} from "./library-data.ts"
+} from "../src/library.ts"
 
 const initial: LibrarySort = { column: "name", descending: false }
 

@@ -26,7 +26,7 @@ export const libraryEntries = (output: string): LibraryEntry[] =>
     const match = /^([df]) (\d+) (\d+) (.+)$/.exec(line)
 
     return match
-      ? [{ path: match[4], dir: match[1] === "d", size: Number(match[2]), modified: Number(match[3]) * 1000 }]
+      ? [{ path: match[4]!, dir: match[1] === "d", size: Number(match[2]), modified: Number(match[3]) * 1000 }]
       : []
   })
 
