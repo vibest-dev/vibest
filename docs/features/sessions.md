@@ -337,8 +337,9 @@ permissions granted, so it asks for none.
 `experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent
 is writing and the transcript does not have yet. An item holds all of it and takes the place of the last one, about five
 times a second; a client that opens the session midway gets what is there. An item without parts says that the transcript
-has the text now: the client reads on and drops what it showed. The views show it under the conversation, reasoning as
-"Thinking…".
+has the text now: the client reads on and drops what it showed. A harness may write its record a moment after it says it
+is done, so vibestd reads the transcript first and sends that item once the text is there, after two seconds at the
+latest. The views show the text under the conversation, reasoning as "Thinking…".
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
 only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
