@@ -206,15 +206,18 @@ does not answer, and a B with no vibest or an install.sh one needs only ssh, sh,
 a network. In order:
 
 1. One ssh call asks B for `uname -s`, `uname -m`, Rosetta, musl, `vibest --version`, `$HOME` and every `vibest` on
-   its `PATH` with the file it resolves to; `update.ResolvePlatformTarget`
-   turns the first four into B's release target. B keeps exactly one install, so what is found decides how B is
-   upgraded (`refusal` and `packaged`, `go/cli/environment_upgrade.go`): none, or one at `$HOME/.local/bin/vibest` (the
+   its `PATH` with the file it resolves to, its own `--version` and whether the user there can write to its folders;
+   `update.ResolvePlatformTarget` turns the first four into B's release target. B keeps exactly one install, so what is
+   found decides how B is upgraded (`refusal` and `packaged`, `go/cli/environment_upgrade.go`): none, or one at `$HOME/.local/bin/vibest` (the
    link install.sh replaces), takes steps 2 and 3; one inside a package manager's global folder (`update.OwnerOf` on
    the resolved path, the test `vibest upgrade` applies to itself) takes the package-manager step below instead;
    several, or one anywhere else, are refused with nothing changed, the first naming each install with
-   `update.RemoveCommand` (an entry that is a file, not a link, is said to be managed by another tool: deleting a shim
-   removes nothing). The resolved path is all that is read, so a vibest reached through a wrapper script (pnpm's, a
-   version manager's shim) is "anywhere else" and refused: install.sh would put a second vibest beside it, and which copy a shell then runs would
+   its version and `update.RemoveCommand` (an entry that is a file, not a link, is said to be managed by another tool:
+   deleting a shim removes nothing). That command, which `vibest upgrade` and `vibest doctor` show for this machine too,
+   uses `sudo` for a folder the user cannot write to, passes npm's own `bin` in `PATH` because sudo's `secure_path` lacks
+   it, and also removes a link outside npm's or bun's `bin`, which the uninstall would leave pointing at nothing. The
+   resolved path alone decides the kind, so a vibest reached through a wrapper script (pnpm's, a version manager's shim)
+   is "anywhere else" and refused: install.sh would put a second vibest beside it, and which copy a shell then runs would
    depend on its `PATH` order. A B on a newer vibest is refused here, and so is one whose version
    cannot be read (the probe runs with `BatchMode=yes`, so a password or host-key prompt fails it): as in herdr-core, a
    failed probe changes nothing on B. Only an answer that vibest is not installed counts as missing.
