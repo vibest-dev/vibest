@@ -135,8 +135,11 @@ and `go/cli/upgrade_test.go` for the install on B.
 
 `vibest environment upgrade <uuid>`, run by the user, brings B to A's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
-platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by `vibest upgrade` there (its agents keep running), and
-A reconnects at once, so `vibest environment ls` shows B connected on this version when the command returns. A version with
+platform, B checks its SHA-256 against the release's before anything is replaced, B's vibestd is replaced as by
+`vibest upgrade` there, and, once it was replaced, the command asks in a terminal whether to restart the agents running
+on B ([U23](update.md#u23-restarting-every-agent)), where Enter means yes; after a no, or without a terminal, they keep
+running. Then A reconnects at once, so `vibest environment ls` shows B connected on this version when the command
+returns. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
 B keeps exactly one vibest install. A B with no vibest, or whose one vibest is where install.sh puts it
