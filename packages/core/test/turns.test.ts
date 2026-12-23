@@ -85,23 +85,34 @@ describe("Turns", () => {
     const recorded = (refs: ReadonlyArray<string>, goal: typeof before, now: string) => {
       const { older, returned, before, after } = recordOf(savedOf(refs.join("\n")), goal, now)
 
-      return [older, returned, before, after("b2")]
+      return [older, returned, Object.entries(before), Object.entries(after("b2"))]
     }
 
-    assert.deepStrictEqual(recorded(turn, before, "c1"), [undefined, false, { undone: "c1" }, { back: "b2" }])
-    assert.deepStrictEqual(recorded(wentBack, before, "b1"), [undefined, false, { undone: "c1" }, { back: "b2" }])
+    assert.deepStrictEqual(recorded(turn, before, "c1"), [undefined, false, [["undone", "c1"]], [["back", "b2"]]])
+    assert.deepStrictEqual(recorded(wentBack, before, "b1"), [undefined, false, [["undone", "c1"]], [["back", "b2"]]])
     assert.deepStrictEqual(recorded(wentBack, before, "c2"), [
       "c1",
       false,
-      { undone: "c2", "undone-c1": "c1" },
-      { back: "b2" },
+      [
+        ["undone", "c2"],
+        ["undone-c1", "c1"],
+      ],
+      [["back", "b2"]],
     ])
     assert.deepStrictEqual(recorded(wentBack, returning, "b1"), [
       undefined,
       true,
-      { undone: "c1" },
-      { back: null, undone: null },
+      [["undone", "c1"]],
+      [
+        ["back", null],
+        ["undone", null],
+      ],
     ])
-    assert.deepStrictEqual(recorded(wentBack, returning, "c2"), [undefined, false, { undone: "c2" }, { back: null }])
+    assert.deepStrictEqual(recorded(wentBack, returning, "c2"), [
+      undefined,
+      false,
+      [["undone", "c2"]],
+      [["back", null]],
+    ])
   })
 })
