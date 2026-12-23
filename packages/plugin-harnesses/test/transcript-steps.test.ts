@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { ByteSize, Effect, FileSystem, Stream } from "effect"
+import { Effect, FileSystem, Stream } from "effect"
 
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
 import { fileSteps, fileTranscript } from "../src/transcript-file.ts"
@@ -24,7 +24,7 @@ const bytes = new TextEncoder().encode(`${history.join("\n")}\n{"uuid":"half a l
 const disk = FileSystem.makeNoop({
   stream: (path, options) => {
     assert.strictEqual(path, claudeTranscriptPath(source))
-    const from = ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options?.offset ?? 0))
+    const from = Number(options?.offset)
 
     return Stream.fromIterable(
       Array.from({ length: Math.ceil((bytes.length - from) / CHUNK) }, (_, n) =>
