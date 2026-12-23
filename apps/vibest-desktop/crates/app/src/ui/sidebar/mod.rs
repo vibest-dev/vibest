@@ -35,7 +35,6 @@ pub struct Sidebar {
     store: Entity<Store>,
     /// The projects and machines, scrolled to the project on screen.
     lists: Reveal,
-    copied_login: Option<String>,
     /// The project under the pointer.
     hovered: Option<String>,
     /// The project that was just added, until the lists have it.
@@ -56,7 +55,6 @@ impl Sidebar {
         Self {
             store,
             lists: Reveal::default(),
-            copied_login: None,
             hovered: None,
             added: None,
             control: None,
