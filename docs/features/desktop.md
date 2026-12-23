@@ -17,8 +17,14 @@ project, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. A question that 
 
 ## Sidebar
 
-Every project once, merged across the machines it is on, with its open sessions, and each machine with its status. A
-machine that needs a login offers the command.
+Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
+machine that needs a login offers the command. A project under the pointer shows a card with its machines, folders and
+agents, and a button that opens its start page. After Control was held for two seconds the first nine projects show the
+number that opens them with Control.
+
+The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
+mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
+closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
 ## Panel
 
