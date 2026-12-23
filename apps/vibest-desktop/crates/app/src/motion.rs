@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::base::motion::{Easing, MotionReveal, Spring, Transition, TransitionId, spring};
-use gpui_kit::{AnyElement, App, Div, InteractiveElement, ParentElement, Pixels, SharedString, Styled, Window, div};
+use gpui_kit::{
+    AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div,
+};
 
 use crate::style::scaled;
 
