@@ -28,7 +28,7 @@ describe("Pi delivery text", () => {
         { sender: { type: "user" }, text: "hello" },
       ]),
       [
-        `Message from @General · Upgrade without stopping agents (${sessionId} on ${local})`,
+        `Message from @General · Upgrade without stopping agents (${sessionId})`,
         "Progress: done…",
         "",
         "Message from Vibest",
@@ -49,7 +49,7 @@ describe("Pi delivery text", () => {
     )
   })
 
-  it("a remote message shows the agent, title, session ID, source environment and first line", () => {
+  it("a message from another environment shows the agent, title, session ID and first line, not the environment", () => {
     assert.strictEqual(
       deliveryText([
         {
@@ -57,7 +57,7 @@ describe("Pi delivery text", () => {
           text: "report",
         },
       ]),
-      `Message from @General · Ask me (${sessionId} on ${remote})\nreport`,
+      `Message from @General · Ask me (${sessionId})\nreport`,
     )
   })
 
@@ -68,11 +68,13 @@ describe("Pi delivery text", () => {
         { sender, text: "report" },
         { sender: { ...sender, agent: "general", title: "" }, text: "progress" },
         { sender: { ...sender, agent: "", title: "Ask me" }, text: "question" },
+        { sender: { type: "unresolved", sessionId, environmentName: "mini" }, text: "old" },
       ]),
       [
-        `Message from ${sessionId} on ${remote}\nreport`,
-        `Message from @General (${sessionId} on ${remote})\nprogress`,
-        `Message from Ask me (${sessionId} on ${remote})\nquestion`,
+        `Message from ${sessionId}\nreport`,
+        `Message from @General (${sessionId})\nprogress`,
+        `Message from Ask me (${sessionId})\nquestion`,
+        `Message from ${sessionId} (unresolved)\nold`,
       ].join("\n\n"),
     )
   })
