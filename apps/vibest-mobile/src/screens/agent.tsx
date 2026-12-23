@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import type { Draft } from "@vibest/app-api/api"
+import { commandOf, useChat } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
@@ -17,6 +18,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { initialWindowMetrics } from "react-native-safe-area-context"
 
+import { AgentControls } from "../controls.tsx"
 import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { RequestCard } from "../request.tsx"
@@ -272,6 +274,14 @@ export function AgentScreen({
   const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
   const { transcript, writing, queue, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
   const requests = useRequests({ sessionId, environmentId })
+
+  const chat = useChat({
+    sessionId,
+    environmentId,
+    harness: card?.session.session.harness ?? "",
+    provider: card?.session.session.provider ?? null,
+  })
+
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
@@ -503,9 +513,13 @@ export function AgentScreen({
               hitSlop={6}
               onPress={() => {
                 tap()
+                const draft = { text: text.trim(), files }
+                const command = files.length === 0 ? commandOf(draft.text, chat.commands) : undefined
                 setText("")
                 setFiles([])
-                send.mutate({ text: text.trim(), files, delivery })
+
+                if (command === undefined) send.mutate({ ...draft, delivery })
+                else chat.change.mutate(command, { onError: () => putBack(draft) })
               }}
               style={[styles.send, { backgroundColor: theme.tint, opacity: blocked ? 0.35 : 1 }]}
             >
@@ -516,6 +530,12 @@ export function AgentScreen({
               />
             </Pressable>
           </View>
+          <AgentControls
+            chat={chat}
+            disabled={disconnected}
+            onChange={(control) => chat.change.mutate(control)}
+            onCommand={(name) => setText(`/${name} `)}
+          />
         </View>
       )}
     </KeyboardAvoidingView>
