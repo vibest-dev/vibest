@@ -142,11 +142,13 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
         assert.deepStrictEqual(asked, {
           sessionId: S,
           executionId: first,
+          directory: w.repo,
           files: [
             { file: "a.txt", status: "modified", outside: false },
             { file: "mine.txt", status: "deleted", outside: true },
           ],
-          older: [],
+          left: [],
+          older: null,
           undo: null,
         })
         assert.strictEqual(w.read("mine.txt"), "a person's\n")
@@ -276,7 +278,8 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
       assert.strictEqual(w.read("lib/a.txt"), "edited\n")
       assert.strictEqual(w.git("-C", "lib", "log", "--format=%s"), "cloned")
       assert.deepStrictEqual(names(restored), [".gitignore", "plan", "plan/a.md"])
-      assert.deepStrictEqual(asked.files, restored.files)
+      assert.deepStrictEqual(restored.left, ["data", "lib", "logs/old.txt"])
+      assert.deepStrictEqual(asked, { ...restored, undo: null })
       assert.strictEqual(w.read("data/cache.db"), "ignored\n")
       assert.strictEqual(w.read("logs"), "ignored\n")
       assert.strictEqual(w.read("plan"), "a file\n")
@@ -295,16 +298,9 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
       w.put("later.txt", "later\n")
       const asked = yield* turns.restore(S, first, false)
       assert.deepStrictEqual(outside(asked), ["later.txt"])
-      assert.deepStrictEqual(asked.older, ["notes.md"])
+      assert.deepStrictEqual(asked.older?.files, ["notes.md"])
       yield* turns.restore(S, first, true)
-
-      const kept = w
-        .git("for-each-ref", "--format=%(refname)", "refs/vibest")
-        .split("\n")
-        .filter((ref) => w.git("ls-tree", "--name-only", ref).split("\n").includes("notes.md"))
-
-      assert.lengthOf(kept, 1)
-      assert.strictEqual(w.git("show", `${kept[0]}:notes.md`), "a person's")
+      assert.strictEqual(w.git("show", `${asked.older?.ref}:notes.md`), "a person's")
       yield* turns.restore(S, null, true)
       assert.strictEqual(w.read("later.txt"), "later\n")
     }).pipe(Effect.provide(layer), Effect.scoped),

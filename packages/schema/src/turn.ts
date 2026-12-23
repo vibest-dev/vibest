@@ -44,15 +44,25 @@ export const RestoreFile = Schema.Struct({
 
 export type RestoreFile = typeof RestoreFile.Type
 
+export const RestoreOlder = Schema.Struct({
+  ref: Schema.String.annotateKey({ description: "The Git ref that keeps the files once this went back" }),
+  files: Schema.Array(Schema.String),
+}).annotate({ identifier: "TurnRestoreOlder" })
+
 export const Restore = Schema.Struct({
   sessionId: Id,
   executionId: Schema.NullOr(Schema.Number),
+  directory: Schema.String.annotateKey({ description: "The session's folder; every file is named from it" }),
   files: Schema.Array(RestoreFile).annotateKey({
     description: "With yes the files that were written or removed, without it those that would be",
   }),
-  older: Schema.Array(Schema.String).annotateKey({
+  left: Schema.Array(Schema.String).annotateKey({
     description:
-      "Files as only the state from before an earlier going back holds them. The command in undo does not return to that state; Git keeps it as the ref undone-<tree> of the last turn",
+      "Files that are not put back, because something that is not saved is in their place: a folder with ignored files, or a repository of its own",
+  }),
+  older: Schema.NullOr(RestoreOlder).annotateKey({
+    description:
+      "What only the state from before an earlier going back holds. The command in undo does not return to it; null when there is nothing",
   }),
   undo: Schema.NullOr(Schema.String).annotateKey({
     description:

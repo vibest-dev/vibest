@@ -71,8 +71,8 @@ describe("Turns", () => {
 
   it("leaves a file alone when something unsaved stands in its place or above it", () => {
     const loose = new Set(["data/cache.db", "logs", "node_modules/a/b.js", "nested/"])
-    const files = ["a.txt", "data", "logs/old.txt", "logs2/old.txt", "nested", "node_modules/a/b.js"]
-    assert.deepStrictEqual(blockedBy(loose, files), ["data", "logs/old.txt", "nested"])
+    const files = ["a.txt", "data", "logs/old.txt", "logs2/old.txt", "nested", "nested/a.txt", "node_modules/a/b.js"]
+    assert.deepStrictEqual(blockedBy(loose, files), ["data", "logs/old.txt", "nested", "nested/a.txt"])
   })
 
   it("keeps the files from before the last going back, and those from before an earlier one it replaces", () => {

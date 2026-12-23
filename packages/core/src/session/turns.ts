@@ -38,6 +38,8 @@ const DIFFS_AT_ONCE = 4
 
 const refsOf = (sessionId: string) => `refs/vibest/turns/${sessionId}`
 
+const REPOSITORY = /^160000 [^\t]*\t(.*)$/s
+
 const LINE = /\/(\d+)\/(before|after|back|undone) ([0-9a-f]+)$/
 
 export const savedOf = (refs: string): ReadonlyMap<number, Saved> => {
@@ -82,7 +84,9 @@ const parentsOf = (file: string) =>
 export const blockedBy = (loose: ReadonlySet<string>, files: ReadonlyArray<string>): ReadonlyArray<string> => {
   const folders = new Set([...loose].flatMap(parentsOf))
 
-  return files.filter((file) => folders.has(file) || parentsOf(file).some((parent) => loose.has(parent)))
+  return files.filter(
+    (file) => folders.has(file) || parentsOf(file).some((parent) => loose.has(parent) || loose.has(`${parent}/`)),
+  )
 }
 
 export interface Goal {
@@ -266,31 +270,44 @@ const make = Effect.gen(function* () {
   const others = (at: Place, ...only: ReadonlyArray<string>) =>
     Effect.map(onIndex(at, ["ls-files", "--others", "-z", ...only]), (text) => new Set(Vcs.nul(text)))
 
+  const repositories = (at: Place) =>
+    Effect.map(onIndex(at, ["ls-files", "--stage", "-z"]), (text) =>
+      Vcs.nul(text).flatMap((line) => {
+        const folder = REPOSITORY.exec(line)?.[1]
+
+        return folder === undefined ? [] : [`${folder}/`]
+      }),
+    )
+
   const compare = Effect.fnUntraced(function* (at: Place, tree: string) {
     const saved = yield* save(at)
     const files = yield* changed(at, saved, tree)
-    const missing = files.flatMap(({ file, status }) => (status === "added" ? [file] : []))
+    const written = files.filter(({ status }) => status !== "deleted")
 
-    if (missing.length === 0) return { now: saved, to: tree, files }
+    if (written.length === 0) return { now: saved, to: tree, files, left: [] }
     const loose = yield* others(at)
-    const blocked = blockedBy(loose, missing)
+
+    const left = blockedBy(
+      new Set([...loose, ...(yield* repositories(at))]),
+      written.map(({ file }) => file),
+    )
 
     yield* onFiles(
       at,
       ["update-index", "--add"],
-      missing.filter((file) => loose.has(file)),
+      written.flatMap(({ file, status }) => (status === "added" && loose.has(file) ? [file] : [])),
     )
 
     const now = yield* treeOf(at)
 
-    if (blocked.length === 0) return { now, to: tree, files: yield* changed(at, now, tree) }
+    if (left.length === 0) return { now, to: tree, files: yield* changed(at, now, tree), left }
     const goal = { ...at, index: `${at.index}.goal` }
     yield* onIndex(goal, ["read-tree", tree])
-    yield* onFiles(goal, ["update-index", "--force-remove"], blocked)
+    yield* onFiles(goal, ["update-index", "--force-remove"], left)
     const to = yield* treeOf(goal)
     yield* fs.remove(goal.index)
 
-    return { now, to, files: yield* changed(at, now, to) }
+    return { now, to, files: yield* changed(at, now, to), left }
   })
 
   const heldOnlyBy = Effect.fnUntraced(function* (at: Place, tree: string, now: string, saved: Iterable<Saved>) {
@@ -360,27 +377,31 @@ const make = Effect.gen(function* () {
 
     if (sessionIds.length > 0) return yield* new TurnRestoreRefused({ sessionId, executionId, sessionIds })
 
-    const { now, to, files } = yield* compare(at, goal.tree).pipe(Effect.orDie)
+    const { now, to, files, left } = yield* compare(at, goal.tree).pipe(Effect.orDie)
     const { last, older, returned, before, after } = recordOf(saved, { ...goal, tree: to }, now)
     const gaps = yield* Effect.forEach(outsideTurns(saved, goal.from, now), ([a, b]) => changed(at, a, b))
     const outside = new Set(gaps.flatMap((changes) => changes.map(({ file }) => file)))
 
+    const heldFiles = older === undefined || files.length === 0 ? [] : yield* heldOnlyBy(at, older, now, saved.values())
+
     const answer: Turn.Restore = {
       sessionId,
       executionId,
+      directory: at.directory,
       files: files.map(({ file, status }) => ({ file, status, outside: outside.has(file) })),
-      older: older === undefined ? [] : yield* heldOnlyBy(at, older, now, saved.values()),
+      left,
+      older: heldFiles.length === 0 ? null : { ref: `${refsOf(sessionId)}/${last}/undone-${older}`, files: heldFiles },
       undo: null,
     }
 
     if (!yes || files.length === 0) return answer
     yield* record(at, sessionId, last, before).pipe(Effect.orDie)
-    const left = yield* putBack(at, to, files).pipe(Effect.orDie)
+    const stayed = yield* putBack(at, to, files).pipe(Effect.orDie)
     yield* record(at, sessionId, last, after(yield* save(at).pipe(Effect.orDie))).pipe(Effect.orDie)
 
     return {
       ...answer,
-      files: answer.files.filter(({ file, status }) => status !== "deleted" || !left.has(file)),
+      files: answer.files.filter(({ file, status }) => status !== "deleted" || !stayed.has(file)),
       undo: returned ? null : `vibest turn restore ${sessionId}`,
     }
   })
