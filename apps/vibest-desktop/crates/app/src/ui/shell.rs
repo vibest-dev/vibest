@@ -28,7 +28,7 @@ use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
-use crate::{glass, keys, motion, terminals};
+use crate::{alerts, glass, keys, motion, terminals};
 
 /// Starts vibest (`$SHELL -lic 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -73,6 +73,7 @@ impl Shell {
         cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx))
             .detach();
         let panel_tabs = cx.new(|cx| PanelTabs::new(store.clone(), cx));
+        alerts::follow(&store, window, cx);
         Self {
             sidebar: cx.new(|cx| Sidebar::new(store.clone(), cx)),
             workspace: cx.new(|cx| Workspace::new(store.clone(), panel_tabs.clone(), window, cx)),

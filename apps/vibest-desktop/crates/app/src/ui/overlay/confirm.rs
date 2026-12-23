@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::ButtonVariant;
+use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{App, AppContext as _, ParentElement, SharedString, Window, px};
 
@@ -25,6 +26,7 @@ pub fn confirm(
     window.open_alert_dialog(cx, move |alert, _, cx| {
         let on_yes = on_yes.clone();
         glass::surface(alert, cx)
+            .entrance(DialogEntrance::FadeSlide)
             .width(px(WIDTH))
             .title(title.clone())
             .description(text.clone())
@@ -52,6 +54,7 @@ pub fn rename(
     window.open_alert_dialog(cx, move |alert, _, cx| {
         let (on_name, typed) = (on_name.clone(), typed.clone());
         glass::surface(alert, cx)
+            .entrance(DialogEntrance::FadeSlide)
             .width(px(WIDTH))
             .title(title.clone())
             .child(Input::new(&typed))

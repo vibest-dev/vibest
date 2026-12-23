@@ -108,6 +108,8 @@ fn a_pull_request_shows_its_five_parts_and_copies_its_link(cx: &mut TestAppConte
     click(cx, window, "pull-copy-link");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some("https://github.com/shop/web/pull/12"));
+    shows(cx, window, "tick");
+    until(cx, window, |window| window.try_find("tick").is_none());
     let open = store.read_with(cx, |store, _| store.panel().visible_doc().is_some());
     assert!(open);
 }
