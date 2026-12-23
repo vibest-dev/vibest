@@ -1,7 +1,7 @@
+import type { ChangedFile } from "@vibest/state/changed-files"
 import { Checkbox, h_flex, Popover, type ScrollHandle, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import type { ChangedFile } from "../../shared/changed-files.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, monoFont, terminalFontSize } from "../../shared/text-size.ts"

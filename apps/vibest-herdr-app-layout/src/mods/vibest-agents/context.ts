@@ -1,7 +1,7 @@
+import type { ChangedFile } from "@vibest/state/changed-files"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import type { AsyncContext } from "gpui-kit"
 
-import type { ChangedFile } from "../../shared/changed-files.ts"
 import { git, readChanged } from "../../shared/git-read.ts"
 import { changeTotals, parseStatus, type WorkContext } from "./context-data.ts"
 

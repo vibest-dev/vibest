@@ -1,4 +1,4 @@
-import type { ChangedFile } from "../../shared/changed-files.ts"
+import type { ChangedFile } from "@vibest/state/changed-files"
 
 export interface WorkStatus {
   readonly branch: string | null

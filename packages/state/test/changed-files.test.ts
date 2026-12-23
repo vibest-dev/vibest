@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { changedFiles, newFileStat } from "./changed-files.ts"
+import { changedFiles, newFileStat } from "../src/changed-files.ts"
 
 describe("changed files", () => {
   it("joins the diff against the base with untracked files", () => {

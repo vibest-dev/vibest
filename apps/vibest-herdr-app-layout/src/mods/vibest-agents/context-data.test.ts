@@ -1,6 +1,6 @@
+import { changedFiles, newFileStat } from "@vibest/state/changed-files"
 import { describe, expect, it } from "vitest"
 
-import { changedFiles, newFileStat } from "../../shared/changed-files.ts"
 import { branchLabel, changeTotals, parseStatus, shortFolder, syncLabel } from "./context-data.ts"
 
 describe("work context", () => {
