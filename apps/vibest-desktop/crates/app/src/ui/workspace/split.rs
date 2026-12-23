@@ -111,20 +111,27 @@ impl TabPanes {
         let tab = store.tab().filter(|_| store.panel_mode() != PanelMode::Panel);
         let layout = tab.map(|tab| store.splits().of(&tab.key()));
         let shown = layout.as_ref().map(SplitLayout::shown).unwrap_or_default();
+        // A session's pane reads its conversation, and shows it once vibestd could read it.
+        for (key, _) in &shown {
+            self.store.update(cx, |store, cx| store.open_conversation(key, cx));
+        }
         let shows_chat = |key: &str| self.store.read(cx).shows_chat(key);
         let (chats, shown): (Vec<_>, Vec<_>) = shown.into_iter().map(|(key, _)| key).partition(|key| shows_chat(key));
-        // A conversation vibestd cannot read gives the keyboard it had to its terminal.
+        // The keyboard goes along between a session's conversation and its terminal.
         let hidden = |(key, chat): (&String, &Entity<ChatView>)| {
             !chats.contains(&key.as_str()) && chat.read(cx).has_focus(window, cx)
         };
-        self.wants_keyboard |= self.chats.iter().any(hidden);
+        let covered = |(key, pane): (&String, &Entity<TerminalPane>)| {
+            chats.contains(&key.as_str()) && pane.read(cx).has_focus(window, cx)
+        };
+        self.wants_keyboard |= self.chats.iter().any(hidden) || self.panes.iter().any(covered);
         for (hidden, pane) in &self.panes {
             if !shown.contains(&hidden.as_str()) {
                 pane.update(cx, |pane, cx| pane.hide(cx));
             }
         }
         for &key in &chats {
-            let Some(conversation) = self.store.update(cx, |store, cx| store.open_conversation(key, cx)) else {
+            let Some(conversation) = self.store.read(cx).conversation(key).cloned() else {
                 continue;
             };
             let store = self.store.clone();

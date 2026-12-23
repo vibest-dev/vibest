@@ -23,9 +23,7 @@ use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, m
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::project_tabs::{
-    LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry, is_session_tab_key, session_tab_key,
-};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry, session_tab_key};
 use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
@@ -114,8 +112,8 @@ pub struct Store {
     kept: Saved,
     /// The conversations that were shown, by the key of their session's tab.
     conversations: HashMap<String, Entity<Conversation>>,
-    /// The sessions whose conversation vibestd cannot read, by the key of their tab.
-    unreadable: HashSet<String>,
+    /// The sessions whose conversation vibestd could read, by the key of their tab.
+    readable: HashSet<String>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -147,7 +145,7 @@ impl Store {
             visible: true,
             kept: Saved::new(),
             conversations: HashMap::new(),
-            unreadable: HashSet::new(),
+            readable: HashSet::new(),
         };
         store.derive();
         store
@@ -452,9 +450,9 @@ impl Store {
         let key = pane.to_string();
         cx.subscribe(&conversation, move |store, _, Readable(readable), cx| {
             if *readable {
-                store.unreadable.remove(&key);
+                store.readable.insert(key.clone());
             } else {
-                store.unreadable.insert(key.clone());
+                store.readable.remove(&key);
             }
             cx.notify();
         })
@@ -463,11 +461,10 @@ impl Store {
         Some(conversation)
     }
 
-    /// Whether a session's pane shows its conversation, as it does until the person chose its terminal, unless vibestd
-    /// cannot read it.
+    /// Whether a session's pane shows its conversation: once vibestd could read it, until the person chose its terminal.
     pub fn shows_chat(&self, pane: &str) -> bool {
         let in_terminal = || self.kept::<Vec<String>>(IN_TERMINAL).unwrap_or_default();
-        is_session_tab_key(pane) && !self.unreadable.contains(pane) && !in_terminal().iter().any(|key| key == pane)
+        self.readable.contains(pane) && !in_terminal().iter().any(|key| key == pane)
     }
 
     /// The pane of the tab on screen that can show a conversation: the one with the keyboard, or the one that had it
@@ -475,8 +472,7 @@ impl Store {
     pub fn chat_pane(&self) -> Option<String> {
         let layout = self.splits.of(&self.tab()?.key());
         let mut panes = layout.recent();
-        let readable = |pane: &&str| is_session_tab_key(pane) && !self.unreadable.contains(*pane);
-        panes.find(readable).map(str::to_string)
+        panes.find(|pane| self.readable.contains(*pane)).map(str::to_string)
     }
 
     /// Changes that pane between its conversation and its terminal.

@@ -43,6 +43,8 @@ pub struct Conversation {
     live_ends: bool,
     /// Follows what the agent is writing while the conversation is on screen.
     following: Option<Task<()>>,
+    /// It was not followed for a while: the transcript may have what the agent wrote meanwhile.
+    unfollowed: bool,
     /// What waits for the session, the next one first.
     queue: Vec<SessionQueuedMessage>,
     /// The texts sent from here that neither the conversation nor the queue has yet.
@@ -106,6 +108,7 @@ impl Conversation {
             live: vec![],
             live_ends: false,
             following: None,
+            unfollowed: false,
             queue: vec![],
             echoes: vec![],
             sent: 0,
@@ -114,8 +117,6 @@ impl Conversation {
         };
         conversation.heard = conversation.heard_in(snapshot);
         conversation.read(cx);
-        conversation.read_queue(cx);
-        conversation.read_requests(cx);
         conversation
     }
 
@@ -139,6 +140,9 @@ impl Conversation {
         if again || heard.transcript != was.transcript {
             self.stale = true;
             self.read(cx);
+        }
+        if !self.was_read() {
+            return;
         }
         if again || heard.queue != was.queue {
             self.read_queue(cx);
@@ -189,23 +193,25 @@ impl Conversation {
             return;
         }
         match on {
-            true => self.follow(cx),
+            true => {
+                if std::mem::take(&mut self.unfollowed) {
+                    self.stale = true;
+                    self.read(cx);
+                }
+                self.follow(cx);
+            }
             false => {
                 self.following = None;
+                self.unfollowed = true;
                 self.live.clear();
                 self.show(cx);
             }
         }
     }
 
-    /// What was written meanwhile is in the transcript: it is read once.
     fn follow(&mut self, cx: &mut Context<Self>) {
         self.live.clear();
         self.live_ends = false;
-        if self.readable.is_some() {
-            self.stale = true;
-            self.read(cx);
-        }
         let (client, target) = (self.client.clone(), Target::environment(&self.environment_id));
         let session_id = self.session_id.clone();
         self.following = Some(cx.spawn(async move |this, cx| {
@@ -340,10 +346,16 @@ impl Conversation {
         self.after = page.cursor.after.or(self.after.take());
     }
 
+    /// Once vibestd could read the conversation, what waits and what the agent asks are read too.
     fn set_readable(&mut self, readable: bool, cx: &mut Context<Self>) {
-        if self.readable != Some(readable) {
-            self.readable = Some(readable);
-            cx.emit(Readable(readable));
+        if self.readable == Some(readable) {
+            return;
+        }
+        self.readable = Some(readable);
+        cx.emit(Readable(readable));
+        if readable {
+            self.read_queue(cx);
+            self.read_requests(cx);
         }
     }
 
