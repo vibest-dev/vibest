@@ -161,7 +161,9 @@ fn main() {
         modes[1].1.iter().map(|(k, _)| k).collect::<Vec<_>>(),
         "the light and dark themes name the same colours"
     );
-    let mut out = String::from("#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Palette {\n");
+    let mut out = String::from(
+        "#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]\n#[serde(deny_unknown_fields)]\npub struct Palette {\n",
+    );
     for key in &keys {
         let kind = if *key == "ansi" { "[Rgba; 16]" } else { "Rgba" };
         writeln!(out, "    pub {key}: {kind},").unwrap();

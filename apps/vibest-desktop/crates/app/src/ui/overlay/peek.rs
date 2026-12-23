@@ -1,6 +1,7 @@
 //! A look at a session's terminal without leaving the page: the terminal in a dialog, and the way to its tab.
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
@@ -43,6 +44,7 @@ fn open(store: Entity<Store>, environment_id: &str, session_id: &str, window: &m
     window.open_dialog(cx, move |dialog, window, cx| {
         let (size, peek) = (window.viewport_size(), peek.clone());
         glass::surface(dialog, cx)
+            .entrance(DialogEntrance::FadeSlide)
             .w(size.width * SHARE)
             .h(size.height * SHARE)
             .p_0()

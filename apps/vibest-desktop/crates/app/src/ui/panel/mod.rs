@@ -14,13 +14,13 @@ pub mod pulls;
 use std::collections::HashMap;
 
 use gpui_kit::base::{ElementExt as _, Tab, Tabs, TestSupportExt as _};
-use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AnyView, App, AppContext as _, ClickEvent, Context, Div, DragMoveEvent, Empty, Entity, FocusHandle,
-    InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div,
-    linear_color_stop, linear_gradient, relative,
+    Animation, AnimationExt as _, AnyElement, AnyView, App, AppContext as _, ClickEvent, Context, Div, DragMoveEvent,
+    Empty, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
+    Styled, Window, div, linear_color_stop, linear_gradient, relative,
 };
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
@@ -32,10 +32,12 @@ use vibest_state::pulls::{PullState, github_repositories};
 use super::Slot;
 use super::overlay::peek;
 use super::parts::{
-    Reveal, bar, card_tab, color, file_badge, file_glyph, icon, icon_button, id, menu_button, pane, tip,
+    Reveal, TabMark, bar, card_tab, color, file_badge, file_glyph, icon, icon_button, id, menu_button, pane, tab_text,
+    tip,
 };
 use super::shell::bar_beside_lights;
 use crate::keys::CloseTab;
+use crate::motion;
 use crate::store::{PanelMode, Store};
 use crate::style::{BODY, HIT_BOX, INLINE_ICON, LIGHTS_INSET, META, TAB_HEIGHT, palette, scaled, themed, zoom};
 use crate::theme::Palette;
@@ -120,17 +122,17 @@ impl Panel {
     }
 
     /// The page on screen, which is made the first time.
-    fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyView> {
+    fn page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<(PanelTab, AnyView)> {
         let tab = match &self.store.read(cx).panel().active {
             PanelItem::Tab(tab) => *tab,
             file => panel_child(file),
         };
         if let Some(page) = self.pages.get(&tab) {
-            return Some(page.clone());
+            return Some((tab, page.clone()));
         }
         let page = slot(tab)?(self.store.clone(), window, cx);
         self.pages.insert(tab, page.clone());
-        Some(page)
+        Some((tab, page))
     }
 
     fn close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -141,7 +143,14 @@ impl Panel {
 
 impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let page = self.page(window, cx);
+        let page = self.page(window, cx).map(|(tab, page)| {
+            let fade = Animation::new(motion::FAST);
+            v_flex().flex_1().min_h_0().child(page).with_animation(
+                id(format!("page-{}", tab.label())),
+                fade,
+                |page, at| page.opacity(at),
+            )
+        });
         pane(cx)
             .flex_1()
             .min_w_0()
@@ -165,7 +174,7 @@ impl PanelTabs {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         Self {
             store,
-            strip: Reveal::default(),
+            strip: Reveal::after(1),
             dragged: None,
         }
     }
@@ -396,7 +405,7 @@ fn tab_body(name: &str, about: &str, size: PanelTabSize, on: bool, p: &Palette) 
         true => (2., 2.),
         false => (6., (HIT_BOX - CLOSE_SLOT) / 2.),
     };
-    card_tab(Tab::new(id(name)), on, p)
+    tab_text(Tab::new(id(name)), on, p)
         .selected(on)
         .accessibility_label(about.to_string())
         .justify_start()
@@ -451,11 +460,12 @@ impl Render for PanelTabs {
             PanelItem::File(_) => None,
         };
         let doc = panel.visible_doc();
-        let selected = match active_panel_tab(&open, &panel.files, shown, doc) {
-            Some((at, key)) if !chat => (key, at + usize::from(full)),
-            _ => (format!("{mode:?}"), 0),
+        let (key, selected) = match active_panel_tab(&open, &panel.files, shown, doc) {
+            Some((at, key)) if !chat => (key, Some(at + usize::from(full))),
+            _ => (format!("{mode:?}"), chat.then_some(0)),
         };
-        self.strip.show(Some((format!("{project}:{}", selected.0), selected.1)));
+        self.strip
+            .show(Some((format!("{project}:{key}"), selected.unwrap_or(0))));
         let count = usize::from(full) + open.len() + panel.files.len();
         let (size, strip) = self.strip.strip(count, zoom(window));
         let conversation = full.then(|| {
@@ -529,12 +539,19 @@ impl Render for PanelTabs {
             .child(
                 h_flex()
                     .id("panel-tab-strip")
+                    .relative()
                     .flex_1()
                     .min_w_0()
                     .h(scaled(TAB_HEIGHT))
                     .gap(scaled(PANEL_TAB_GAP))
                     .overflow_x_scroll()
                     .track_scroll(&self.strip.scroll)
+                    .child(TabMark {
+                        name: "panel-tab-mark",
+                        project,
+                        at: selected,
+                        width: size.width,
+                    })
                     .children(conversation)
                     .children(tabs),
             )

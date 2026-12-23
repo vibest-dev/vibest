@@ -10,9 +10,9 @@ use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMen
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Div, Entity, FontWeight, HighlightStyle, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, StyledText, Window, div,
-    relative,
+    Animation, AnimationExt as _, AnyElement, AppContext as _, Context, Div, Entity, FontWeight, HighlightStyle,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Render, ScrollHandle, StatefulInteractiveElement,
+    Styled, StyledText, Window, div, relative,
 };
 use serde_json::{Value, json};
 use vibest_api::types::{IssueInfo, IssueStatus, IssueUpdateInput};
@@ -29,6 +29,7 @@ use vibest_state::panel_tabs::PanelTab;
 
 use super::{change, open_session};
 use crate::live::now;
+use crate::motion;
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, COLUMN_WIDTH, CONTROL_INSET_X,
@@ -38,7 +39,7 @@ use crate::style::{
 use crate::theme::Palette;
 use crate::ui::Slot;
 use crate::ui::overlay::toast;
-use crate::ui::parts::{hover_fill, icon, icon_button, id, pane_text, small, status_icon, tip, tone};
+use crate::ui::parts::{Chevron, hover_fill, icon, icon_button, id, pane_text, small, status_icon, tip, tone};
 
 /// A column of the board; a folded one has the plain width.
 const BOARD_COLUMN: f32 = COLUMN_WIDTH + 48.;
@@ -89,6 +90,8 @@ pub struct Issues {
     project: (String, String),
     links: Links,
     reads: Reads,
+    /// The group whose heading was clicked last.
+    unfolded: Option<String>,
     /// How many matches the last frame showed.
     hits: usize,
     page: ScrollHandle,
@@ -128,6 +131,7 @@ impl Issues {
             project: Default::default(),
             links: Links::default(),
             reads: Reads::default(),
+            unfolded: None,
             hits: 0,
             page: ScrollHandle::new(),
             columns: ISSUE_ORDER
@@ -257,6 +261,7 @@ impl Issues {
     }
 
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.unfolded = Some(key.into());
         if !self.search.read(cx).value().trim().is_empty() {
             if !self.flipped.remove(key) {
                 self.flipped.insert(key.into());
@@ -618,10 +623,7 @@ impl Issues {
             .hover(move |s| s.bg(hover))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.toggle(&key, cx)))
-            .when(!board, |heading| {
-                let glyph = if group.folded { "chevron-right" } else { "chevron-down" };
-                heading.child(icon(glyph, INLINE_ICON).text_color(color(p.dim)))
-            })
+            .when(!board, |heading| heading.child(Chevron { open: !group.folded }))
             .child(status_icon(group.status, CHROME_ICON, p))
             .child(
                 div()
@@ -644,6 +646,19 @@ impl Issues {
             .into_any_element()
     }
 
+    /// The cards of the group opened last come in; the others stand.
+    fn arriving(&self, group: &IssueGroup, row: &IssueRow, card: AnyElement) -> AnyElement {
+        if self.unfolded.as_ref() != Some(&group.key) {
+            return card;
+        }
+        let name = id(format!("unfold-{}", row.issue.issue_id.as_str()));
+        div()
+            .flex_none()
+            .child(card)
+            .with_animation(name, Animation::new(motion::BASE), |card, at| card.opacity(at))
+            .into_any_element()
+    }
+
     fn list(&self, groups: &[IssueGroup], current: Option<&str>, cx: &Context<Self>) -> AnyElement {
         let mut rows: Vec<AnyElement> = vec![];
         for group in groups {
@@ -653,7 +668,7 @@ impl Issues {
                     self.page.scroll_to_item(rows.len());
                 }
                 if !group.folded {
-                    rows.push(self.card(row, false, cx));
+                    rows.push(self.arriving(group, row, self.card(row, false, cx)));
                 }
             }
         }
@@ -687,7 +702,11 @@ impl Issues {
                 self.page.scroll_to_item(columns.len());
                 scroll.scroll_to_item(at);
             }
-            let cards: Vec<AnyElement> = group.rows.iter().map(|row| self.card(row, true, cx)).collect();
+            let cards: Vec<AnyElement> = group
+                .rows
+                .iter()
+                .map(|row| self.arriving(group, row, self.card(row, true, cx)))
+                .collect();
             let column = v_flex()
                 .w(scaled(BOARD_COLUMN))
                 .flex_none()

@@ -4,12 +4,12 @@
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
-use gpui_kit::{App, FontWeight, Hsla, Rems, Window, rems, rgba};
+use gpui_kit::{App, Global, Hsla, Rems, SharedString, Window, rems, rgba};
 use serde_json::json;
 use vibest_state::model::ThemeColor;
 
-use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
+use crate::{glass, motion};
 
 include!(concat!(env!("OUT_DIR"), "/numbers.rs"));
 
@@ -19,14 +19,44 @@ pub const GAP: f32 = PANE_GAP + DIVIDER;
 /// The interface's font and the terminal's; assets::fonts has their files.
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "Geist Mono";
-/// The terminal's text size and weight, herdr-app's defaults.
-pub const TERMINAL: f32 = 14.;
-pub const TERMINAL_WEIGHT: FontWeight = FontWeight::MEDIUM;
-/// The file of MONO at TERMINAL_WEIGHT, for its line height and underline: CoreText does not find a bundled font by name.
+/// The file of MONO at the terminal's usual weight, for its line height and underline: CoreText does not find a bundled
+/// font by name.
 pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
+
+/// The text of a file and of its changes, as large as a terminal's usual text.
+pub const TERMINAL: f32 = 14.;
 
 /// The text size GPUI counts a rem as, without zoom.
 const REM: f32 = 16.;
+/// The size of code in a text, Kit's own.
+const CODE: f32 = 13.;
+
+/// How the interface looks, as the person set it.
+#[derive(Clone)]
+pub struct Look {
+    /// None follows the system.
+    pub mode: Option<ThemeMode>,
+    pub zoom: f32,
+    pub sans: SharedString,
+    pub mono: SharedString,
+    pub light: &'static Palette,
+    pub dark: &'static Palette,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            mode: None,
+            zoom: 1.,
+            sans: SANS.into(),
+            mono: MONO.into(),
+            light: &LIGHT,
+            dark: &DARK,
+        }
+    }
+}
+
+impl Global for Look {}
 
 /// A size of the interface in points, which follows the zoom. In `px`, which does not, stay hairlines, shadows, the
 /// room of the traffic lights and the terminal's text.
@@ -50,6 +80,10 @@ pub fn hex(c: &str) -> Hsla {
     ))
 }
 
+pub fn look(cx: &App) -> Look {
+    cx.try_global::<Look>().cloned().unwrap_or_default()
+}
+
 /// A colour the shared state names, such as a file kind's.
 pub fn themed(c: ThemeColor, p: &Palette) -> Hsla {
     color(match c {
@@ -65,15 +99,16 @@ pub fn themed(c: ThemeColor, p: &Palette) -> Hsla {
 
 /// The palette of the mode Kit draws in.
 pub fn palette(cx: &App) -> &'static Palette {
+    let look = cx.try_global::<Look>();
     match Kit::global(cx).is_dark() {
-        true => &DARK,
-        false => &LIGHT,
+        true => look.map_or(&DARK, |look| look.dark),
+        false => look.map_or(&LIGHT, |look| look.light),
     }
 }
 
 /// Kit's theme file for one mode: the fonts, and palette colours under Kit's keys. Primary buttons are solid ink on
 /// paper, as herdr-app's action pills.
-pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
+fn config(p: &Palette, mode: ThemeMode, look: &Look) -> ThemeConfig {
     let h = |c: Rgba| format!("#{:08x}", c.0);
     let colors = json!({
         "background": h(p.background),
@@ -112,8 +147,10 @@ pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     serde_json::from_value(json!({
         "name": format!("vibest {}", if mode.is_dark() { "dark" } else { "light" }),
         "mode": mode,
-        "font.family": SANS,
-        "mono_font.family": MONO,
+        "font.family": look.sans,
+        "font.size": REM * look.zoom,
+        "mono_font.family": look.mono,
+        "mono_font.size": CODE * look.zoom,
         "radius": RADIUS as usize,
         "radius.lg": RADIUS as usize,
         "colors": colors,
@@ -121,17 +158,31 @@ pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     .expect("a Kit theme config")
 }
 
-/// Installs the light and dark themes, loads the one for the window's appearance, and loads the other whenever the
-/// system appearance changes.
-pub fn apply(window: &mut Window, cx: &mut App) {
+/// Draws the interface with this look from now on.
+pub fn set(look: Look, cx: &mut App) {
+    let light = config(look.light, ThemeMode::Light, &look);
+    let dark = config(look.dark, ThemeMode::Dark, &look);
+    cx.set_global(look);
     Kit::update(cx, |kit| {
-        kit.light_theme = Rc::new(config(&LIGHT, ThemeMode::Light));
-        kit.dark_theme = Rc::new(config(&DARK, ThemeMode::Dark));
+        kit.light_theme = Rc::new(light);
+        kit.dark_theme = Rc::new(dark);
+        kit.motion.duration_normal = motion::BASE;
     });
-    Kit::sync_system_appearance(Some(window), cx);
-    window
-        .observe_window_appearance(|window, cx| Kit::sync_system_appearance(Some(window), cx))
-        .detach();
+    load(cx);
+}
+
+/// Loads the theme of the look's mode.
+fn load(cx: &mut App) {
+    match look(cx).mode {
+        Some(mode) => Kit::change(mode, None, cx),
+        None => Kit::sync_system_appearance(None, cx),
+    }
+}
+
+/// Draws the window with the look, and loads the other theme whenever the system appearance changes.
+pub fn apply(window: &mut Window, cx: &mut App) {
+    set(look(cx), cx);
+    window.observe_window_appearance(|_, cx| load(cx)).detach();
     glass::install(window, cx);
 }
 
