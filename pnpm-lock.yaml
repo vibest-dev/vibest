@@ -1616,6 +1616,9 @@ importers:
       '@vibest/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@vibest/plugin-harnesses':
+        specifier: workspace:*
+        version: link:../../packages/plugin-harnesses
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../typescript
