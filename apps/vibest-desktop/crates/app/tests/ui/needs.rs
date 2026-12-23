@@ -31,7 +31,7 @@ fn a_key_goes_to_what_needs_the_person_one_after_the_other(cx: &mut TestAppConte
     let (finished, asks) = (elsewhere[0], elsewhere[1]);
     let snapshot = needing(&[(finished, SessionNeeds::Look), (asks, SessionNeeds::Answer)]);
     let question = snapshot.attention.values().flatten().next().unwrap();
-    let question = format!("attention-open-{}", question.attention_id.as_str());
+    let question = format!("ask-{}", question.attention_id.as_str());
     let (window, store) = open_window(cx, snapshot);
     // The question without a session is older than the one of the session.
     for _ in 0..2 {

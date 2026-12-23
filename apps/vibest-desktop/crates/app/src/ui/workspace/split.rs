@@ -12,11 +12,10 @@ use gpui_kit::{
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
     StatefulInteractiveElement, Styled, Task, Window, div, px, relative,
 };
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
 
 use super::terminal::{TerminalPane, place_of};
-use crate::store::{PanelMode, Store, TerminalChosen};
+use crate::store::{Store, TerminalChosen};
 use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled};
 use crate::ui::parts::{color, id};
 use crate::{keys, terminals};
@@ -102,8 +101,7 @@ impl TabPanes {
         self.wants_keyboard |= self.close_gone(window, cx);
         cx.notify();
         let store = self.store.read(cx);
-        let tab = store.tab().filter(|_| store.panel_mode() != PanelMode::Panel);
-        let layout = tab.map(|tab| store.splits().of(&tab.key()));
+        let layout = store.shown_layout();
         let shown = layout.as_ref().map(SplitLayout::shown).unwrap_or_default();
         for (hidden, pane) in &self.panes {
             if !shown.iter().any(|(shown, _)| shown == hidden) {
@@ -128,16 +126,8 @@ impl TabPanes {
 
     /// Rearranges the tab on screen, and gives the keyboard to the pane that has it then.
     fn arrange(&mut self, change: impl FnOnce(&mut SplitLayout), window: &mut Window, cx: &mut Context<Self>) {
-        self.change(change, cx);
+        self.store.update(cx, |store, cx| store.arrange_panes(change, cx));
         self.choose(window, cx);
-    }
-
-    fn change(&self, change: impl FnOnce(&mut SplitLayout), cx: &mut Context<Self>) {
-        self.store.update(cx, |store, cx| {
-            if let Some(tab) = store.tab().map(TabEntry::key) {
-                store.change_splits(|splits| splits.change(&tab, change), cx);
-            }
-        });
     }
 
     /// How the tab on screen is arranged, when it has more than one pane.
@@ -179,7 +169,8 @@ impl TabPanes {
         let (x, y) = share(drag.event.position, drag.bounds);
         let DraggedDivider { path, after } = drag.drag(cx);
         let (path, after) = (path.clone(), *after);
-        self.change(|layout| layout.place_divider(&path, after, x, y), cx);
+        let change = |layout: &mut SplitLayout| layout.place_divider(&path, after, x, y);
+        self.store.update(cx, |store, cx| store.arrange_panes(change, cx));
     }
 
     fn drag_pane(&mut self, drag: &DragMoveEvent<DraggedPane>, cx: &mut Context<Self>) {

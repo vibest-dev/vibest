@@ -1,13 +1,30 @@
 //! What moves in the window.
 
+use std::sync::Arc;
+
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, Pixels, TestAppContext, WindowHandle, px};
-use vibest_desktop::store::{PanelMode, Store};
+use vibest_desktop::live::Snapshot;
+use vibest_desktop::model::ask_sections;
+use vibest_desktop::store::{PanelMode, Store, ask_key, open_asks};
 use vibest_desktop::style::{EDGE, GAP};
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{frame, open_window, snapshot_of};
+use crate::{click, frame, groups_of, open_window, snapshot_of, tab};
+
+fn drawn(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> bool {
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id.to_string()).is_some()
+    })
+    .unwrap()
+}
+
+fn show(cx: &mut TestAppContext, store: &Entity<Store>, snapshot: &Snapshot) {
+    let snapshot = Arc::new(snapshot.clone());
+    store.update(cx, |store, cx| store.set(snapshot, cx));
+}
 
 fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
     let shown = open_window(cx, snapshot_of("machines"));
@@ -73,4 +90,102 @@ fn the_sidebar_and_the_panel_slide_and_turn_round_on_their_way(cx: &mut TestAppC
         assert!(window.try_find("panel-edge").is_none())
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(cx: &mut TestAppContext) {
+    let there = snapshot_of("focus");
+    let groups = groups_of(&there);
+    let (group, agent, top) = groups
+        .iter()
+        .find_map(|group| {
+            let agent = group.sessions.iter().find(|each| each.session.title == "Reviewer")?;
+            let top = group
+                .tops
+                .iter()
+                .find(|top| Some(top.id()) == agent.parent.as_deref())?;
+            Some((group, agent, top))
+        })
+        .unwrap();
+    let mut without = Snapshot::clone(&there);
+    without.state.sessions.retain(|session| session.id() != agent.id());
+    let mut lost = without.clone();
+    lost.state.note = "Reconnecting…".into();
+
+    let (window, store) = open_window(cx, there.clone());
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(top));
+    click(cx, window, "tab-agents");
+    cx.update(|cx| cx.set_reduce_motion(false));
+    frame(cx, window);
+    let card = format!("agent-{}", agent.key());
+    let drawn = |cx: &mut TestAppContext| drawn(cx, window, &card);
+    let show = |cx: &mut TestAppContext, snapshot: &Snapshot| show(cx, &store, snapshot);
+    let width = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, _| {
+            window.find(card.clone()).bounds().size.width
+        })
+        .unwrap()
+    };
+    assert!(drawn(cx));
+    let stands = width(cx);
+
+    show(cx, &without);
+    frames(cx, window, 2);
+    assert!(drawn(cx), "it is on its way out");
+    frames(cx, window, 5);
+    assert!(!drawn(cx));
+
+    show(cx, &there);
+    assert!(!drawn(cx), "it has not begun to come in");
+    frames(cx, window, 2);
+    assert_eq!(width(cx), stands, "it comes in at its full width");
+    frames(cx, window, 4);
+    assert!(drawn(cx));
+
+    show(cx, &lost);
+    assert!(!drawn(cx));
+    show(cx, &there);
+    assert!(drawn(cx));
+}
+
+#[gpui_kit::test]
+fn an_answered_request_closes_in_its_place(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = groups_of(&snapshot);
+    let asks = open_asks(&snapshot, &groups);
+    let first = ask_sections(&asks)[0].asks[0].ask;
+    let (row, key) = (
+        format!("ask-{}", first.info.attention_id.as_str()),
+        ask_key(first.environment_id, first.info),
+    );
+    let (window, store) = open_window(cx, snapshot.clone());
+    click(cx, window, "attention");
+    cx.update(|cx| cx.set_reduce_motion(false));
+    frame(cx, window);
+
+    store.update(cx, |store, cx| store.answered(key, cx));
+    frames(cx, window, 2);
+    assert!(drawn(cx, window, &row), "it is on its way out");
+    frames(cx, window, 5);
+    assert!(!drawn(cx, window, &row));
+}
+
+#[gpui_kit::test]
+fn a_project_that_is_archived_closes_in_its_place(cx: &mut TestAppContext) {
+    let there = snapshot_of("focus");
+    let gone = groups_of(&there).pop().unwrap();
+    let mut without = Snapshot::clone(&there);
+    let of_it = |id: &str| gone.members.iter().any(|member| member.project.id() == id);
+    without.state.projects.retain(|project| !of_it(project.id()));
+    let (window, store) = open_window(cx, there.clone());
+    cx.update(|cx| cx.set_reduce_motion(false));
+    let row = format!("project-{}", gone.key);
+    assert!(drawn(cx, window, &row));
+
+    show(cx, &store, &without);
+    frames(cx, window, 2);
+    assert!(drawn(cx, window, &row), "it is on its way out");
+    frames(cx, window, 5);
+    assert!(!drawn(cx, window, &row));
 }

@@ -202,14 +202,13 @@ fn new_session(store: &Entity<Store>, key: &str) -> impl Fn(&ClickEvent, &mut Wi
 /// What the card beside a project says: its machines and folders, its agents, and when one was last active.
 fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> {
     let p = palette(cx);
-    let state = &store.snapshot().state;
     let card = project_card::project_card(group, &std::env::var("HOME").unwrap_or_default());
     let active = card.last_active.map(|at| format!("Active {}", ago(at as i64, now())));
     let places = group.members.iter().zip(card.places).map(|(member, place)| {
         h_flex()
             .gap(scaled(8.))
             .text_size(scaled(META))
-            .child(machine_icon(state, &member.place.environment_id).text_color(color(p.dim)))
+            .child(machine_icon(store, &member.place.environment_id).text_color(color(p.dim)))
             .child(div().flex_none().text_color(color(p.foreground)).child(place.machine))
             .child(
                 div()
@@ -274,12 +273,18 @@ fn mark(group: &ProjectGroup, store: &Store, cx: &App) -> AnyElement {
     }
 }
 
-/// The project at this place of the list; `on` while it is the one on screen. Its right end says its status, starts a
-/// session under the pointer, and is its number while Control is held.
-pub fn project_row(sidebar: &Sidebar, group: &ProjectGroup, at: usize, on: bool, cx: &Context<Sidebar>) -> AnyElement {
+/// The project at this place of the list, which has none once it goes; `on` while it is the one on screen. Its right end
+/// says its status, starts a session under the pointer, and is its number while Control is held.
+pub fn project_row(
+    sidebar: &Sidebar,
+    group: &ProjectGroup,
+    at: Option<usize>,
+    on: bool,
+    cx: &Context<Sidebar>,
+) -> AnyElement {
     let store = &sidebar.store;
     let key = group.key.clone();
-    let end = if sidebar.numbered && at < NUMBERED {
+    let end = if let Some(at) = at.filter(|at| sidebar.numbered && *at < NUMBERED) {
         let number = div()
             .id(id(format!("project-number-{key}")))
             .flex_none()

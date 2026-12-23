@@ -50,8 +50,8 @@ fn a_machine_logs_in_and_upgrades_in_a_terminal(cx: &mut TestAppContext) {
     let (here, machines) = (&snapshot.state.local_environment_id, &snapshot.state.environments);
     let mut ids = machines.iter().map(|machine| machine.environment_id.as_str());
     let at = ids.position(|id| Some(id) != here.as_deref()).unwrap();
-    let name = machines[at].name.as_str();
-    let run = format!("machine-run-{}", machines[at].environment_id.as_str());
+    let (name, id) = (machines[at].name.as_str(), machines[at].environment_id.as_str());
+    let run = format!("machine-run-{id}");
     let needs = |status: EnvironmentInfoStatus, why: String| {
         let mut snapshot = Snapshot::clone(&snapshot);
         let machine = &mut snapshot.state.environments[at];
@@ -59,25 +59,22 @@ fn a_machine_logs_in_and_upgrades_in_a_terminal(cx: &mut TestAppContext) {
         Arc::new(snapshot)
     };
     let login = needs(EnvironmentInfoStatus::NeedsLogin, String::new());
-    let upgrade = format!("vibest environment upgrade {name}");
-    let upgrade = needs(EnvironmentInfoStatus::NeedsUpgrade, format!("Run {upgrade}."));
+    let why = format!("{name} runs vibest 0.1.0; run vibest environment upgrade {name}");
+    let upgrade = needs(EnvironmentInfoStatus::NeedsUpgrade, why);
 
     let (calls, _core) = default_core("machine", vec![]);
     let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("machine")));
     let (window, store) = open_on_core(cx, &with_screens(&login), login, no_start(), cores);
-    let runs = |cx: &mut TestAppContext, times: usize, command: &str| {
+    let runs = |cx: &mut TestAppContext, times: usize, command: String| {
         frame(cx, window);
         click(cx, window, run.clone());
         until(cx, window, |_| asked(&calls, "terminal.run").len() == times);
         let line = asked(&calls, "terminal.run").pop().unwrap()["line"].to_string();
-        assert!(
-            line.contains(&format!("vibest environment {command} {name};")),
-            "{line}"
-        );
+        assert!(line.contains(&format!("vibest environment {command};")), "{line}");
     };
-    runs(cx, 1, "login");
+    runs(cx, 1, format!("login {name}"));
     store.update(cx, |store, cx| store.set(upgrade, cx));
-    runs(cx, 2, "upgrade");
+    runs(cx, 2, format!("upgrade {id}"));
 }
 
 #[gpui_kit::test]

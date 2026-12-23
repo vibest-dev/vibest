@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, AsyncApp, Context, Entity, Task, WeakEntity, Window};
 use serde_json::{Value, json};
 use vibest_state::confirm_text::{confirm_title, name_list};
@@ -113,9 +114,11 @@ fn start(
         params["line"] = format!("trap : INT; {line}; exec \"${{SHELL:-/bin/sh}}\" -l").into();
     }
     let environment_id = place.environment_id.clone();
-    let done = move |store: &Entity<Store>, record: &Value, cx: &mut App| {
+    let done = move |store: &Entity<Store>, record: &Value, window: &mut Window, cx: &mut App| {
         if let Some(address) = record["address"].as_str() {
             let key = terminal_tab_key(&environment_id, address);
+            // The form that offered to run something in it would cover it.
+            window.close_dialog(cx);
             store.update(cx, |store, cx| show(store, key, cx));
         }
     };
@@ -253,7 +256,7 @@ fn end(
                 "terminal.kill",
                 json!({ "terminal": address }),
                 "Couldn't close the terminal",
-                move |store, _, cx| {
+                move |store, _, _, cx| {
                     // The question gives the keyboard back to the terminal that had it, and that one is gone.
                     if asked {
                         store.update(cx, |_, cx| cx.emit(TerminalChosen));
@@ -307,7 +310,7 @@ fn ask(
     method: &'static str,
     params: Value,
     failed: &'static str,
-    done: impl FnOnce(&Entity<Store>, &Value, &mut App) + 'static,
+    done: impl FnOnce(&Entity<Store>, &Value, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -331,7 +334,7 @@ fn ask(
                             cx,
                         );
                     });
-                    done(&store, &record, cx);
+                    done(&store, &record, window, cx);
                 }
                 Err(why) => toast::failed(failed, why, window, cx),
             });

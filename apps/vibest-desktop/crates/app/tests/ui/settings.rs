@@ -8,16 +8,19 @@ use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
+use serde_json::json;
 use vibest_api::types::SessionNeeds;
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::settings::{self, Settings, files};
+use vibest_desktop::store::PanelMode;
 use vibest_desktop::style;
 use vibest_desktop::theme::Rgba;
 use vibest_state::model::AgentStatus;
+use vibest_state::project_tabs::session_tab_key;
 
-use crate::{click, frame, groups_of, open_window, press, snapshot_of};
+use crate::{click, frame, groups_of, no_start, open_on, open_window, press, snapshot_of, with_screens};
 
 fn folder(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("vibest-{name}-{}", std::process::id()))
@@ -121,14 +124,51 @@ fn a_file_with_a_mistake_is_left_as_it_is(cx: &mut TestAppContext) {
     let folder = folder("mistake");
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("settings.json");
-    std::fs::write(&file, r#"{ "zom": 2 }"#).unwrap();
+    for (text, why) in [
+        (r#"{ "zom": 2 }"#, "unknown field"),
+        (r##"{ "colors": { "bordr": "#ff0000" } }"##, "colors: unknown field"),
+        (r#"{ "colors": { "border": "red" } }"#, "colors: red is not"),
+    ] {
+        std::fs::write(&file, text).unwrap();
+        start(&folder, cx);
+        cx.update(|cx| {
+            let said = files::mistakes(cx);
+            assert!(said[0].starts_with(&format!("settings.json: {why}")), "{said:?}");
+            settings::change(cx, |settings| settings.zoom = 2.);
+            assert_eq!(style::look(cx).zoom, 2.);
+        });
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[gpui_kit::test]
+fn the_keys_stay_when_their_file_has_a_mistake(cx: &mut TestAppContext) {
+    let folder = folder("keys");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("keys.json");
+    let (wrong, right) = (r#"{ "cmd-e" "sidebar.toggle" }"#, r#"{ "cmd-e": "sidebar.toggle" }"#);
+    std::fs::write(&file, wrong).unwrap();
     start(&folder, cx);
-    cx.update(|cx| {
-        assert!(files::mistakes(cx)[0].starts_with("settings.json: unknown field"));
-        settings::change(cx, |settings| settings.zoom = 2.);
-        assert_eq!(style::look(cx).zoom, 2.);
-    });
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{ "zom": 2 }"#);
+    let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
+    let mistakes = |cx: &mut TestAppContext| cx.update(|cx| files::mistakes(cx));
+    assert_eq!(has("cmd-t", cx).as_deref(), Some("session.new"));
+    assert_eq!(has("cmd-,", cx).as_deref(), Some("settings.open"));
+    assert!(mistakes(cx)[0].starts_with("keys.json: "));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), wrong);
+
+    // It waits for a change from here on.
+    cx.run_until_parked();
+    for (text, mistaken) in [(right, false), (wrong, true)] {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while mistakes(cx).is_empty() == mistaken {
+            assert!(Instant::now() < deadline, "nobody read the file again");
+            std::fs::write(&file, text).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            cx.run_until_parked();
+        }
+        assert_eq!(has("cmd-e", cx).as_deref(), Some("sidebar.toggle"));
+    }
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -185,15 +225,16 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
     let working = with(None);
     let finished = with(Some(SessionNeeds::Look));
     let key = agent.key();
-    let told = |before: &Snapshot, after: &Snapshot, looking| {
+    let pane = session_tab_key(agent.environment_id(), agent.id());
+    let told = |before: &Snapshot, after: &Snapshot, looking: &[&str]| {
         let news = news(&before.state, &after.state, looking);
         news.first().map(|(news, _)| *news)
     };
     let asks = with(Some(SessionNeeds::Answer));
-    assert_eq!(told(&working, &asks, None), Some(News::NeedsYou));
-    assert_eq!(told(&working, &asks, Some(&key)), None);
-    assert_eq!(told(&asks, &working, None), None);
-    assert_eq!(told(&working, &finished, Some(&key)), None);
+    assert_eq!(told(&working, &asks, &[]), Some(News::NeedsYou));
+    assert_eq!(told(&working, &asks, &[pane.as_str()]), None);
+    assert_eq!(told(&asks, &working, &[]), None);
+    assert_eq!(told(&working, &finished, &[pane.as_str()]), None);
 
     let (window, store) = open_window(cx, working);
     cx.update(|cx| settings::change(cx, |settings| settings.sounds = false));
@@ -209,4 +250,36 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
     store.read_with(cx, |store, _| {
         assert_eq!(store.session().map(|session| session.key()), Some(key));
     });
+}
+
+#[gpui_kit::test]
+fn an_agent_behind_the_panel_is_told_and_not_seen(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_on(cx, &vibestd, snapshot.clone(), no_start());
+    let agent = store.read_with(cx, |store, _| store.session().unwrap().clone());
+    let seen = format!("POST /api/session/{}/mark-seen", agent.id());
+    let done = json!({ "sessionId": agent.id() });
+    vibestd.data().answers.insert(seen.clone(), done);
+    cx.update_window(window.into(), |_, window, _| window.activate_window())
+        .unwrap();
+    cx.update(|cx| settings::change(cx, |settings| settings.sounds = false));
+    let turn = |mode: PanelMode, cx: &mut TestAppContext| {
+        for needs in [None, Some(SessionNeeds::Look)] {
+            let mut snapshot = Snapshot::clone(&snapshot);
+            let mut sessions = snapshot.state.sessions.iter_mut();
+            let session = sessions.find(|session| session.key() == agent.key()).unwrap();
+            session.session.needs = Some(needs);
+            session.status = AgentStatus::Idle;
+            store.update(cx, |store, cx| {
+                store.set_panel_mode(mode, cx);
+                store.set(Arc::new(snapshot), cx);
+            });
+            frame(cx, window);
+        }
+        let told = cx.update_window(window.into(), |_, window, cx| window.notifications(cx).len());
+        (told.unwrap(), vibestd.asked(&seen).len())
+    };
+    assert_eq!(turn(PanelMode::Split, cx), (0, 1), "it is on screen");
+    assert_eq!(turn(PanelMode::Panel, cx), (1, 1));
 }

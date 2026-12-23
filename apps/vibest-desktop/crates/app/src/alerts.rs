@@ -9,6 +9,7 @@ use gpui_kit::{App, Entity, SharedString, Window};
 use vibest_api::types::SessionNeeds;
 use vibest_state::focus::needs;
 use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
+use vibest_state::project_tabs::session_tab_key;
 
 use crate::settings::{self, files};
 use crate::sound;
@@ -21,15 +22,16 @@ pub enum News {
 }
 
 /// The news between two states. A session that was not there before is none, so the first listing is silent; a subagent
-/// reports to the session that started it. The session the person has in front of them, by its key, is none either.
-pub fn news<'a>(before: &Watched, after: &'a Watched, looking: Option<&str>) -> Vec<(News, &'a Session)> {
+/// reports to the session that started it. One the person has in front of them, by the key of its pane, is none either.
+pub fn news<'a>(before: &Watched, after: &'a Watched, looking: &[&str]) -> Vec<(News, &'a Session)> {
     let told = |session: &'a Session| {
         let mut known = before.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
         Some((news_of(was, session)?, session))
     };
     let main = after.sessions.iter().filter(|session| session.parent.is_none());
-    main.filter(|session| looking != Some(session.key().as_str()))
+    let pane = |session: &Session| session_tab_key(session.environment_id(), session.id());
+    main.filter(|session| !looking.contains(&pane(session).as_str()))
         .filter_map(told)
         .collect()
 }
@@ -58,9 +60,10 @@ pub fn follow(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
 }
 
 fn tell(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut Window, cx: &mut App) {
-    let shown = store.read(cx).on_screen().map(Session::key);
-    let looking = shown.filter(|_| window.is_window_active());
-    let news = news(before, after, looking.as_deref());
+    let layout = store.read(cx).shown_layout().filter(|_| window.is_window_active());
+    let shown = layout.iter().flat_map(|layout| layout.shown());
+    let looking: Vec<&str> = shown.map(|(pane, _)| pane).collect();
+    let news = news(before, after, &looking);
     let settings = settings::get(cx);
     let sounds = [
         (News::NeedsYou, &settings.sound_needs_you),

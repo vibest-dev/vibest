@@ -85,8 +85,9 @@ The open project's pages, each in a tab. The plus button opens one that is close
 `cmd-w` while the keyboard is in the panel, or from its menu, which also closes the others; a drag moves it. Left and
 right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
 over the whole page, with one that leads back to the conversation. The panes slide open and shut, and the mark of the open
-tab slides along its row; with "Reduce motion" on in System Settings nothing moves. Dialogs fade in, a message about
-something that did not work shakes, and the tick of something done or copied pops in.
+tab slides along its row. An agent, an issue, a request or a project that comes or goes opens or closes in its place, and
+"Working" has a mark that moves. Dialogs fade in, a message about something that did not work shakes, and the tick of
+something done or copied pops in. With "Reduce motion" on in System Settings nothing moves.
 
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
@@ -128,8 +129,8 @@ minute while it is on screen, and says what to do when `gh` is missing or not si
 ## Attention and Automation
 
 Attention lists every open item of every project, with the issue, the session that asks, its last message and its form;
-an answer sent there resolves the item. "Open session" shows the session, or the project's start page when no session
-asks. An item of a disconnected machine stays, and takes no answer.
+an answer sent there resolves the item. "Open session" shows the session. An item of a disconnected machine stays, and
+takes no answer.
 
 Automation lists every automation: the active ones first, then the paused and the finished ones. Beside the list, the
 chosen one says when it runs, what it does and how its last run went. It can be paused, resumed and run at once there,
@@ -146,9 +147,9 @@ from the usual:
   in the terminal.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
-A file that cannot be read stays as it is, and the window says what is wrong with it. `cmd-+`, `cmd--` and `cmd-0` zoom
-everything. On the Keyboard page a command takes the keys that are pressed next, and asks first when another command has
-them.
+A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.
+`cmd-+`, `cmd--` and `cmd-0` zoom everything. On the Keyboard page a command takes the keys that are pressed next, and
+asks first when another command has them.
 
 ## What needs you
 
@@ -161,11 +162,13 @@ with the longest waiting first. Pressed again it goes on, so that a question can
 opens in Attention. When nothing needs you a message says so.
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
-There is neither for the session you are looking at, nor for an agent that another agent started.
+There is neither for a session you are looking at, nor for an agent that another agent started. A session behind a page
+over the whole window counts as one you do not see.
 
 ## Machines
 
 The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
 reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
 from it. When it has no vibest or an older one, or needs a login, a button runs the command for that in a terminal and
-another copies it; the client starts no upgrade by itself.
+another copies it. When this computer has the older vibest, the button says that it upgrades this computer. The client
+starts no upgrade by itself.

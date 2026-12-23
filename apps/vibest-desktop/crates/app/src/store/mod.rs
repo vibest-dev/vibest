@@ -24,7 +24,7 @@ use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
-use vibest_state::split_layout::Splits;
+use vibest_state::split_layout::{SplitLayout, Splits};
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
@@ -180,7 +180,6 @@ impl Store {
         }
         self.kept = saved;
         self.start = None;
-        self.use_machine_kinds();
         self.derive();
     }
 
@@ -229,7 +228,6 @@ impl Store {
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
-        self.use_machine_kinds();
         self.derive();
         self.follow(cx);
         cx.notify();
@@ -407,6 +405,12 @@ impl Store {
         &self.splits
     }
 
+    /// How the panes on screen are arranged. None while no tab is, as on a page over the whole window.
+    pub fn shown_layout(&self) -> Option<SplitLayout> {
+        let tab = self.tab().filter(|_| self.panel_mode != PanelMode::Panel)?;
+        Some(self.splits.of(&tab.key()))
+    }
+
     /// The conversation on screen.
     pub fn session(&self) -> Option<&Session> {
         session_of(self.group()?, self.tab()?)
@@ -414,7 +418,7 @@ impl Store {
 
     /// The conversation on screen, unless the panel covers it.
     pub fn on_screen(&self) -> Option<&Session> {
-        self.session().filter(|_| self.panel_mode != PanelMode::Panel)
+        self.session().filter(|_| self.shown_layout().is_some())
     }
 
     /// The folders the project on screen works in: those of its conversation, else of its start page.
@@ -508,7 +512,16 @@ impl Store {
         }
     }
 
-    /// Rearranges the terminals of a tab.
+    /// Moves the panes of the tab on screen, gives them other sizes, or gives one the keyboard. They stay the same ones,
+    /// so nothing is derived again, however often the pointer moves.
+    pub fn arrange_panes(&mut self, change: impl FnOnce(&mut SplitLayout), cx: &mut Context<Self>) {
+        if let Some(tab) = self.tab().map(TabEntry::key) {
+            self.splits.change(&tab, change);
+            cx.notify();
+        }
+    }
+
+    /// Gives a tab another pane, or takes one from it.
     pub fn change_splits(&mut self, change: impl FnOnce(&mut Splits), cx: &mut Context<Self>) {
         change(&mut self.splits);
         self.derive();

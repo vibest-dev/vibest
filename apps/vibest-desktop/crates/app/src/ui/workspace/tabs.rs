@@ -88,7 +88,9 @@ impl Tabs {
         let session = session_of(group, tab);
         let environment_id = tab.environment_id();
         let label = environment_place(state, environment_id).label;
-        let machine = label.as_ref().map(|_| machine_icon(state, environment_id));
+        let machine = label
+            .as_ref()
+            .map(|_| machine_icon(self.store.read(cx), environment_id));
         let down = environment_down(state, environment_id);
         let title = tab.label().to_string();
         let name = match session {
