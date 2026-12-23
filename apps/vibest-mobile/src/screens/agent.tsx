@@ -5,7 +5,9 @@ import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useQueue } from "@vibest/app-api/queue"
+import { useRequests } from "@vibest/app-api/requests"
 import { type Row as PartRow, rowsOf, useTranscript } from "@vibest/app-api/transcript"
+import type { Request } from "@vibest/schema/request"
 import { type Delivery, type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { firstBranch } from "@vibest/state/project-focus"
@@ -18,6 +20,7 @@ import { initialWindowMetrics } from "react-native-safe-area-context"
 
 import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
+import { RequestCard } from "../request.tsx"
 import { useTheme } from "../theme.ts"
 import { Body, Ghost, Muted, Note, Row, Screen, Section, Segment, StaleBanner, Status, tap } from "../ui.tsx"
 
@@ -232,6 +235,7 @@ type Line =
   | { readonly kind: "message"; readonly key: string; readonly message: Schema.Message }
   | { readonly kind: "echo"; readonly key: string; readonly text: string }
   | { readonly kind: "queued"; readonly key: string; readonly message: QueuedMessage }
+  | { readonly kind: "request"; readonly key: string; readonly request: Request.Info }
 
 export function AgentScreen({
   projectId,
@@ -267,6 +271,7 @@ export function AgentScreen({
   const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
   const { transcript, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
   const queue = useQueue({ sessionId, environmentId })
+  const requests = useRequests({ sessionId, environmentId })
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
@@ -323,6 +328,11 @@ export function AgentScreen({
     },
   })
 
+  const answer = useMutation({
+    mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
+      api.answer({ sessionId, environmentId, ...given }),
+  })
+
   if (!found || !card) {
     return (
       <Screen>
@@ -341,7 +351,7 @@ export function AgentScreen({
   const archived = s.session.state === "archived"
   const blocked = disconnected || send.isPending || (text.trim() === "" && files.length === 0)
 
-  const rows: readonly Line[] =
+  const conversation: readonly Line[] =
     transcript === null || unsupported
       ? []
       : [
@@ -351,6 +361,11 @@ export function AgentScreen({
             .map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
           ...queue.map((message): Line => ({ kind: "queued", key: `queued-${message.messageId}`, message })),
         ]
+
+  const rows: readonly Line[] = [
+    ...conversation,
+    ...requests.map((request): Line => ({ kind: "request", key: request.requestId, request })),
+  ]
 
   const header = (
     <View style={styles.header}>
@@ -405,6 +420,15 @@ export function AgentScreen({
         recycleItems={false}
         renderItem={({ item }) => {
           if (item.kind === "echo") return <Bubble note="Sent">{item.text}</Bubble>
+
+          if (item.kind === "request")
+            return (
+              <RequestCard
+                asked={item.request.asked}
+                disabled={disconnected || answer.isPending}
+                onAnswer={(given) => answer.mutate({ requestId: item.request.requestId, answer: given })}
+              />
+            )
 
           if (item.kind === "queued")
             return (

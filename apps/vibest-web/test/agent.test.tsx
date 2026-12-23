@@ -25,7 +25,7 @@ import {
   unsupportedPage,
   withPeer,
 } from "./fixtures.ts"
-import { mount } from "./harness.tsx"
+import { mount, NO_CONTENT } from "./harness.tsx"
 
 const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
 
@@ -34,6 +34,10 @@ const SEND = `POST /api/session/${RUNNER}/send`
 const QUEUE = `GET /api/experimental/session/${RUNNER}/queue`
 
 const TAKE_BACK = `DELETE /api/experimental/session/${RUNNER}/queue`
+
+const REQUESTS = `GET /api/experimental/session/${RUNNER}/request`
+
+const ANSWER = `POST /api/experimental/session/${RUNNER}/request`
 
 const last = transcriptPage(
   [
@@ -59,6 +63,7 @@ const answers = (more: Answers) => {
   map.set(TRANSCRIPT, last)
   map.set(SEND, { sessionId: RUNNER })
   map.set(QUEUE, { data: [] })
+  map.set(REQUESTS, { data: [] })
 
   for (const [key, value] of more) map.set(key, value)
 
@@ -281,6 +286,56 @@ describe("Agent view", () => {
     await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
     expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "And tag it", delivery: "steer" })
     expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Then push")
+  })
+
+  it("answers a permission with one of the harness's options, and a question with a choice or the person's words", async () => {
+    const app = await open([
+      [
+        REQUESTS,
+        {
+          data: [
+            {
+              requestId: "req_1",
+              asked: {
+                type: "permission",
+                toolName: "Bash",
+                kind: "command",
+                title: "npm test",
+                detail: "npm test",
+                options: [
+                  { optionId: "allow", label: "Yes", effect: "allow" },
+                  { optionId: "deny", label: "No", effect: "deny" },
+                ],
+              },
+            },
+            {
+              requestId: "req_2",
+              asked: {
+                type: "question",
+                questions: [
+                  { question: "Which color?", options: [{ label: "Red" }, { label: "Blue" }], multiple: false },
+                  { question: "Which size?", options: [{ label: "S" }], multiple: false },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      [`${ANSWER}/req_1`, NO_CONTENT],
+      [`${ANSWER}/req_2`, NO_CONTENT],
+    ])
+
+    const answered = () => app.calls.filter((c) => c.route.startsWith(ANSWER)).map((c) => c.body)
+
+    await userEvent.type(await screen.findByLabelText("What to do instead"), "Use bun")
+    await userEvent.click(screen.getByRole("button", { name: "No" }))
+    await waitFor(() => expect(answered()).toEqual([{ type: "option", optionId: "deny", text: "Use bun" }]))
+
+    await userEvent.click(screen.getByRole("button", { name: "Red" }))
+    await userEvent.click(screen.getByRole("button", { name: "Blue" }))
+    await userEvent.type(screen.getByLabelText("Your own answer: Which size?"), "XL")
+    await userEvent.click(screen.getByRole("button", { name: "Answer" }))
+    await waitFor(() => expect(answered()[1]).toEqual({ type: "choices", choices: [["Blue"], ["XL"]] }))
   })
 
   it("reads a tool's content again once the tool finishes", async () => {

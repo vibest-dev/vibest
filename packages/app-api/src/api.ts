@@ -13,6 +13,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
+import type { Request } from "@vibest/schema/request"
 import type { Delivery, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -180,6 +181,11 @@ export interface QueuedRequest extends SessionRequest {
   readonly messageId: number
 }
 
+export interface AnswerRequest extends SessionRequest {
+  readonly requestId: string
+  readonly answer: Request.Answer
+}
+
 export interface AutomationRequest {
   readonly automationId: string
   readonly environmentId: string
@@ -323,6 +329,24 @@ export const promiseApi = (
       run(
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["experimental.session.queue.remove"]({ params: { sessionId, messageId } }),
+        ).pipe(on(target(environmentId))),
+      ),
+    requests: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Request.Info[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.request.list"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.map(({ data }) => data),
+          on(target(environmentId)),
+        ),
+      ),
+    answer: ({ sessionId, environmentId, requestId, answer }: AnswerRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.request.answer"]({
+            params: { sessionId, requestId },
+            payload: answer,
+          }),
         ).pipe(on(target(environmentId))),
       ),
     stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>

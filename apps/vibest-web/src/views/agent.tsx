@@ -4,7 +4,9 @@ import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useQueue } from "@vibest/app-api/queue"
+import { useRequests } from "@vibest/app-api/requests"
 import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
+import type { Request } from "@vibest/schema/request"
 import { type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
@@ -72,6 +74,7 @@ import {
   useProjectData,
 } from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { RequestCard } from "./request.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -635,6 +638,7 @@ function useConversation(
   const disconnected = useDisconnected(where.environmentId)
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const queue = useQueue(where)
+  const requests = useRequests(where)
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
@@ -672,6 +676,12 @@ function useConversation(
     onError: failed("Couldn't take the message back"),
   })
 
+  const answer = useMutation({
+    mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
+      api.answer({ ...where, ...given }),
+    onError: failed("Couldn't answer the agent"),
+  })
+
   const attach = async (added: readonly File[]) => {
     const read = await Promise.all(
       added.map(async (file) => ({ name: file.name, content: new Uint8Array(await file.arrayBuffer()) })),
@@ -694,7 +704,7 @@ function useConversation(
     else if (atBottom.current) el.scrollTop = el.scrollHeight
 
     seen.current = { first, height: el.scrollHeight }
-  }, [transcript, queue])
+  }, [transcript, queue, requests])
 
   const onScroll = () => {
     const el = scroller.current!
@@ -714,6 +724,38 @@ function useConversation(
     removed: edited.reduce((n, e) => n + e.removed, 0),
     partial: transcript !== null && transcript.before !== null,
   }
+
+  const conversation = (
+    <>
+      {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
+      {transcript === null ? (
+        unread ? null : (
+          <Text tone="muted">Loading…</Text>
+        )
+      ) : transcript.messages.length + echoes.length + queue.length === 0 ? (
+        <Text tone="muted">No messages yet.</Text>
+      ) : null}
+      {transcript?.messages.map((message) => (
+        <MessageView delegation={delegation} key={message.id} message={message} where={where} />
+      ))}
+      {echoes.map((message, i) => (
+        <ChatTurn key={i} role="user">
+          <Message from="me" meta="Sent">
+            {message}
+          </Message>
+        </ChatTurn>
+      ))}
+      {queue.map((message) => (
+        <Waiting
+          disabled={disconnected || takeBack.isPending}
+          key={message.messageId}
+          message={message}
+          onEdit={() => takeBack.mutate({ messageId: message.messageId, sendNow: false })}
+          onSendNow={() => takeBack.mutate({ messageId: message.messageId, sendNow: true })}
+        />
+      ))}
+    </>
+  )
 
   return {
     edits,
@@ -737,35 +779,15 @@ function useConversation(
         value={text}
       />
     ),
-    body: unsupported ? (
-      summary
-    ) : (
+    body: (
       <>
-        {unread ? <Text tone="destructive">Couldn't read the conversation.</Text> : null}
-        {transcript === null ? (
-          unread ? null : (
-            <Text tone="muted">Loading…</Text>
-          )
-        ) : transcript.messages.length + echoes.length + queue.length === 0 ? (
-          <Text tone="muted">No messages yet.</Text>
-        ) : null}
-        {transcript?.messages.map((message) => (
-          <MessageView delegation={delegation} key={message.id} message={message} where={where} />
-        ))}
-        {echoes.map((message, i) => (
-          <ChatTurn key={i} role="user">
-            <Message from="me" meta="Sent">
-              {message}
-            </Message>
-          </ChatTurn>
-        ))}
-        {queue.map((message) => (
-          <Waiting
-            disabled={disconnected || takeBack.isPending}
-            key={message.messageId}
-            message={message}
-            onEdit={() => takeBack.mutate({ messageId: message.messageId, sendNow: false })}
-            onSendNow={() => takeBack.mutate({ messageId: message.messageId, sendNow: true })}
+        {unsupported ? summary : conversation}
+        {requests.map(({ requestId, asked }) => (
+          <RequestCard
+            asked={asked}
+            disabled={disconnected || answer.isPending}
+            key={requestId}
+            onAnswer={(given) => answer.mutate({ requestId, answer: given })}
           />
         ))}
       </>
