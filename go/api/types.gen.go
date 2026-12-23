@@ -55,7 +55,7 @@ var EndpointExperimentalSessionTakeBack = Endpoint{ID: "experimental.session.tak
 var EndpointExperimentalSessionRequests = Endpoint{ID: "experimental.session.requests", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
 var EndpointExperimentalSessionAnswer = Endpoint{ID: "experimental.session.answer", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
-var EndpointExperimentalSessionTranscriptLive = Endpoint{ID: "experimental.session.transcript.live", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript/live", SSE: true, JSON: false}
+var EndpointExperimentalSessionLive = Endpoint{ID: "experimental.session.live", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript/live", SSE: true, JSON: false}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
 var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
@@ -183,7 +183,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionRequests,
 	EndpointExperimentalSessionAnswer,
 	EndpointExperimentalSessionTranscript,
-	EndpointExperimentalSessionTranscriptLive,
+	EndpointExperimentalSessionLive,
 	EndpointExperimentalUsageList,
 	EndpointFsFind,
 	EndpointFsRead,

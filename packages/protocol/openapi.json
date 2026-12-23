@@ -7902,7 +7902,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.transcript.live",
+        "operationId": "experimental.session.live",
         "parameters": [
           {
             "name": "sessionId",
