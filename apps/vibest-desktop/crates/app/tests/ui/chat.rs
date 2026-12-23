@@ -66,7 +66,7 @@ fn a_session_shows_its_conversation_and_its_terminal_on_demand(cx: &mut TestAppC
     assert!(shows(cx, window, "chat"));
     click(cx, window, "show-terminal");
     assert!(!shows(cx, window, "chat"));
-    press(cx, window, "cmd-j");
+    press(cx, window, "ctrl-`");
     assert!(shows(cx, window, "chat"));
 }
 

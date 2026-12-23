@@ -58,7 +58,7 @@ installer itself.
 
 ## Chat
 
-A session shows its conversation in the place of its terminal, and "Chat" and "Terminal" above it, or `cmd-j`, change
+A session shows its conversation in the place of its terminal, and "Chat" and "Terminal" above it, or `` ctrl-` ``, change
 between the two at any time; the agent runs on. Each session keeps the one chosen last; in a split the control stands
 for the pane with the keyboard. vibestd does not serve conversations
 yet: a session has one only with `--fixture apps/vibest-desktop/fixtures/chat.json`, and the others show their terminal.

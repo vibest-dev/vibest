@@ -134,7 +134,7 @@ pub fn commands() -> Vec<Command> {
             &["ctrl-shift-tab"],
             SwitchProjectBack,
         ),
-        command("chat.toggle", "Show the chat or the terminal", &["cmd-j"], ToggleChat),
+        command("chat.toggle", "Show the chat or the terminal", &["ctrl-`"], ToggleChat),
         command("sidebar.toggle", "Show or hide the sidebar", &["cmd-b"], ToggleSidebar),
         command("panel.toggle", "Show or hide the panel", &["cmd-shift-b"], TogglePanel),
         command("palette.open", "Command palette", &["cmd-shift-p"], OpenPalette),
