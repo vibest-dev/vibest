@@ -169,8 +169,13 @@ const CHAT: Chat.Info = {
   effort: "high",
   efforts: ["low", "medium", "high"],
   context: { tokens: 42_000, window: 200_000 },
-  commands: [{ name: "compact", description: "Compact the conversation" }],
+  commands: [
+    { name: "compact", description: "Compact the conversation" },
+    { name: "review", description: "Review the changes" },
+  ],
+  terminalCommands: ["login", "quit"],
   changes: "session",
+  controls: [],
 }
 
 type DemoEvent =
@@ -499,8 +504,9 @@ export const makeDemo = () => {
 
   const chats = new Map<string, Chat.Info>()
 
-  const control = (sessionId: string, given: Chat.Control) => {
-    const chat = chats.get(sessionId) ?? CHAT
+  const control = (sessionId: string, given: Chat.Control): Chat.Asked => {
+    const asked: Chat.Asked = { id: `ctl_${Date.now()}`, control: given, state: "done", text: null }
+    const chat = { ...(chats.get(sessionId) ?? CHAT), controls: [asked] }
 
     switch (given.type) {
       case "model":
@@ -510,10 +516,13 @@ export const makeDemo = () => {
         chats.set(sessionId, { ...chat, effort: given.effort })
         break
       case "command":
+        chats.set(sessionId, chat)
         answer(sessionId, `/${given.name}`)
     }
 
     push({ type: "session.chat.changed", data: { sessionId } })
+
+    return asked
   }
 
   const experimentalRoute = (path: string, query: URLSearchParams): readonly [number, object] | null => {
@@ -545,15 +554,11 @@ export const makeDemo = () => {
       const sent = Predicate.isTagged(request.body, "Uint8Array") ? new TextDecoder().decode(request.body.body) : "{}"
       const chatting = CHAT_PATH.exec(url.pathname)
 
-      if (chatting !== null && request.method === "POST") {
-        control(chatting[1]!, decodeControl(sent))
-
-        return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
-      }
-
-      const [status, json] =
-        experimentalRoute(url.pathname, query) ??
-        route(request.method, url.pathname, request.headers[PROJECT_HEADER], decodeBody(sent))
+      const [status, json]: readonly [number, object] =
+        chatting !== null && request.method === "POST"
+          ? [200, control(chatting[1]!, decodeControl(sent))]
+          : (experimentalRoute(url.pathname, query) ??
+            route(request.method, url.pathname, request.headers[PROJECT_HEADER], decodeBody(sent)))
 
       return HttpClientResponse.fromWeb(
         request,

@@ -192,6 +192,13 @@ describe("phone app", () => {
     await user.click(screen.getByRole("button", { name: "Commands" }))
     await user.click(screen.getByRole("button", { name: "/compact" }))
     expect(screen.getByDisplayValue("/compact")).toBeTruthy()
+
+    const field = screen.getByLabelText("Message Live state")
+    await user.clear(field)
+    await user.type(field, "/quit")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByText("/quit works only in the agent's terminal.")).toBeTruthy()
+    expect(screen.getByDisplayValue("/quit")).toBeTruthy()
   })
 
   it("moves an issue to done", async () => {

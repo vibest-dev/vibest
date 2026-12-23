@@ -10,6 +10,7 @@ import {
   PEER,
   peer,
   PROJECT,
+  chatChanged,
   queueChanged,
   recorded,
   RUNNER,
@@ -397,45 +398,112 @@ describe("Agent view", () => {
     screen.getByText("Also asks to allow Bash: run any test command")
   })
 
-  it("changes the model, says that it becomes the default too, and runs a typed command instead of sending it", async () => {
-    const app = await open([
-      [
-        CHAT,
-        {
-          model: { provider: null, model: "opus" },
-          effort: "high",
-          efforts: ["low", "high"],
-          context: { tokens: 42_000, window: 200_000 },
-          commands: [{ name: "compact", description: "Compact the conversation" }],
-          changes: "default",
-        },
-      ],
-      [
-        "GET /api/harness/pi/model",
-        {
-          data: [
-            { modelId: "opus", name: "Opus", default: true },
-            { modelId: "sonnet", name: "Sonnet", default: false },
-          ],
-          cursor: {},
-        },
-      ],
-      [CONTROL, NO_CONTENT],
+  const chat = {
+    model: { provider: null, model: "opus" },
+    effort: "high",
+    efforts: ["low", "high"],
+    context: { tokens: 42_000, window: 200_000 },
+    commands: [
+      { name: "compact", description: "Compact the conversation" },
+      { name: "review", description: "Review the changes" },
+    ],
+    terminalCommands: ["login"],
+    changes: "default",
+    controls: [],
+  }
+
+  const models = {
+    data: [
+      { modelId: "opus", name: "Opus", default: true },
+      { modelId: "sonnet", name: "Sonnet", default: false },
+    ],
+    cursor: {},
+  }
+
+  const compact = { id: "ctl_1", control: { type: "command", name: "compact", args: "keep the plan" }, text: null }
+
+  const chatting = async (more: Answers = []) => {
+    const map = answers([
+      [CHAT, chat],
+      ["GET /api/harness/pi/model", models],
+      [CONTROL, { ...compact, state: "waiting" }],
+      ...more,
     ])
 
-    const changed = () => app.calls.filter((c) => c.route === CONTROL).map((c) => c.body)
-
+    const app = await open([], undefined, map)
     await screen.findByText("21% of context used")
+
+    return {
+      app,
+      map,
+      field: screen.getByLabelText<HTMLTextAreaElement>("Message"),
+      send: () => userEvent.click(screen.getByRole("button", { name: "Send" })),
+      changed: () => app.calls.filter((c) => c.route === CONTROL).map((c) => c.body),
+      sent: () => app.calls.filter((c) => c.route === SEND).map((c) => c.body),
+    }
+  }
+
+  it("changes the model, says that it becomes the default too, and runs a typed command instead of sending it", async () => {
+    const { field, send, changed, sent } = await chatting()
+
     await waitFor(() => expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Opus"))
     await userEvent.click(screen.getByRole("button", { name: "Model" }))
     await screen.findByText("Also becomes your default for new pi sessions")
     await userEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet" }))
     await waitFor(() => expect(changed()).toEqual([{ type: "model", provider: null, model: "sonnet" }]))
 
-    await userEvent.type(screen.getByLabelText("Message"), "/compact keep the plan")
-    await userEvent.click(screen.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(changed()[1]).toEqual({ type: "command", name: "compact", args: "keep the plan" }))
-    expect(app.calls.filter((c) => c.route === SEND)).toEqual([])
+    await userEvent.type(field, "/compact keep the plan")
+    await send()
+    await waitFor(() => expect(changed()[1]).toEqual(compact.control))
+    expect(sent()).toEqual([])
+  })
+
+  it("shows that a command waits, and gives the text back with the reason when it fails", async () => {
+    const { app, map, field, send, changed } = await chatting()
+
+    await userEvent.type(field, "/compact keep the plan")
+    await send()
+    await waitFor(() => expect(changed()).toHaveLength(1))
+    expect(field.value).toBe("")
+
+    map.set(CHAT, { ...chat, controls: [{ ...compact, state: "waiting" }] })
+    app.push(chatChanged(2, RUNNER))
+    await screen.findByText("/compact keep the plan: waiting for the agent")
+
+    map.set(CHAT, { ...chat, controls: [{ ...compact, state: "failed", text: "Nothing to compact" }] })
+    app.push(chatChanged(3, RUNNER))
+    await screen.findByText("/compact keep the plan failed: Nothing to compact")
+    await waitFor(() => expect(field.value).toBe("/compact keep the plan"))
+  })
+
+  it("keeps the draft when a command is chosen, and sends none that the chat cannot do", async () => {
+    const { field, send, changed, sent } = await chatting([
+      [QUEUE, { data: [{ messageId: 7, text: "", files: ["shot.png"], delivery: "queue" }], cursor: {} }],
+      [`${TAKE_BACK}/7`, { text: "", files: [{ name: "shot.png", content: "AAAA" }] }],
+    ])
+
+    await userEvent.type(field, "the last commit")
+    await userEvent.click(screen.getByRole("button", { name: "Commands" }))
+    await userEvent.click(await screen.findByRole("menuitem", { name: /review/ }))
+    expect(field.value).toBe("/review the last commit")
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }))
+    await screen.findByRole("button", { name: "Remove shot.png" })
+    await send()
+    await screen.findByText("/review takes no files. Remove them first.")
+    await userEvent.click(screen.getByRole("button", { name: "Remove shot.png" }))
+
+    await userEvent.clear(field)
+    await userEvent.type(field, "/login")
+    await send()
+    await screen.findByText("/login works only in the agent's terminal.")
+    expect(field.value).toBe("/login")
+    expect([changed(), sent()]).toEqual([[], []])
+
+    await userEvent.clear(field)
+    await userEvent.type(field, "/usr/bin/env is missing")
+    await send()
+    await waitFor(() => expect(sent()).toEqual([{ text: "/usr/bin/env is missing", delivery: "queue" }]))
   })
 
   it("does not show a message sent here again once another client took it back", async () => {

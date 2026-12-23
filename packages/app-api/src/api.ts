@@ -366,7 +366,7 @@ export const promiseApi = (
           client["server.session"]["experimental.session.chat"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
       ),
-    control: ({ sessionId, environmentId, control }: ControlRequest): Promise<void> =>
+    control: ({ sessionId, environmentId, control }: ControlRequest): Promise<Chat.Asked> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["experimental.session.control"]({ params: { sessionId }, payload: control }),

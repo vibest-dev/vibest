@@ -1,7 +1,6 @@
 import { LegendList } from "@legendapp/list/react-native"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import type { Draft } from "@vibest/app-api/api"
-import { commandOf, useChat } from "@vibest/app-api/chat"
+import { useChat } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
@@ -275,15 +274,25 @@ export function AgentScreen({
   const { transcript, writing, queue, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
   const requests = useRequests({ sessionId, environmentId })
 
+  const unsupported =
+    transcript !== null &&
+    transcript.before === null &&
+    transcript.after === null &&
+    transcript.messages.length === 1 &&
+    transcript.messages[0]?.id === "unsupported"
+
   const chat = useChat({
     sessionId,
     environmentId,
     harness: card?.session.session.harness ?? "",
     provider: card?.session.session.provider ?? null,
+    sending: (text) => {
+      if (!unsupported) echo(text)
+    },
+    unsent: unecho,
   })
 
-  const [text, setText] = useState("")
-  const [files, setFiles] = useState<Draft["files"]>([])
+  const { text, files, putBack, send } = chat
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const session = card?.session.session
   const title = session?.title
@@ -296,36 +305,12 @@ export function AgentScreen({
     if (session !== undefined) seen.mark(session)
   }, [seen, session])
 
-  const unsupported =
-    transcript !== null &&
-    transcript.before === null &&
-    transcript.after === null &&
-    transcript.messages.length === 1 &&
-    transcript.messages[0]?.id === "unsupported"
-
   const snapshot = detail.data?.reply
   const fromGet = snapshot !== undefined && snapshot !== null && snapshot.text !== null ? snapshot.text : null
   const summary = session?.execution?.summary.trim() === "" ? null : (session?.execution?.summary ?? null)
 
   const reply =
     live !== undefined && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? summary)
-
-  const putBack = (draft: Draft) => {
-    setText((typed) => [draft.text, typed].filter(Boolean).join("\n\n"))
-    setFiles((attached) => [...draft.files, ...attached])
-  }
-
-  const send = useMutation({
-    mutationFn: (message: Draft & { readonly delivery: Delivery }) =>
-      api.sendToSession({ sessionId, environmentId, ...message }),
-    onMutate: (message) => {
-      if (!unsupported && message.text !== "") echo(message.text)
-    },
-    onError: (_error, message) => {
-      unecho(message.text)
-      putBack(message)
-    },
-  })
 
   const takeBack = useMutation({
     mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
@@ -499,7 +484,7 @@ export function AgentScreen({
               autoCorrect={false}
               editable={!disconnected}
               multiline
-              onChangeText={setText}
+              onChangeText={chat.write}
               placeholder={delivery === "steer" ? "Steer the current turn" : "Message"}
               placeholderTextColor={theme.faint}
               style={[styles.input, { backgroundColor: theme.fill, color: theme.foreground }]}
@@ -513,13 +498,7 @@ export function AgentScreen({
               hitSlop={6}
               onPress={() => {
                 tap()
-                const draft = { text: text.trim(), files }
-                const command = files.length === 0 ? commandOf(draft.text, chat.commands) : undefined
-                setText("")
-                setFiles([])
-
-                if (command === undefined) send.mutate({ ...draft, delivery })
-                else chat.change.mutate(command, { onError: () => putBack(draft) })
+                chat.submit(delivery)
               }}
               style={[styles.send, { backgroundColor: theme.tint, opacity: blocked ? 0.35 : 1 }]}
             >
@@ -530,12 +509,7 @@ export function AgentScreen({
               />
             </Pressable>
           </View>
-          <AgentControls
-            chat={chat}
-            disabled={disconnected}
-            onChange={(control) => chat.change.mutate(control)}
-            onCommand={(name) => setText(`/${name} `)}
-          />
+          <AgentControls chat={chat} disabled={disconnected} />
         </View>
       )}
     </KeyboardAvoidingView>

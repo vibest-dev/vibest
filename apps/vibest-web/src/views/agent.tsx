@@ -1,12 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import type { Draft } from "@vibest/app-api/api"
-import { commandOf, useChat } from "@vibest/app-api/chat"
+import { useChat } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useRequests } from "@vibest/app-api/requests"
 import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
-import type { Chat } from "@vibest/schema/chat"
 import type { Request } from "@vibest/schema/request"
 import { type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
@@ -681,31 +679,26 @@ function useConversation(
   } = useTranscript(where.sessionId, where.environmentId)
 
   const requests = useRequests(where)
-  const chat = useChat({ ...where, harness, provider })
-  const [text, setText] = useState("")
-  const [files, setFiles] = useState<Draft["files"]>([])
+  const unsupported = noReader(transcript)
+
+  const chat = useChat({
+    ...where,
+    harness,
+    provider,
+    sending: (text) => {
+      if (!unsupported) echo(text)
+    },
+    unsent: (text, error) => {
+      unecho(text)
+      failed("Couldn't send the message")(error)
+    },
+  })
+
+  const { files, putBack, send } = chat
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
-  const unsupported = noReader(transcript)
-
-  const putBack = (draft: Draft) => {
-    setText((typed) => [draft.text, typed].filter(Boolean).join("\n\n"))
-    setFiles((attached) => [...draft.files, ...attached])
-  }
-
-  const send = useMutation({
-    mutationFn: (message: Draft & { readonly delivery: Delivery }) => api.sendToSession({ ...where, ...message }),
-    onMutate: (message) => {
-      if (!unsupported && message.text !== "") echo(message.text)
-    },
-    onError: (error, message) => {
-      unecho(message.text)
-      putBack(message)
-      failed("Couldn't send the message")(error)
-    },
-  })
 
   const takeBack = useMutation({
     mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
@@ -723,20 +716,12 @@ function useConversation(
     onError: failed("Couldn't answer the agent"),
   })
 
-  const control = (given: Chat.Control, draft?: Draft) =>
-    chat.change.mutate(given, {
-      onError: (error) => {
-        if (draft !== undefined) putBack(draft)
-        failed("Couldn't change the agent")(error)
-      },
-    })
-
   const attach = async (added: readonly File[]) => {
     const read = await Promise.all(
       added.map(async (file) => ({ name: file.name, content: new Uint8Array(await file.arrayBuffer()) })),
     )
 
-    setFiles((attached) => [...attached, ...read])
+    chat.setFiles((attached) => [...attached, ...read])
   }
 
   useLayoutEffect(() => {
@@ -817,27 +802,14 @@ function useConversation(
           disabled={send.isPending || disconnected}
           files={files.map((file) => file.name)}
           onDeliveryChange={setDelivery}
-          onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
+          onFileRemove={(index) => chat.setFiles(files.filter((_, i) => i !== index))}
           onFilesAdd={(added) => void attach(added)}
-          onSend={() => {
-            const draft = { text: text.trim(), files }
-            const command = files.length === 0 ? commandOf(draft.text, chat.commands) : undefined
-            setText("")
-            setFiles([])
-
-            if (command === undefined) send.mutate({ ...draft, delivery })
-            else control(command, draft)
-          }}
-          onValueChange={setText}
+          onSend={() => chat.submit(delivery)}
+          onValueChange={chat.write}
           placeholder={`Message ${title}`}
-          value={text}
+          value={chat.text}
         />
-        <AgentControls
-          chat={chat}
-          disabled={disconnected}
-          onChange={(given) => control(given)}
-          onCommand={(name) => setText(`/${name} `)}
-        />
+        <AgentControls chat={chat} disabled={disconnected} />
       </Stack>
     ),
     body: (

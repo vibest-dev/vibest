@@ -55,46 +55,49 @@ function SettingMenu({
 }
 
 export function AgentControls({
-  chat: { settings, note, used, commands, change },
+  chat: { settings, note, used, commands, said, changing, change, choose },
   disabled,
-  onChange,
-  onCommand,
 }: {
   chat: Chat
   disabled: boolean
-  onChange: (control: Setting["options"][number]["control"]) => void
-  onCommand: (name: string) => void
 }) {
   return (
-    <Inline gap="xs" wrap>
-      {settings.map((setting) => (
-        <SettingMenu
-          disabled={disabled || change.isPending}
-          key={setting.label}
-          note={note}
-          onChange={onChange}
-          setting={setting}
-        />
-      ))}
-      {commands.length === 0 ? null : (
-        <Menu>
-          <MenuTrigger disabled={disabled} render={<Button size="xs" variant="ghost" />}>
-            Commands
-          </MenuTrigger>
-          <MenuPopup align="start" side="top">
-            {commands.map(({ name, description }) => (
-              <MenuItem key={name} onClick={() => onCommand(name)} title={description}>
-                /{name}
-              </MenuItem>
-            ))}
-          </MenuPopup>
-        </Menu>
-      )}
-      {used === null ? null : (
-        <Text size="xs" tone="muted">
-          {used}
+    <>
+      {said.map((line, i) => (
+        <Text key={i} role="status" size="xs" tone="muted">
+          {line}
         </Text>
-      )}
-    </Inline>
+      ))}
+      <Inline gap="xs" wrap>
+        {settings.map((setting) => (
+          <SettingMenu
+            disabled={disabled || changing}
+            key={setting.label}
+            note={note}
+            onChange={change}
+            setting={setting}
+          />
+        ))}
+        {commands.length === 0 ? null : (
+          <Menu>
+            <MenuTrigger disabled={disabled} render={<Button size="xs" variant="ghost" />}>
+              Commands
+            </MenuTrigger>
+            <MenuPopup align="start" side="top">
+              {commands.map(({ name, description }) => (
+                <MenuItem key={name} onClick={() => choose(name)} title={description}>
+                  /{name}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        )}
+        {used === null ? null : (
+          <Text size="xs" tone="muted">
+            {used}
+          </Text>
+        )}
+      </Inline>
+    </>
   )
 }

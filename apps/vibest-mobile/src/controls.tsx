@@ -1,19 +1,15 @@
-import type { Setting, useChat } from "@vibest/app-api/chat"
+import type { useChat } from "@vibest/app-api/chat"
 import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { Ghost, ListRow, Muted, Row, Section } from "./ui.tsx"
 
 export function AgentControls({
-  chat: { settings, note, used, commands, change },
+  chat: { settings, note, used, commands, said, changing, change, choose },
   disabled,
-  onChange,
-  onCommand,
 }: {
   chat: ReturnType<typeof useChat>
   disabled: boolean
-  onChange: (control: Setting["options"][number]["control"]) => void
-  onCommand: (name: string) => void
 }) {
   const [open, setOpen] = useState<string | null>(null)
   const toggle = (label: string) => setOpen(open === label ? null : label)
@@ -21,6 +17,9 @@ export function AgentControls({
 
   return (
     <View>
+      {said.map((line, i) => (
+        <Muted key={i}>{line}</Muted>
+      ))}
       {open === null ? null : (
         <ScrollView keyboardShouldPersistTaps="handled" style={styles.options}>
           <Section title={open} {...(setting !== undefined && note !== null && { footer: note })}>
@@ -30,7 +29,7 @@ export function AgentControls({
                     key={name}
                     onPress={() => {
                       setOpen(null)
-                      onCommand(name)
+                      choose(name)
                     }}
                     subtitle={description}
                     title={`/${name}`}
@@ -39,11 +38,11 @@ export function AgentControls({
               : setting.options.map(({ label, current, control }, i) => (
                   <ListRow
                     checked={current}
-                    disabled={change.isPending}
+                    disabled={changing}
                     key={i}
                     onPress={() => {
                       setOpen(null)
-                      onChange(control)
+                      change(control)
                     }}
                     title={label}
                   />
