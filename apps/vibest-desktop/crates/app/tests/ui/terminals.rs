@@ -686,8 +686,9 @@ fn go_to_gives_a_session_the_keyboard_beside_a_shell_that_fills_the_tab(cx: &mut
     cx.executor().allow_parking();
     let snapshot = machines(|sessions| {
         let mut mains = sessions.iter_mut();
-        let main = mains.find(|session| session["terminal"]["target"]["address"] == "t1");
-        main.into_iter().for_each(|main| main["title"] = "the agent".into());
+        if let Some(main) = mains.find(|session| session["terminal"]["target"]["address"] == "t1") {
+            main["title"] = "the agent".into();
+        }
     });
     let agent = groups_of(&snapshot).remove(0).tops.remove(0);
     let pane = format!("pane-{}", session_tab_key(agent.environment_id(), agent.id()));

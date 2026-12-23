@@ -85,7 +85,7 @@ impl Tabs {
     fn tab(&self, group: &ProjectGroup, tab: &TabEntry, active: bool, cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let state = &self.store.read(cx).snapshot().state;
-        let session = session_of(group, tab);
+        let session = session_of(group, &tab.key());
         let environment_id = tab.environment_id();
         let label = environment_place(state, environment_id).label;
         let machine = label.as_ref().map(|_| machine_icon(state, environment_id));
