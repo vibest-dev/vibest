@@ -542,10 +542,10 @@ const digest = ${JSON.stringify(skillDigest)}`,
       const asked = yield* run(
         repo,
         `const [listed, project] = await Promise.all([tools.vibest.session_list({}), tools.vibest.project_current({})]);
-           return { sessions: listed.data.map((row) => row.sessionId), projectId: project.projectId };`,
+           return { sessions: listed.data.map((row) => row.sessionId), project: project.directory };`,
       )
 
-      assert.deepStrictEqual(asked, { sessions: [sessionId], projectId })
+      assert.deepStrictEqual(asked, { sessions: [sessionId], project: layout.project(projectId) })
       assert.strictEqual(yield* run(yield* makeRepository, "return 1;"), 1)
     }).pipe(Effect.provide(servedOnTestLayer())),
   )
