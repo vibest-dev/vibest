@@ -227,7 +227,7 @@ impl Pulls {
             return;
         }
         let exec = self.exec.clone();
-        page.patch = Patch::Reading(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             let patch = github.diff(&exec, &pull.repository, pull.tab.number).await;
             let parse = async move {
                 let options = DiffParseOptions::new().truncated_hunks(true);
@@ -245,7 +245,8 @@ impl Pulls {
                 }
                 cx.notify();
             });
-        }));
+        });
+        page.patch = Patch::Reading { _task: task };
     }
 
     fn section_body(&self, detail: &PullDetail, shown: Section, patch: &Patch, cx: &mut Context<Self>) -> AnyElement {
@@ -269,7 +270,9 @@ impl Pulls {
         let (rows, more) = match shown {
             Section::Description if detail.body.trim().is_empty() => (empty("No description provided."), None),
             Section::Description => (vec![markdown("pull-body".into(), &detail.body)], None),
-            Section::Changes if matches!(patch, Patch::Unread | Patch::Reading(_)) => (empty("Loading changes…"), None),
+            Section::Changes if matches!(patch, Patch::Unread | Patch::Reading { .. }) => {
+                (empty("Loading changes…"), None)
+            }
             Section::Changes if detail.files.is_empty() => (empty("No changed files."), None),
             Section::Changes => (
                 detail
