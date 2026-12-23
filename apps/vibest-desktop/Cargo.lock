@@ -8040,6 +8040,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "vibest-terminal"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "base64 0.22.1",
+ "serde_json",
+]
+
+[[package]]
 name = "vsimd"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
