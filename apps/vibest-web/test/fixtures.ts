@@ -170,6 +170,16 @@ export const transcriptChanged = (n: number, sessionId: string) =>
     data: { sessionId },
   })
 
+export const queueChanged = (n: number, sessionId: string) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "session.inbox.dropped",
+    durable: { aggregateId: sessionId, seq: n, version: 1 },
+    data: { sessionId, messageId: 7, reason: "taken back" },
+  })
+
 type Part = typeof Transcript.Part.Encoded
 
 type Message = typeof Transcript.Message.Encoded

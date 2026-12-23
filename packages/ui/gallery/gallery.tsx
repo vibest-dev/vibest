@@ -173,14 +173,19 @@ const sections = [
 const ComposerDemo = () => {
   const [text, setText] = React.useState("")
   const [delivery, setDelivery] = React.useState<Delivery>("queue")
+  const [files, setFiles] = React.useState<readonly string[]>([])
 
   return (
     <Composer
       delivery={delivery}
+      files={files}
       onDeliveryChange={setDelivery}
+      onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
+      onFilesAdd={(added) => setFiles([...files, ...added.map((file) => file.name)])}
       onSend={() => {
         toastManager.add({ title: "Sent", description: text, type: "success" })
         setText("")
+        setFiles([])
       }}
       onValueChange={setText}
       placeholder="Message Coordinator…"

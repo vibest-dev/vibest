@@ -227,12 +227,12 @@ export const reasoning = (ref: string, text: string): Part => ({
   providerMetadata: { vibest: { ref, size: text.length } },
 })
 
-export const file = (ref: string, mediaType: string, url: string, filename?: string): Part => ({
+export const file = (ref: string, mediaType: string, url: string, filename?: string, size = url.length): Part => ({
   type: "file",
   mediaType,
   ...(filename !== undefined && { filename }),
   url,
-  providerMetadata: { vibest: { ref, size: url.length } },
+  providerMetadata: { vibest: { ref, size } },
 })
 
 export interface ToolCall {

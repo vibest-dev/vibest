@@ -1,7 +1,8 @@
 import type { Transcript as Schema } from "@vibest/schema/transcript"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
+import { useQueue } from "./queue.ts"
 
 type Message = Schema.Message
 
@@ -91,6 +92,7 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
 
 export const useTranscript = (sessionId: string, environmentId: string) => {
   const { api, live } = useApp()
+  const queue = useQueue({ sessionId, environmentId })
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
   const current = useRef<Transcript | null>(null)
@@ -154,6 +156,13 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     })
   }, [live, readNewer, environmentId, sessionId])
 
+  useLayoutEffect(() => {
+    const known = current.current
+    const echoes = known?.echoes.filter((echo) => !queue.some(({ text }) => text === echo)) ?? []
+
+    if (known !== null && echoes.length < known.echoes.length) commit({ ...known, echoes })
+  }, [queue])
+
   const unecho = useCallback((text: string) => {
     const known = current.current
 
@@ -164,5 +173,5 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     if (at !== -1) commit({ ...known, echoes: known.echoes.filter((_, i) => i !== at) })
   }, [])
 
-  return { transcript, failed, loadOlder, echo, unecho }
+  return { transcript, queue, failed, loadOlder, echo, unecho }
 }

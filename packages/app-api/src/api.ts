@@ -170,9 +170,14 @@ export interface SessionRequest {
   readonly environmentId: string
 }
 
-export interface SendRequest extends SessionRequest {
-  readonly text: string
+export type Draft = Session.TakenBack
+
+export interface SendRequest extends SessionRequest, Draft {
   readonly delivery: Delivery
+}
+
+export interface QueuedRequest extends SessionRequest {
+  readonly messageId: number
 }
 
 export interface AutomationRequest {
@@ -295,11 +300,30 @@ export const promiseApi = (
           client["server.session"]["session.get"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
       ),
-    sendToSession: ({ sessionId, environmentId, text, delivery }: SendRequest): Promise<void> =>
+    sendToSession: ({ sessionId, environmentId, text, files, delivery }: SendRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["session.send"]({ params: { sessionId }, headers: {}, payload: { text, delivery } }),
+          client["server.session"]["session.send"]({
+            params: { sessionId },
+            headers: {},
+            payload: { text, delivery, ...(files.length > 0 && { files }) },
+          }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
+    queue: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Session.QueuedMessage[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.queue"]({ params: { sessionId } }),
+        ).pipe(
+          Effect.map(({ data }) => data),
+          on(target(environmentId)),
+        ),
+      ),
+    takeBack: ({ sessionId, environmentId, messageId }: QueuedRequest): Promise<Draft> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.takeBack"]({ params: { sessionId, messageId } }),
+        ).pipe(on(target(environmentId))),
       ),
     stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
       run(

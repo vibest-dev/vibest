@@ -12,6 +12,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
+import { SessionQueue } from "@vibest/core/session/queue"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
@@ -37,6 +38,16 @@ import * as CallerChecks from "./caller.ts"
 import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
+
+const PERSONS_QUEUE = {
+  why: "shows and changes what the person sent, so only the user may call it",
+  actionBy: "user",
+} as const
+
+const PERSONS_FILES = {
+  why: "takes files only from the person: name the paths in the text",
+  actionBy: "caller",
+} as const
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
@@ -81,6 +92,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const self = yield* Identity.Service
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
+    const queue = yield* SessionQueue.Service
+
+    const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
+      userOnly(method, why).pipe(
+        Effect.andThen(sessionStore.resolveSession(input)),
+        Effect.catchTag("AmbiguousSession", (e) =>
+          Effect.fail(new SessionNotFound({ sessionId: input, message: e.message })),
+        ),
+      )
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -356,8 +376,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const remoteId = headers[ENVIRONMENT_ID_HEADER]
 
+        const allowed = p.files === undefined ? Effect.void : userOnly("session.send", PERSONS_FILES)
+
         if (remoteId !== undefined)
           return Effect.gen(function* () {
+            yield* allowed
             const caller = yield* Caller
 
             if (!Predicate.isTagged(caller, "Session"))
@@ -429,7 +452,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.send",
                 message: `${target} was not started by the session that called, it did not start it, and no link leads from it to ${target}; link them with vibest session link`,
               })
-            const queued = yield* sessions.send(target, p.text, yield* actorOf(caller, p.actor), p.requestId, delivery)
+            const sender = yield* actorOf(caller, p.actor)
+            const queued = yield* sessions.send(target, p.text, sender, p.requestId, delivery, undefined, p.files)
 
             return { sessionId: target, queued }
           })
@@ -453,7 +477,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             : deliver(id, "queue")
 
-        return sent.pipe(
+        return allowed.pipe(
+          Effect.andThen(sent),
           Effect.map((sent) => ({
             environmentId: "environmentId" in sent ? sent.environmentId : self.id,
             sessionId: sent.sessionId,
@@ -519,17 +544,20 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
+      .handle("experimental.session.queue", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.queue", id, PERSONS_QUEUE).pipe(
+          Effect.flatMap(queue.list),
+          Effect.map((data) => ({ data, cursor: {} })),
+        ),
+      )
+      .handle("experimental.session.takeBack", ({ params: { sessionId: id, messageId } }) =>
+        personSession("experimental.session.takeBack", id, PERSONS_QUEUE).pipe(
+          Effect.flatMap((resolved) => queue.remove(resolved, messageId)),
+        ),
+      )
       .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
         Effect.gen(function* () {
-          yield* userOnly("experimental.session.transcript")
-
-          const resolved = yield* sessionStore
-            .resolveSession(id)
-            .pipe(
-              Effect.catchTag("AmbiguousSession", (e) =>
-                Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
-              ),
-            )
+          const resolved = yield* personSession("experimental.session.transcript", id)
 
           return query.part === undefined
             ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })

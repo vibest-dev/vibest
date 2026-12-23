@@ -10,6 +10,7 @@ import {
   PEER,
   peer,
   PROJECT,
+  queueChanged,
   recorded,
   RUNNER,
   runningTool,
@@ -30,6 +31,10 @@ import { mount } from "./harness.tsx"
 const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
 
 const SEND = `POST /api/session/${RUNNER}/send`
+
+const QUEUE = `GET /api/experimental/session/${RUNNER}/queue`
+
+const TAKE_BACK = `DELETE /api/experimental/session/${RUNNER}/queue`
 
 const last = transcriptPage(
   [
@@ -54,6 +59,7 @@ const answers = (more: Answers) => {
 
   map.set(TRANSCRIPT, last)
   map.set(SEND, { sessionId: RUNNER })
+  map.set(QUEUE, { data: [], cursor: {} })
 
   for (const [key, value] of more) map.set(key, value)
 
@@ -218,6 +224,84 @@ describe("Agent view", () => {
     app.push(transcriptChanged(2, RUNNER))
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
+  })
+
+  it("sends attached files with the text", async () => {
+    const app = await open()
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.upload(screen.getByLabelText("Files"), new File(["abc"], "shot.png"))
+    await screen.findByText("shot.png")
+    await userEvent.type(screen.getByLabelText("Message"), "What is wrong here?")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+
+    await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
+    expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({
+      text: "What is wrong here?",
+      delivery: "queue",
+      files: [{ name: "shot.png", content: "YWJj" }],
+    })
+    expect(screen.queryByText("shot.png")).toBeNull()
+  })
+
+  it("shows what waits for the agent, takes a message back into the composer and sends one now", async () => {
+    const files = [{ name: "shot.png", content: "YWJj" }]
+
+    const app = await open([
+      [
+        QUEUE,
+        {
+          data: [
+            { messageId: 7, text: "Then push", files: ["shot.png"], delivery: "queue" },
+            { messageId: 8, text: "And tag it", files: [], delivery: "queue" },
+            {
+              messageId: 9,
+              sender: { type: "plugin", plugin: "reminder" },
+              text: "The build finished",
+              files: [],
+              delivery: "queue",
+            },
+          ],
+          cursor: {},
+        },
+      ],
+      [`${TAKE_BACK}/7`, { text: "Then push", files }],
+      [`${TAKE_BACK}/8`, { text: "And tag it", files: [] }],
+    ])
+
+    const waiting = (value: string | RegExp) =>
+      within(screen.getByText(value).closest<HTMLElement>("[data-slot=chat-turn]")!)
+
+    await screen.findByText("The build finished")
+    expect(waiting("The build finished").queryByRole("button")).toBeNull()
+
+    await userEvent.click(waiting(/Then push/).getByRole("button", { name: "Edit" }))
+    await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Then push"))
+    expect(screen.getByRole("button", { name: "Remove shot.png" })).toBeDefined()
+
+    await userEvent.click(waiting("And tag it").getByRole("button", { name: "Send now" }))
+    await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
+    expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "And tag it", delivery: "steer" })
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Then push")
+  })
+
+  it("does not show a message sent here again once another client took it back", async () => {
+    const map = answers([])
+    const app = await open([], undefined, map)
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Then push")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await screen.findByText("Sent")
+
+    map.set(QUEUE, { data: [{ messageId: 7, text: "Then push", files: [], delivery: "queue" }], cursor: {} })
+    app.push(queueChanged(2, RUNNER))
+    await screen.findByText("Waiting")
+    expect(screen.queryByText("Sent")).toBeNull()
+
+    map.set(QUEUE, { data: [], cursor: {} })
+    app.push(queueChanged(3, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Then push")).toBeNull())
   })
 
   it("reads a tool's content again once the tool finishes", async () => {

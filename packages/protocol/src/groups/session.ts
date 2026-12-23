@@ -289,7 +289,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
               help: "Send delivery steer: delivered at the session's next step without stopping it; a harness that cannot take it mid-turn is interrupted first. On an idle session it is a plain send. Without it the delivery is queue",
             },
           },
-          hide: ["actor"],
+          hide: ["actor", "files"],
           output: "object",
         },
       }),
@@ -418,6 +418,26 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Read the session log", "agent", {
       description:
         "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.queue", "/api/experimental/session/:sessionId/queue", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Page("SessionQueue", Session.QueuedMessage),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("List the messages that wait for a session", "user", {
+      description:
+        "The messages not yet handed to the session, in the order it gets them. session.inbox events on event.subscribe say when to read again. To send one now, take it back and send it with delivery steer.",
+    }),
+  ),
+  HttpApiEndpoint.delete("experimental.session.takeBack", "/api/experimental/session/:sessionId/queue/:messageId", {
+    params: Schema.Struct({ sessionId: sessionParam, messageId: IntFromQuery }),
+    success: Session.TakenBack,
+    error: [Forbidden, SessionNotFound, Session.MessageNotQueued, ...LINE_ERRORS],
+  }).pipe(
+    described("Take back a message that waits for a session", "user", {
+      description:
+        "Only a message the person sent. Answers its text and files, in the form session.send takes, to change and send again.",
     }),
   ),
   HttpApiEndpoint.get("experimental.session.transcript", "/api/experimental/session/:sessionId/transcript", {

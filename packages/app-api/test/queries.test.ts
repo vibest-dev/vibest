@@ -3,7 +3,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 
-import { invalidateFor, issueKey, sessionKey } from "../src/queries.ts"
+import { invalidateFor, issueKey, queueKey, sessionKey } from "../src/queries.ts"
 
 const connected = (environmentId: string) =>
   Schema.decodeUnknownSync(EventStream.Item)({
@@ -12,6 +12,18 @@ const connected = (environmentId: string) =>
     environmentId,
     type: "server.connected",
     data: { stream: "again" },
+  })
+
+const SESSION = "ses_aaaaaaaaaaaa0000000000000A"
+
+const delivered = (environmentId: string) =>
+  Schema.decodeUnknownSync(EventStream.Item)({
+    eventId: "evt_000000000003TestTestTestTe",
+    createdAt: 1,
+    environmentId,
+    type: "session.inbox.delivered",
+    durable: { aggregateId: SESSION, seq: 1, version: 1 },
+    data: { sessionId: SESSION, messageId: 7, recipientExecutionId: 2 },
   })
 
 const watched = (client: QueryClient, queryKey: readonly string[]) => {
@@ -43,5 +55,18 @@ describe("invalidateFor", () => {
       expect([issue.observer.getCurrentResult().data, session.observer.getCurrentResult().data]).toEqual([2, 2]),
     )
     expect(other.reads.count).toBe(1)
+  })
+
+  it("re-reads what waits for a session when it gets a message", async () => {
+    const client = new QueryClient()
+    const queue = watched(client, queueKey(M1, SESSION))
+    const session = watched(client, sessionKey(M1, SESSION))
+
+    await vi.waitFor(() => expect(queue.observer.getCurrentResult().data).toBe(1))
+
+    invalidateFor(client)(delivered(M1))
+
+    await vi.waitFor(() => expect(queue.observer.getCurrentResult().data).toBe(2))
+    expect(session.reads.count).toBe(1)
   })
 })
