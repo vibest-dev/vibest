@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { databaseWithSql, session } from "@vibest/core/fakes/db"
+import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -14,8 +14,8 @@ import { Effect, Fiber, Layer } from "effect"
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
 const layer = SessionQueue.layer.pipe(
-  Layer.provideMerge(databaseWithSql(memorySqlOnly)),
   Layer.provideMerge(SessionLocks.layer.pipe(Layer.provide(Drain.layer))),
+  Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
   Layer.provide(
     Layer.mock(Attachments.Service, { shown: (_session, { text }) => Effect.succeed({ text, files: [] }) }),
   ),
