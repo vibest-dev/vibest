@@ -215,7 +215,7 @@ export default class Topbar extends View {
     if (unseen !== this.markedSeen) {
       this.markedSeen = unseen
 
-      if (lookedAt && unseen !== null) void markSeen(lookedAt).catch(() => undefined)
+      if (lookedAt && unseen !== null) void markSeen(lookedAt).catch(() => {})
     }
 
     const state = topbarState({
