@@ -3,6 +3,7 @@
 #[path = "../../terminal/tests/fake_core/mod.rs"]
 mod fake_core;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -10,8 +11,9 @@ use std::time::{Duration, Instant};
 use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::{
-    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window,
-    div, px, size,
+    App, AppContext, Context, Entity, EntityInputHandler as _, ExternalPaths, FileDropEvent, IntoElement, KeyDownEvent,
+    Keystroke, Modifiers, ParentElement, PlatformInput, Render, Styled, TestAppContext, VisualTestContext, Window, div,
+    point, px, size,
 };
 use serde_json::json;
 use vibest_desktop::terminal::{self, TerminalView};
@@ -109,6 +111,54 @@ fn bytes_from_the_core_become_cells_and_keys_go_back(cx: &mut TestAppContext) {
         cx.simulate_keystrokes(keys);
         assert_eq!(String::from_utf8(next(&core, hc::DATA)).unwrap(), bytes, "{keys}");
     }
+}
+
+#[gpui_kit::test]
+fn macos_makes_the_character_of_a_key_and_holding_it_repeats_that(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    // GPUI's report of A with Caps Lock on.
+    let press = |cx: &mut VisualTestContext, is_held| {
+        let keystroke = Keystroke {
+            modifiers: Modifiers::default(),
+            key: "a".into(),
+            key_char: Some("a".into()),
+        };
+        let event = KeyDownEvent {
+            keystroke,
+            is_held,
+            prefer_character_input: false,
+        };
+        let left_to_macos =
+            |window: &mut Window, cx: &mut App| window.dispatch_event(PlatformInput::KeyDown(event), cx).propagate;
+        cx.update(left_to_macos)
+    };
+    assert!(press(cx, false));
+    view.update_in(cx, |view, window, cx| view.replace_text_in_range(None, "A", window, cx));
+    assert!(!press(cx, true));
+    assert_eq!(next(&core, hc::DATA), b"A");
+    assert_eq!(next(&core, hc::DATA), b"A");
+
+    // A program that asks for every key as a report gets the key.
+    core.send(CHANNEL, hc::DATA, b"\x1b[>9uready");
+    until(cx, |cx| {
+        view.read_with(cx, |view, _| first_row(view).starts_with("ready"))
+    });
+    assert!(!press(cx, false));
+    assert_eq!(next(&core, hc::DATA), b"\x1b[97u");
+}
+
+#[gpui_kit::test]
+fn a_file_dropped_right_after_typing_is_pasted(cx: &mut TestAppContext) {
+    let (core, _pane, cx) = attached(cx);
+    cx.simulate_keystrokes("x");
+    assert_eq!(next(&core, hc::DATA), b"x");
+    let position = point(px(100.), px(100.));
+    let paths = ExternalPaths(vec![PathBuf::from("/tmp/notes.txt")].into());
+    cx.simulate_event(FileDropEvent::Entered { position, paths });
+    cx.simulate_event(FileDropEvent::Submit { position });
+    let pasted = String::from_utf8(next(&core, hc::DATA)).unwrap();
+    assert!(pasted.contains("/tmp/notes.txt"), "{pasted:?}");
 }
 
 #[gpui_kit::test]
