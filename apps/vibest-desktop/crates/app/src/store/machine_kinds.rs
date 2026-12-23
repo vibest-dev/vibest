@@ -1,11 +1,11 @@
-//! The kinds the person chose for machines, which decide their icons. They stand in the snapshot in place of what the
-//! machines say of themselves, so that every view draws them.
+//! The kinds the person chose for machines, which decide their icons in place of what the machines say of themselves.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use gpui_kit::Context;
+use serde::Deserialize as _;
 use vibest_api::types::EnvironmentInfoKind;
+use vibest_state::model::machine_kind;
 
 use super::Store;
 
@@ -14,27 +14,16 @@ const NAME: &str = "machineIcons";
 
 impl Store {
     pub fn choose_machine_kind(&mut self, environment_id: &str, kind: EnvironmentInfoKind, cx: &mut Context<Self>) {
-        let mut kinds = self.machine_kinds();
+        let mut kinds: BTreeMap<String, EnvironmentInfoKind> = self.kept(NAME).unwrap_or_default();
         kinds.insert(environment_id.into(), kind);
         self.keep(NAME, kinds, cx);
-        self.use_machine_kinds();
     }
 
-    fn machine_kinds(&self) -> BTreeMap<String, EnvironmentInfoKind> {
-        self.kept(NAME).unwrap_or_default()
-    }
-
-    pub(super) fn use_machine_kinds(&mut self) {
-        let kinds = self.machine_kinds();
-        if kinds.is_empty() {
-            return;
-        }
-        let state = &mut Arc::make_mut(&mut self.snapshot).state;
-        let here = state.local_environment_id.as_ref();
-        state.local_kind = here.and_then(|id| kinds.get(id)).copied().or(state.local_kind);
-        for environment in &mut state.environments {
-            let chosen = kinds.get(environment.environment_id.as_str());
-            environment.kind = chosen.copied().or(environment.kind);
-        }
+    /// The kind the person chose, else what the machine says it is.
+    pub fn machine_kind(&self, environment_id: &str) -> EnvironmentInfoKind {
+        let chosen = self.kept.get(NAME).and_then(|kinds| kinds.get(environment_id));
+        chosen
+            .and_then(|kind| EnvironmentInfoKind::deserialize(kind).ok())
+            .unwrap_or_else(|| machine_kind(&self.snapshot.state, environment_id))
     }
 }

@@ -8,7 +8,7 @@ use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::{App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window};
 use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
-use vibest_state::machine_links::{MachineLinkRow, machine_link_rows};
+use vibest_state::machine_links::{Help, MachineLinkRow, machine_link_rows};
 use vibest_state::model::is_connected;
 
 use super::{group, page as page_of};
@@ -59,7 +59,7 @@ fn icon_menu(store: &Entity<Store>, environment_id: &str, cx: &App) -> impl Into
     let button = Button::new(id(format!("machine-icon-{environment_id}")))
         .ghost()
         .small()
-        .icon(machine_icon(&store.read(cx).snapshot().state, environment_id))
+        .icon(machine_icon(store.read(cx), environment_id))
         .tooltip("Choose its icon");
     let (store, machine) = (store.clone(), environment_id.to_string());
     button.dropdown_menu(move |menu, _, _| {
@@ -72,8 +72,8 @@ fn icon_menu(store: &Entity<Store>, environment_id: &str, cx: &App) -> impl Into
     })
 }
 
-/// Where the machine is and how it is doing.
-fn about(environment: &EnvironmentInfo, link: Option<&MachineLinkRow>) -> String {
+/// Where the machine is, how it is doing, and the command that helps.
+fn about(environment: &EnvironmentInfo, link: Option<&MachineLinkRow>, help: Option<&Help>) -> String {
     let status = match environment.status {
         EnvironmentInfoStatus::Connected => "Connected",
         EnvironmentInfoStatus::Unreachable => "Cannot be reached",
@@ -85,25 +85,22 @@ fn about(environment: &EnvironmentInfo, link: Option<&MachineLinkRow>) -> String
     let facts = [Some(status.to_string()), Some(address.to_string()), version];
     let why = environment.why.clone().filter(|why| !why.is_empty());
     let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    [Some(facts), why].into_iter().flatten().collect::<Vec<_>>().join("\n")
+    let line = help.map(|help| help.line.clone());
+    let lines = [Some(facts), why, line].into_iter().flatten();
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 fn row(store: &Entity<Store>, environment: &EnvironmentInfo, link: Option<MachineLinkRow>) -> SettingItem {
-    let about = about(environment, link.as_ref());
+    let help = link.as_ref().and_then(MachineLinkRow::help);
+    let about = about(environment, link.as_ref(), help.as_ref());
     let (id, name) = (environment.environment_id.to_string(), environment.name.to_string());
     let connected = is_connected(environment);
-    let help = link.and_then(|link| {
-        let login = link.login.map(|line| ("login", "Log in", line));
-        login.or(link
-            .upgrade
-            .map(|upgrade| ("upgrade", "Upgrade", upgrade.argv.join(" "))))
-    });
     let store = store.clone();
     let title = name.clone();
     let field = SettingField::<SharedString>::render(move |_, _, cx| {
         let help = help
             .clone()
-            .map(|(name, label, line)| command(&format!("{name}-{id}"), label, line, &store, cx));
+            .map(|help| command(&format!("{}-{id}", help.name), help.label.into(), help.line, &store, cx));
         let (on, machine) = (store.clone(), (id.clone(), name.clone()));
         let connect = (!connected).then(|| {
             pill(format!("connect-{id}"), "Connect", false, false, cx)

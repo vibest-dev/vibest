@@ -12,7 +12,7 @@ use crate::terminals::{default_core, shell, socket_of};
 use crate::{frame, groups_of, no_start, open_on_core, open_window, press, snapshot_of, tab, until, with_screens};
 
 /// Opens a list with its key, types a name and takes the first row.
-fn find(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str, name: &str) {
+pub fn find(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str, name: &str) {
     press(cx, window, key);
     frame(cx, window);
     cx.update_window(window.into(), |_, window, cx| window.input(name, cx))
@@ -86,7 +86,8 @@ fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
     for name in ["panel.toggle", "tab.select:1", "terminal.Copy"] {
         assert!(listed(cx, name), "{name}");
     }
-    assert!(!listed(cx, "tab.select:2"));
+    // One tab, and it is a session's, which has the title it gave itself.
+    assert!(!listed(cx, "tab.select:2") && !listed(cx, "tab.rename"));
 
     // Where no project is on screen, its commands are not there either.
     press(cx, window, "escape");

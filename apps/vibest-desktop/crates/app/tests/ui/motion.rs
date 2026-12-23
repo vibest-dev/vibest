@@ -9,9 +9,10 @@ use vibest_desktop::live::Snapshot;
 use vibest_desktop::model::ask_sections;
 use vibest_desktop::store::{PanelMode, Store, ask_key, open_asks};
 use vibest_desktop::style::{EDGE, GAP};
+use vibest_state::groups::ProjectGroup;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, frame, groups_of, open_window, snapshot_of, tab, until};
+use crate::{click, fixture, frame, groups_of, open_window, snapshot_from, snapshot_of, tab, until};
 
 fn drawn(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> bool {
     cx.update_window(window.into(), |_, window, cx| {
@@ -35,6 +36,11 @@ fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
 
 fn left(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &'static str) -> Pixels {
     cx.update_window(window.into(), |_, window, _| window.find(id).bounds().left())
+        .unwrap()
+}
+
+fn top(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &'static str) -> Pixels {
+    cx.update_window(window.into(), |_, window, _| window.find(id).bounds().top())
         .unwrap()
 }
 
@@ -229,4 +235,38 @@ fn a_project_that_is_archived_closes_in_its_place(cx: &mut TestAppContext) {
     assert!(drawn(cx, window, &row), "it is on its way out");
     frames(cx, window, 5);
     assert!(!drawn(cx, window, &row));
+}
+
+#[gpui_kit::test]
+fn a_group_of_issues_folds_and_opens_in_its_place(cx: &mut TestAppContext) {
+    let mut focus = fixture("focus");
+    let issues = focus["issues"].as_object_mut().unwrap().values_mut().next().unwrap();
+    issues[2]["status"] = "backlog".into();
+    let project_id = issues[0]["projectId"].as_str().unwrap().to_string();
+    let snapshot = snapshot_from(&focus);
+    let groups = groups_of(&snapshot);
+    let of_it = |group: &&ProjectGroup| group.members[0].project.id() == project_id;
+    let group = groups.iter().find(of_it).unwrap();
+    let (window, _) = open_window(cx, snapshot);
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, "tab-issues");
+    click(cx, window, "issues-view");
+    cx.update(|cx| cx.set_reduce_motion(false));
+    frame(cx, window);
+    let below = |cx: &mut TestAppContext| top(cx, window, "issues-backlog");
+    let open = below(cx);
+
+    click(cx, window, "issues-in_progress");
+    frames(cx, window, 2);
+    let folding = below(cx);
+    frames(cx, window, 5);
+    let folded = below(cx);
+    assert!(folded < folding && folding < open, "{folded:?} {folding:?} {open:?}");
+
+    click(cx, window, "issues-in_progress");
+    frames(cx, window, 2);
+    let opening = below(cx);
+    frames(cx, window, 5);
+    assert!(folded < opening && opening < open, "{folded:?} {opening:?} {open:?}");
+    assert_eq!(below(cx), open);
 }

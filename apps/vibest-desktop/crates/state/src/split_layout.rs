@@ -445,19 +445,12 @@ impl Splits {
         }
     }
 
-    /// The tab that shows what `entry` is about: that of the pane it is in, which gets the keyboard, else its own.
-    pub fn show(&mut self, tabs: &ProjectTabs, project_key: &str, entry: TabEntry) -> TabEntry {
-        let key = entry.key();
-        let list = tabs.by_project.get(project_key);
-        let beside = self
-            .0
-            .iter_mut()
-            .find(|(tab, layout)| **tab != key && layout.root.holds(&key));
-        let Some((layout, tab)) = beside.and_then(|(tab, layout)| Some((layout, list?.entry(tab)?))) else {
-            return entry;
-        };
-        layout.focus(&key);
-        tab.clone()
+    /// Gives a pane the keyboard; another one that fills the tab gives way. The tab it is in, when that is split.
+    pub fn reveal(&mut self, pane: &str) -> Option<&str> {
+        let (tab, layout) = self.0.iter_mut().find(|(_, layout)| layout.root.holds(pane))?;
+        layout.zoomed &= layout.focused() == pane;
+        layout.focus(pane);
+        Some(tab)
     }
 
     /// Follows what runs. A pane goes with its terminal, and a tab whose first pane is gone goes on as the one used last.

@@ -6,7 +6,7 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement, Render,
+    App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, px,
 };
 use serde_json::json;
@@ -23,6 +23,22 @@ pub const OPEN: Opens = Some(open);
 
 const WIDTH: f32 = 440.;
 
+/// What the fields ask for.
+#[derive(Clone, PartialEq)]
+struct Asked {
+    name: String,
+    /// An address or a code.
+    from: String,
+    by_code: bool,
+}
+
+/// Why vibestd did not add a machine, and the command that helps.
+struct Refusal {
+    asked: Asked,
+    why: String,
+    help: Option<String>,
+}
+
 struct AddMachine {
     store: Entity<Store>,
     name: Entity<InputState>,
@@ -30,8 +46,8 @@ struct AddMachine {
     from: Entity<InputState>,
     by_code: bool,
     adding: bool,
-    /// Why it was not added, and the command that helps.
-    refusal: Option<(String, Option<String>)>,
+    /// It is shown while the fields ask for the same.
+    refusal: Option<Refusal>,
 }
 
 pub fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
@@ -64,27 +80,36 @@ pub fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
 }
 
 impl AddMachine {
-    fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn asked(&self, cx: &App) -> Asked {
         let value = |field: &Entity<InputState>| field.read(cx).value().trim().to_string();
-        let (name, from) = (value(&self.name), value(&self.from));
-        if self.adding || from.is_empty() {
+        Asked {
+            name: value(&self.name),
+            from: value(&self.from),
+            by_code: self.by_code,
+        }
+    }
+
+    fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = self.asked(cx);
+        if self.adding || asked.from.is_empty() {
             return;
         }
         cx.notify();
-        let target = match self.by_code {
+        let Asked { name, from, by_code } = asked.clone();
+        let target = match by_code {
             true => json!({ "type": "iroh", "code": from }),
             false => json!({ "type": "ssh", "destination": from }),
         };
         let input = json!({ "name": name, "target": target });
         let Ok(input) = serde_json::from_value::<EnvironmentAddInput>(input) else {
-            let why = "A name has letters, digits, dots, - and _, and no spaces.";
-            self.refusal = Some((why.into(), None));
+            let why = "A name has letters, digits, dots, - and _, and no spaces.".into();
+            self.refusal = Some(Refusal { asked, why, help: None });
             return;
         };
         self.adding = true;
         self.refusal = None;
         // An address is a word of the command, never more.
-        let plain = from.chars().all(|c| c.is_ascii_alphanumeric() || "@.:_-".contains(c));
+        let plain = !by_code && from.chars().all(|c| c.is_ascii_alphanumeric() || "@.:_-".contains(c));
         let install = format!("vibest environment add {name} --ssh {from} --install");
         let client = self.store.read(cx).client().clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -104,7 +129,7 @@ impl AddMachine {
                         let why = error.message();
                         // vibestd names this command when the machine has no vibest, or an older one.
                         let help = (plain && why.contains("--install")).then_some(install);
-                        this.refusal = Some((why, help));
+                        this.refusal = Some(Refusal { asked, why, help });
                     }
                 }
             });
@@ -120,7 +145,6 @@ impl Render for AddMachine {
             pill(name, label, self.by_code == by_code, false, cx)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.by_code = by_code;
-                    this.refusal = None;
                     cx.notify();
                 }))
                 .test_support()
@@ -129,14 +153,16 @@ impl Render for AddMachine {
             true => "Run `vibest environment invite` on the other machine and paste its code.",
             false => "user@host, user@host:port, or a Host of your SSH config.",
         };
-        let refusal = self.refusal.as_ref().map(|(why, help)| {
+        let asked = self.asked(cx);
+        let refusal = self.refusal.as_ref().filter(|refusal| refusal.asked == asked);
+        let refusal = refusal.map(|Refusal { why, help, .. }| {
             v_flex()
                 .gap(scaled(INLINE_GAP))
                 .items_start()
                 .child(Alert::error("machine-refused", why.clone()))
                 .children(
                     help.as_ref()
-                        .map(|help| command("install", "Install", help.clone(), &self.store, cx)),
+                        .map(|help| command("install", "Install".into(), help.clone(), &self.store, cx)),
                 )
         });
         v_flex()
@@ -159,15 +185,13 @@ impl Render for AddMachine {
 /// A command for the person: one button runs it in a terminal, the one beside it copies it.
 pub fn command(
     name: &str,
-    label: &'static str,
+    label: SharedString,
     line: String,
     store: &Entity<Store>,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let (store, copied) = (store.clone(), line.clone());
     let run = pill(name, label, false, false, cx).on_click(move |_, window, cx| {
-        // The dialog that offers it would cover the terminal.
-        window.close_dialog(cx);
         terminals::run(&store, line.clone(), window, cx);
     });
     let copy = pill(format!("copy-{name}"), "Copy command", false, false, cx).on_click(move |_, window, cx| {
