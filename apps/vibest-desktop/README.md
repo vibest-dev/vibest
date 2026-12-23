@@ -13,7 +13,9 @@ Needs macOS on Apple silicon or Intel, with:
 - Xcode or its Command Line Tools (the Metal compiler, and libclang for the bindings).
 - The Rust version in `rust-toolchain.toml`, which rustup installs by itself.
 - [Zig](https://ziglang.org/download/) 0.16.0 on `PATH`, or its path in `ZIG`. It builds libghostty-vt, and downloads
-  two of its packages the first time, from GitHub and Codeberg.
+  its packages the first time, from GitHub, Codeberg and deps.files.ghostty.org. Where Zig cannot download them, get
+  each URL the failed build names with `curl -fLO`, give the file to `zig fetch`, and build again; it takes a few
+  rounds, because each build names only what it needs next.
 - The Ghostty sources, a submodule only the desktop needs:
 
 ```sh
