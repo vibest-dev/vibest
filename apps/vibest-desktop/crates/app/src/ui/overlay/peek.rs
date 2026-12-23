@@ -1,7 +1,7 @@
 //! A look at a session's terminal without leaving the page: the terminal in a dialog, and the way to its tab.
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::{WindowExt as _, v_flex};
+use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px,
@@ -12,8 +12,8 @@ use vibest_state::project_tabs::session_tab_key;
 use crate::glass;
 use crate::keys::CloseTab;
 use crate::store::Store;
-use crate::style::{EDGE, META, RADIUS, palette, scaled};
-use crate::ui::parts::{bar, color, harness_tile, icon_button, pill, status_word, tone};
+use crate::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, META, RADIUS, palette, scaled};
+use crate::ui::parts::{color, harness_tile, icon_button, pill, status_word, tone};
 use crate::ui::workspace::terminal::TerminalPane;
 
 /// Opens it for the session with this environment and id. None while it is not built: nothing offers it then.
@@ -93,7 +93,14 @@ impl Render for Peek {
         let close = icon_button("peek-close", "x", "Close", false, cx)
             .on_click(|_, window, cx| window.close_dialog(cx))
             .test_support();
-        let bar = bar()
+        // As high as a pane's bar, which would move the window.
+        let bar = h_flex()
+            .flex_none()
+            .h(scaled(BAR_HEIGHT))
+            .pt(scaled(BAR_PAD))
+            .px(scaled(EDGE))
+            .gap(scaled(INLINE_GAP))
+            .text_size(scaled(BODY))
             .child(harness_tile(
                 &session.session.harness,
                 HARNESS_TILE,
