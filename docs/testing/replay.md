@@ -16,8 +16,8 @@ package, the E2E world code it reuses (`e2e/src`), the pinned harness versions a
 - **What needs a new recording.** A change to the text vibest delivers into a conversation (a task, a message, a
   result or a notice), to the tools a harness offers the model (a harness version or its configuration), or to the flow
   itself (who is started, who reports to whom, in which order). A change to vibest's system prompts or skills does not.
-- **Environment identity.** The first request binds `<environment>` to the World’s database UUID after startup. A missing
-  or different UUID cannot match.
+- **Environment identity.** The sessions of a World share one environment, so a recorded message names none, and one that
+  does cannot match. Anywhere else the World’s own UUID, read at the first request, becomes `<environment>`.
 - **Terminal snapshots.** S22 matches the exact exit notice delivered by vibest to the root about the killed child.
   Only the screen varies. A short screen or the verified tail of a saved screen maps to the same recorded
   `<terminal:1>`. For a saved screen, replay checks the child's terminal file in the world's project scratchpad,

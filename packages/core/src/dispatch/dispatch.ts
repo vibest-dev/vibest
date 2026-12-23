@@ -399,7 +399,7 @@ export const make = Effect.gen(function* () {
       )
 
       const task = sessionEnvelope(senderId, decision.prompt, {
-        environmentId: input.origin?.environmentId ?? self.id,
+        environmentId: input.origin?.environmentId,
         attachments: files,
       })
 
