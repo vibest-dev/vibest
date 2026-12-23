@@ -228,9 +228,9 @@ func TestApiSendsPathsAsGivenAndTheEnvironment(t *testing.T) {
 	}
 }
 
-func TestApiSendsAProjectOnlyWhenGiven(t *testing.T) {
-	if sent, ok := apiSent(t, "issue.create", "--title", "Ship").Headers[sock.HeaderProjectId]; ok {
-		t.Errorf("sent project %q", sent)
+func TestApiSendsTheProjectOfTheDirectoryUnlessGivenOne(t *testing.T) {
+	if req := apiSent(t, "issue.create", "--title", "Ship"); req.Headers[sock.HeaderProjectId] != mockProject {
+		t.Errorf("found: %+v", req)
 	}
 	req := apiSent(t, "issue.create", "--title", "Ship", "--project-id", "prj_1", "--environment-id", peerEnvironmentID)
 	if req.Headers[sock.HeaderProjectId] != "prj_1" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || req.Body != `{"title":"Ship"}` {
@@ -254,6 +254,9 @@ func TestApiOpenReadsForwardWithoutAProjectOrAWidenedSession(t *testing.T) {
 	run := func(env, id string) map[string]string {
 		_ = os.Remove(h.sock)
 		steps := []*mockStep{ok200(pingReply(true)), ok200(bodies[id])}
+		if env == "" {
+			steps = append([]*mockStep{ok200(localEnvironments)}, steps...)
+		}
 		server := spawnScriptedServer(t, h.sock, steps...)
 		args := []string{"api", id, "--environment-id", peerEnvironmentID}
 		if id == "issue.get" {

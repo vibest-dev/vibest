@@ -18,7 +18,7 @@ const apiExitCodes = `Exit codes:
   1  the call failed: vibestd answered with an error, could not be reached or started, or an input file could not be read; stderr says why
   2  the command line is wrong: an unknown operation or flag, a value of the wrong type, a missing required field, or --data that is not a JSON object`
 
-const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title); repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. Every value goes out as given and nothing is filled in: a path must be absolute, and outside a session --project-id names the project. The call carries the same caller as every vibest command: this agent's session, or the user"
+const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title); repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. Every value goes out as given and no field is filled in, so a path must be absolute. The call carries the same caller as every vibest command: this agent's session, or the user, and the project of this directory unless --project-id names another"
 
 const apiFind = "vibest api <group> lists its operations; vibest api <operation> --help shows its fields and an example; vibest api --search '<words>' finds operations by id and description"
 
@@ -159,7 +159,7 @@ func operationCommand(op *Operation) *Command {
 		cmd.Args = append(cmd.Args, arg)
 	}
 	if op.Project {
-		cmd.Args = append(cmd.Args, &Arg{ID: "routeProjectId", Long: "project-id", ValueName: "project-id", Help: "The project the call is about (vibest project ls); a session has its own"})
+		cmd.Args = append(cmd.Args, &Arg{ID: "routeProjectId", Long: "project-id", ValueName: "project-id", Help: "The project the call is about (vibest project ls); default: the session's, or the one of this directory"})
 	}
 	if op.Environment {
 		cmd.Args = append(cmd.Args, &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls)"})
@@ -378,6 +378,9 @@ func apiRun(op *Operation, m *Matches) int {
 		return usageFailure(usage.Error())
 	case err != nil:
 		return exitWith(err)
+	}
+	if op.Project && !caller.locateProject() {
+		return 1
 	}
 	client, _, err := connectAPI(caller)
 	if err != nil {
