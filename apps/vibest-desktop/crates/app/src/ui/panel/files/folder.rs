@@ -41,8 +41,10 @@ pub struct Folder {
     /// The folders left open in the roots shown before, by their key.
     left_open: HashMap<String, BTreeSet<String>>,
     marks: Marks,
-    /// None until a search asks for them.
+    /// The names of all files, for a search.
     files: Option<RepoFiles>,
+    /// A search is on: the names are read with the folder.
+    searched: bool,
     /// Why the folder cannot be shown.
     problem: Option<String>,
     reading: Option<Task<()>>,
@@ -65,6 +67,7 @@ impl Folder {
             left_open: HashMap::new(),
             marks: Marks::default(),
             files: None,
+            searched: false,
             problem: None,
             reading: None,
             finding: None,
@@ -146,20 +149,21 @@ impl Folder {
         cx.notify();
     }
 
-    /// The page is not shown any more.
+    /// The page is not shown any more: what is not read yet is left.
     pub fn rest(&mut self) {
         self.following = None;
+        self.reading = None;
+        self.finding = None;
     }
 
-    /// Reads the open folders, the ones not listed yet first, then the marks, and the names when a search has asked for
-    /// them.
+    /// Reads the open folders, the ones not listed yet first, then the marks, and the names while a search is on.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.root.cwd.is_none() {
             self.reading = None;
             cx.notify();
             return;
         }
-        let (exec, root, finds) = (self.exec.clone(), self.root.clone(), self.files.is_some());
+        let (exec, root, finds) = (self.exec.clone(), self.root.clone(), self.searched);
         let mut folders: Vec<String> = std::iter::once(String::new())
             .chain(self.open.iter().cloned())
             .collect();
@@ -176,7 +180,7 @@ impl Folder {
             };
             let _ = this.update(cx, |this, cx| {
                 this.marks = marks;
-                if files.is_some() {
+                if this.searched && files.is_some() {
                     this.files = files;
                 }
                 this.reading = None;
@@ -204,9 +208,15 @@ impl Folder {
         cx.notify();
     }
 
-    /// Reads the names of all files, once, for a search.
-    pub fn find(&mut self, cx: &mut Context<Self>) {
-        if self.files.is_some() || self.finding.is_some() || self.root.cwd.is_none() {
+    /// A search begins or ends: the names of all files are there while it is on.
+    pub fn search(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on == self.searched {
+            return;
+        }
+        self.searched = on;
+        self.files = None;
+        self.finding = None;
+        if !on || self.root.cwd.is_none() {
             return;
         }
         let (exec, root) = (self.exec.clone(), self.root.clone());

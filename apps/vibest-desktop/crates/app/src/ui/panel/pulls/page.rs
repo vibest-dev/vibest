@@ -15,6 +15,7 @@ use vibest_state::model::{ThemeColor, relative_time};
 use vibest_state::pulls::{CheckState, PullDetail, PullFile, PullReview, shown_of};
 
 use super::{Patch, Pull, Pulls, line_counts, pull_icon};
+use crate::glass;
 use crate::live::now;
 use crate::style::{
     BODY, CARD_INSET_Y, CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO,
@@ -365,10 +366,15 @@ fn file_row(list: &str, file: &PullFile, cx: &App) -> AnyElement {
 /// The changed files, over the Changes tab.
 fn files_card(files: &[PullFile], more: Option<String>, cx: &App) -> gpui_kit::Stateful<gpui_kit::Div> {
     let p = palette(cx);
-    v_flex()
+    glass::surface(v_flex(), cx)
         .id("pull-changed-files")
         .w(scaled(360.))
         .max_h(scaled(320.))
+        .p(scaled(PANEL_INSET))
+        .rounded(scaled(RADIUS))
+        .border_1()
+        .border_color(color(p.border))
+        .shadow_md()
         .text_size(scaled(BODY))
         .child(
             div()

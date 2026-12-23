@@ -4,11 +4,12 @@ use gpui_kit::{Context, Task};
 use serde_json::json;
 use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched};
 use vibest_api::{Error, Target};
+use vibest_state::groups::ProjectMember;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
 use vibest_state::project_tabs::TabEntry;
 
-use super::{Page, Store, TerminalChosen};
+use super::{Page, Store};
 
 /// The runtime whose terminals this window shows.
 const RUNTIME: &str = "hc";
@@ -21,6 +22,13 @@ pub(super) struct Start {
     open: bool,
     /// The harness that starts, until its session is listed.
     starting: Option<String>,
+}
+
+pub(super) fn place_of(member: &ProjectMember) -> StartPlace {
+    StartPlace {
+        environment_id: member.place.environment_id.clone(),
+        project_id: member.project.id().into(),
+    }
 }
 
 impl Start {
@@ -61,10 +69,7 @@ impl Store {
         };
         let last = self.tabs.last_active(project).map(TabEntry::environment_id);
         let member = on(environment_id).or_else(|| on(last)).or(group.members.first())?;
-        Some(StartPlace {
-            environment_id: member.place.environment_id.clone(),
-            project_id: member.project.id().into(),
-        })
+        Some(place_of(member))
     }
 
     /// Opens the start page of a project, on this machine if it is given.
@@ -76,7 +81,6 @@ impl Store {
         self.start = Some(Start::new(project, place, true));
         self.show_conversation();
         self.derive_project();
-        cx.emit(TerminalChosen);
     }
 
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.
@@ -87,12 +91,10 @@ impl Store {
         match &mut self.start {
             Some(start) if self.tabs.last_active(&project).is_none() => {
                 start.open = false;
+                self.derive_project();
                 self.show_tab(PanelTab::Overview, cx);
             }
-            _ => {
-                self.open(Page::Project(project), cx);
-                cx.emit(TerminalChosen);
-            }
+            _ => self.open(Page::Project(project), cx),
         }
     }
 
@@ -132,6 +134,7 @@ impl Store {
             starting: Some(harness.into()),
             ..Start::new(project, place, true)
         });
+        self.derive_project();
         cx.notify();
         let input = EntryLaunchInput {
             harness: Some(harness.into()),

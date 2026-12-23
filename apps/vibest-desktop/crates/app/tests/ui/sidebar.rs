@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::Snapshot;
+use vibest_desktop::settings::{self, Marks};
 use vibest_desktop::store::Page;
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_state::panel_tabs::PanelTab;
@@ -77,6 +78,21 @@ fn a_machine_logs_in_and_upgrades_in_a_terminal(cx: &mut TestAppContext) {
     runs(cx, 1, "login");
     store.update(cx, |store, cx| store.set(upgrade, cx));
     runs(cx, 2, "upgrade");
+}
+
+#[gpui_kit::test]
+fn the_settings_say_how_a_project_is_marked(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let dot = format!("project-dot-{}", groups_of(&snapshot)[0].key);
+    let (window, _) = open_window(cx, snapshot);
+    for marks in [Marks::Color, Marks::Letter] {
+        cx.update(|cx| settings::change(cx, |settings| settings.project_marks = marks));
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, _| {
+            assert_eq!(window.try_find(dot.clone()).is_some(), marks == Marks::Color);
+        })
+        .unwrap();
+    }
 }
 
 /// Opens the menu of the right mouse button on a project, and presses these keys in it.

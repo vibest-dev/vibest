@@ -4,8 +4,10 @@
 //!
 //! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use gpui_kit::base::TestSupportExt as _;
@@ -15,8 +17,8 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Subscription, Task, Window, div,
+    App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    Render, Styled, Subscription, Task, Window, div,
 };
 use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
@@ -159,10 +161,17 @@ struct Shown {
     _changes: Subscription,
 }
 
+/// The person followed the address of another terminal in the text.
+pub struct Named(pub String);
+
+impl EventEmitter<Named> for LiveTerminal {}
+
 pub struct LiveTerminal {
     place: Place,
     /// It has no session, so a person can end it here.
-    plain: bool,
+    pub plain: bool,
+    /// The addresses in its text that lead somewhere.
+    others: Rc<RefCell<Vec<String>>>,
     /// The folder it is in, where relative paths in its text start; None on another machine.
     folder: Option<PathBuf>,
     cores: Cores,
@@ -180,10 +189,11 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
-    pub fn new(place: Place, plain: bool, cores: Cores, cx: &mut Context<Self>) -> Self {
+    pub fn new(place: Place, cores: Cores, cx: &mut Context<Self>) -> Self {
         Self {
             place,
-            plain,
+            plain: false,
+            others: Rc::default(),
             folder: None,
             cores,
             shown: None,
@@ -218,6 +228,10 @@ impl LiveTerminal {
                 view.update(cx, |view, _| view.cwd = Some(folder));
             }
         }
+    }
+
+    pub fn set_others(&self, addresses: Vec<String>) {
+        self.others.replace(addresses);
     }
 
     fn view(&self) -> Option<&Entity<TerminalView>> {
@@ -293,6 +307,7 @@ impl LiveTerminal {
         let view = cx.new(|cx| {
             let mut view = TerminalView::attach_with_mode(core, address, SIZE, true, cx);
             view.cwd = folder;
+            view.live_terminals = self.others.clone();
             view
         });
         Shown {
@@ -301,6 +316,7 @@ impl LiveTerminal {
                     window.push_notification(Notification::error(body.clone()).title(title.clone()), cx);
                 }
                 TerminalEvent::Ended => cx.notify(),
+                TerminalEvent::Peek(address) => cx.emit(Named(address.clone())),
                 _ => {}
             }),
             _changes: cx.observe(&view, Self::settle),
@@ -359,7 +375,7 @@ impl Render for LiveTerminal {
                     view.update(cx, |view, _| view.right_click_to_program = !to_program);
                 });
                 menu.action_context(focus.clone())
-                    .menu("Copy", Box::new(keys::Copy))
+                    .menu_with_enable("Copy", Box::new(keys::Copy), shown.read(cx).selection().is_some())
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
                     .separator()

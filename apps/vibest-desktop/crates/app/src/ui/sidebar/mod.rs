@@ -17,12 +17,11 @@ use vibest_state::machine_links::machine_link_rows;
 
 use super::feedback::connection_note;
 use super::parts::{Reveal, color, drag_area, icon, icon_button, id};
-use super::settings;
 use super::shell::sidebar_toggle;
 use crate::store::{Page, Store};
 use crate::style::{
     BAR_TOP, BODY, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, SIDEBAR_FOOTER, SIDEBAR_HEADER, palette,
-    scaled, toggle_mode,
+    scaled,
 };
 use machines::machine_row;
 use projects::project_row;
@@ -169,14 +168,10 @@ fn header(store: &Entity<Store>, cx: &App) -> impl IntoElement + use<> {
         .child(sidebar_toggle(store, glyph, "Hide sidebar", cx))
 }
 
-/// The settings button. Until there are settings it switches between light and dark.
+/// The settings button.
 fn footer(store: &Entity<Store>, cx: &App) -> impl IntoElement + use<> {
-    let button = match settings::VIEW {
-        Some(_) => icon_button("settings", "settings", "Settings", false, cx)
-            .on_click(Store::on(store, |store, cx| store.open(Page::Settings, cx))),
-        None => icon_button("settings", "settings", "Switch between light and dark", false, cx)
-            .on_click(|_, window, cx| toggle_mode(window, cx)),
-    };
+    let button = icon_button("settings", "settings", "Settings", false, cx)
+        .on_click(Store::on(store, |store, cx| store.open(Page::Settings, cx)));
     h_flex()
         .flex_none()
         .h(scaled(SIDEBAR_FOOTER))

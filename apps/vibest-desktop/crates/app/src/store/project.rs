@@ -7,7 +7,7 @@ use vibest_api::types::{AttentionInfo, EnvironmentInfoStatus, IssueInfo};
 use vibest_state::focus::{
     AgentCard, Attention, Focus, OpenAsk, agent_cards, focus_of, merge_issues, open_attention, open_issue_count,
 };
-use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, group_agents};
+use vibest_state::groups::{ProjectGroup, ProjectMember, group_agents};
 use vibest_state::model::Session;
 use vibest_state::panel_data::steady_agents;
 use vibest_state::project_tabs::TabEntry;
@@ -36,7 +36,8 @@ pub fn session_of<'g>(group: &'g ProjectGroup, tab: &TabEntry) -> Option<&'g Ses
 
 /// What the panel of an open project shows. It owns its data, so the window keeps it from one change to the next.
 pub struct ProjectData {
-    /// The project on the machine of the open conversation: its folder, issues and attention are the ones shown.
+    /// The project on the machine of the conversation or the start page: its folder, issues and attention are the ones
+    /// shown.
     pub member: ProjectMember,
     /// The folder the open conversation works in.
     pub directory: String,
@@ -65,8 +66,12 @@ fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Atten
         .collect()
 }
 
-pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup, session: Option<&Session>) -> Option<ProjectData> {
-    let member = active_project_member(group, session)?;
+pub fn project_data(
+    snapshot: &Snapshot,
+    group: &ProjectGroup,
+    member: &ProjectMember,
+    session: Option<&Session>,
+) -> ProjectData {
     let at = key(member);
     let listed = snapshot.issues.get(&at);
     let updates: Vec<IssueInfo> = snapshot
@@ -87,7 +92,7 @@ pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup, session: Option<&
     let cards = agent_cards(&group.sessions, &issues);
     let under = session.map(|s| group_agents(group, s)).unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
-    Some(ProjectData {
+    ProjectData {
         directory: here
             .map_or(&member.project.project.directory, |s| &s.session.directory)
             .to_string(),
@@ -98,7 +103,7 @@ pub fn project_data(snapshot: &Snapshot, group: &ProjectGroup, session: Option<&
         agents: steady_agents(&under, &issues),
         issues,
         member: member.clone(),
-    })
+    }
 }
 
 /// Open attention across every project, in sidebar order.

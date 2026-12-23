@@ -72,6 +72,7 @@ impl<T> Asked<T> {
 #[derive(Default)]
 struct ProjectPulls {
     list: Asked<PullList>,
+    /// What the filter menu chose; the words are in the search field, which is one for every project.
     filter: PullFilter,
     folds: Folds,
 }
@@ -123,6 +124,8 @@ pub struct Pulls {
     lists: HashMap<String, ProjectPulls>,
     /// By link.
     pages: HashMap<String, PullPage>,
+    /// The project on screen, and the links of the pull requests that have a tab there.
+    open: (String, Vec<String>),
     search: Entity<InputState>,
     menu: Option<Menu>,
     asking: Option<Task<()>>,
@@ -134,10 +137,11 @@ impl Pulls {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search pull requests"));
         let changes = [
             cx.observe(&store, |this, _, cx| this.locate(cx)),
-            cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
-                if let (InputEvent::Change, Some(list)) = (event, this.list_mut()) {
-                    list.filter.query = search.read(cx).value().to_string();
-                    list.folds.search.clear();
+            cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    for list in this.lists.values_mut() {
+                        list.folds.search.clear();
+                    }
                     cx.notify();
                 }
             }),
@@ -149,6 +153,7 @@ impl Pulls {
             pull: None,
             lists: HashMap::new(),
             pages: HashMap::new(),
+            open: Default::default(),
             search,
             menu: None,
             asking: None,
@@ -161,6 +166,7 @@ impl Pulls {
     /// Shows the pull request the panel has open, else the list of the project. GitHub is asked only while the page is on
     /// screen.
     fn locate(&mut self, cx: &mut Context<Self>) {
+        self.forget_closed(cx);
         let store = self.store.read(cx);
         if !on_screen(store, PanelTab::Prs) {
             self.asking = None;
@@ -199,6 +205,20 @@ impl Pulls {
         cx.notify();
     }
 
+    /// Forgets the page of a pull request once its tab is closed.
+    fn forget_closed(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let Some(group) = store.group() else { return };
+        let files = store.panel().files.iter().filter(|file| file.pull.is_some());
+        let open = (group.key.clone(), files.map(|file| file.path.clone()).collect());
+        let (project, before) = std::mem::replace(&mut self.open, open);
+        // Those of another project are still open there.
+        if project == self.open.0 {
+            self.pages
+                .retain(|url, _| !before.contains(url) || self.open.1.contains(url));
+        }
+    }
+
     fn shown_list(&self) -> Option<&ProjectPulls> {
         let (key, _) = self.project.as_ref()?;
         self.lists.get(key)
@@ -211,7 +231,7 @@ impl Pulls {
 
     /// Asks for what is shown once a minute; `now` does not wait for the minute since the last time.
     fn ask(&mut self, now: bool, cx: &mut Context<Self>) {
-        let Some((key, github)) = self.project.clone() else {
+        let Some((key, _)) = &self.project else {
             self.asking = None;
             return;
         };
@@ -226,6 +246,10 @@ impl Pulls {
             let mut rest = rest;
             loop {
                 cx.background_executor().timer(rest).await;
+                // As it is now: its repositories and sessions change while the page is open.
+                let Ok(Some((key, github))) = this.update(cx, |this, _| this.project.clone()) else {
+                    return;
+                };
                 let shown = match &pull {
                     Some(pull) => {
                         let detail = github.detail(&exec, &pull.repository, pull.tab.number).await;

@@ -6,7 +6,7 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, Styled, Window, div,
@@ -56,10 +56,13 @@ impl StartPage {
             }
         })
         .detach();
-        cx.observe_in(&store, window, |this, _, window, cx| this.follow(window, cx))
-            .detach();
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            let typing = window.has_focused_input(cx) || window.has_active_dialog(cx);
+            this.follow(!typing, window, cx);
+        })
+        .detach();
         cx.subscribe_in(&store, window, |this, _, _: &TerminalChosen, window, cx| {
-            if this.shown {
+            if this.store.read(cx).start().is_some() {
                 this.task.update(cx, |task, cx| task.focus(window, cx));
             }
         })
@@ -73,26 +76,25 @@ impl StartPage {
             picked: None,
             note: None,
         };
-        page.follow(window, cx);
+        page.follow(true, window, cx);
         page
     }
 
-    /// Takes the draft of the project whose start page is on screen, and the keyboard when it comes there.
-    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Takes the draft of the project whose start page is on screen, and a `free` keyboard when it comes there.
+    fn follow(&mut self, free: bool, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         let store = self.store.read(cx);
         let project = store.start().and(store.group()).map(|group| group.key.clone());
         let shown = std::mem::replace(&mut self.shown, project.is_some());
         let Some(project) = project else { return };
-        let same = self.project.as_ref() == Some(&project);
-        if !same {
+        if self.project.as_ref() != Some(&project) {
             let typed = self.task.read(cx).value();
             let draft = switch_draft(&mut self.drafts, self.project.as_deref(), &typed, &project);
             self.task.update(cx, |task, cx| task.set_value(draft, window, cx));
             self.project = Some(project);
             self.note = None;
         }
-        if !shown || !same {
+        if !shown && free {
             self.task.update(cx, |task, cx| task.focus(window, cx));
         }
     }
