@@ -101,28 +101,29 @@ fn no_font_is_named_by_hand() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn each_weight_the_window_draws_has_a_face_of_its_own() {
+fn each_weight_and_slant_the_window_draws_has_a_face_of_its_own() {
     use gpui_kit::{Font, FontStyle, FontWeight, PlatformTextSystem as _, font};
     use vibest_desktop::style::{MONO, SANS};
 
     let text = gpui_platform_apple::AppleTextSystem::new();
     text.add_fonts(vibest_desktop::assets::fonts()).unwrap();
-    for (family, style, weights) in [
-        (SANS, FontStyle::Normal, &[400., 500., 600., 700.][..]),
-        (MONO, FontStyle::Normal, &[400., 500., 700.][..]),
-        (MONO, FontStyle::Italic, &[500., 700.][..]),
+    for (family, upright, italic) in [
+        (SANS, &[400., 500., 600., 700.][..], &[400.][..]),
+        (MONO, &[400., 500., 700.][..], &[500., 700.][..]),
     ] {
-        let faces: std::collections::HashSet<_> = weights
+        let styles = [(FontStyle::Normal, upright), (FontStyle::Italic, italic)];
+        let faces: std::collections::HashSet<_> = styles
             .iter()
-            .map(|weight| {
+            .flat_map(|(style, weights)| weights.iter().map(move |weight| (*style, *weight)))
+            .map(|(style, weight)| {
                 text.font_id(&Font {
-                    weight: FontWeight(*weight),
+                    weight: FontWeight(weight),
                     style,
                     ..font(family)
                 })
                 .unwrap()
             })
             .collect();
-        assert_eq!(faces.len(), weights.len(), "{family} {style:?} {weights:?}");
+        assert_eq!(faces.len(), upright.len() + italic.len(), "{family}");
     }
 }
