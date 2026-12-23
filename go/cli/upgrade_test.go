@@ -22,13 +22,22 @@ import (
 )
 
 func TestADeniedPackageManagerNamesTheSudoCommand(t *testing.T) {
-	shown := "npm install -g --prefix /usr/local @vibest/cli@0.2.0"
-	want := " It may not write there as you; install it as root with: sudo " + shown + ", then run vibest upgrade to move vibestd and the agents onto it."
-	if got := permissionFix(shown, "npm error code EACCES\nnpm error syscall mkdir"); got != want {
-		t.Fatalf("got %q", got)
-	}
-	if got := permissionFix(shown, "npm error code E404"); got != "" {
-		t.Fatalf("got %q", got)
+	npm := update.PackageInstall{Program: "npm", Args: []string{"install", "-g", "--prefix", "/opt/node", "@vibest/cli@0.2.0"}, Bin: update.GlobalBin{Dir: "/opt/node/bin"}}
+	pnpm := update.PackageInstall{Program: "pnpm", Args: []string{"add", "-g", "@vibest/cli@0.2.0"}, Bin: update.GlobalBin{Ask: true}}
+	for _, c := range []struct {
+		install update.PackageInstall
+		command string
+	}{
+		{npm, `sudo env PATH=/opt/node/bin:"$PATH" npm install -g --prefix /opt/node @vibest/cli@0.2.0`},
+		{pnpm, `sudo env PATH="$PATH" pnpm add -g @vibest/cli@0.2.0`},
+	} {
+		want := " It may not write there as you; install it as root with: " + c.command + ", then run vibest upgrade to move vibestd and the agents onto it."
+		if got := permissionFix(c.install, "npm error code EACCES\nnpm error syscall mkdir"); got != want {
+			t.Fatalf("got %q", got)
+		}
+		if got := permissionFix(c.install, "npm error code E404"); got != "" {
+			t.Fatalf("got %q", got)
+		}
 	}
 }
 

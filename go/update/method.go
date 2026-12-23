@@ -235,17 +235,38 @@ func pnpmHomeEnv(home string) []EnvVar {
 	}
 }
 
-func RemoveCommand(link, realPath string) string {
-	manager, _ := OwnerOf(realPath)
+func AsRoot(bin, command string) string {
+	path := `"$PATH"`
+	if bin != "" {
+		path = ShellQuote(bin) + ":" + path
+	}
+	return "sudo env PATH=" + path + " " + command
+}
+
+func RemoveCommand(entry PathVibest) string {
+	manager, _ := OwnerOf(entry.Real)
+	unlink := "rm " + ShellQuote(entry.Link)
+	if entry.LinkNeedsRoot {
+		unlink = "sudo " + unlink
+	}
+	uninstall, bin := "", ""
 	switch manager.Kind {
 	case ManagerBun:
-		return "bun remove -g @vibest/cli"
+		uninstall, bin = "bun remove -g @vibest/cli", joinPath(manager.Home, "bin")
 	case ManagerPnpm:
 		return "pnpm remove -g @vibest/cli"
 	case ManagerNpm:
-		return "npm uninstall -g --prefix " + ShellQuote(manager.Prefix) + " @vibest/cli"
+		uninstall, bin = "npm uninstall -g --prefix "+ShellQuote(manager.Prefix)+" @vibest/cli", joinPath(manager.Prefix, "bin")
+		if entry.PackagesNeedsRoot {
+			uninstall = AsRoot(bin, uninstall)
+		}
+	default:
+		return unlink
 	}
-	return "rm " + ShellQuote(link)
+	if entry.LinkDir == bin {
+		return uninstall
+	}
+	return uninstall + " && " + unlink
 }
 
 func ProbeBinaryVersion(argv []string, timeout time.Duration) (string, error) {

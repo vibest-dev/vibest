@@ -280,8 +280,8 @@ const checks: ReadonlyArray<Check> = [
         expect(
           two.code !== 0 &&
             two.stderr.includes("b-host has 2 vibest installs on PATH") &&
-            two.stderr.includes(`rm ${link}`) &&
-            two.stderr.includes(`rm ${second}`) &&
+            two.stderr.includes(`${link} ${OLDER_VERSION}, remove it with: rm ${link}\n`) &&
+            two.stderr.includes(`${second} ${NEWER_VERSION}, remove it with: rm ${second}\n`) &&
             two.stderr.includes("Nothing was changed there"),
           `environment upgrade to a B with two installs: ${two.code} ${two.stderr}${two.stdout}`,
         )

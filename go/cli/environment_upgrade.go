@@ -21,7 +21,8 @@ import (
 
 const loginPath = `r() { t=$(mktemp) || return; "$SHELL" "$1" env >"$t" 2>&1 & s=$!; (sleep 8; kill -9 $s) >/dev/null & w=$!; wait $s && sed -n "s/^PATH=//p" "$t" | tail -n 1; kill $w; rm -f "$t"; }; l=$(r -lic </dev/null 2>/dev/null); [ -n "$l" ] || l=$(r -lc </dev/null 2>/dev/null); PATH=$HOME/.local/bin:${l:+$l:}$PATH; export PATH; `
 
-const pathVibests = `o=$IFS; IFS=:; for d in $PATH; do IFS=$o; p=$d/vibest; [ -f "$p" ] && [ -x "$p" ] || continue; while [ -L "$p" ]; do l=$(readlink "$p"); case $l in /*) p=$l;; *) p=${p%/*}/$l;; esac; done; printf '%s\t%s\n' "$d/vibest" "$(cd -P "${p%/*}" && pwd -P)/${p##*/}"; done`
+const pathVibests = `o=$IFS; s=:; IFS=:; for d in $PATH; do IFS=$o; p=$d/vibest; [ -f "$p" ] && [ -x "$p" ] || continue; while [ -L "$p" ]; do l=$(readlink "$p"); case $l in /*) p=$l;; *) p=${p%/*}/$l;; esac; done; r=$(cd -P "${p%/*}" && pwd -P)/${p##*/}; case $s in *":$r:"*) continue;; esac; s=$s$r:; ` +
+	`printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$d/vibest" "$r" "$(cd -P "$d" && pwd -P)" "$("$d/vibest" --version 2>/dev/null | head -n 1)" "$([ -w "$d" ]; echo $?)" "$([ -w "${r%%/@vibest/*}" ]; echo $?)"; done`
 
 const probeMark = "vibest-probe"
 
@@ -88,9 +89,9 @@ func (t there) refusal(target string) error {
 	if len(t.found) > 1 {
 		each := make([]string, len(t.found))
 		for i, entry := range t.found {
-			each[i] = entry.Link + " (" + removal(entry) + ")"
+			each[i] = "\n  " + entry.Link + " " + entry.Version + ", " + removal(entry)
 		}
-		return errors.New("EnvironmentUpgradeFailed: " + target + " has " + strconv.Itoa(len(t.found)) + " vibest installs on PATH: " + strings.Join(each, ", ") + ". An environment keeps exactly one, and vibest does not choose which: remove all but one there, then run this again. Nothing was changed there")
+		return errors.New("EnvironmentUpgradeFailed: " + target + " has " + strconv.Itoa(len(t.found)) + " vibest installs on PATH:" + strings.Join(each, "") + "\nKeep one and remove the rest there, then run this again. Nothing was changed there")
 	}
 	if _, packaged := t.packaged(); len(t.found) == 0 || packaged {
 		return nil
@@ -105,16 +106,21 @@ func removal(entry update.PathVibest) string {
 	if _, owned := update.OwnerOf(entry.Real); !owned && entry.Link == entry.Real {
 		return "not a link: a wrapper script or a copy another tool manages; remove it with that tool"
 	}
-	return "remove it with: " + update.RemoveCommand(entry.Link, entry.Real)
+	return "remove it with: " + update.RemoveCommand(entry)
 }
 
 func foundVibests(lines []string) []update.PathVibest {
 	var found []update.PathVibest
 	for _, line := range lines {
-		link, real, ok := strings.Cut(line, "\t")
-		if ok && !slices.ContainsFunc(found, func(entry update.PathVibest) bool { return entry.Real == real }) {
-			found = append(found, update.PathVibest{Link: link, Real: real})
+		fields := strings.Split(line, "\t")
+		if len(fields) != 6 {
+			continue
 		}
+		version, ok := update.ExtractVersionFromOutput(fields[3])
+		if !ok {
+			version = "(version unreadable)"
+		}
+		found = append(found, update.PathVibest{Link: fields[0], Real: fields[1], LinkDir: fields[2], Version: version, LinkNeedsRoot: fields[4] != "0", PackagesNeedsRoot: fields[5] != "0"})
 	}
 	return found
 }
@@ -140,6 +146,9 @@ func probe(target string) (there, error) {
 		return at, nil
 	}
 	version, ok := update.ExtractVersionFromOutput(facts[4])
+	if !ok && len(at.found) > 1 {
+		return there{}, at.refusal(target)
+	}
 	if !ok {
 		return there{}, errors.New("EnvironmentUpgradeFailed: cannot read the vibest version on " + target + " (vibest --version there printed " + strconv.Quote(facts[4]) + "), so it is not known to be older. Nothing was changed there")
 	}
@@ -249,7 +258,7 @@ func packageInstallOn(target string, at there, owned update.PathVibest) error {
 	shown := update.InstallCommandElsewhere(owned.Real, Version, at.platform).Shown()
 	progress("vibest on " + target + " (" + owned.Link + ") is a package-manager install, so it is upgraded the way it was installed: " + target + " fetches vibest " + Version + " from its npm registry, nothing is sent from here. Running there: " + shown + "…")
 	if err := runThere(target, false, nil, loginPath+shown); err != nil {
-		return errors.New("EnvironmentUpgradeFailed: " + shown + " on " + target + " " + err.Error() + ". Fix that there and run this again; or, to have this environment send the release archive instead, remove that install there (" + update.RemoveCommand(owned.Link, owned.Real) + ") and run this again")
+		return errors.New("EnvironmentUpgradeFailed: " + shown + " on " + target + " " + err.Error() + ". Fix that there and run this again; or, to have this environment send the release archive instead, remove that install there (" + update.RemoveCommand(owned) + ") and run this again")
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -25,8 +26,12 @@ type Finding struct {
 }
 
 type PathVibest struct {
-	Link string
-	Real string
+	Link              string
+	Real              string
+	LinkDir           string
+	Version           string
+	LinkNeedsRoot     bool
+	PackagesNeedsRoot bool
 }
 
 func FindVibestsOnPath(pathEnv string) []PathVibest {
@@ -40,11 +45,19 @@ func FindVibestsOnPath(pathEnv string) []PathVibest {
 		if err != nil || !isFile(real) {
 			continue
 		}
-		if !containsReal(found, real) {
-			found = append(found, PathVibest{Link: link, Real: real})
+		linkDir, err := canonicalize(dir)
+		if err != nil || containsReal(found, real) {
+			continue
 		}
+		packages, _, _ := strings.Cut(real, "/@vibest/")
+		found = append(found, PathVibest{Link: link, Real: real, LinkDir: linkDir, LinkNeedsRoot: needsRoot(linkDir), PackagesNeedsRoot: needsRoot(packages)})
 	}
 	return found
+}
+
+func needsRoot(dir string) bool {
+	const write = 2
+	return syscall.Access(dir, write) != nil
 }
 
 func containsReal(found []PathVibest, real string) bool {
@@ -61,11 +74,10 @@ func ExtraVibestsInPath(pathEnv string) []Finding {
 	if len(found) < 2 {
 		return nil
 	}
-	versions := make([]string, len(found))
 	var wg sync.WaitGroup
 	for i, entry := range found {
 		wg.Go(func() {
-			versions[i] = probeVersionText(entry.Link)
+			found[i].Version = probeVersionText(entry.Link)
 		})
 	}
 	wg.Wait()
@@ -75,14 +87,14 @@ func ExtraVibestsInPath(pathEnv string) []Finding {
 		if i == 0 {
 			findings = append(findings, Finding{
 				Mark: MarkNote,
-				Text: entry.Link + " " + versions[i] + " runs as vibest; " + strconv.Itoa(len(found)-1) + " more on PATH",
+				Text: entry.Link + " " + entry.Version + " runs as vibest; " + strconv.Itoa(len(found)-1) + " more on PATH",
 			})
 			continue
 		}
 		findings = append(findings, Finding{
 			Mark: MarkProblem,
-			Text: entry.Link + " " + versions[i] + " is also on PATH, behind the first",
-			Fix:  RemoveCommand(entry.Link, entry.Real),
+			Text: entry.Link + " " + entry.Version + " is also on PATH, behind the first",
+			Fix:  RemoveCommand(entry),
 		})
 	}
 	return findings

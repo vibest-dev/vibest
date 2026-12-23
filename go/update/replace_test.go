@@ -3,6 +3,7 @@ package update
 import (
 	"archive/tar"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -267,6 +268,37 @@ func TestDetectsShadowedAndUnreadableVibestBinariesOnPath(t *testing.T) {
 	}
 	if !reflect.DeepEqual(findings, want) {
 		t.Fatalf("findings = %#v", findings)
+	}
+}
+
+func TestAnotherNpmVibestOnPathComesWithACommandThatRemovesIt(t *testing.T) {
+	temp, err := filepath.EvalSymlinks(testkit.TempDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, prefix, byHand := temp+"/first", temp+"/node", temp+"/by-hand"
+	testkit.WriteExecutable(t, first+"/vibest", "#!/bin/sh\necho 'vibest v0.2.0'\n")
+	testkit.WriteExecutable(t, prefix+"/lib/node_modules/@vibest/cli/bin/vibest", "#!/bin/sh\necho 'vibest v0.1.0'\n")
+	testkit.Symlink(t, "../lib/node_modules/@vibest/cli/bin/vibest", prefix+"/bin/vibest")
+	testkit.Symlink(t, prefix+"/bin/vibest", byHand+"/vibest")
+	fix := func(dir string) string {
+		findings := ExtraVibestsInPath(first + ":" + dir)
+		if len(findings) != 2 || findings[1].Text != dir+"/vibest 0.1.0 is also on PATH, behind the first" {
+			t.Fatalf("findings = %#v", findings)
+		}
+		return findings[1].Fix
+	}
+
+	uninstall := "npm uninstall -g --prefix " + prefix + " @vibest/cli"
+	if got := fix(prefix + "/bin"); got != uninstall {
+		t.Fatalf("npm's own link: %s", got)
+	}
+	if got := fix(byHand); got != uninstall+" && rm "+byHand+"/vibest" {
+		t.Fatalf("a link made by hand: %s", got)
+	}
+	testkit.ReadOnlyUntilTheEnd(t, prefix+"/lib/node_modules", byHand)
+	if got := fix(byHand); got != "sudo env PATH="+prefix+`/bin:"$PATH" `+uninstall+" && sudo rm "+byHand+"/vibest" {
+		t.Fatalf("a prefix and a link of root: %s", got)
 	}
 }
 
