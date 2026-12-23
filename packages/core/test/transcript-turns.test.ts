@@ -6,11 +6,14 @@ import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { Attachments } from "@vibest/core/session/attachments"
+import { withAttachments } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ConfigProvider, Effect, Layer } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -22,9 +25,22 @@ const pi: LoadedHarness = {
   transcript: (_source, from) => Effect.sync(() => record.slice(from)),
 }
 
+const PICTURE = "/vibest/ses/files/shot.png"
+
+const attachments = Attachments.layer.pipe(
+  Layer.provide([
+    FileSystem.layerNoop({
+      readFile: (path) => (path === PICTURE ? Effect.succeed(new Uint8Array([1, 2, 3])) : Effect.die(path)),
+    }),
+    Path.layer,
+    Layer.succeed(Layout, { sessionFolder: () => "/vibest/ses" } as never),
+  ]),
+)
+
 const layer = Transcript.layer.pipe(
   Layer.provideMerge(databaseWithSql(memorySqlOnly)),
   Layer.provide([
+    attachments,
     Layer.mock(Harnesses.Service, { all: [pi], find: () => pi }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
   ]),
@@ -157,5 +173,24 @@ describe("Transcript turns", () => {
           ["c1:2", execution, late, "vibest", "A note"],
         ])
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a file the person sent shows as a part of their message, without the line that names its path", () =>
+    Effect.gen(function* () {
+      const { inbox, transcript, deliver } = yield* start
+      const sent = withAttachments("What is wrong here?", [PICTURE])
+      const row = (yield* inbox.sendOnce(S, sent))!.row!
+      yield* deliver([row.id])
+      say("user", 100_500, text(sent))
+
+      const page = yield* transcript.page(S, { limit: 50 })
+      assert.deepStrictEqual(page.messages[0]!.parts, [
+        { type: "text", text: "What is wrong here?" },
+        T.file("file:shot.png", "image/png", "", "shot.png", 0),
+      ])
+
+      const { part } = yield* transcript.part(S, "file:shot.png")
+      assert.strictEqual(part.type === "file" && part.url, "data:image/png;base64,AQID")
+    }).pipe(Effect.provide(layer)),
   )
 })

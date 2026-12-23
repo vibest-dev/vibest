@@ -623,9 +623,9 @@ export const InvalidAgent = Schema.Struct({
 
 export type InvalidAgent = typeof InvalidAgent.Type
 
-export const Attachments = Schema.optional(
-  Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
-)
+const Attachment = Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })
+
+export const Attachments = Schema.optional(Schema.Array(Attachment))
 
 export const RunInput = Schema.Struct({
   environmentId: Schema.optional(Environment.Id),
@@ -657,9 +657,42 @@ export const SendInput = Schema.Struct({
   requestId: Schema.optional(RequestId),
   actor: Schema.optional(SessionActor),
   delivery: Schema.optional(Delivery),
+  files: Attachments.annotate({
+    description:
+      "Files and pictures of the person: vibest puts them into the session's files folder and names their paths after the text",
+  }),
 }).annotate({ identifier: "SessionSendInput" })
 
 export type SendInput = typeof SendInput.Type
+
+export const QueuedMessage = Schema.Struct({
+  messageId: Schema.Int,
+  sender: Schema.optionalKey(InboxActor).annotate({ description: "Who sent it; absent for the person" }),
+  text: Schema.String,
+  files: Schema.Array(Schema.String).annotate({ description: "The names of the files sent with it" }),
+  delivery: Delivery,
+}).annotate({ identifier: "SessionQueuedMessage" })
+
+export type QueuedMessage = typeof QueuedMessage.Type
+
+export const Queue = Schema.Struct({ data: Schema.Array(QueuedMessage) }).annotate({ identifier: "SessionQueue" })
+
+export const TakenBack = Schema.Struct({ text: Schema.String, files: Schema.Array(Attachment) }).annotate({
+  identifier: "SessionTakenBack",
+})
+
+export type TakenBack = typeof TakenBack.Type
+
+export class MessageNotQueued extends GuidedError<MessageNotQueued>()(
+  "MessageNotQueued",
+  { sessionId: Schema.String, messageId: Schema.Number },
+  404,
+  (e) => ({
+    message: `message ${e.messageId} to ${e.sessionId} is not waiting, or another agent sent it`,
+    action: "Read the session's queue again; nothing was taken back.",
+    actionBy: "user",
+  }),
+) {}
 
 export const HandoffInput = Schema.Struct({
   harness: Schema.optional(

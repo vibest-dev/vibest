@@ -10,6 +10,8 @@ import type { Answered } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
+import { type Attachment, Attachments } from "./attachments.ts"
+import { withAttachments } from "./replies.ts"
 import { SessionStore, requireSession } from "./store.ts"
 
 export * as Sends from "./sends.ts"
@@ -24,6 +26,7 @@ export const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
   const fs = yield* FileSystem.FileSystem
   const secrets = yield* Secret.Service
+  const attachments = yield* Attachments.Service
 
   const send = Effect.fn("Sends.send")(function* (
     id: Session.Id,
@@ -32,6 +35,7 @@ export const make = Effect.gen(function* () {
     request?: string,
     delivery?: Delivery,
     answers?: Answered,
+    files: ReadonlyArray<Attachment> = [],
   ) {
     const session = yield* requireSession(sessionStore, id)
 
@@ -43,7 +47,8 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const sent = yield* inboxStore.sendOnce(id, secrets.redact(text), sender, request, delivery, answers)
+    const said = withAttachments(secrets.redact(text), yield* attachments.add(session, files).pipe(Effect.orDie))
+    const sent = yield* inboxStore.sendOnce(id, said, sender, request, delivery, answers)
 
     if (!sent?.row)
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
@@ -150,5 +155,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, RemoteStore.node, PlatformNode.fileSystem, Secret.node],
+  deps: [SessionStore.node, InboxStore.node, RemoteStore.node, PlatformNode.fileSystem, Secret.node, Attachments.node],
 })

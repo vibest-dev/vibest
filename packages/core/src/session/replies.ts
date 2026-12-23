@@ -67,6 +67,24 @@ export const sessionEnvelope = (
     ["message", message],
   )
 
+export const withAttachments = (text: string, files: ReadonlyArray<string>) =>
+  [text, files.map((file) => `<attachment>${escapeText(file)}</attachment>`).join("\n")].filter(Boolean).join("\n\n")
+
+const ATTACHED = /(?:^|\n\n)((?:<attachment>[^\n]*<\/attachment>\n?)+)$/
+
+const unescapeText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+
+export const splitAttachments = (text: string) => {
+  const attached = ATTACHED.exec(text)
+
+  if (attached === null) return { text, files: [] }
+
+  return {
+    text: text.slice(0, attached.index),
+    files: [...attached[1]!.matchAll(/<attachment>([^\n]*)<\/attachment>/g)].map(([, file]) => unescapeText(file!)),
+  }
+}
+
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
 export const envelopeOf = (sender: Actor, message: string, local: Environment.Id) => {

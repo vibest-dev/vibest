@@ -3,6 +3,7 @@ import { PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { Attachments } from "@vibest/core/session/attachments"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
@@ -59,6 +60,7 @@ const transcript = Transcript.layer.pipe(
           ) as never,
       }),
       Layer.mock(InboxStore.Service, {}),
+      Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ),

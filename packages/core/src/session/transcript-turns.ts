@@ -50,6 +50,10 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
   return { ...execution, files: [...files.values()], commands }
 }
 
+export interface Handed extends InboxRow {
+  readonly parts: ReadonlyArray<T.Part>
+}
+
 const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
 
 const textOf = (message: T.Message) =>
@@ -57,9 +61,9 @@ const textOf = (message: T.Message) =>
 
 const ANNOUNCED = [WAKE_LINE, SPILLED]
 
-export const withSenders = (messages: Messages, handed: ReadonlyMap<number, ReadonlyArray<InboxRow>>): Messages => {
+export const withSenders = (messages: Messages, handed: ReadonlyMap<number, ReadonlyArray<Handed>>): Messages => {
   const waiting = new Map(handed)
-  const found = new Map<string, ReadonlyArray<InboxRow>>()
+  const found = new Map<string, ReadonlyArray<Handed>>()
 
   const take = ({ id, metadata: { executionId = 0 } }: T.Message, isIn: (row: InboxRow) => boolean) => {
     const rows = waiting.get(executionId) ?? []
@@ -104,10 +108,7 @@ export const withSenders = (messages: Messages, handed: ReadonlyMap<number, Read
         messageId: row.id,
         ...(row.sender.type !== "user" && { sender: row.sender }),
       },
-      parts: [
-        ...detailOf([row]).map(({ text }) => ({ type: "text" as const, text })),
-        ...(n === 0 ? message.parts.filter((part) => part.type !== "text") : []),
-      ],
+      parts: [...row.parts, ...(n === 0 ? message.parts.filter((part) => part.type !== "text") : [])],
     }))
   })
 }
