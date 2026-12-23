@@ -587,6 +587,15 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
     frame(cx, window);
     types_into(cx, window, &core, "c", channel_of(&calls, "t80").unwrap());
 
+    press(cx, window, "f2");
+    until(cx, window, |window| window.try_find("ok").is_some());
+    cx.update_window(window.into(), |_, window, cx| window.input("build server", cx))
+        .unwrap();
+    press(cx, window, "enter");
+    until(cx, window, |window| window.try_find("ok").is_none());
+    store.read_with(cx, |store, _| assert_eq!(store.tab().unwrap().label(), "build server"));
+    types(cx, window, &core, "n", channel_of(&calls, "t80").unwrap());
+
     let edge = bounds(cx, window, "pane-edge-0").center();
     let to = point(whole.left() + whole.size.width * 0.7, edge.y);
     let groups = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.groups().as_ptr());
