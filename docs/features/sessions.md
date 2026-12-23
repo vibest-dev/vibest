@@ -327,23 +327,32 @@ session's folder when a turn starts and when it ends, for every harness. All thr
   too. Commits, the branch and the index stay as they are, and the agent is not told. Going back to before a later turn
   puts its files back again.
 - `vibest turn restore <session>` returns the files to what they were before going back, with everything a person had
-  changed then. The answer of going back names this command in `undo`. One such state is kept: going back a second time
-  replaces it only when a file was changed in between.
+  changed then. The answer of going back names this command in `undo`.
 
-Going back is refused, and no file is changed: while the session is in a turn (`SessionBusy`); when another session
-worked in the same folder since the turn began (`TurnRestoreRefused`, `shared`), since its work would be undone too; and
-when it would undo a change made outside the session's turns, which the answer lists (`TurnRestoreRefused`, `changed`).
-Only the last one goes on with `--yes`.
+Both list every file they would write or remove, mark those that were changed outside the session's turns, and ask
+`[Y/n]`. `--yes` goes on without asking; outside a terminal the command prints the list as JSON and exits 1 without it.
+The operation (`experimental.session.turnRestore`) is the same in two calls: without `yes` it changes nothing and answers
+the list, with `yes` it goes back.
 
-Going back removes only files that were made since the turn began and are in the state saved just before going back, so a
-file Git ignores stays as it is, also one that only a `.gitignore` line of the undone turns ignored (it is then an
-ordinary new file). One kind of ignored file is written over: a file that was not ignored when the turn began. It is saved,
-and named by the question, as any other.
+Going back is refused, and no file is changed, while the session is in a turn (`SessionBusy`), and when another session
+worked in the same folder since the turn began (`TurnRestoreRefused`), since its work would be undone too.
+
+Going back writes only files that differ from the state saved just before it, and removes only files that were made since
+the turn began and are in that state. So these stay as they are: a file Git ignores, also one that only a `.gitignore`
+line of the undone turns ignored (it is then an ordinary new file); a file whose changes Git was told not to look at
+(`git update-index --assume-unchanged` or `--skip-worktree`); and a folder with ignored files that stands where the turn
+began with a file or a link, which is then not put back. One kind of ignored file is written over: a file that was not
+ignored when the turn began. It is saved, and listed, as any other.
+
+Going back a second time replaces the state to return to only when a file was changed in between. The earlier state is
+then kept too, but `vibest turn restore` no longer returns to it; the question names the files that only it holds
+(`older`). Git still has them: `git for-each-ref refs/vibest/turns/<session id>` lists it as `undone-<tree>`, and
+`git show <ref>:<file>` prints a file of it.
 
 The files are saved as Git objects of the repository itself: a tree with every file Git does not ignore, written through
 an index of vibest's own (`turns.index` in the session's folder of the project), and kept by
 `refs/vibest/turns/<session id>/<turn>/before` and `after`, and, after going back, `back` (the files as going back left
-them) and `undone` (the files before it). No commit is made, and the
+them), `undone` (the files before it) and `undone-<tree>` (the files before an earlier one). No commit is made, and the
 repository's index, branch and hooks are not touched. Unchanged files take no space. Archiving the session deletes its
 refs, and Git's own `git gc` then removes the objects.
 
