@@ -30,6 +30,7 @@ use vibest_api::{Client, Target};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, is_disconnected, shown_status};
 
+use crate::glass;
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, palette};
@@ -534,7 +535,7 @@ impl Render for Desktop {
         let sidebar = sidebar::sidebar(self, cx);
         h_flex()
             .size_full()
-            .bg(color(p.chrome))
+            .bg(glass::chrome(cx))
             .text_size(px(BODY))
             .text_color(color(p.foreground))
             .child(sidebar)

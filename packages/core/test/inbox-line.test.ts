@@ -1,12 +1,14 @@
 import { assert, describe, it } from "@effect/vitest"
-import { detailOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
+import { spillFile, spillNotice } from "@vibest/core/inbox/spill"
+import { detailOf, envelopeOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
 import { Environment } from "@vibest/schema/environment"
-import type { Actor } from "@vibest/schema/event"
+import type { Actor, SessionActor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
+import { formatDelivery } from "@vibest/schema/session"
 
 const A = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
 
-const alpha: Actor = {
+const alpha: SessionActor = {
   type: "session",
   environmentId: Environment.Id.make("11111111-1111-4111-8111-111111111111"),
   sessionId: A,
@@ -51,5 +53,31 @@ describe("delivery detail", () => {
     assert.deepStrictEqual(detailOf([row(noticeEnvelope("nothing sent"), { type: "plugin", plugin: "reminder" })]), [
       { sender: { type: "plugin", plugin: "reminder" }, text: "nothing sent" },
     ])
+  })
+
+  it("a sender in another environment is named with it in the envelope and the list, never in the header", () => {
+    const texts = (local: Environment.Id) => {
+      const text = envelopeOf(alpha, "hello", local)
+      const inbox = [{ id: 1, sender: alpha, recipient: null, text, status: "pending", delivery: "queue" }] as const
+
+      return {
+        text,
+        header: formatDelivery(detailOf(inbox)),
+        file: spillFile(inbox, local),
+        notice: spillNotice(inbox, "/f", local),
+      }
+    }
+
+    const near = texts(alpha.environmentId)
+    assert.strictEqual(near.header, `Message from @General · Alpha (${A})\nhello`)
+    assert.strictEqual(near.text, sessionEnvelope(A, "hello"))
+    assert.include(near.file, `From session ${A} (inbox #1)`)
+    assert.include(near.notice, `[session ${A}] hello`)
+
+    const far = texts(Environment.Id.make("22222222-2222-4222-8222-222222222222"))
+    assert.strictEqual(far.header, near.header)
+    assert.strictEqual(far.text, sessionEnvelope(A, "hello", { environmentId: alpha.environmentId }))
+    assert.include(far.file, `From session ${A} on ${alpha.environmentId} (inbox #1)`)
+    assert.include(far.notice, `[session ${A} on ${alpha.environmentId}] hello`)
   })
 })

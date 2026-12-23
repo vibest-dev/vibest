@@ -1,5 +1,5 @@
-//! Kit's component icons, the Lucide icons the views use beyond them, and the harness icons (assets/harness, the ones
-//! herdr-app draws harness tiles with).
+//! Kit's component icons, the Lucide icons the views use beyond them, the harness icons (assets/harness, the ones
+//! herdr-app draws harness tiles with), and the fonts (assets/fonts).
 
 use std::borrow::Cow;
 
@@ -58,6 +58,27 @@ harness_icons!(
     "qoder",
     "crush",
     "shell"
+);
+
+macro_rules! fonts {
+    ($($file:literal),* $(,)?) => {
+        /// Geist and Geist Mono (style::SANS, style::MONO), a file for each weight.
+        pub fn fonts() -> Vec<Cow<'static, [u8]>> {
+            vec![$(Cow::Borrowed(include_bytes!(concat!("../assets/fonts/", $file, ".ttf")).as_slice())),*]
+        }
+    };
+}
+
+fonts!(
+    "Geist-Regular",
+    "Geist-Medium",
+    "Geist-SemiBold",
+    "Geist-Bold",
+    "GeistMono-Regular",
+    "GeistMono-Medium",
+    "GeistMono-Bold",
+    "GeistMono-MediumItalic",
+    "GeistMono-BoldItalic",
 );
 
 pub struct AppAssets;

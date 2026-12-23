@@ -178,8 +178,13 @@ export const pinnedOwner = (sql: SqlClient.SqlClient) =>
     Effect.orDie,
   )
 
+export const sameEnvironment = (
+  sender: { readonly type: string; readonly environmentId?: string | null },
+  local: Environment.Id,
+) => sender.environmentId === local
+
 export const localSessionOf = (sender: InboxRow["sender"], local: Environment.Id) =>
-  sender.type === "session" && sender.environmentId === local ? sender.sessionId : undefined
+  sender.type === "session" && sameEnvironment(sender, local) ? sender.sessionId : undefined
 
 export const sendingSession = (sender: InboxRow["sender"] | undefined) =>
   sender?.type === "session" ? `${sender.environmentId}/${sender.sessionId}` : undefined
