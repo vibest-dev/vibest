@@ -328,7 +328,8 @@ const integration = (ctx: Context, sessionId: string) =>
           if (event.data.sessionID !== session) return
 
           if (event.type === "session.step.ended") live.clear()
-          else live.add(event.type === "session.text.delta" ? "text" : "reasoning", event.data.ordinal, event.data.delta)
+          else
+            live.add(event.type === "session.text.delta" ? "text" : "reasoning", event.data.ordinal, event.data.delta)
         })
 
       const ended = (event: ExecutionEvent) =>
