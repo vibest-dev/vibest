@@ -1,6 +1,7 @@
 //! The window in a headless GPUI test window, fed snapshots the connection loop makes from state fixtures played by a
 //! fake vibestd: no vibestd, no ~/.vibest. A module for each area, and here what they share.
 
+mod changes;
 mod files;
 mod hub;
 mod keys;
