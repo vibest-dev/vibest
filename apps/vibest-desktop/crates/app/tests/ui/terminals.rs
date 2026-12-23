@@ -836,8 +836,10 @@ fn close_extra_tabs_ends_the_terminals_of_a_project_after_a_question(cx: &mut Te
     until(cx, window, |window| {
         tabs.iter().all(|tab| window.try_find(tab.clone()).is_none())
     });
-    let killed = ["t80", "t81"].map(|id| json!({ "terminal": id }));
-    assert_eq!(asked(&calls, "terminal.kill"), killed);
+    // Each is asked for on its own, so either comes first.
+    let mut killed = asked(&calls, "terminal.kill");
+    killed.sort_by_key(|call| call["terminal"].to_string());
+    assert_eq!(killed, ["t80", "t81"].map(|id| json!({ "terminal": id })));
 }
 
 #[gpui_kit::test]
