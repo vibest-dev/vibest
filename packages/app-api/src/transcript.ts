@@ -1,9 +1,14 @@
+import { focusManager } from "@tanstack/react-query"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
 
 type Message = Schema.Message
+
+type Writing = Schema.Live["parts"]
+
+const NOTHING: Writing = []
 
 export interface Transcript {
   readonly messages: readonly Message[]
@@ -93,6 +98,8 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
   const { api, live } = useApp()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
+  const [writing, setWriting] = useState(NOTHING)
+  const written = useRef(NOTHING)
   const current = useRef<Transcript | null>(null)
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
@@ -154,6 +161,47 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     })
   }, [live, readNewer, environmentId, sessionId])
 
+  useEffect(() => {
+    let following = new AbortController()
+
+    const show = (parts: Writing) => {
+      written.current = parts
+      setWriting(parts)
+    }
+
+    const write = ({ parts }: Schema.Live) => {
+      if (parts.length > 0) return show(parts)
+      const recorded = written.current
+
+      readNewer()
+      enqueue(async () => {
+        if (written.current === recorded) show(NOTHING)
+      })
+    }
+
+    const follow = () => {
+      following.abort()
+      following = new AbortController()
+      show(NOTHING)
+
+      if (focusManager.isFocused())
+        void api.followText(sessionId, environmentId, write, following.signal).catch(() => undefined)
+    }
+
+    follow()
+    const unfocus = focusManager.subscribe(follow)
+
+    const unhear = live.hear((item) => {
+      if (item.type === "server.connected" && item.environmentId === environmentId) follow()
+    })
+
+    return () => {
+      unfocus()
+      unhear()
+      following.abort()
+    }
+  }, [api, enqueue, live, readNewer, environmentId, sessionId])
+
   const unecho = useCallback((text: string) => {
     const known = current.current
 
@@ -164,5 +212,5 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     if (at !== -1) commit({ ...known, echoes: known.echoes.filter((_, i) => i !== at) })
   }, [])
 
-  return { transcript, failed, loadOlder, echo, unecho }
+  return { transcript, writing, failed, loadOlder, echo, unecho }
 }

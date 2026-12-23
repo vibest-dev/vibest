@@ -29,6 +29,8 @@ import { mount, NO_CONTENT } from "./harness.tsx"
 
 const TRANSCRIPT = `GET /api/experimental/session/${RUNNER}/transcript`
 
+const LIVE = `${TRANSCRIPT}/live`
+
 const SEND = `POST /api/session/${RUNNER}/send`
 
 const QUEUE = `GET /api/experimental/session/${RUNNER}/queue`
@@ -133,6 +135,40 @@ describe("Agent view", () => {
 
     fireEvent.scroll(document.querySelector("[data-slot=chat-scroll]")!)
     expect(transcriptReads(app)).toEqual(["", "?before=b1"])
+  })
+
+  it("shows what the agent writes until the conversation has it", async () => {
+    let stream: ReadableStreamDefaultController<Uint8Array> | undefined
+
+    const follow = () =>
+      new Response(new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) }), {
+        headers: { "content-type": "text/event-stream" },
+      })
+
+    const write = (...parts: ReadonlyArray<{ readonly type: "text" | "reasoning"; readonly text: string }>) =>
+      stream!.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ parts })}\n\n`))
+
+    const app = await open([
+      [LIVE, follow],
+      [
+        `${TRANSCRIPT}?after=a1`,
+        transcriptPage([say("m5", "assistant", text("All **tests** pass now."))], { after: "a2" }),
+      ],
+    ])
+
+    await screen.findByText("Rebase onto main")
+    await waitFor(() => {
+      write({ type: "reasoning", text: "Check the branch" })
+      expect(screen.getByText("Thinking…")).toBeDefined()
+    })
+    write({ type: "reasoning", text: "Check the branch" }, { type: "text", text: "All **tests**" })
+    expect((await screen.findByText("tests")).tagName).toBe("STRONG")
+    expect(screen.queryByText("Thinking…")).toBeNull()
+
+    write()
+    await screen.findByText(/pass now/)
+    await waitFor(() => expect(screen.getAllByText("tests")).toHaveLength(1))
+    expect(transcriptReads(app)).toEqual(["", "?after=a1"])
   })
 
   it("reads with after on session.transcript.changed and merges the repeated last message", async () => {

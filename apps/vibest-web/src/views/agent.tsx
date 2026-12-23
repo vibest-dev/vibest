@@ -585,6 +585,30 @@ function MessageView({
   })
 }
 
+function WritingView({ parts }: { parts: Schema.Live["parts"] }) {
+  return (
+    <ChatTurn role="assistant">
+      {parts.map((part, i) =>
+        part.type === "text" ? (
+          <ChatMarkdown key={i} source={part.text} />
+        ) : (
+          <ChatFold
+            key={i}
+            label={
+              <>
+                <Glyph icon={BrainIcon} />
+                <Text tone="muted">{i === parts.length - 1 ? "Thinking…" : "Reasoning"}</Text>
+              </>
+            }
+          >
+            <CodeBlock>{part.text}</CodeBlock>
+          </ChatFold>
+        ),
+      )}
+    </ChatTurn>
+  )
+}
+
 function Waiting({
   message,
   disabled,
@@ -636,7 +660,16 @@ function useConversation(
 ) {
   const { api } = useApp()
   const disconnected = useDisconnected(where.environmentId)
-  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+
+  const {
+    transcript,
+    writing,
+    failed: unread,
+    loadOlder,
+    echo,
+    unecho,
+  } = useTranscript(where.sessionId, where.environmentId)
+
   const queue = useQueue(where)
   const requests = useRequests(where)
   const [text, setText] = useState("")
@@ -704,7 +737,7 @@ function useConversation(
     else if (atBottom.current) el.scrollTop = el.scrollHeight
 
     seen.current = { first, height: el.scrollHeight }
-  }, [transcript, queue, requests])
+  }, [transcript, writing, queue, requests])
 
   const onScroll = () => {
     const el = scroller.current!
@@ -738,6 +771,7 @@ function useConversation(
       {transcript?.messages.map((message) => (
         <MessageView delegation={delegation} key={message.id} message={message} where={where} />
       ))}
+      {writing.length === 0 ? null : <WritingView parts={writing} />}
       {echoes.map((message, i) => (
         <ChatTurn key={i} role="user">
           <Message from="me" meta="Sent">
