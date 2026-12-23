@@ -55,7 +55,7 @@ Or do it yourself:
    vibest
    ```
 
-   If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. When you have several coding agents, it then asks which one to open. Then your coding agent opens in this terminal.
+   If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. Vibest then asks which agent to start: press Enter for `coordinator`, the one that hands work to other agents. When you have several coding agents, the first run also asks which one to open. Then your coding agent opens in this terminal.
 
 Then type this to the agent:
 
@@ -86,7 +86,7 @@ The [getting started guide](docs/getting-started.md) says what you will see and 
 Vibest is a public beta. Until 1.0, the commands, the HTTP API and the plugin API may still change incompatibly; the [release notes](https://github.com/vibest-dev/vibest/releases) list every breaking change.
 
 - **Update:** `vibest upgrade`.
-- **Change your defaults:** `vibest config` prints them; `vibest config set defaultVibestHarness <harness>` changes the coding agent.
+- **Change your defaults:** `vibest config` prints them; `vibest config set defaultVibestHarness <harness>` changes the coding agent; `vibest config set defaultVibestAgent coordinator` stops the question about which agent to start.
 - **Remove:** see [Uninstall](docs/design/distribution.md#uninstall).
 - **Report a problem:** open an [issue](https://github.com/vibest-dev/vibest/issues) with what you did, what happened and the output of `vibest doctor`.
 - **Contribute:** start with [AGENTS.md](AGENTS.md).

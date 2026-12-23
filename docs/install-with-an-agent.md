@@ -65,7 +65,7 @@ If they have no preference, skip this: the first run of `vibest` asks.
 
 Tell the person these things, in their language and in a few lines:
 
-1. Open a new terminal, go to a project that is a Git repository with at least one commit, and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, press Enter. Only if you set the coding agent in step 4 or Vibest was already installed, add: when Vibest shows `Agent for this session:`, press Enter.
+1. Open a new terminal, go to a project that is a Git repository with at least one commit, and run `vibest`. If it offers to install herdr-core, the program that runs the agents' terminals, press Enter. When it shows `Agent for this session:`, press Enter.
 2. Type this first, translated:
 
    > Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.

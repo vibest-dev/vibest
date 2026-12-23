@@ -24,7 +24,7 @@ Or do it yourself:
    vibest
    ```
 
-   If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. When you have several coding agents, it then asks which one to open. Then your coding agent opens in this terminal.
+   If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. Vibest then asks which agent to start: press Enter for `coordinator`, the one that hands work to other agents. When you have several coding agents, the first run also asks which one to open. Then your coding agent opens in this terminal.
 
 ## Try it
 
