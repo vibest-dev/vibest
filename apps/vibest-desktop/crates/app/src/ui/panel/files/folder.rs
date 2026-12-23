@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::time::Duration;
 
 use gpui_kit::{Context, Task};
 use vibest_state::changes::FileStatus;
@@ -13,15 +12,10 @@ use vibest_state::file_meta::{
 use vibest_state::model::locale_compare;
 
 use crate::exec::{Command, Exec};
-use crate::watch_files::Watch;
+use crate::watch_files::{Watch, due};
 
 /// How many entries of a folder are shown.
 pub const PER_FOLDER: usize = 500;
-/// The folder is read this often while it is shown: a commit changes the marks without a change in the folder, and
-/// another machine tells nothing.
-const EVERY: Duration = Duration::from_secs(10);
-/// Many changes at once are read once.
-const SETTLE: Duration = Duration::from_secs(2);
 
 /// Lists `$1`: `d` or `f` and the name of each entry, one more than is shown.
 const LIST: &str = r#"n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do
@@ -135,10 +129,6 @@ impl Folder {
         let here = self.root.cwd.clone().filter(|_| self.root.on.is_none());
         self.following = Some(cx.spawn(async move |this, cx| {
             let watch = here.and_then(|folder| Watch::new(Path::new(&folder)));
-            let changed = async || match &watch {
-                Some(watch) => watch.changed().await,
-                None => std::future::pending().await,
-            };
             loop {
                 let read = this.update(cx, |this, cx| {
                     if this.reading.is_none() {
@@ -148,11 +138,7 @@ impl Folder {
                 if read.is_err() {
                     return;
                 }
-                cx.background_executor().timer(SETTLE).await;
-                tokio::select! {
-                    () = changed() => {}
-                    () = cx.background_executor().timer(EVERY - SETTLE) => {}
-                }
+                due(watch.as_ref(), cx.background_executor()).await;
             }
         }));
     }
