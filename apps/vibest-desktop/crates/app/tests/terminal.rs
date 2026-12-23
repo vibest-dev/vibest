@@ -296,8 +296,9 @@ fn the_last_screen_stays_until_the_terminal_is_back(cx: &mut TestAppContext) {
     let lost = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.lost);
     core.send(CHANNEL, hc::DATA, b"before");
     until(cx, |cx| shows(cx, "before"));
-    drop(core);
+    core.send(CHANNEL, hc::CLOSE, br#"{"reason":"server_stop"}"#);
     until(cx, lost);
+    drop(core);
 
     let refusal = json!({"code": -32000, "message": "mini is away", "data": {"kind": "unavailable"}});
     let (away, _fake) = FakeCore::open(&[], move |_| Err(refusal.clone()));

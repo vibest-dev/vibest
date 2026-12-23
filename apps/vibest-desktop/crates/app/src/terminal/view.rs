@@ -2,8 +2,8 @@
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
 //! over its own connection, `keys` says when Option is Alt, macOS makes the characters of typed keys, a file can be dropped right
 //! after typing, a view attaches, also again, only once its pane is laid out, dropping it detaches it even while it
-//! attaches, its last screen stays until a new attach has succeeded, a right click is left to the element around it, and
-//! Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
+//! attaches, its last screen stays until a new attach has succeeded, also after its core stopped, a right click is left to
+//! the element around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
 //!
 //! A pane showing one core terminal: bytes in from the core, frames drawn
 //! with GPUI, keys and mouse encoded by libghostty-vt and sent back.
@@ -27,6 +27,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 const OUTPUT_TIME_PER_TURN: Duration = Duration::from_millis(6);
+/// Why a stream closes while the core may start the terminal's program again. If it does not, the next attach is told
+/// that the terminal is finished.
+const COMES_BACK: [&str; 6] = ["size_control_lost", "server_stop", "host_shutdown", "holder_lost", "stopped_by_restart", "signaled"];
 
 fn output_turn(
     first: Stream,
@@ -674,7 +677,7 @@ impl TerminalView {
                         size_changed |= g.resize_vt(cols, rows);
                     }
                     Stream::SizeControl { .. } => {}
-                    Stream::Closed(why) if why["reason"] == "size_control_lost" => {
+                    Stream::Closed(why) if why["reason"].as_str().is_some_and(|reason| COMES_BACK.contains(&reason)) => {
                         g.channel = None;
                         self.lost = true;
                         cx.notify();
@@ -3163,7 +3166,7 @@ impl Render for TerminalView {
         } else if let Some(selected) = search_progress.selected {
             format!("{} / {}", selected + 1, search_progress.total)
         } else {
-            format!("{} matches", search_progress.total)
+            format!("{} {}", search_progress.total, if search_progress.total == 1 { "match" } else { "matches" })
         };
         let address = self.address.clone();
 
