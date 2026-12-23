@@ -31,7 +31,14 @@ fn connect(fixture: Option<serde_json::Value>, wake: Arc<Notify>) -> (Snapshots,
         .build()
         .expect("tokio runtime");
     let client = match fixture {
-        Some(fixture) => FakeVibestd::from_state_fixture(&fixture).client(),
+        Some(fixture) => {
+            let vibestd = FakeVibestd::from_state_fixture(&fixture);
+            vibestd.data().otherwise = Some(serde_json::json!({
+                "_tag": "NoAnswer",
+                "message": "The fixture has no answer to this.",
+            }));
+            vibestd.client()
+        }
         None => {
             let path = Socket::default_path().expect("HOME or VIBEST_HOME is set");
             Client::new(Socket::new(path, runtime.handle().clone()))

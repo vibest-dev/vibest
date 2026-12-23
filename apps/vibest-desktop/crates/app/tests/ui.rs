@@ -8,13 +8,15 @@ use std::time::Duration;
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::Notify;
+use vibest_api::Target;
 use vibest_api::types::EnvironmentInfoStatus;
-use vibest_desktop::fake::FakeVibestd;
+use vibest_desktop::fake::{FakeVibestd, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
 use vibest_desktop::ui::{Desktop, Page, Start, Tab};
+use vibest_state::model::Session;
 
 /// What the connection loop shows once it has read every list of a fixture.
 fn snapshot_of(name: &str) -> Arc<Snapshot> {
@@ -28,8 +30,8 @@ fn snapshot_of(name: &str) -> Arc<Snapshot> {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let client = FakeVibestd::from_state_fixture(&fixture).client();
-        let (live, mut snapshots) = Live::new(client, Duration::from_secs(3600), Arc::new(Notify::new()));
+        let vibestd = FakeVibestd::from_state_fixture(&fixture);
+        let (live, mut snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::new(Notify::new()));
         tokio::spawn(live.run());
         loop {
             snapshots.changed().await.unwrap();
@@ -43,8 +45,23 @@ fn snapshot_of(name: &str) -> Arc<Snapshot> {
 
 const RESOLVE: &str = "POST /api/attention/resolve";
 
+fn read_of(session: &Session) -> String {
+    format!("GET /api/session/{}/read", session.id())
+}
+
+/// A vibestd that answers what the project page asks by itself: the screen of its selected session.
+fn with_screens(snapshot: &Snapshot) -> FakeVibestd {
+    let vibestd = FakeVibestd::default();
+    let screens = snapshot.state.sessions.iter().map(|session| {
+        let read = format!("{} {}", read_of(session), session.environment_id());
+        (read, json!({ "text": "$ vibest ls" }))
+    });
+    vibestd.data().answers.extend(screens);
+    vibestd
+}
+
 fn open(cx: &mut TestAppContext, snapshot: Arc<Snapshot>, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
-    open_on(cx, &FakeVibestd::default(), snapshot, start)
+    open_on(cx, &with_screens(&snapshot), snapshot, start)
 }
 
 /// Opens the window on a vibestd that keeps what it is asked.
@@ -131,24 +148,38 @@ fn attention_lists_every_open_request(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext) {
+fn the_check_resolves_the_selected_request_and_it_leaves_the_list(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("attention");
     let groups = model::groups(&snapshot);
     let asks = model::open_asks(&snapshot, &groups);
-    let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
+    let first = model::ask_sections(&asks)[0].asks[0].ask;
+    let id = first.info.attention_id.to_string();
+    let (environment_id, project_id) = (first.environment_id, first.info.project_id.as_str());
     let vibestd = FakeVibestd::default();
+    let resolve = format!("{RESOLVE} {environment_id} {project_id}");
+    vibestd.data().answers.insert(resolve, page(&json!([])));
     let (window, desktop) = open_on(cx, &vibestd, snapshot.clone(), no_start());
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click("attention", cx);
         window.render_frame(cx);
-        window.click(format!("resolve-{first}"), cx);
+        assert!(window.try_find(format!("ask-{id}")).is_some());
+        window.click(format!("resolve-{id}"), cx);
         assert_eq!(desktop.read(cx).page(), &Page::Attention);
     })
     .unwrap();
     cx.run_until_parked();
-    let resolved: Vec<Option<Value>> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
-    assert_eq!(resolved, [Some(json!({ "attentionId": first }))]);
+    let asked: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|r| (r.target, r.body)).collect();
+    let target = Target::project(environment_id, project_id);
+    assert_eq!(asked, [(target, Some(json!({ "attentionId": id })))]);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find(format!("ask-{id}")).is_none(),
+            "the resolved item is gone"
+        );
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
@@ -267,7 +298,7 @@ fn the_title_bar_toggle_hides_and_shows_the_sidebar(cx: &mut TestAppContext) {
 fn a_new_snapshot_redraws_the_window(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let first = format!("project-{}", model::groups(&snapshot)[0].key);
-    let (window, desktop) = open_window(cx, Arc::default());
+    let (window, desktop) = open_on(cx, &with_screens(&snapshot), Arc::default(), no_start());
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find(first.clone()).is_none());
@@ -283,7 +314,7 @@ fn a_new_snapshot_redraws_the_window(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_first_snapshot_reads_the_selected_session_screen(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
-    let vibestd = FakeVibestd::default();
+    let vibestd = with_screens(&snapshot);
     open_on(cx, &vibestd, snapshot, no_start());
     cx.run_until_parked();
     assert!(
@@ -304,9 +335,9 @@ fn a_disconnected_machines_screen_is_read_once_it_is_back(cx: &mut TestAppContex
         .iter()
         .find_map(|g| g.tops.iter().find(|s| !s.local).map(|s| (g, s)))
         .expect("a session on another machine");
-    let vibestd = FakeVibestd::default();
+    let vibestd = with_screens(&back);
     let (window, desktop) = open_on(cx, &vibestd, Arc::new(gone), no_start());
-    let read = format!("GET /api/session/{}/read", there.id());
+    let read = read_of(there);
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click(format!("project-{}", group.key), cx);
@@ -334,7 +365,7 @@ fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     let asks = model::open_asks(&snapshot, &groups);
     let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
     let vibestd = FakeVibestd::default();
-    let refusal = json!({ "_tag": "AttentionNotOpen", "message": "a1 is already resolved" });
+    let refusal = json!({ "_tag": "AttentionNotFound", "message": "a1 is already resolved" });
     vibestd.data().answers.insert(RESOLVE.into(), refusal);
     let (window, _) = open_on(cx, &vibestd, snapshot.clone(), no_start());
     let resolve = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {

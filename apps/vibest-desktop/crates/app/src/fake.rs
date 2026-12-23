@@ -26,12 +26,23 @@ pub struct FakeData {
     /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`. An answer with a
     /// `_tag` refuses the call.
     pub answers: HashMap<String, Value>,
+    /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
+    /// fails the test.
+    pub otherwise: Option<Value>,
     /// Every request, in order.
     pub requests: Vec<Request>,
 }
 
 #[derive(Clone, Default)]
 pub struct FakeVibestd(Arc<Mutex<FakeData>>);
+
+/// The panic of a call without an answer is lost when a task of its own made the call; it leaves the lock poisoned.
+impl Drop for FakeVibestd {
+    fn drop(&mut self) {
+        let unanswered = self.0.is_poisoned() && !std::thread::panicking();
+        assert!(!unanswered, "a call had no answer: its own panic names it");
+    }
+}
 
 /// The method and path of a request, without its query.
 fn route(request: &Request) -> String {
@@ -72,7 +83,7 @@ impl FakeData {
             "{environment} {}",
             request.target.project_id.as_deref().unwrap_or_default()
         );
-        self.requests.push(request);
+        self.requests.push(request.clone());
         if route == "GET /api/event" {
             return match self.streams.pop_front() {
                 Some(Stream::Events { events, open }) => {
@@ -86,10 +97,13 @@ impl FakeData {
         let known = [&project, &environment, &route]
             .into_iter()
             .find_map(|key| self.answers.get(key));
-        Ok(match known {
-            Some(known) => answer(known),
-            None => answer(&json!({ "_tag": "NoAnswer", "message": format!("the fake has no answer to {project}") })),
-        })
+        match known.or(self.otherwise.as_ref()) {
+            Some(known) => Ok(answer(known)),
+            None => panic!(
+                "the played vibestd has no answer to {} {} for {:?}",
+                request.method, request.path, request.target
+            ),
+        }
     }
 }
 
@@ -181,7 +195,7 @@ impl FakeVibestd {
         Self(Arc::new(Mutex::new(FakeData {
             streams,
             answers,
-            requests: vec![],
+            ..FakeData::default()
         })))
     }
 }
@@ -221,7 +235,26 @@ pub fn as_of(fixture: &mut Value, now: i64) {
 
 #[cfg(test)]
 mod tests {
+    use vibest_api::Target;
+
     use super::*;
+
+    #[tokio::test]
+    #[should_panic(expected = "no answer to GET /api/harness for Target { environment_id: Some(\"mini\")")]
+    async fn a_call_without_an_answer_fails_the_test_and_names_itself() {
+        let _ = FakeVibestd::default()
+            .client()
+            .harness_list(&Target::environment("mini"))
+            .await;
+    }
+
+    #[tokio::test]
+    #[should_panic(expected = "a call had no answer")]
+    async fn a_call_without_an_answer_fails_the_test_from_a_task_of_its_own_too() {
+        let vibestd = FakeVibestd::default();
+        let client = vibestd.client();
+        let _ = tokio::spawn(async move { client.harness_list(&Target::default()).await }).await;
+    }
 
     #[test]
     fn a_fixture_reads_as_written_just_now() {
