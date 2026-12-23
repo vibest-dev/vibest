@@ -6,8 +6,12 @@ mod keys;
 mod overlay;
 mod palette;
 mod panel;
+mod peek;
+mod saved;
 mod shell;
 mod sidebar;
+mod start;
+mod tabs;
 mod terminals;
 
 use std::sync::Arc;
@@ -102,6 +106,17 @@ pub fn open_on(
     snapshot: Arc<Snapshot>,
     start: Start,
 ) -> (WindowHandle<Root>, Entity<Store>) {
+    open_on_core(cx, vibestd, snapshot, start, Cores::new(|_| None))
+}
+
+/// Opens the window on the herdr-core that `cores` finds.
+pub fn open_on_core(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+    cores: Cores,
+) -> (WindowHandle<Root>, Entity<Store>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         terminal::init(cx);
@@ -110,7 +125,7 @@ pub fn open_on(
     let mut shown = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
         let store = cx.new(|_| {
-            let (cores, exec) = (Cores::new(|_| None), Exec::fake(|_| Output::default()));
+            let exec = Exec::fake(|_| Output::default());
             Store::new(snapshot, vibestd.client(), cores, exec)
         });
         shown = Some(store.clone());
@@ -120,6 +135,7 @@ pub fn open_on(
     (window, shown.unwrap())
 }
 
+#[track_caller]
 pub fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<ElementId>) {
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -128,6 +144,7 @@ pub fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<
     .unwrap();
 }
 
+#[track_caller]
 pub fn press(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str) {
     cx.update_window(window.into(), |_, window, cx| window.press(key, cx))
         .unwrap();
@@ -141,6 +158,7 @@ pub fn frame(cx: &mut TestAppContext, window: WindowHandle<Root>) {
         .unwrap();
 }
 
+#[track_caller]
 pub fn until(cx: &mut TestAppContext, window: WindowHandle<Root>, done: impl Fn(&Window) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {

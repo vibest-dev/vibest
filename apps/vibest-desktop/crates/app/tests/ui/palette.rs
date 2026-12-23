@@ -4,8 +4,12 @@ use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
 use vibest_desktop::store::{Page, PanelMode};
+use vibest_desktop::ui::live_terminal::Cores;
+use vibest_state::project_tabs::terminal_tab_key;
+use vibest_state::terminal_tabs::labels;
 
-use crate::{frame, groups_of, open_window, press, snapshot_of, tab};
+use crate::terminals::{default_core, shell, socket_of};
+use crate::{frame, groups_of, no_start, open_on_core, open_window, press, snapshot_of, tab, until, with_screens};
 
 /// Opens a list with its key, types a name and takes the first row.
 fn find(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str, name: &str) {
@@ -47,6 +51,25 @@ fn go_to_opens_the_project_and_the_session_that_are_typed(cx: &mut TestAppContex
     store.read_with(cx, |store, _| {
         let shown = store.tab().map(|shown| format!("tab-{}", shown.key()));
         assert_eq!(shown, Some(tab(session)));
+    });
+}
+
+#[gpui_kit::test]
+fn go_to_opens_the_terminal_that_is_typed(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let mut build = shell("t5", &labels(home.project.id()));
+    build["title"] = "the build".into();
+    let (_, _core) = default_core("go-to", vec![build]);
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("go-to")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), cores);
+    let key = terminal_tab_key(&home.place.environment_id, "t5");
+    until(cx, window, |window| window.try_find(format!("tab-{key}")).is_some());
+    find(cx, window, "cmd-p", "the build");
+    store.read_with(cx, |store, _| {
+        assert_eq!(store.tab().map(|shown| shown.key()), Some(key));
     });
 }
 

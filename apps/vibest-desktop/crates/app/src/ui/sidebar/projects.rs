@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use gpui_kit::base::{HoverCard, TestSupportExt as _};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{IconName, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, ClickEvent, ClipboardItem, Context, Div, Entity, InteractiveElement, IntoElement,
     ParentElement, PathPromptOptions, Stateful, StatefulInteractiveElement, Styled, Window, div,
@@ -156,20 +156,19 @@ fn project_menu(menu: PopupMenu, sidebar: &Entity<Sidebar>, key: &str, cx: &App)
     let store = &sidebar.read(cx).store;
     let shown = store.read(cx);
     let Some(group) = shown.group_of(key) else { return menu };
-    let item = |label: &'static str, icon: IconName| PopupMenuItem::new(label).icon(icon);
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     let mut menu = menu
-        .item(item("New session…", IconName::Plus).on_click(new_session(store, key)))
+        .item(PopupMenuItem::new("New session…").on_click(new_session(store, key)))
         .separator();
     if let Some(folder) = group.members.first().map(folder) {
         menu = menu.item(
-            item("Copy path", IconName::Copy)
+            PopupMenuItem::new("Copy path")
                 .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(folder.clone()))),
         );
     }
     if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
         menu = menu.item(
-            item("Open in Finder", IconName::Folder).on_click(move |_, _, cx| cx.open_with_system(Path::new(&folder))),
+            PopupMenuItem::new("Open in Finder").on_click(move |_, _, cx| cx.open_with_system(Path::new(&folder))),
         );
     }
     let extra = shown.tabs(key).iter().filter(|tab| tab.closable());
@@ -181,11 +180,11 @@ fn project_menu(menu: PopupMenu, sidebar: &Entity<Sidebar>, key: &str, cx: &App)
                 store.close_tab(&key, tab, cx);
             }
         });
-        menu = menu.item(item("Close extra tabs", IconName::Close).on_click(close));
+        menu = menu.item(PopupMenuItem::new("Close extra tabs").on_click(close));
     }
     let (sidebar, key) = (sidebar.clone(), key.to_string());
     menu.separator()
-        .item(item("Archive project", IconName::Inbox).on_click(move |_, window, cx| {
+        .item(PopupMenuItem::new("Archive project").on_click(move |_, window, cx| {
             sidebar.update(cx, |this, cx| this.archive(&key, false, window, cx));
         }))
 }

@@ -35,7 +35,6 @@ pub struct Sidebar {
     store: Entity<Store>,
     /// The projects and machines, scrolled to the project on screen.
     lists: Reveal,
-    copied_login: Option<String>,
     /// The project under the pointer.
     hovered: Option<String>,
     /// The project that was just added, until the lists have it.
@@ -56,7 +55,6 @@ impl Sidebar {
         Self {
             store,
             lists: Reveal::default(),
-            copied_login: None,
             hovered: None,
             added: None,
             control: None,
@@ -232,9 +230,9 @@ impl Render for Sidebar {
         let add_project = icon_button("add-project", "plus", "Add project", false, cx)
             .on_click(cx.listener(|this, _, window, cx| this.add_project(window, cx)));
         v_flex()
-            .w(scaled(store.sidebar_width()))
+            .flex_1()
+            .min_w_0()
             .h_full()
-            .flex_none()
             .child(header(&self.store, cx))
             .child(
                 v_flex()

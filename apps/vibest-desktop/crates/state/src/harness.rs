@@ -45,6 +45,18 @@ pub struct Harness {
     pub fix: Option<Vec<String>>,
 }
 
+impl Harness {
+    /// What its `fix` command does, for the row that runs it.
+    pub fn fix_label(&self) -> Option<&'static str> {
+        self.fix.as_ref()?;
+        match self.availability {
+            Availability::Outdated => Some("Update"),
+            Availability::Setup => Some("Set up"),
+            Availability::Available | Availability::Missing | Availability::Plugin => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HarnessList {
     pub environment_id: String,

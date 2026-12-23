@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use super::Opens;
-use crate::style::{BODY, palette, scaled};
+use crate::style::{BODY, CARD_INSET_X, palette, scaled};
 use crate::terminal::keys as terminal;
 use crate::ui::parts::{color, id, section_label};
 use crate::{glass, keys};
@@ -88,6 +88,7 @@ fn open(window: &mut Window, cx: &mut App) {
                     .id(id(format!("shortcut-{}", shortcut.name)))
                     .flex_none()
                     .h(scaled(ROW))
+                    .px(scaled(CARD_INSET_X))
                     .gap(scaled(6.))
                     .text_size(scaled(BODY))
                     .child(div().flex_1().min_w_0().truncate().child(shortcut.label.clone()))

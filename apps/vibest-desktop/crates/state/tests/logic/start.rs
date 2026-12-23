@@ -2,9 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 use vibest_state::harness::Harness;
-use vibest_state::start::{
-    KnownAgent, agent_rows, chosen_harness, first_prompt, harness_rows, next_menu_hover, short_path, switch_draft,
-};
+use vibest_state::start::{chosen_harness, first_prompt, harness_rows, short_path, switch_draft};
 
 use crate::input::{arg, list, maybe, text};
 
@@ -32,15 +30,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 .collect()
         }
         "harnessRows" => json!(harness_rows(&harnesses())),
-        "agentRows" => json!(agent_rows(
-            &arg::<Vec<KnownAgent>>(input, "known"),
-            arg(input, "failed")
-        )),
-        "nextMenuHover" => json!(next_menu_hover(
-            &arg::<Vec<String>>(input, "ids"),
-            maybe(input, "current"),
-            arg(input, "key")
-        )),
         _ => panic!("unknown call {call}"),
     }
 }
