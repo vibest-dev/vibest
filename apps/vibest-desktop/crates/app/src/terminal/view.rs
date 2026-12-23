@@ -1,9 +1,9 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/terminal.rs), Apache-2.0.
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
-//! over its own connection, Option is always Alt, a view attaches, also again, only once its pane is laid out, dropping
-//! it detaches it even while it attaches, its last screen stays until a new attach has succeeded, a right click is left
-//! to the element around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or
-//! herdr-app's menus are gone.
+//! over its own connection, Option is always Alt, macOS makes the characters of typed keys, a file can be dropped right
+//! after typing, a view attaches, also again, only once its pane is laid out, dropping it detaches it even while it
+//! attaches, its last screen stays until a new attach has succeeded, a right click is left to the element around it, and
+//! Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
 //!
 //! A pane showing one core terminal: bytes in from the core, frames drawn
 //! with GPUI, keys and mouse encoded by libghostty-vt and sent back.
@@ -197,6 +197,8 @@ pub struct TerminalView {
     shown_in: Cell<u64>,
     /// When the person last typed or sent an active pointer event here.
     typed_at: Cell<Option<Instant>>,
+    /// The text macOS made of the last key.
+    typed: Option<String>,
     /// Scrolled this gesture, in lines, toward the next whole one.
     scrolled: Point<f32>,
     /// Search UI and query belong to this terminal view, not the window. Each
@@ -420,6 +422,7 @@ impl TerminalView {
             pending_focus: false,
             shown_in: Cell::new(0),
             typed_at: Cell::new(None),
+            typed: None,
             scrolled: point(0.0, 0.0),
             search_open: false,
             search_keys: false,
@@ -1173,9 +1176,25 @@ impl TerminalView {
             // leak its keystrokes into the shell running in this terminal.
             return;
         }
-        if self.send_key_event(ev, cx) {
+        if self.leave_to_system(ev) {
+            self.clear_selection(cx);
+            if ev.is_held {
+                self.send(self.typed.as_deref().unwrap_or_default().as_bytes());
+                cx.stop_propagation();
+            } else {
+                self.typed = None;
+            }
+        } else if self.send_key_event(ev, cx) {
             cx.stop_propagation();
         }
+    }
+
+    /// Whether the key only types a character. macOS makes that character from the key itself, with Caps Lock, dead keys
+    /// and the input method, and hands it to `replace_text_in_range`; GPUI's own guess (`key_char`) knows none of them.
+    /// A held key would open the accent menu there, so it types again what it typed first.
+    fn leave_to_system(&self, ev: &KeyDownEvent) -> bool {
+        let text = ev.keystroke.key_char.as_ref().filter(|text| !text.contains(char::is_control));
+        text.is_some_and(|text| key_bytes(&mut self.grid.borrow_mut().vt, ev).as_deref() == Some(text.as_bytes()))
     }
 
     fn send_key_event(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
@@ -3054,6 +3073,7 @@ impl EntityInputHandler for TerminalView {
         // input methods type into the program as usual.
         if !self.find_field_focused(window, cx) {
             self.send(text.as_bytes());
+            self.typed = Some(text.to_owned());
         }
         cx.notify();
     }
@@ -3158,6 +3178,15 @@ impl Render for TerminalView {
             .on_action(cx.listener(|this, _: &keys::PasteImage, window, cx| if !this.find_field_focused(window, cx) { this.paste_image(cx); }))
             .on_action(cx.listener(|this, keys: &keys::Send, window, cx| if !this.find_field_focused(window, cx) { this.send(keys.0.as_bytes()); }))
             .on_key_down(cx.listener(Self::key_down))
+            // After a key press GPUI finds nothing under the pointer until the mouse moves, and files dragged in do not count.
+            .on_drag_move(|ev: &DragMoveEvent<ExternalPaths>, window, cx| {
+                if window.last_input_was_keyboard() {
+                    let moved = PlatformInput::MouseMove(ev.event.clone());
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_event(moved, cx);
+                    });
+                }
+            })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.dropped(paths.paths().to_vec(), cx)))
             .on_drop(cx.listener(Self::dropped_from_mod))
             .on_scroll(cx.listener(Self::scroll))
