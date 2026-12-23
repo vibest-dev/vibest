@@ -1,19 +1,16 @@
-import { githubPull } from "@vibest/state/github-pull"
-import { artifactRelPath } from "@vibest/state/panel-data"
-import type { IssuesView } from "@vibest/state/panel-state"
-import { isClosedIssue, ISSUE_ORDER } from "@vibest/state/project-focus"
-import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
+import { githubPull } from "./github-pull.ts"
+import { artifactRelPath } from "./panel-data.ts"
+import type { IssuesView } from "./panel-state.ts"
+import { isClosedIssue, ISSUE_ORDER, type VibestIssue, type VibestIssueStatus } from "./project-focus.ts"
 import {
   loudest,
   sessionKey,
+  type SessionRef,
   shownStatus,
   statusLabel,
-  type SessionRef,
   type VibestSession,
   type VibestState,
-} from "@vibest/state/vibest-model"
-
-import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
+} from "./vibest-model.ts"
 
 export type IssueTarget =
   | { readonly type: "file"; readonly rel: string }
@@ -26,10 +23,10 @@ export interface IssueText {
 }
 
 export interface IssueChip {
-  readonly controlName: string
+  readonly name: string
   readonly label: IssueText
   readonly target: IssueTarget
-  readonly note?: string
+  readonly note?: string | undefined
 }
 
 export interface IssueRow {
@@ -37,7 +34,7 @@ export interface IssueRow {
   readonly title: IssueText
   readonly subtitle: string
   readonly chips: readonly IssueChip[]
-  readonly target?: IssueTarget
+  readonly target?: IssueTarget | undefined
 }
 
 export interface IssueGroup {
@@ -71,7 +68,7 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
 
     if (rel !== null) {
       chips.push({
-        controlName: controlName("Open artifact", rel),
+        name: `Open artifact ${rel}`,
         label: mark(links.headings.get(rel) || rel.split("/").pop() || rel),
         target: { type: "file", rel },
       })
@@ -79,7 +76,7 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
       const number = githubPull(ref)?.number
       const label = number ? "#" + number : ref
       chips.push({
-        controlName: controlName(number ? "Open pull request" : "Open link", label),
+        name: `${number ? "Open pull request" : "Open link"} ${label}`,
         label: mark(label),
         target: { type: number ? "pr" : "url", url: ref },
       })
@@ -106,9 +103,9 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
           ? "This session is archived."
           : "This session is stopped. Send it a message with vibest send to resume it."
 
-    const subject = sessionName({ ...ref, title: name || ref.sessionId })
+    const subject = name && name !== ref.sessionId ? name : "Untitled session"
     chips.push({
-      controlName: controlName(note ? "Session details" : "Open session", subject),
+      name: `${note ? "Session details" : "Open session"} ${subject}`,
       label: mark(name ? state + " · " + name : "Session"),
       target: { type: "session", session },
       note,
@@ -122,13 +119,11 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
     chips.find((c) => c.target.type === "pr") ??
     chips.find((c) => c.target.type === "session" && c.target.session?.address)
 
-  const named = withControlNames(chips, (chip) => controlName(chip.controlName, `for I-${issue.number}`))
-
   return {
     issue,
     title,
     subtitle,
-    chips: named.map((chip) => (chip.note ? { ...chip, controlName: `${chip.controlName}. ${chip.note}` } : chip)),
+    chips,
     target: target?.target,
   }
 }

@@ -1,3 +1,4 @@
+import { type IssueGroup, issueResults, type IssueRow, type IssueTarget, type IssueText } from "@vibest/state/issues"
 import { ISSUES_NOT_LOADED, type ProjectBundle } from "@vibest/state/panel-data"
 import { isClosedIssue, issueLabel } from "@vibest/state/project-focus"
 import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
@@ -29,14 +30,7 @@ import {
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import {
-  type IssueChip,
-  type IssueGroup,
-  issueResults,
-  type IssueRow,
-  type IssueTarget,
-  type IssueText,
-} from "./issue-data.ts"
+import { namedChips } from "./issue-chips.ts"
 import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
@@ -79,7 +73,7 @@ const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
 const chip = (
   t: Theme,
   id: string,
-  { label, target, note, controlName: name }: IssueChip,
+  { label, target, note, controlName: name }: ReturnType<typeof namedChips>[number],
   ui: InspectorUi,
 ): Element => {
   const enabled = note !== undefined || target.type !== "session" || target.session?.address != null
@@ -147,7 +141,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .flex_wrap()
     .gap(INLINE_GAP_TIGHT)
     .when(!board, (el) => el.max_w_3_5().justify_end())
-    .children(chips.map((link, i) => chip(t, "issue-chip-" + issue.issueId + "-" + i, link, ui)))
+    .children(namedChips(row).map((link, i) => chip(t, "issue-chip-" + issue.issueId + "-" + i, link, ui)))
 
   const body = h_flex()
     .items_center()

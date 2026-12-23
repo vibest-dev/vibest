@@ -1,9 +1,9 @@
+import type { IssueFilter } from "@vibest/state/issues"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { Context, FocusHandle, KeyEvent } from "gpui-kit"
 
 import type { WorkContextState } from "./context.ts"
-import type { IssueFilter } from "./issue-data.ts"
 import type { IssueState } from "./issue-state.ts"
 import type { Library } from "./library.ts"
 
