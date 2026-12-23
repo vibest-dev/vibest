@@ -8027,8 +8027,6 @@ dependencies = [
  "http-body-util",
  "image",
  "objc2-app-kit 0.3.2",
- "objc2-core-foundation",
- "objc2-core-text",
  "regex",
  "serde",
  "serde_json",

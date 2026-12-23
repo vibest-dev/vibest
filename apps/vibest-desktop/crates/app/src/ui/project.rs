@@ -101,14 +101,10 @@ fn terminal(
             )
             .into_any_element(),
     };
-    let focused = selected
-        .and_then(|session| desktop.terminal_of(session))
-        .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx));
     pane(cx)
         .flex_1()
         .when(desktop.panel == PanelMode::Split, |el| el.flex_grow(desktop.main_share))
         .min_w(px(MAIN_MIN))
-        .when(focused, |el| el.border_color(color(p.dim)))
         .children((desktop.panel == PanelMode::Chat).then(|| panel_tabs(desktop, group, data, cx)))
         .child(topbar(desktop, group, cx))
         .child(screen)

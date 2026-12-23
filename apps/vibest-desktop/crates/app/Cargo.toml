@@ -19,8 +19,6 @@ ghostty-sys = { path = "../ghostty-sys" }
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
 http-body-util = "0.1"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "tiff"] }
-objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFString"] }
-objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

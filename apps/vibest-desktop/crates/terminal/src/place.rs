@@ -41,7 +41,8 @@ pub fn place(
     Ok(Place { socket, address })
 }
 
-fn default_socket(env: impl Fn(&str) -> Option<String>) -> PathBuf {
+/// Where the core of this computer listens.
+pub fn default_socket(env: impl Fn(&str) -> Option<String>) -> PathBuf {
     let set = |name| env(name).filter(|value| !value.is_empty());
     if let Some(socket) = set("HC_SOCKET") {
         return socket.into();
