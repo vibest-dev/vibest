@@ -24,8 +24,8 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, ScrollHandle,
-    Styled, Subscription, Window, div, point, px,
+    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render, Styled,
+    Subscription, Window, div, point, px,
 };
 use tokio::sync::watch;
 use vibest_api::types::AttentionResolveInput;
@@ -38,7 +38,7 @@ use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
 use crate::style::{BODY, EDGE, LIGHTS_INSET, palette};
 
-use parts::{color, empty_state, pane};
+use parts::{Reveal, color, empty_state, pane};
 
 /// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -109,9 +109,7 @@ pub struct Desktop {
     start: Start,
     client: Client,
     sidebar_open: bool,
-    sidebar_scroll: ScrollHandle,
-    /// The open project's place in the sidebar and the window's height, when the project was last scrolled into view.
-    sidebar_shown: Option<(Option<usize>, Pixels)>,
+    sidebar_lists: Reveal,
     copied_login: Option<String>,
     // Attention.
     selected_ask: Option<AskKey>,
@@ -123,6 +121,7 @@ pub struct Desktop {
     // A project.
     /// The selected session of each project group, by group key.
     sessions: HashMap<String, String>,
+    session_tabs: Reveal,
     screen: Screen,
     panel_open: bool,
     panel_full: bool,
@@ -157,8 +156,7 @@ impl Desktop {
             start,
             client,
             sidebar_open: true,
-            sidebar_scroll: ScrollHandle::new(),
-            sidebar_shown: None,
+            sidebar_lists: Reveal::default(),
             copied_login: None,
             selected_ask: None,
             hovered_ask: None,
@@ -166,6 +164,7 @@ impl Desktop {
             done: HashSet::new(),
             forms: HashMap::new(),
             sessions: HashMap::new(),
+            session_tabs: Reveal::default(),
             screen: Screen::default(),
             panel_open: true,
             panel_full: false,
@@ -463,7 +462,7 @@ impl Render for Desktop {
         let p = palette(cx);
         let body = self.body(window, cx);
         let banner = self.banner(cx);
-        let sidebar = self.sidebar_open.then(|| sidebar::sidebar(self, window, cx));
+        let sidebar = self.sidebar_open.then(|| sidebar::sidebar(self, cx));
         let window = h_flex()
             .relative()
             .size_full()

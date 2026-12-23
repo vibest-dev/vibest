@@ -1,15 +1,18 @@
 //! The pieces the pages share, drawn as herdr-app's vibest layout draws them (shared/tokens.ts, icon-button.ts,
 //! card.ts, mark-tile.ts, tool-tile.ts).
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, WindowControlArea, black, div, img, px, svg, white,
+    AnyElement, App, Bounds, Context, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window,
+    WindowControlArea, black, div, img, px, svg, white,
 };
 use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::groups::ProjectGroup;
@@ -309,6 +312,72 @@ pub fn harness_tile(harness: &str, size: f32, badge: Option<Hsla>, ring: Hsla) -
                     .border_color(ring),
             )
         })
+}
+
+/// A harness's name (harness-visual.ts).
+pub fn harness_label(harness: &str) -> &str {
+    match harness {
+        "agy" | "antigravity" => "Antigravity",
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "grok" => "Grok",
+        "pi" => "Pi",
+        "opencode" => "OpenCode",
+        "gemini" => "Gemini",
+        "amp" => "Amp",
+        "goose" => "Goose",
+        "kimi" => "Kimi",
+        _ => harness,
+    }
+}
+
+/// A list or a row of tabs that keeps one item in view: it scrolls there when the item changes, and when its own room
+/// does.
+pub struct Reveal {
+    pub scroll: ScrollHandle,
+    /// Its height, or a row's width, as the last frame drew it; endless before the first.
+    room: Rc<Cell<f32>>,
+    shown: Option<(String, f32)>,
+}
+
+impl Default for Reveal {
+    fn default() -> Self {
+        Self {
+            scroll: ScrollHandle::new(),
+            room: Rc::new(Cell::new(f32::INFINITY)),
+            shown: None,
+        }
+    }
+}
+
+impl Reveal {
+    /// Keeps the item with this key, at this place in the list, in view.
+    pub fn show(&mut self, item: Option<(String, usize)>) {
+        let Some((key, at)) = item else {
+            self.shown = None;
+            return;
+        };
+        let now = Some((format!("{at}:{key}"), self.room.get()));
+        if self.shown != now {
+            self.shown = now;
+            self.scroll.scroll_to_item(at);
+        }
+    }
+
+    /// Learns the room of the element around the list, for ElementExt::on_prepaint; another one draws the window again.
+    pub fn measure<T: 'static>(
+        &self,
+        side: fn(Size<Pixels>) -> Pixels,
+        cx: &Context<T>,
+    ) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + use<T> {
+        let (known, view) = (self.room.clone(), cx.entity());
+        move |bounds, window, _| {
+            let room = f32::from(side(bounds.size));
+            if known.replace(room) != room {
+                window.on_next_frame(move |_, cx| view.update(cx, |_, cx| cx.notify()));
+            }
+        }
+    }
 }
 
 /// The colour a status is drawn in (STATUS_TONE).

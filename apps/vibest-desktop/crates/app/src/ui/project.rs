@@ -18,7 +18,7 @@ use super::issues::issues;
 use super::overview::overview;
 use super::panel_tabs::panel_tabs;
 use super::parts::{color, icon, pane};
-use super::topbar::topbar;
+use super::topbar::{self, topbar};
 use super::{Desktop, GAP, Tab};
 use crate::model::ProjectData;
 use crate::style::{
@@ -42,6 +42,8 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
         });
         desktop.search = Some((search, changes));
     }
+    let selected = topbar::selected(desktop);
+    desktop.session_tabs.show(selected);
     let desktop: &Desktop = desktop;
     let Some((group, tab, data)) = desktop.project() else {
         return div().into_any_element();

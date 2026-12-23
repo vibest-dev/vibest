@@ -5,12 +5,12 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui_kit::base::{HoverCard, TestSupportExt as _};
+use gpui_kit::base::{ElementExt as _, HoverCard, TestSupportExt as _};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, ClipboardItem, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, px, transparent_black,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, div, px, transparent_black,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::{MachineLink, machine_links};
@@ -314,17 +314,13 @@ fn footer(cx: &mut Context<Desktop>) -> impl IntoElement {
         )
 }
 
-pub fn sidebar(desktop: &mut Desktop, window: &Window, cx: &mut Context<Desktop>) -> AnyElement {
+pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
     let open = desktop.current().map(|(group, _)| group.key.clone());
-    let open = open.and_then(|key| desktop.groups.iter().position(|group| group.key == key));
-    // The open project is scrolled into view when it changes, and when the list gets another height.
-    let shown = (open, window.viewport_size().height);
-    if desktop.sidebar_shown != Some(shown) {
-        desktop.sidebar_shown = Some(shown);
-        if let Some(open) = open {
-            desktop.sidebar_scroll.scroll_to_item(1 + open);
-        }
-    }
+    let open = open.and_then(|key| Some((desktop.groups.iter().position(|group| group.key == key)?, key)));
+    // The projects follow their heading in the list.
+    desktop
+        .sidebar_lists
+        .show(open.as_ref().map(|(at, key)| (key.clone(), at + 1)));
     let desktop: &Desktop = desktop;
     let state = &desktop.snapshot.state;
     let hubs = [
@@ -350,8 +346,10 @@ pub fn sidebar(desktop: &mut Desktop, window: &Window, cx: &mut Context<Desktop>
     let projects: Vec<AnyElement> = desktop
         .groups
         .iter()
-        .enumerate()
-        .map(|(at, group)| project_row(group, desktop.favicon(group), open == Some(at), cx))
+        .map(|group| {
+            let on = open.as_ref().is_some_and(|(_, key)| *key == group.key);
+            project_row(group, desktop.favicon(group), on, cx)
+        })
         .collect();
     let links = match state.note.is_empty() {
         true => machine_links(&state.environments),
@@ -390,14 +388,15 @@ pub fn sidebar(desktop: &mut Desktop, window: &Window, cx: &mut Context<Desktop>
                         .min_h_0()
                         .gap(px(4.))
                         .overflow_y_scroll()
-                        .track_scroll(&desktop.sidebar_scroll)
+                        .track_scroll(&desktop.sidebar_lists.scroll)
                         .child(heading("Projects", state.note.clone(), add_project, cx))
                         .children(empty)
                         .children(projects)
                         .children(links)
                         .child(heading("Spaces", String::new(), add_space, cx))
                         .child(div().flex_none().h(px(BOTTOM))),
-                ),
+                )
+                .on_prepaint(desktop.sidebar_lists.measure(|size| size.height, cx)),
         )
         .child(footer(cx))
         .into_any_element()
