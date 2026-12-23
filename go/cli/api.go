@@ -18,7 +18,7 @@ const apiExitCodes = `Exit codes:
   1  the call failed: vibestd answered with an error, could not be reached or started, or an input file could not be read; stderr says why
   2  the command line is wrong: an unknown operation or flag, a value of the wrong type, a missing required field, or --data that is not a JSON object`
 
-const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title); repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. The call carries the same caller as every vibest command: this agent's session, or the user, and the project of this directory"
+const apiAbout = "Call one vibestd operation by its id and print its answer unchanged, as JSON. Path parameters and scalar body or query fields are flags named after the field in kebab case (--session-id, --title), except environmentId, which is --environment; repeat a flag for each item of an array; nested values come from --data '<json object>', which the flags override. Flags take their value literally; --data alone reads @path from a file, or - from stdin. The call carries the same caller as every vibest command: this agent's session, or the user, and the project of this directory"
 
 const apiFind = "vibest api <group> lists its operations; vibest api <operation> --help shows its fields and an example; vibest api --search '<words>' finds operations by id and description"
 
