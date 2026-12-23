@@ -479,6 +479,8 @@ export const makeDemo = () => {
     if (/^\/api\/experimental\/attention\/[^/]+\/ui$/.test(path))
       return [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
 
+    if (/^\/api\/experimental\/session\/[^/]+\/queue$/.test(path)) return [200, { data: [] }]
+
     const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
 
     if (match === null) return null

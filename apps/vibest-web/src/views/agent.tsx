@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
+import { useQueue } from "@vibest/app-api/queue"
 import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
-import { type InboxRow, senderHead } from "@vibest/schema/session"
+import { type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -579,6 +581,41 @@ function MessageView({
   })
 }
 
+function Waiting({
+  message,
+  disabled,
+  onEdit,
+  onSendNow,
+}: {
+  message: QueuedMessage
+  disabled: boolean
+  onEdit: () => void
+  onSendNow: () => void
+}) {
+  const { sender, text, files } = message
+
+  return (
+    <ChatTurn role="user">
+      <Message
+        from={sender === undefined ? "me" : "agent"}
+        meta={sender === undefined ? "Waiting" : senderHead(sender)}
+      >
+        {[text, ...files].filter(Boolean).join("\n")}
+      </Message>
+      {sender === undefined ? (
+        <Inline gap="xs" justify="end">
+          <Button disabled={disabled} onClick={onEdit} size="xs" variant="ghost">
+            Edit
+          </Button>
+          <Button disabled={disabled} onClick={onSendNow} size="xs" variant="ghost">
+            Send now
+          </Button>
+        </Inline>
+      ) : null}
+    </ChatTurn>
+  )
+}
+
 const noReader = (loaded: Loaded | null) =>
   loaded !== null &&
   loaded.before === null &&
@@ -596,25 +633,53 @@ function useConversation(
   const { api } = useApp()
   const disconnected = useDisconnected(where.environmentId)
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+  const queue = useQueue(where)
   const [text, setText] = useState("")
+  const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
   const unsupported = noReader(transcript)
 
+  const putBack = (draft: Draft) => {
+    setText((typed) => [draft.text, typed].filter(Boolean).join("\n\n"))
+    setFiles((attached) => [...draft.files, ...attached])
+  }
+
   const send = useMutation({
-    mutationFn: (message: string) => api.sendToSession({ ...where, text: message, delivery }),
+    mutationFn: (message: Draft & { readonly delivery: Delivery }) => api.sendToSession({ ...where, ...message }),
     onMutate: (message) => {
-      if (!unsupported) echo(message)
-      setText("")
+      if (!unsupported && message.text !== "") echo(message.text)
     },
     onError: (error, message) => {
-      unecho(message)
-      setText(message)
+      unecho(message.text)
+      putBack(message)
       failed("Couldn't send the message")(error)
     },
   })
+
+  const takeBack = useMutation({
+    mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
+      api.takeBack({ ...where, messageId }),
+    onSuccess: (draft, { sendNow }) => {
+      unecho(draft.text)
+
+      if (sendNow) send.mutate({ ...draft, delivery: "steer" })
+      else putBack(draft)
+    },
+    onError: failed("Couldn't take the message back"),
+  })
+
+  const attach = async (added: readonly File[]) => {
+    const read = await Promise.all(
+      added.map(async (file) => ({ name: file.name, content: new Uint8Array(await file.arrayBuffer()) })),
+    )
+
+    setFiles((attached) => [...attached, ...read])
+  }
+
+  const echoes = (transcript?.echoes ?? []).filter((echoed) => !queue.some((message) => message.text === echoed))
 
   useLayoutEffect(() => {
     const el = scroller.current
@@ -628,7 +693,7 @@ function useConversation(
     else if (atBottom.current) el.scrollTop = el.scrollHeight
 
     seen.current = { first, height: el.scrollHeight }
-  }, [transcript])
+  }, [transcript, queue])
 
   const onScroll = () => {
     const el = scroller.current!
@@ -657,8 +722,15 @@ function useConversation(
       <Composer
         delivery={delivery}
         disabled={send.isPending || disconnected}
+        files={files.map((file) => file.name)}
         onDeliveryChange={setDelivery}
-        onSend={() => send.mutate(text.trim())}
+        onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
+        onFilesAdd={(added) => void attach(added)}
+        onSend={() => {
+          setText("")
+          setFiles([])
+          send.mutate({ text: text.trim(), files, delivery })
+        }}
         onValueChange={setText}
         placeholder={`Message ${title}`}
         value={text}
@@ -673,18 +745,27 @@ function useConversation(
           unread ? null : (
             <Text tone="muted">Loading…</Text>
           )
-        ) : transcript.messages.length + transcript.echoes.length === 0 ? (
+        ) : transcript.messages.length + echoes.length + queue.length === 0 ? (
           <Text tone="muted">No messages yet.</Text>
         ) : null}
         {transcript?.messages.map((message) => (
           <MessageView delegation={delegation} key={message.id} message={message} where={where} />
         ))}
-        {transcript?.echoes.map((message, i) => (
+        {echoes.map((message, i) => (
           <ChatTurn key={i} role="user">
             <Message from="me" meta="Sent">
               {message}
             </Message>
           </ChatTurn>
+        ))}
+        {queue.map((message) => (
+          <Waiting
+            disabled={disconnected || takeBack.isPending}
+            key={message.messageId}
+            message={message}
+            onEdit={() => takeBack.mutate({ messageId: message.messageId, sendNow: false })}
+            onSendNow={() => takeBack.mutate({ messageId: message.messageId, sendNow: true })}
+          />
         ))}
       </>
     ),

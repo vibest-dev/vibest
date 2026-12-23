@@ -1,10 +1,12 @@
 import { LegendList } from "@legendapp/list/react-native"
 import { useMutation, useQuery } from "@tanstack/react-query"
+import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
+import { useQueue } from "@vibest/app-api/queue"
 import { type Row as PartRow, rowsOf, useTranscript } from "@vibest/app-api/transcript"
-import { type Delivery, type InboxRow, senderHead } from "@vibest/schema/session"
+import { type Delivery, type InboxRow, type QueuedMessage, senderHead } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel } from "@vibest/state/vibest-model"
@@ -195,9 +197,40 @@ function Bubble({ children, note }: { children: string; note?: string }) {
   )
 }
 
+function Queued({
+  message: { sender, text, files },
+  disabled,
+  onEdit,
+  onSendNow,
+}: {
+  message: QueuedMessage
+  disabled: boolean
+  onEdit: () => void
+  onSendNow: () => void
+}) {
+  return (
+    <View style={styles.message}>
+      <Bubble note={sender === undefined ? "Queued until the agent is free" : senderHead(sender)}>
+        {[text, ...files].filter(Boolean).join("\n")}
+      </Bubble>
+      {sender === undefined ? (
+        <View style={styles.queued}>
+          <Ghost disabled={disabled} onPress={onEdit}>
+            Edit
+          </Ghost>
+          <Ghost disabled={disabled} onPress={onSendNow}>
+            Send now
+          </Ghost>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
 type Line =
   | { readonly kind: "message"; readonly key: string; readonly message: Schema.Message }
   | { readonly kind: "echo"; readonly key: string; readonly text: string }
+  | { readonly kind: "queued"; readonly key: string; readonly message: QueuedMessage }
 
 export function AgentScreen({
   projectId,
@@ -232,9 +265,10 @@ export function AgentScreen({
 
   const card = listed ?? (detail.data ? cardOf(detail.data.session, environmentId === local, issues) : undefined)
   const { transcript, failed, loadOlder, echo, unecho } = useTranscript(sessionId, environmentId)
+  const queue = useQueue({ sessionId, environmentId })
   const [text, setText] = useState("")
+  const [files, setFiles] = useState<Draft["files"]>([])
   const [delivery, setDelivery] = useState<Delivery>("queue")
-  const [sentAs, setSentAs] = useState<ReadonlyMap<string, Delivery>>(new Map())
   const session = card?.session.session
   const title = session?.title
 
@@ -260,17 +294,31 @@ export function AgentScreen({
   const reply =
     live !== undefined && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? summary)
 
+  const putBack = (draft: Draft) => {
+    setText((typed) => [draft.text, typed].filter(Boolean).join("\n\n"))
+    setFiles((attached) => [...draft.files, ...attached])
+  }
+
   const send = useMutation({
-    mutationFn: ({ message, mode }: { message: string; mode: Delivery }) =>
-      api.sendToSession({ sessionId, environmentId, text: message, delivery: mode }),
-    onMutate: ({ message, mode }) => {
-      if (!unsupported) echo(message)
-      setSentAs((known) => new Map(known).set(message, mode))
-      setText("")
+    mutationFn: (message: Draft & { readonly delivery: Delivery }) =>
+      api.sendToSession({ sessionId, environmentId, ...message }),
+    onMutate: (message) => {
+      if (!unsupported && message.text !== "") echo(message.text)
     },
-    onError: (_error, { message }) => {
-      unecho(message)
-      setText(message)
+    onError: (_error, message) => {
+      unecho(message.text)
+      putBack(message)
+    },
+  })
+
+  const takeBack = useMutation({
+    mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
+      api.takeBack({ sessionId, environmentId, messageId }),
+    onSuccess: (draft, { sendNow }) => {
+      unecho(draft.text)
+
+      if (sendNow) send.mutate({ ...draft, delivery: "steer" })
+      else putBack(draft)
     },
   })
 
@@ -290,14 +338,17 @@ export function AgentScreen({
   const branch = firstBranch(s.branch)
   const status = shownStatus(s)
   const archived = s.session.state === "archived"
-  const blocked = disconnected || send.isPending || text.trim() === ""
+  const blocked = disconnected || send.isPending || (text.trim() === "" && files.length === 0)
 
   const rows: readonly Line[] =
     transcript === null || unsupported
       ? []
       : [
           ...transcript.messages.map((message): Line => ({ kind: "message", key: message.id, message })),
-          ...transcript.echoes.map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
+          ...transcript.echoes
+            .filter((echoed) => !queue.some((message) => message.text === echoed))
+            .map((echoed, i): Line => ({ kind: "echo", key: `echo-${i}`, text: echoed })),
+          ...queue.map((message): Line => ({ kind: "queued", key: `queued-${message.messageId}`, message })),
         ]
 
   const header = (
@@ -351,16 +402,20 @@ export function AgentScreen({
         maintainScrollAtEnd
         onStartReached={loadOlder}
         recycleItems={false}
-        renderItem={({ item }) =>
-          item.kind === "echo" ? (
-            <Bubble
-              note={
-                status === "working" && sentAs.get(item.text) === "queue" ? "Queued until the agent is free" : "Sent"
-              }
-            >
-              {item.text}
-            </Bubble>
-          ) : (
+        renderItem={({ item }) => {
+          if (item.kind === "echo") return <Bubble note="Sent">{item.text}</Bubble>
+
+          if (item.kind === "queued")
+            return (
+              <Queued
+                disabled={disconnected || takeBack.isPending}
+                message={item.message}
+                onEdit={() => takeBack.mutate({ messageId: item.message.messageId, sendNow: false })}
+                onSendNow={() => takeBack.mutate({ messageId: item.message.messageId, sendNow: true })}
+              />
+            )
+
+          return (
             <View style={styles.message}>
               {rowsOf(item.message.parts).map((row, i) => (
                 <PartView
@@ -374,7 +429,7 @@ export function AgentScreen({
               ))}
             </View>
           )
-        }
+        }}
         style={styles.fill}
       />
       {archived ? null : (
@@ -389,6 +444,7 @@ export function AgentScreen({
               value={delivery}
             />
           )}
+          {files.length === 0 ? null : <Muted>{files.map((file) => file.name).join(", ")}</Muted>}
           <View style={styles.compose}>
             <TextInput
               accessibilityLabel={`Message ${s.session.title}`}
@@ -410,7 +466,9 @@ export function AgentScreen({
               hitSlop={6}
               onPress={() => {
                 tap()
-                send.mutate({ message: text.trim(), mode: delivery })
+                setText("")
+                setFiles([])
+                send.mutate({ text: text.trim(), files, delivery })
               }}
               style={[styles.send, { backgroundColor: theme.tint, opacity: blocked ? 0.35 : 1 }]}
             >
@@ -435,6 +493,7 @@ const styles = StyleSheet.create({
   block: { paddingHorizontal: 16, paddingVertical: 11 },
   fold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 },
   foldBody: { borderRadius: 12, padding: 12, marginTop: 4, gap: 8 },
+  queued: { flexDirection: "row", justifyContent: "flex-end", gap: 16 },
   picture: { width: "100%", height: 240 },
   mine: { alignItems: "flex-end", gap: 4 },
   bubble: { maxWidth: "85%", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9 },
