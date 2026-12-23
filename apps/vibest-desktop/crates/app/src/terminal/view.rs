@@ -3952,7 +3952,9 @@ mod tests {
         cx.update(|window, app| terminal.update(app, |terminal, cx| {
             terminal.open_search(window, cx);
             terminal.search_query = "needle".into();
-            terminal.reattach(offline(), cx);
+            let (_tx, stream) = async_channel::unbounded();
+            let attached = super::hc::Attached { channel: 7, stream, terminal: Value::Null, size_control: false };
+            assert!(terminal.attached(Ok(attached), (40, 6), cx).is_some());
             let mut grid = terminal.grid.borrow_mut();
             grid.vt.write(b"replayed needle\r\n");
             for _ in 0..1000 {
