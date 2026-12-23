@@ -22,8 +22,14 @@ machine that needs a login offers the command.
 
 ## Panel
 
-The open project's pages. Overview leads to its agents and issues, Agents lists those under the open conversation, and
-Issues shows the board or the list, and finds an issue by its words.
+The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button, with
+`cmd-w` while the keyboard is in the panel, or from its menu, which also closes the others; a drag moves it. Left and
+right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
+over the whole page, with one that leads back to the conversation.
+
+Notes shows the project's `notes.md`, read again each time the page is shown, or that there is none. Overview leads to
+the project's agents and issues, Agents lists those under the open conversation, and Issues shows the board or the list,
+and finds an issue by its words.
 
 ## Files, Library and Changes
 

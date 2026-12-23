@@ -6,8 +6,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty, FontWeight, Hsla,
@@ -157,6 +158,15 @@ pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, 
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon(glyph, CHROME_ICON));
     tip(button, label.to_string())
+}
+
+/// An icon button that opens a menu, with Kit's `dropdown_menu`.
+pub fn menu_button(name: impl Into<String>, glyph: &str, label: &'static str) -> Button {
+    Button::new(id(name))
+        .ghost()
+        .small()
+        .icon(icon(glyph, CHROME_ICON))
+        .tooltip(label)
 }
 
 /// A small outlined button (card.ts actionPill); a primary one is solid ink on paper.
