@@ -15,15 +15,18 @@ pub fn answer(call: &str, input: &Value) -> Value {
         "triggerWithZone" => json!(trigger_with_zone(&automation().1)),
         "automationSections" => {
             let automations: Vec<(String, AutomationInfo)> = list(input, "automations").iter().map(read_from).collect();
-            automation_sections(automations.iter().map(|(_, automation)| automation), now())
-                .iter()
-                .map(|section| {
-                    let names: Vec<&str> = section.items.iter().map(|each| each.name.as_str()).collect();
-                    // JavaScript writes "all" as its largest number.
-                    let shown = section.shown.unwrap_or(9_007_199_254_740_991);
-                    json!({ "title": section.title, "shown": shown, "items": names })
-                })
-                .collect()
+            automation_sections(
+                automations.iter().map(|(at, automation)| (at.as_str(), automation)),
+                now(),
+            )
+            .iter()
+            .map(|section| {
+                let names: Vec<&str> = section.items.iter().map(|(_, each)| each.name.as_str()).collect();
+                // JavaScript writes "all" as its largest number.
+                let shown = section.shown.unwrap_or(9_007_199_254_740_991);
+                json!({ "title": section.title, "shown": shown, "items": names })
+            })
+            .collect()
         }
         "automationNow" => json!(automation_now(&automation().1, now())),
         "nextRun" => json!(next_run(&automation().1, now())),

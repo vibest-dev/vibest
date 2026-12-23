@@ -22,6 +22,7 @@ use gpui_kit::{
     InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div,
     linear_color_stop, linear_gradient, relative,
 };
+use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{
     ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, PanelTabSize, active_panel_tab, file_name, move_tab, tab_closable,
@@ -29,6 +30,7 @@ use vibest_state::panel_tabs::{
 use vibest_state::pulls::{PullState, github_repositories};
 
 use super::Slot;
+use super::overlay::peek;
 use super::parts::{
     Reveal, bar, card_tab, color, file_badge, file_glyph, icon, icon_button, id, menu_button, pane, tip,
 };
@@ -52,6 +54,15 @@ pub fn slot(tab: PanelTab) -> Slot {
         PanelTab::Files => files::VIEW,
         PanelTab::Changes => changes::VIEW,
         PanelTab::Prs => pulls::VIEW,
+    }
+}
+
+/// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
+fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
+    let (environment_id, session_id) = (session.environment_id(), session.id());
+    match peek::OPEN.filter(|_| session.parent.is_some()) {
+        Some(peek) => peek(store.clone(), environment_id, session_id, window, cx),
+        None => store.update(cx, |store, cx| store.open_session(environment_id, session_id, cx)),
     }
 }
 

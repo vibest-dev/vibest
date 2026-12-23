@@ -23,9 +23,9 @@ what was typed and not sent. A project without a tab opens on its start page. An
 offers the command that helps when this computer can run it.
 
 Left and right go along a row of tabs that has the keyboard, and enter opens one. A tab closes with its button or
-`cmd-w`; that of a running session stays. `f2` names a terminal. A right-click on a tab copies the session's id or
-stops it, and names a terminal or closes the tabs beside it. Stopping a session stops the agents it started too: then it
-asks first and names them.
+`cmd-w`; that of a running session stays. A tab shows a picture of each program in it, the one with the keyboard in
+front. `f2` names a terminal. A right-click on a tab copies the session's id or stops it, and names a terminal or
+closes the tabs beside it. Stopping a session stops the agents it started too: then it asks first and names them.
 
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. One
 button opens it as a tab, another or `cmd-w` closes it.
@@ -80,18 +80,51 @@ The open project's pages, each in a tab. The plus button opens one that is close
 right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
 over the whole page, with one that leads back to the conversation.
 
-Notes shows the project's `notes.md`, read again each time the page is shown, or that there is none. Overview leads to
-the project's agents and issues, Agents lists those under the open conversation, and Issues shows the board or the list,
-and finds an issue by its words.
+Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
+upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
+open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
+its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
+time the page is shown, or that there is none.
+
+Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
+matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the
+artifact, pull request, link or session it leads to. Its icon sets the status, and Rename in its menu changes the title.
 
 ## Files, Library and Changes
 
+Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
+tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
+editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
+search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
+changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+
+Changes shows what differs in the worktree of the open conversation, or on a branch or another worktree picked there: the
+staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
+A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
+nothing is changed or git cannot be read.
+
+Library shows what a person reads in the project's vibest folder: the five newest files as small pages, and all of them
+as a list with folders that open, sorted by name, size or date. A click opens the file in Files.
+
+A click on an image opens it over the window. It zooms to ten times its size with the buttons, a pinch, a double-click
+or the wheel with `cmd`, and moves by dragging. Close and Escape put it away.
+
 ## Pull requests
+
+The pull requests of the project's repositories on GitHub, read with `gh` on the project's machine: open, draft, merged
+and closed, in groups that fold. A row says what blocks it, which agent works on its branch, its lines and its age. A
+search finds words or a number, and filters keep a status, a blocker or an agent. One opens on a page with its
+description, changes, commits, checks and reviews, its link to copy and its page on GitHub. The page asks again every
+minute while it is on screen, and says what to do when `gh` is missing or not signed in.
 
 ## Attention and Automation
 
-Attention lists every open item of every project, with the session that asks and its form; an answer sent there resolves
-the item. An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next
-run.
+Attention lists every open item of every project, with the issue, the session that asks, its last message and its form;
+an answer sent there resolves the item. "Open session" shows the session, or the project's start page when no session
+asks. An item of a disconnected machine stays, and takes no answer.
+
+Automation lists every automation: the active ones first, then the paused and the finished ones. Beside the list, the
+chosen one says when it runs, what it does and how its last run went. It can be paused, resumed and run at once there,
+and it leads to the session that created it. What vibest refuses shows as a message in the corner of the window.
 
 ## Settings

@@ -281,8 +281,8 @@ impl Ui<'_> {
                     .child(
                         pill(self.name(name), label.clone(), *primary, disabled, cx)
                             .when(!disabled, |el| {
-                                el.on_click(cx.listener(move |this, _, _, cx| {
-                                    this.resolve(key.clone(), project_id.clone(), reply.clone(), cx);
+                                el.on_click(cx.listener(move |this, _, window, cx| {
+                                    this.resolve(key.clone(), project_id.clone(), reply.clone(), window, cx);
                                 }))
                             })
                             .test_support(),

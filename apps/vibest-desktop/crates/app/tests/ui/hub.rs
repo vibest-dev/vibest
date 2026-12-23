@@ -2,18 +2,23 @@
 
 use std::sync::Arc;
 
+use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext};
-use serde_json::json;
+use serde_json::{Value, json};
 use vibest_api::Target;
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::fake::{FakeVibestd, page};
+use vibest_desktop::live::Snapshot;
 use vibest_desktop::model::ask_sections;
 use vibest_desktop::store::{Page, open_asks};
 
-use crate::{groups_of, no_start, open_on, open_window, snapshot_of};
+use crate::{
+    click, fixture, groups_of, no_start, open_on, open_window, snapshot_from, snapshot_of, until, with_screens,
+};
 
 const RESOLVE: &str = "POST /api/attention/resolve";
+const AUTOMATION: &str = "aut_000000000001TestTestTestTe";
 
 #[gpui_kit::test]
 fn attention_lists_every_open_request(cx: &mut TestAppContext) {
@@ -94,10 +99,7 @@ fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(
-            window.try_find(format!("refusal-{first}")).is_some(),
-            "the refusal shows"
-        );
+        assert_eq!(window.notifications(cx).len(), 1, "the refusal shows");
         resolve(window, cx);
     })
     .unwrap();
@@ -136,18 +138,114 @@ fn a_disconnected_machines_request_stays_and_offers_no_answer(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
-fn open_session_is_offered_only_with_a_session_to_open(cx: &mut TestAppContext) {
+fn a_request_without_a_session_opens_the_start_page_of_its_project(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("attention");
     let groups = groups_of(&snapshot);
     let asks = open_asks(&snapshot, &groups);
-    let first = ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
-    let (window, _) = open_window(cx, snapshot);
-    cx.update_window(window.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.click("attention", cx);
-        window.render_frame(cx);
-        assert!(window.try_find(format!("ask-{first}")).is_some());
-        assert!(window.try_find(format!("attention-open-{first}")).is_none());
-    })
-    .unwrap();
+    let first = &ask_sections(&asks)[0];
+    let id = first.asks[0].ask.info.attention_id.to_string();
+    let (window, store) = open_window(cx, snapshot.clone());
+    click(cx, window, "attention");
+    click(cx, window, format!("attention-open-{id}"));
+    store.read_with(cx, |store, _| {
+        assert_eq!(store.page(), &Page::Project(first.group.key.clone()));
+        assert!(store.start().is_some());
+    });
+}
+
+/// The focus fixture, whose one request asks from a session and has this form, on a vibestd that answers for both.
+fn asking(form: &Value) -> (FakeVibestd, Arc<Snapshot>) {
+    let mut fixture = fixture("focus");
+    for asks in fixture["attention"].as_object_mut().unwrap().values_mut() {
+        asks[0]["ui"] = json!({ "type": "a2ui", "source": "" });
+    }
+    let snapshot = snapshot_from(&fixture);
+    let ask = &snapshot.attention.values().next().unwrap()[0];
+    let id = ask.session_id.as_ref().unwrap().to_string();
+    let session = &snapshot.state.sessions.iter().find(|s| s.id() == id).unwrap().session;
+    let reply = json!({
+        "executionId": 1, "outcome": "completed", "text": "Both branches are ready.", "failure": null, "endedAt": 1,
+    });
+    let vibestd = with_screens(&snapshot);
+    vibestd.data().answers.extend([
+        (
+            format!("GET /api/session/{id}"),
+            json!({ "session": session, "reply": reply }),
+        ),
+        (
+            format!("GET /api/experimental/attention/{}/ui", ask.attention_id.as_str()),
+            json!({ "type": "a2ui", "messages": [form] }),
+        ),
+        (RESOLVE.into(), page(&json!([]))),
+    ]);
+    (vibestd, snapshot)
+}
+
+#[gpui_kit::test]
+fn a_form_answers_the_session_that_asks(cx: &mut TestAppContext) {
+    let form = json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention", "dataModel": {}, "components": [
+        { "id": "root", "component": "Row", "children": ["main"] },
+        { "id": "main", "component": "Button", "child": "label",
+            "action": { "event": { "name": "reply", "userMessage": "Use main." } } },
+        { "id": "label", "component": "Text", "text": "Use main" },
+    ] } });
+    let (vibestd, snapshot) = asking(&form);
+    let ask = &snapshot.attention.values().next().unwrap()[0];
+    let button = format!("att-{}-main", ask.attention_id.as_str());
+    let (window, store) = open_on(cx, &vibestd, snapshot.clone(), no_start());
+    click(cx, window, "attention");
+    until(cx, window, |window| window.try_find(button.clone()).is_some());
+    click(cx, window, format!("attention-open-{}", ask.attention_id.as_str()));
+    let opened = store.read_with(cx, |store, _| store.session().map(|s| s.id().to_string()));
+    assert_eq!(opened, ask.session_id.as_ref().map(ToString::to_string));
+    click(cx, window, "attention");
+    click(cx, window, button);
+    cx.run_until_parked();
+    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
+    let answer = json!({ "attentionId": ask.attention_id, "message": "Use main." });
+    assert_eq!(sent, [Some(answer)]);
+}
+
+#[gpui_kit::test]
+fn an_automation_is_paused_resumed_and_run_and_leads_to_its_creator(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let creator = snapshot.state.sessions[0].clone();
+    let (environment_id, project_id) = (creator.environment_id(), creator.session.project_id.as_str());
+    let automation = |status: &str| {
+        json!({
+            "automationId": AUTOMATION, "name": "PR gate", "projectId": project_id,
+            "actor": { "type": "session", "environmentId": environment_id, "sessionId": creator.id() },
+            "trigger": { "type": "every", "every": "5m" }, "timeZone": "UTC",
+            "action": { "type": "code", "code": "return { send: 'Merged' }", "codeArgs": { "pull": 7 } },
+            "status": status, "nextDueAt": 4_000_000_000_000_u64, "runCount": 3, "failures": 0,
+            "lastRunAt": 1, "lastOutcome": "fired", "lastOutput": "open", "state": { "seen": 1 },
+            "createdAt": 1, "updatedAt": 1,
+        })
+    };
+    let with = |status: &str| {
+        let mut snapshot = Snapshot::clone(&snapshot);
+        let listed = serde_json::from_value(automation(status)).unwrap();
+        snapshot.automations.insert(environment_id.into(), vec![listed]);
+        Arc::new(snapshot)
+    };
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_on(cx, &vibestd, with("active"), no_start());
+    click(cx, window, "automation");
+    click(cx, window, format!("automation-{AUTOMATION}"));
+    for (status, button, call) in [
+        ("active", "pause", "pause"),
+        ("paused", "resume", "resume"),
+        ("active", "run", "run-now"),
+    ] {
+        store.update(cx, |store, cx| store.set(with(status), cx));
+        let route = format!("POST /api/automation/{AUTOMATION}/{call}");
+        vibestd.data().answers.insert(route.clone(), automation(status));
+        click(cx, window, format!("automation-{button}-{AUTOMATION}"));
+        cx.run_until_parked();
+        let asked: Vec<_> = vibestd.asked(&route).into_iter().map(|r| r.target).collect();
+        assert_eq!(asked, [Target::project(environment_id, project_id)], "{call}");
+    }
+    click(cx, window, format!("automation-open-{AUTOMATION}"));
+    let opened = store.read_with(cx, |store, _| store.session().map(|s| s.id().to_string()));
+    assert_eq!(opened.as_deref(), Some(creator.id()));
 }

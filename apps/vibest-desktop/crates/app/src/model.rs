@@ -1,10 +1,9 @@
-//! What the attention, automation and issue pages show, worked out from the store's data.
+//! What the attention and issue pages show, worked out from the store's data.
 
-use serde_json::Value;
-use vibest_api::types::{AttentionInfo, AutomationInfo, IssueInfo, IssueStatus};
-use vibest_state::focus::{ISSUE_ORDER, OpenAsk, is_closed_issue, merge_issues};
+use vibest_api::types::{AttentionInfo, IssueInfo};
+use vibest_state::focus::{OpenAsk, merge_issues};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{Session, relative_time};
+use vibest_state::model::Session;
 
 use crate::live::Snapshot;
 
@@ -15,14 +14,6 @@ pub fn label_of<'g>(group: &'g ProjectGroup, environment_id: &str) -> Option<&'g
         .iter()
         .find(|m| m.place.environment_id == environment_id)
         .and_then(|m| m.place.label.as_deref())
-}
-
-/// "now", or "5m ago".
-pub fn ago(at: i64, now: i64) -> String {
-    match relative_time(Some(at), now) {
-        text if text == "now" => text,
-        text => format!("{text} ago"),
-    }
 }
 
 /// One project's open attention, in list order.
@@ -52,18 +43,6 @@ pub fn asker<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment_id: 
     group.sessions.iter().find(|s| s.is(environment_id, id))
 }
 
-/// The session "Open session" shows: the one that asks, else the project's first top-level session on the item's
-/// machine (herdr-app hub-format.ts attentionTarget).
-pub fn ask_target<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment_id: &str) -> Option<&'g Session> {
-    if info.session_id.is_some() {
-        return asker(group, info, environment_id);
-    }
-    group
-        .tops
-        .iter()
-        .find(|s| s.environment_id() == environment_id && s.session.project_id.as_str() == info.project_id.as_str())
-}
-
 /// "I-1 · Launch film v2 · in review": the issue an attention item is about, as project_data would merge it.
 pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &str) -> Option<String> {
     let id = info.issue_id.as_ref()?;
@@ -91,178 +70,4 @@ pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &st
         issue.title,
         status.as_str().unwrap_or_default().replace('_', " ")
     ))
-}
-
-/// One status column of the issue board.
-pub struct IssueColumn<'i> {
-    pub status: IssueStatus,
-    pub issues: Vec<&'i IssueInfo>,
-}
-
-fn matches(issue: &IssueInfo, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    query.is_empty()
-        || issue.title.to_lowercase().contains(&query)
-        || format!("i-{}", issue.number).starts_with(&query)
-        || issue.artifacts.iter().any(|a| a.to_lowercase().contains(&query))
-}
-
-/// The issues matching a search, by status in board order, without empty statuses; closed ones only when asked.
-pub fn issue_columns<'i>(issues: &'i [IssueInfo], query: &str, closed: bool) -> Vec<IssueColumn<'i>> {
-    ISSUE_ORDER
-        .iter()
-        .filter(|status| closed || !is_closed_issue(**status))
-        .map(|status| IssueColumn {
-            status: *status,
-            issues: issues
-                .iter()
-                .filter(|i| i.status == *status && matches(i, query))
-                .collect(),
-        })
-        .filter(|column| !column.issues.is_empty())
-        .collect()
-}
-
-/// An artifact chip's text: a file's name, or a URL as written.
-pub fn artifact_label(artifact: &str) -> &str {
-    match artifact.contains("://") {
-        true => artifact,
-        false => artifact.rsplit('/').next().unwrap_or(artifact),
-    }
-}
-
-/// One row of the Automation page.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AutomationRow {
-    pub key: String,
-    pub name: String,
-    /// "project · what it runs", after "disconnected" while its machine is.
-    pub detail: String,
-    pub trigger: String,
-    pub status: String,
-    pub active: bool,
-    pub disconnected: bool,
-    pub next: String,
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// "5m" → "5 minutes".
-fn duration_text(every: &str) -> String {
-    let every = every.trim();
-    let digits = every.trim_end_matches(|c: char| c.is_ascii_alphabetic());
-    let unit = match every[digits.len()..].to_lowercase().as_str() {
-        "ms" => "millisecond",
-        "s" => "second",
-        "m" => "minute",
-        "h" => "hour",
-        "d" => "day",
-        _ => return every.into(),
-    };
-    let n = digits.trim();
-    if n.is_empty() || n.parse::<f64>().is_err() {
-        return every.into();
-    }
-    format!("{n} {unit}{}", if n == "1" { "" } else { "s" })
-}
-
-fn trigger_label(trigger: &Value) -> String {
-    let field = |key: &str| trigger[key].as_str().unwrap_or_default();
-    match field("type") {
-        "every" => format!("Every {}", duration_text(field("every"))),
-        "cron" => format!("Cron {}", field("cron")),
-        "at" => format!("At {}", field("at").replace('T', " ")),
-        _ => format!("On {} {}", field("server"), field("event")),
-    }
-}
-
-pub fn automation_row(
-    automation: &AutomationInfo,
-    environment_id: &str,
-    groups: &[ProjectGroup],
-    disconnected: bool,
-    now: i64,
-) -> AutomationRow {
-    let a = serde_json::to_value(automation).unwrap_or_default();
-    let text = |key: &str| a[key].as_str().unwrap_or_default().to_string();
-    let project_id = text("projectId");
-    let project = groups
-        .iter()
-        .find(|g| {
-            g.members
-                .iter()
-                .any(|m| m.place.environment_id == environment_id && m.project.id() == project_id)
-        })
-        .map_or(project_id.clone(), |g| g.label.clone());
-    let action = match a["action"]["type"].as_str() {
-        Some("prompt") => one_line(a["action"]["prompt"].as_str().unwrap_or_default()),
-        _ => a["action"]["codeFile"].as_str().unwrap_or("Code").to_string(),
-    };
-    let status = text("status");
-    let next = match (status.as_str(), a["nextDueAt"].as_f64()) {
-        ("active", Some(due)) if !disconnected => match relative_time(Some(now), due as i64) {
-            left if left == "now" => "Now".to_string(),
-            left => format!("in {left}"),
-        },
-        _ => "—".to_string(),
-    };
-    AutomationRow {
-        key: format!("{environment_id}-{}", text("automationId")),
-        name: text("name"),
-        detail: match disconnected {
-            true => format!("disconnected · {project} · {action}"),
-            false => format!("{project} · {action}"),
-        },
-        trigger: trigger_label(&a["trigger"]),
-        active: status == "active" && !disconnected,
-        disconnected,
-        status: match status.as_str() {
-            "active" => "Active",
-            "paused" => "Paused",
-            "done" => "Done",
-            other => other,
-        }
-        .to_string(),
-        next,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn durations_and_triggers() {
-        assert_eq!(duration_text("1h"), "1 hour");
-        assert_eq!(duration_text("30 m"), "30 minutes");
-        assert_eq!(duration_text("soon"), "soon");
-        assert_eq!(
-            trigger_label(&json!({"type": "every", "every": "5m"})),
-            "Every 5 minutes"
-        );
-        assert_eq!(
-            trigger_label(&json!({"type": "at", "at": "2026-12-20T09:00"})),
-            "At 2026-12-20 09:00"
-        );
-        assert_eq!(
-            trigger_label(&json!({"type": "event", "server": "github", "event": "pr"})),
-            "On github pr"
-        );
-    }
-
-    #[test]
-    fn ago_reads_like_the_attention_list() {
-        assert_eq!(ago(0, 30_000), "now");
-        assert_eq!(ago(0, 21 * 60_000), "21m ago");
-    }
-
-    #[test]
-    fn artifact_labels() {
-        assert_eq!(artifact_label("docs/STYLE.md"), "STYLE.md");
-        assert_eq!(artifact_label("https://example.com/a/b"), "https://example.com/a/b");
-    }
 }

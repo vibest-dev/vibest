@@ -1,12 +1,16 @@
 //! The window in a headless GPUI test window, fed snapshots the connection loop makes from state fixtures played by a
 //! fake vibestd: no vibestd, no ~/.vibest. A module for each area, and here what they share.
 
+mod changes;
+mod files;
 mod hub;
 mod keys;
+mod library;
 mod overlay;
 mod palette;
 mod panel;
 mod peek;
+mod pulls;
 mod saved;
 mod shell;
 mod sidebar;
@@ -117,6 +121,28 @@ pub fn open_on_core(
     start: Start,
     cores: Cores,
 ) -> (WindowHandle<Root>, Entity<Store>) {
+    open(cx, vibestd, snapshot, start, cores, Exec::fake(|_| Output::default()))
+}
+
+/// Opens the window on machines whose programs answer with `exec`.
+pub fn open_with(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+    exec: Exec,
+) -> (WindowHandle<Root>, Entity<Store>) {
+    open(cx, vibestd, snapshot, start, Cores::new(|_| None), exec)
+}
+
+fn open(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+    cores: Cores,
+    exec: Exec,
+) -> (WindowHandle<Root>, Entity<Store>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         terminal::init(cx);
@@ -124,10 +150,7 @@ pub fn open_on_core(
     });
     let mut shown = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
-        let store = cx.new(|_| {
-            let exec = Exec::fake(|_| Output::default());
-            Store::new(snapshot, vibestd.client(), cores, exec)
-        });
+        let store = cx.new(|_| Store::new(snapshot, vibestd.client(), cores, exec));
         shown = Some(store.clone());
         let shell = cx.new(|cx| Shell::new(store, start, window, cx));
         Root::new(shell, window, cx)
