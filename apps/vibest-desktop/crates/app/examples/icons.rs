@@ -1,5 +1,6 @@
-//! The icon sheet: every app at 16, 20, 24, 32 and 64 points, alone and with a badge, on a light and a dark ground; and
-//! below, in the window's own appearance, a tile that bounces when a click makes it wait for the person.
+//! The icon sheet: every app and some projects' letters at 16, 20, 24, 32 and 64 points, alone and with a badge, on a
+//! light and a dark ground; and below, in the window's own appearance, a tile that bounces when a click makes it wait
+//! for the person.
 //! `printf 'wait 1500\nscreenshot /tmp/icons.png\nquit\n' | GPUI_KIT_DRIVER=stdin cargo run --example icons --features driver`
 //! With `-- 2` it is drawn as on a 2x screen, whatever the screen is.
 
@@ -12,22 +13,24 @@ use gpui_kit::{
     size,
 };
 use vibest_desktop::assets::AppAssets;
-use vibest_desktop::icons::{Face, PLACEHOLDER, ROOM, ROWS, Row, Tile, badge, picture, row_of};
-use vibest_desktop::style::{self, META, color, palette};
+use vibest_desktop::icons::{Face, PLACEHOLDER, ROOM, ROWS, Tile, badge, picture, row_of};
+use vibest_desktop::style::{self, META, color, hex, palette};
 use vibest_desktop::theme::{DARK, LIGHT, Palette};
+use vibest_state::mark::COLORS;
 
 const COLUMN: f32 = 82.;
-const SIZE: (f32, f32) = (17. * COLUMN + 24., 710.);
+const SIZE: (f32, f32) = (23. * COLUMN + 24., 710.);
+const LETTERS: [&str; 6] = ["AP", "SP", "MV", "TL", "WM", "IL"];
 
 fn ground(dark: bool) -> &'static Palette {
     if dark { &DARK } else { &LIGHT }
 }
 
-fn icon(app: &'static Row, points: f32, dark: bool, badged: bool) -> impl IntoElement {
+fn icon(face: &Face, points: f32, dark: bool, badged: bool) -> impl IntoElement {
     let p = ground(dark);
-    let picture = img(move |window: &mut Window, cx: &mut App| {
-        Some(Ok(picture(Face::App(app), points, window.scale_factor(), dark, cx)))
-    });
+    let face = face.clone();
+    let picture =
+        img(move |window: &mut Window, cx: &mut App| Some(Ok(picture(&face, points, window.scale_factor(), dark, cx))));
     div()
         .relative()
         .flex_none()
@@ -45,24 +48,29 @@ fn icon(app: &'static Row, points: f32, dark: bool, badged: bool) -> impl IntoEl
 fn half(dark: bool) -> impl IntoElement {
     let p = ground(dark);
     let apps = ROWS.iter().chain([&PLACEHOLDER]);
+    let apps = apps.map(|app| (app.name, Face::App(app)));
+    let letters = LETTERS
+        .iter()
+        .zip(COLORS)
+        .map(|(text, fill)| (*text, Face::Letters((*text).into(), hex(fill))));
     h_flex()
         .p(px(12.))
         .bg(color(p.background))
         .text_color(color(p.foreground))
-        .children(apps.map(|app| {
+        .children(apps.chain(letters).map(|(name, face)| {
             let pair = |points: f32| {
                 h_flex()
                     .gap(px(12.))
-                    .child(icon(app, points, dark, false))
-                    .child(icon(app, points, dark, true))
+                    .child(icon(&face, points, dark, false))
+                    .child(icon(&face, points, dark, true))
             };
             v_flex()
                 .w(px(COLUMN))
                 .gap(px(10.))
-                .child(app.name)
+                .child(name)
                 .children([16., 20., 24., 32.].map(pair))
-                .child(icon(app, 64., dark, false))
-                .child(icon(app, 64., dark, true))
+                .child(icon(&face, 64., dark, false))
+                .child(icon(&face, 64., dark, true))
         }))
 }
 

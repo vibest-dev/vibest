@@ -10,8 +10,8 @@ use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, WindowControlArea, div, img, px, svg, white,
+    AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Svg, WindowControlArea, div, img, px, svg, white,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
@@ -153,15 +153,7 @@ pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement 
         ),
         None => {
             let mark = project_mark(label);
-            app_tile(
-                size,
-                hex(mark.color),
-                div()
-                    .text_size(px(META))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(white())
-                    .child(mark.text),
-            )
+            icons::card(Face::Letters(mark.text.into(), hex(mark.color)), size, 1.)
         }
     }
 }

@@ -1,4 +1,4 @@
-//! App icons: a table of glyphs and colours, and the card each is drawn on.
+//! App icons: a table of glyphs and colours, and the card each is drawn on. A project's letters are a glyph too.
 //!
 //! A finished picture is one SVG text, drawn once at the screen's scale by GPUI's own SVG renderer and kept. `img` on
 //! SVG bytes would not do: it always draws at twice the SVG's size, which a 1x screen then shows blurred.
@@ -11,8 +11,9 @@ use gpui_kit::component::{Theme, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Animation, AnimationExt as _, App, DevicePixels, Div, Global, Hsla, IntoElement, ParentElement, RenderImage,
-    RenderOnce, Rgba, Styled, SvgSize, Window, div, img, px, size,
+    RenderOnce, Rgba, SharedString, Styled, SvgSize, Window, div, img, px, size,
 };
+use usvg::{Rect, Tree};
 
 use crate::style::{color, palette};
 
@@ -57,6 +58,9 @@ pub struct Row {
     pub ink: Paint,
     /// A patch behind the glyph, for one that needs its own ground.
     pub backing: Option<&'static str>,
+    /// The glyph's longer side goes in steps of this many pixels. Two leaves as much on one side of it as on the
+    /// other; a glyph drawn on a grid takes the cells of the grid, so that each is as wide as the next.
+    pub step: f32,
 }
 
 const fn row(
@@ -75,6 +79,7 @@ const fn row(
         card: Paint::Flat(card),
         ink: Paint::Flat(ink),
         backing: None,
+        step: 2.,
     }
 }
 
@@ -90,7 +95,7 @@ pub static ROWS: [Row; 16] = [
     row("claude", "Claude Code", &[], glyph!("claude"), "#d97757", "#ffffff"),
     row("codex", "Codex", &[], glyph!("codex"), "#000000", "#ffffff"),
     row("grok", "Grok Build", &[], glyph!("grok"), "#000000", "#ffffff"),
-    row("pi", "Pi", &[], glyph!("pi"), "#000000", "#ffffff"),
+    Row { step: 4., ..row("pi", "Pi", &[], glyph!("pi"), "#000000", "#ffffff") },
     row("opencode", "OpenCode", &[], glyph!("opencode"), "#000000", "#ffffff"),
     row("antigravity", "Antigravity", &["agy"], glyph!("antigravity"), "#3186ff", "#ffffff"),
     row("gemini", "Gemini CLI", &[], glyph!("gemini"), "#4893fc", "#ffffff"),
@@ -154,24 +159,32 @@ const DARK: Look = Look {
 
 /// A card's corner radius, in sizes of the card.
 pub const RADIUS: f32 = 0.30;
-/// A glyph's size, in sizes of the card.
+/// The longer side of a glyph, in sizes of the card.
 const GLYPH: f32 = 0.6;
+/// The font size of letters and the most they are wide, in sizes of the card. Wider ones are made smaller.
+const LETTERS: f32 = 0.46;
+const LETTERS_WIDTH: f32 = 0.62;
 /// Points a picture has around its card, for the shadow and the rim.
 pub const ROOM: f32 = 4.;
 
-/// What a card shows: an app, or a plain colour under content of the caller's.
-#[derive(Clone, Copy)]
+/// What a card shows.
+#[derive(Clone)]
 pub enum Face {
     App(&'static Row),
+    /// Letters in white on a colour, as a project's.
+    Letters(SharedString, Hsla),
+    /// A colour alone, under content of the caller's.
     Plain(Hsla),
 }
 
 /// The card as SVG, in points, with ROOM around it.
-fn svg(face: Face, size: f32, scale: f32, dark: bool) -> String {
+fn svg(face: &Face, size: f32, scale: f32, dark: bool) -> String {
     let look = if dark { &DARK } else { &LIGHT };
-    let (card_def, card) = match face {
-        Face::App(row) => row.card.svg("card"),
-        Face::Plain(color) => (String::new(), format!("#{:08x}", u32::from(Rgba::from(color)))),
+    let flat = |color: Hsla| (String::new(), format!("#{:08x}", u32::from(Rgba::from(color))));
+    let ((card_def, card), glyph) = match face {
+        Face::App(row) => (row.card.svg("card"), app_glyph(row, size, scale)),
+        Face::Letters(text, color) => (flat(*color), letters(text, size)),
+        Face::Plain(color) => (flat(*color), String::new()),
     };
     let all = size + 2. * ROOM;
     let middle = all / 2.;
@@ -188,10 +201,6 @@ fn svg(face: Face, size: f32, scale: f32, dark: bool) -> String {
     let (inner_color, inner, inner_blur) = look.inner;
     let (shadow, shadow_blur, drop) = look.shadow;
     let (rim, rim_width) = look.rim;
-    let glyph = match face {
-        Face::App(row) => glyph(row, size, scale),
-        Face::Plain(_) => String::new(),
-    };
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{all}" height="{all}"><defs>{card_def}{outer_blur}{contact_blur}{inner_blur}<radialGradient id="light"><stop offset="0" stop-color="#ffffff" stop-opacity="{light}"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><radialGradient id="highlight"><stop offset="0" stop-color="#ffffff" stop-opacity="{highlight}"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><clipPath id="inside"><rect {edge}/></clipPath></defs>
 <g transform="translate(0 {drop})" fill="#000000" fill-opacity="{shadow}"><rect {edge} filter="url(#outer)"/><rect {edge} filter="url(#contact)"/></g>
@@ -213,37 +222,77 @@ fn svg(face: Face, size: f32, scale: f32, dark: bool) -> String {
     )
 }
 
-/// The glyph in its paint, in the middle of the card. The glyph file is only a mask, so its own colours do not count.
-fn glyph(row: &Row, size: f32, scale: f32) -> String {
-    // On whole device pixels, for the edges of straight glyphs.
-    let inset = (size * (1. - GLYPH) / 2. * scale).round() / scale;
-    let at = ROOM + inset;
-    let size = size - 2. * inset;
-    let place = format!(r#"x="{at}" y="{at}" width="{size}" height="{size}""#);
-    let (def, ink) = row.ink.svg("ink");
-    let file: String = row.glyph.iter().map(|byte| format!("%{byte:02x}")).collect();
-    let backing = row
-        .backing
-        .map(|fill| format!(r#"<rect {place} rx="{}" fill="{fill}"/>"#, size * RADIUS))
+fn app_glyph(row: &Row, size: f32, scale: f32) -> String {
+    let long = (size * GLYPH * scale / row.step).round().max(1.) * row.step / scale;
+    let fit = |bounds: Rect| long / bounds.width().max(bounds.height());
+    glyph(row.glyph, &row.ink, row.backing, size, fit)
+}
+
+/// Letters as outlines of the interface's bold font, or of a font of the system for those it does not have.
+fn letters(text: &str, size: f32) -> String {
+    const FONT_SIZE: f32 = 100.;
+    let mut options = usvg::Options::default();
+    let fonts = options.fontdb_mut();
+    fonts.load_font_data(include_bytes!("../assets/fonts/Geist-Bold.ttf").to_vec());
+    let family = fonts.faces().next().map(|face| face.families[0].0.clone());
+    if !text.is_ascii() {
+        fonts.load_system_fonts();
+    }
+    options.font_family = family.expect("a font file");
+    let line = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><text x="100" y="140" font-size="{FONT_SIZE}" font-weight="bold">{text}</text></svg>"#
+    );
+    let outlines = Tree::from_str(&line, &options)
+        .expect("letters are valid SVG")
+        .to_string(&usvg::WriteOptions::default());
+    let fit = |bounds: Rect| (size * LETTERS / FONT_SIZE).min(size * LETTERS_WIDTH / bounds.width());
+    glyph(outlines.as_bytes(), &Paint::Flat("#ffffff"), None, size, fit)
+}
+
+/// A glyph with the middle of its drawn shape on the middle of the card, whatever room its file leaves around it.
+/// `fit` says from the bounds of the shape how much to stretch it. The file is only a mask, so its own colours do not
+/// count.
+fn glyph(file: &[u8], ink: &Paint, backing: Option<&str>, size: f32, fit: impl Fn(Rect) -> f32) -> String {
+    let tree = Tree::from_data(file, &usvg::Options::default()).expect("a glyph is an SVG");
+    let bounds = tree.root().abs_stroke_bounding_box();
+    let fit = fit(bounds);
+    let middle = ROOM + size / 2.;
+    let (x, y) = (
+        middle - (bounds.x() + bounds.width() / 2.) * fit,
+        middle - (bounds.y() + bounds.height() / 2.) * fit,
+    );
+    let (width, height) = (tree.size().width() * fit, tree.size().height() * fit);
+    // A point larger than the shape, whose soft edge it would cut.
+    let (ground_width, ground_height) = (bounds.width() * fit + 2., bounds.height() * fit + 2.);
+    let ground = format!(
+        r#"x="{}" y="{}" width="{ground_width}" height="{ground_height}""#,
+        middle - ground_width / 2.,
+        middle - ground_height / 2.,
+    );
+    let (def, ink) = ink.svg("ink");
+    let file: String = file.iter().map(|byte| format!("%{byte:02x}")).collect();
+    let backing = backing
+        .map(|fill| format!(r#"<rect {ground} rx="{}" fill="{fill}"/>"#, size * RADIUS / 2.))
         .unwrap_or_default();
     format!(
-        r#"<defs>{def}<mask id="glyph" mask-type="alpha"><image {place} href="data:image/svg+xml,{file}"/></mask></defs>{backing}<rect {place} fill="{ink}" mask="url(#glyph)"/>"#
+        r#"<defs>{def}<mask id="glyph" mask-type="alpha"><image x="{x}" y="{y}" width="{width}" height="{height}" href="data:image/svg+xml,{file}"/></mask></defs>{backing}<rect {ground} fill="{ink}" mask="url(#glyph)"/>"#
     )
 }
 
 /// The pictures drawn so far. Nothing is dropped: they are as many as the apps and project colours on screen.
 #[derive(Default)]
 struct Pictures(HashMap<Key, Arc<RenderImage>>);
-/// Id, colour of a plain card, size, scale, dark.
-type Key = (&'static str, Hsla, u32, u32, bool);
+/// Id or letters, colour of a card that is no app's, size, scale, dark.
+type Key = (SharedString, Hsla, u32, u32, bool);
 
 impl Global for Pictures {}
 
 /// A card of `size` points as a picture with ROOM around it, drawn the first time it is asked for.
-pub fn picture(face: Face, points: f32, scale: f32, dark: bool, cx: &mut App) -> Arc<RenderImage> {
+pub fn picture(face: &Face, points: f32, scale: f32, dark: bool, cx: &mut App) -> Arc<RenderImage> {
     let (id, fill) = match face {
-        Face::App(row) => (row.id, Hsla::default()),
-        Face::Plain(fill) => ("", fill),
+        Face::App(row) => (row.id.into(), Hsla::default()),
+        Face::Letters(text, fill) => (text.clone(), *fill),
+        Face::Plain(fill) => (SharedString::default(), *fill),
     };
     let key = (id, fill, points.to_bits(), scale.to_bits(), dark);
     if let Some(done) = cx.try_global::<Pictures>().and_then(|pictures| pictures.0.get(&key)) {
@@ -265,7 +314,7 @@ pub fn card(face: Face, size: f32, grow: f32) -> Div {
     let inset = (size - side) / 2.;
     let picture = move |window: &mut Window, cx: &mut App| {
         let dark = Theme::global(cx).is_dark();
-        Some(Ok(picture(face, size, window.scale_factor(), dark, cx)))
+        Some(Ok(picture(&face, size, window.scale_factor(), dark, cx)))
     };
     h_flex()
         .relative()
