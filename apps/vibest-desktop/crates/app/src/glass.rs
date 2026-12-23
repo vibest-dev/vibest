@@ -16,7 +16,7 @@ use crate::style::{color, palette};
 const BLUR: f32 = 24.;
 /// How much of the colour behind it glass covers with its own: over pure white and over pure black, text in the
 /// foreground colour keeps a contrast of 7:1 on it, and muted text 3:1 (tests/glass.rs).
-pub const COVER: f32 = 0.82;
+const COVER: f32 = 0.82;
 
 /// Gives a floating surface that Kit does not paint with the popover colour, such as a dialog, the same glass.
 pub fn surface<E: Styled>(element: E, cx: &App) -> E {

@@ -517,6 +517,9 @@ impl MetalRenderer {
         texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
     ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
+        // vibest: a glass surface is one quad again
+        let joined = glass::join(scene);
+        let scene = joined.as_ref().unwrap_or(scene);
         let mut writer = InstanceBufferWriter::new(
             &self.device,
             &self.instance_buffer_pool,

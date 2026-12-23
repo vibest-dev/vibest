@@ -3,7 +3,10 @@
 //! A quad filled with a [`tint`] blurs what was drawn under it before its fill is painted.
 
 use anyhow::{Context as _, Result};
-use gpui::{Bounds, Corners, DevicePixels, Hsla, ScaledPixels, Scene, Size};
+use gpui::{
+    Bounds, Corners, DevicePixels, Hsla, MonochromeSprite, Quad, ScaledPixels, Scene, Size,
+    SpriteAnimationId,
+};
 use objc2::{rc::Retained, runtime::ProtocolObject};
 use objc2_foundation::NSString;
 use objc2_metal::{
@@ -36,6 +39,70 @@ pub fn tint(color: Hsla, blur: f32) -> Hsla {
     }
 }
 
+fn is_glass(quad: &Quad) -> bool {
+    quad.background
+        .as_solid()
+        .is_some_and(|fill| fill.h == HUE && fill.a > 0.)
+}
+
+/// The scene with every glass surface in one quad, or `None` when it has no glass.
+///
+/// `Window::insert_quad` splits a fill with round corners into its interior, without corners,
+/// and four strips around it: quads with the same bounds and fill, each with its own content
+/// mask. Each gets a place in the drawing order for what it covers itself, so other things are
+/// drawn between them, and no single moment is right to blur what is behind all of them. The
+/// scene is therefore painted again, with the whole surface in the place of its first piece.
+// ponytail: a second scene for each frame that shows glass; GPUI not splitting such a fill
+// would save it.
+pub(crate) fn join(scene: &Scene) -> Option<Scene> {
+    if !scene.quads.iter().any(is_glass) {
+        return None;
+    }
+    let mut joined = Scene::default();
+    for operation in 0..scene.len() {
+        let count = joined.quads.len();
+        joined.replay(operation..operation + 1, scene);
+        let &[piece] = &joined.quads[count..] else {
+            continue;
+        };
+        if !is_glass(&piece) {
+            continue;
+        }
+        joined.quads.truncate(count);
+        let same =
+            |quad: &&Quad| quad.bounds == piece.bounds && quad.background == piece.background;
+        if joined.quads.iter().any(|quad| same(&quad)) {
+            continue;
+        }
+        let mut whole = piece;
+        for piece in scene.quads.iter().filter(same) {
+            let mask = &mut whole.content_mask.bounds;
+            *mask = mask.union(&piece.content_mask.bounds);
+            // The interior comes without its corners.
+            if piece.corner_radii != Corners::default() {
+                whole.corner_radii = piece.corner_radii;
+            }
+        }
+        joined.insert_primitive(whole);
+    }
+    joined.finish();
+    // An animation moves the sprites of the scene, not the operations they were painted with.
+    for sprite in &mut joined.monochrome_sprites {
+        if sprite.animation != SpriteAnimationId::NONE
+            && let Some(moved) = scene
+                .monochrome_sprites
+                .iter()
+                .find(|moved| moved.animation == sprite.animation)
+        {
+            *sprite = MonochromeSprite {
+                order: sprite.order,
+                ..*moved
+            };
+        }
+    }
+    Some(joined)
+}
+
 /// One glass surface of a scene.
 pub(crate) struct Glass {
     /// The index of its quad in the scene.
@@ -55,14 +122,15 @@ struct Uniforms {
     coverage: f32,
 }
 
-/// The glass surfaces of a scene in paint order. `scale` is the target's pixels per point.
+/// The glass surfaces of a [`join`]ed scene in paint order. `scale` is the target's pixels per
+/// point.
 pub(crate) fn find(scene: &Scene, scale: f32, target: Size<DevicePixels>) -> Vec<Glass> {
     let target = [target.width.0 as f32, target.height.0 as f32];
-    let glass = |(quad_index, quad): (usize, &gpui::Quad)| {
-        let fill = quad.background.as_solid()?;
-        if fill.h != HUE || fill.a <= 0. {
+    let glass = |(quad_index, quad): (usize, &Quad)| {
+        if !is_glass(quad) {
             return None;
         }
+        let fill = quad.background.as_solid()?;
         let visible = quad.bounds.intersect(&quad.content_mask.bounds);
         let end = visible.bottom_right();
         let region = [
@@ -144,12 +212,21 @@ impl GlassBlur {
             (right.div_ceil(SCALE) + 1).min(scratch.width()),
             (bottom.div_ceil(SCALE) + reach).min(scratch.height()),
         ];
-        pass(command_buffer, &self.across, target, &scratch, read, glass)?;
+        // Everything the second pass reads is written by the first.
+        let fresh = MTLLoadAction::DontCare;
+        pass(
+            command_buffer,
+            &self.across,
+            target,
+            (&*scratch, fresh),
+            read,
+            glass,
+        )?;
         pass(
             command_buffer,
             &self.down,
             &scratch,
-            target,
+            (target, MTLLoadAction::Load),
             glass.region,
             glass,
         )
@@ -190,12 +267,13 @@ impl GlassBlur {
 /// Finer than the target's eight bits, so that a blur leaves no steps.
 const SCRATCH_FORMAT: MTLPixelFormat = MTLPixelFormat::RGBA16Float;
 
-/// Draws `region` of `destination` from `source` and keeps the rest of it.
+/// Draws `region` of `destination` from `source`. The load action says what becomes of the
+/// rest of `destination`.
 fn pass(
     command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
     pipeline: &ProtocolObject<dyn MTLRenderPipelineState>,
     source: &ProtocolObject<dyn MTLTexture>,
-    destination: &ProtocolObject<dyn MTLTexture>,
+    (destination, load): (&ProtocolObject<dyn MTLTexture>, MTLLoadAction),
     region: [usize; 4],
     glass: &Glass,
 ) -> Result<()> {
@@ -203,7 +281,7 @@ fn pass(
     // SAFETY: Index zero is within the render pass's color attachment array.
     let attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
     attachment.setTexture(Some(destination));
-    attachment.setLoadAction(MTLLoadAction::Load);
+    attachment.setLoadAction(load);
     attachment.setStoreAction(MTLStoreAction::Store);
     let encoder = command_buffer
         .renderCommandEncoderWithDescriptor(&descriptor)

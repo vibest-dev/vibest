@@ -1,37 +1,49 @@
 //! Frosted glass: the blur the vendored renderer draws, offscreen with Metal, and what the theme's glass does to text.
 
+use std::cell::RefCell;
 use std::io::Write as _;
+use std::sync::Arc;
 
 use gpui_kit::base::{Root, Theme as BaseTheme};
 use gpui_kit::component::{Theme as Kit, ThemeMode};
 use gpui_kit::{
-    AppContext, Bounds, ContentMask, Corners, DevicePixels, EmptyView, Hsla, PlatformHeadlessRenderer as _, Quad, Rgba,
-    ScaledPixels, Scene, TestAppContext, black, point, px, size, white,
+    AppContext, Context, Div, EmptyView, HeadlessAppContext, Hsla, IntoElement, NoopTextSystem, ParentElement,
+    PlatformHeadlessRenderer, Render, Rgba, Styled, TestAppContext, Window, black, div, px, size, white,
 };
 use gpui_platform_apple::glass::tint;
 use gpui_platform_apple::metal_renderer::MetalHeadlessRenderer;
 use vibest_desktop::style::{self, color, palette};
 use vibest_desktop::{glass, theme::Palette};
 
-/// A quad at x, y with a width and a height, in pixels.
-fn quad([x, y, width, height]: [f32; 4], radius: f32, fill: Hsla) -> Quad {
-    let bounds = Bounds::new(
-        point(ScaledPixels(x), ScaledPixels(y)),
-        size(ScaledPixels(width), ScaledPixels(height)),
-    );
-    Quad {
-        bounds,
-        content_mask: ContentMask { bounds },
-        background: fill.into(),
-        corner_radii: Corners::all(ScaledPixels(radius)),
-        ..Quad::default()
+/// What the window shows, painted as views paint: through elements, so that GPUI splits round fills into pieces.
+struct Canvas(Box<dyn Fn() -> Vec<Div>>);
+
+impl Render for Canvas {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().bg(white()).children((self.0)())
     }
+}
+
+/// A rectangle at x, y with a width and a height, in pixels.
+fn rect([x, y, width, height]: [f32; 4], fill: Hsla) -> Div {
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(y))
+        .w(px(width))
+        .h(px(height))
+        .bg(fill)
+}
+
+/// A floating surface that covers half of what is behind it with black.
+fn surface(bounds: [f32; 4], blur: f32) -> Div {
+    rect(bounds, tint(black().alpha(0.5), blur)).rounded(px(16.))
 }
 
 #[test]
 fn a_glass_surface_blurs_only_what_is_under_it_inside_its_corners() {
-    let mut renderer = match MetalHeadlessRenderer::new() {
-        Ok(renderer) => renderer,
+    let renderer = match MetalHeadlessRenderer::new() {
+        Ok(renderer) => RefCell::new(Some(renderer)),
         // Only a machine without a GPU may leave the blur undrawn, and it says so past the test harness's capture.
         Err(error) if format!("{error:#}").contains("Metal device") => {
             writeln!(
@@ -43,24 +55,30 @@ fn a_glass_surface_blurs_only_what_is_under_it_inside_its_corners() {
         }
         Err(error) => panic!("{error:#}"),
     };
-    // Black on the left and white on the right of x = 100, and over the edge between them the given quads.
-    let mut draw = |over: &[Quad]| {
-        let mut scene = Scene::default();
-        scene.insert_primitive(quad([0., 0., 100., 100.], 0., black()));
-        scene.insert_primitive(quad([100., 0., 100., 100.], 0., white()));
-        for quad in over {
-            scene.insert_primitive(*quad);
-        }
-        scene.finish();
-        let image = renderer
-            .render_scene_to_image(&scene, size(DevicePixels(200), DevicePixels(100)))
+    let mut cx = HeadlessAppContext::with_platform(Arc::new(NoopTextSystem), Arc::new(()), move || {
+        Ok(renderer
+            .take()
+            .map(|renderer| Box::new(renderer) as Box<dyn PlatformHeadlessRenderer>))
+    });
+    let window = cx
+        .open_window(size(px(200.), px(100.)), |_, cx| cx.new(|_| Canvas(Box::new(Vec::new))))
+        .unwrap();
+    cx.simulate_window_scale_factor_change(window.into(), 1.);
+    // The red of a pixel of a white window with the given things in it.
+    let mut draw = |things: Box<dyn Fn() -> Vec<Div>>| {
+        window
+            .update(&mut cx, |canvas, _, cx| {
+                canvas.0 = things;
+                cx.notify();
+            })
             .unwrap();
+        let image = cx.capture_screenshot(window.into()).unwrap();
         move |x, y| i32::from(image.get_pixel(x, y).0[0])
     };
-    let fill = tint(black().alpha(0.5), 8.);
-    let surface = quad([96., 20., 60., 60.], 16., fill);
 
-    let glass = draw(&[surface]);
+    // Black on the left of x = 100, and a surface over the edge between it and the white.
+    let edge = || vec![rect([0., 0., 100., 100.], black()), surface([96., 20., 60., 60.], 8.)];
+    let glass = draw(Box::new(edge));
     let near_edge = glass(98, 50);
     assert!(
         (30..=70).contains(&near_edge),
@@ -79,16 +97,61 @@ fn a_glass_surface_blurs_only_what_is_under_it_inside_its_corners() {
     assert_eq!(glass(96, 20), 0, "nor outside its rounded corner");
 
     // An opaque rectangle above the glass is sharp, and is not in the blur beside it.
-    let covered = draw(&[surface, quad([130., 45., 10., 10.], 0., black())]);
+    let covered = draw(Box::new(move || {
+        let mut things = edge();
+        things.push(rect([130., 45., 10., 10.], black()));
+        things
+    }));
     assert_eq!(covered(135, 50), 0);
     assert_eq!((covered(128, 50), covered(142, 50)), (glass(128, 50), glass(142, 50)));
 
-    // Kit fades a surface in through its fill's alpha: the blur comes with it.
-    let fading = draw(&[quad([96., 20., 60., 60.], 16., fill.opacity(0.1))])(98, 50);
+    // Kit fades a surface in through its opacity: the blur comes with it.
+    let fading = draw(Box::new(|| {
+        vec![
+            rect([0., 0., 100., 100.], black()),
+            surface([96., 20., 60., 60.], 8.).opacity(0.1),
+        ]
+    }))(98, 50);
     assert!(
         (3..=20).contains(&fading),
         "a tenth of the way in, a tenth of the blur: {fading}"
     );
+
+    // Over plain white a surface is even from edge to edge: the pieces GPUI paints it in do not show. One that lies
+    // over it blurs and covers it once more, and is as even.
+    let stacked = draw(Box::new(|| {
+        vec![surface([20., 10., 160., 80.], 4.), surface([60., 25., 80., 50.], 4.)]
+    }));
+    for (x, y) in (21..60).map(|x| (x, 50)).chain((11..25).map(|y| (100, y))) {
+        let below = stacked(x, y);
+        assert!((126..=129).contains(&below), "{below} at {x}, {y}");
+    }
+    for (x, y) in (61..139).map(|x| (x, 50)).chain((26..74).map(|y| (100, y))) {
+        let above = stacked(x, y);
+        assert!((62..=66).contains(&above), "{above} at {x}, {y}");
+    }
+
+    // GPUI orders each piece by what that piece covers. However much lies under the middle, or under the bottom edge
+    // alone, all of it is behind the surface and what is painted on the surface is not.
+    let mut piled = |depth: usize| {
+        draw(Box::new(move || {
+            let pile = |bounds| (0..depth).map(move |_| rect(bounds, black()));
+            pile([60., 40., 20., 20.])
+                .chain(pile([100., 78., 20., 10.]))
+                .chain([surface([40., 20., 100., 60.], 8.), rect([120., 45., 10., 10.], white())])
+                .collect()
+        }))
+    };
+    let (flat, deep) = (piled(1), piled(6));
+    let blurred = flat(70, 50);
+    assert!(
+        (10..=117).contains(&blurred),
+        "black is blurred over the white: {blurred}"
+    );
+    assert_eq!(flat(125, 50), 255, "what is on the surface is sharp");
+    for (x, y) in (0..200).flat_map(|x| (0..100).map(move |y| (x, y))) {
+        assert_eq!(deep(x, y), flat(x, y), "at {x}, {y}");
+    }
 }
 
 /// The WCAG contrast ratio of two opaque colours.
