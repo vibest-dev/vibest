@@ -27,7 +27,7 @@ const session = (overrides: SessionFields): VibestSession =>
     status: "idle",
     branch: "main",
     address: "t1",
-    activeAt: null,
+    activeAt: 0,
     to: [],
     ...overrides,
   })
