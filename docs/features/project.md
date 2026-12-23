@@ -55,7 +55,7 @@ session is on no issue. `vibest issue get <n>` prints `{ issue, sessions }`: the
 including stopped and archived ones, each with its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 The local interface, which acts for the user and has no repository of its own, names the Project by its id
-(`vibest-project-id`) to list its issues, get one or read its info (`project.current`); without an id `issue.list` lists
+(`vibest-project-id`) to list its issues, get one or read its info (`project.current`); without an id or a folder `issue.list` lists
 every Project's issues and `issue.get` takes only an issue id (P15). None of these records a Project: from a
 repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
@@ -134,11 +134,12 @@ In an unregistered repository, `project.locate`, `vibest issue create|update|ls|
 `vibest session link|unlink` and `vibest automation create` return `ProjectNotFound`. They tell the user to run `vibest`
 there and record nothing. After `vibest project add`, the same `vibest issue ls` succeeds.
 
-## P15. Every call names its Project by id
+## P15. Every call is about one Project or about none
 
-The CLI finds a folder’s Project with `project.locate` without registering it. It sends the id in `vibest-project-id`
-for project-scoped calls. A session carries its own Project. Some operations identify the Project directly, such as
-`project.archive` by id in the path and `project.move` by location. A read without a Project id answers across every Project, the global view: `vibest ls`,
+The CLI sends the folder it runs in, and vibestd finds that folder’s Project without registering it. An id in
+`vibest-project-id` wins over the folder, and a session always carries its own Project. A call sent to another environment
+takes no Project from the folder, which is on this machine. Some operations identify the Project directly, such as
+`project.archive` by id in the path and `project.move` by location. A read about no Project answers across every Project, the global view: `vibest ls`,
 `vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository, and `issue.get` by issue
 id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
 automation, …) is refused without one. Every list (sessions, issues, attention items, projects, automations) answers a

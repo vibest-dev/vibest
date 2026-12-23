@@ -140,7 +140,7 @@ On both Unix and authenticated TCP, `forward.ts` uses the matched HTTP endpoint.
 is not a local call; an unknown UUID fails. A does not infer a destination from a name, URL fragment, session ID,
 runtime address, arbitrary JSON or text. The Go operation's `Environment` flag says which `vibest api` operations
 take `--environment-id`. A project-scoped call such as `session.launch` also needs the destination's project, with
-`--project-id`. A's working directory is not B's project ID.
+`--project-id`. A's working directory never chooses a project on B.
 
 A consumes the target header, authenticates the local caller and sends `vibest-generation` and `via: 1.1 <A UUID>`
 with the caller's scoped project and full session ID when applicable. It does not send a bearer token, `prefer`
