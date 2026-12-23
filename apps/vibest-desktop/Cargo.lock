@@ -8035,6 +8035,7 @@ dependencies = [
  "tokio",
  "ttf-parser",
  "unicode-bidi",
+ "usvg",
  "vibest-api",
  "vibest-state",
  "vibest-terminal",

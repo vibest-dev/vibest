@@ -13,7 +13,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
-    StatefulInteractiveElement, Styled, Window, WindowControlArea, black, div, img, px, svg, white,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
 };
 use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::groups::ProjectGroup;
@@ -21,7 +21,8 @@ use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
 use vibest_state::panel_tabs::{TabSize, TabStrip, panel_tab_size, panel_tab_strip};
 
-use crate::assets::{self, harness_icon_path};
+use crate::assets;
+use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, DIVIDER, EDGE, GAP, HIT_BOX,
@@ -215,19 +216,11 @@ pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement 
             white(),
             img(path.to_path_buf())
                 .size(px(size - 2.))
-                .rounded(px((size * 0.28).round() - 1.)),
+                .rounded(px(size * icons::RADIUS - 1.)),
         ),
         None => {
             let mark = project_mark(label);
-            app_tile(
-                size,
-                hex(mark.color),
-                div()
-                    .text_size(px(META))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(white())
-                    .child(mark.text),
-            )
+            icons::card(Face::Letters(mark.text.into(), hex(mark.color)), size, 1.)
         }
     }
 }
@@ -267,97 +260,26 @@ const FAVICONS: [&str; 22] = [
     "web/favicon.png",
 ];
 
-/// A harness's tile fill (tool-tile.ts FILLS); harnesses without one share the agent grey.
-fn harness_fill(harness: &str) -> &'static str {
-    match harness {
-        "claude" => "#d97757",
-        "antigravity" | "agy" => "#3186ff",
-        "gemini" => "#4893fc",
-        "amp" => "#f34e3f",
-        "kimi" => "#1783ff",
-        "kiro" => "#9046ff",
-        "crush" => "#ff388b",
-        "shell" => "#1f1f1f",
-        "codex" | "grok" | "pi" | "opencode" | "goose" | "copilot" | "cursor" | "qoder" => "#000000",
-        _ => "#64748b",
+/// An app-icon tile: the card of crate::icons in one colour, with its content.
+fn app_tile(size: f32, fill: Hsla, content: impl IntoElement) -> Div {
+    icons::card(Face::Plain(fill), size, 1.).child(content)
+}
+
+/// A session's harness as its app icon, and its status as a dot on the corner.
+pub fn harness_tile(harness: &str, size: f32, badge: Option<Hsla>, ring: Hsla) -> impl IntoElement {
+    Tile {
+        app: row_of(harness),
+        size,
+        badge,
+        ring,
     }
 }
 
-/// An app-icon tile (tool-tile.ts tile): a glossy rounded square of one colour with its content.
-fn app_tile(size: f32, fill: Hsla, content: impl IntoElement) -> Div {
-    let radius = (size * 0.28).round();
-    h_flex()
-        .relative()
-        .size(px(size))
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded(px(radius))
-        .bg(fill)
-        .border_1()
-        .border_color(black().opacity(0.12))
-        .shadow_xs()
-        .child(content)
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(size / 2.))
-                .rounded_t(px(radius - 1.))
-                .bg(white().opacity(0.18)),
-        )
-}
-
-/// A session's harness as herdr-app draws it: its icon in white on the harness colour, and its status as a dot on
-/// the corner.
-pub fn harness_tile(harness: &str, size: f32, badge: Option<Hsla>, ring: Hsla) -> impl IntoElement {
-    let glyph = match harness {
-        "shell" => hex("#4ade80"),
-        _ => white(),
-    };
-    div()
-        .relative()
-        .size(px(size))
-        .flex_none()
-        .child(app_tile(
-            size,
-            hex(harness_fill(harness)),
-            svg()
-                .path(harness_icon_path(harness))
-                .size(px((size * 0.6).round()))
-                .text_color(glyph),
-        ))
-        .when_some(badge, |el, badge| {
-            el.child(
-                div()
-                    .absolute()
-                    .right(px(-3.))
-                    .bottom(px(-3.))
-                    .size(px(10.))
-                    .rounded_full()
-                    .bg(badge)
-                    .border_2()
-                    .border_color(ring),
-            )
-        })
-}
-
-/// A harness's name (harness-visual.ts).
+/// A harness's name.
 pub fn harness_label(harness: &str) -> &str {
-    match harness {
-        "agy" | "antigravity" => "Antigravity",
-        "claude" => "Claude Code",
-        "codex" => "Codex",
-        "grok" => "Grok",
-        "pi" => "Pi",
-        "opencode" => "OpenCode",
-        "gemini" => "Gemini",
-        "amp" => "Amp",
-        "goose" => "Goose",
-        "kimi" => "Kimi",
-        _ => harness,
+    match row_of(harness).name {
+        "Agent" => harness,
+        name => name,
     }
 }
 
