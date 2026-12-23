@@ -30,10 +30,10 @@ If `vibest` is already there, do not install it again. Tell the person that `vib
 Show the person this command:
 
 ```sh
-curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh -s -- --beta
 ```
 
-Tell them that it downloads the newest stable release from GitHub, checks its checksum, and writes only to `~/.local/share/vibest` and `~/.local/bin/vibest`. Tell them too that the agents Vibest starts run shell commands without asking first, and without a sandbox. Run the command only after they say yes to it; being asked to install Vibest is not that yes.
+Tell them that it downloads the newest release from GitHub, betas included, checks its checksum, and writes only to `~/.local/share/vibest` and `~/.local/bin/vibest`. Tell them too that the agents Vibest starts run shell commands without asking first, and without a sandbox. Run the command only after they say yes to it; being asked to install Vibest is not that yes.
 
 If the output says to add `~/.local/bin` to PATH, show the person the line you would add and the shell startup file it goes in, and add it only if they agree.
 

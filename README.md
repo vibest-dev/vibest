@@ -42,11 +42,11 @@ Or do it yourself:
 1. Install Vibest, with the install script or with npm. If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal.
 
    ```sh
-   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
+   curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh -s -- --beta
    ```
 
    ```sh
-   npm i -g @vibest/cli
+   npm i -g @vibest/cli@beta
    ```
 
 2. Run `vibest` in a Git repository to start.
@@ -74,7 +74,7 @@ The [getting started guide](docs/getting-started.md) says what you will see and 
 | [Sessions](docs/features/sessions.md)           | Starting, reading, stopping and archiving agents |
 | [Messages](docs/features/inbox.md)              | How agents message each other                    |
 | [Coding agents](docs/features/harnesses.md)     | The supported coding agents and their models     |
-| [Other machines](docs/features/environments.md) | Running agents over SSH                          |
+| [Other machines](docs/features/environments.md) | Running agents on your other machines            |
 | [Issues](docs/features/project.md#p10-issues)   | Tracking work across agents                      |
 | [Automations](docs/features/automation.md)      | Work on a schedule or an event                   |
 | [MCP](docs/features/mcp.md)                     | MCP servers and their tools                      |
