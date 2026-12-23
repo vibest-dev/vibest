@@ -3,8 +3,9 @@
 //!
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/hc.rs), Apache-2.0.
 //! Changed by vibest: connects to the core's Unix socket instead of through `hc connect`, so no hc binary is needed and
-//! no core is started; `put` is the call `hc put` makes; the oldest core is the one vibest itself works with; Windows,
-//! starting terminals and the event stream are left out; an attach nobody waits for any more detaches (`Unclaimed`).
+//! no core is started; `put` is the call `hc put` makes; the oldest core is the one vibest itself works with; Windows and
+//! starting terminals are left out, and the event stream only hears the terminals with given labels; an attach nobody
+//! waits for any more detaches (`Unclaimed`).
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use base64::Engine as _;
@@ -130,6 +131,13 @@ pub struct Attached {
     pub channel: u32,
     pub stream: async_channel::Receiver<Stream>,
     pub terminal: Value,
+}
+
+/// An event stream: `Data` carries lines of JSON, cut anywhere.
+pub struct Events {
+    pub channel: u32,
+    pub stream: async_channel::Receiver<Stream>,
+    pub snapshot: Value,
 }
 
 /// An attach on its way to whoever asked for it. Dropped unclaimed, it leaves no viewer behind.
@@ -313,6 +321,19 @@ impl Core {
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         let result = self.call_timeout("terminal.put", json!({"terminal": terminal, "name": name, "data": data}), PUT_TIMEOUT)?;
         result["path"].as_str().map(str::to_owned).ok_or_else(|| anyhow!("terminal.put returned no path: {result}"))
+    }
+
+    /// Follows the terminals with these labels, forwarded remote ones too: the events and the terminals there are now.
+    pub fn subscribe(&self, labels: Value) -> Result<Events> {
+        let snapshot = self.call("events.subscribe", json!({"labels": labels}))?;
+        let channel = snapshot["channel"].as_u64().ok_or_else(|| anyhow!("subscription returned no channel"))? as u32;
+        let (tx, stream) = async_channel::unbounded();
+        let mut r = self.routes.lock().unwrap();
+        for item in r.early.remove(&channel).unwrap_or_default() { let _ = tx.try_send(item); }
+        if !r.closed { r.streams.insert(channel, tx); }
+        drop(r);
+        self.credit(channel, 1024 * 1024);
+        Ok(Events { channel, stream, snapshot })
     }
 
     pub fn supports_size_control(&self) -> bool {

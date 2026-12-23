@@ -10,9 +10,13 @@ mod motion;
 mod overlay;
 mod palette;
 mod panel;
+mod peek;
 mod pulls;
+mod saved;
 mod shell;
 mod sidebar;
+mod start;
+mod tabs;
 mod terminals;
 
 use std::sync::Arc;
@@ -107,7 +111,18 @@ pub fn open_on(
     snapshot: Arc<Snapshot>,
     start: Start,
 ) -> (WindowHandle<Root>, Entity<Store>) {
-    open_with(cx, vibestd, snapshot, start, Exec::fake(|_| Output::default()))
+    open_on_core(cx, vibestd, snapshot, start, Cores::new(|_| None))
+}
+
+/// Opens the window on the herdr-core that `cores` finds.
+pub fn open_on_core(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+    cores: Cores,
+) -> (WindowHandle<Root>, Entity<Store>) {
+    open(cx, vibestd, snapshot, start, cores, Exec::fake(|_| Output::default()))
 }
 
 /// Opens the window on machines whose programs answer with `exec`. Nothing in it moves; tests/ui/motion.rs turns that on.
@@ -118,6 +133,17 @@ pub fn open_with(
     start: Start,
     exec: Exec,
 ) -> (WindowHandle<Root>, Entity<Store>) {
+    open(cx, vibestd, snapshot, start, Cores::new(|_| None), exec)
+}
+
+fn open(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+    start: Start,
+    cores: Cores,
+    exec: Exec,
+) -> (WindowHandle<Root>, Entity<Store>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         terminal::init(cx);
@@ -126,7 +152,7 @@ pub fn open_with(
     });
     let mut shown = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
-        let store = cx.new(|_| Store::new(snapshot, vibestd.client(), Cores::new(|_| None), exec));
+        let store = cx.new(|_| Store::new(snapshot, vibestd.client(), cores, exec));
         shown = Some(store.clone());
         let shell = cx.new(|cx| Shell::new(store, start, window, cx));
         Root::new(shell, window, cx)
@@ -134,6 +160,7 @@ pub fn open_with(
     (window, shown.unwrap())
 }
 
+#[track_caller]
 pub fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<ElementId>) {
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -142,6 +169,7 @@ pub fn click(cx: &mut TestAppContext, window: WindowHandle<Root>, id: impl Into<
     .unwrap();
 }
 
+#[track_caller]
 pub fn press(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str) {
     cx.update_window(window.into(), |_, window, cx| window.press(key, cx))
         .unwrap();
@@ -155,6 +183,7 @@ pub fn frame(cx: &mut TestAppContext, window: WindowHandle<Root>) {
         .unwrap();
 }
 
+#[track_caller]
 pub fn until(cx: &mut TestAppContext, window: WindowHandle<Root>, done: impl Fn(&Window) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {

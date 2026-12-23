@@ -2,8 +2,7 @@
 //! exists. Hidden, it stays attached and keeps its images, scroll position, selection and find field, and starts nothing:
 //! it looks for its core, attaches and takes the keyboard only between `show` and `hide`.
 //!
-//! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`: a split or a
-//! terminal without a session is one more of them. Opening a new terminal is a call on the core `Cores::open` returns.
+//! A `LiveTerminal` is made from a place, not from a session, and every one shares the window's `Cores`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -11,9 +10,10 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::motion::{Transition, transition};
-use gpui_kit::component::menu::ContextMenuExt as _;
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{Theme, WindowExt as _};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render, Styled,
     Subscription, Task, Window, div,
@@ -22,12 +22,40 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
+use crate::keys::ClosePane;
 use crate::live::RETRY;
 use crate::motion;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
 
 /// The grid a view is made with; it attaches with the one its pane has room for.
 const SIZE: (u16, u16) = (80, 24);
+
+const INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
+const START: &str = "hc server start";
+const UPDATE: &str = "hc update";
+
+/// Why there is no live terminal, and the command that helps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub why: String,
+    pub fix: Option<&'static str>,
+}
+
+impl From<String> for Refusal {
+    fn from(why: String) -> Self {
+        Self { why, fix: None }
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)?;
+        match self.fix {
+            Some(fix) => write!(f, " Run: {fix}"),
+            None => Ok(()),
+        }
+    }
+}
 
 /// Reads an environment variable.
 pub type Env = fn(&str) -> Option<String>;
@@ -60,23 +88,26 @@ impl Cores {
         Some(found.map_err(out_of_reach))
     }
 
+    /// Where the core of this computer has a terminal.
+    pub fn at(&self, address: &str) -> Place {
+        Place {
+            socket: default_socket(self.env),
+            address: address.into(),
+        }
+    }
+
     /// The core of this computer. Blocks, as `open` does.
-    pub fn local(&self) -> Result<Arc<Core>, String> {
+    pub fn local(&self) -> Result<Arc<Core>, Refusal> {
         self.open(&default_socket(self.env))
     }
 
     /// The core at `socket`, connecting when there is no connection yet. Blocks, so not on the window's thread.
-    pub fn open(&self, socket: &Path) -> Result<Arc<Core>, String> {
+    pub fn open(&self, socket: &Path) -> Result<Arc<Core>, Refusal> {
         let mut open = self.open.lock().unwrap();
         if let Some(core) = open.get(socket).filter(|core| !core.is_closed()) {
             return Ok(core.clone());
         }
-        let core = Core::connect(socket).map_err(|_| {
-            format!(
-                "Live terminal needs herdr-core, and none answers at {}.",
-                socket.display()
-            )
-        })?;
+        let core = Core::connect(socket).map_err(|_| no_answer(socket))?;
         hc::check(&core.hello).map_err(too_different)?;
         open.insert(socket.to_owned(), core.clone());
         Ok(core)
@@ -93,14 +124,31 @@ fn out_of_reach(why: Unreachable) -> String {
     }
 }
 
-fn too_different(why: Mismatch) -> String {
-    match why {
-        Mismatch::TooOld { have, need } => {
-            format!("Live terminal needs herdr-core {need} or newer; this one is {have}.")
-        }
-        Mismatch::Newer { .. } => "This herdr-core is newer than Vibest can use. Update Vibest.".into(),
-        Mismatch::Missing(_) => "This herdr-core cannot share its terminals. Update herdr-core.".into(),
+/// herdr-core makes the folder of its socket when it first starts.
+fn no_answer(socket: &Path) -> Refusal {
+    let installed = socket.parent().is_some_and(Path::is_dir);
+    Refusal {
+        why: format!(
+            "Live terminal needs herdr-core, and none answers at {}.",
+            socket.display()
+        ),
+        fix: Some(if installed { START } else { INSTALL }),
     }
+}
+
+fn too_different(why: Mismatch) -> Refusal {
+    let (why, fix) = match why {
+        Mismatch::TooOld { have, need } => (
+            format!("Live terminal needs herdr-core {need} or newer; this one is {have}."),
+            Some(UPDATE),
+        ),
+        Mismatch::Newer { .. } => (
+            "This herdr-core is newer than Vibest can use. Update Vibest.".into(),
+            None,
+        ),
+        Mismatch::Missing(_) => ("This herdr-core cannot share its terminals.".into(), Some(UPDATE)),
+    };
+    Refusal { why, fix }
 }
 
 const UNREACHED: &str = "herdr-core does not reach this terminal yet. Trying again…";
@@ -113,15 +161,17 @@ struct Shown {
 
 pub struct LiveTerminal {
     place: Place,
-    /// Where relative paths in its text start.
-    directory: Option<PathBuf>,
+    /// It has no session, so a person can end it here.
+    plain: bool,
+    /// The folder it is in, where relative paths in its text start; None on another machine.
+    folder: Option<PathBuf>,
     cores: Cores,
     /// Its view, once there is a core to attach to.
     shown: Option<Shown>,
     /// Attached at least once; its last screen stays after the program ends or the core goes away.
     live: bool,
     /// Why it is not live, while it is tried again.
-    refusal: Option<String>,
+    refusal: Option<Refusal>,
     /// Has the keyboard until there is a view to give it to.
     focus: FocusHandle,
     /// Looks for the core while the terminal is on screen.
@@ -130,10 +180,11 @@ pub struct LiveTerminal {
 }
 
 impl LiveTerminal {
-    pub fn new(place: Place, directory: Option<PathBuf>, cores: Cores, cx: &mut Context<Self>) -> Self {
+    pub fn new(place: Place, plain: bool, cores: Cores, cx: &mut Context<Self>) -> Self {
         Self {
             place,
-            directory,
+            plain,
+            folder: None,
             cores,
             shown: None,
             live: false,
@@ -156,15 +207,24 @@ impl LiveTerminal {
         self.live
     }
 
-    pub fn refusal(&self) -> Option<&str> {
-        self.refusal.as_deref()
+    pub fn refusal(&self) -> Option<&Refusal> {
+        self.refusal.as_ref()
+    }
+
+    pub fn set_folder(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        if self.folder.as_ref() != Some(&folder) {
+            self.folder = Some(folder.clone());
+            if let Some(view) = self.view() {
+                view.update(cx, |view, _| view.cwd = Some(folder));
+            }
+        }
     }
 
     fn view(&self) -> Option<&Entity<TerminalView>> {
         self.shown.as_ref().map(|shown| &shown.view)
     }
 
-    fn has_focus(&self, window: &Window, cx: &App) -> bool {
+    pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
         self.view()
             .is_some_and(|view| view.read(cx).owns_keyboard_focus(window, cx))
     }
@@ -213,7 +273,7 @@ impl LiveTerminal {
             .then(|| (self.cores.clone(), self.place.socket.clone()))
     }
 
-    fn connected(&mut self, core: Result<Arc<Core>, String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn connected(&mut self, core: Result<Arc<Core>, Refusal>, window: &mut Window, cx: &mut Context<Self>) {
         match (core, self.view().cloned()) {
             (Ok(core), Some(view)) => view.update(cx, |view, cx| view.reattach_if_needed(core, cx)),
             (Ok(core), None) => {
@@ -229,10 +289,10 @@ impl LiveTerminal {
     }
 
     fn attach(&self, core: Arc<Core>, window: &mut Window, cx: &mut Context<Self>) -> Shown {
-        let (address, directory) = (self.place.address.clone(), self.directory.clone());
+        let (address, folder) = (self.place.address.clone(), self.folder.clone());
         let view = cx.new(|cx| {
             let mut view = TerminalView::attach_with_mode(core, address, SIZE, true, cx);
-            view.cwd = directory;
+            view.cwd = folder;
             view
         });
         Shown {
@@ -258,10 +318,10 @@ impl LiveTerminal {
             self.live = true;
             self.refusal = None;
         } else if let Some(why) = &view.ended {
-            self.refusal = Some(format!("herdr-core does not show this terminal: {why}."));
+            self.refusal = Some(format!("herdr-core does not show this terminal: {why}.").into());
             self.shown = None;
         } else if view.lost {
-            self.refusal = Some(UNREACHED.into());
+            self.refusal = Some(UNREACHED.to_string().into());
         } else {
             return;
         }
@@ -280,18 +340,33 @@ impl Render for LiveTerminal {
         let opacity = transition("reveal", opacity, Transition::new(motion::FAST), window, cx);
         TerminalView::set_padding_extension(&view, true, cx);
         view.read(cx).mark_shown();
-        let focus = view.read(cx).focus_handle().clone();
+        let (focus, plain) = (view.read(cx).focus_handle().clone(), self.plain);
+        let shown = view.clone();
         div()
             .id("live-terminal")
             .size_full()
             .opacity(opacity)
             .child(view)
             .test_support()
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, _, cx| {
+                let to_program = shown.read(cx).right_click_to_program;
+                let label = match to_program {
+                    true => "Use this menu again",
+                    false => "Send right-clicks to app",
+                };
+                let view = shown.clone();
+                let to_other = PopupMenuItem::new(label).on_click(move |_, _, cx| {
+                    view.update(cx, |view, _| view.right_click_to_program = !to_program);
+                });
                 menu.action_context(focus.clone())
                     .menu("Copy", Box::new(keys::Copy))
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
+                    .separator()
+                    .item(to_other)
+                    .when(plain, |menu| {
+                        menu.separator().menu("Close terminal", Box::new(ClosePane))
+                    })
             })
             .into_any_element()
     }

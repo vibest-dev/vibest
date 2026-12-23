@@ -51,13 +51,17 @@ impl Socket {
         }
     }
 
-    /// `${VIBEST_HOME:-~/.vibest}/vibest.sock`.
+    /// `vibest.sock` in the vibest home.
     pub fn default_path() -> Option<PathBuf> {
-        let home = std::env::var_os("VIBEST_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".vibest")))?;
-        Some(home.join("vibest.sock"))
+        Some(home()?.join("vibest.sock"))
     }
+}
+
+/// The folder vibest keeps everything in: `${VIBEST_HOME:-~/.vibest}`.
+pub fn home() -> Option<PathBuf> {
+    std::env::var_os("VIBEST_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".vibest")))
 }
 
 impl Transport for Socket {
