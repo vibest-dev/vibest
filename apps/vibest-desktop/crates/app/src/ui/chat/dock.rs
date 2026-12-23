@@ -27,7 +27,7 @@ use crate::style::{
     BODY, CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, RADIUS_SMALL,
     palette, scaled,
 };
-use crate::ui::parts::{color, harness_label, harness_tile, icon, icon_button, id};
+use crate::ui::parts::{Chevron, color, harness_label, harness_tile, icon, icon_button, id};
 
 const MAX_ROWS: usize = 10;
 const WAITING_ROW: f32 = 30.;
@@ -256,11 +256,6 @@ impl Dock {
     fn tasks(&self, tasks: &[ChatTask], cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let doing = tasks.iter().find(|task| task.state == TaskState::Doing);
-        let chevron = if self.tasks_open {
-            "chevron-down"
-        } else {
-            "chevron-right"
-        };
         let head = h_flex()
             .id("chat-tasks")
             .w_full()
@@ -287,7 +282,7 @@ impl Dock {
                     .text_color(color(p.muted))
                     .children(doing.map(|task| task.text.clone())),
             )
-            .child(icon(chevron, INLINE_ICON).text_color(color(p.dim)))
+            .child(Chevron { open: self.tasks_open })
             .test_support();
         let list = self.tasks_open.then(|| {
             v_flex()

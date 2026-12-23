@@ -23,7 +23,7 @@ use crate::style::{
     palette, scaled, themed,
 };
 use crate::theme::Palette;
-use crate::ui::parts::{color, harness_tile, icon, id, raised};
+use crate::ui::parts::{Chevron, color, harness_tile, icon, id, raised};
 
 /// The height of a step, and of a line of text.
 const STRIP: f32 = 28.;
@@ -169,7 +169,6 @@ impl ChatView {
         let p = palette(cx);
         let (hover, ring) = (color(p.hover), color(p.accent));
         let open = self.is_open(key);
-        let chevron = icon(if open { "chevron-down" } else { "chevron-right" }, INLINE_ICON);
         h_flex()
             .id(id(format!("chat-{key}")))
             .w_full()
@@ -189,7 +188,7 @@ impl ChatView {
                     .child(strip.words),
             )
             .when(strip.opens, |el| {
-                el.child(chevron.text_color(color(p.dim)))
+                el.child(Chevron { open })
                     .cursor_pointer()
                     .tab_index(0)
                     .focus_visible(move |s| s.border_color(ring))

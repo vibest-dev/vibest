@@ -19,7 +19,8 @@ use crate::store::{PanelMode, Store, session_of};
 use crate::style::{CONTROL_INSET_X, INLINE_ICON, META, RADIUS, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
 use crate::terminals;
 use crate::ui::parts::{
-    Reveal, TabMark, bar, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text, tip, tone,
+    Reveal, TabMark, bar, card_tab, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text,
+    tip, tone,
 };
 use crate::ui::shell::first_bar;
 use crate::ui::workspace::{new_menu, tab_menu};
