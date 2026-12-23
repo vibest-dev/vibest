@@ -65,7 +65,5 @@ export const ADDRESS_SETTINGS: ReadonlyMap<string, Readonly<Record<string, strin
   ["@opencode/ai/providers/cloudflare-workers-ai/decisions", { accountId: "CLOUDFLARE_ACCOUNT_ID" }],
 ])
 
-export const USES_API_KEY: ReadonlySet<string> = new Set(["@opencode/ai/providers/openai-compatible/decisions"])
-
 export const packageName = (value: string) =>
   value.startsWith("@opencode-ai/ai/") ? value.replace("@opencode-ai/", "@opencode/") : value

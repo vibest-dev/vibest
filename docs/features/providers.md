@@ -30,7 +30,9 @@ and predicate, choice or score questions) and returns the `DecisionResult` bare:
 tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
 its environment variable, authenticates the call; a variable of the provider's address fills the address and is never sent
 as the key (Cloudflare: `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_GATEWAY_ID`, unless `vibest.json` sets `accountId` or
-`gatewayId`). Failures carry OpenCode's errors (`ModelNotFound` 404,
+`gatewayId`). Only vibest chooses the key: a saved key, else the first of the provider's variables that is set (its `env` in
+`vibest.json`, else the catalog's), else the `apiKey` in its settings. Without one, the call carries only the configured
+`headers`, and the provider's package does not look for a key in the environment. Failures carry OpenCode's errors (`ModelNotFound` 404,
 `ModelUnsupported` 422, `InvalidRequest` 400, `ProviderRequestFailed` 502). Working means a decision model
 answers through a saved key, a chat model is refused as not a decision model, an unknown model is not found, and
 repeated question names are refused.

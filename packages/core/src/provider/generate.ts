@@ -34,7 +34,6 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Gene
 
 const PROVIDER_SETTINGS = new Set(Object.keys(ConfigProvider.Settings.schema.fields))
 
-const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
 const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
 
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
@@ -51,13 +50,6 @@ const nativeSettings = (...layers: ReadonlyArray<ConfigProvider.Settings | undef
         return json === undefined ? [] : [[key, json] as const]
       }),
   )
-
-const hasConfiguredAuth = (settings: Schema.JsonObject) =>
-  CONFIGURED_AUTH.some((name) => {
-    const value = settings[name]
-
-    return Predicate.isString(value) && value !== ""
-  })
 
 const plainJson = (metadata: NonNullable<DecisionResponse["providerMetadata"]>): Schema.JsonObject =>
   Option.getOrElse(decodeJsonObject(JSON.parse(JSON.stringify(metadata))), (): Schema.JsonObject => ({}))
@@ -240,17 +232,14 @@ export const make = (aiLayer: AILayer) =>
       const fromEnv = yield* addressSettings(runtime.package)
       const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
 
-      const keyless =
-        runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
-
       const settings: DecisionPackages.Settings = {
+        apiKey: false,
         ...fromEnv,
         ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
         ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
         ...(headers !== undefined && { headers }),
         ...(runtime.body !== undefined && { body: runtime.body }),
         ...(runtime.key !== undefined && { apiKey: runtime.key }),
-        ...(keyless && { apiKey: false }),
       }
 
       const invalid = (cause: unknown) =>
