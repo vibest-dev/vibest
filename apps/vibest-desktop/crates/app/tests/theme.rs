@@ -1,6 +1,13 @@
 use std::path::Path;
 
+use vibest_desktop::style::{BAR_PAD, GAP, LIGHTS_INSET, PANEL_WEIGHT, SIDEBAR_WIDTH, TAB_HEIGHT};
 use vibest_desktop::theme::{DARK, LIGHT, Rgba};
+
+#[test]
+fn sizes_come_from_the_layout() {
+    assert_eq!((LIGHTS_INSET, BAR_PAD, TAB_HEIGHT), (70., 6., 28.));
+    assert_eq!((SIDEBAR_WIDTH, GAP, PANEL_WEIGHT), (256., 6., 1.4));
+}
 
 #[test]
 fn palettes_come_from_the_herdr_app_themes() {
@@ -22,18 +29,75 @@ fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-#[test]
-fn no_colour_is_written_by_hand() {
+fn written_by_hand(patterns: &[&str], but: Option<&str>, instead: &str) {
     let mut files = vec![];
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
-    for path in files {
-        let text = std::fs::read_to_string(&path).unwrap();
-        for pattern in ["rgb(", "hsla("] {
+    for path in files.iter().filter(|path| !but.is_some_and(|but| path.ends_with(but))) {
+        let text = std::fs::read_to_string(path).unwrap();
+        for pattern in patterns {
             assert!(
                 !text.contains(pattern),
-                "{} writes a colour by hand ({pattern}); add it to the herdr-app vibest themes",
+                "{} writes {pattern} by hand; {instead}",
                 path.display()
             );
         }
+    }
+}
+
+#[test]
+fn no_colour_is_written_by_hand() {
+    written_by_hand(
+        &["rgb(", "hsla("],
+        None,
+        "add the colour to the herdr-app vibest themes",
+    );
+}
+
+#[test]
+fn every_icon_is_the_layouts() {
+    written_by_hand(&["IconName"], None, "name the layout's icon in parts::icon");
+}
+
+#[test]
+fn no_font_is_named_by_hand() {
+    written_by_hand(
+        &[
+            "font_family(\"",
+            "font(\"",
+            "\"Geist\"",
+            "\"Geist Mono",
+            "\"Menlo",
+            "SystemUIFont",
+        ],
+        Some("src/style.rs"),
+        "use the theme's font, or style::MONO",
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn each_weight_the_window_draws_has_a_face_of_its_own() {
+    use gpui_kit::{Font, FontStyle, FontWeight, PlatformTextSystem as _, font};
+    use vibest_desktop::style::{MONO, SANS};
+
+    let text = gpui_platform_apple::AppleTextSystem::new();
+    text.add_fonts(vibest_desktop::assets::fonts()).unwrap();
+    for (family, style, weights) in [
+        (SANS, FontStyle::Normal, &[400., 500., 600., 700.][..]),
+        (MONO, FontStyle::Normal, &[400., 500., 700.][..]),
+        (MONO, FontStyle::Italic, &[500., 700.][..]),
+    ] {
+        let faces: std::collections::HashSet<_> = weights
+            .iter()
+            .map(|weight| {
+                text.font_id(&Font {
+                    weight: FontWeight(*weight),
+                    style,
+                    ..font(family)
+                })
+                .unwrap()
+            })
+            .collect();
+        assert_eq!(faces.len(), weights.len(), "{family} {style:?} {weights:?}");
     }
 }

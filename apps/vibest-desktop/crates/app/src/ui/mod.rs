@@ -2,17 +2,21 @@
 //! and rounded panes on the chrome beside it. The page is Attention, Automation, or a project (its sessions' tabs, the
 //! selected session's terminal and the Overview, Agents and Issues panel). The connection banner sits on top.
 
+mod agents;
 mod form;
 mod hub;
+mod issues;
+mod overview;
+mod panel_tabs;
 mod parts;
 mod project;
 mod sidebar;
+mod topbar;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::alert::Alert;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -20,8 +24,8 @@ use gpui_kit::component::input::InputState;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled, Subscription, Window,
-    div, px,
+    AnyElement, Context, DragMoveEvent, Entity, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Render,
+    Styled, Subscription, Window, div, point, px,
 };
 use tokio::sync::watch;
 use vibest_api::types::AttentionResolveInput;
@@ -32,10 +36,11 @@ use vibest_state::model::{Session, is_disconnected, shown_status};
 use crate::glass;
 use crate::live::{Problem, Snapshot};
 use crate::model::{self, ProjectData, ask_key, open_asks, project_data};
-use crate::style::{BODY, EDGE, palette};
+use crate::style::{
+    BODY, EDGE, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH, palette,
+};
 
-pub use parts::drag_area;
-use parts::{color, empty_state, pane};
+use parts::{Reveal, color, divider, empty_state, pane};
 
 /// Starts vibest (`$SHELL -lc 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -46,6 +51,35 @@ pub enum Tab {
     Overview,
     Agents,
     Issues,
+}
+
+impl Tab {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Agents => "Agents",
+            Self::Issues => "Issues",
+        }
+    }
+}
+
+/// How a project page shares its room (layout-tree.ts panelMode).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PanelMode {
+    /// The conversation beside the panel.
+    Split,
+    /// The panel in full screen.
+    Panel,
+    /// The conversation in full screen, under the panel's tabs.
+    Chat,
+    /// The conversation alone.
+    Hidden,
+}
+
+impl PanelMode {
+    fn is_full(self) -> bool {
+        matches!(self, Self::Panel | Self::Chat)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +140,9 @@ pub struct Desktop {
     start: Start,
     client: Client,
     sidebar_open: bool,
+    sidebar_width: f32,
+    sidebar_lists: Reveal,
+    copied_login: Option<String>,
     // Attention.
     selected_ask: Option<AskKey>,
     hovered_ask: Option<AskKey>,
@@ -116,9 +153,12 @@ pub struct Desktop {
     // A project.
     /// The selected session of each project group, by group key.
     sessions: HashMap<String, String>,
+    session_tabs: Reveal,
     screen: Screen,
-    panel_open: bool,
-    panel_full: bool,
+    panel: PanelMode,
+    /// The conversation's share of the room it has beside the panel.
+    main_share: f32,
+    panel_strip: Reveal,
     board: bool,
     closed_issues: bool,
     show_finished: bool,
@@ -131,8 +171,12 @@ pub struct Desktop {
     favicons: HashMap<String, Option<PathBuf>>,
 }
 
-/// The sidebar's top row: the traffic lights sit in it (main.rs places them).
-pub const TITLE_BAR: f32 = 40.;
+/// What a drag on the sidebar's right edge carries.
+struct SidebarEdge;
+
+/// Where main.rs puts AppKit's traffic lights: the sidebar's header, or with the sidebar hidden the page's first bar,
+/// leaves room for them.
+pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(LIGHTS_LEFT), px(LIGHTS_TOP));
 
 impl Desktop {
     pub fn new(snapshot: Arc<Snapshot>, start: Start, client: Client, cx: &mut Context<Self>) -> Self {
@@ -147,15 +191,20 @@ impl Desktop {
             start,
             client,
             sidebar_open: true,
+            sidebar_width: SIDEBAR_WIDTH,
+            sidebar_lists: Reveal::default(),
+            copied_login: None,
             selected_ask: None,
             hovered_ask: None,
             busy: HashSet::new(),
             done: HashSet::new(),
             forms: HashMap::new(),
             sessions: HashMap::new(),
+            session_tabs: Reveal::default(),
             screen: Screen::default(),
-            panel_open: true,
-            panel_full: false,
+            panel: PanelMode::Split,
+            main_share: 1. / (1. + PANEL_WEIGHT),
+            panel_strip: Reveal::default(),
             board: true,
             closed_issues: false,
             show_finished: false,
@@ -233,6 +282,27 @@ impl Desktop {
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.sidebar_open = !self.sidebar_open;
         cx.notify();
+    }
+
+    fn set_panel(&mut self, panel: PanelMode, cx: &mut Context<Self>) {
+        self.panel = panel;
+        cx.notify();
+    }
+
+    /// Shows a tab of the open project's panel, in place of the conversation when that is in full screen.
+    fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        let Some(key) = self.current().map(|(group, _)| group.key.clone()) else {
+            return;
+        };
+        if self.panel == PanelMode::Chat {
+            self.panel = PanelMode::Panel;
+        }
+        self.open(Page::Project { key, tab }, cx);
+    }
+
+    /// Whether this tab of the panel is the one shown.
+    fn shows_tab(&self, tab: Tab) -> bool {
+        self.panel != PanelMode::Chat && self.current().is_some_and(|(_, shown)| shown == tab)
     }
 
     fn start_vibest(&mut self, cx: &mut Context<Self>) {
@@ -405,7 +475,12 @@ impl Desktop {
                     .into_any_element()
             }
         };
-        Some(div().pb(px(EDGE)).child(element).into_any_element())
+        // With the sidebar hidden the traffic lights stand over the banner.
+        let banner = div()
+            .pb(px(EDGE))
+            .when(!self.sidebar_open, |banner| banner.pl(px(LIGHTS_INSET)))
+            .child(element);
+        Some(banner.into_any_element())
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -421,20 +496,20 @@ impl Desktop {
             div().into_any_element()
         } else if self.groups.is_empty() {
             empty_state(
-                IconName::Folder,
                 "No projects",
-                Some("Add a project from a terminal: vibest project add <folder>"),
+                "Add a project from a terminal: vibest project add <folder>",
+                cx,
             )
         } else {
             empty_state(
-                IconName::Inbox,
                 "Not found",
-                Some("This page doesn't exist, or its project is not listed."),
+                "This page doesn't exist, or its project is not listed.",
+                cx,
             )
         };
         pane(cx)
             .flex_1()
-            .child(parts::bar(cx).child(drag_area().flex_1()))
+            .child(sidebar::first_bar(self, cx))
             .child(div().flex_1().flex().items_center().justify_center().child(empty))
             .into_any_element()
     }
@@ -445,23 +520,47 @@ impl Render for Desktop {
         let p = palette(cx);
         let body = self.body(window, cx);
         let banner = self.banner(cx);
-        let sidebar = sidebar::sidebar(self, cx);
-        h_flex()
+        let sidebar = self.sidebar_open.then(|| sidebar::sidebar(self, cx));
+        let window = h_flex()
+            .relative()
             .size_full()
+            .px(px(EDGE))
             .bg(glass::chrome(cx))
             .text_size(px(BODY))
             .text_color(color(p.foreground))
-            .child(sidebar)
+            .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<SidebarEdge>, _, cx| {
+                let width = f32::from(drag.event.position.x - drag.bounds.left()) - EDGE;
+                this.sidebar_width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+                cx.notify();
+            }))
+            .when_some(sidebar, |el, sidebar| {
+                el.child(sidebar).child(divider("sidebar-edge", SidebarEdge, p))
+            })
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .h_full()
                     .py(px(EDGE))
-                    .pr(px(EDGE))
-                    .when(!self.sidebar_open, |content| content.pl(px(EDGE)))
                     .children(banner)
-                    .child(h_flex().flex_1().min_h_0().gap(px(EDGE)).child(body)),
-            )
+                    .child(h_flex().id("page").flex_1().min_h_0().child(body).test_support()),
+            );
+        #[cfg(feature = "driver")]
+        let window = window.child(traffic_lights());
+        window
     }
+}
+
+/// The driver draws the window's own scene, which has no AppKit buttons, so its pictures get discs where AppKit draws
+/// them: 12 px wide in the middle of a 14 px button.
+#[cfg(feature = "driver")]
+fn traffic_lights() -> impl IntoElement {
+    h_flex()
+        .absolute()
+        .left(TRAFFIC_LIGHTS.x + px(1.))
+        .top(TRAFFIC_LIGHTS.y + px(1.))
+        .gap(px(8.))
+        .children(
+            ["#ff5f57", "#febc2e", "#28c840"].map(|c| div().size(px(12.)).rounded_full().bg(crate::style::hex(c))),
+        )
 }

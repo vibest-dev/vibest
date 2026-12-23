@@ -1,31 +1,33 @@
 //! The pieces the pages share, drawn as herdr-app's vibest layout draws them (shared/tokens.ts, icon-button.ts,
 //! card.ts, mark-tile.ts, tool-tile.ts).
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::empty::{Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyMediaVariant, EmptyTitle};
+use gpui_kit::base::{ResizeHandleState, resize_handle};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, h_flex};
+use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, WindowControlArea, black, div, img, px, svg,
-    white,
+    AnyElement, App, AppContext as _, Axis, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, black, div, img, px, svg, white,
 };
+use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
-use vibest_state::model::{AgentStatus, status_label_of, status_tone};
+use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
+use vibest_state::panel_tabs::{TabSize, TabStrip, panel_tab_size, panel_tab_strip};
 
-use crate::assets::harness_icon_path;
+use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
-use crate::style::{CHROME_ICON, CONTROL_INSET_X, EDGE, HIT_BOX, META, RADIUS, ROW_HEIGHT, hex, palette};
-
-/// A pane's header row, level with the traffic lights.
-pub const BAR_HEIGHT: f32 = 34.;
-/// Room above a pane's header so it sits level with the sidebar's.
-pub const BAR_PAD: f32 = 6.;
+use crate::style::{
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, DIVIDER, EDGE, GAP, HIT_BOX,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+};
+use crate::theme::Palette;
 
 /// Blank title-bar room: drags the window, and a double click zooms it as the system title bar would.
 pub fn drag_area() -> Div {
@@ -54,23 +56,91 @@ pub fn pane(cx: &App) -> Div {
         .overflow_hidden()
 }
 
-/// A pane's header row.
-pub fn bar(_cx: &App) -> Div {
-    h_flex()
+/// A pane's header row. All of it drags the window, but for the controls on it, which keep the press to themselves.
+pub fn bar() -> Div {
+    drag_area()
+        .flex()
         .flex_none()
-        .h(px(BAR_HEIGHT + BAR_PAD))
+        .items_center()
+        .h(px(BAR_HEIGHT))
         .pt(px(BAR_PAD))
         .px(px(EDGE))
         .gap(px(4.))
-        .items_center()
+        .text_size(px(BODY))
+}
+
+/// The room between two panes. A drag on it carries `edge`, for the listener that resizes them; a line shows while the
+/// pointer has it.
+pub fn divider<T: 'static>(name: &'static str, edge: T, p: &Palette) -> Div {
+    let line = color(p.muted);
+    let handle = resize_handle(name, Axis::Horizontal)
+        .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
+        .with_appearance(Rc::new(move |handle, _, _| {
+            let held = handle.state() != ResizeHandleState::Idle;
+            let line = div().flex_none().w(px(DIVIDER)).h_full().when(held, |el| el.bg(line));
+            Some(line.into_any_element())
+        }));
+    // Kit's handle is wider than the room, and starts at the left edge of its line.
+    div()
+        .relative()
+        .flex_none()
+        .w(px(GAP))
+        .h_full()
+        .overflow_hidden()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left(px((GAP - DIVIDER) / 2.))
+                .h_full()
+                .child(handle),
+        )
+}
+
+/// A tab's look (tokens.ts cardTab): a card while it is selected.
+pub fn card_tab(tab: Stateful<Div>, on: bool, p: &Palette) -> Stateful<Div> {
+    let (hover, foreground) = (color(p.hover), color(p.foreground));
+    tab.rounded(px(RADIUS))
+        .when(on, |el| {
+            el.bg(color(p.selected))
+                .border_1()
+                .border_color(color(p.border))
+                .text_color(foreground)
+        })
+        .when(!on, |el| {
+            el.text_color(color(p.muted))
+                .hover(move |s| s.bg(hover).text_color(foreground))
+        })
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 pub fn id(name: impl Into<String>) -> ElementId {
     ElementId::Name(name.into().into())
 }
 
-pub fn icon(name: IconName, size: f32, tone: Hsla) -> Svg {
-    svg().path(name.path()).size(px(size)).flex_none().text_color(tone)
+/// An icon by the name the layout gives it (icon-button.ts icon): a mod's svg file, or herdr-app's icon of that name. It
+/// takes the colour of the text around it.
+pub fn icon(name: &str, size: f32) -> Icon {
+    let path = match name.ends_with(".svg") {
+        true => name.to_string(),
+        false => format!("mods/workspace-chrome/{name}.svg"),
+    };
+    debug_assert!(assets::icon(&path).is_some(), "no icon {path}");
+    Icon::empty().path(path).size(px(size)).flex_none()
+}
+
+/// A machine's icon, by the kind of machine it says it is (machine-icons.ts).
+pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
+    let name = match machine_kind(state, environment_id) {
+        EnvironmentInfoKind::Server => "server",
+        EnvironmentInfoKind::Desktop => "monitor",
+        EnvironmentInfoKind::Linux => "mods/vibest-sidebar/machine-linux.svg",
+        EnvironmentInfoKind::Cloud => "mods/vibest-sidebar/machine-cloud.svg",
+        EnvironmentInfoKind::Laptop => "mods/vibest-sidebar/machine-laptop.svg",
+        EnvironmentInfoKind::MacMini => "mods/vibest-sidebar/machine-mac-mini.svg",
+        EnvironmentInfoKind::MacStudio => "mods/vibest-sidebar/machine-mac-studio.svg",
+    };
+    icon(name, INLINE_ICON)
 }
 
 /// A tooltip with this text.
@@ -80,7 +150,7 @@ pub fn tip(el: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
 }
 
 /// A 24 px square button with a 16 px icon; `on` shows it pressed.
-pub fn icon_button(name: impl Into<String>, glyph: IconName, label: &str, on: bool, cx: &App) -> Stateful<Div> {
+pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, cx: &App) -> Stateful<Div> {
     let p = palette(cx);
     let (hover, foreground) = (color(p.hover), color(p.foreground));
     let button = div()
@@ -95,13 +165,8 @@ pub fn icon_button(name: impl Into<String>, glyph: IconName, label: &str, on: bo
         .text_color(if on { foreground } else { color(p.muted) })
         .hover(move |s| s.bg(hover).text_color(foreground))
         .cursor_pointer()
-        .child(
-            svg()
-                .path(glyph.path())
-                .size(px(CHROME_ICON))
-                .flex_none()
-                .text_color(if on { foreground } else { color(p.muted) }),
-        );
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(icon(glyph, CHROME_ICON));
     tip(button, label.to_string())
 }
 
@@ -120,15 +185,15 @@ pub fn pill(
         .id(id(name))
         .flex()
         .flex_none()
-        .h(px(ROW_HEIGHT + 4.))
-        .px(px(CONTROL_INSET_X + 4.))
+        .h(px(ROW_HEIGHT))
+        .px(px(CONTROL_INSET_X))
         .items_center()
         .justify_center()
         .rounded(px(RADIUS))
         .border_1()
         .border_color(color(if solid { p.solid } else { p.border }))
         .bg(color(if solid { p.solid } else { p.background }))
-        .text_size(px(META + 1.))
+        .text_size(px(META))
         .text_color(color(match (disabled, primary) {
             (true, _) => p.dim,
             (false, true) => p.solid_foreground,
@@ -279,6 +344,83 @@ pub fn harness_tile(harness: &str, size: f32, badge: Option<Hsla>, ring: Hsla) -
         })
 }
 
+/// A harness's name (harness-visual.ts).
+pub fn harness_label(harness: &str) -> &str {
+    match harness {
+        "agy" | "antigravity" => "Antigravity",
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        "grok" => "Grok",
+        "pi" => "Pi",
+        "opencode" => "OpenCode",
+        "gemini" => "Gemini",
+        "amp" => "Amp",
+        "goose" => "Goose",
+        "kimi" => "Kimi",
+        _ => harness,
+    }
+}
+
+/// A list or a row of tabs that keeps one item in view: it scrolls there when the item changes, and when its own room
+/// does.
+pub struct Reveal {
+    pub scroll: ScrollHandle,
+    /// Its height, or a row's width, as the last frame drew it; endless before the first.
+    room: Rc<Cell<f32>>,
+    shown: Option<(String, f32)>,
+    /// The place this frame scrolls to.
+    to: Option<usize>,
+}
+
+impl Default for Reveal {
+    fn default() -> Self {
+        Self {
+            scroll: ScrollHandle::new(),
+            room: Rc::new(Cell::new(f32::INFINITY)),
+            shown: None,
+            to: None,
+        }
+    }
+}
+
+impl Reveal {
+    /// How a row of the panel's tabs scrolls in this frame.
+    pub fn strip(&self, count: usize) -> (TabSize, TabStrip) {
+        let (room, offset) = (self.room.get(), -f32::from(self.scroll.offset().x));
+        (panel_tab_size(room), panel_tab_strip(room, count, offset, self.to))
+    }
+
+    /// Keeps the item with this key, at this place in the list, in view.
+    pub fn show(&mut self, item: Option<(String, usize)>) {
+        self.to = None;
+        let Some((key, at)) = item else {
+            self.shown = None;
+            return;
+        };
+        let now = Some((format!("{at}:{key}"), self.room.get()));
+        if self.shown != now {
+            self.shown = now;
+            self.to = Some(at);
+            self.scroll.scroll_to_item(at);
+        }
+    }
+
+    /// Learns the room of the element around the list, for ElementExt::on_prepaint; another one draws the window again.
+    pub fn measure<T: 'static>(
+        &self,
+        side: fn(Size<Pixels>) -> Pixels,
+        cx: &Context<T>,
+    ) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + use<T> {
+        let (known, view) = (self.room.clone(), cx.entity());
+        move |bounds, window, _| {
+            let room = f32::from(side(bounds.size));
+            if known.replace(room) != room {
+                window.on_next_frame(move |_, cx| view.update(cx, |_, cx| cx.notify()));
+            }
+        }
+    }
+}
+
 /// The colour a status is drawn in (STATUS_TONE).
 pub fn tone(status: AgentStatus, cx: &App) -> Hsla {
     let p = palette(cx);
@@ -297,7 +439,7 @@ pub fn status_word(status: AgentStatus, cx: &App) -> Option<AnyElement> {
     Some(
         div()
             .flex_none()
-            .text_size(px(META + 1.))
+            .text_size(px(META))
             .text_color(tone(status, cx))
             .child(label)
             .into_any_element(),
@@ -309,16 +451,53 @@ pub fn group_status(group: &ProjectGroup) -> AgentStatus {
     vibest_state::model::project_status(&group.sessions, 0)
 }
 
-pub fn empty_state(glyph: IconName, title: impl Into<SharedString>, description: Option<&'static str>) -> AnyElement {
-    let mut header = EmptyHeader::new()
-        .media(
-            EmptyMedia::new()
-                .with_variant(EmptyMediaVariant::Icon)
-                .child(Icon::new(glyph)),
+/// A page with nothing to show: what it is, and what to do about it (vibest-start, home).
+pub fn empty_state(title: &'static str, description: impl Into<SharedString>, cx: &App) -> AnyElement {
+    let p = palette(cx);
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(px(INLINE_GAP))
+        .child(
+            div()
+                .text_size(px(TITLE))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color(p.foreground))
+                .child(title),
         )
-        .title(EmptyTitle::new().child(title.into()));
-    if let Some(description) = description {
-        header = header.description(EmptyDescription::new().child(description));
-    }
-    Empty::new().header(header).into_any_element()
+        .child(
+            div()
+                .text_size(px(META))
+                .text_color(color(p.muted))
+                .child(description.into()),
+        )
+        .into_any_element()
+}
+
+pub fn section_label(text: &str, tone: Hsla) -> impl IntoElement {
+    h_flex()
+        .h(px(ROW_HEIGHT))
+        .px(px(CARD_INSET_X))
+        .text_size(px(META))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(tone)
+        .child(text.to_string())
+}
+
+pub fn card(name: impl Into<String>, p: &Palette) -> Stateful<Div> {
+    v_flex()
+        .id(id(name))
+        .flex_none()
+        .gap(px(INLINE_GAP_TIGHT))
+        .px(px(CARD_INSET_X))
+        .py(px(CARD_INSET_Y))
+        .rounded(px(RADIUS))
+        .border_1()
+        .border_color(color(p.border))
+        .bg(color(p.selected))
+}
+
+pub fn small(text: impl Into<String>, p: &Palette) -> Div {
+    div().text_size(px(META)).text_color(color(p.muted)).child(text.into())
 }

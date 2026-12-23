@@ -2,7 +2,6 @@
 //! and shows the selected one on the right, with its issue, the session that asks and the answer; Automation lists
 //! every automation.
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::text::TextView;
 use gpui_kit::component::{h_flex, v_flex};
@@ -14,8 +13,9 @@ use gpui_kit::{
 use vibest_state::focus::OpenAsk;
 use vibest_state::model::{environment_place, is_disconnected, millis};
 
-use super::parts::{bar, color, drag_area, icon_button, id, pane, pill, tile};
-use super::{AskKey, Desktop, Page, Read, Tab, form};
+use super::parts::{color, icon_button, id, pane, pill, tile};
+use super::sidebar::first_bar;
+use super::{AskKey, Desktop, Page, PanelMode, Read, Tab, form};
 use crate::live::now;
 use crate::model::{ago, ask_key, ask_sections, ask_target, asker, automation_row, issue_line, open_asks};
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION, SECTION_GAP, TITLE, palette};
@@ -32,21 +32,30 @@ fn one_line(text: &str) -> String {
 }
 
 /// The page's pane: its title level with the traffic lights, its one-line description, then its body.
-fn page(title: &'static str, description: &'static str, body: AnyElement, cx: &Context<Desktop>) -> AnyElement {
+fn page(
+    desktop: &Desktop,
+    title: &'static str,
+    description: &'static str,
+    body: AnyElement,
+    cx: &mut Context<Desktop>,
+) -> AnyElement {
     let p = palette(cx);
     pane(cx)
         .flex_1()
         .child(
-            bar(cx).px(px(PAGE_X)).child(
-                drag_area()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .text_size(px(TITLE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(p.foreground))
-                    .child(title),
-            ),
+            first_bar(desktop, cx)
+                .when(desktop.sidebar_open, |bar| bar.pl(px(PAGE_X)))
+                .gap(px(INLINE_GAP * 2.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(TITLE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(color(p.foreground))
+                        .child(title),
+                ),
         )
         .child(
             v_flex()
@@ -211,6 +220,7 @@ pub fn attention(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<De
         }
     };
     page(
+        desktop,
         "Attention",
         "Decisions, reviews and blockers your agents are waiting on, in every project.",
         body,
@@ -241,7 +251,7 @@ fn list_row(desktop: &Desktop, ask: &OpenAsk, selected: &AskKey, cx: &mut Contex
         let (key, project_id) = (key.clone(), info.project_id.as_str().to_string());
         icon_button(
             format!("resolve-{}", info.attention_id.as_str()),
-            IconName::Check,
+            "check",
             "Resolve",
             false,
             cx,
@@ -327,7 +337,9 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.sessions.insert(group_key.clone(), session_key.clone());
-            this.panel_full = false;
+            if this.panel == PanelMode::Panel {
+                this.panel = PanelMode::Split;
+            }
             this.open(
                 Page::Project {
                     key: group_key.clone(),
@@ -551,6 +563,7 @@ pub fn automation(desktop: &Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         }
     };
     page(
+        desktop,
         "Automation",
         "Scheduled and event-driven runs your agents set up, in every project.",
         body,
