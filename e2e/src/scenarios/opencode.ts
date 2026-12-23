@@ -1,10 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import type { Request } from "@vibest/schema/request"
+
 import type { Check } from "../check.ts"
 import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
-import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
+import { binary, expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 import { entryInRex, rexServer } from "./rex.ts"
@@ -19,7 +21,21 @@ const lastUser = (messages: ReadonlyArray<Message>) => text(messages.findLast((m
 const fakeOpenCodeModel = (ran: string) => {
   const requests: Array<Array<Message>> = []
   const models: Array<{ model: string; task: string }> = []
+  const holding: Array<() => void> = []
   let childDone = false
+
+  const held = (content: string) =>
+    new ReadableStream<Uint8Array>({
+      start: (out) => {
+        const [first, ...rest] = reply(content).split(/(?<=\n\n)/)
+        const send = (part = "") => out.enqueue(new TextEncoder().encode(part))
+        send(first)
+        holding.push(() => {
+          send(rest.join(""))
+          out.close()
+        })
+      },
+    })
 
   const answer = async (messages: Array<Message>, signal: AbortSignal) => {
     const task = lastUser(messages)
@@ -67,6 +83,25 @@ const fakeOpenCodeModel = (ran: string) => {
       return signal.aborted ? "" : reply("OC-HOLD-DONE")
     }
 
+    if (task.includes("oc-ask"))
+      return toolCall("call-ask", "question", {
+        questions: [
+          {
+            question: "Which color?",
+            header: "Color",
+            options: [
+              { label: "Red", description: "Warm" },
+              { label: "Blue", description: "Cold" },
+            ],
+          },
+        ],
+      })
+
+    const written = /ocwrite(\w+)/.exec(task)?.[1]
+
+    if (written !== undefined)
+      return text(messages[0]).includes("OpenCode") ? held(`WRITTEN-${written}`) : reply("A title")
+
     if (task.includes("oc-resume"))
       return reply(messages.some((m) => text(m).includes("oc-first")) ? "OC-REMEMBERS" : "OC-FORGOT")
 
@@ -99,6 +134,7 @@ const fakeOpenCodeModel = (ran: string) => {
     requests,
     models,
     childDone: () => childDone,
+    finish: () => holding.splice(0).forEach((end) => end()),
     url: `http://127.0.0.1:${server.port}/v1`,
     stop: () => server.stop(true),
   }
@@ -521,9 +557,92 @@ const steered: Check = {
   },
 }
 
+const chat: Check = {
+  id: "S97-opencode",
+  covers: ["S96", "S97"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: a client follows the text it writes, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal, where the open question of the first one leaves the list",
+  run: async (w, evidence) => {
+    const o = await openCodeWorld(w, "hc", "occhat")
+    const terminal = terminalControls(w, o.core, "")
+    const written = path.join(w.root, "written")
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("ocwriteone")
+      ids.push(id)
+
+      const following = Bun.spawn([binary, "api", "experimental.session.live", "--session-id", id], {
+        cwd: o.repo,
+        env: w.env(o.cliEnv),
+        stdin: "ignore",
+        stdout: Bun.file(written),
+        stderr: "inherit",
+      })
+
+      const lines = async () => (await Bun.file(written).text()).split("\n").filter(Boolean)
+
+      const live = (name: string) =>
+        until(
+          `only ${name} live`,
+          async () => ((await lines()).at(-1) ?? "").match(/WRITTEN-\w+/g)?.join() === `WRITTEN-${name}`,
+          120_000,
+        )
+
+      const asked = async () =>
+        (
+          await w.json<{ data: ReadonlyArray<Request.Info> }>(
+            ["api", "experimental.session.requests", "--session-id", id],
+            { cwd: o.repo, env: o.cliEnv },
+          )
+        ).data.map((request) => request.asked.type)
+
+      const goOnInANewConversation = async (task: string) => {
+        await terminal.pressKeys(id, ["ctrl+x", "n"])
+        await Bun.sleep(2_000)
+        await terminal.typeText(id, task)
+        await until(`${task} typed`, async () => (await terminal.screen(id)).includes(task), 20_000)
+        await terminal.pressKeys(id, ["enter"])
+      }
+
+      try {
+        await live("one")
+        await w.ok(["send", "--steer", id, "--", "ocwritetwo"], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
+        await Bun.sleep(3_000)
+        o.model.finish()
+        await live("two")
+        expect(o.executions(id).length === 1, `the steer started another execution: ${shown(o, id)}`)
+        o.model.finish()
+        await until("the first execution", () => o.ended(id, 1), 60_000)
+
+        await o.send(id, "oc-ask")
+        await until("the question listed", async () => (await asked()).join() === "question", 60_000)
+        await until("the question on screen", async () => (await terminal.screen(id)).includes("Which color?"), 20_000)
+        expect(/"parts":\s*\[\]/.test((await lines()).at(-1) ?? ""), "text is live while the question stands")
+
+        await goOnInANewConversation("ocwritethree")
+        await live("three")
+        await until("the question gone", async () => (await asked()).length === 0, 30_000)
+        await goOnInANewConversation("ocwritefour")
+        await live("four")
+      } finally {
+        following.kill()
+        await following.exited
+        await w.writeEvidence(
+          path.join(evidence, "S97-opencode-live.txt"),
+          [...(await lines()), await terminal.screen(id)].join("\n"),
+        )
+      }
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
 const checks: ReadonlyArray<Check> = [
   listed,
   steered,
+  chat,
   fullIntegration("hc"),
   fullIntegration("rex"),
   draftAndChild,
