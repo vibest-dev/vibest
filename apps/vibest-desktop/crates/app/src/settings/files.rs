@@ -1,0 +1,224 @@
+//! The person's folder, `${VIBEST_HOME:-~/.vibest}/desktop`: settings.json, keys.json and themes/<name>.json. A file with
+//! a mistake is never written over: its mistake is kept for the window to show, and what was read before stays.
+
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use gpui_kit::component::ThemeMode;
+use gpui_kit::{App, Global};
+use serde_json::{Value, json};
+
+use super::{ColorMode, DARK, LIGHT, Settings, change, first_zoom, get, zoom_by};
+use crate::keys::{self, Keys, ZoomIn, ZoomOut, ZoomReset};
+use crate::style::{self, Look};
+use crate::theme::{self, Palette};
+
+pub(super) const SETTINGS: &str = "settings.json";
+const KEYS: &str = "keys.json";
+const THEMES: &str = "themes";
+
+#[derive(Default)]
+pub struct Files {
+    /// None writes nothing: a played fixture and the tests have no folder.
+    folder: Option<PathBuf>,
+    keys: Keys,
+    /// What is wrong, by the name of the file.
+    mistakes: BTreeMap<&'static str, String>,
+}
+
+impl Global for Files {}
+
+fn folder(cx: &App) -> Option<PathBuf> {
+    cx.try_global::<Files>()?.folder.clone()
+}
+
+/// Reads the folder and draws the interface as it says. Kit and the terminal have bound their keys before.
+pub fn start(folder: Option<PathBuf>, cx: &mut App) {
+    cx.on_action(|_: &ZoomIn, cx| zoom_by(1, cx));
+    cx.on_action(|_: &ZoomOut, cx| zoom_by(-1, cx));
+    cx.on_action(|_: &ZoomReset, cx| zoom_by(0, cx));
+    cx.set_global(Files {
+        folder: folder.clone(),
+        ..Files::default()
+    });
+    read(cx);
+    let Some(folder) = folder else { return };
+    let first = !folder.join(SETTINGS).exists();
+    if let Err(error) = std::fs::create_dir_all(folder.join(THEMES)) {
+        return mistake(SETTINGS, Some(error.to_string()), cx);
+    }
+    let screen = cx.primary_display().filter(|_| first);
+    let zoom = screen.map(|screen| first_zoom(screen.bounds().size.width.into()));
+    if let Some(zoom) = zoom.filter(|zoom| *zoom != get(cx).zoom) {
+        change(cx, |settings| settings.zoom = zoom);
+    }
+}
+
+fn read(cx: &mut App) {
+    let folder = folder(cx);
+    let settings = load(folder.as_deref(), SETTINGS, Settings::parse);
+    let keys = load(folder.as_deref(), KEYS, |text| {
+        serde_json::from_str(text).map_err(|error| error.to_string())
+    });
+    mistake(SETTINGS, settings.as_ref().err().cloned(), cx);
+    if let Ok(settings) = settings
+        && settings != *get(cx)
+    {
+        cx.set_global(settings);
+    }
+    let why = match keys {
+        Ok(keys) => bind(keys, cx),
+        Err(why) => Some(why),
+    };
+    mistake(KEYS, why, cx);
+    show(cx);
+}
+
+/// Reads a file, which need not be there.
+fn load<T: Default>(
+    folder: Option<&Path>,
+    file: &str,
+    parse: impl FnOnce(&str) -> Result<T, String>,
+) -> Result<T, String> {
+    let Some(folder) = folder else {
+        return Ok(T::default());
+    };
+    match std::fs::read_to_string(folder.join(file)) {
+        Ok(text) => parse(&text),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Writes a file in one step, unless it has a mistake.
+pub(super) fn save(file: &'static str, text: String, cx: &mut App) {
+    let wrong = |files: &Files| files.mistakes.contains_key(file);
+    let Some(folder) = folder(cx).filter(|_| !cx.try_global().is_some_and(wrong)) else {
+        return;
+    };
+    let path = folder.join(file);
+    // A link to a file kept elsewhere stays one.
+    let path = path.canonicalize().unwrap_or(path);
+    let new = path.with_extension("new");
+    let written = std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, &path));
+    if let Err(error) = written {
+        mistake(file, Some(error.to_string()), cx);
+    }
+}
+
+/// Keeps or takes back what is wrong with a file; whoever shows it hears only of a change.
+fn mistake(file: &'static str, why: Option<String>, cx: &mut App) {
+    let known = cx.try_global::<Files>().and_then(|files| files.mistakes.get(file));
+    if known == why.as_ref() {
+        return;
+    }
+    let mistakes = &mut cx.default_global::<Files>().mistakes;
+    match why {
+        Some(why) => mistakes.insert(file, why),
+        None => mistakes.remove(file),
+    };
+}
+
+/// What the window says about the files that cannot be used.
+pub fn mistakes(cx: &App) -> Vec<String> {
+    let files = cx.try_global::<Files>();
+    let mistakes = files.into_iter().flat_map(|files| &files.mistakes);
+    mistakes.map(|(file, why)| format!("{file}: {why}")).collect()
+}
+
+/// The changes to the usual keys, as keys.json has them.
+fn person(cx: &App) -> Keys {
+    cx.try_global::<Files>()
+        .map(|files| files.keys.clone())
+        .unwrap_or_default()
+}
+
+/// Gives a key, as GPUI writes it, to a command, or with [`keys::TERMINAL`] back to the program in the terminal.
+pub fn give_key(key: &str, command: &str, cx: &mut App) {
+    let is_it = |other: &String| keys::written(other, cx).as_deref() == Some(key);
+    let mut person = person(cx);
+    person.retain(|other, _| !is_it(other));
+    let commands = keys::commands();
+    let usual = commands.iter().find(|command| command.keys.iter().any(is_it));
+    if usual.map_or(keys::TERMINAL, |command| &command.name) != command {
+        person.insert(key.into(), command.into());
+    }
+    let text = format!("{:#}\n", json!(person));
+    bind(person, cx);
+    save(KEYS, text, cx);
+}
+
+/// Says which entries are no key or no command.
+fn bind(person: Keys, cx: &mut App) -> Option<String> {
+    let unreadable = keys::install(&person, cx);
+    if person != self::person(cx) {
+        cx.default_global::<Files>().keys = person;
+    }
+    (!unreadable.is_empty()).then(|| format!("no such key or command: {}", unreadable.join(", ")))
+}
+
+/// The names a theme can have: those that come with the app, then the files.
+pub fn themes(cx: &App) -> Vec<String> {
+    let files = folder(cx).and_then(|folder| std::fs::read_dir(folder.join(THEMES)).ok());
+    let mut names: Vec<String> = files
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|file| Some(file.file_name().to_str()?.strip_suffix(".json")?.to_string()))
+        .collect();
+    names.sort();
+    [LIGHT, DARK].map(String::from).into_iter().chain(names).collect()
+}
+
+/// Draws the interface with the settings.
+pub(super) fn show(cx: &mut App) {
+    let settings = get(cx).clone();
+    let now = style::look(cx);
+    let folder = folder(cx);
+    let palette = |name, mode| palette(folder.as_deref(), name, mode, &settings);
+    let light = palette(settings.theme.light(), &theme::LIGHT);
+    let dark = palette(settings.theme.dark(), &theme::DARK);
+    let why = [&light, &dark].into_iter().find_map(|palette| palette.as_ref().err());
+    mistake(THEMES, why.cloned(), cx);
+    let look = Look {
+        mode: match settings.color_mode {
+            ColorMode::System => None,
+            ColorMode::Light => Some(ThemeMode::Light),
+            ColorMode::Dark => Some(ThemeMode::Dark),
+        },
+        zoom: settings.zoom as f32,
+        sans: settings.interface_font.into(),
+        mono: settings.terminal_font.into(),
+        light: kept(light, now.light),
+        dark: kept(dark, now.dark),
+    };
+    style::set(look, cx);
+}
+
+/// The colours of a theme over those of the mode it is used in, and the person's single colours over both.
+fn palette(folder: Option<&Path>, name: &str, mode: &Palette, settings: &Settings) -> Result<Palette, String> {
+    let theme = match name {
+        LIGHT => theme::LIGHT,
+        DARK => theme::DARK,
+        name => {
+            let file = format!("{THEMES}/{name}.json");
+            let text = std::fs::read_to_string(folder.unwrap_or(Path::new("")).join(&file));
+            let theme = text.map_err(|error| error.to_string()).and_then(|text| {
+                let theme: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+                mode.with(&theme)
+            });
+            theme.map_err(|error| format!("{name}.json: {error}"))?
+        }
+    };
+    let own = theme.with(&json!({ "colors": settings.colors }));
+    own.map_err(|error| format!("colors in {SETTINGS}: {error}"))
+}
+
+/// The views hold a palette for good, so a new one is kept for as long as the app runs.
+fn kept(new: Result<Palette, String>, now: &'static Palette) -> &'static Palette {
+    match new {
+        Ok(new) if new != *now => Box::leak(Box::new(new)),
+        _ => now,
+    }
+}
