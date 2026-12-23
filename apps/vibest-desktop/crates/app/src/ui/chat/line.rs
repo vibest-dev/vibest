@@ -75,14 +75,27 @@ impl ChatView {
                 result,
                 answer,
             } => ended(key, *milliseconds, *outcome, result, answer.as_deref(), p),
-            Line::Working { started_at } => h_flex()
-                .h(scaled(STRIP))
-                .px(scaled(CONTROL_INSET_X))
-                .gap(scaled(INLINE_GAP_TIGHT))
-                .text_color(color(p.muted))
-                .child(ShimmerText::new("Working").id("chat-working"))
-                .child(format!("· {}", duration(now() - started_at)))
-                .into_any_element(),
+            Line::Working { started_at } => {
+                let says = match self.conversation.read(cx).chat().requests.is_empty() {
+                    true => ShimmerText::new("Working").id("chat-working").into_any_element(),
+                    false => h_flex()
+                        .id("chat-asks")
+                        .gap(scaled(INLINE_GAP_TIGHT))
+                        .text_color(color(p.blocked))
+                        .child(icon("mods/chat/lock.svg", INLINE_ICON))
+                        .child("Waits for your answer")
+                        .test_support()
+                        .into_any_element(),
+                };
+                h_flex()
+                    .h(scaled(STRIP))
+                    .px(scaled(CONTROL_INSET_X))
+                    .gap(scaled(INLINE_GAP_TIGHT))
+                    .text_color(color(p.muted))
+                    .child(says)
+                    .child(format!("· {}", duration(now() - started_at)))
+                    .into_any_element()
+            }
         };
         let column = div().w_full().min_w_0().max_w(scaled(COLUMN));
         h_flex()

@@ -4,12 +4,16 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::transcript::Request;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chat {
     /// The first one first; the last one may still go on.
     pub turns: Vec<Turn>,
     /// Messages the agent gets when its turn is over, the next one first.
     pub waiting: Vec<Waiting>,
+    /// What the agent asks and waits for, the first one first.
+    pub requests: Vec<Request>,
 }
 
 /// What follows from one message, or from several that went in together.
@@ -99,8 +103,6 @@ pub struct Step {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StepState {
-    /// For the person's permission.
-    Waiting,
     Running,
     #[default]
     Done,
@@ -324,7 +326,6 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     if let Some(error) = &turn.error {
         rows.push(row(format!("{}/failed", turn.id), Line::Failed(error.clone())));
     }
-    let waits = |item: &Arc<Item>| matches!(&**item, Item::Step(step) if step.state == StepState::Waiting);
     match took {
         Some(milliseconds) => rows.push(row(
             format!("{}/end", turn.id),
@@ -335,13 +336,12 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
                 answer: answer.map(|at| turn.items[at].clone()),
             },
         )),
-        None if !turn.items.iter().any(waits) => rows.push(row(
+        None => rows.push(row(
             format!("{}/working", turn.id),
             Line::Working {
                 started_at: turn.started_at,
             },
         )),
-        None => {}
     }
     rows
 }

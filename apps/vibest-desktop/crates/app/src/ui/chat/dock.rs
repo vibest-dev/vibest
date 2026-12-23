@@ -1,5 +1,5 @@
-//! What floats at the end of a conversation: what stands in the way of a message, the agent's task list, the messages
-//! that wait, and the field the person writes in.
+//! What floats at the end of a conversation: what stands in the way of a message, what the agent asks, its task list,
+//! the messages that wait, and the field the person writes in.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -16,10 +16,11 @@ use gpui_kit::{
 };
 use vibest_api::types::SessionState;
 use vibest_state::chat::{ChatTask, Sender, TaskState, Waiting};
-use vibest_state::model::{Session, environment_down};
+use vibest_state::model::{AgentStatus, Session, environment_down, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
 use super::line::TEXT_LINE;
+use super::request::RequestCard;
 use super::step::{task, tasks_done};
 use crate::conversation::Conversation;
 use crate::glass;
@@ -56,6 +57,8 @@ pub struct Dock {
     keeping: Option<Task<()>>,
     /// The button says that the agent was stopped.
     stopped: Option<Task<()>>,
+    /// The first of what the agent asks.
+    request: Option<Entity<RequestCard>>,
 }
 
 /// The person sent a message.
@@ -90,8 +93,11 @@ impl Dock {
         })
         .detach();
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        cx.observe(&conversation, |_, _, cx| cx.notify()).detach();
-        Self {
+        cx.observe_in(&conversation, window, |this, _, window, cx| {
+            this.follow_request(window, cx)
+        })
+        .detach();
+        let mut dock = Self {
             store,
             key,
             conversation,
@@ -102,11 +108,41 @@ impl Dock {
             tasks_open: false,
             keeping: None,
             stopped: None,
+            request: None,
+        };
+        dock.follow_request(window, cx);
+        dock
+    }
+
+    /// The keyboard goes to what the agent asks, unless the person has begun to write.
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let empty = self.field.read(cx).value().trim().is_empty();
+        match self.request.as_ref().filter(|_| empty) {
+            Some(card) => card.update(cx, |card, cx| card.focus(window, cx)),
+            None => self.field.update(cx, |field, cx| field.focus(window, cx)),
         }
     }
 
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        self.field.update(cx, |field, cx| field.focus(window, cx));
+    /// Shows the first of what the agent asks. It takes the keyboard from an empty field, and passes it on when it
+    /// is answered.
+    fn follow_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        let first = self.conversation.read(cx).chat().requests.first().cloned();
+        let shown = self.request.as_ref().map(|card| card.read(cx).id().to_string());
+        if shown.as_deref() == first.as_ref().map(|request| request.request_id.as_str()) {
+            return;
+        }
+        let empty = self.field.read(cx).value().trim().is_empty();
+        let had_keyboard = empty && self.field.focus_handle(cx).is_focused(window)
+            || self
+                .request
+                .as_ref()
+                .is_some_and(|card| card.read(cx).has_focus(window, cx));
+        let conversation = self.conversation.clone();
+        self.request = first.map(|request| cx.new(|cx| RequestCard::new(conversation, request, window, cx)));
+        if had_keyboard {
+            self.focus(window, cx);
+        }
     }
 
     fn session<'a>(&self, store: &'a Store) -> Option<&'a Session> {
@@ -173,6 +209,9 @@ impl Dock {
 
     /// Shows the message sent before the one in the field, or after it. A text of the person's own is left alone.
     fn look_back(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.field.focus_handle(cx).is_focused(window) {
+            return;
+        }
         let typed = self.field.read(cx).value();
         let chat = self.conversation.read(cx).chat();
         let sent = |at: usize| chat.sent().nth(at).map(|text| text.to_string());
@@ -237,23 +276,37 @@ impl Dock {
             .occlude()
     }
 
-    /// Why the agent does not read a message now.
-    fn note(&self, cx: &App) -> Option<AnyElement> {
+    /// Why the agent does not read a message now, or that it asks something only its terminal can answer.
+    fn note(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let p = palette(cx);
         let session = self.session(self.store.read(cx))?;
+        let asks =
+            self.conversation.read(cx).chat().requests.is_empty() && shown_status(session) == AgentStatus::Blocked;
         let says = match self.away(cx) {
             Some(why) => format!("{why}. What you write stays here."),
             None if session.session.state == SessionState::Stopped => {
                 "The agent is not running. A message starts it again.".into()
             }
+            None if asks => "The agent asks something in its terminal.".into(),
             None => return None,
         };
-        let line = div()
+        let terminal = asks.then(|| {
+            Button::new("chat-show-terminal")
+                .small()
+                .ghost()
+                .label("Show the terminal")
+                .on_click(cx.listener(|this, _, _, cx| this.store.update(cx, Store::toggle_chat)))
+                .test_support()
+        });
+        let line = h_flex()
             .id("chat-note")
             .px(scaled(CARD_INSET_X))
             .py(scaled(INLINE_GAP))
+            .gap(scaled(INLINE_GAP))
+            .justify_between()
             .text_color(color(p.muted))
             .child(says)
+            .children(terminal)
             .test_support();
         Some(self.card(cx).child(line).into_any_element())
     }
@@ -470,6 +523,7 @@ impl Render for Dock {
                 cx.notify();
             }))
             .children(self.note(cx))
+            .children(self.request.clone().map(|card| self.card(cx).child(card)))
             .children(tasks.map(|tasks| self.tasks(tasks, cx)))
             .when(!chat.waiting.is_empty(), |el| el.child(self.queue(&chat.waiting, cx)))
             .child(self.field(cx))

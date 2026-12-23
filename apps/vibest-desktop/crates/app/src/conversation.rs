@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult, Waiting};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::transcript::{Queue, Transcript, chat};
+use vibest_state::transcript::{Answer, Queue, Requests, Transcript, chat};
 
 use crate::live::now;
 
@@ -89,6 +89,13 @@ impl Conversation {
         Some(self.chat.waiting.remove(at))
     }
 
+    /// Answers what the agent asks.
+    // ponytail: the fixture drops the answer; vibestd gets it once the client talks to it.
+    pub fn answer(&mut self, request_id: &str, _: Answer, cx: &mut Context<Self>) {
+        self.chat.requests.retain(|request| request.request_id != request_id);
+        cx.notify();
+    }
+
     /// Gives the agent a waiting message at once.
     pub fn send_now(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(Waiting { id, from, text }) = self.take_back(id, cx) {
@@ -103,6 +110,7 @@ impl Conversation {
 struct Fixture {
     transcript: Transcript,
     queue: Queue,
+    requests: Requests,
 }
 
 /// The conversations a fixture has, by the key of their session's tab.
@@ -112,10 +120,11 @@ pub fn in_fixture(fixture: &Value) -> HashMap<String, Chat> {
         let chats = chats.as_object().into_iter().flatten();
         chats.map(move |(session_id, value)| {
             let read = Fixture::deserialize(value).unwrap_or_else(|e| panic!("the chat of {session_id}: {e}"));
-            (
-                session_tab_key(environment_id, session_id),
-                chat(&read.transcript, &read.queue.data),
-            )
+            let chat = Chat {
+                requests: read.requests.data,
+                ..chat(&read.transcript, &read.queue.data)
+            };
+            (session_tab_key(environment_id, session_id), chat)
         })
     });
     of_environment.collect()

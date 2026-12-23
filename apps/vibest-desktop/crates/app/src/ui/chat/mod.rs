@@ -3,6 +3,7 @@
 
 mod dock;
 mod line;
+mod request;
 mod step;
 
 use std::cell::Cell;

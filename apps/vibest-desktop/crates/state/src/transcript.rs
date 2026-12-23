@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::chat::{
@@ -127,7 +127,7 @@ pub struct ToolFacts {
     pub exit_code: Option<i32>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ToolKind {
     Command,
@@ -239,6 +239,82 @@ pub struct Queued {
     pub sender: Option<Actor>,
 }
 
+/// The answer of `experimental.session.request.list`: what the agent asks and waits for, the first one first.
+#[derive(Debug, Default, Deserialize)]
+pub struct Requests {
+    pub data: Vec<Request>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    pub request_id: String,
+    pub asked: Asked,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Asked {
+    /// Whether a tool may run. The detail is the command, the patch of an edit, or the tool's input.
+    Permission {
+        kind: ToolKind,
+        title: String,
+        detail: String,
+        options: Vec<Offer>,
+    },
+    Question {
+        questions: Vec<Question>,
+    },
+    /// A plan in Markdown, to go on with or not.
+    Plan {
+        plan: String,
+        options: Vec<Offer>,
+    },
+}
+
+/// An answer the harness offers, in its words.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+    pub option_id: String,
+    pub label: String,
+    pub effect: Effect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    Allow,
+    AllowAlways,
+    /// Takes the person's words with it; without them the agent stops.
+    Deny,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Question {
+    pub question: String,
+    pub header: Option<String>,
+    pub options: Vec<Choice>,
+    pub multiple: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Choice {
+    pub label: String,
+    pub description: Option<String>,
+}
+
+/// What `experimental.session.request.answer` takes.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Answer {
+    /// One of the offers, and with a no what the agent should do instead.
+    #[serde(rename = "option")]
+    Offer { option_id: String, text: Option<String> },
+    /// For each question the chosen labels, or the person's own words.
+    Choices { choices: Vec<Vec<String>> },
+}
+
 /// The chat of a transcript and its queue. A turn holds the messages of one execution; a message vibest did not see
 /// starts a turn when the person wrote it.
 pub fn chat(transcript: &Transcript, queue: &[Queued]) -> Chat {
@@ -288,6 +364,7 @@ pub fn chat(transcript: &Transcript, queue: &[Queued]) -> Chat {
     Chat {
         turns,
         waiting: waiting.collect(),
+        ..Chat::default()
     }
 }
 

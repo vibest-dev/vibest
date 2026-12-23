@@ -46,6 +46,13 @@ fn write(cx: &mut TestAppContext, window: WindowHandle<Root>, text: &str) {
         .unwrap();
 }
 
+fn requests(cx: &mut TestAppContext, conversation: &Entity<Conversation>) -> Vec<String> {
+    conversation.read_with(cx, |conversation, _| {
+        let requests = conversation.chat().requests.iter();
+        requests.map(|request| request.request_id.clone()).collect()
+    })
+}
+
 fn waiting(cx: &mut TestAppContext, conversation: &Entity<Conversation>) -> Vec<String> {
     conversation.read_with(cx, |conversation, _| {
         let waiting = conversation.chat().waiting.iter();
@@ -122,4 +129,14 @@ fn a_draft_stays_with_its_session_and_up_brings_back_what_was_sent(cx: &mut Test
     cx.run_until_parked();
     let saved = store.read_with(cx, |store, _| store.saved());
     assert!(saved["chatDrafts"].to_string().contains("Not yet"));
+}
+
+#[gpui_kit::test]
+fn what_the_agent_asks_has_the_keyboard_and_is_answered_with_its_own_choices(cx: &mut TestAppContext) {
+    let (window, _, conversation) = open(cx, "Rename the setting");
+    assert!(shows(cx, window, "chat-asks"), "the turn says that the agent waits");
+    press(cx, window, "enter");
+    assert_eq!(requests(cx, &conversation), ["r2", "r3"]);
+    click(cx, window, "request-option-deny");
+    assert_eq!(requests(cx, &conversation), ["r3"]);
 }

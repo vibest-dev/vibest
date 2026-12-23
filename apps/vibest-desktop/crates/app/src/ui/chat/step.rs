@@ -95,12 +95,7 @@ impl ChatView {
             })
             .child(object)
             .children(place);
-        let glyph = match step.state {
-            StepState::Waiting => icon("mods/chat/lock.svg", INLINE_ICON)
-                .text_color(color(p.blocked))
-                .into_any_element(),
-            _ => sign(words.glyph, p),
-        };
+        let glyph = sign(words.glyph, p);
         let more = match &step.kind {
             StepKind::Command { .. } | StepKind::Tasks { .. } => true,
             _ => step.detail.is_some(),
@@ -140,18 +135,8 @@ impl ChatView {
         match &step.kind {
             StepKind::Edit { .. } => {
                 let patch = detail.map(|patch| &**patch).unwrap_or_default();
-                let lines = patch.lines().count() as f32;
                 let diff = self.diffs.entry(key.into()).or_insert_with(|| diff(patch, cx));
-                framed(p)
-                    .h(scaled((lines * CODE_LINE).min(DIFF_MAX)))
-                    .child(
-                        Diff::new(diff)
-                            .header_visible(false)
-                            .font_family(MONO)
-                            .text_size(scaled(CODE))
-                            .size_full(),
-                    )
-                    .into_any_element()
+                patched(diff, patch, p)
             }
             StepKind::Tasks { tasks } => v_flex()
                 .px(scaled(CARD_INSET_X))
@@ -221,10 +206,6 @@ fn end(step: &Step, p: &Palette) -> Option<AnyElement> {
         .map(duration);
     let plain = |text: String| Some(text.into_any_element());
     match (step.state, &step.kind) {
-        (StepState::Waiting, _) => {
-            let waits = div().text_color(color(p.blocked)).child("waits for you");
-            Some(waits.into_any_element())
-        }
         (StepState::Failed, kind) => {
             let failed = match kind {
                 StepKind::Command {
@@ -279,9 +260,24 @@ pub(super) fn task(task: &ChatTask, p: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-fn diff(patch: &str, cx: &mut App) -> Entity<DiffState> {
+pub(super) fn diff(patch: &str, cx: &mut App) -> Entity<DiffState> {
     let files = DiffFile::parse_with(patch, DiffParseOptions::new().truncated_hunks(true));
     cx.new(|cx| DiffState::new(files.unwrap_or_default(), cx))
+}
+
+/// A patch, as high as its lines up to a limit.
+pub(super) fn patched(diff: &Entity<DiffState>, patch: &str, p: &Palette) -> AnyElement {
+    let lines = patch.lines().count() as f32;
+    framed(p)
+        .h(scaled((lines * CODE_LINE).min(DIFF_MAX)))
+        .child(
+            Diff::new(diff)
+                .header_visible(false)
+                .font_family(MONO)
+                .text_size(scaled(CODE))
+                .size_full(),
+        )
+        .into_any_element()
 }
 
 /// The frame of code and output.
@@ -308,7 +304,7 @@ fn last_lines(text: &str, lines: usize) -> (&str, usize) {
     (&text[start..], before)
 }
 
-fn output(key: &str, told: Option<Div>, text: Option<&str>, p: &Palette) -> AnyElement {
+pub(super) fn output(key: &str, told: Option<Div>, text: Option<&str>, p: &Palette) -> AnyElement {
     let (text, before) = last_lines(text.unwrap_or_default(), OUTPUT_LINES);
     let earlier = (before > 0).then(|| {
         let earlier = count(before, "earlier line", "earlier lines");

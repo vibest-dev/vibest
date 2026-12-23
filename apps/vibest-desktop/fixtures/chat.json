@@ -1,5 +1,5 @@
 {
-  "description": "Conversations for the chat view, with every kind of message and step, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue. Played with --fixture and by crates/app/tests/ui/chat.rs.",
+  "description": "Conversations for the chat view, with every kind of message, step and request, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue, experimental.session.request.list as requests. Played with --fixture and by crates/app/tests/ui/chat.rs.",
   "steps": [
     {
       "inventory": {
@@ -115,6 +115,26 @@
             "state": "running",
             "createdAt": 1799996400000,
             "activeAt": 1799999760000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Rename the setting",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work/atlas",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799999700000
           }
         ],
         "statuses": [
@@ -140,6 +160,12 @@
             "environmentId": "00000000-0000-4000-8000-000000000001",
             "sessionId": "ses_000000000004FixtureFixture",
             "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "status": "blocked",
             "git": null
           }
         ],
@@ -826,7 +852,190 @@
           "replaced": false
         }
       },
-      "ses_000000000004FixtureFixture": {}
+      "ses_000000000004FixtureFixture": {},
+      "ses_000000000005FixtureFixture": {
+        "transcript": {
+          "messages": [
+            {
+              "id": "m1",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999400000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "Rename the setting scrollback to history, everywhere."
+                }
+              ]
+            },
+            {
+              "id": "a1-1",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999404000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "I will find every use of the old name first."
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "grep",
+                  "toolCallId": "s1",
+                  "input": {
+                    "pattern": "scrollback"
+                  },
+                  "state": "output-available",
+                  "output": "14 matches in 6 files\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s1",
+                      "size": 22,
+                      "title": "scrollback",
+                      "kind": "search",
+                      "startedAt": 1799999404000,
+                      "endedAt": 1799999405000
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s2",
+                  "input": {
+                    "command": "git mv docs/scrollback.md docs/history.md",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "input-available",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s2",
+                      "size": 0,
+                      "title": "git mv docs/scrollback.md docs/history.md",
+                      "kind": "command",
+                      "startedAt": 1799999406000
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "turns": [
+            {
+              "executionId": 1,
+              "allocatedAt": 1799999400000,
+              "endedAt": null,
+              "outcome": null,
+              "failure": null,
+              "files": [],
+              "commands": {
+                "total": 1,
+                "failed": 0
+              }
+            }
+          ],
+          "cursor": {
+            "before": null,
+            "after": null
+          },
+          "replaced": false
+        },
+        "requests": {
+          "data": [
+            {
+              "requestId": "r1",
+              "asked": {
+                "type": "permission",
+                "toolName": "Bash",
+                "kind": "command",
+                "title": "git mv docs/scrollback.md docs/history.md",
+                "detail": "git mv docs/scrollback.md docs/history.md",
+                "options": [
+                  {
+                    "optionId": "allow",
+                    "label": "Yes",
+                    "effect": "allow"
+                  },
+                  {
+                    "optionId": "allow_always",
+                    "label": "Yes, and allow git mv in this folder",
+                    "effect": "allow_always"
+                  },
+                  {
+                    "optionId": "deny",
+                    "label": "No",
+                    "effect": "deny"
+                  }
+                ]
+              }
+            },
+            {
+              "requestId": "r2",
+              "asked": {
+                "type": "plan",
+                "plan": "# Rename scrollback to history\n\n1. Rename the setting in the config schema.\n2. Read the old name once and write the new one.\n3. Update the docs and the settings page.\n\nNothing else changes.",
+                "options": [
+                  {
+                    "optionId": "allow",
+                    "label": "Yes",
+                    "effect": "allow"
+                  },
+                  {
+                    "optionId": "deny",
+                    "label": "No",
+                    "effect": "deny"
+                  }
+                ]
+              }
+            },
+            {
+              "requestId": "r3",
+              "asked": {
+                "type": "question",
+                "questions": [
+                  {
+                    "question": "Should the old name still be read?",
+                    "header": "Old name",
+                    "options": [
+                      {
+                        "label": "Yes, once",
+                        "description": "Read scrollback and write history"
+                      },
+                      {
+                        "label": "No",
+                        "description": "A clean break"
+                      }
+                    ],
+                    "multiple": false
+                  },
+                  {
+                    "question": "Which pages change?",
+                    "header": "Docs",
+                    "options": [
+                      {
+                        "label": "Settings"
+                      },
+                      {
+                        "label": "Terminals"
+                      },
+                      {
+                        "label": "Changelog"
+                      }
+                    ],
+                    "multiple": true
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
     }
   }
 }

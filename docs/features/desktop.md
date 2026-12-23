@@ -74,6 +74,12 @@ new line, and up brings back earlier messages. While the agent works a message w
 sent now or taken back into the field to be changed. `cmd-enter` gives a message to the agent at once. Escape
 in the field, or the button while the field is empty, stops the agent, and the button says so for a moment.
 
+What the agent asks stands above the field, one request at a time, and has the keyboard while the field is empty: a
+tool that wants to run with its command or diff, questions with a page each, or a plan that opens in full. The answers
+are those the agent offers; 1 to 9 take one, Enter the first yes, and a no takes along what you write in the line below
+it. While a request is open the turn says that the agent waits for you. An agent that asks only in its terminal says
+so, with a button that shows the terminal.
+
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
