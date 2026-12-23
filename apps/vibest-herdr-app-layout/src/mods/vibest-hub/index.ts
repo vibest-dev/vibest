@@ -613,18 +613,22 @@ export default class Hub extends View {
     ]
   }
 
-  autoRow(t: Theme, automation: HubAutomation, on: boolean, wide: boolean, disconnected: boolean): Element {
+  autoRow(t: Theme, state: VibestState, automation: HubAutomation, on: boolean, wide: boolean): Element {
+    const disconnected = isDisconnected(state, automation.environmentId)
+    const machine = environmentPlace(state, automation.environmentId).label
+
     const name = div()
       .truncate()
       .text_size(BODY)
       .text_color(disconnected ? t.dim : automation.status === "done" ? t.muted : t.foreground)
       .child(automation.name)
 
-    const facts = disconnected
-      ? `disconnected · ${triggerLabel(automation.trigger)}`
-      : automationMeta(automation, Date.now())
+    const facts = [
+      disconnected ? `disconnected · ${triggerLabel(automation.trigger)}` : automationMeta(automation, Date.now()),
+      ...(machine === null ? [] : [machine]),
+    ]
 
-    const meta = div().truncate().text_size(META).text_color(t.dim).child(facts)
+    const meta = div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))
 
     return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
       .w_full()
@@ -857,13 +861,7 @@ export default class Hub extends View {
             .pb(PAGE_X)
             .child(
               this.sectionList(t, sections, (item) =>
-                this.autoRow(
-                  t,
-                  item,
-                  item === chosen?.item,
-                  chosen === null,
-                  isDisconnected(state, item.environmentId),
-                ),
+                this.autoRow(t, state, item, item === chosen?.item, chosen === null),
               ),
             ),
         )
