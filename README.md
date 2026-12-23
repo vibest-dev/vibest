@@ -14,7 +14,15 @@ On macOS or Linux, with one of these coding agents installed and signed in:
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
-Or `npm i -g @vibest/cli`. If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal.
+If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal. Or install it with npm or Bun instead:
+
+```sh
+npm i -g @vibest/cli
+```
+
+```sh
+bun add -g @vibest/cli
+```
 
 Then, in a Git repository:
 
