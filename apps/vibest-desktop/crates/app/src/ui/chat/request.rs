@@ -23,7 +23,7 @@ use gpui_kit::{
 };
 use vibest_state::transcript::{Answer, Asked, Effect, Offer, Question, Request, ToolKind};
 
-use super::step::{code, diff, patched};
+use super::step::{code, patch, patched};
 use crate::conversation::Conversation;
 use crate::glass;
 use crate::style::{CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, palette, scaled};
@@ -97,7 +97,7 @@ impl RequestCard {
                 kind: ToolKind::Edit,
                 detail,
                 ..
-            } => Some(diff(detail, cx)),
+            } => patch(detail, cx),
             _ => None,
         };
         Self {
@@ -204,10 +204,18 @@ impl RequestCard {
             Some(diff) => patched(diff, detail, p),
             None => code("request", None, detail, p),
         };
+        // The title is whole, also a long path: it wraps.
         let head = h_flex()
+            .items_start()
             .gap(scaled(INLINE_GAP))
             .child(icon(glyph(kind), INLINE_ICON).text_color(color(p.blocked)))
-            .child(div().min_w_0().font_weight(FontWeight::MEDIUM).child(title.to_string()));
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(title.to_string()),
+            );
         v_flex()
             .gap(scaled(INLINE_GAP))
             .child(head)

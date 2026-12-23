@@ -138,7 +138,7 @@ fn a_request_does_not_take_what_is_typed(cx: &mut TestAppContext) {
     write(cx, window, "Also the docs");
     press(cx, window, "enter");
     assert_eq!(waiting(cx, &conversation), ["Also the docs"]);
-    assert_eq!(requests(cx, &conversation), ["r1", "r2", "r3"]);
+    assert_eq!(requests(cx, &conversation), ["r1", "r2", "r3", "r4"]);
 }
 
 #[gpui_kit::test]
@@ -146,11 +146,11 @@ fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &
     let (window, _, conversation) = open(cx, "Rename the setting");
     press(cx, window, "tab");
     press(cx, window, "enter");
-    assert_eq!(requests(cx, &conversation), ["r2", "r3"]);
+    assert_eq!(requests(cx, &conversation), ["r2", "r3", "r4"]);
     press(cx, window, "enter");
     assert_eq!(
         requests(cx, &conversation),
-        ["r2", "r3"],
+        ["r2", "r3", "r4"],
         "a second Enter answers nothing unseen"
     );
     press(cx, window, "tab");
@@ -159,5 +159,5 @@ fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &
     press(cx, window, "enter");
     assert_eq!(waiting(cx, &conversation), ["Wait"]);
     click(cx, window, "request-option-deny");
-    assert_eq!(requests(cx, &conversation), ["r3"]);
+    assert_eq!(requests(cx, &conversation), ["r3", "r4"]);
 }

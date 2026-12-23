@@ -1054,6 +1054,29 @@
                   }
                 ]
               }
+            },
+            {
+              "requestId": "r4",
+              "asked": {
+                "type": "permission",
+                "toolName": "Write",
+                "kind": "edit",
+                "title": "docs/features/terminal/history-and-scrollback-settings-after-the-rename.md",
+                "detail": "# History\n\nThe terminal keeps the last 10 000 lines of each session.\n\nSet `terminal.history` in vibest.json to keep more or fewer.\n",
+                "facts": ["Replaces the whole file if it exists"],
+                "options": [
+                  {
+                    "optionId": "allow",
+                    "label": "Yes",
+                    "effect": "allow"
+                  },
+                  {
+                    "optionId": "deny",
+                    "label": "No",
+                    "effect": "deny"
+                  }
+                ]
+              }
             }
           ],
           "cursor": {

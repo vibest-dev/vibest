@@ -260,9 +260,14 @@ pub(super) fn task(task: &ChatTask, p: &Palette) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn diff(patch: &str, cx: &mut App) -> Entity<DiffState> {
-    let files = DiffFile::parse_with(patch, DiffParseOptions::new().truncated_hunks(true));
-    cx.new(|cx| DiffState::new(files.unwrap_or_default(), cx))
+pub(super) fn diff(text: &str, cx: &mut App) -> Entity<DiffState> {
+    patch(text, cx).unwrap_or_else(|| cx.new(|cx| DiffState::new(Vec::new(), cx)))
+}
+
+/// A patch as a diff; None when the text is no patch, such as the whole of a new file.
+pub(super) fn patch(text: &str, cx: &mut App) -> Option<Entity<DiffState>> {
+    let files = DiffFile::parse_with(text, DiffParseOptions::new().truncated_hunks(true)).ok()?;
+    Some(cx.new(|cx| DiffState::new(files, cx)))
 }
 
 /// A patch, as high as its lines up to a limit.
