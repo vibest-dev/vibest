@@ -42435,6 +42435,21 @@
               }
             ]
           },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "Why the turn failed, as the harness said it"
+              }
+            ]
+          },
           "changes": {
             "anyOf": [
               {
@@ -42457,6 +42472,7 @@
           "summary",
           "endedAt",
           "allocatedAt",
+          "failure",
           "changes"
         ],
         "additionalProperties": false

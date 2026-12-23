@@ -8287,6 +8287,7 @@ type TurnInfo struct {
 	Summary     string           `json:"summary"`
 	EndedAt     *Float           `json:"endedAt" vibest:"nullable"`
 	AllocatedAt Float            `json:"allocatedAt"`
+	Failure     *string          `json:"failure" vibest:"nullable"`
 	Changes     *TurnChanges     `json:"changes" vibest:"nullable"`
 }
 
