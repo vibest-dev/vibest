@@ -95,7 +95,8 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 `--resume` once Claude has taken an input in that conversation; before that it starts with `--session-id`.
 
 **Why these hooks.** The module listens to `turn.complete` and `prompt.submit`, not `Stop` and `UserPromptSubmit`: Claude fires
-no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from.
+no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
+chunk on unchanged and reports the text the main loop writes.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person
