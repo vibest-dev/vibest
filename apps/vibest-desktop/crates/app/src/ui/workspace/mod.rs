@@ -3,6 +3,7 @@
 pub mod new_menu;
 pub mod split;
 pub mod start;
+mod tab_menu;
 pub mod tabs;
 pub mod terminal;
 

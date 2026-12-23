@@ -220,6 +220,23 @@ pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
     environment_down(state, environment_id).is_some()
 }
 
+/// The agents a session started that run in herdr-core, those further down first.
+pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a Session> {
+    let own = |s: &&Session| s.environment_id() == parent.environment_id() && s.parent.as_deref() == Some(parent.id());
+    let runs = |s: &Session| {
+        s.session
+            .terminal
+            .as_ref()
+            .is_some_and(|terminal| terminal.runtime == "hc")
+    };
+    let own = sessions.iter().filter(own);
+    own.flat_map(|s| {
+        let further = running_agents(sessions, s).into_iter();
+        further.chain(Some(s).filter(|s| runs(s)))
+    })
+    .collect()
+}
+
 fn rank(status: AgentStatus) -> u8 {
     match status {
         AgentStatus::Blocked => 5,

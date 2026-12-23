@@ -9,6 +9,7 @@ mod saved;
 mod shell;
 mod sidebar;
 mod start;
+mod tabs;
 mod terminals;
 
 use std::sync::Arc;

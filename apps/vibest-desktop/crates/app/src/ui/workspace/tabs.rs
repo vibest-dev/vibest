@@ -20,7 +20,7 @@ use crate::ui::parts::{
     tone,
 };
 use crate::ui::shell::first_bar;
-use crate::ui::workspace::new_menu;
+use crate::ui::workspace::{new_menu, tab_menu};
 
 const TAB_WIDTH: f32 = 152.;
 const HARNESS_TILE: f32 = 18.;
@@ -115,6 +115,7 @@ impl Tabs {
             }
             None => icon("terminal", INLINE_ICON).into_any_element(),
         };
+        let menu = tab_menu::fill(&self.store, &group.key, tab);
         let (project, key) = (group.key.clone(), tab.key());
         let hovered = self.hovered.as_ref() == Some(&key);
         // A tab that can close says so under the pointer, and when it is selected, unless its machine stands there.
@@ -156,7 +157,7 @@ impl Tabs {
             .on_click(Store::on(&self.store, move |store, cx| {
                 store.select_tab(&project, &key, cx)
             }));
-        tip(el, about).test_support().into_any_element()
+        tip(el, about).test_support().context_menu(menu).into_any_element()
     }
 }
 
