@@ -28,10 +28,11 @@ The open project's pages, each in a tab. The plus button opens one that is close
 right choose a tab from the keyboard, and enter shows it. Each project keeps its own tabs. In full screen the tabs stand
 over the whole page, with one that leads back to the conversation.
 
-Notes shows the project's `notes.md`, read again each time the page is shown, or that there is none. Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its upstream
-and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards open the
-sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens its
-session, and an issue on it is shown in Issues.
+Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
+upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
+open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
+its session, and an issue on it is shown in Issues. Notes shows the project's `notes.md`, read again each time the page
+is shown, or that there is none.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
 matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the
