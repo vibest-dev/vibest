@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::diff::{DiffAnnotation, DiffLinePosition, DiffLineRange, DiffSide};
-use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{Escape, InputEvent, Position, Textarea, TextareaState};
 use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, ElementId, Empty, Entity, InteractiveElement as _, IntoElement,
@@ -163,7 +163,9 @@ impl Changes {
         };
         self.comments.words.update(cx, |words, cx| {
             words.set_value(comment.text.clone(), window, cx);
-            words.focus(window, cx);
+            // The person goes on at the end of the text; this takes the keyboard too.
+            let last = comment.text.matches('\n').count() as u32;
+            words.set_cursor_position(Position::new(last, u32::MAX), window, cx);
         });
         self.comments.writing = Some((branch, comment));
         cx.notify();
@@ -256,13 +258,16 @@ impl Changes {
         let ElementId::NamedInteger(_, number) = annotation else {
             return Empty.into_any_element();
         };
-        if let Some(comment) = self.writing().filter(|comment| comment.id == *number) {
-            return self.editor(comment, cx);
-        }
-        match self.review().and_then(|review| review.get(*number)) {
-            Some(comment) => self.card(comment, false, cx),
-            None => Empty.into_any_element(),
-        }
+        let body = if let Some(comment) = self.writing().filter(|comment| comment.id == *number) {
+            self.editor(comment, cx)
+        } else if let Some(comment) = self.review().and_then(|review| review.get(*number)) {
+            self.card(comment, false, cx)
+        } else {
+            return Empty.into_any_element();
+        };
+        // Words, not code: the diff around them is set in the font of code.
+        let words = cx.theme().font_family.clone();
+        div().w_full().font_family(words).child(body).into_any_element()
     }
 
     fn editor(&self, comment: &Comment, cx: &mut Context<Self>) -> AnyElement {

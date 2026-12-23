@@ -171,12 +171,12 @@ fn the_comments_go_to_the_agent_in_one_message(cx: &mut TestAppContext) {
     until(cx, window, |window| shows(window, "listed-sent-2"));
     click(cx, window, "listed-edit-1");
     until(cx, window, |window| shows(window, "comment-keep"));
-    cx.update_window(window.into(), |_, window, cx| window.input("Please. ", cx))
+    cx.update_window(window.into(), |_, window, cx| window.input(" Please.", cx))
         .unwrap();
     click(cx, window, "comments-send");
     until(cx, window, |_| sent(&vibestd).len() == 3);
     let last = sent(&vibestd).pop().unwrap();
-    assert!(last.contains("Please.") && last.contains("src/a.rs") && !last.contains("src/staged.rs"));
+    assert!(last.contains("Say what it does. Please.") && last.contains("src/a.rs") && !last.contains("src/staged.rs"));
 }
 
 #[gpui_kit::test]
