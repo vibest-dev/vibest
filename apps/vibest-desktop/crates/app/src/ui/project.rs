@@ -28,7 +28,7 @@ use crate::model::{
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, CONTROL_INSET_X, EDGE,
     HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, SECTION, SECTION_GAP, TAB_HEIGHT,
-    palette,
+    TERMINAL, TERMINAL_WEIGHT, palette,
 };
 use crate::theme::Palette;
 
@@ -152,7 +152,8 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) 
                 .py(px(8.))
                 .overflow_y_scroll()
                 .font_family(MONO)
-                .text_size(px(13.))
+                .text_size(px(TERMINAL))
+                .font_weight(TERMINAL_WEIGHT)
                 .text_color(color(p.foreground))
                 .children(
                     text.trim_end()
