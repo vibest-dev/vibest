@@ -49,6 +49,9 @@ var EndpointExperimentalMcpSkills = Endpoint{ID: "experimental.mcp.skills", Meth
 var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.doctor", Method: "POST", Path: "/api/experimental/runtime/doctor", SSE: false, JSON: true}
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
+var EndpointExperimentalSessionTurns = Endpoint{ID: "experimental.session.turns", Method: "GET", Path: "/api/experimental/session/{sessionId}/execution", SSE: false, JSON: true}
+var EndpointExperimentalSessionTurnDiff = Endpoint{ID: "experimental.session.turnDiff", Method: "GET", Path: "/api/experimental/session/{sessionId}/execution/{executionId}/diff", SSE: false, JSON: true}
+var EndpointExperimentalSessionTurnRestore = Endpoint{ID: "experimental.session.turnRestore", Method: "POST", Path: "/api/experimental/session/{sessionId}/execution/{executionId}/restore", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
@@ -170,6 +173,9 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalRuntimeDoctor,
 	EndpointExperimentalServerConcurrency,
 	EndpointExperimentalServerRequests,
+	EndpointExperimentalSessionTurns,
+	EndpointExperimentalSessionTurnDiff,
+	EndpointExperimentalSessionTurnRestore,
 	EndpointExperimentalSessionLog,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
@@ -287,6 +293,9 @@ var RouteExperimentalMcpSkills = Route[ExperimentalMcpSkillsResponse]{EndpointEx
 var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{EndpointExperimentalRuntimeDoctor}
 var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
+var RouteExperimentalSessionTurns = Route[ExperimentalSessionTurnsResponse]{EndpointExperimentalSessionTurns}
+var RouteExperimentalSessionTurnDiff = Route[ExperimentalSessionTurnDiffResponse]{EndpointExperimentalSessionTurnDiff}
+var RouteExperimentalSessionTurnRestore = Route[ExperimentalSessionTurnRestoreResponse]{EndpointExperimentalSessionTurnRestore}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
@@ -428,6 +437,12 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerConcurrency.Decode(data)
 	case "experimental.server.requests":
 		return true, RouteExperimentalServerRequests.Decode(data)
+	case "experimental.session.turns":
+		return true, RouteExperimentalSessionTurns.Decode(data)
+	case "experimental.session.turnDiff":
+		return true, RouteExperimentalSessionTurnDiff.Decode(data)
+	case "experimental.session.turnRestore":
+		return true, RouteExperimentalSessionTurnRestore.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
 	case "experimental.session.transcript":
@@ -8223,6 +8238,172 @@ func (v *TranscriptPartNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type TurnChanges struct {
+	FileCount Float `json:"fileCount"`
+	Additions Float `json:"additions"`
+	Deletions Float `json:"deletions"`
+}
+
+func (v TurnChanges) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnChanges) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnDiffPage struct {
+	Data   []VcsFileDiff `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
+}
+
+func (v TurnDiffPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnDiffPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnInfoOutcome string
+
+const TurnInfoOutcomeCompleted TurnInfoOutcome = "completed"
+const TurnInfoOutcomeFailed TurnInfoOutcome = "failed"
+const TurnInfoOutcomeInterrupted TurnInfoOutcome = "interrupted"
+const TurnInfoOutcomeLost TurnInfoOutcome = "lost"
+const TurnInfoOutcomeNotStarted TurnInfoOutcome = "not_started"
+
+func (v TurnInfoOutcome) serdeEnum() serdeEnum {
+	return serdeEnum{name: "TurnInfoOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+}
+
+func (v *TurnInfoOutcome) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnInfo struct {
+	ExecutionId Float            `json:"executionId"`
+	Outcome     *TurnInfoOutcome `json:"outcome" vibest:"nullable"`
+	Summary     string           `json:"summary"`
+	EndedAt     *Float           `json:"endedAt" vibest:"nullable"`
+	AllocatedAt Float            `json:"allocatedAt"`
+	Changes     *TurnChanges     `json:"changes" vibest:"nullable"`
+}
+
+func (v TurnInfo) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnInfo) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnNotFoundEncoded struct {
+	Tag         string         `json:"_tag"`
+	Message     *string        `json:"message,omitzero"`
+	Action      *string        `json:"action,omitzero"`
+	ActionBy    *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId   string         `json:"sessionId"`
+	ExecutionId Float          `json:"executionId"`
+}
+
+func (v TurnNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnPage struct {
+	Data   []TurnInfo `json:"data"`
+	Cursor PageCursor `json:"cursor"`
+}
+
+func (v TurnPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnPage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestoreInput struct {
+	Yes *bool `json:"yes,omitzero"`
+}
+
+func (v TurnRestoreInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnRestoreInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestoreRefusedEncodedReason string
+
+const TurnRestoreRefusedEncodedReasonShared TurnRestoreRefusedEncodedReason = "shared"
+const TurnRestoreRefusedEncodedReasonChanged TurnRestoreRefusedEncodedReason = "changed"
+
+func (v TurnRestoreRefusedEncodedReason) serdeEnum() serdeEnum {
+	return serdeEnum{name: "TurnRestoreRefusedEncodedReason", variants: []string{"shared", "changed"}}
+}
+
+func (v *TurnRestoreRefusedEncodedReason) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestoreRefusedEncoded struct {
+	Tag         string                          `json:"_tag"`
+	Message     *string                         `json:"message,omitzero"`
+	Action      *string                         `json:"action,omitzero"`
+	ActionBy    *ErrorActionBy                  `json:"actionBy,omitzero"`
+	SessionId   string                          `json:"sessionId"`
+	ExecutionId Float                           `json:"executionId"`
+	Reason      TurnRestoreRefusedEncodedReason `json:"reason"`
+	SessionIds  []string                        `json:"sessionIds"`
+	Files       []string                        `json:"files"`
+}
+
+func (v TurnRestoreRefusedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnRestoreRefusedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestored struct {
+	SessionId   string   `json:"sessionId"`
+	ExecutionId Float    `json:"executionId"`
+	Files       []string `json:"files"`
+}
+
+func (v TurnRestored) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnRestored) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnUnavailableEncoded struct {
+	Tag         string         `json:"_tag"`
+	Message     *string        `json:"message,omitzero"`
+	Action      *string        `json:"action,omitzero"`
+	ActionBy    *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId   string         `json:"sessionId"`
+	ExecutionId Float          `json:"executionId"`
+}
+
+func (v TurnUnavailableEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnUnavailableEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type UnknownEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -11168,6 +11349,27 @@ type ExperimentalRuntimeDoctorResponse = RuntimeDoctorPage
 type ExperimentalServerConcurrencyResponse = ServerConcurrency
 
 type ExperimentalServerRequestsResponse = RequestCountPage
+
+type ExperimentalSessionTurnsQuery struct {
+	Limit  *string `json:"limit,omitzero"`
+	Cursor *string `json:"cursor,omitzero"`
+}
+
+func (v ExperimentalSessionTurnsQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ExperimentalSessionTurnsQuery) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ExperimentalSessionTurnsResponse = TurnPage
+
+type ExperimentalSessionTurnDiffResponse = TurnDiffPage
+
+type ExperimentalSessionTurnRestoreRequest = TurnRestoreInput
+
+type ExperimentalSessionTurnRestoreResponse = TurnRestored
 
 type ExperimentalSessionLogQuery struct {
 	After *string `json:"after,omitzero"`
