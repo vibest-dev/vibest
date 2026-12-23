@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
 use tokio::sync::{Notify, watch};
 use vibest_api::{Client, Socket};
-use vibest_desktop::assets::AppAssets;
+use vibest_desktop::assets::{self, AppAssets};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::{Live, RETRY, Snapshot};
 use vibest_desktop::style;
@@ -72,6 +72,9 @@ fn main() {
     let (snapshots, client) = connect(fixture, wake);
     gpui_kit::application().with_assets(AppAssets).run(move |cx| {
         gpui_kit::init(cx);
+        cx.text_system()
+            .add_fonts(assets::fonts())
+            .expect("the bundled fonts load");
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
