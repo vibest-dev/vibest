@@ -16,6 +16,7 @@ use crate::live::RETRY;
 use crate::store::{Store, TerminalChosen};
 use crate::ui::live_terminal::Cores;
 use crate::ui::overlay::{confirm, toast};
+use crate::ui::workspace::terminal::place_of;
 
 /// Keeps the store's terminals as herdr-core says they are, while the task lives.
 pub fn follow(store: &Entity<Store>, cx: &App) -> Task<()> {
@@ -133,14 +134,7 @@ pub fn split(store: &Entity<Store>, side: Side, window: &mut Window, cx: &mut Ap
     };
     let (project, tab) = (group.key.clone(), tab.key());
     let pane = shown.splits().of(&tab).focused().to_string();
-    let address = match terminal_of(&pane) {
-        Some(address) => Some(address.to_string()),
-        None => shown
-            .session()
-            .and_then(|session| shown.cores().place(&session.session)?.ok())
-            .map(|place| place.address),
-    };
-    let folder = address.and_then(|address| shown.terminals()?.folder(&address).map(String::from));
+    let folder = place_of(&pane, shown).and_then(|place| shown.terminals()?.folder(&place.address).map(String::from));
     let show = move |store: &mut Store, new: String, cx: &mut Context<Store>| {
         store.change_splits(
             |splits| splits.change(&tab, |layout| layout.split(&pane, side, &new)),
@@ -227,7 +221,7 @@ pub fn close_pane(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
             cx,
         ),
         // A session runs on; the tab goes on as the terminal used before it.
-        None if closable => store.update(cx, |store, cx| {
+        None if closable || pane != tab => store.update(cx, |store, cx| {
             let close = |layout: &mut SplitLayout| {
                 layout.close(pane);
             };

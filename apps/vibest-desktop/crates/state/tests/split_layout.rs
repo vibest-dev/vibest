@@ -154,6 +154,7 @@ fn live(terminals: &[&str]) -> LiveSessions {
                     project_key: "shop".into(),
                     terminal_id: id.to_string(),
                     title: "zsh".into(),
+                    session_id: None,
                 })
                 .collect(),
         ),
@@ -193,6 +194,61 @@ fn the_terminals_of_a_split_tab_have_no_tab_of_their_own_and_go_with_what_runs_i
     assert_eq!(follow(&mut splits, &mut tabs, live(&["t3"])), [SESSION, &t3]);
     assert_eq!(tabs.by_project["shop"].entries[1].label(), "server");
     assert_eq!(splits, Splits::default());
+}
+
+#[test]
+fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
+    let [t1, t2, t3] = ["t1", "t2", "t3"].map(|id| terminal_tab_key("e1", id));
+    let s2 = session_tab_key("e1", "s2");
+    let listed = |terminals: &[&str]| {
+        let mut live = live(terminals);
+        let mut session = live.sessions[0].clone();
+        session.session_id = "s2".into();
+        live.sessions.push(session);
+        live
+    };
+    // herdr-core says that the session was started in t2.
+    let named = |mut live: LiveSessions| {
+        let mut terminals = live.terminals.iter_mut().flatten();
+        terminals
+            .find(|terminal| terminal.terminal_id == "t2")
+            .unwrap()
+            .session_id = Some("s2".into());
+        live
+    };
+    let all = ["t1", "t2", "t3"];
+
+    let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
+    follow(&mut splits, &mut tabs, live(&all));
+    let chosen = tabs.by_project["shop"].entry(&t2).unwrap().clone();
+    tabs.activate("shop", chosen, 12);
+    let row = follow(&mut splits, &mut tabs, named(live(&all)));
+    assert_eq!(row, [SESSION, &t1, &t2, &t3], "vibestd does not list it yet");
+    let row = follow(&mut splits, &mut tabs, named(listed(&all)));
+    assert_eq!(row, [SESSION, &t1, &s2, &t3]);
+    assert_eq!(tabs.by_project["shop"].active_key.as_ref(), Some(&s2));
+
+    let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
+    follow(&mut splits, &mut tabs, live(&all));
+    splits.change(&t1, |layout| layout.split(&t1, Side::Right, &t2));
+    let row = follow(&mut splits, &mut tabs, listed(&all));
+    assert_eq!(row, [SESSION, &t1, &t3, &s2], "herdr-core did not name it yet");
+    for _ in 0..2 {
+        let row = follow(&mut splits, &mut tabs, named(listed(&all)));
+        assert_eq!(row, [SESSION, &t1, &t3]);
+    }
+    let layout = splits.of(&t1);
+    assert_eq!(
+        places(&layout),
+        [(t1.as_str(), [0, 0, 50, 100]), (s2.as_str(), [50, 0, 50, 100])]
+    );
+    splits.change(&t1, |layout| layout.focus(&t1));
+    let session = listed(&all).sessions[1].entry();
+    assert_eq!(splits.show(&tabs, "shop", session).key(), t1);
+    assert_eq!(splits.of(&t1).focused(), s2);
+
+    let row = follow(&mut splits, &mut tabs, named(listed(&["t2", "t3"])));
+    assert_eq!(row, [SESSION, &s2, &t3], "the tab goes on as the session");
 }
 
 #[test]

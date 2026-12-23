@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
 use vibest_state::focus::OpenAsk;
-use vibest_state::groups::{ProjectGroup, main_session, project_groups};
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
@@ -69,7 +69,7 @@ impl PanelMode {
     }
 }
 
-/// The person chose the tab or the start page on screen: its terminal, or its box, takes the keyboard.
+/// The person chose the project, the tab or the start page on screen: its terminal, or its box, takes the keyboard.
 pub struct TerminalChosen;
 
 pub struct Store {
@@ -101,6 +101,8 @@ pub struct Store {
     main_share: f32,
     sidebar_open: bool,
     sidebar_width: f32,
+    /// Whether the person can see the window.
+    visible: bool,
     /// What the views keep in state.json, by name.
     kept: Saved,
 }
@@ -131,6 +133,7 @@ impl Store {
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
+            visible: true,
             kept: Saved::new(),
         };
         store.derive();
@@ -261,7 +264,24 @@ impl Store {
     fn derive_project(&mut self) {
         self.project = self
             .group()
-            .and_then(|group| project::project_data(&self.snapshot, group, self.session()));
+            .zip(self.member())
+            .map(|(group, member)| project::project_data(&self.snapshot, group, member, self.session()));
+    }
+
+    /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
+    /// follows the machine chosen there.
+    fn followed(&self) -> Option<&Session> {
+        let group = self.group().filter(|_| self.start().is_none())?;
+        self.session().or_else(|| main_session(&group.tops))
+    }
+
+    /// The project on screen on the machine its panel is about.
+    fn member(&self) -> Option<&ProjectMember> {
+        let group = self.group()?;
+        let chosen = self
+            .start()
+            .and_then(|start| group.members.iter().find(|member| launch::place_of(member) == *start));
+        chosen.or_else(|| active_project_member(group, self.followed()))
     }
 
     /// What the tabs follow. Every listed session runs.
@@ -394,9 +414,8 @@ impl Store {
 
     /// The folders the project on screen works in: those of its conversation, else of its start page.
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
-        let group = self.group()?;
-        let focus = self.session().map(|session| (group, session));
-        place_in(group, main_session(&group.tops), focus, self.start())
+        let place = launch::place_of(self.member()?);
+        place_in(self.group()?, self.followed(), None, Some(&place))
     }
 
     /// The panel of the project on screen.
@@ -411,9 +430,22 @@ impl Store {
         self.panel_mode
     }
 
+    /// Whether the person can see the window: not while it is hidden, minimized or covered.
+    pub fn visible(&self) -> bool {
+        self.visible
+    }
+
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible != visible {
+            self.visible = visible;
+            cx.notify();
+        }
+    }
+
     /// Whether this page of the panel is on screen: a page reads files, git or a machine only then.
     pub fn shows(&self, tab: PanelTab) -> bool {
-        self.group().is_some()
+        self.visible
+            && self.group().is_some()
             && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
             && self.panel().active == PanelItem::Tab(tab)
     }
@@ -430,6 +462,7 @@ impl Store {
         self.sidebar_width
     }
 
+    /// Shows a page. What a project shows then has the keyboard.
     pub fn open(&mut self, page: Page, cx: &mut Context<Self>) {
         if let Page::Project(key) = &page {
             self.recent.retain(|other| other != key);
@@ -440,6 +473,9 @@ impl Store {
         self.offer_start();
         self.derive_project();
         cx.notify();
+        if self.group().is_some() {
+            cx.emit(TerminalChosen);
+        }
     }
 
     /// Shows a session in its tab, which opens when there is none.
@@ -475,9 +511,9 @@ impl Store {
     }
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
+        let entry = self.splits.show(&self.tabs, &project, entry);
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();
-        cx.emit(TerminalChosen);
         self.open(Page::Project(project), cx);
     }
 

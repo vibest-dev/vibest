@@ -230,13 +230,17 @@ impl Render for Files {
     }
 }
 
-/// Whether this page of the panel is on screen, maybe with something it has open: only then it reads anything.
+/// Whether this page of the panel is on screen, maybe with something it has open, in a window that can be seen: only
+/// then it reads anything.
 pub fn on_screen(store: &Store, page: PanelTab) -> bool {
     let shown = match &store.panel().active {
         PanelItem::Tab(tab) => *tab,
         file => panel_child(file),
     };
-    shown == page && store.group().is_some() && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
+    store.visible()
+        && shown == page
+        && store.group().is_some()
+        && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
 }
 
 /// Changes what the panel keeps for the project on screen.

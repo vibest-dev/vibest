@@ -1,16 +1,21 @@
 //! The PRs page, on a GitHub played from memory.
 
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{ElementId, Entity, TestAppContext, WindowHandle};
-use serde_json::Value;
+use gpui_kit::{AppContext, ElementId, Entity, TestAppContext, WindowHandle};
 use vibest_desktop::exec::{Command, Exec, Output};
+use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, fixture, no_start, open_with, snapshot_from, until, with_screens};
+use crate::{click, counted, fixture, frame, groups_of, no_start, open_with, snapshot_from, until, with_screens};
 
 const ROW: &str = "pull-https://github.com/shop/web/pull/12";
+const TAB: &str = "tab-file-:https://github.com/shop/web/pull/12";
 const PATCH: &str = "diff --git a/app/view.go b/app/view.go
 --- a/app/view.go
 +++ b/app/view.go
@@ -46,11 +51,16 @@ fn github() -> impl Fn(&Command) -> Output {
     }
 }
 
+/// The projects of the fixture, on GitHub, their sessions in `folder`.
+fn on_github(folder: &str) -> Arc<Snapshot> {
+    let state = fixture("focus").to_string().replace("\"h/", "\"github.com/h/");
+    let state = state.replace("\"/work\"", &format!("\"{folder}\""));
+    snapshot_from(&serde_json::from_str(&state).unwrap())
+}
+
 /// The page of a project whose repository is on GitHub.
 fn open_pulls(cx: &mut TestAppContext, exec: Exec) -> (WindowHandle<Root>, Entity<Store>) {
-    let state = fixture("focus").to_string().replace("\"h/", "\"github.com/h/");
-    let state: Value = serde_json::from_str(&state).unwrap();
-    let snapshot = snapshot_from(&state);
+    let snapshot = on_github("/work");
     let vibestd = with_screens(&snapshot);
     let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), exec);
     store.update(cx, |store, cx| store.show_tab(PanelTab::Prs, cx));
@@ -102,6 +112,75 @@ fn a_pull_request_shows_its_five_parts_and_copies_its_link(cx: &mut TestAppConte
     until(cx, window, |window| window.try_find("tick").is_none());
     let open = store.read_with(cx, |store, _| store.panel().visible_doc().is_some());
     assert!(open);
+}
+
+#[gpui_kit::test]
+fn the_words_in_the_search_field_hold_for_every_project(cx: &mut TestAppContext) {
+    let (window, store) = open_pulls(cx, Exec::fake(github()));
+    shows(cx, window, "prs-group-Open");
+    click(cx, window, "prs-search");
+    cx.update_window(window.into(), |_, window, cx| window.input("no such title", cx))
+        .unwrap();
+    until(cx, window, |window| window.try_find("prs-group-Open").is_none());
+    click(cx, window, "project-github.com/h/quiet");
+    store.update(cx, |store, cx| store.show_tab(PanelTab::Prs, cx));
+    until(cx, window, |window| {
+        window.try_find("prs-filter-button").is_some() && window.try_find("prs-group-Open").is_none()
+    });
+}
+
+#[gpui_kit::test]
+fn the_next_refresh_knows_who_works_on_a_branch_now(cx: &mut TestAppContext) {
+    let github = github();
+    let (window, store) = open_pulls(
+        cx,
+        Exec::fake(move |command| match command.argv.iter().any(|arg| arg == "worktree") {
+            true => Output {
+                code: Some(0),
+                stdout: "worktree /trees/42\nHEAD 2222222\nbranch refs/heads/fix/cart\n".into(),
+                ..Output::default()
+            },
+            false => github(command),
+        }),
+    );
+    shows(cx, window, "prs-group-Open");
+
+    let later = on_github("/trees/42");
+    let sessions = groups_of(&later)[0].sessions.clone();
+    store.update(cx, |store, cx| store.set(later, cx));
+    cx.executor().advance_clock(Duration::from_secs(61));
+    frame(cx, window);
+    click(cx, window, "prs-filter-button");
+    shows(cx, window, "prs-filter-Agent");
+    click(cx, window, "prs-filter-Agent");
+    until(cx, window, |window| {
+        let choice = |title: &str| window.try_find(format!("prs-choice-{title}"));
+        sessions.iter().any(|session| choice(&session.session.title).is_some())
+    });
+}
+
+#[gpui_kit::test]
+fn the_diff_goes_with_the_tab(cx: &mut TestAppContext) {
+    let diff = |command: &Command| command.argv.last().is_some_and(|last| last.starts_with("repos/"));
+    let (exec, reads) = counted(github(), diff);
+    let (window, _) = open_pulls(cx, exec);
+    shows(cx, window, "prs-group-Open");
+    click(cx, window, "prs-group-Open");
+    for read in 1..=2 {
+        shows(cx, window, ROW);
+        click(cx, window, ROW);
+        shows(cx, window, "pull-section-Changes");
+        click(cx, window, "pull-section-Changes");
+        until(cx, window, |window| !window.find_all("source").is_empty());
+        assert_eq!(reads.load(Ordering::Relaxed), read);
+        // The x of a tab is there while the pointer is on it.
+        cx.update_window(window.into(), |_, window, cx| {
+            window.hover(TAB, cx);
+            window.render_frame(cx);
+            window.click(format!("{TAB}-close"), cx);
+        })
+        .unwrap();
+    }
 }
 
 #[gpui_kit::test]
