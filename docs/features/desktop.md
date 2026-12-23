@@ -23,9 +23,9 @@ what was typed and not sent. A project without a tab opens on its start page. An
 offers the command that helps when this computer can run it.
 
 Left and right go along a row of tabs that has the keyboard, and enter opens one. A tab closes with its button or
-`cmd-w`; that of a running session stays. A tab shows a picture of each program in it, the one with the keyboard in front. `f2` names a terminal. A right-click on a tab copies the session's id or
-stops it, and names a terminal or closes the tabs beside it. Stopping a session stops the agents it started too: then it
-asks first and names them.
+`cmd-w`; that of a running session stays. A tab shows a picture of each program in it, the one with the keyboard in
+front. `f2` names a terminal. A right-click on a tab copies the session's id or stops it, and names a terminal or
+closes the tabs beside it. Stopping a session stops the agents it started too: then it asks first and names them.
 
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. One
 button opens it as a tab, another or `cmd-w` closes it.
