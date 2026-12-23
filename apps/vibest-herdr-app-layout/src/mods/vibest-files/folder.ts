@@ -1,15 +1,16 @@
+import { libraryRoots, treeRoot, type TreeRoot } from "@vibest/state/file-meta"
+import { type Entry, PER_FOLDER, TOTAL } from "@vibest/state/file-tree"
+import type { PanelFile } from "@vibest/state/panel-file"
+import { visibleFile } from "@vibest/state/panel-state"
 import type { Context } from "gpui-kit"
 import { exec, focused, panes, spaces, watchFolder } from "herdr"
 
-import { libraryRoots, treeRoot, type TreeRoot } from "../../shared/file-meta.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import type { PanelFile } from "../../shared/panel-file.ts"
-import { visibleFile } from "../../shared/panel-state.ts"
 import { FILE_CHILD, panelShows, readPanel } from "../../shared/panel-tabs.ts"
 import { pagePlace } from "../../shared/project-selection.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { fileIndex } from "./file-index.ts"
-import { directory, type Entry, gitMarks, PER_FOLDER, TOTAL } from "./tree.ts"
+import { directory, gitMarks } from "./tree.ts"
 
 type Where = TreeRoot
 

@@ -1,3 +1,4 @@
+import { PANEL_LABELS, type PanelTab } from "@vibest/state/panel-tabs"
 import { v_flex } from "gpui-base"
 import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, props } from "herdr"
@@ -5,7 +6,7 @@ import { closeOverlay, props } from "herdr"
 import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuLabel, menuRow, menuSurface } from "../../shared/menu.ts"
-import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
+import { PANEL_ICONS } from "../../shared/panel-icons.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 

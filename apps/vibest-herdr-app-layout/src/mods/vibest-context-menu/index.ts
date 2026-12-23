@@ -1,3 +1,4 @@
+import { isProjectTab } from "@vibest/state/project-space"
 import { v_flex } from "gpui-base"
 import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, panes, props, terminals } from "herdr"
@@ -6,7 +7,6 @@ import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
-import { isProjectTab } from "../../shared/project-space.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
   type ContextMenuActionItem,

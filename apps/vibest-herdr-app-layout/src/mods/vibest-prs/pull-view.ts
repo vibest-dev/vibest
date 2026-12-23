@@ -1,10 +1,11 @@
+import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
+import { type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
-import { pullColor, PULL_LABELS, type PullState } from "../../shared/github-pull.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -20,7 +21,6 @@ import {
   SECTION_GAP,
   cardTab,
 } from "../../shared/tokens.ts"
-import { type PullDetail, shownOf } from "./prs-data.ts"
 import { lineCounts, pullIcon } from "./view.ts"
 
 export type PullSection = "description" | "changes" | "commits" | "checks" | "reviews"

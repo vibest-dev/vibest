@@ -1,0 +1,1208 @@
+[
+  {
+    "rule": "the list goes from what waits for the person to what is over, each by number; what is over is folded",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 2,
+          "title": "Issue 2",
+          "status": "backlog",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 3,
+          "title": "Issue 3",
+          "status": "in_review",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000008FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 8,
+          "title": "Issue 8",
+          "status": "in_progress",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000005FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 5,
+          "title": "Issue 5",
+          "status": "blocked",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000006FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 6,
+          "title": "Issue 6",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000007FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 7,
+          "title": "Issue 7",
+          "status": "canceled",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 4,
+          "title": "Issue 4",
+          "status": "in_progress",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {},
+      "headings": {},
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [
+            {
+              "issue": 3,
+              "title": {
+                "value": "Issue 3",
+                "matches": []
+              },
+              "subtitle": "",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "in_review",
+          "folded": false
+        },
+        {
+          "status": "blocked",
+          "rows": [
+            {
+              "issue": 5,
+              "title": {
+                "value": "Issue 5",
+                "matches": []
+              },
+              "subtitle": "",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "blocked",
+          "folded": false
+        },
+        {
+          "status": "in_progress",
+          "rows": [
+            {
+              "issue": 4,
+              "title": {
+                "value": "Issue 4",
+                "matches": []
+              },
+              "subtitle": "",
+              "chips": [],
+              "target": null
+            },
+            {
+              "issue": 8,
+              "title": {
+                "value": "Issue 8",
+                "matches": []
+              },
+              "subtitle": "",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 2,
+          "key": "in_progress",
+          "folded": false
+        },
+        {
+          "status": "todo",
+          "rows": [
+            {
+              "issue": 6,
+              "title": {
+                "value": "Issue 6",
+                "matches": []
+              },
+              "subtitle": "Not started",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "todo",
+          "folded": false
+        },
+        {
+          "status": "backlog",
+          "rows": [
+            {
+              "issue": 2,
+              "title": {
+                "value": "Issue 2",
+                "matches": []
+              },
+              "subtitle": "",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "backlog",
+          "folded": false
+        },
+        {
+          "status": "done",
+          "rows": [],
+          "count": 1,
+          "key": "done",
+          "folded": true
+        },
+        {
+          "status": "canceled",
+          "rows": [],
+          "count": 1,
+          "key": "canceled",
+          "folded": true
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "the board keeps an empty column, folded",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 2,
+          "title": "Issue 2",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {},
+      "headings": {},
+      "view": "board",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [],
+          "count": 0,
+          "key": "column-in_review",
+          "folded": true
+        },
+        {
+          "status": "blocked",
+          "rows": [],
+          "count": 0,
+          "key": "column-blocked",
+          "folded": true
+        },
+        {
+          "status": "in_progress",
+          "rows": [],
+          "count": 0,
+          "key": "column-in_progress",
+          "folded": true
+        },
+        {
+          "status": "todo",
+          "rows": [
+            {
+              "issue": 2,
+              "title": {
+                "value": "Issue 2",
+                "matches": []
+              },
+              "subtitle": "Not started",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "column-todo",
+          "folded": false
+        },
+        {
+          "status": "backlog",
+          "rows": [],
+          "count": 0,
+          "key": "column-backlog",
+          "folded": true
+        },
+        {
+          "status": "done",
+          "rows": [],
+          "count": 0,
+          "key": "column-done",
+          "folded": true
+        },
+        {
+          "status": "canceled",
+          "rows": [],
+          "count": 0,
+          "key": "column-canceled",
+          "folded": true
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "a folded group that was clicked is open",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 2,
+          "title": "Issue 2",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {},
+      "headings": {},
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": [
+        "done"
+      ]
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "todo",
+          "rows": [
+            {
+              "issue": 2,
+              "title": {
+                "value": "Issue 2",
+                "matches": []
+              },
+              "subtitle": "Not started",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "todo",
+          "folded": false
+        },
+        {
+          "status": "done",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Issue 1",
+                "matches": []
+              },
+              "subtitle": "",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "done",
+          "folded": false
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "a chip for each link; a click on the row opens the file, then the pull request, then the running session",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Fix the panel",
+          "status": "in_review",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000061FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000062FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000020FixtureFixture"
+            }
+          ],
+          "artifacts": [
+            "https://github.com/acme/vibest/pull/123/files",
+            "https://example.com/notes",
+            "artifacts/docs/report.md"
+          ],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {
+        "00000000-0000-4000-8000-000000000001:ses_000000000061FixtureFixture": {
+          "title": "Reviewer",
+          "state": "stopped"
+        },
+        "00000000-0000-4000-8000-000000000001:ses_000000000062FixtureFixture": {
+          "title": "Planner",
+          "state": "archived"
+        }
+      },
+      "headings": {
+        "docs/report.md": "Panel notes"
+      },
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Fix the panel",
+                "matches": []
+              },
+              "subtitle": "Needs you",
+              "chips": [
+                {
+                  "name": "Open pull request #123",
+                  "label": {
+                    "value": "#123",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "pr",
+                    "url": "https://github.com/acme/vibest/pull/123/files"
+                  },
+                  "note": null
+                },
+                {
+                  "name": "Open link https://example.com/notes",
+                  "label": {
+                    "value": "https://example.com/notes",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "url",
+                    "url": "https://example.com/notes"
+                  },
+                  "note": null
+                },
+                {
+                  "name": "Open artifact docs/report.md",
+                  "label": {
+                    "value": "Panel notes",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "file",
+                    "rel": "docs/report.md"
+                  },
+                  "note": null
+                },
+                {
+                  "name": "Session details Reviewer",
+                  "label": {
+                    "value": "Stopped · Reviewer",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is stopped. Send it a message with vibest send to resume it."
+                },
+                {
+                  "name": "Session details Planner",
+                  "label": {
+                    "value": "Archived · Planner",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is archived."
+                },
+                {
+                  "name": "Open session Stuck",
+                  "label": {
+                    "value": "Needs you · Stuck",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "file",
+                "rel": "docs/report.md"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "in_review",
+          "folded": false
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "without files the row opens the pull request, also while a session is running",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Fix the panel",
+          "status": "in_review",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000061FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000062FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000020FixtureFixture"
+            }
+          ],
+          "artifacts": [
+            "https://github.com/acme/vibest/pull/123/files"
+          ],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {
+        "00000000-0000-4000-8000-000000000001:ses_000000000061FixtureFixture": {
+          "title": "Reviewer",
+          "state": "stopped"
+        },
+        "00000000-0000-4000-8000-000000000001:ses_000000000062FixtureFixture": {
+          "title": "Planner",
+          "state": "archived"
+        }
+      },
+      "headings": {},
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Fix the panel",
+                "matches": []
+              },
+              "subtitle": "Needs you",
+              "chips": [
+                {
+                  "name": "Open pull request #123",
+                  "label": {
+                    "value": "#123",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "pr",
+                    "url": "https://github.com/acme/vibest/pull/123/files"
+                  },
+                  "note": null
+                },
+                {
+                  "name": "Session details Reviewer",
+                  "label": {
+                    "value": "Stopped · Reviewer",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is stopped. Send it a message with vibest send to resume it."
+                },
+                {
+                  "name": "Session details Planner",
+                  "label": {
+                    "value": "Archived · Planner",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is archived."
+                },
+                {
+                  "name": "Open session Stuck",
+                  "label": {
+                    "value": "Needs you · Stuck",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "pr",
+                "url": "https://github.com/acme/vibest/pull/123/files"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "in_review",
+          "folded": false
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "without files and pull requests the row opens the running session",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Fix the panel",
+          "status": "in_review",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000061FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000062FixtureFixture"
+            },
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000020FixtureFixture"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {
+        "00000000-0000-4000-8000-000000000001:ses_000000000061FixtureFixture": {
+          "title": "Reviewer",
+          "state": "stopped"
+        },
+        "00000000-0000-4000-8000-000000000001:ses_000000000062FixtureFixture": {
+          "title": "Planner",
+          "state": "archived"
+        }
+      },
+      "headings": {},
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Fix the panel",
+                "matches": []
+              },
+              "subtitle": "Needs you",
+              "chips": [
+                {
+                  "name": "Session details Reviewer",
+                  "label": {
+                    "value": "Stopped · Reviewer",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is stopped. Send it a message with vibest send to resume it."
+                },
+                {
+                  "name": "Session details Planner",
+                  "label": {
+                    "value": "Archived · Planner",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is archived."
+                },
+                {
+                  "name": "Open session Stuck",
+                  "label": {
+                    "value": "Needs you · Stuck",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "session",
+                "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "in_review",
+          "folded": false
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "an issue whose sessions are over says so under its title",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Fix the panel",
+          "status": "in_review",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_000000000062FixtureFixture"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {
+        "00000000-0000-4000-8000-000000000001:ses_000000000061FixtureFixture": {
+          "title": "Reviewer",
+          "state": "stopped"
+        },
+        "00000000-0000-4000-8000-000000000001:ses_000000000062FixtureFixture": {
+          "title": "Planner",
+          "state": "archived"
+        }
+      },
+      "headings": {},
+      "view": "list",
+      "query": "",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "in_review",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Fix the panel",
+                "matches": []
+              },
+              "subtitle": "Archived",
+              "chips": [
+                {
+                  "name": "Session details Planner",
+                  "label": {
+                    "value": "Archived · Planner",
+                    "matches": []
+                  },
+                  "target": {
+                    "type": "session",
+                    "session": null
+                  },
+                  "note": "This session is archived."
+                }
+              ],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "in_review",
+          "folded": false
+        }
+      ],
+      "hits": []
+    }
+  },
+  {
+    "rule": "a search marks every place it matches, in order, and opens what is over",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Panel",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 2,
+          "title": "Panel by panel",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [
+            "artifacts/Panel.md"
+          ],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {},
+      "headings": {},
+      "view": "list",
+      "query": "panel",
+      "statuses": [],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "todo",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Panel",
+                "matches": [
+                  {
+                    "start": 0,
+                    "end": 5,
+                    "index": 0
+                  }
+                ]
+              },
+              "subtitle": "Not started",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "todo",
+          "folded": false
+        },
+        {
+          "status": "done",
+          "rows": [
+            {
+              "issue": 2,
+              "title": {
+                "value": "Panel by panel",
+                "matches": [
+                  {
+                    "start": 0,
+                    "end": 5,
+                    "index": 1
+                  },
+                  {
+                    "start": 9,
+                    "end": 14,
+                    "index": 2
+                  }
+                ]
+              },
+              "subtitle": "",
+              "chips": [
+                {
+                  "name": "Open artifact Panel.md",
+                  "label": {
+                    "value": "Panel.md",
+                    "matches": [
+                      {
+                        "start": 0,
+                        "end": 5,
+                        "index": 3
+                      }
+                    ]
+                  },
+                  "target": {
+                    "type": "file",
+                    "rel": "Panel.md"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "file",
+                "rel": "Panel.md"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "done",
+          "folded": false
+        }
+      ],
+      "hits": [
+        1,
+        2,
+        2,
+        2
+      ]
+    }
+  },
+  {
+    "rule": "the status filter leaves the other groups out",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Panel",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 2,
+          "title": "Panel by panel",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [
+            "artifacts/Panel.md"
+          ],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {},
+      "headings": {},
+      "view": "list",
+      "query": "panel",
+      "statuses": [
+        "done"
+      ],
+      "flipped": []
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "done",
+          "rows": [
+            {
+              "issue": 2,
+              "title": {
+                "value": "Panel by panel",
+                "matches": [
+                  {
+                    "start": 0,
+                    "end": 5,
+                    "index": 0
+                  },
+                  {
+                    "start": 9,
+                    "end": 14,
+                    "index": 1
+                  }
+                ]
+              },
+              "subtitle": "",
+              "chips": [
+                {
+                  "name": "Open artifact Panel.md",
+                  "label": {
+                    "value": "Panel.md",
+                    "matches": [
+                      {
+                        "start": 0,
+                        "end": 5,
+                        "index": 2
+                      }
+                    ]
+                  },
+                  "target": {
+                    "type": "file",
+                    "rel": "Panel.md"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "file",
+                "rel": "Panel.md"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "done",
+          "folded": false
+        }
+      ],
+      "hits": [
+        2,
+        2,
+        2
+      ]
+    }
+  },
+  {
+    "rule": "a group folded during a search does not count",
+    "call": "issueResults",
+    "input": {
+      "scenario": "focus",
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 1,
+          "title": "Panel",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 2,
+          "title": "Panel by panel",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [
+            "artifacts/Panel.md"
+          ],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "past": {},
+      "headings": {},
+      "view": "list",
+      "query": "panel",
+      "statuses": [],
+      "flipped": [
+        "done"
+      ]
+    },
+    "answer": {
+      "groups": [
+        {
+          "status": "todo",
+          "rows": [
+            {
+              "issue": 1,
+              "title": {
+                "value": "Panel",
+                "matches": [
+                  {
+                    "start": 0,
+                    "end": 5,
+                    "index": 0
+                  }
+                ]
+              },
+              "subtitle": "Not started",
+              "chips": [],
+              "target": null
+            }
+          ],
+          "count": 1,
+          "key": "todo",
+          "folded": false
+        },
+        {
+          "status": "done",
+          "rows": [
+            {
+              "issue": 2,
+              "title": {
+                "value": "Panel by panel",
+                "matches": [
+                  {
+                    "start": 0,
+                    "end": 5,
+                    "index": 1
+                  },
+                  {
+                    "start": 9,
+                    "end": 14,
+                    "index": 2
+                  }
+                ]
+              },
+              "subtitle": "",
+              "chips": [
+                {
+                  "name": "Open artifact Panel.md",
+                  "label": {
+                    "value": "Panel.md",
+                    "matches": [
+                      {
+                        "start": 0,
+                        "end": 5,
+                        "index": 3
+                      }
+                    ]
+                  },
+                  "target": {
+                    "type": "file",
+                    "rel": "Panel.md"
+                  },
+                  "note": null
+                }
+              ],
+              "target": {
+                "type": "file",
+                "rel": "Panel.md"
+              }
+            }
+          ],
+          "count": 1,
+          "key": "done",
+          "folded": true
+        }
+      ],
+      "hits": [
+        1
+      ]
+    }
+  }
+]

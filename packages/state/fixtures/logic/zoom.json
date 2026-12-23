@@ -1,0 +1,201 @@
+[
+  {
+    "rule": "an image fills the window without being cut",
+    "call": "fitIn",
+    "input": {
+      "box": {
+        "width": 800,
+        "height": 600
+      },
+      "natural": {
+        "width": 1200,
+        "height": 2400
+      }
+    },
+    "answer": {
+      "box": {
+        "width": 800,
+        "height": 600
+      },
+      "fitted": {
+        "width": 300,
+        "height": 600
+      }
+    }
+  },
+  {
+    "rule": "zooming with the buttons keeps the middle",
+    "call": "zoomBy",
+    "input": {
+      "view": {
+        "zoom": 1,
+        "x": 0,
+        "y": 0
+      },
+      "factor": 2,
+      "canvas": {
+        "box": {
+          "width": 800,
+          "height": 600
+        },
+        "fitted": {
+          "width": 800,
+          "height": 600
+        }
+      },
+      "at": null
+    },
+    "answer": {
+      "zoom": 2,
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "rule": "zooming with the wheel keeps the point under the pointer",
+    "call": "zoomBy",
+    "input": {
+      "view": {
+        "zoom": 1,
+        "x": 0,
+        "y": 0
+      },
+      "factor": 2,
+      "canvas": {
+        "box": {
+          "width": 800,
+          "height": 600
+        },
+        "fitted": {
+          "width": 800,
+          "height": 600
+        }
+      },
+      "at": {
+        "x": 600,
+        "y": 200
+      }
+    },
+    "answer": {
+      "zoom": 2,
+      "x": -200,
+      "y": 100
+    }
+  },
+  {
+    "rule": "it does not get smaller than the window",
+    "call": "zoomBy",
+    "input": {
+      "view": {
+        "zoom": 2,
+        "x": 0,
+        "y": 0
+      },
+      "factor": 0.25,
+      "canvas": {
+        "box": {
+          "width": 800,
+          "height": 600
+        },
+        "fitted": {
+          "width": 800,
+          "height": 600
+        }
+      },
+      "at": null
+    },
+    "answer": {
+      "zoom": 1,
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "rule": "nor bigger than ten times",
+    "call": "zoomBy",
+    "input": {
+      "view": {
+        "zoom": 2,
+        "x": 0,
+        "y": 0
+      },
+      "factor": 100,
+      "canvas": {
+        "box": {
+          "width": 800,
+          "height": 600
+        },
+        "fitted": {
+          "width": 800,
+          "height": 600
+        }
+      },
+      "at": null
+    },
+    "answer": {
+      "zoom": 10,
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "rule": "the edge of the image stops at the edge of the window",
+    "call": "panTo",
+    "input": {
+      "view": {
+        "zoom": 2,
+        "x": 0,
+        "y": 0
+      },
+      "to": {
+        "x": 9999,
+        "y": -9999
+      },
+      "canvas": {
+        "box": {
+          "width": 800,
+          "height": 600
+        },
+        "fitted": {
+          "width": 800,
+          "height": 600
+        }
+      }
+    },
+    "answer": {
+      "zoom": 2,
+      "x": 400,
+      "y": -300
+    }
+  },
+  {
+    "rule": "an image that is not wider than the window does not move sideways",
+    "call": "panTo",
+    "input": {
+      "view": {
+        "zoom": 2,
+        "x": 0,
+        "y": 0
+      },
+      "to": {
+        "x": 9999,
+        "y": 9999
+      },
+      "canvas": {
+        "box": {
+          "width": 800,
+          "height": 600
+        },
+        "fitted": {
+          "width": 300,
+          "height": 600
+        }
+      }
+    },
+    "answer": {
+      "zoom": 2,
+      "x": 0,
+      "y": 300
+    }
+  }
+]

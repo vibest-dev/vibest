@@ -188,9 +188,9 @@ Notes asks `project.current` for the project folder and
 reads `<folder>/notes.md` through herdr, locally or using the hc machine alias for the project's environment.
 The local vibestd forwards requests for issues, attention and the project folder to the selected environment.
 The panel reads a project only while the live stream lists it there and the project's machine has returned its lists
-(`mayRead` in `panel-data.ts`): not while the shared state has a note (connecting, disconnected or refused). A machine
-that cannot be reached returns none, so the panel asks once and says that it could not load. vibestd answers
-`ProjectNotFound` for a directory it has no project for and records nothing.
+(`mayRead` in `packages/state/src/panel-data.ts`): not while the shared state has a note (connecting, disconnected or
+refused). A machine that cannot be reached returns none, so the panel asks once and says that it could not load. vibestd
+answers `ProjectNotFound` for a directory it has no project for and records nothing.
 
 Projects merge across machines as a view only (`project-groups.ts`): the key is each repository's identity, so a fork
 stays apart from its upstream; a project with several repositories uses all of them; one without a remote stays on its
@@ -198,8 +198,9 @@ own (`environment:environmentId:directory`). This computer comes first and is wh
 
 Other environments' projects arrive through the local vibestd (`vibest environment add`); vibestd connects and
 reconnects them on its own. The Projects sidebar reads only `environment.list`: it shows each environment that is neither
-connected nor offline with the state vibestd reports (`machine-links.ts`) and, for one that needs a login, the command to run.
-It never reads herdr's machines or adds an environment itself. The rows show only while the event stream is live.
+connected nor offline with the state vibestd reports (`packages/state/src/machine-links.ts`) and, for one that needs a
+login, the command to run. It never reads herdr's machines or adds an environment itself. The rows show only while the
+event stream is live.
 
 ## Build, test, install
 

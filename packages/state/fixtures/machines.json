@@ -110,9 +110,14 @@
             "harness": "pi",
             "provider": null,
             "model": null,
-            "runtime": "herdr",
+            "runtime": "hc",
             "directory": "/work",
-            "terminal": null,
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t1"
+              }
+            },
             "to": [],
             "task": null,
             "execution": null,
@@ -170,9 +175,14 @@
             "harness": "pi",
             "provider": null,
             "model": null,
-            "runtime": "herdr",
+            "runtime": "hc",
             "directory": "/work",
-            "terminal": null,
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t6"
+              }
+            },
             "to": [],
             "task": null,
             "execution": null,
@@ -190,9 +200,14 @@
             "harness": "pi",
             "provider": null,
             "model": null,
-            "runtime": "herdr",
+            "runtime": "hc",
             "directory": "/work",
-            "terminal": null,
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t7"
+              }
+            },
             "to": [],
             "task": null,
             "execution": null,
@@ -230,9 +245,14 @@
             "harness": "pi",
             "provider": null,
             "model": null,
-            "runtime": "herdr",
+            "runtime": "hc",
             "directory": "/work",
-            "terminal": null,
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t9"
+              }
+            },
             "to": [],
             "task": null,
             "execution": null,
@@ -404,9 +424,14 @@
             "harness": "pi",
             "provider": null,
             "model": null,
-            "runtime": "herdr",
+            "runtime": "hc",
             "directory": "/work",
-            "terminal": null,
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t4"
+              }
+            },
             "to": [],
             "task": null,
             "execution": null,

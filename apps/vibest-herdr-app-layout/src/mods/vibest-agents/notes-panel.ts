@@ -1,3 +1,4 @@
+import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { v_flex } from "gpui-base"
 import type { Element } from "gpui-kit"
@@ -7,7 +8,6 @@ import { markdownView } from "../../shared/file-editor.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET } from "../../shared/tokens.ts"
-import { LOADING, type ProjectBundle } from "./panel-data.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
 const LOAD_FAILED = "Couldn't load notes"

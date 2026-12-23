@@ -1,0 +1,335 @@
+[
+  {
+    "rule": "questions are listed under their project, on whatever machine it is; an unknown project has its own list",
+    "call": "groupByProject",
+    "input": {
+      "items": [
+        {
+          "attentionId": "att_000000000001FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "sessionId": null,
+          "issueId": null,
+          "summary": "Question 1",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null,
+          "environmentId": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_000000000063FixtureFixture",
+          "sessionId": null,
+          "issueId": null,
+          "summary": "Question 2",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null,
+          "environmentId": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_000000000002FixtureFixture",
+          "sessionId": null,
+          "issueId": null,
+          "summary": "Question 3",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null,
+          "environmentId": "00000000-0000-4000-8000-000000000002"
+        }
+      ],
+      "scenario": "machines"
+    },
+    "answer": [
+      {
+        "project": "acme/vibest",
+        "items": [
+          "att_000000000001FixtureFixture",
+          "att_000000000003FixtureFixture"
+        ]
+      },
+      {
+        "project": null,
+        "items": [
+          "att_000000000002FixtureFixture"
+        ]
+      }
+    ]
+  },
+  {
+    "rule": "Open session opens the session that asked",
+    "call": "attentionTarget",
+    "input": {
+      "scenario": "focus",
+      "project": "h/focus",
+      "item": {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "sessionId": "ses_00000000001fFixtureFixture",
+        "issueId": null,
+        "summary": "Question 1",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "answer": {
+      "session": "00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "fresh": true
+    }
+  },
+  {
+    "rule": "without one, the main session of the project",
+    "call": "attentionTarget",
+    "input": {
+      "scenario": "focus",
+      "project": "h/quiet",
+      "item": {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_00000000000dFixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Question 1",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "answer": {
+      "session": "00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "fresh": true
+    }
+  },
+  {
+    "rule": "with the project on two machines, the main session on the machine of the question",
+    "call": "attentionTarget",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "item": {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_000000000002FixtureFixture",
+        "sessionId": null,
+        "issueId": null,
+        "summary": "Question 1",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null,
+        "environmentId": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    "answer": {
+      "session": "00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000002",
+      "fresh": true
+    }
+  },
+  {
+    "rule": "when that session is gone, the start page of the project on the machine of the question",
+    "call": "attentionTarget",
+    "input": {
+      "scenario": "focus",
+      "project": "h/focus",
+      "item": {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_00000000000cFixtureFixture",
+        "sessionId": "ses_000000000063FixtureFixture",
+        "issueId": null,
+        "summary": "Question 1",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "answer": {
+      "session": null,
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "fresh": true
+    }
+  },
+  {
+    "rule": "the selected question stays selected when a newer one arrives",
+    "call": "chosenAttention",
+    "input": {
+      "keys": [
+        "new",
+        "a",
+        "b"
+      ],
+      "selected": "b"
+    },
+    "answer": "b"
+  },
+  {
+    "rule": "the first is selected once it is answered",
+    "call": "chosenAttention",
+    "input": {
+      "keys": [
+        "a",
+        "c"
+      ],
+      "selected": "b"
+    },
+    "answer": "a"
+  },
+  {
+    "rule": "the newest answer of the session",
+    "call": "lastReplyId",
+    "input": {
+      "replies": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture",
+          "reply": {
+            "id": "r1",
+            "created": 1,
+            "reply": "Done"
+          }
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000002FixtureFixture",
+          "reply": {
+            "id": "r2",
+            "created": 2,
+            "reply": "Done"
+          }
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture",
+          "reply": {
+            "id": "r3",
+            "created": 1,
+            "reply": "Done"
+          }
+        }
+      ],
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      }
+    },
+    "answer": "r3"
+  },
+  {
+    "rule": "a session that has not answered",
+    "call": "lastReplyId",
+    "input": {
+      "replies": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000002FixtureFixture",
+          "reply": {
+            "id": "r2",
+            "created": 2,
+            "reply": "Done"
+          }
+        }
+      ],
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "the issue of a question follows its status",
+    "call": "issueUpdate",
+    "input": {
+      "updates": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1,
+          "environmentId": "00000000-0000-4000-8000-000000000001"
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 2,
+          "title": "Issue 2",
+          "status": "in_progress",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1,
+          "environmentId": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "item": {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_000000000001FixtureFixture",
+        "sessionId": null,
+        "issueId": "iss_000000000002FixtureFixture",
+        "summary": "Question 1",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "answer": "in_progress"
+  },
+  {
+    "rule": "an issue with the same id on another machine is not it",
+    "call": "issueUpdate",
+    "input": {
+      "updates": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "in_progress",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1,
+          "environmentId": "00000000-0000-4000-8000-000000000002"
+        }
+      ],
+      "item": {
+        "attentionId": "att_000000000001FixtureFixture",
+        "projectId": "prj_000000000001FixtureFixture",
+        "sessionId": null,
+        "issueId": "iss_000000000001FixtureFixture",
+        "summary": "Question 1",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "a question of several lines is listed on one",
+    "call": "oneLine",
+    "input": {
+      "text": "Neither can take this.\n\nAutomation \"PR review\"  failed\n"
+    },
+    "answer": "Neither can take this. Automation \"PR review\" failed"
+  }
+]

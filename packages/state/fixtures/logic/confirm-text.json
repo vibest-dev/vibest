@@ -1,0 +1,169 @@
+[
+  {
+    "rule": "a short name is asked about whole",
+    "call": "confirmTitle",
+    "input": {
+      "verb": "Stop",
+      "name": "Review docs"
+    },
+    "answer": "Stop Review docs?"
+  },
+  {
+    "rule": "a long name is cut to one line",
+    "call": "confirmTitle",
+    "input": {
+      "verb": "Stop",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "answer": "Stop aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…?"
+  },
+  {
+    "rule": "a wide character takes the room of two",
+    "call": "confirmTitle",
+    "input": {
+      "verb": "Stop",
+      "name": "巡检发信身份会话（勿归档）：你是 cloudide1 上 abao"
+    },
+    "answer": "Stop 巡检发信身份会话（勿归档）：你是 cloudi…?"
+  },
+  {
+    "rule": "the same name is written once with its count",
+    "call": "nameList",
+    "input": {
+      "names": [
+        "monitor",
+        "monitor",
+        "monitor"
+      ]
+    },
+    "answer": "monitor ×3"
+  },
+  {
+    "rule": "at most four names, then how many more",
+    "call": "nameList",
+    "input": {
+      "names": [
+        "a",
+        "b",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ]
+    },
+    "answer": "a, b ×2, c, d and 2 more"
+  },
+  {
+    "rule": "fewer when they do not fit on a line",
+    "call": "nameList",
+    "input": {
+      "names": [
+        "任务1：检查发布流程并修复失败的测试用例",
+        "任务2：检查发布流程并修复失败的测试用例"
+      ]
+    },
+    "answer": "任务1：检查发布流程并修复失败的测试用例 and 1 more"
+  },
+  {
+    "rule": "a tab someone named keeps its name",
+    "call": "threadTitle",
+    "input": {
+      "tab": {
+        "index": 2,
+        "name": "fix login",
+        "named": true
+      },
+      "panes": [
+        {
+          "terminal": "t1",
+          "title": "vim",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        }
+      ]
+    },
+    "answer": "fix login"
+  },
+  {
+    "rule": "an agent's tab is named after what the agent says it does",
+    "call": "threadTitle",
+    "input": {
+      "tab": {
+        "index": 2,
+        "name": "2",
+        "named": false
+      },
+      "panes": [
+        {
+          "terminal": "t1",
+          "title": "logs",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        },
+        {
+          "terminal": "t2",
+          "title": "✳ Refactor auth",
+          "program": {
+            "key": "claude",
+            "name": "Claude Code",
+            "agent": true
+          }
+        }
+      ]
+    },
+    "answer": "Refactor auth"
+  },
+  {
+    "rule": "a folder is no title, so the agent is named",
+    "call": "threadTitle",
+    "input": {
+      "tab": {
+        "index": 2,
+        "name": "2",
+        "named": false
+      },
+      "panes": [
+        {
+          "terminal": "t1",
+          "title": "~/src/app",
+          "program": {
+            "key": "claude",
+            "name": "Claude Code",
+            "agent": true
+          }
+        }
+      ]
+    },
+    "answer": "Claude Code"
+  },
+  {
+    "rule": "a plain terminal has its place in the space",
+    "call": "threadTitle",
+    "input": {
+      "tab": {
+        "index": 2,
+        "name": "2",
+        "named": false
+      },
+      "panes": [
+        {
+          "terminal": "t1",
+          "title": "me@mac: ~",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        }
+      ]
+    },
+    "answer": "Terminal 2"
+  }
+]

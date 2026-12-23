@@ -1,5 +1,22 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import {
+  closeStartPage,
+  followedTop,
+  type SessionOrStart,
+  type StartPlace,
+  type StartRequest,
+} from "@vibest/state/project-page"
+import { isProjectSpace, local, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
+import {
+  entryTabKey,
+  findProjectForSession,
+  lastActiveProjectTab,
+  previousProjectTab,
+  projectTabAtIndex,
+  type ProjectTabEntry,
+  projectTabList,
+} from "@vibest/state/project-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
@@ -12,15 +29,7 @@ import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
-import {
-  closeStartPage,
-  followedTop,
-  type MainChild,
-  type ProjectPage,
-  type SessionOrStart,
-  type StartPlace,
-  type StartRequest,
-} from "./project-page.ts"
+import type { MainChild, ProjectPage } from "./project-page.ts"
 import {
   memberKeyOf,
   projectHomeKey,
@@ -30,18 +39,7 @@ import {
   startPlaces,
   startRequest,
 } from "./project-selection.ts"
-import {
-  isProjectSpace,
-  tabSessionRef,
-  local,
-  moveCommand,
-  nativeTabTitle,
-  opensByPeek,
-  projectSpace,
-  spaceUpkeep,
-  TAB_PREFIX,
-  viewBelowHub,
-} from "./project-space.ts"
+import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
@@ -50,15 +48,6 @@ import {
   removeProjectTab,
   sessionTabEntryFrom,
 } from "./project-tabs-store.ts"
-import {
-  entryTabKey,
-  findProjectForSession,
-  lastActiveProjectTab,
-  previousProjectTab,
-  projectTabAtIndex,
-  type ProjectTabEntry,
-  projectTabList,
-} from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { launch } from "./vibest-source.ts"

@@ -276,9 +276,6 @@ importers:
       '@vibest/state':
         specifier: workspace:*
         version: link:../../packages/state
-      cronstrue:
-        specifier: 3.71.0
-        version: 3.71.0(patch_hash=bda5bf8a0f21168db31e9bdc8897c5559164d4d7fff837b707f5ed2bbad80e7d)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1462,6 +1459,9 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+      cronstrue:
+        specifier: 3.71.0
+        version: 3.71.0(patch_hash=bda5bf8a0f21168db31e9bdc8897c5559164d4d7fff837b707f5ed2bbad80e7d)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'

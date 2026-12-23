@@ -2,6 +2,7 @@ import net from "net"
 
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
+import type { HubAutomation } from "@vibest/state/automations"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import {
   type HarnessList,
@@ -16,7 +17,7 @@ import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr
 
 import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
-import type { HubAutomation, HubLists } from "./hub-data.ts"
+import type { HubLists } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {

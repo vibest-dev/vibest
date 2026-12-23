@@ -1,3 +1,10 @@
+import {
+  automationNow,
+  type AutomationSection,
+  hasFailed,
+  type HubAutomation,
+  triggerLabel,
+} from "@vibest/state/automations"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { environmentPlace, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
@@ -5,11 +12,9 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import type { HubAutomation } from "../../shared/hub-data.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
-import { automationNow, type AutomationSection, hasFailed, triggerLabel } from "./hub-format.ts"
 
 export const LIST_ROW_Y = 8
 

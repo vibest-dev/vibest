@@ -1,7 +1,7 @@
+import { libraryRoots } from "@vibest/state/file-meta"
 import type { exec } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { libraryRoots } from "../../shared/file-meta.ts"
 import { fileIndex } from "./file-index.ts"
 
 const fakeExec = (stdout: Record<string, string>) => {

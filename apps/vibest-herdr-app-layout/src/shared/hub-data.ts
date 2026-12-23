@@ -1,13 +1,12 @@
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
+import type { HubAutomation } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { Item } from "@vibest/state/watch-state"
 
 export const HUB_PAGES = ["attention", "automation"] as const
 
 export type HubPage = (typeof HUB_PAGES)[number]
-
-export type HubAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
 export interface HubData {
   readonly attention: readonly VibestAttention[]

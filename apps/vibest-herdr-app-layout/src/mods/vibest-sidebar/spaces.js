@@ -5,6 +5,8 @@
 // switch, right-click for its menu, drag to reorder.
 
 import { projectMark } from "@vibest/state/project-mark"
+import { isProjectSpace } from "@vibest/state/project-space"
+import { spaceTree } from "@vibest/state/space-tree"
 import { v_flex, h_flex } from "gpui-base"
 import { div, svg } from "gpui-kit"
 import {
@@ -36,7 +38,6 @@ import {
 import { lettersOn } from "../../shared/mark-style.ts"
 import { markDot, spaceTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
-import { isProjectSpace } from "../../shared/project-space.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
@@ -388,19 +389,7 @@ export default class Spaces {
     const ready = (w) =>
       this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id)
-    const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }))
-    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo))
-    const nested = (r) => r.g?.linked && mains.has(r.g.repo)
-    const out = []
-    const placed = new Set() // repos whose worktrees are listed (under the first of its spaces)
-    for (const r of list) {
-      if (nested(r)) continue
-      out.push({ ...r, tree: null })
-      if (!r.g || r.g.linked || placed.has(r.g.repo)) continue
-      placed.add(r.g.repo)
-      const kids = list.filter((k) => nested(k) && k.g.repo === r.g.repo)
-      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }))
-    }
+    const out = spaceTree(sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null })))
     // Simulate the batch so later indexes include earlier moves. An attempted
     // write can lose a sync conflict: allow the echo to settle before retrying.
     const order = sp.map((w) => w.id)
