@@ -167,6 +167,7 @@ impl Issues {
         let filter = self.filter(cx);
         let store = self.store.read(cx);
         let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
+            self.moves = Rows::default();
             return;
         };
         let member = &data.member;

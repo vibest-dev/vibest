@@ -250,12 +250,18 @@ fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> 
         )
 }
 
-/// The project at this place of the list; `on` while it is the one on screen. Its right end says its status, starts a
+/// The project at this place of the list, which has none once it goes; `on` while it is the one on screen. Its right end says its status, starts a
 /// session under the pointer, and is its number while Control is held.
-pub fn project_row(sidebar: &Sidebar, group: &ProjectGroup, at: usize, on: bool, cx: &Context<Sidebar>) -> AnyElement {
+pub fn project_row(
+    sidebar: &Sidebar,
+    group: &ProjectGroup,
+    at: Option<usize>,
+    on: bool,
+    cx: &Context<Sidebar>,
+) -> AnyElement {
     let store = &sidebar.store;
     let key = group.key.clone();
-    let end = if sidebar.numbered && at < NUMBERED {
+    let end = if let Some(at) = at.filter(|at| sidebar.numbered && *at < NUMBERED) {
         let number = div()
             .id(id(format!("project-number-{key}")))
             .flex_none()

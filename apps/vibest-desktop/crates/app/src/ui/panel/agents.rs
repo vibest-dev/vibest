@@ -167,7 +167,13 @@ fn panel_note(note: &str, p: &Palette) -> Div {
 
 impl Agents {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.observe(&store, |agents, store, cx| {
+            if !store.read(cx).shows(PanelTab::Agents) {
+                agents.rows = Rows::default();
+            }
+            cx.notify();
+        })
+        .detach();
         Self {
             store,
             rows: Rows::default(),

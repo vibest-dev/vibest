@@ -282,6 +282,10 @@ impl Overview {
             self.reading = None;
         }
         let shown = store.shows(PanelTab::Overview);
+        if !shown {
+            self.needs_you = Rows::default();
+            self.to_review = Rows::default();
+        }
         let Some(folder) = self.folder.clone().filter(|_| shown) else {
             self.reading = None;
             return;

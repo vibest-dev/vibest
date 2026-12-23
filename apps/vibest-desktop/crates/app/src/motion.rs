@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::base::motion::{Easing, MotionReveal, Spring, Transition, TransitionId, spring};
-use gpui_kit::{AnyElement, App, Div, ParentElement, Pixels, SharedString, Styled, Window, div};
+use gpui_kit::{AnyElement, App, Div, InteractiveElement, ParentElement, Pixels, SharedString, Styled, Window, div};
 
 use crate::style::scaled;
 
@@ -120,7 +120,11 @@ impl<T, L: PartialEq> Rows<T, L> {
         &self.rows
     }
 
-    /// The rows as `follow` left them, by key.
+    /// The rows as `follow` left them.
+    pub fn rows(&self) -> &[Row<T>] {
+        &self.rows
+    }
+
     pub fn by_key(&self) -> HashMap<&str, &Row<T>> {
         self.rows.iter().map(|row| (row.key.as_str(), row)).collect()
     }
@@ -149,7 +153,13 @@ impl<T> Row<T> {
                 let name = SharedString::from(format!("comes-{}", self.key));
                 place.child(MotionReveal::new(name, open, row))
             }
-            Way::Out => place.h(self.height.get() * open).overflow_hidden().child(row),
+            // What is on its way out takes no press.
+            Way::Out => place
+                .relative()
+                .h(self.height.get() * open)
+                .overflow_hidden()
+                .child(row)
+                .child(div().absolute().inset_0().occlude()),
         }
     }
 }

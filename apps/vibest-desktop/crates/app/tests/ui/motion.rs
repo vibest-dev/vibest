@@ -6,11 +6,25 @@ use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, Pixels, TestAppContext, WindowHandle, px};
 use vibest_desktop::live::Snapshot;
-use vibest_desktop::store::{PanelMode, Store};
+use vibest_desktop::model::ask_sections;
+use vibest_desktop::store::{PanelMode, Store, ask_key, open_asks};
 use vibest_desktop::style::{EDGE, GAP};
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{click, frame, groups_of, open_window, snapshot_of, tab};
+
+fn drawn(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> bool {
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id.to_string()).is_some()
+    })
+    .unwrap()
+}
+
+fn show(cx: &mut TestAppContext, store: &Entity<Store>, snapshot: &Snapshot) {
+    let snapshot = Arc::new(snapshot.clone());
+    store.update(cx, |store, cx| store.set(snapshot, cx));
+}
 
 fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
     let shown = open_window(cx, snapshot_of("machines"));
@@ -105,17 +119,8 @@ fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(c
     cx.update(|cx| cx.set_reduce_motion(false));
     frame(cx, window);
     let card = format!("agent-{}", agent.key());
-    let drawn = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
-            window.render_frame(cx);
-            window.try_find(card.clone()).is_some()
-        })
-        .unwrap()
-    };
-    let show = |cx: &mut TestAppContext, snapshot: &Snapshot| {
-        let snapshot = Arc::new(snapshot.clone());
-        store.update(cx, |store, cx| store.set(snapshot, cx));
-    };
+    let drawn = |cx: &mut TestAppContext| drawn(cx, window, &card);
+    let show = |cx: &mut TestAppContext, snapshot: &Snapshot| show(cx, &store, snapshot);
     assert!(drawn(cx));
 
     show(cx, &without);
@@ -133,4 +138,45 @@ fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(c
     assert!(!drawn(cx));
     show(cx, &there);
     assert!(drawn(cx));
+}
+
+#[gpui_kit::test]
+fn an_answered_request_closes_in_its_place(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("attention");
+    let groups = groups_of(&snapshot);
+    let asks = open_asks(&snapshot, &groups);
+    let first = ask_sections(&asks)[0].asks[0].ask;
+    let (row, key) = (
+        format!("ask-{}", first.info.attention_id.as_str()),
+        ask_key(first.environment_id, first.info),
+    );
+    let (window, store) = open_window(cx, snapshot.clone());
+    click(cx, window, "attention");
+    cx.update(|cx| cx.set_reduce_motion(false));
+    frame(cx, window);
+
+    store.update(cx, |store, cx| store.answered(key, cx));
+    frames(cx, window, 2);
+    assert!(drawn(cx, window, &row), "it is on its way out");
+    frames(cx, window, 5);
+    assert!(!drawn(cx, window, &row));
+}
+
+#[gpui_kit::test]
+fn a_project_that_is_archived_closes_in_its_place(cx: &mut TestAppContext) {
+    let there = snapshot_of("focus");
+    let gone = groups_of(&there).pop().unwrap();
+    let mut without = Snapshot::clone(&there);
+    let of_it = |id: &str| gone.members.iter().any(|member| member.project.id() == id);
+    without.state.projects.retain(|project| !of_it(project.id()));
+    let (window, store) = open_window(cx, there.clone());
+    cx.update(|cx| cx.set_reduce_motion(false));
+    let row = format!("project-{}", gone.key);
+    assert!(drawn(cx, window, &row));
+
+    show(cx, &store, &without);
+    frames(cx, window, 2);
+    assert!(drawn(cx, window, &row), "it is on its way out");
+    frames(cx, window, 5);
+    assert!(!drawn(cx, window, &row));
 }
