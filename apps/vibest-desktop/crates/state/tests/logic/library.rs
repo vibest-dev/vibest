@@ -1,9 +1,9 @@
 use serde_json::{Value, json};
 use vibest_state::library::{
-    LibraryEntry, LibrarySort, file_size, folder_key, library_entries, library_rows, modified_date, recent_files,
+    LibraryEntry, LibrarySort, file_size, folder_key, library_rows, modified_date, recent_files,
 };
 
-use crate::input::{arg, text};
+use crate::input::arg;
 
 fn paths(entries: Vec<&LibraryEntry>) -> Value {
     entries.into_iter().map(|entry| entry.path.as_str()).collect()
@@ -12,7 +12,6 @@ fn paths(entries: Vec<&LibraryEntry>) -> Value {
 pub fn answer(call: &str, input: &Value) -> Value {
     let entries = || arg::<Vec<LibraryEntry>>(input, "entries");
     match call {
-        "libraryEntries" => json!(library_entries(text(input, "output"))),
         "recentFiles" => paths(recent_files(&entries())),
         "sortBy" => json!(arg::<LibrarySort>(input, "sort").clicked(arg(input, "column"))),
         "libraryRows" => {

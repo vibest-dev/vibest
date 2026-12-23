@@ -1,11 +1,16 @@
 //! Projects.
 
 use super::{Client, Error, Target, encode};
-use crate::types::{ProjectAddInput, ProjectArchiveInput, ProjectArchived, ProjectInfo};
+use crate::types::{ProjectAddInput, ProjectArchiveInput, ProjectArchived, ProjectFolder, ProjectInfo};
 
 impl Client {
     pub async fn project_list(&self, target: &Target) -> Result<Vec<ProjectInfo>, Error> {
         self.list("/api/project", &[], target).await
+    }
+
+    /// Where the vibest folder of the target's project is, and what is in it.
+    pub async fn project_current(&self, target: &Target) -> Result<ProjectFolder, Error> {
+        self.get("/api/project/current".into(), target).await
     }
 
     /// Makes a folder of the target's machine a project, or answers the project it already is.

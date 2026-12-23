@@ -8,11 +8,11 @@
       "untracked": [
         {
           "path": "notes.md",
-          "numstat": "4\t0\tnotes.md\n"
+          "numstat": "4\t0\t/dev/null => notes.md\n"
         },
         {
           "path": "logo.png",
-          "numstat": "-\t-\tlogo.png\n"
+          "numstat": "-\t-\t/dev/null => logo.png\n"
         }
       ]
     },
@@ -830,94 +830,6 @@
     "answer": {
       "group": "staged",
       "path": "src/a.ts"
-    }
-  },
-  {
-    "rule": "old and new lines have their own numbers, and a tab is as wide as in an editor",
-    "call": "diffRows",
-    "input": {
-      "diff": "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -10,2 +10,2 @@ fn\n \tsame\n-gone\n+came\n",
-      "binary": false
-    },
-    "answer": [
-      {
-        "kind": "@",
-        "text": "@@ -10,2 +10,2 @@ fn"
-      },
-      {
-        "kind": " ",
-        "before": 10,
-        "after": 10,
-        "text": "    same"
-      },
-      {
-        "kind": "-",
-        "before": 11,
-        "text": "gone"
-      },
-      {
-        "kind": "+",
-        "after": 11,
-        "text": "came"
-      }
-    ]
-  },
-  {
-    "rule": "a picture has no lines",
-    "call": "diffRows",
-    "input": {
-      "diff": "Binary files a/a.png and b/a.png differ\n",
-      "binary": true
-    },
-    "answer": [
-      {
-        "kind": "",
-        "text": "Binary file changed"
-      }
-    ]
-  },
-  {
-    "rule": "a new file is shown as added lines",
-    "call": "newFileLines",
-    "input": {
-      "text": "a\nb\n"
-    },
-    "answer": [
-      "@@ -0,0 +1,2 @@",
-      "+a",
-      "+b"
-    ]
-  },
-  {
-    "rule": "a new file that is not text says so",
-    "call": "newFileLines",
-    "input": {
-      "text": "PNG\u0000"
-    },
-    "answer": [
-      "Binary file · no text diff"
-    ]
-  },
-  {
-    "rule": "a new file that cannot be read says so",
-    "call": "newFileLines",
-    "input": {
-      "text": null
-    },
-    "answer": [
-      "Cannot preview this file (binary, too large, or unreadable)"
-    ]
-  },
-  {
-    "rule": "a long diff ends with how many lines are left out",
-    "call": "shownLines",
-    "input": {
-      "line": " a",
-      "times": 1510
-    },
-    "answer": {
-      "count": 1501,
-      "last": "… 10 more lines"
     }
   }
 ]

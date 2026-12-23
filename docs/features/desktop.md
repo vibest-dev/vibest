@@ -49,7 +49,30 @@ and finds an issue by its words.
 
 ## Files, Library and Changes
 
+Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
+tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
+editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
+search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
+changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+
+Changes shows what differs in the worktree of the open conversation, or on a branch or another worktree picked there: the
+staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
+A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
+nothing is changed or git cannot be read.
+
+Library shows what a person reads in the project's vibest folder: the five newest files as small pages, and all of them
+as a list with folders that open, sorted by name, size or date. A click opens the file in Files.
+
+A click on an image opens it over the window. It zooms to ten times its size with the buttons, a pinch, a double-click
+or the wheel with `cmd`, and moves by dragging. Close and Escape put it away.
+
 ## Pull requests
+
+The pull requests of the project's repositories on GitHub, read with `gh` on the project's machine: open, draft, merged
+and closed, in groups that fold. A row says what blocks it, which agent works on its branch, its lines and its age. A
+search finds words or a number, and filters keep a status, a blocker or an agent. One opens on a page with its
+description, changes, commits, checks and reviews, its link to copy and its page on GitHub. The page asks again every
+minute while it is on screen, and says what to do when `gh` is missing or not signed in.
 
 ## Attention and Automation
 
