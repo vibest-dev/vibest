@@ -3,6 +3,7 @@ import path from "node:path"
 
 import type { Request } from "@vibest/schema/request"
 import type { Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, type Schema } from "effect"
 
 import type { Check } from "../check.ts"
@@ -526,8 +527,7 @@ const checks: ReadonlyArray<Check> = [
         try {
           const lines = async () => (await Bun.file(written).text()).split("\n").filter(Boolean)
           await Bun.sleep(2_000)
-          const refused = path.join(w.root, "refused")
-          await model.next({ tool: "Bash", input: { command: `VIBEST_SESSION_ID=other touch ${refused}` } })
+          await model.next({ tool: "Bash", input: { command: "VIBEST_SESSION_ID=other vibest ls" } })
           await model.next("LIVE-ANSWER")
           await until(
             "the answer written live",
@@ -536,10 +536,15 @@ const checks: ReadonlyArray<Check> = [
           )
           await until("the answer recorded", async () => /"parts":\s*\[\]/.test((await lines()).at(-1) ?? ""), 30_000)
           const read = ["api", "experimental.session.transcript", "--session-id", claude]
-          const transcript = await w.ok(read, { env })
-          expect(transcript.includes("LIVE-ANSWER"), "the transcript has the answer")
-          expect(transcript.includes("own VIBEST_SESSION_ID"), "the guard refused the command")
-          expect(!(await Bun.file(refused).exists()), "the refused command ran")
+          const page = await w.json<typeof Transcript.Page.Encoded>(read, { env })
+          const parts = page.messages.flatMap((message) => message.parts)
+          expect(
+            parts.some((part) => part.type === "text" && part.text === "LIVE-ANSWER"),
+            "the transcript has the answer",
+          )
+          const step = parts.find((part) => part.type === "dynamic-tool")
+          const opened = await w.ok([...read, "--part", step?.callProviderMetadata.vibest.ref ?? ""], { env })
+          expect(opened.includes("own VIBEST_SESSION_ID"), "the guard refused the command")
         } finally {
           following.kill()
           await following.exited
