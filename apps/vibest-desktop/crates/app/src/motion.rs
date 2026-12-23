@@ -2,6 +2,7 @@
 //! reduced motion.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -56,8 +57,8 @@ enum Way {
 }
 
 /// The rows of a list. One that comes or goes while the list is looked at opens or closes in its place.
-pub struct Rows<T> {
-    list: Option<String>,
+pub struct Rows<T, L = String> {
+    list: Option<L>,
     rows: Vec<Row<T>>,
 }
 
@@ -70,7 +71,7 @@ pub struct Row<T> {
     moving: Option<(Way, Instant)>,
 }
 
-impl<T> Default for Rows<T> {
+impl<T, L> Default for Rows<T, L> {
     fn default() -> Self {
         Self {
             list: None,
@@ -79,26 +80,19 @@ impl<T> Default for Rows<T> {
     }
 }
 
-impl<T> Rows<T> {
+impl<T, L: PartialEq> Rows<T, L> {
     /// Takes the items there are now, each with its key. `list` names what they belong to: the rows of another list, and
     /// those after a None, which is a list that is not known just now, are there at once.
-    pub fn follow(
-        &mut self,
-        list: Option<String>,
-        items: impl IntoIterator<Item = (String, T)>,
-        cx: &App,
-    ) -> &[Row<T>] {
+    pub fn follow(&mut self, list: Option<L>, items: impl IntoIterator<Item = (String, T)>, cx: &App) -> &[Row<T>] {
         let now = cx.background_executor().now();
         let moves = list.is_some() && self.list == list && !cx.reduce_motion();
         self.list = list;
-        let mut before: Vec<Option<Row<T>>> = std::mem::take(&mut self.rows).into_iter().map(Some).collect();
+        let before = std::mem::take(&mut self.rows).into_iter().enumerate();
+        let mut before: HashMap<String, (usize, Row<T>)> =
+            before.map(|(at, row)| (row.key.clone(), (at, row))).collect();
         for (key, item) in items {
-            let known = before
-                .iter_mut()
-                .find(|row| row.as_ref().is_some_and(|row| row.key == key))
-                .and_then(Option::take);
-            let (height, moving) = match known {
-                Some(row) => match row.moving {
+            let (height, moving) = match before.remove(&key) {
+                Some((_, row)) => match row.moving {
                     Some((Way::Out, _)) => (row.height, Some((Way::In, now + BASE))),
                     moving => (row.height, moving.filter(|(_, end)| *end > now)),
                 },
@@ -111,8 +105,9 @@ impl<T> Rows<T> {
                 moving: moving.filter(|_| moves),
             });
         }
-        for (at, row) in before.into_iter().enumerate().filter(|_| moves) {
-            let Some(row) = row else { continue };
+        let mut gone: Vec<(usize, Row<T>)> = before.into_values().filter(|_| moves).collect();
+        gone.sort_by_key(|(at, _)| *at);
+        for (at, row) in gone {
             let end = match row.moving {
                 Some((Way::Out, end)) => end,
                 _ => now + BASE,
@@ -123,6 +118,11 @@ impl<T> Rows<T> {
             }
         }
         &self.rows
+    }
+
+    /// The rows as `follow` left them, by key.
+    pub fn by_key(&self) -> HashMap<&str, &Row<T>> {
+        self.rows.iter().map(|row| (row.key.as_str(), row)).collect()
     }
 }
 

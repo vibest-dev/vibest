@@ -31,8 +31,8 @@ use crate::motion;
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE, hex, palette,
-    scaled, themed,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
+    hex, palette, scaled, themed,
 };
 use crate::theme::Palette;
 
@@ -411,14 +411,18 @@ pub fn tone(status: AgentStatus, cx: &App) -> Hsla {
     })
 }
 
-/// A status word such as Done, in its colour; nothing for a status that shows none.
+/// A status word such as Done, in its colour, with the moving mark before Working; nothing for a status that shows none.
 pub fn status_word(status: AgentStatus, cx: &App) -> Option<AnyElement> {
     let label = status_label_of(status)?;
     Some(
-        div()
+        h_flex()
             .flex_none()
+            .gap(scaled(INLINE_GAP_TIGHT))
             .text_size(scaled(META))
             .text_color(tone(status, cx))
+            .when(status == AgentStatus::Working, |word| {
+                word.child(working_mark(palette(cx)))
+            })
             .child(label)
             .into_any_element(),
     )
