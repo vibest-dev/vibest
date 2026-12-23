@@ -1,4 +1,14 @@
 import { githubPull, type PullState } from "@vibest/state/github-pull"
+import {
+  filtering,
+  keepAvailable,
+  pullAgents,
+  type PullDetail,
+  pullGroups,
+  type PullList,
+  searchedNote,
+  toggleFold,
+} from "@vibest/state/pulls"
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type Task, View } from "gpui-kit"
 import { exec } from "herdr"
@@ -10,16 +20,6 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { GitHub, GitHubNotice, type GitHubPlace } from "./github.ts"
-import {
-  filtering,
-  keepAvailable,
-  pullAgents,
-  type PullDetail,
-  pullGroups,
-  type PullList,
-  searchedNote,
-  toggleFold,
-} from "./prs-data.ts"
 import { type PullSection, pullView } from "./pull-view.ts"
 import { type FilterMenu, pullListView } from "./view.ts"
 

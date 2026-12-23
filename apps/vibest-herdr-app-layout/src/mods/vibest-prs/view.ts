@@ -1,4 +1,5 @@
 import { PULL_LABELS, PULL_STATES, pullColor, type PullState } from "@vibest/state/github-pull"
+import { BLOCKER_LABELS, BLOCKERS, type PullGroup, type PullRow } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
@@ -23,7 +24,6 @@ import {
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
-import { BLOCKER_LABELS, BLOCKERS, type PullGroup, type PullRow } from "./prs-data.ts"
 
 export const pullIcon = (t: Theme, state: PullState) =>
   svg(PULL_ICONS[state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))

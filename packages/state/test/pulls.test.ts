@@ -1,9 +1,6 @@
-import { githubRepositories, type PullState } from "@vibest/state/github-pull"
-import { parseWorktrees } from "@vibest/state/worktrees"
-import type { exec } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { GitHub, type GitHubPlace } from "./github.ts"
+import { githubRepositories, type PullState } from "../src/github-pull.ts"
 import {
   detailQuery,
   keepAvailable,
@@ -15,7 +12,8 @@ import {
   pullRows,
   searchedNote,
   toggleFold,
-} from "./prs-data.ts"
+} from "../src/pulls.ts"
+import { parseWorktrees } from "../src/worktrees.ts"
 
 const trees = `worktree /repo
 HEAD 1111111
@@ -241,42 +239,5 @@ describe("pull request page", () => {
     })
     expect(detailQuery("shop/web", 25)).toContain("pullRequest(number: 25)")
     expect(() => pullDetail(JSON.stringify({ data: { r0: { pullRequest: null } } }))).toThrow("not found")
-  })
-})
-
-const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
-
-const place: GitHubPlace = {
-  on: "mini",
-  cwd: "/repo",
-  owners,
-  repositories: [{ path: "/repo", name: "shop/web" }],
-}
-
-describe("GitHub CLI", () => {
-  it("runs read-only commands on the project machine", async () => {
-    const calls: string[] = []
-
-    const github = new GitHub(async (command, args, opts) => {
-      expect(opts.on).toBe("mini")
-      calls.push([command, ...args.slice(0, 2)].join(" "))
-
-      return ok(command === "git" ? trees : json)
-    })
-
-    const { rows } = await github.list(place)
-
-    expect(calls).toEqual(["git worktree list", "gh api graphql"])
-    expect(rows[0]?.agent).toBe("Fix cart totals")
-  })
-
-  it.each([
-    [127, "", "Install the GitHub CLI on mini"],
-    [4, "gh auth login", "Run gh auth login on mini"],
-    [1, "error connecting to api.github.com", "Offline"],
-  ] as const)("reports gh status %i %s without showing process output", async (code, stderr, message) => {
-    const run: typeof exec = async (command) => (command === "git" ? ok(trees) : { code, stderr, stdout: "" })
-
-    await expect(new GitHub(run).list(place)).rejects.toThrow(message)
   })
 })

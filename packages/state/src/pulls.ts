@@ -1,5 +1,5 @@
-import { PULL_STATES, type PullState } from "@vibest/state/github-pull"
-import { type OwnerSession, ownsWorktree, type Worktree } from "@vibest/state/worktrees"
+import { PULL_STATES, type PullState } from "./github-pull.ts"
+import { type OwnerSession, ownsWorktree, type Worktree } from "./worktrees.ts"
 
 export type Blocker = "checks" | "conflicts" | "changes"
 
@@ -346,3 +346,18 @@ export const pullDetail = (json: string) => {
 }
 
 export type PullDetail = ReturnType<typeof pullDetail>
+
+const OFFLINE = "Offline"
+
+const install = (machine: string | null): string => `Install the GitHub CLI on ${machine ?? "this machine"}`
+
+export const ghNotStarted = (error: string, machine: string | null): string =>
+  /no such file|not found|not installed|enoent/i.test(error) ? install(machine) : OFFLINE
+
+export const ghFailed = (code: number, stderr: string, machine: string | null): string => {
+  if (code === 127) return install(machine)
+
+  return code === 4 || /gh auth login|HTTP 401|bad credentials/i.test(stderr)
+    ? `Run gh auth login on ${machine ?? "this machine"}`
+    : OFFLINE
+}
