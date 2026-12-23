@@ -43701,6 +43701,13 @@
             "type": "string",
             "description": "Markdown"
           },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What a yes allows beyond the text shown, one plain line each: a client shows them all"
+          },
           "options": {
             "type": "array",
             "items": {
@@ -43711,6 +43718,7 @@
         "required": [
           "type",
           "plan",
+          "facts",
           "options"
         ],
         "additionalProperties": false
@@ -43838,7 +43846,7 @@
             "items": {
               "type": "string"
             },
-            "description": "What a yes allows beyond the detail, one plain line each: a client shows them all"
+            "description": "What a yes allows beyond the text shown, one plain line each: a client shows them all"
           },
           "options": {
             "type": "array",
