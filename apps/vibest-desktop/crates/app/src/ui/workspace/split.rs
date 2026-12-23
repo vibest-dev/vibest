@@ -57,7 +57,8 @@ impl TabPanes {
         self.panes.values().any(|pane| pane.read(cx).has_focus(window, cx))
     }
 
-    /// Lets go of the panes that are gone. Whether one of them had the keyboard.
+    /// Lets go of the panes that are gone. Whether the keyboard is nobody's then: one of them had it, or the question
+    /// before it closed, which gives it back only after its last frame.
     fn close_gone(&mut self, window: &Window, cx: &App) -> bool {
         let store = self.store.read(cx);
         let tabs = store.groups().iter().flat_map(|group| store.tabs(&group.key));
@@ -67,9 +68,10 @@ impl TabPanes {
                 layout.recent().map(String::from).collect::<Vec<_>>()
             })
             .collect();
-        let had_keyboard = self.has_focus(window, cx);
+        let had_keyboard = self.has_focus(window, cx) || window.focused(cx).is_none();
+        let before = self.panes.len();
         self.panes.retain(|key, _| open.contains(key));
-        had_keyboard && !self.has_focus(window, cx)
+        had_keyboard && self.panes.len() < before && !self.has_focus(window, cx)
     }
 
     /// Shows the panes of the tab on screen, which are made the first time, and tells the others that they are not.

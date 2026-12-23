@@ -213,7 +213,7 @@ impl TerminalPane {
             )
             .test_support();
         let why = why.map(|why: Refusal| {
-            h_flex()
+            v_flex()
                 .id("terminal-not-live")
                 .flex_none()
                 .gap(scaled(INLINE_GAP))
@@ -223,7 +223,7 @@ impl TerminalPane {
                 .border_color(color(p.border))
                 .text_size(scaled(META))
                 .text_color(color(p.muted))
-                .child(div().flex_1().min_w_0().child(why.why))
+                .child(why.why)
                 .children(why.fix.map(|fix| command(fix, cx)))
                 .test_support()
                 .into_any_element()
