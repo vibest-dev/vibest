@@ -1,14 +1,14 @@
 //! The window's keys.
 
-use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use serde_json::{Value, json};
 use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::store::{Page, PanelMode};
 use vibest_state::project_tabs::terminal_tab_key;
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
-use crate::{click, frame, groups_of, open_window, press, snapshot_of, tab};
+use crate::{frame, groups_of, open_window, press, snapshot_of, tab};
 
 #[gpui_kit::test]
 fn the_keys_change_what_the_window_shows(cx: &mut TestAppContext) {
