@@ -4,6 +4,7 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
+import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
@@ -62,6 +63,7 @@ const transcript = Transcript.layer.pipe(
     Layer.mergeAll(
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        executionsSince: () => Effect.succeed([]),
         sessionIdentity: () =>
           Effect.succeed({
             id: "ses_a",
@@ -73,6 +75,7 @@ const transcript = Transcript.layer.pipe(
             parentSessionId: null,
           }) as never,
       }),
+      Layer.mock(InboxStore.Service, {}),
       Layer.mock(Harnesses.Service, { all: [claude], find: (id) => (id === "claude" ? claude : undefined) }),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
     ),

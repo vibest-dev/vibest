@@ -427,10 +427,10 @@ const endpoints = HttpApiGroup.make("server.session").add(
         description: "Older messages: the cursor.before of a page",
       }),
       after: Schema.optional(Schema.String).annotateKey({
-        description: "Messages written since a page, its last message again included: the cursor.after of that page",
+        description: "Messages written since a page, its last turn again included: the cursor.after of that page",
       }),
       part: Schema.optional(Schema.String).annotateKey({
-        description: "Answer one reasoning or tool part's full content instead of a page: the part's ref",
+        description: "Answer one reasoning, tool or file part's full content instead of a page: the part's ref",
       }),
       limit: PageQuery.limit,
     }),
@@ -439,7 +439,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   }).pipe(
     described("Read the session transcript", "user", {
       description:
-        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text or tool output; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+        "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). turns says what each turn on the page did. Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
     }),
   ),
 )

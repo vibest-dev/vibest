@@ -228,6 +228,12 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
+    handedIn: Effect.fn("InboxStore.handedIn")((sessionId: string, execution: number) =>
+      inboxWhere(sql, sql`m.recipient_session_id = ${sessionId} AND m.recipient_execution_id = ${execution}`).pipe(
+        Effect.orDie,
+      ),
+    ),
+
     claimants: sql<{ session: string }>`SELECT DISTINCT recipient_session_id AS session FROM inbox
       WHERE status = 'delivering' AND recipient_execution_id IS NULL`.pipe(
       Effect.map((rows) => rows.map((r) => Session.Id.make(r.session))),

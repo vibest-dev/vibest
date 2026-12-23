@@ -4,7 +4,9 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, Layer } from "effect"
 
 import { Harnesses } from "../harness/registry.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
+import { inTurns, turnOf, withSenders } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -31,12 +33,18 @@ const parseRef = (ref: string) => {
 
 const atOf = (ref: string) => parseRef(ref)?.at ?? 0
 
-const relativeTo =
-  (directory: string) =>
-  (part: T.Part): T.Part =>
-    part.type === "data-vibest-edit" && part.data.path.startsWith(`${directory}/`)
-      ? { ...part, data: { ...part.data, path: part.data.path.slice(directory.length + 1) } }
-      : part
+const relativeTo = (directory: string) => {
+  const local = (path: string) => (path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : path)
+
+  return (part: T.Part): T.Part => {
+    if (part.type === "data-vibest-edit") return { ...part, data: { ...part.data, path: local(part.data.path) } }
+
+    if (part.type !== "dynamic-tool") return part
+    const { vibest } = part.callProviderMetadata
+
+    return { ...part, callProviderMetadata: { vibest: { ...vibest, title: local(vibest.title) } } }
+  }
+}
 
 const unsupported = (harness: string): T.Page => ({
   messages: [
@@ -47,27 +55,27 @@ const unsupported = (harness: string): T.Page => ({
       parts: [T.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
     },
   ],
+  turns: [],
   cursor: { before: null, after: null },
   replaced: false,
 })
 
-const EMPTY: T.Page = { messages: [], cursor: { before: null, after: null }, replaced: false }
+const EMPTY: T.Page = { messages: [], turns: [], cursor: { before: null, after: null }, replaced: false }
 
 type Messages = ReadonlyArray<T.Message>
 
-const pageOf = (all: Messages, picked: Messages, replaced: boolean): T.Page => ({
-  messages: picked.map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
-  cursor: {
-    before: picked[0] !== undefined && picked[0] !== all[0] ? picked[0].id : null,
-    after: all.at(-1)?.id ?? null,
-  },
-  replaced,
-})
+const lastTurnStart = (messages: Messages) => {
+  const last = messages.at(-1)
+  const executionId = last?.metadata.executionId
+
+  return executionId === undefined ? last : messages.find((m) => m.metadata.executionId === executionId)
+}
 
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
+    const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
@@ -90,6 +98,31 @@ export const layer = Layer.effect(
       return { harness, supported: true, conversation: { key: harnessSessionId, read } }
     })
 
+    const pageOf = Effect.fnUntraced(function* (
+      sessionId: string,
+      all: Messages,
+      [start, end]: readonly [start: number, end: number],
+      replaced: boolean,
+    ) {
+      const since = all.slice(start).find((m) => m.metadata.time !== undefined)?.metadata.time
+      const executions = since === undefined ? [] : yield* sessionStore.executionsSince(sessionId, since)
+      const placed = inTurns(all, executions)
+      const picked = placed.slice(start, end)
+      const shown = new Set(picked.map((m) => m.metadata.executionId))
+      const turns = executions.filter(({ executionId }) => shown.has(executionId))
+
+      const handed = yield* Effect.forEach(turns, ({ executionId }) =>
+        Effect.map(inboxStore.handedIn(sessionId, executionId), (rows) => [executionId, rows] as const),
+      )
+
+      return {
+        messages: withSenders(picked, new Map(handed)).map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
+        turns: turns.map((turn) => turnOf(placed, turn)),
+        cursor: { before: (start > 0 && picked[0]?.id) || null, after: lastTurnStart(placed)?.id ?? null },
+        replaced,
+      }
+    })
+
     return Service.of({
       page: Effect.fn("Transcript.page")(function* (sessionId, query) {
         const given = query.before ?? query.after
@@ -106,18 +139,17 @@ export const layer = Layer.effect(
         if (from !== undefined && query.before === undefined) {
           const tail = yield* conversation.read(from)
 
-          if (tail[0]?.id === given && tail.length <= query.limit) return pageOf(tail, tail, false)
+          if (tail[0] !== undefined && atOf(tail[0].id) === from && tail.length <= query.limit)
+            return yield* pageOf(sessionId, tail, [0, tail.length], false)
         }
 
         const all = yield* conversation.read(0)
 
-        if (from !== undefined && query.before !== undefined) {
-          const earlier = all.filter((m) => atOf(m.id) < from)
+        const older = from !== undefined && query.before !== undefined
+        const end = older ? all.filter((m) => atOf(m.id) < from).length : all.length
+        const start = Math.max(0, end - query.limit)
 
-          return pageOf(all, earlier.slice(-query.limit), false)
-        }
-
-        return pageOf(all, all.slice(-query.limit), cursor !== undefined)
+        return yield* pageOf(sessionId, all, [start, end], cursor !== undefined && !older)
       }),
       part: Effect.fn("Transcript.part")(function* (sessionId, ref) {
         const at = parseRef(ref)
@@ -136,5 +168,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, Harnesses.node],
+  deps: [SessionStore.node, InboxStore.node, Harnesses.node],
 })
