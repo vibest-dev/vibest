@@ -11,7 +11,7 @@ import {
   svg,
   View,
 } from "gpui-kit"
-import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
+import { appHome, checking, exec, nextCommand, openOverlay, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
@@ -41,10 +41,11 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { panelDivider, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { REPO_FILES_LIMIT } from "./file-index.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
+import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const TOOLBAR_H = 44
@@ -52,10 +53,6 @@ const TREE_ROW_H = 29
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
 const CHANGED_LIMIT = 60
-const PREVIEW_DIR = "cache/vibest-file-preview"
-
-const COPY_PREVIEW =
-  'src=$1; dst=$2; [ -f "$src" ] || exit 1; mkdir -p "${dst%/*}"; cmp -s "$src" "$dst" || cp "$src" "$dst"'
 
 const emptyLoaded = (message = ""): Loaded => ({
   state: null,
@@ -81,13 +78,6 @@ const rootLabelOf = (cwd: string | null): string => {
 
 const markColor = (t: Theme, mark: string): Color =>
   mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : (t.ansi3 ?? t.blocked)
-
-const previewCachePath = (filePath: string): string => {
-  const ext = (filePath.split(".").pop() ?? "img").toLowerCase().replace(/[^a-z0-9]/g, "")
-  const safe = filePath.replaceAll(/[^A-Za-z0-9]+/g, "_").slice(-80)
-
-  return `${PREVIEW_DIR}/${safe}.${ext || "img"}`
-}
 
 const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
   iconButton(t, id, name, label, click, { on }).size(28).tooltip(label)
@@ -232,30 +222,21 @@ export default class Files extends View {
     this.folder.reveal(file.path, cx)
 
     if (isImageFile(file.path)) {
-      if (file.on !== null) {
-        this.loaded = emptyLoaded("Remote image preview is not available")
-
-        return
-      }
-
       const loaded = emptyLoaded("Loading image…")
 
       this.loaded = loaded
-      const relCache = previewCachePath(file.path)
+      const relCache = previewCachePath(file)
       const dest = `${appHome()}/${relCache}`
 
       cx.spawn(async (spawned) => {
         try {
-          const result = await exec("sh", ["-c", COPY_PREVIEW, "preview", file.path, dest])
+          const failure = await copyPreview(exec, file, dest)
 
           if (this.loaded !== loaded) return
 
-          if (result.code === 0) {
-            loaded.imagePath = relCache
-            loaded.message = ""
-          } else {
-            loaded.message = "Unable to load image preview"
-          }
+          loaded.message = failure
+
+          if (failure === "") loaded.imagePath = relCache
         } catch {
           if (this.loaded === loaded) loaded.message = "Unable to load image preview"
         } finally {
@@ -756,30 +737,26 @@ export default class Files extends View {
   viewer(file: PanelFile | null, t: Theme): Element {
     if (file === null) return this.emptyViewer(t)
 
-    if (this.loaded.imagePath !== null) {
-      return v_flex()
-        .id(`image-${this.key}`)
+    const shown = this.loaded.imagePath
+
+    if (shown !== null) {
+      return button(`image-${this.key}`, "Open image")
         .size_full()
-        .min_h(0)
-        .overflow_y_scrollbar()
-        .p(20)
-        .gap(12)
+        .p(12)
+        .flex()
         .items_center()
         .justify_center()
-        .child(
-          div()
-            .p(8)
-            .rounded(RADIUS)
-            .bg(t.hover)
-            .child(image(this.loaded.imagePath).max_w_full().max_h(480).rounded(RADIUS_SMALL)),
+        .cursor_pointer()
+        .on_click(() =>
+          openOverlay({
+            mod: "vibest-image",
+            kind: "dialog",
+            width: 0.92,
+            height: 0.92,
+            props: { image: shown, title: fileName(file.path) },
+          }),
         )
-        .child(
-          v_flex()
-            .gap(2)
-            .items_center()
-            .child(div().font_semibold().text_size(BODY).text_color(t.foreground).child(fileName(file.path)))
-            .child(div().text_size(META).text_color(t.dim).child(file.path)),
-        )
+        .child(image(shown).max_w_full().max_h_full())
     }
 
     if (this.loaded.markdown !== null && !this.mdSource) {
