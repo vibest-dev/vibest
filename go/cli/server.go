@@ -40,7 +40,7 @@ func serverCommand() *Command {
 	return &Command{
 		Name:      "server",
 		About:     "Start, stop, restart or inspect vibestd",
-		LongAbout: "Start, stop, restart or inspect vibestd, the background process every vibest command talks to",
+		LongAbout: "Start, stop, restart or inspect vibestd, the background process most vibest commands talk to",
 		Subcommands: []*Command{
 			{
 				Name:   "start",

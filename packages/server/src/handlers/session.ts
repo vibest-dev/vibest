@@ -217,7 +217,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           if (input.splitSessionId !== undefined && input.runtimeSessionId !== undefined)
             return yield* new Forbidden({
               method: "session.run",
-              message: "--split does not go with --session: the pane opens in that session's runtime session",
+              message: "--split does not go with --runtime-session: the pane opens beside the one it splits",
             })
 
           const project = yield* scope("session.run")
