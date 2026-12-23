@@ -33,6 +33,13 @@ pub enum Problem {
     Refused { message: String, action: Option<String> },
 }
 
+/// How often something of a session changed, which its conversation reads again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    pub transcript: u64,
+    pub queue: u64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub state: Watched,
@@ -42,8 +49,8 @@ pub struct Snapshot {
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     pub problem: Option<Problem>,
-    /// How often each session's conversation changed, by the key of its tab.
-    pub transcripts: HashMap<String, u64>,
+    /// What changed of each session, by the key of its tab.
+    pub heard: HashMap<String, Heard>,
     /// How often each machine connected, by environment id: what it said before may be missing.
     pub connections: HashMap<String, u64>,
 }
@@ -56,7 +63,7 @@ impl Default for Snapshot {
             issues: HashMap::new(),
             automations: HashMap::new(),
             problem: None,
-            transcripts: HashMap::new(),
+            heard: HashMap::new(),
             connections: HashMap::new(),
         }
     }
@@ -284,6 +291,11 @@ impl Live {
         }
     }
 
+    fn hear(&mut self, environment_id: &str, session_id: &str) -> &mut Heard {
+        let key = session_tab_key(environment_id, session_id);
+        self.snapshot.heard.entry(key).or_default()
+    }
+
     /// Applies an event to the rows read beside the state: whether it changed them.
     fn apply_rows(&mut self, event: &Event, reads: &mut Reads) -> bool {
         match event {
@@ -333,8 +345,23 @@ impl Live {
                 true
             }
             Event::SessionTranscriptChanged(e) => {
-                let key = session_tab_key(e.environment_id.as_str(), e.data.session_id.as_str());
-                *self.snapshot.transcripts.entry(key).or_default() += 1;
+                self.hear(&e.environment_id, &e.data.session_id).transcript += 1;
+                true
+            }
+            Event::SessionInboxEnqueued(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
+                true
+            }
+            Event::SessionInboxDelivered(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
+                true
+            }
+            Event::SessionInboxFailed(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
+                true
+            }
+            Event::SessionInboxDropped(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
                 true
             }
             _ => false,

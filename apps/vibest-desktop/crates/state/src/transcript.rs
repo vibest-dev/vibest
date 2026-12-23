@@ -7,8 +7,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vibest_api::types::{
-    SessionTranscript, SessionTranscriptLivePartsItem, SessionTranscriptLivePartsItemType as LiveKind,
-    SessionTranscriptPart as Part, SessionTranscriptPartDataVibestNoticeDataKind as NoticeKind,
+    SessionQueuedMessage, SessionQueuedMessageSender as QueuedSender, SessionTranscript,
+    SessionTranscriptLivePartsItem, SessionTranscriptLivePartsItemType as LiveKind, SessionTranscriptPart as Part,
+    SessionTranscriptPartDataVibestNoticeDataKind as NoticeKind,
     SessionTranscriptPartDataVibestTodosDataItemsItemStatus as TodoStatus, SessionTranscriptTurn,
     SessionTranscriptTurnEndedAt, SessionTranscriptTurnOutcome as TurnOutcome, VibestUiMessage,
     VibestUiMessageMetadataSender as MessageSender, VibestUiMessageRole as Role,
@@ -21,34 +22,11 @@ use crate::model::millis;
 
 /// The start of the ids of what the agent is writing.
 const LIVE: &str = "live/";
+/// What stands between the paragraphs of a message, and between the messages that went in together.
+const PARAGRAPH: &str = "\n\n";
 
-// ponytail: the queue and the requests are written out here until the client reads them from vibestd
-// (the next steps of I-592); then the generated types take their place.
-
-/// Who sent a waiting message.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum Actor {
-    Session {
-        environment_id: String,
-        session_id: String,
-        agent: Option<String>,
-        title: Option<String>,
-    },
-    Plugin {
-        plugin: String,
-    },
-    Vibest,
-    /// An agent vibest could not find.
-    Unresolved {
-        session_id: String,
-        agent: Option<String>,
-        title: Option<String>,
-    },
-    /// The person, also from another app.
-    #[serde(other)]
-    Person,
-}
+// ponytail: the requests are written out here until the client reads them from vibestd (the next step of I-592); then
+// the generated types take their place.
 
 /// What a step does, as vibestd tells it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -63,21 +41,6 @@ pub enum ToolKind {
     #[default]
     #[serde(other)]
     Other,
-}
-
-/// The answer of `experimental.session.queue`, in the order of delivery. Its cursor is not read: the queue is short.
-#[derive(Debug, Default, Deserialize)]
-pub struct Queue {
-    pub data: Vec<Queued>,
-}
-
-/// A message of `experimental.session.queue`.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Queued {
-    pub message_id: u64,
-    pub text: String,
-    pub sender: Option<Actor>,
 }
 
 /// The answer of `experimental.session.requests`: what the agent asks and waits for, the first one first.
@@ -204,7 +167,7 @@ fn literal(value: &impl Serialize) -> String {
 
 /// The chat of a conversation and its queue. A turn holds the messages of one execution; a message vibest did not see
 /// starts a turn when the person wrote it.
-pub fn chat(messages: &[VibestUiMessage], turns: &[SessionTranscriptTurn], queue: &[Queued]) -> Chat {
+pub fn chat(messages: &[VibestUiMessage], turns: &[SessionTranscriptTurn], queue: &[SessionQueuedMessage]) -> Chat {
     let facts: HashMap<i64, &SessionTranscriptTurn> = turns.iter().map(|turn| (turn.execution_id, turn)).collect();
     let mut turns: Vec<Turn> = vec![];
     let mut execution = None;
@@ -240,14 +203,18 @@ pub fn chat(messages: &[VibestUiMessage], turns: &[SessionTranscriptTurn], queue
                 from: sender(metadata.sender.as_ref()),
                 text: texts(&message.parts).into(),
                 sent_at: time,
+                sending: false,
             }))),
             Role::Assistant => add_parts(turn, &message.id, &message.parts),
         }
     }
     let waiting = queue.iter().map(|queued| Waiting {
         id: queued.message_id.to_string(),
-        from: actor(queued.sender.as_ref()),
-        text: queued.text.clone(),
+        from: queued_sender(queued.sender.as_ref()),
+        text: match queued.text.is_empty() {
+            true => queued.files.join(", "),
+            false => queued.text.clone(),
+        },
     });
     Chat {
         turns,
@@ -286,54 +253,63 @@ fn turn_of(facts: &SessionTranscriptTurn) -> Turn {
     }
 }
 
-fn sender(sender: Option<&MessageSender>) -> Sender {
-    match sender {
-        None | Some(MessageSender::User(_)) => Sender::Person,
-        Some(MessageSender::Session(session)) => Sender::Session {
-            environment_id: session.environment_id.to_string(),
-            session_id: session.session_id.to_string(),
-            title: session
-                .title
-                .clone()
-                .or_else(|| session.agent.clone())
-                .unwrap_or_default(),
-        },
-        Some(MessageSender::Plugin(plugin)) => Sender::System {
-            name: plugin.plugin.to_string(),
-        },
-        Some(MessageSender::Vibest(_)) => Sender::System { name: "Vibest".into() },
-        Some(MessageSender::Unresolved(agent)) => Sender::System {
-            name: (agent.title.clone().or_else(|| agent.agent.clone())).unwrap_or_else(|| agent.session_id.clone()),
-        },
-    }
+/// Who sent a message: vibestd says it the same way in the transcript and in the queue.
+macro_rules! sender {
+    ($name:ident, $sender:ident) => {
+        fn $name(sender: Option<&$sender>) -> Sender {
+            match sender {
+                None | Some($sender::User(_)) => Sender::Person,
+                Some($sender::Session(session)) => Sender::Session {
+                    environment_id: session.environment_id.to_string(),
+                    session_id: session.session_id.to_string(),
+                    title: session
+                        .title
+                        .clone()
+                        .or_else(|| session.agent.clone())
+                        .unwrap_or_default(),
+                },
+                Some($sender::Plugin(plugin)) => Sender::System {
+                    name: plugin.plugin.to_string(),
+                },
+                Some($sender::Vibest(_)) => Sender::System {
+                    name: "Vibest".into(),
+                },
+                Some($sender::Unresolved(agent)) => Sender::System {
+                    name: (agent.title.clone().or_else(|| agent.agent.clone()))
+                        .unwrap_or_else(|| agent.session_id.clone()),
+                },
+            }
+        }
+    };
 }
 
-fn actor(actor: Option<&Actor>) -> Sender {
-    match actor {
-        None | Some(Actor::Person) => Sender::Person,
-        Some(Actor::Session {
-            environment_id,
-            session_id,
-            agent,
-            title,
-        }) => Sender::Session {
-            environment_id: environment_id.clone(),
-            session_id: session_id.clone(),
-            title: title.clone().or_else(|| agent.clone()).unwrap_or_default(),
-        },
-        Some(Actor::Plugin { plugin }) => Sender::System { name: plugin.clone() },
-        Some(Actor::Vibest) => Sender::System { name: "Vibest".into() },
-        Some(Actor::Unresolved {
-            session_id,
-            agent,
-            title,
-        }) => Sender::System {
-            name: title
-                .clone()
-                .or_else(|| agent.clone())
-                .unwrap_or_else(|| session_id.clone()),
-        },
-    }
+sender!(sender, MessageSender);
+sender!(queued_sender, QueuedSender);
+
+/// Drops the texts sent from here that arrived in these messages. A message of the person holds the paragraphs of one
+/// in order, perhaps with more around them: the paths of its files, or the messages it went in with.
+pub fn drop_arrived<'a, T>(
+    sent: &mut Vec<T>,
+    text: impl Fn(&T) -> &str,
+    arrived: impl IntoIterator<Item = &'a VibestUiMessage>,
+) {
+    let said = arrived.into_iter().filter(|message| matches!(message.role, Role::User));
+    let mut said: Vec<Vec<Option<&str>>> = said
+        .map(|message| texts(&message.parts).split(PARAGRAPH).map(Some).collect())
+        .collect();
+    sent.retain(|sent| {
+        let wanted: Vec<_> = text(sent).split(PARAGRAPH).map(Some).collect();
+        for paragraphs in &mut said {
+            let found = paragraphs
+                .windows(wanted.len())
+                .position(|run| run == wanted.as_slice());
+            if let Some(at) = found {
+                paragraphs[at..at + wanted.len()].fill(None);
+                return false;
+            }
+        }
+        true
+    });
 }
 
 fn texts(parts: &[Part]) -> String {
@@ -341,7 +317,7 @@ fn texts(parts: &[Part]) -> String {
         Part::Text(text) => Some(text.text.as_str()),
         _ => None,
     });
-    texts.collect::<Vec<_>>().join("\n\n")
+    texts.collect::<Vec<_>>().join(PARAGRAPH)
 }
 
 /// The step of a tool part, whose three states are three types.
@@ -525,7 +501,7 @@ pub(crate) mod sample {
 mod tests {
     use serde_json::json;
 
-    use vibest_api::types::SessionTranscriptLive;
+    use vibest_api::types::{SessionQueue, SessionTranscriptLive};
 
     use super::sample::{message, page, tool, turn};
     use super::*;
@@ -562,8 +538,8 @@ mod tests {
             ]),
             json!([facts]),
         );
-        let queue = json!({ "data": [{ "messageId": 7, "text": "Next", "files": [], "delivery": "queue" }] });
-        let queue = serde_json::from_value::<Queue>(queue).unwrap();
+        let queue = json!({ "data": [{ "messageId": 7, "text": "Next", "files": [], "delivery": "queue" }], "cursor": { "next": null } });
+        let queue = serde_json::from_value::<SessionQueue>(queue).unwrap();
         let chat = chat(&transcript.messages, &transcript.turns, &queue.data);
         assert_eq!(chat.turns.len(), 2);
         assert_eq!(chat.turns[0].ended_at, Some(5));
@@ -633,5 +609,15 @@ mod tests {
         assert_eq!(keys(&chat), ["m1", "live/0", "live/1"]);
         set_live(&mut chat, &[]);
         assert_eq!(keys(&chat), ["m1"]);
+    }
+
+    #[test]
+    fn a_text_sent_from_here_goes_when_a_message_of_the_person_holds_it() {
+        let parts = json!([{ "type": "text", "text": "Run it\n\nThen tell me\n\nfiles/shot.png" }]);
+        let together = message("m1", "user", json!({}), parts);
+        let arrived: Vec<VibestUiMessage> = serde_json::from_value(json!([together])).unwrap();
+        let mut sent = vec!["Then tell me", "Run it", "Not yet"];
+        drop_arrived(&mut sent, |text| *text, &arrived);
+        assert_eq!(sent, ["Not yet"]);
     }
 }

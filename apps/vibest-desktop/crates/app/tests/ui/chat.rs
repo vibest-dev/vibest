@@ -3,14 +3,15 @@
 use std::sync::Arc;
 
 use gpui_kit::base::Root;
+use gpui_kit::component::input::Paste;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
+use gpui_kit::{AppContext as _, ClipboardItem, Entity, Image, ImageFormat, TestAppContext, WindowHandle};
 use serde_json::{Value, json};
 use vibest_desktop::conversation::{Conversation, seeds_in_fixture};
 use vibest_desktop::fake::FakeVibestd;
-use vibest_desktop::live::Snapshot;
+use vibest_desktop::live::{Heard, Snapshot};
 use vibest_desktop::store::Store;
-use vibest_state::chat::{Item, Outcome};
+use vibest_state::chat::Item;
 use vibest_state::model::Session;
 use vibest_state::project_tabs::session_tab_key;
 
@@ -19,6 +20,8 @@ use crate::{add_screens, click, frame, groups_of, no_start, open_on, press, snap
 const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
 const DRAG: &str = "ses_000000000001FixtureFixture";
 const RELEASE: &str = "ses_000000000003FixtureFixture";
+const NEW: &str = "ses_000000000004FixtureFixture";
+const RENAME: &str = "ses_000000000005FixtureFixture";
 
 /// Opens the window on the session with this title.
 fn open(cx: &mut TestAppContext, title: &str) -> (WindowHandle<Root>, Entity<Store>, Entity<Conversation>) {
@@ -57,6 +60,30 @@ fn open_played(
 
 fn transcript_of(session: &str) -> String {
     format!("GET /api/experimental/session/{session}/transcript")
+}
+
+fn send_to(session: &str) -> String {
+    format!("POST /api/session/{session}/send")
+}
+
+/// vibestd takes the messages to this session.
+fn takes(session: &str) -> (String, Value) {
+    (send_to(session), json!({ "sessionId": session }))
+}
+
+/// What was sent to the session: each message's text, how it goes in, and its files.
+fn sent(vibestd: &FakeVibestd, session: &str) -> Vec<Value> {
+    let sent = vibestd.asked(&send_to(session)).into_iter();
+    sent.map(|request| request.body.unwrap()).collect()
+}
+
+/// Says to the window that what changed of the session is worth reading again.
+fn changed(cx: &mut TestAppContext, store: &Entity<Store>, session: &str, change: impl Fn(&mut Heard)) {
+    store.update(cx, |store, cx| {
+        let mut snapshot = Snapshot::clone(store.snapshot());
+        change(snapshot.heard.entry(session_tab_key(MACHINE, session)).or_default());
+        store.set(Arc::new(snapshot), cx);
+    });
 }
 
 /// Whether the chat shows what the agent is writing.
@@ -153,11 +180,7 @@ fn a_conversation_reads_older_pages_and_what_changed_on_its_machine(cx: &mut Tes
         ["First", "Second"],
         "its first line in sight reads the page before"
     );
-    store.update(cx, |store, cx| {
-        let mut snapshot = Snapshot::clone(store.snapshot());
-        snapshot.transcripts.insert(session_tab_key(MACHINE, RELEASE), 1);
-        store.set(Arc::new(snapshot), cx);
-    });
+    changed(cx, &store, RELEASE, |heard| heard.transcript += 1);
     frame(cx, window);
     assert_eq!(said(cx, &conversation), ["First", "Second", "Third"]);
     let asked = vibestd.asked(&transcript_of(RELEASE));
@@ -215,45 +238,112 @@ fn a_step_opens_below_its_line(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_message_waits_while_the_agent_works_and_goes_in_at_once_with_cmd(cx: &mut TestAppContext) {
-    let (window, _, conversation) = open(cx, "Drag the split");
+fn a_message_shows_as_sent_until_vibestd_has_it_and_cmd_sends_it_at_once(cx: &mut TestAppContext) {
+    let interrupt = format!("POST /api/session/{DRAG}/interrupt");
+    let answers = vec![takes(DRAG), (interrupt.clone(), json!({ "sessionId": DRAG }))];
+    let (window, store, conversation, vibestd) = open_played(cx, "Drag the split", answers);
     write(cx, window, "And one more");
     press(cx, window, "enter");
+    frame(cx, window);
+    assert_eq!(
+        sent(&vibestd, DRAG),
+        [json!({ "text": "And one more", "delivery": "queue" })]
+    );
+    assert_eq!(
+        said(cx, &conversation).last().unwrap(),
+        "And one more",
+        "it shows on its way"
+    );
+    let queue = format!("GET /api/experimental/session/{DRAG}/queue {MACHINE}");
+    let waits = json!({ "messageId": 4, "text": "And one more", "files": [], "delivery": "queue" });
+    vibestd.data().answers.get_mut(&queue).unwrap()["data"]
+        .as_array_mut()
+        .unwrap()
+        .push(waits);
+    changed(cx, &store, DRAG, |heard| heard.queue += 1);
+    frame(cx, window);
     assert_eq!(waiting(cx, &conversation).last().unwrap(), "And one more");
+    assert_ne!(
+        said(cx, &conversation).last().unwrap(),
+        "And one more",
+        "the queue has it now"
+    );
     write(cx, window, "Use points");
     press(cx, window, "cmd-enter");
-    assert_eq!(waiting(cx, &conversation).len(), 4);
-    conversation.read_with(cx, |conversation, _| {
-        let last = conversation.chat().turns.last().unwrap();
-        assert!(matches!(&**last.items.last().unwrap(), Item::Message(message) if &*message.text == "Use points"));
-    });
+    frame(cx, window);
+    assert_eq!(sent(&vibestd, DRAG)[1]["delivery"], "steer");
     press(cx, window, "escape");
-    conversation.read_with(cx, |conversation, _| {
-        assert_eq!(conversation.chat().turns.last().unwrap().outcome, Outcome::Stopped);
-    });
+    frame(cx, window);
+    assert_eq!(vibestd.asked(&interrupt).len(), 1);
 }
 
 #[gpui_kit::test]
 fn a_waiting_message_is_sent_now_or_taken_back_into_the_field(cx: &mut TestAppContext) {
-    let (window, _, conversation) = open(cx, "Drag the split");
+    let back = |id: u64| format!("DELETE /api/experimental/session/{DRAG}/queue/{id}");
+    let answers = vec![
+        takes(DRAG),
+        (
+            back(1),
+            json!({ "text": "Then run the tests on the other Mac and send me the video.", "files": [] }),
+        ),
+        (
+            back(3),
+            json!({ "text": "Update the page about terminals.", "files": [] }),
+        ),
+    ];
+    let (window, _, conversation, vibestd) = open_played(cx, "Drag the split", answers);
     click(cx, window, "waiting-send-1");
-    click(cx, window, "waiting-back-3");
-    assert_eq!(waiting(cx, &conversation).len(), 1);
     frame(cx, window);
+    click(cx, window, "waiting-back-3");
+    frame(cx, window);
+    assert_eq!(waiting(cx, &conversation).len(), 1);
     write(cx, window, " And the one about tabs.");
     press(cx, window, "enter");
-    let left = waiting(cx, &conversation);
-    assert_eq!(left[1], "Update the page about terminals. And the one about tabs.");
+    frame(cx, window);
+    let sent = sent(&vibestd, DRAG);
+    assert_eq!(sent[0]["delivery"], "steer");
+    assert_eq!(
+        sent[0]["text"],
+        "Then run the tests on the other Mac and send me the video."
+    );
+    assert_eq!(
+        sent[1]["text"],
+        "Update the page about terminals. And the one about tabs."
+    );
+}
+
+#[gpui_kit::test]
+fn a_pasted_picture_goes_with_the_message(cx: &mut TestAppContext) {
+    let (window, _, _, vibestd) = open_played(cx, "New session", vec![takes(NEW)]);
+    cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(
+        ImageFormat::Png,
+        vec![1, 2, 3],
+    )));
+    cx.update_window(window.into(), |_, window, cx| {
+        window.dispatch_action(Box::new(Paste), cx)
+    })
+    .unwrap();
+    assert!(shows(cx, window, "attachment-0"));
+    write(cx, window, "Look");
+    press(cx, window, "enter");
+    frame(cx, window);
+    let files = json!([{ "name": "pasted-1.png", "content": "AQID" }]);
+    assert_eq!(
+        sent(&vibestd, NEW),
+        [json!({ "text": "Look", "delivery": "queue", "files": files })]
+    );
+    assert!(!shows(cx, window, "attachment-0"));
 }
 
 #[gpui_kit::test]
 fn a_draft_stays_with_its_session_and_up_brings_back_what_was_sent(cx: &mut TestAppContext) {
-    let (window, store, conversation) = open(cx, "New session");
+    let (window, store, conversation, _) = open_played(cx, "New session", vec![takes(NEW)]);
     write(cx, window, "First");
     press(cx, window, "enter");
     press(cx, window, "up");
     write(cx, window, " again");
     press(cx, window, "cmd-enter");
+    frame(cx, window);
     let sent: Vec<String> = conversation.read_with(cx, |conversation, _| {
         conversation.chat().sent().map(|text| text.to_string()).collect()
     });
@@ -267,17 +357,18 @@ fn a_draft_stays_with_its_session_and_up_brings_back_what_was_sent(cx: &mut Test
 
 #[gpui_kit::test]
 fn a_request_does_not_take_what_is_typed(cx: &mut TestAppContext) {
-    let (window, _, conversation) = open(cx, "Rename the setting");
+    let (window, _, conversation, vibestd) = open_played(cx, "Rename the setting", vec![takes(RENAME)]);
     assert!(shows(cx, window, "chat-asks"), "the turn says that the agent waits");
     write(cx, window, "Also the docs");
     press(cx, window, "enter");
-    assert_eq!(waiting(cx, &conversation), ["Also the docs"]);
+    frame(cx, window);
+    assert_eq!(sent(&vibestd, RENAME)[0]["text"], "Also the docs");
     assert_eq!(requests(cx, &conversation), ["r1", "r2", "r3", "r4"]);
 }
 
 #[gpui_kit::test]
 fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &mut TestAppContext) {
-    let (window, _, conversation) = open(cx, "Rename the setting");
+    let (window, _, conversation, vibestd) = open_played(cx, "Rename the setting", vec![takes(RENAME)]);
     press(cx, window, "tab");
     press(cx, window, "enter");
     assert_eq!(requests(cx, &conversation), ["r2", "r3", "r4"]);
@@ -291,7 +382,8 @@ fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &
     press(cx, window, "escape");
     write(cx, window, "Wait");
     press(cx, window, "enter");
-    assert_eq!(waiting(cx, &conversation), ["Wait"]);
+    frame(cx, window);
+    assert_eq!(sent(&vibestd, RENAME)[0]["text"], "Wait");
     click(cx, window, "request-option-deny");
     assert_eq!(requests(cx, &conversation), ["r3", "r4"]);
 }

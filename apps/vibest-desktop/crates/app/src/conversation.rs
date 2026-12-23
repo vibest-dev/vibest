@@ -9,14 +9,15 @@ use gpui_kit::{Context, EventEmitter, Task};
 use serde::Deserialize;
 use serde_json::Value;
 use vibest_api::types::{
+    SessionAck, SessionQueuedMessage, SessionSendInput, SessionSendInputDelivery, SessionSendInputFilesItem,
     SessionTranscript, SessionTranscriptAnswer, SessionTranscriptLivePartsItem, SessionTranscriptTurn, VibestUiMessage,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
-use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult, Waiting};
+use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::transcript::{Answer, Queue, Requests, chat, set_live, unsupported};
+use vibest_state::transcript::{Answer, Requests, chat, drop_arrived, set_live, unsupported};
 
-use crate::live::{Snapshot, now};
+use crate::live::{Heard, Snapshot, now};
 
 pub struct Conversation {
     client: Client,
@@ -29,8 +30,8 @@ pub struct Conversation {
     before: Option<String>,
     /// Where the next read of newer messages starts; None before the first page.
     after: Option<String>,
-    /// How often the session's conversation changed and its machine connected, as the last snapshot said.
-    heard: (u64, u64),
+    /// What changed of the session and how often its machine connected, as the last snapshot said.
+    heard: (Heard, u64),
     /// Newer messages are wanted.
     stale: bool,
     /// Older messages are wanted.
@@ -44,18 +45,31 @@ pub struct Conversation {
     live_ends: bool,
     /// Follows what the agent is writing while the conversation is on screen.
     following: Option<Task<()>>,
-    seed: Seed,
-    chat: Chat,
+    /// What waits for the session, the next one first.
+    queue: Vec<SessionQueuedMessage>,
+    /// The texts sent from here that neither the conversation nor the queue has yet.
+    echoes: Vec<Echo>,
     /// How many messages were sent from here, for their ids.
     sent: usize,
+    seed: Seed,
+    chat: Chat,
 }
 
+/// A text sent from here that the conversation does not have yet.
+struct Echo {
+    id: usize,
+    text: String,
+    at: i64,
+}
+
+/// A message taken back: its text and files.
+pub type Draft = (String, Vec<SessionSendInputFilesItem>);
+
 /// What a fixture says of a conversation that the client does not read from vibestd yet.
-// ponytail: what waits and what is asked come from vibestd in the next steps of I-592.
+// ponytail: what is asked comes from vibestd in the next step of I-592.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Seed {
-    queue: Queue,
     requests: Requests,
 }
 
@@ -94,7 +108,7 @@ impl Conversation {
             turns: vec![],
             before: None,
             after: None,
-            heard: (0, 0),
+            heard: Default::default(),
             stale: true,
             older: false,
             reading: false,
@@ -102,18 +116,21 @@ impl Conversation {
             live: vec![],
             live_ends: false,
             following: None,
+            queue: vec![],
+            echoes: vec![],
+            sent: 0,
             seed,
             chat: Chat::default(),
-            sent: 0,
         };
         conversation.heard = conversation.heard_in(snapshot);
         conversation.read(cx);
+        conversation.read_queue(cx);
         conversation
     }
 
-    fn heard_in(&self, snapshot: &Snapshot) -> (u64, u64) {
+    fn heard_in(&self, snapshot: &Snapshot) -> (Heard, u64) {
         let key = session_tab_key(&self.environment_id, &self.session_id);
-        let changed = snapshot.transcripts.get(&key).copied().unwrap_or_default();
+        let changed = snapshot.heard.get(&key).copied().unwrap_or_default();
         let connected = snapshot
             .connections
             .get(&self.environment_id)
@@ -122,20 +139,39 @@ impl Conversation {
         (changed, connected)
     }
 
-    /// Reads the newer messages when the snapshot says that there are some, or may be. A machine that connected again
-    /// is followed again.
+    /// Reads the newer messages and the queue when the snapshot says that they changed, or may have: a machine that
+    /// connected again may have missed saying so, and is followed again.
     pub fn hear(&mut self, snapshot: &Snapshot, cx: &mut Context<Self>) {
-        let heard = self.heard_in(snapshot);
-        if heard == self.heard {
-            return;
+        let (heard, connections) = self.heard_in(snapshot);
+        let (was, connected) = std::mem::replace(&mut self.heard, (heard, connections));
+        let again = connections != connected;
+        if again || heard.transcript != was.transcript {
+            self.stale = true;
+            self.read(cx);
         }
-        let connected = heard.1 != self.heard.1;
-        self.heard = heard;
-        self.stale = true;
-        self.read(cx);
-        if connected && self.following.is_some() {
+        if again || heard.queue != was.queue {
+            self.read_queue(cx);
+        }
+        if again && self.following.is_some() {
             self.follow(cx);
         }
+    }
+
+    /// Reads what waits for the session. A text sent from here that waits is shown there.
+    fn read_queue(&mut self, cx: &mut Context<Self>) {
+        let (client, target, session_id) = self.target();
+        cx.spawn(async move |this, cx| {
+            let Ok(queue) = client.session_queue(&target, &session_id).await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                let waits = |echo: &Echo| queue.data.iter().any(|queued| queued.text == echo.text);
+                this.echoes.retain(|echo| !waits(echo));
+                this.queue = queue.data;
+                this.show(cx);
+            });
+        })
+        .detach();
     }
 
     /// Follows what the agent is writing while the conversation is on screen, and drops it when not.
@@ -251,6 +287,7 @@ impl Conversation {
         match query {
             TranscriptQuery::Before(_) => self.add_older(page),
             _ if first || page.replaced => {
+                drop_arrived(&mut self.echoes, |echo| echo.text.as_str(), &page.messages);
                 self.set_readable(!unsupported(&page), cx);
                 self.messages = page.messages;
                 self.turns = page.turns;
@@ -279,6 +316,12 @@ impl Conversation {
 
     /// The newer page has the last turn again, as it is now.
     fn add_newer(&mut self, page: SessionTranscript) {
+        let known = &self.messages;
+        let arrived = page
+            .messages
+            .iter()
+            .filter(|m| !known.iter().any(|known| known.id == m.id));
+        drop_arrived(&mut self.echoes, |echo| echo.text.as_str(), arrived);
         self.messages
             .retain(|m| !page.messages.iter().any(|new| new.id == m.id));
         self.messages.extend(page.messages);
@@ -299,9 +342,30 @@ impl Conversation {
     fn show(&mut self, cx: &mut Context<Self>) {
         let mut chat = Chat {
             requests: self.seed.requests.data.clone(),
-            ..chat(&self.messages, &self.turns, &self.seed.queue.data)
+            ..chat(&self.messages, &self.turns, &self.queue)
         };
         set_live(&mut chat, &self.live);
+        for echo in &self.echoes {
+            if !chat.working() {
+                chat.turns.push(Turn {
+                    id: format!("turn-echo-{}", echo.id),
+                    started_at: echo.at,
+                    ended_at: None,
+                    outcome: Outcome::Done,
+                    error: None,
+                    result: TurnResult::default(),
+                    items: vec![],
+                });
+            }
+            let turn = chat.turns.last_mut().expect("a turn goes on");
+            turn.items.push(Arc::new(Item::Message(Message {
+                id: format!("echo-{}", echo.id),
+                from: Sender::Person,
+                text: echo.text.as_str().into(),
+                sent_at: echo.at,
+                sending: true,
+            })));
+        }
         let old = std::mem::replace(&mut self.chat, chat);
         let new = &self.chat.turns;
         let older = match old.turns.first() {
@@ -333,74 +397,102 @@ impl Conversation {
         self.readable == Some(true)
     }
 
+    fn target(&self) -> (Client, Target, String) {
+        let target = Target::environment(&self.environment_id);
+        (self.client.clone(), target, self.session_id.clone())
+    }
+
     /// Gives the agent a message. While it works the message waits for the end of the turn, unless it goes in at once.
-    pub fn send(&mut self, text: String, at_once: bool, cx: &mut Context<Self>) {
+    /// Its text shows until the conversation or the queue has it, or vibestd does not take it.
+    pub fn send(
+        &mut self,
+        text: String,
+        files: Vec<SessionSendInputFilesItem>,
+        at_once: bool,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<SessionAck, Error>> {
         self.sent += 1;
-        let id = format!("sent-{}", self.sent);
-        if self.chat.working() && !at_once {
-            self.chat.waiting.push(Waiting {
+        let id = self.sent;
+        if !text.is_empty() && self.was_read() {
+            let echo = Echo {
                 id,
-                from: Sender::Person,
-                text,
-            });
-        } else {
-            self.hand_over(id, Sender::Person, text, cx);
+                text: text.clone(),
+                at: now(),
+            };
+            self.echoes.push(echo);
+            self.show(cx);
         }
-        cx.notify();
-    }
-
-    fn hand_over(&mut self, id: String, from: Sender, text: String, cx: &mut Context<Self>) {
-        if !self.chat.working() {
-            self.chat.turns.push(Turn {
-                id: format!("turn-{id}"),
-                started_at: now(),
-                ended_at: None,
-                outcome: Outcome::Done,
-                error: None,
-                result: TurnResult::default(),
-                items: vec![],
-            });
-        }
-        let last = self.chat.turns.len() - 1;
-        self.chat.turns[last].items.push(Arc::new(Item::Message(Message {
-            id,
-            from,
-            text: text.into(),
-            sent_at: now(),
-        })));
-        cx.emit(Changed::Turn(last));
-    }
-
-    pub fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(last) = self.chat.turns.len().checked_sub(1).filter(|_| self.chat.working()) else {
-            return;
+        let delivery = match at_once {
+            true => SessionSendInputDelivery::Steer,
+            false => SessionSendInputDelivery::Queue,
         };
-        let turn = &mut self.chat.turns[last];
-        turn.ended_at = Some(now());
-        turn.outcome = Outcome::Stopped;
-        cx.emit(Changed::Turn(last));
-        cx.notify();
+        let input = SessionSendInput {
+            actor: None,
+            delivery: Some(delivery),
+            files: (!files.is_empty()).then_some(files),
+            request_id: None,
+            text,
+        };
+        let (client, target, session_id) = self.target();
+        cx.spawn(async move |this, cx| {
+            let sent = client.session_send(&target, &session_id, &input).await;
+            if sent.is_err() {
+                let _ = this.update(cx, |this, cx| {
+                    this.echoes.retain(|echo| echo.id != id);
+                    this.show(cx);
+                });
+            }
+            sent
+        })
     }
 
-    /// Takes a waiting message back.
-    pub fn take_back(&mut self, id: &str, cx: &mut Context<Self>) -> Option<Waiting> {
-        let at = self.chat.waiting.iter().position(|waiting| waiting.id == id)?;
-        cx.notify();
-        Some(self.chat.waiting.remove(at))
+    /// Stops the agent's turn; the conversation says when it ended.
+    pub fn stop(&mut self, cx: &mut Context<Self>) {
+        let (client, target, session_id) = self.target();
+        cx.spawn(async move |_, _| {
+            let _ = client.session_interrupt(&target, &session_id).await;
+        })
+        .detach();
     }
 
-    /// Answers what the agent asks.
-    // ponytail: the fixture drops the answer; vibestd gets it once the client talks to it.
-    pub fn answer(&mut self, request_id: &str, _: Answer, cx: &mut Context<Self>) {
-        self.chat.requests.retain(|request| request.request_id != request_id);
-        cx.notify();
+    /// Takes a waiting message back before the agent gets it.
+    pub fn take_back(&mut self, id: &str, cx: &mut Context<Self>) -> Task<Result<Draft, Error>> {
+        let message_id: i64 = id.parse().unwrap_or_default();
+        let (client, target, session_id) = self.target();
+        cx.spawn(async move |this, cx| {
+            let taken = client.session_take_back(&target, &session_id, message_id).await?;
+            let _ = this.update(cx, |this, cx| {
+                this.queue.retain(|queued| queued.message_id != message_id);
+                this.show(cx);
+            });
+            let files = taken.files.into_iter();
+            let files = files.map(|file| SessionSendInputFilesItem {
+                content: file.content,
+                name: file.name,
+            });
+            Ok::<Draft, Error>((taken.text, files.collect()))
+        })
     }
 
     /// Gives the agent a waiting message at once.
     pub fn send_now(&mut self, id: &str, cx: &mut Context<Self>) {
-        if let Some(Waiting { id, from, text }) = self.take_back(id, cx) {
-            self.hand_over(id, from, text, cx);
-        }
+        let taking = self.take_back(id, cx);
+        cx.spawn(async move |this, cx| {
+            let Ok((text, files)) = taking.await else {
+                return;
+            };
+            if let Ok(sending) = this.update(cx, |this, cx| this.send(text, files, true, cx)) {
+                let _ = sending.await;
+            }
+        })
+        .detach();
+    }
+
+    /// Answers what the agent asks.
+    // ponytail: the fixture drops the answer; vibestd gets it in the next step of I-592.
+    pub fn answer(&mut self, request_id: &str, _: Answer, cx: &mut Context<Self>) {
+        self.chat.requests.retain(|request| request.request_id != request_id);
+        cx.notify();
     }
 }
 

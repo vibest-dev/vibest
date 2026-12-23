@@ -26,7 +26,7 @@ pub struct FakeData {
     /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`; or by method and
     /// path with its query: `GET /api/fs/read?location%5Bfolder%5D=prj_1&path=notes.md`. An answer with a `_tag`
     /// refuses the call, and a text is answered as it is, for a file. A session's transcript without an answer is one
-    /// vibestd cannot read, and nothing is being written in it.
+    /// vibestd cannot read, nothing is being written in it and nothing waits for it.
     pub answers: HashMap<String, Value>,
     /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
     /// fails the test.
@@ -108,6 +108,9 @@ impl FakeData {
             if route.ends_with("/transcript/live") {
                 return Ok(response(200, String::new(), false));
             }
+            if route.ends_with("/queue") {
+                return Ok(answer(&page(&json!([]))));
+            }
         }
         match known.or(self.otherwise.as_ref()) {
             Some(known) => Ok(answer(known)),
@@ -145,8 +148,9 @@ impl FakeVibestd {
             .collect()
     }
 
-    /// A state fixture's inventory, lists, issues and attention, the transcripts and live text of its `chats`, any `answers` it adds,
-    /// and its events on one stream that stays open; a fixture with no events is a vibestd that is not running.
+    /// A state fixture's inventory, lists, issues and attention, the transcripts, live text and queues of its `chats`,
+    /// any `answers` it adds, and its events on one stream that stays open; a fixture with no events is a vibestd that
+    /// is not running.
     pub fn from_state_fixture(fixture: &Value) -> Self {
         let none = page(&json!([]));
         let mut answers: HashMap<String, Value> = HashMap::from([
@@ -201,6 +205,10 @@ impl FakeVibestd {
             for (session_id, chat) in chats.as_object().into_iter().flatten() {
                 let key = format!("GET /api/experimental/session/{session_id}/transcript {environment_id}");
                 answers.insert(key, chat["transcript"].clone());
+                if chat["queue"].is_object() {
+                    let key = format!("GET /api/experimental/session/{session_id}/queue {environment_id}");
+                    answers.insert(key, chat["queue"].clone());
+                }
                 if chat["live"].is_object() {
                     let key = format!("GET /api/experimental/session/{session_id}/transcript/live {environment_id}");
                     answers.insert(key, format!("data: {}\n\n", chat["live"]).into());

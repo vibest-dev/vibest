@@ -34,6 +34,8 @@ const INSIDE: f32 = 22.;
 const OWN_WIDTH: f32 = 0.8;
 /// The lines a long message folds to: the person's, and another agent's.
 const OWN_LINES: usize = 12;
+/// How a message sent from here looks until the conversation has it.
+const SENDING: f32 = 0.6;
 const OTHER_LINES: usize = 6;
 /// About as many letters as a line of a message has.
 const LETTERS: usize = 80;
@@ -241,6 +243,7 @@ impl ChatView {
             .w_full()
             .items_end()
             .pt(scaled(SECTION_GAP))
+            .when(message.sending, |el| el.opacity(SENDING))
             .child(
                 raised(v_flex(), p)
                     .max_w(relative(OWN_WIDTH))

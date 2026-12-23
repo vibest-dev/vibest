@@ -74,6 +74,8 @@ pub struct Message {
     pub from: Sender,
     pub text: Arc<str>,
     pub sent_at: i64,
+    /// Sent from here, and not in the conversation yet.
+    pub sending: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

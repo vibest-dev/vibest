@@ -16,8 +16,9 @@ use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, StatefulInteractiveElement, StyleRefinement, Styled, Task, Window, div, px,
+    AnyElement, App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Render, StatefulInteractiveElement, StyleRefinement, Styled, Task, Window, div,
+    px,
 };
 use vibest_state::chat::{Change, Line, Rows, turn_rows, worked_key};
 use vibest_state::model::Session;
@@ -290,6 +291,9 @@ impl Render for ChatView {
             .overflow_hidden()
             .text_size(scaled(BODY))
             .text_color(color(p.foreground))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.dock.update(cx, |dock, cx| dock.attach(paths.paths().to_vec(), cx));
+            }))
             .child(list)
             .children(self.empty(cx))
             .children(self.to_end(cx))
