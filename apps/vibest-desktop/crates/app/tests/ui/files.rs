@@ -2,7 +2,7 @@
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{Entity, TestAppContext, WindowHandle};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
