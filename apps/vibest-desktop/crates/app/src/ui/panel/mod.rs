@@ -175,10 +175,7 @@ impl PanelTabs {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         Self {
             store,
-            strip: Reveal {
-                lead: 1,
-                ..Reveal::default()
-            },
+            strip: Reveal::after(1),
             dragged: None,
         }
     }

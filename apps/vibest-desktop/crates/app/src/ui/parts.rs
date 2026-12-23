@@ -277,7 +277,7 @@ impl RenderOnce for Chevron {
 pub struct Reveal {
     pub scroll: ScrollHandle,
     /// How many elements stand before the first item.
-    pub lead: usize,
+    lead: usize,
     /// Its height, or a row's width, as the last frame drew it; endless before the first.
     room: Rc<Cell<f32>>,
     shown: Option<(String, f32)>,
@@ -298,6 +298,14 @@ impl Default for Reveal {
 }
 
 impl Reveal {
+    /// One for a list that draws this many elements before its first item.
+    pub fn after(lead: usize) -> Self {
+        Self {
+            lead,
+            ..Self::default()
+        }
+    }
+
     /// How a row of the panel's tabs scrolls in this frame, in points at this zoom.
     pub fn strip(&self, count: usize, zoom: f32) -> (PanelTabSize, PanelTabStrip) {
         let room = self.room.get() / zoom;
