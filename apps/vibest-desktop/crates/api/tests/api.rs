@@ -16,7 +16,7 @@ use hyper::{Request, Response, body::Incoming, service::service_fn};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::{net::UnixListener, runtime::Handle};
-use vibest_api::{Client, Error, PROTOCOL, Socket, Target, TranscriptQuery, types::*};
+use vibest_api::{Client, Error, Location, PROTOCOL, Socket, Target, TranscriptQuery, types::*};
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("samples.json")).unwrap()

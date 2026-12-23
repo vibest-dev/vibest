@@ -86,11 +86,11 @@ jobs:
 
   # Whether the desktop job has anything to check. The paths are what that job reads: its workspace (a new Ghostty commit
   # is a change of apps/vibest-desktop/vendor/ghostty), .gitmodules, the API document and the layout's themes, sizes and
-  # icons its build scripts generate Rust from, the oldest herdr-core it accepts, the fixtures its tests replay, and this
-  # workflow, which defines it and its Zig version. A file outside apps/vibest-desktop that the Rust side starts to read
-  # is added here. A pull request is compared with the main it merges into. A push to main is compared with the last
-  # main commit whose CI passed, not with the push before it: a newer push cancels the running one, and its desktop
-  # changes would then never be checked on main.
+  # icons its build scripts generate Rust from, the oldest herdr-core it accepts, the fixtures its tests replay, the
+  # layout's keys they compare with, and this workflow, which defines it and its Zig version. A file outside
+  # apps/vibest-desktop that the Rust side starts to read is added here. A pull request is compared with the main it
+  # merges into. A push to main is compared with the last main commit whose CI passed, not with the push before it: a
+  # newer push cancels the running one, and its desktop changes would then never be checked on main.
   changes:
     if: >-
       github.event_name != 'pull_request' ||
@@ -128,6 +128,7 @@ jobs:
             packages/herdr-core-sdk/schema/hc-version.json \
             packages/state/fixtures \
             apps/vibest-herdr-app-layout/src/themes \
+            apps/vibest-herdr-app-layout/src/keys.json \
             apps/vibest-herdr-app-layout/src/layouts/vibest.json \
             apps/vibest-herdr-app-layout/src/shared/{metrics,text-size,tokens,icon-button,sidebar-toggle}.ts \
             'apps/vibest-herdr-app-layout/src/mods/*.svg' \
@@ -182,7 +183,7 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
       - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --keep-going -- -D warnings
       - run: cargo deny --locked check
       - run: cargo test --locked --no-fail-fast
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
