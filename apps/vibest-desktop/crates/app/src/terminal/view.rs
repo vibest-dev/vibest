@@ -20,7 +20,6 @@ use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use std::collections::HashMap;
-use std::future::Future;
 use std::task::Poll;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -642,7 +641,7 @@ impl TerminalView {
         }
     }
 
-    pub fn attached(&self) -> bool {
+    pub fn is_attached(&self) -> bool {
         self.grid.borrow().channel.is_some()
     }
 

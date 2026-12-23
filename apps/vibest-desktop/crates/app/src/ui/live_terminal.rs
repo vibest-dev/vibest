@@ -237,7 +237,7 @@ impl LiveTerminal {
         }
         let view = view.read(cx);
         let refusal = view.ended.clone();
-        if !view.attached() && refusal.is_none() {
+        if !view.is_attached() && refusal.is_none() {
             return;
         }
         self.state = match (std::mem::replace(&mut self.state, State::Connecting), refusal) {
