@@ -309,7 +309,7 @@ impl Render for FileTree {
     }
 }
 
-fn note(text: impl Into<SharedString>, cx: &App) -> impl IntoElement + use<> {
+fn note<T: Into<SharedString>>(text: T, cx: &App) -> impl IntoElement + use<T> {
     div()
         .px(scaled(12.))
         .py(scaled(8.))
