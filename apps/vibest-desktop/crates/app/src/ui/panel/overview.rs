@@ -1,24 +1,31 @@
-//! The panel's Overview (herdr-app vibest-agents overview-panel.ts).
+//! The panel's Overview (herdr-app vibest-agents overview-panel.ts): where the open conversation works, what waits for
+//! the person in this project, and the way to its agents and issues.
+
+use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Render, Stateful, StatefulInteractiveElement, Styled, Task, Window, div,
 };
-use vibest_state::branch::short_folder;
+use vibest_state::branch::{
+    WorkContext, branch_label, change_totals, changes_label, parse_status, short_folder, sync_label,
+};
 use vibest_state::focus::{FocusItem, FocusKind, waits_for_you};
 use vibest_state::model::is_disconnected;
-use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, focus_card_target};
+use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_card_target};
 use vibest_state::panel_tabs::PanelTab;
 
+use super::changes::read::Git;
+use crate::exec::Exec;
 use crate::store::{ProjectData, Store};
 use crate::style::{
-    BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS_SMALL,
-    ROW_HEIGHT, SECTION_GAP, palette, scaled,
+    BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET,
+    RADIUS_SMALL, ROW_HEIGHT, SECTION_GAP, palette, scaled,
 };
-use crate::theme::Palette;
+use crate::theme::{Palette, Rgba};
 use crate::ui::Slot;
 use crate::ui::parts::{card, color, icon, id, pane_text, raised, section_label, small};
 
@@ -28,6 +35,11 @@ pub const VIEW: Slot = Some(|store, _, cx| cx.new(|cx| Overview::new(store, cx))
 
 pub struct Overview {
     store: Entity<Store>,
+    folder: Option<Folder>,
+    /// What git said last about the folder.
+    work: Option<Result<WorkContext, String>>,
+    /// Asks git again and again; None while the page is not shown.
+    reading: Option<Task<()>>,
 }
 
 fn focus_card(item: &FocusItem, disconnected: bool, store: &Entity<Store>, cx: &App) -> AnyElement {
@@ -56,15 +68,21 @@ fn focus_card(item: &FocusItem, disconnected: bool, store: &Entity<Store>, cx: &
                     .child(detail),
             )
         });
-    match focus_card_target(item) {
-        Some(FocusTarget::Issues) => card
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
-            .on_click(Store::on(store, |store, cx| store.show_tab(PanelTab::Issues, cx)))
-            .test_support()
-            .into_any_element(),
-        _ => card.into_any_element(),
-    }
+    let Some(target) = focus_card_target(item) else {
+        return card.into_any_element();
+    };
+    let session = match target {
+        FocusTarget::Session(session) => Some((session.environment_id().to_string(), session.id().to_string())),
+        FocusTarget::Issues => None,
+    };
+    card.cursor_pointer()
+        .hover(move |s| s.bg(hover))
+        .on_click(Store::on(store, move |store, cx| match &session {
+            Some((environment_id, session_id)) => store.open_session(environment_id, session_id, cx),
+            None => store.show_tab(PanelTab::Issues, cx),
+        }))
+        .test_support()
+        .into_any_element()
 }
 
 fn focus_section(
@@ -130,7 +148,7 @@ fn elsewhere(working: usize, open_issues: usize, store: &Entity<Store>, cx: &App
         .children(issues)
 }
 
-fn detail_row(name: &str, glyph: &str, value: String, detail: &str, p: &Palette) -> impl IntoElement + use<> {
+fn detail_row(name: &str, glyph: &str, value: String, detail: impl IntoElement, p: &Palette) -> Stateful<Div> {
     h_flex()
         .id(id(format!("context-{name}")))
         .flex_none()
@@ -148,11 +166,24 @@ fn detail_row(name: &str, glyph: &str, value: String, detail: &str, p: &Palette)
                 .text_color(color(p.foreground))
                 .child(value),
         )
-        .child(small(detail, p).flex_none())
+        .child(
+            h_flex()
+                .flex_none()
+                .gap(scaled(INLINE_GAP_TIGHT))
+                .text_size(scaled(META))
+                .text_color(color(p.muted))
+                .child(detail),
+        )
 }
 
-/// Where the open conversation works: its machine and its folder.
-fn context_section(data: &ProjectData, p: &Palette) -> impl IntoElement + use<> {
+/// Where the open conversation works: its machine, its folder and its branch, and what is changed there.
+fn context_section(
+    data: &ProjectData,
+    work: Option<&WorkContext>,
+    pending: &str,
+    store: &Entity<Store>,
+    p: &Palette,
+) -> impl IntoElement + use<> {
     let machine = data.member.place.label.clone();
     let root = data.member.project.project.directory.as_str();
     let glyph = if machine.is_some() { "server" } else { "monitor" };
@@ -164,7 +195,7 @@ fn context_section(data: &ProjectData, p: &Palette) -> impl IntoElement + use<> 
             "machine",
             glyph,
             machine.unwrap_or_else(|| "This machine".into()),
-            "",
+            div(),
             p,
         ))
         .child(detail_row(
@@ -174,12 +205,105 @@ fn context_section(data: &ProjectData, p: &Palette) -> impl IntoElement + use<> 
             worktree,
             p,
         ))
+        .child(detail_row(
+            "branch",
+            "git-branch",
+            work.map_or(pending.into(), |work| branch_label(&work.status)),
+            work.map(sync_label).unwrap_or_default(),
+            p,
+        ))
+        .children(work.map(|work| {
+            let count = |sign: &str, count: u64, tone: Rgba| {
+                (count > 0).then(|| div().text_color(color(tone)).child(format!("{sign}{count}")))
+            };
+            let counts = h_flex()
+                .gap(scaled(INLINE_GAP_TIGHT))
+                .children(count("+", work.totals.add, p.ansi[2]))
+                .children(count("−", work.totals.del, p.ansi[1]));
+            let hover = color(p.hover);
+            detail_row("changes", "git-compare", changes_label(work.totals.files), counts, p)
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .on_click(Store::on(store, |store, cx| store.show_tab(PanelTab::Changes, cx)))
+                .test_support()
+        }))
+}
+
+const REFRESH: Duration = Duration::from_secs(10);
+
+/// A folder git is asked about, and its machine as herdr-core knows it.
+type Folder = (String, Option<String>);
+
+async fn read(exec: &Exec, (folder, on): &Folder) -> Result<WorkContext, String> {
+    let git = Git {
+        exec,
+        on: on.as_deref(),
+        folder,
+    };
+    let (status, files, base) = tokio::join!(
+        git.ask(&["status", "--porcelain=v2", "--branch"]),
+        git.changed(&["HEAD"], true),
+        git.base(),
+    );
+    let base = base?;
+    let commits = match &base {
+        Some(base) => git.commits(base, "HEAD").await?,
+        None => None,
+    };
+    Ok(WorkContext {
+        status: parse_status(&status?),
+        // A repository without a commit has no HEAD to compare with.
+        totals: change_totals(&files.unwrap_or_default()),
+        base,
+        commits: commits.map_or(0, |(_, count)| count),
+    })
 }
 
 impl Overview {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        Self { store }
+        cx.observe(&store, |overview, _, cx| overview.follow(cx)).detach();
+        let mut overview = Self {
+            store,
+            folder: None,
+            work: None,
+            reading: None,
+        };
+        overview.follow(cx);
+        overview
+    }
+
+    /// Asks git about the folder of the open conversation, every few seconds while the page is shown.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let store = self.store.read(cx);
+        let folder = store.project_place().map(|found| (found.place.wanted, found.place.on));
+        if self.folder != folder {
+            self.folder = folder;
+            self.work = None;
+            self.reading = None;
+        }
+        let shown = store.shows(PanelTab::Overview);
+        let Some(folder) = self.folder.clone().filter(|_| shown) else {
+            self.reading = None;
+            return;
+        };
+        if self.reading.is_some() {
+            return;
+        }
+        let exec = store.exec().clone();
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let work = read(&exec, &folder).await;
+                let shown = this.update(cx, |overview, cx| {
+                    overview.work = Some(work);
+                    cx.notify();
+                });
+                if shown.is_err() {
+                    return;
+                }
+                cx.background_executor().timer(REFRESH).await;
+            }
+        }));
     }
 }
 
@@ -188,9 +312,15 @@ impl Render for Overview {
         let p = palette(cx);
         let store = self.store.read(cx);
         let Some(data) = store.project().filter(|data| !data.loading) else {
-            return pane_text("Loading…", p).into_any_element();
+            return pane_text(LOADING, p).into_any_element();
         };
         let disconnected = is_disconnected(&store.snapshot().state, &data.member.place.environment_id);
+        let work = self.work.as_ref().and_then(|work| work.as_ref().ok());
+        let pending = match &self.work {
+            _ if disconnected || self.folder.is_none() => "Folder unavailable",
+            Some(Err(_)) => "Not a git checkout",
+            _ => LOADING,
+        };
         let focus = &data.focus;
         let section = |title: &str, tone: Hsla, items: &[FocusItem]| {
             (!items.is_empty()).then(|| focus_section(title, tone, items, disconnected, &self.store, cx))
@@ -202,7 +332,7 @@ impl Render for Overview {
             .p(scaled(PANEL_INSET))
             .gap(scaled(SECTION_GAP))
             .overflow_y_scroll()
-            .child(context_section(data, p))
+            .child(context_section(data, work, pending, &self.store, p))
             .when(data.load_failed, |page| page.child(small(ISSUES_NOT_LOADED, p)))
             .when(waits_for_you(focus.status), |page| {
                 page.child(
