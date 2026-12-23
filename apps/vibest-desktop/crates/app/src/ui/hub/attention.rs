@@ -7,20 +7,21 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_api::Target;
-use vibest_api::types::AttentionResolveInput;
+use vibest_api::types::{AttentionInfo, AttentionResolveInput};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
-use vibest_state::focus::OpenAsk;
+use vibest_state::focus::{self, OpenAsk};
 use vibest_state::model::{Session, environment_place, is_disconnected, millis};
 
 use super::{form, heading, line, list_and_detail, page, part, prose, quiet, scrolled, sheet};
 use crate::live::now;
 use crate::model::{ask_sections, asker, issue_line};
-use crate::store::{AskKey, Store, ask_key};
+use crate::motion::Rows;
+use crate::store::{AskKey, Page, Store, ask_key};
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION, SECTION_GAP, palette, scaled};
 use crate::ui::overlay::toast;
 use crate::ui::parts::{color, harness_label, icon_button, id, pill, tile};
@@ -29,8 +30,11 @@ use crate::ui::session_text::SessionText;
 /// The last message scrolls past this height (herdr-app vibest-hub REPLY_MAX).
 const REPLY_MAX: f32 = 240.;
 
+const ROW_GAP: f32 = 2.;
+
 pub struct Attention {
     pub(super) store: Entity<Store>,
+    rows: Rows<Listed, ()>,
     /// The item last shown, picked or not.
     selected: Option<AskKey>,
     hovered: Option<AskKey>,
@@ -39,6 +43,17 @@ pub struct Attention {
     pub(super) forms: HashMap<AskKey, form::Form>,
     /// The last reply of the session the selected item asks from (`session.get`).
     reply: Entity<SessionText>,
+}
+
+/// An item of the list, which stays there for a moment once it is closed.
+struct Listed {
+    project: String,
+    environment_id: String,
+    info: AttentionInfo,
+}
+
+fn row_key(ask: &focus::Attention) -> String {
+    format!("{}:{}", ask.environment_id, ask.info.attention_id.as_str())
 }
 
 /// The item the page shows.
@@ -52,11 +67,18 @@ struct Chosen {
 
 impl Attention {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.observe(&store, |attention, store, cx| {
+            if *store.read(cx).page() != Page::Attention {
+                attention.rows = Rows::default();
+            }
+            cx.notify();
+        })
+        .detach();
         let reply = cx.new(|_| SessionText::default());
         cx.observe(&reply, |_, _, cx| cx.notify()).detach();
         Self {
             store,
+            rows: Rows::default(),
             selected: None,
             hovered: None,
             busy: HashSet::new(),
@@ -350,20 +372,41 @@ impl Render for Attention {
         let p = palette(cx);
         let store = self.store.read(cx);
         let open = store.open_asks();
+        let asks = open.iter().map(|OpenAsk { ask, group }| {
+            let listed = Listed {
+                project: group.key.clone(),
+                environment_id: ask.environment_id.into(),
+                info: ask.info.clone(),
+            };
+            (row_key(ask), listed)
+        });
+        let connected = store.snapshot().state.note.is_empty();
+        self.rows.follow(connected.then_some(()), asks, cx);
         let body = match &chosen {
             None => quiet("Nothing needs you right now.", p),
             Some(selected) => {
-                let sections = ask_sections(&open);
+                let listed = self.rows.rows().iter().filter_map(|row| {
+                    let ask = focus::Attention {
+                        info: &row.item.info,
+                        environment_id: &row.item.environment_id,
+                    };
+                    let group = store.group_of(&row.item.project)?;
+                    Some(OpenAsk { ask, group })
+                });
+                let listed: Vec<OpenAsk> = listed.collect();
+                let moves = self.rows.by_key();
+                let sections = ask_sections(&listed);
                 let list: Vec<AnyElement> = sections
                     .iter()
                     .map(|section| {
-                        let rows: Vec<AnyElement> = section
-                            .asks
-                            .iter()
-                            .map(|ask| self.list_row(ask, selected, cx))
-                            .collect();
+                        let waiting = open.iter().filter(|each| each.group.key == section.group.key).count();
+                        let rows = section.asks.iter().map(|ask| {
+                            let row = self.list_row(ask, selected, cx);
+                            moves[row_key(&ask.ask).as_str()].draw(ROW_GAP, row, window, cx)
+                        });
+                        let rows: Vec<Div> = rows.collect();
                         v_flex()
-                            .gap(scaled(2.))
+                            .gap(scaled(ROW_GAP))
                             .child(
                                 h_flex()
                                     .gap(scaled(INLINE_GAP))
@@ -384,7 +427,7 @@ impl Render for Attention {
                                         div()
                                             .text_size(scaled(META))
                                             .text_color(color(p.dim))
-                                            .child(section.asks.len().to_string()),
+                                            .child(waiting.to_string()),
                                     ),
                             )
                             .children(rows)
