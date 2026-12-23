@@ -39,8 +39,10 @@ interface Turn {
 interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
-  readonly output: (success: Fields) => string
+  readonly output: (success: Fields, textOf: TextOf) => string
 }
+
+type TextOf = (ids: ReadonlyArray<Uint8Array>) => string
 
 const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !== "").join("\n")
 
@@ -69,7 +71,16 @@ const grepOutput = (success: Fields) =>
     ])
     .join("\n")
 
+const folderLines = (folder: Fields): ReadonlyArray<string> => [
+  ...folder
+    .inners(2)
+    .flatMap((inner) => [`${inner.text(1).split("/").at(-1)}/`, ...folderLines(inner).map((line) => `  ${line}`)]),
+  ...folder.inners(3).map((file) => file.text(1)),
+]
+
 const SHELL = 1
+
+const READ = 8
 
 const EDIT = 12
 
@@ -80,11 +91,14 @@ const TOOLS = new Map<number, Tool>([
   [3, { name: "Delete", input: { path: 1 }, output: silent }],
   [4, { name: "Glob", input: { pattern: 2, path: 1 }, output: (success) => strings(success.bytes(3)) }],
   [5, { name: "Grep", input: { pattern: 1, path: 2, glob: 3 }, output: grepOutput }],
-  [8, { name: "Read", input: { path: 1 }, output: (success) => success.text(1) }],
+  [
+    READ,
+    { name: "Read", input: { path: 1 }, output: (success, textOf) => success.text(1) || textOf(success.bytes(10)) },
+  ],
   [9, { name: "UpdateTodos", input: {}, output: silent }],
   [10, { name: "ReadTodos", input: {}, output: silent }],
   [EDIT, { name: "Edit", input: { path: 1 }, output: silent }],
-  [13, { name: "Ls", input: { path: 1 }, output: silent }],
+  [13, { name: "Ls", input: { path: 1 }, output: (success) => success.inners(1).flatMap(folderLines).join("\n") }],
   [
     MCP,
     {
@@ -138,11 +152,11 @@ const errorOf = (field: number, result: Fields) => {
   return (failure && texts.map((text) => failure.text(text)).find((text) => text !== "")) ?? "failed"
 }
 
-const resultOf = (field: number, tool: Tool, result: Fields) => {
+const resultOf = (field: number, tool: Tool, result: Fields, textOf: TextOf) => {
   const success = result.inner(1)
   const failed = field === SHELL ? result.inner(2) : undefined
 
-  if (success !== undefined) return { output: tool.output(success) }
+  if (success !== undefined) return { output: tool.output(success, textOf) }
 
   return { error: failed === undefined ? errorOf(field, result) : shellOutput(9)(failed) }
 }
@@ -209,7 +223,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     ]
   })
 
-  const show = (ref: string, step: Fields) => {
+  const show = (ref: string, step: Fields, textOf: TextOf) => {
     const said = step.inner(1)
     const thought = step.inner(3)
     const call = step.inner(2)
@@ -235,7 +249,8 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     const title = T.titleOf(input, TITLE_KEYS)
     transcript.add(ref, call.number(59), T.toolCall({ ref, toolCallId, toolName: tool.name, title, input }))
 
-    if (result !== undefined) transcript.resolve(toolCallId, resultOf(field, tool, result), editDetail(field, result))
+    if (result !== undefined)
+      transcript.resolve(toolCallId, resultOf(field, tool, result, textOf), editDetail(field, result))
     else if (tool === UNKNOWN && call.number(60) !== undefined) transcript.resolve(toolCallId, { output: "" })
   }
 
@@ -269,7 +284,18 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     ),
   )
 
-  const longTexts = yield* valuesOf(wanted.flatMap(({ said }) => (blob(said?.bytes(1)[0])?.bytes(18) ?? []).map(keyOf)))
+  const readOf = (step: Fields | undefined) => step?.inner(2)?.inner(READ)?.inner(2)?.inner(1)
+
+  const texts = yield* valuesOf(
+    wanted
+      .flatMap(({ said }) => [
+        ...(blob(said?.bytes(1)[0])?.bytes(18) ?? []),
+        ...(said?.bytes(2) ?? []).flatMap((id) => readOf(blob(id))?.bytes(10) ?? []),
+      ])
+      .map(keyOf),
+  )
+
+  const textOf: TextOf = (ids) => strings(ids.flatMap((id) => texts.get(keyOf(id)) ?? []))
 
   for (const { at, said, ran } of wanted) {
     const ref = T.refAt(conversation, at)
@@ -284,7 +310,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
       )
 
     if (user !== undefined && user.number(5) !== 1 && at >= from) {
-      const text = user.text(1) || strings(user.bytes(18).flatMap((id) => longTexts.get(keyOf(id)) ?? []))
+      const text = user.text(1) || textOf(user.bytes(18))
       const images = user.inner(3)?.inners(1) ?? []
 
       transcript.user(ref, user.number(25), [
@@ -309,7 +335,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
           T.notice("compacted", "The conversation was compacted"),
         )
 
-      if (step !== undefined) show(T.refAt(conversation, stepAt), step)
+      if (step !== undefined) show(T.refAt(conversation, stepAt), step, textOf)
     })
   }
 
