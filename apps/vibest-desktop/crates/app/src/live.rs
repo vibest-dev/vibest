@@ -21,7 +21,7 @@ use vibest_state::watch::{
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
-/// The used limits are read this long after a session changed, once for the changes that come together.
+/// The used limits are read this long after a turn, once for the turns that end together.
 const USAGE_WAIT: Duration = Duration::from_secs(1);
 
 /// A project on one environment: (environment id, project id).
@@ -253,10 +253,11 @@ impl Live {
         });
     }
 
-    /// Reads what is used of a machine's limits, beside its lists: a vibestd that cannot say it shows the rest.
-    fn read_usage(&mut self, environment_id: &str, reads: &mut Reads) {
+    /// Reads what is used of a machine's limits, beside its lists: a vibestd that cannot say it shows the rest. False,
+    /// as nothing has changed yet.
+    fn read_usage(&mut self, environment_id: &str, reads: &mut Reads) -> bool {
         if !self.usage_reads.insert(environment_id.into()) {
-            return;
+            return false;
         }
         let (client, environment_id) = (self.client.clone(), environment_id.to_string());
         reads.spawn(async move {
@@ -264,6 +265,7 @@ impl Live {
             let usage = client.usage_list(&Target::environment(&environment_id)).await;
             Done::Usage(environment_id, usage)
         });
+        false
     }
 
     /// Applies a read that ended, then the events that waited for it: whether it changed the snapshot.
@@ -300,9 +302,11 @@ impl Live {
             Done::Issues(_, Err(_)) => false,
             Done::Usage(environment_id, usage) => {
                 self.usage_reads.remove(&environment_id);
-                if let Ok(usage) = usage {
-                    self.snapshot.usage.insert(environment_id, usage);
+                let Ok(usage) = usage else { return false };
+                if self.snapshot.usage.get(&environment_id) == Some(&usage) {
+                    return false;
                 }
+                self.snapshot.usage.insert(environment_id, usage);
                 true
             }
         }
@@ -323,10 +327,10 @@ impl Live {
                 }
                 false
             }
-            Event::SessionUpdated(e) => {
-                self.read_usage(e.environment_id.as_str(), reads);
-                false
-            }
+            Event::SessionExecutionCompleted(e) => self.read_usage(&e.environment_id, reads),
+            Event::SessionExecutionFailed(e) => self.read_usage(&e.environment_id, reads),
+            Event::SessionExecutionInterrupted(e) => self.read_usage(&e.environment_id, reads),
+            Event::SessionExecutionUnresolved(e) => self.read_usage(&e.environment_id, reads),
             Event::AttentionUpdated(e) => {
                 let item = &e.data.attention;
                 let list = self.snapshot.attention.entry(e.environment_id.to_string()).or_default();

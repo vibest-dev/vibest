@@ -105,7 +105,7 @@ impl Tabs {
             Some(why) => format!("{name}: {why}"),
             None => name,
         };
-        let status = session.map(shown_status);
+        let status = self.store.read(cx).session_in(group, tab).map(shown_status);
         let programs = Stack {
             cards: cards(self.store.read(cx), group, tab),
             size: PROGRAM_TILE,

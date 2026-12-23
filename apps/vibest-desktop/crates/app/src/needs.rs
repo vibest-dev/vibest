@@ -2,22 +2,24 @@
 
 use gpui_kit::{App, Entity, Window};
 use vibest_state::focus::{Needed, needed};
-use vibest_state::model::Session;
+use vibest_state::project_tabs::session_tab_key;
+use vibest_state::split_layout::SplitLayout;
 
 use crate::store::{Page, Store, ask_key};
 use crate::ui::hub::attention::Attention;
 use crate::ui::overlay::toast;
 
-/// Goes on from the one on screen to the one after it, so that a question can be left for later, and from the last one
-/// to the first.
+/// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the
+/// last one to the first.
 pub fn next(store: &Entity<Store>, attention: &Entity<Attention>, window: &mut Window, cx: &mut App) {
     let now = store.read(cx);
     let asks = now.open_asks();
-    let all = needed(now.groups(), &asks);
-    let session = now.on_screen().map(Session::key);
+    let all = needed(&now.snapshot().state, now.groups(), &asks);
+    let layout = now.shown_layout();
+    let pane = layout.as_ref().map(SplitLayout::focused);
     let ask = attention.read(cx).selected().filter(|_| *now.page() == Page::Attention);
     let shown = all.iter().position(|each| match each {
-        Needed::Session(each) => session.as_ref() == Some(&each.key()),
+        Needed::Session(each) => pane == Some(session_tab_key(each.environment_id(), each.id()).as_str()),
         Needed::Ask(each) => ask == Some(&ask_key(each.environment_id, each.info)),
     });
     let next = match shown {

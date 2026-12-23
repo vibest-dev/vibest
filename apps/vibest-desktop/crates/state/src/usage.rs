@@ -1,9 +1,22 @@
 //! usage.ts: the words for what is used of a limit.
 
 use jiff::{Timestamp, tz::TimeZone};
-use vibest_api::types::{UsagePageDataItemLimitsItem, UsagePageDataItemLimitsItemStatus};
+use vibest_api::types::{UsagePageDataItem, UsagePageDataItemLimitsItem, UsagePageDataItemLimitsItemStatus};
 
 use crate::model::millis;
+
+/// Whether the window of a limit still runs. What was used of it says nothing once it has reset.
+pub fn is_running(limit: &UsagePageDataItemLimitsItem, now: i64) -> bool {
+    let resets = millis(&limit.reset_at);
+    resets <= 0. || resets > now as f64
+}
+
+/// When the next of these limits resets.
+pub fn next_reset<'a>(used: impl IntoIterator<Item = &'a UsagePageDataItem>, now: i64) -> Option<i64> {
+    let limits = used.into_iter().flat_map(|used| &used.limits);
+    let resets = limits.map(|limit| millis(&limit.reset_at) as i64);
+    resets.filter(|at| *at > now).min()
+}
 
 /// "5h 42%", and when it is used up "5h 100%, resets Thu 15:00".
 pub fn limit_text(limit: &UsagePageDataItemLimitsItem) -> String {

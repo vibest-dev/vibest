@@ -76,7 +76,7 @@ newest session and its last message. While Control is held another Tab goes on, 
 chosen project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
 
 At the foot stand the used limits of each harness on each machine, such as "5h 42%", and when a used-up one resets.
-Where vibest has no numbers there is nothing.
+Where vibest has no numbers there is nothing, and a limit that has reset is not shown until there is a new number.
 
 Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
 name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
@@ -158,12 +158,15 @@ asks first when another command has them.
 ## What needs you
 
 Everywhere the client shows a session, you can tell three states apart: it needs an answer, it is done and nobody has
-looked at it yet, or it is idle. A project shows the most urgent state of its sessions. A session that is done turns
-idle once it is on screen in a window that has the focus, on your other devices too.
+looked at it yet, or it is idle. A project shows the most urgent state of its sessions, and a tab with several terminals
+that of the one that has the keyboard. A session that is done turns idle once you look at it, on your other devices too:
+its terminal is on screen as it is now, in a window that has the focus. While you look into a session, only that one
+counts, not the ones under it.
 
 `cmd-j` goes to what needs you next, over all projects: first the questions, then what is done and not looked at, each
-with the longest waiting first. Pressed again it goes on, so that a question can wait. A question that no session asks
-opens in Attention. When nothing needs you a message says so.
+with the longest waiting first. A session waits since its oldest open question. Pressed again it goes on, so that a
+question can wait. A question that no session asks opens in Attention. What is on a machine that is not connected is
+left out, since it takes no answer. When nothing needs you a message says so.
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
 There is neither for a session you are looking at, nor for an agent that another agent started. A session behind a page

@@ -1,5 +1,5 @@
 //! What each harness has used of its limits, at the foot of the sidebar: a line for a harness on a machine, and nothing
-//! where vibestd has no numbers.
+//! where vibestd has no numbers of a window that still runs.
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
@@ -8,8 +8,9 @@ use gpui_kit::{
 };
 use vibest_api::types::{UsagePageDataItem, UsagePageDataItemLimitsItemStatus};
 use vibest_state::model::{environment_place, is_connected};
-use vibest_state::usage::limit_text;
+use vibest_state::usage::{is_running, limit_text};
 
+use crate::live::now;
 use crate::store::Store;
 use crate::style::{META, palette, scaled};
 use crate::ui::parts::{color, harness_label, id};
@@ -29,10 +30,7 @@ pub fn limits(store: &Store, cx: &App) -> Option<AnyElement> {
     for environment_id in here.into_iter().chain(others) {
         let machine = environment_place(state, environment_id).label.unwrap_or_default();
         let told = snapshot.usage.get(environment_id).into_iter().flatten();
-        lines.extend(
-            told.filter(|used| !used.limits.is_empty())
-                .map(|used| line(used, environment_id, &machine, cx)),
-        );
+        lines.extend(told.filter_map(|used| line(used, environment_id, &machine, cx)));
     }
     let list = v_flex()
         .id("limits")
@@ -46,7 +44,8 @@ pub fn limits(store: &Store, cx: &App) -> Option<AnyElement> {
     (!lines.is_empty()).then(|| list.children(lines).into_any_element())
 }
 
-fn line(used: &UsagePageDataItem, environment_id: &str, machine: &str, cx: &App) -> AnyElement {
+/// None when no window is left.
+fn line(used: &UsagePageDataItem, environment_id: &str, machine: &str, cx: &App) -> Option<AnyElement> {
     let p = palette(cx);
     let name = [harness_label(&used.harness), &used.provider, machine];
     let name = name
@@ -54,7 +53,8 @@ fn line(used: &UsagePageDataItem, environment_id: &str, machine: &str, cx: &App)
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-    let limits = used.limits.iter().map(|limit| {
+    let limits = used.limits.iter().filter(|limit| is_running(limit, now()));
+    let limits = limits.map(|limit| {
         let tone = match limit.status {
             UsagePageDataItemLimitsItemStatus::Limited => p.blocked,
             UsagePageDataItemLimitsItemStatus::Available => p.dim,
@@ -62,12 +62,15 @@ fn line(used: &UsagePageDataItem, environment_id: &str, machine: &str, cx: &App)
         (limit_text(limit), tone)
     });
     let limits: Vec<_> = limits.collect();
+    if limits.is_empty() {
+        return None;
+    }
     let texts = limits.iter().map(|(text, _)| text.as_str());
     let label = std::iter::once(name.as_str())
         .chain(texts)
         .collect::<Vec<_>>()
         .join(" ");
-    h_flex()
+    let line = h_flex()
         .id(id(format!(
             "limits-{environment_id}-{}-{}",
             used.harness, used.provider
@@ -82,6 +85,6 @@ fn line(used: &UsagePageDataItem, environment_id: &str, machine: &str, cx: &App)
                 .into_iter()
                 .map(|(text, tone)| div().text_color(color(tone)).child(text)),
         )
-        .test_support()
-        .into_any_element()
+        .test_support();
+    Some(line.into_any_element())
 }

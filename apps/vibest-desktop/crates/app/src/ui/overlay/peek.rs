@@ -33,6 +33,7 @@ fn open(store: Entity<Store>, environment_id: &str, session_id: &str, window: &m
     };
     let key = session_tab_key(environment_id, session_id);
     let terminal = cx.new(|cx| TerminalPane::new(store.clone(), key, window, cx));
+    store.update(cx, |store, _| store.cover_panes(terminal.entity_id()));
     let peek = cx.new(|cx| {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         Peek {

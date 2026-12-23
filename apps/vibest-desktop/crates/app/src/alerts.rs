@@ -60,9 +60,8 @@ pub fn follow(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
 }
 
 fn tell(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut Window, cx: &mut App) {
-    let layout = store.read(cx).shown_layout().filter(|_| window.is_window_active());
-    let shown = layout.iter().flat_map(|layout| layout.shown());
-    let looking: Vec<&str> = shown.map(|(pane, _)| pane).collect();
+    let looking = store.read(cx).looked_at(window).into_iter();
+    let looking: Vec<&str> = looking.map(|(_, pane)| pane).collect();
     let news = news(before, after, &looking);
     let settings = settings::get(cx);
     let sounds = [
