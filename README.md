@@ -1,6 +1,6 @@
 # Vibest
 
-**The multi-agent harness for your terminal.** One coding agent starts others, messages them and gets their answers back, across Claude Code, Grok Build, Pi, Antigravity and OpenCode. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
+**The multi-agent harness.** One coding agent starts others, messages them and gets their answers back, across Claude Code, Grok Build, Pi, Antigravity and OpenCode. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
 
 ## Get started
 
