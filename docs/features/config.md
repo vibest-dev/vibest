@@ -2,8 +2,8 @@
 
 `~/.vibest/vibest.json` accepts comments and trailing commas. Vibest reads settings when needed and watches for edits.
 `vibest doctor` names unknown keys and invalid values. An unknown key is ignored. An invalid setting keeps its last
-valid value, with two exceptions: [provider errors](providers.md) can block decisions, and invalid relays prevent a
-new iroh endpoint from opening. A missing file means no settings.
+valid value, with three exceptions: [provider errors](providers.md) can block decisions, invalid relays prevent a
+new iroh endpoint from opening, and an invalid `search` switches the search off. A missing file means no settings.
 
 ## CFG1. Keys
 
@@ -17,6 +17,7 @@ new iroh endpoint from opening. A missing file means no settings.
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                          |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                |
 | `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                       |
+| `search`               | `false` switches the [search](sessions.md#s96-search-what-was-said-in-sessions) off and removes its copy, after `vibest server restart`       |
 | `relays`               | Allowed iroh relays. Restart an active endpoint with `vibest server restart` after editing ([environments.md](environments.md)).              |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect

@@ -335,12 +335,19 @@ content of files.
 Each environment searches its own sessions. One that is away, too old to know the search or gives no answer in 3 s is named
 in `unanswered` with the reason, and the others' rows are shown.
 
-vibestd searches an index of that text, `~/.vibest/search.db`, not the harness's record. It reads a session's
+vibestd searches a copy of that text, `~/.vibest/search.db`, which only the user can read. It reads a session's
 [transcript](#s89-a-sessions-transcript) from the last message it knows on when a turn ends and when the session is
-archived, and every session once after each start of vibestd, the ones it never read first, resting as long as each read
-took. `unread` counts those that are not read yet. So the index follows the record: a message that was rewound, a
-conversation left behind by `/clear` or a handoff, or a record its harness deleted leaves the search too. The file holds
-nothing else: with it deleted, vibestd builds it again at the next start.
+archived, and every session once after each start of vibestd, the ones it never read first. `unread` counts those that are
+not read yet. A worker beside vibestd does the reading and the searching: one conversation at a time, a file in steps of
+4 MB with a rest after each as long as the step took. It ends after a minute without work, and with vibestd.
+
+The copy follows the record: a message that was rewound and a conversation left behind by `/clear` or a handoff leave the
+search. So does a conversation whose record its harness deleted, because it cannot be opened any more: Claude Code removes
+old conversations by itself after some weeks.
+
+What was said can hold a secret that somebody pasted, and the copy holds it too. `"search": false` in
+[vibest.json](config.md) and `vibest server restart` remove the copy and switch the search off. With only `search.db`
+deleted, vibestd builds it again at the next start.
 
 The web app's **Search** page shows the same rows, and opens a session's conversation at the found message with the text
 selected. When the text is inside a folded step, the page shows the start of the message.
