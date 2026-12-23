@@ -4,7 +4,8 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::{
-    Action, App, InteractiveElement, KeyBinding, KeyContext, Keystroke, ParentElement, Styled, Window, div, px,
+    Action, App, InteractiveElement, IntoElement, KeyBinding, KeyContext, Keystroke, ParentElement, Styled, Window,
+    div, px,
 };
 
 use super::Opens;
