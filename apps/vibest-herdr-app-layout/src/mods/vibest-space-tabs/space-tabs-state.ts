@@ -1,8 +1,8 @@
+import { threadTitle } from "@vibest/state/thread-title"
 import type { PaneInfo, SpaceInfo } from "herdr"
 
 import { withControlNames } from "../../shared/control-name.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
-import { threadTitle } from "../../shared/thread-title.ts"
 
 export interface SpaceTab {
   readonly key: string

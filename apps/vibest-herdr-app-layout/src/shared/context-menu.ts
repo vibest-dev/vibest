@@ -1,3 +1,4 @@
+import { confirmTitle, nameList } from "@vibest/state/confirm-text"
 import { PANEL_LABELS } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
@@ -5,7 +6,6 @@ import { runningAgents, sameSession, type SessionRef, type VibestSession } from 
 import type { AsyncContext } from "gpui-kit"
 import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 
-import { confirmTitle, nameList } from "./confirm-text.ts"
 import {
   type ContextMenuAction,
   type ContextMenuItem,

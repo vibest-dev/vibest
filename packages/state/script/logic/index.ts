@@ -1,3 +1,4 @@
+import { confirmText } from "./confirm-text.ts"
 import { gitRefs } from "./git-refs.ts"
 import { panelState } from "./panel-state.ts"
 import { panelTabs } from "./panel-tabs.ts"
@@ -8,6 +9,7 @@ import { start } from "./start.ts"
 import { worktrees } from "./worktrees.ts"
 
 export const logic = () => ({
+  "confirm-text": confirmText(),
   "git-refs": gitRefs(),
   "panel-state": panelState(),
   "panel-tabs": panelTabs(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { confirmTitle, nameList } from "./confirm-text.ts"
+import { confirmTitle, nameList } from "../src/confirm-text.ts"
 
 describe("confirm dialog text", () => {
   it("keeps a short title whole", () => {

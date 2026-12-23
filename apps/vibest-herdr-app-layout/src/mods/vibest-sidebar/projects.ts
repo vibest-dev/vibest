@@ -1,8 +1,8 @@
+import { confirmTitle } from "@vibest/state/confirm-text"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
 
-import { confirmTitle } from "../../shared/confirm-text.ts"
 import { confirmStop } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
