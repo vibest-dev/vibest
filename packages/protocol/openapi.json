@@ -7062,16 +7062,13 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | MessageNotQueued | EnvironmentNotFound | EndpointNotFound",
+            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MessageNotQueuedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
@@ -7085,11 +7082,14 @@
             }
           },
           "409": {
-            "description": "EnvironmentIncompatible | ProtocolRejected",
+            "description": "MessageNotQueued | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageNotQueuedEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
                     },

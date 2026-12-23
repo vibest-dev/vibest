@@ -685,7 +685,7 @@ export type TakenBack = typeof TakenBack.Type
 export class MessageNotQueued extends GuidedError<MessageNotQueued>()(
   "MessageNotQueued",
   { sessionId: Schema.String, messageId: Schema.Number },
-  404,
+  409,
   (e) => ({
     message: `message ${e.messageId} to ${e.sessionId} is not waiting, or another agent sent it`,
     action: "Read the session's queue again; nothing was taken back.",
