@@ -6,9 +6,14 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { writeCodeFile } from "@vibest/cli/fakes/fakes"
 import { asCli, servedOnTestLayer } from "@vibest/cli/fakes/rpc-helpers"
-import { connect, HttpConnector } from "@vibest/client/client"
+import { cliHeaders, connect, HttpConnector, withHeaders } from "@vibest/client/client"
 import { Config } from "@vibest/core/config"
+import { session as draftSession } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { newSessionId } from "@vibest/core/fakes/ids"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { SessionStore } from "@vibest/core/session/store"
+import { DIRECTORY_HEADER } from "@vibest/schema/headers"
 import { Layout } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { fakeMcpScript } from "@vibest/util/fakes/fake-mcp"
@@ -515,6 +520,34 @@ const digest = ${JSON.stringify(skillDigest)}`,
         }
       }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
+  )
+
+  it.effect("a user's script asks tools.vibest about the project of its folder, and needs no project of its own", () =>
+    Effect.gen(function* () {
+      const layout = yield* Layout
+      const store = yield* SessionStore.Service
+      const raw = yield* connect(layout.socket)
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+      const sessionId = newSessionId()
+      yield* store.insertSession(draftSession(sessionId), projectId)
+      yield* store.insertSession(draftSession(newSessionId()), yield* projectOf(yield* makeRepository))
+
+      const run = (directory: string, code: string) =>
+        withHeaders(raw["server.codemode"]["experimental.codemode.execute"]({ headers: {}, payload: { code } }), {
+          ...cliHeaders(),
+          [DIRECTORY_HEADER]: directory,
+        }).pipe(Effect.map((ran) => (ran.outcome === "succeeded" ? ran.value : ran)))
+
+      const asked = yield* run(
+        repo,
+        `const [listed, project] = await Promise.all([tools.vibest.session_list({}), tools.vibest.project_current({})]);
+           return { sessions: listed.data.map((row) => row.sessionId), projectId: project.projectId };`,
+      )
+
+      assert.deepStrictEqual(asked, { sessions: [sessionId], projectId })
+      assert.strictEqual(yield* run(yield* makeRepository, "return 1;"), 1)
+    }).pipe(Effect.provide(servedOnTestLayer())),
   )
 
   it.effect(
