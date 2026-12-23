@@ -324,6 +324,7 @@ pub fn environment_of(event: &Event) -> &str {
         SessionRemoved,
         SessionStatus,
         SessionTranscriptChanged,
+        SessionRequestChanged,
         EnvironmentUpdated,
         RuntimeStatus,
         HarnessUpdated,
