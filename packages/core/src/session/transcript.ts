@@ -91,8 +91,8 @@ export const layer = Layer.effect(
       if (harnessSessionId === null) return { harness, supported: true }
       const local = relativeTo(directory)
 
-      const read = (from: number) =>
-        reader({ userHome, directory, harnessSessionId }, from).pipe(
+      const read = (from: number, onePart = false) =>
+        reader({ userHome, directory, harnessSessionId }, from, onePart).pipe(
           Effect.map((messages): Messages => messages.map((m) => ({ ...m, parts: m.parts.map(local) }))),
         )
 
@@ -161,7 +161,7 @@ export const layer = Layer.effect(
         const { conversation } = yield* source(sessionId)
 
         if (at === undefined || at.key !== conversation?.key) return yield* new T.PartNotFound({ part: ref })
-        const messages = yield* conversation.read(at.at)
+        const messages = yield* conversation.read(at.at, true)
         const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
