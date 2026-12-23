@@ -12,8 +12,8 @@ use gpui_kit::component::setting::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyView, App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
-    Styled, Window, div,
+    AnyView, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled,
+    Window, div,
 };
 
 use self::keyboard::Waiting;
@@ -71,6 +71,7 @@ impl Render for SettingsView {
                 look::page(&self.fonts, cx),
                 keyboard::page(&self.waiting, cx),
                 alerts::page(),
+                machines::page(&self.store, cx),
             ])))
     }
 }

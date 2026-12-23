@@ -90,13 +90,17 @@ and finds an issue by its words.
 
 ## Attention and Automation
 
-Attention lists every open item of every project, with the session that asks and its form; an answer sent there resolves
-the item. An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next
-run.
+Attention lists every open item of every project, with the issue, the session that asks, its last message and its form;
+an answer sent there resolves the item. "Open session" shows the session, or the project's start page when no session
+asks. An item of a disconnected machine stays, and takes no answer.
+
+Automation lists every automation: the active ones first, then the paused and the finished ones. Beside the list, the
+chosen one says when it runs, what it does and how its last run went. It can be paused, resumed and run at once there,
+and it leads to the session that created it. What vibest refuses shows as a message in the corner of the window.
 
 ## Settings
 
-A page each for the look, the keyboard and the alerts. A change shows at once and is there after a restart. The files are
+A page each for the look, the keyboard, the alerts and the machines. A change shows at once and is there after a restart. The files are
 in `desktop` in the vibest home, and hold only what differs from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
@@ -112,3 +116,10 @@ them.
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
 There is no message about the session you are looking at, and none about an agent that another agent started.
+
+## Machines
+
+The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
+reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
+from it. When it has no vibest or an older one, or needs a login, the page gives the command to run; the client starts no
+upgrade by itself.
