@@ -1,6 +1,6 @@
 //! The sidebar (herdr-app vibest-sidebar-header, vibest-sidebar, vibest-sidebar-footer): the traffic lights and the
 //! sidebar toggle; Attention and Automation with their counts; Projects, each an app-icon tile with its status word and
-//! a card with more beside it; the machines that are not connected; Spaces; and the settings button at the bottom.
+//! a card with more beside it; the machines that are not connected; and the settings button at the bottom.
 
 use std::path::Path;
 use std::time::Duration;
@@ -371,13 +371,6 @@ pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
         false,
         cx,
     );
-    let add_space = icon_button(
-        "add-space",
-        "plus",
-        "Spaces are herdr-app terminals; open them in herdr-app",
-        false,
-        cx,
-    );
     v_flex()
         .w(px(WIDTH))
         .h_full()
@@ -401,7 +394,6 @@ pub fn sidebar(desktop: &mut Desktop, cx: &mut Context<Desktop>) -> AnyElement {
                         .children(empty)
                         .children(projects)
                         .children(links)
-                        .child(heading("Spaces", String::new(), add_space, cx))
                         .child(div().flex_none().h(px(BOTTOM))),
                 )
                 .on_prepaint(desktop.sidebar_lists.measure(|size| size.height, cx)),
