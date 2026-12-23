@@ -23,6 +23,18 @@ panel, widths and window place, from `desktop/state.json` in the vibest home.
 
 ## Terminals
 
+A project's sessions and terminals share one row of tabs. A session's tab shows the terminal it runs in. A terminal
+without a session is a shell that herdr-core runs in the project's folder, on this computer or on the project's other
+machine. Its tab has the title its program gives it, else its number, until a person names it.
+
+Such a terminal belongs to the project, not to the window: it runs on when the app quits, and its tab is there again at
+the next start. `exit` closes the tab. Closing the tab ends the terminal, after a question that names what still runs in
+it. The next terminal then has the keyboard. A session that starts in a terminal takes over its tab.
+
+A relative path in a terminal opens from the folder the terminal is in at that moment. Without a herdr-core, or with one
+that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no
+installer itself.
+
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its open sessions, and each machine with its status. A

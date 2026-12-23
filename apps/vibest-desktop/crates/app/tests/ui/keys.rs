@@ -2,10 +2,11 @@
 
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
-use serde_json::Value;
+use serde_json::{Value, json};
 use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::store::{Page, PanelMode};
-use vibest_state::project_tabs::{LiveTerminal, TabEntry};
+use vibest_state::project_tabs::terminal_tab_key;
+use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
 use crate::{click, frame, groups_of, open_window, press, snapshot_of, tab};
 
@@ -47,18 +48,23 @@ fn a_persons_keys_change_single_commands_and_leave_the_rest(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
-fn a_terminals_tab_takes_a_name_and_closes(cx: &mut TestAppContext) {
+fn the_keys_step_through_the_tabs_and_name_a_terminal(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let group = groups_of(&snapshot).remove(0);
     let (window, store) = open_window(cx, snapshot);
-    let zsh = LiveTerminal {
-        environment_id: group.tops[0].environment_id().into(),
-        project_key: group.key.clone(),
-        terminal_id: "t1".into(),
-        title: "zsh".into(),
-    };
-    let key = zsh.key();
-    store.update(cx, |store, cx| store.open_terminal(zsh, cx));
+    let home = &group.members[0];
+    let zsh = json!({
+        "address": "t90", "state": "live", "created_ms": 1, "cwd": "/", "labels": labels(home.project.id()),
+    });
+    let key = terminal_tab_key(&home.place.environment_id, "t90");
+    store.update(cx, |store, cx| {
+        let put = |terminals: &mut CoreTerminals| {
+            terminals.put(&zsh);
+            true
+        };
+        store.change_terminals(put, cx);
+        store.select_tab(&group.key, &key, cx);
+    });
     let shown = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.tab().cloned()).unwrap();
     press(cx, window, "cmd-}");
     assert_eq!(format!("tab-{}", shown(cx).key()), tab(&group.tops[0]));
@@ -72,11 +78,6 @@ fn a_terminals_tab_takes_a_name_and_closes(cx: &mut TestAppContext) {
     press(cx, window, "enter");
     frame(cx, window);
     assert_eq!(shown(cx).label(), "server");
-
-    click(cx, window, format!("close-tab-{key}"));
-    store.read_with(cx, |store, _| {
-        assert!(store.tabs(&group.key).iter().map(TabEntry::key).all(|open| open != key));
-    });
 }
 
 /// The layout gives Cmd-D back to the program in the terminal; here it splits a pane.

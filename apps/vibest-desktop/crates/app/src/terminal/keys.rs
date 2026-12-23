@@ -1,8 +1,11 @@
 //! The terminal's own keys, as in herdr-app on a Mac. Every other key goes to the program.
 
+pub use gpui_kit::base::input::{Copy, Paste, SelectAll};
 use gpui_kit::{Action, App, KeyBinding, NoAction, actions};
 
-actions!(terminal, [Find, SelectAll, Copy, Paste, PasteImage]);
+use super::look::{self, OptionKey};
+
+actions!(terminal, [Find, PasteImage]);
 
 /// Types text into the terminal: a Mac editing key as the control characters shells read.
 #[derive(Clone, PartialEq, Action)]
@@ -29,4 +32,36 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("tab", NoAction, here),
         KeyBinding::new("shift-tab", NoAction, here),
     ]);
+}
+
+/// Whether the Option key that is held is Alt for the programs. Asked while a key press is handled.
+pub fn option_is_alt(cx: &App) -> bool {
+    match look::get().option_key {
+        OptionKey::On => true,
+        OptionKey::Off => false,
+        OptionKey::Auto => US_KEYBOARDS.contains(&cx.keyboard_layout().id()),
+        OptionKey::Left => held(LEFT_OPTION),
+        OptionKey::Right => held(RIGHT_OPTION),
+    }
+}
+
+const US_KEYBOARDS: [&str; 4] = [
+    "com.apple.keylayout.US",
+    "com.apple.keylayout.USInternational",
+    "com.apple.keylayout.ABC",
+    "com.apple.keylayout.ABC-India",
+];
+
+/// NX_DEVICELALTKEYMASK and NX_DEVICERALTKEYMASK of IOLLEvent.h.
+const LEFT_OPTION: usize = 0x20;
+const RIGHT_OPTION: usize = 0x40;
+
+fn held(option: usize) -> bool {
+    #[cfg(target_os = "macos")]
+    let flags = objc2::MainThreadMarker::new()
+        .and_then(|main| objc2_app_kit::NSApplication::sharedApplication(main).currentEvent())
+        .map_or(0, |event| event.modifierFlags().bits());
+    #[cfg(not(target_os = "macos"))]
+    let flags = 0;
+    flags & option != 0
 }

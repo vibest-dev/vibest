@@ -13,7 +13,7 @@ use vibest_state::project_tabs::TabEntry;
 
 use crate::store::{PanelMode, Store, session_of};
 use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
-use crate::ui::overlay::confirm::rename;
+use crate::terminals;
 use crate::ui::parts::{
     Reveal, bar, card_tab, color, harness_label, harness_tile, icon, icon_button, id, machine_icon, tip, tone,
 };
@@ -67,9 +67,9 @@ impl Tabs {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click({
                 let store = self.store.clone();
-                move |_, _, cx| {
+                move |_, window, cx| {
                     cx.stop_propagation();
-                    store.update(cx, |store, cx| store.close_tab(&project, &tab, cx));
+                    terminals::close(&store, &project, std::slice::from_ref(&tab), window, cx);
                 }
             });
         tip(button, "Close tab").test_support().into_any_element()
@@ -215,19 +215,4 @@ impl Render for Tabs {
         .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
         .children(show_panel)
     }
-}
-
-/// Asks for a name for the terminal on screen. A session has the title it gave itself.
-pub fn rename_shown(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
-    let shown = store.read(cx);
-    let Some((group, tab @ TabEntry::Terminal { .. })) = shown.group().zip(shown.tab()) else {
-        return cx.propagate();
-    };
-    let (project, key, name) = (group.key.clone(), tab.key(), tab.label().to_string());
-    let store = store.clone();
-    let on_name = move |name: String, _: &mut Window, cx: &mut App| {
-        let name = Some(name).filter(|name| !name.is_empty());
-        store.update(cx, |store, cx| store.rename_tab(&project, &key, name, cx));
-    };
-    rename("Rename terminal", name, on_name, window, cx);
 }
