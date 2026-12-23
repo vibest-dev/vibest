@@ -28,7 +28,7 @@ use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
-use crate::{alerts, glass, keys, terminals};
+use crate::{alerts, glass, keys, motion, terminals};
 
 /// Starts vibest (`$SHELL -lic 'vibest server start'`) and wakes the connection loop.
 pub type Start = Arc<dyn Fn() + Send + Sync>;
@@ -133,7 +133,7 @@ impl Shell {
         split.then(|| store.main_share())
     }
 
-    fn page(&self, widths: Widths, cx: &Context<Self>) -> AnyElement {
+    fn page(&self, widths: Widths, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
         let hub = match store.page() {
             Page::Attention => Some(self.attention.clone().into_any_element()),
@@ -145,7 +145,7 @@ impl Shell {
             return hub;
         }
         if store.project().is_some() {
-            return self.project(store.panel_mode(), widths, cx);
+            return self.project(store.panel_mode(), widths, window, cx);
         }
         let empty = if !store.snapshot().state.note.is_empty() {
             div().into_any_element()
@@ -169,15 +169,32 @@ impl Shell {
             .into_any_element()
     }
 
-    fn project(&self, mode: PanelMode, widths: Widths, cx: &Context<Self>) -> AnyElement {
-        let conversation = (mode != PanelMode::Panel).then(|| room(widths.main, self.workspace.clone()));
-        let edge = (mode == PanelMode::Split).then(|| divider("panel-edge", PanelEdge));
-        let panel = match mode {
-            PanelMode::Split => Some(widths.panel),
-            PanelMode::Panel => Some(widths.main),
-            PanelMode::Chat | PanelMode::Hidden => None,
+    /// The conversation takes its new width at once, so that its terminal is resized once; the panel slides over what
+    /// it leaves, or uncovers what it gets.
+    fn project(&self, mode: PanelMode, widths: Widths, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let page = widths.page();
+        let panes = match mode {
+            PanelMode::Panel => vec![room(page, self.panel.clone())],
+            PanelMode::Chat => vec![room(page, self.workspace.clone())],
+            PanelMode::Split | PanelMode::Hidden => {
+                let store = self.store.read(cx);
+                let name = format!("panel-{}", store.group().map_or("", |group| group.key.as_str()));
+                let sidebar = store.sidebar_open().then(|| store.sidebar_width());
+                let beside = share_out(width(window), sidebar, Some(store.main_share())).panel;
+                let open = motion::opened(name, mode == PanelMode::Split, window, cx);
+                let shown = open * (GAP + beside);
+                let panel = h_flex()
+                    .h_full()
+                    .child(divider("panel-edge", PanelEdge))
+                    .child(room(beside, self.panel.clone()));
+                let conversation = room(widths.main, self.workspace.clone());
+                let mut panes = vec![uncovered(page - shown, open, conversation)];
+                if open > 0. {
+                    panes.push(uncovered(shown, open, panel));
+                }
+                panes
+            }
         };
-        let panel = panel.map(|width| room(width, self.panel.clone()));
         h_flex()
             .flex_1()
             .h_full()
@@ -191,9 +208,7 @@ impl Shell {
                 let share = shown.main / (shown.main + shown.panel);
                 this.store.update(cx, |store, cx| store.set_main_share(share, cx));
             }))
-            .children(conversation)
-            .children(edge)
-            .children(panel)
+            .children(panes)
             .into_any_element()
     }
 
@@ -271,8 +286,18 @@ fn width(window: &Window) -> f32 {
 }
 
 /// A pane's room, which its view fills.
-fn room(width: f32, pane: impl IntoElement) -> impl IntoElement {
+fn room(width: f32, pane: impl IntoElement) -> Div {
     div().flex().flex_none().h_full().w(scaled(width)).child(pane)
+}
+
+/// So much of a pane as shows while it, or the one beside it, is on its way.
+fn uncovered(width: f32, open: f32, pane: impl IntoElement) -> Div {
+    room(width, pane).when(moving(open), |room| room.overflow_hidden())
+}
+
+/// A pane that stands is not cut at its edges.
+fn moving(open: f32) -> bool {
+    open > 0. && open < 1.
 }
 
 /// Lets a key open an overlay, once that is built.
@@ -287,9 +312,19 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         next_frame();
         let store = self.store.read(cx);
-        let sidebar = store.sidebar_open().then(|| store.sidebar_width());
-        let widths = share_out(width(window), sidebar, self.share(cx));
-        let sidebar = sidebar.map(|_| room(widths.sidebar, self.sidebar.clone()));
+        let (shown, chosen) = (store.sidebar_open(), store.sidebar_width());
+        let widths = share_out(width(window), shown.then_some(chosen), self.share(cx));
+        let open = motion::opened("sidebar", shown, window, cx);
+        let sidebar = (open > 0.).then(|| {
+            let wide = share_out(width(window), Some(chosen), self.share(cx)).sidebar;
+            let sidebar = h_flex()
+                .h_full()
+                .child(room(wide, self.sidebar.clone()))
+                .child(divider("sidebar-edge", SidebarEdge));
+            uncovered(open * (wide + GAP), open, sidebar).justify_end()
+        });
+        let page = room(widths.page(), self.page(widths, window, cx));
+        let banner = self.banner(cx);
         let window = h_flex()
             .relative()
             .size_full()
@@ -310,27 +345,24 @@ impl Render for Shell {
                 this.store
                     .update(cx, |store, cx| store.set_sidebar_width(shown.sidebar, cx));
             }));
-        let window = self
-            .actions(window)
-            .when_some(sidebar, |el, sidebar| {
-                el.child(sidebar).child(divider("sidebar-edge", SidebarEdge))
-            })
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .py(scaled(EDGE))
-                    .children(self.banner(cx))
-                    .child(
-                        h_flex()
-                            .id("page")
-                            .flex_1()
-                            .min_h_0()
-                            .child(self.page(widths, cx))
-                            .test_support(),
-                    ),
-            );
+        let window = self.actions(window).children(sidebar).child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .py(scaled(EDGE))
+                .children(banner)
+                .child(
+                    h_flex()
+                        .id("page")
+                        .flex_1()
+                        .min_h_0()
+                        .justify_end()
+                        .when(moving(open), |page| page.overflow_hidden())
+                        .child(page)
+                        .test_support(),
+                ),
+        );
         #[cfg(feature = "driver")]
         let window = window.child(traffic_lights());
         window
