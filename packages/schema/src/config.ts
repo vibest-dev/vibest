@@ -143,7 +143,7 @@ export const Info = Schema.Struct({
   defaultVibestAgent: Schema.optional(
     Setting.annotate({
       description:
-        "The agent a new root session (bare vibest) runs as, preselected in its picker (default general); vibest run starts general",
+        "The agent a new root session (bare vibest) runs as; unset, an interactive terminal asks each time. vibest run starts general",
     }),
   ),
   providers: Schema.optional(ConfigProvider.Info.annotate({ description: "Model providers, keyed by provider id" })),
