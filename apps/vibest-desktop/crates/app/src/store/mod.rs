@@ -24,7 +24,7 @@ use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
-use vibest_state::split_layout::Splits;
+use vibest_state::split_layout::{SplitLayout, Splits};
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
@@ -503,7 +503,16 @@ impl Store {
         }
     }
 
-    /// Rearranges the terminals of a tab.
+    /// Moves the panes of the tab on screen, gives them other sizes, or gives one the keyboard. They stay the same ones,
+    /// so nothing is derived again, however often the pointer moves.
+    pub fn arrange_panes(&mut self, change: impl FnOnce(&mut SplitLayout), cx: &mut Context<Self>) {
+        if let Some(tab) = self.tab().map(TabEntry::key) {
+            self.splits.change(&tab, change);
+            cx.notify();
+        }
+    }
+
+    /// Gives a tab another pane, or takes one from it.
     pub fn change_splits(&mut self, change: impl FnOnce(&mut Splits), cx: &mut Context<Self>) {
         change(&mut self.splits);
         self.derive();

@@ -588,8 +588,11 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
 
     let edge = bounds(cx, window, "pane-edge-0").center();
     let to = point(whole.left() + whole.size.width * 0.7, edge.y);
+    let groups = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.groups().as_ptr());
+    let before = groups(cx);
     drag(cx, window, edge, to);
     assert_eq!(share(bounds(cx, window, &left)), [0, 0, 7, 10]);
+    assert_eq!(groups(cx), before, "the projects are not worked out again");
 
     press(cx, window, "cmd-shift-enter");
     until(cx, window, |window| window.try_find(right.clone()).is_none());
