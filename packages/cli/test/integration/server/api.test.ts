@@ -6,7 +6,7 @@ import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { session as draftSession } from "@vibest/core/fakes/db"
-import { projectOf } from "@vibest/core/fakes/directory"
+import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
 import { newSessionId } from "@vibest/core/fakes/ids"
 import { until, writeEnd, joinVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
@@ -18,6 +18,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
+import { DIRECTORY_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Cause, Effect, Exit, Fiber, FileSystem, Path, Ref } from "effect"
@@ -83,6 +84,32 @@ describe("vibest.sock", () => {
 
       assert.include(widened, idA)
       assert.notInclude(widened, idB)
+    }),
+  )
+
+  test(
+    "a user's call is about the project of its folder unless it names one; no repository is global, an unregistered one is refused",
+    Effect.gen(function* () {
+      const raw = yield* client
+      const store = yield* SessionStore.Service
+      const a = yield* makeRepository
+      const [projectA, projectB] = [yield* projectOf(a), yield* projectOf(yield* makeRepository)]
+      const idA = newSessionId()
+      const idB = newSessionId()
+
+      yield* store.insertSession(draftSession(idA), projectA)
+      yield* store.insertSession(draftSession(idB), projectB)
+
+      const status = (directory: string, projectId?: string) =>
+        withHeaders(raw["server.session"]["session.status"]({ headers: {} }), {
+          ...cliHeaders(projectId),
+          [DIRECTORY_HEADER]: directory,
+        }).pipe(Effect.map((statuses) => Object.keys(statuses).sort()))
+
+      assert.deepStrictEqual(yield* status(a), [idA])
+      assert.deepStrictEqual(yield* status(a, projectB), [idB])
+      assert.deepStrictEqual(yield* status(yield* tempDirectory("vibest-no-repository-")), [idA, idB].sort())
+      assert.strictEqual(failureTag(yield* Effect.exit(status(yield* makeRepository))), "ProjectNotFound")
     }),
   )
 

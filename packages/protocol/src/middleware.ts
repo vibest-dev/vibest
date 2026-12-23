@@ -17,7 +17,12 @@ import {
 } from "./errors.ts"
 
 export type CallerIdentity =
-  | { readonly _tag: "Cli"; readonly projectId?: string; readonly declared?: Declared }
+  | {
+      readonly _tag: "Cli"
+      readonly projectId?: string
+      readonly directory?: string
+      readonly declared?: Declared
+    }
   | { readonly _tag: "Tcp"; readonly projectId?: string }
   | {
       readonly _tag: "Session"
