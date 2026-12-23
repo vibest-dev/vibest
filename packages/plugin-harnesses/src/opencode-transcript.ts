@@ -102,6 +102,7 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     FROM session_part part JOIN session_message message ON message.id = part.message_id
     WHERE message.session_id = ${session} AND message.seq >= ${from} ORDER BY part.ordinal`
 
+  const partsOf = Map.groupBy(parts, (part) => part.message)
   const transcript = transcriptBuilder("opencode", opencodeEdits)
 
   const add = (ref: string, time: number, block: Block, n: number) => {
@@ -153,8 +154,8 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
         transcript.user(ref, time, commandParts(ref, "shell", data.command ?? "", shellResult(data)))
         break
       case "assistant": {
-        const stored = parts.flatMap((part) =>
-          part.message === row.id ? [Option.getOrElse(decodeBlock(part.data), () => UNREADABLE)] : [],
+        const stored = (partsOf.get(row.id) ?? []).map((part) =>
+          Option.getOrElse(decodeBlock(part.data), () => UNREADABLE),
         )
 
         ;[...stored, ...(data.content ?? [])].forEach((block, n) => add(ref, time, block, n))
