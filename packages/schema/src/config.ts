@@ -4,6 +4,7 @@ import { ConfigCodemode } from "./config/codemode.ts"
 import { ConfigPlugin } from "./config/plugin.ts"
 import { ConfigProvider } from "./config/provider.ts"
 import { ConfigWorktree } from "./config/worktree.ts"
+import { ProjectId } from "./id.ts"
 import { isJsonObject } from "./json.ts"
 
 export * as Config from "./config.ts"
@@ -150,7 +151,9 @@ export const Info = Schema.Struct({
   codemode: Schema.optional(
     ConfigCodemode.Info.annotate({ description: "CodeMode settings: vibest lists the vibest operations it offers" }),
   ),
-  worktree: Schema.optional(ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees" })),
+  worktree: Schema.optional(
+    ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees and what it runs in them" }),
+  ),
   relays: Schema.optional(
     Relays.annotate({
       description:
@@ -404,17 +407,25 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       )
     } else {
       for (const key of Object.keys(raw.worktree)) {
-        if (key === "directory") continue
+        if (Object.hasOwn(ConfigWorktree.Info.fields, key)) continue
 
         problems.push(`vibest.json worktree key "${key}" is unknown and ignored`)
       }
 
-      const decoded = Schema.decodeUnknownResult(ConfigWorktree.Info)({ directory: raw.worktree.directory })
+      const decoded = Schema.decodeUnknownResult(ConfigWorktree.Info)(raw.worktree)
 
       if (Result.isFailure(decoded)) {
         worktreeInvalid = true
         problems.push(`vibest.json worktree: ${oneLine(decoded.failure.message)}; it is not applied`)
-      } else worktree = decoded.success
+      } else {
+        worktree = decoded.success
+
+        for (const key of Object.keys(worktree.setup ?? {})) {
+          if (Schema.is(ProjectId)(key)) continue
+
+          problems.push(`vibest.json worktree.setup key "${key}" is not a project id, as vibest project ls shows it`)
+        }
+      }
     }
   }
 
