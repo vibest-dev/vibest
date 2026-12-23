@@ -97,8 +97,6 @@ pub struct Store {
     start: Option<launch::Start>,
     panels: Panels,
     panel_mode: PanelMode,
-    /// The issue the Issues page is to show.
-    issue: Option<String>,
     /// The conversation's share of the room it has beside the panel.
     main_share: f32,
     sidebar_open: bool,
@@ -130,7 +128,6 @@ impl Store {
             start: None,
             panels: Panels::new(),
             panel_mode: PanelMode::Split,
-            issue: None,
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
@@ -547,16 +544,6 @@ impl Store {
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
         self.open_item(PanelItem::Tab(tab), true, cx);
-    }
-
-    /// Shows an issue of the project on screen in Issues, which takes it with `take_issue`.
-    pub fn open_issue(&mut self, issue_id: &str, cx: &mut Context<Self>) {
-        self.issue = Some(issue_id.into());
-        self.show_tab(PanelTab::Issues, cx);
-    }
-
-    pub fn take_issue(&mut self) -> Option<String> {
-        self.issue.take()
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

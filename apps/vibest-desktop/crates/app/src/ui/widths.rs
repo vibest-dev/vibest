@@ -11,6 +11,16 @@ pub struct Widths {
     pub panel: f32,
 }
 
+impl Widths {
+    /// All of the room beside the sidebar.
+    pub fn page(&self) -> f32 {
+        match self.panel {
+            0. => self.main,
+            panel => self.main + GAP + panel,
+        }
+    }
+}
+
 /// `sidebar` is the width the person chose for it, None while it is hidden; `share` is the conversation's part of the
 /// room it has beside the panel, None for a page of one pane.
 ///
