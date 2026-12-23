@@ -1,9 +1,13 @@
 //! The Changes page, on a repository whose git is played from memory.
 
+use std::sync::{Arc, Mutex};
+
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, Window, WindowHandle};
+use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
+use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
@@ -56,11 +60,31 @@ fn answer(command: &Command) -> Output {
 }
 
 fn open_changes(cx: &mut TestAppContext) -> (WindowHandle<Root>, Entity<Store>) {
+    let (window, store, _) = open_on(cx, Exec::fake(answer), Value::Null);
+    (window, store)
+}
+
+/// Opens the page with the reviews that were kept at the last start.
+fn open_on(cx: &mut TestAppContext, exec: Exec, reviews: Value) -> (WindowHandle<Root>, Entity<Store>, FakeVibestd) {
     let snapshot = snapshot_of("focus");
     let vibestd = with_screens(&snapshot);
-    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), Exec::fake(answer));
-    store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx));
-    (window, store)
+    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), exec);
+    store.update(cx, |store, cx| {
+        store.keep("reviews", reviews, cx);
+        store.show_tab(PanelTab::Changes, cx);
+    });
+    (window, store, vibestd)
+}
+
+/// Writes a comment on the first line of the open file.
+fn comment(cx: &mut TestAppContext, window: WindowHandle<Root>, text: &str) {
+    let first = ("add-annotation", 0usize);
+    until(cx, window, |window| window.try_find(first).is_some());
+    click(cx, window, first);
+    until(cx, window, |window| shows(window, "comment-keep"));
+    cx.update_window(window.into(), |_, window, cx| window.input(text, cx))
+        .unwrap();
+    click(cx, window, "comment-keep");
 }
 
 fn shows(window: &Window, id: &str) -> bool {
@@ -96,4 +120,92 @@ fn a_branch_that_is_not_checked_out_shows_its_commits(cx: &mut TestAppContext) {
     until(cx, window, |window| {
         shows(window, "change-Commits-README.md") && !shows(window, "change-Staged-src/staged.rs")
     });
+}
+
+#[gpui_kit::test]
+fn the_comments_go_to_the_agent_in_one_message(cx: &mut TestAppContext) {
+    let (window, store, vibestd) = open_on(cx, Exec::fake(answer), Value::Null);
+    let (session, environment) = store.read_with(cx, |store, _| {
+        let session = store.session().unwrap();
+        (session.id().to_string(), session.environment_id().to_string())
+    });
+    let send = format!("POST /api/session/{session}/send");
+    let ack = json!({ "sessionId": session, "environmentId": environment });
+    vibestd.data().answers.insert(send.clone(), ack);
+
+    until(cx, window, |window| shows(window, "change-Unstaged-src/a.rs"));
+    click(cx, window, "change-Unstaged-src/a.rs");
+    comment(cx, window, "Say what it does.");
+    until(cx, window, |window| shows(window, "shown-comment-1"));
+    click(cx, window, "change-Staged-src/staged.rs");
+    comment(cx, window, "Not here.");
+    until(cx, window, |window| shows(window, "shown-comment-2"));
+    click(cx, window, "comments");
+    until(cx, window, |window| {
+        shows(window, "listed-comment-1") && shows(window, "listed-comment-2")
+    });
+    click(cx, window, "listed-remove-2");
+    click(cx, window, "comments-send");
+    until(cx, window, |window| shows(window, "listed-sent-1"));
+
+    let sent = |vibestd: &FakeVibestd| -> Vec<String> {
+        let texts = vibestd.asked(&send).into_iter().map(|request| request.body.unwrap());
+        texts.map(|body| body["text"].as_str().unwrap().to_string()).collect()
+    };
+    let first = sent(&vibestd);
+    assert_eq!(first.len(), 1);
+    assert!(first[0].starts_with("Please go through these comments on the changes of feature in /"));
+    assert!(first[0].ends_with("\nsrc/a.rs, line 1:\n```diff\n fn main() {\n```\nSay what it does.\n"));
+
+    // What was sent stays out of the next message until it is edited.
+    click(cx, window, "change-Staged-src/staged.rs");
+    comment(cx, window, "Nor here.");
+    click(cx, window, "comments-send");
+    until(cx, window, |_| sent(&vibestd).len() == 2);
+    assert!(!sent(&vibestd)[1].contains("src/a.rs"));
+    until(cx, window, |window| shows(window, "listed-sent-2"));
+    click(cx, window, "listed-edit-1");
+    until(cx, window, |window| shows(window, "comment-keep"));
+    cx.update_window(window.into(), |_, window, cx| window.input("Please. ", cx))
+        .unwrap();
+    click(cx, window, "comments-send");
+    until(cx, window, |_| sent(&vibestd).len() == 3);
+    let last = sent(&vibestd).pop().unwrap();
+    assert!(last.contains("Please.") && last.contains("src/a.rs") && !last.contains("src/staged.rs"));
+}
+
+#[gpui_kit::test]
+fn comments_and_seen_files_outlive_a_restart(cx: &mut TestAppContext) {
+    let version = Arc::new(Mutex::new("one"));
+    let now = version.clone();
+    let exec = Exec::fake(
+        move |command| match command.argv.iter().any(|word| word.contains("hash-object")) {
+            true => Output {
+                code: Some(0),
+                stdout: now.lock().unwrap().as_bytes().to_vec(),
+                ..Output::default()
+            },
+            false => answer(command),
+        },
+    );
+    let (window, store, _) = open_on(cx, exec.clone(), Value::Null);
+    until(cx, window, |window| shows(window, "change-Unstaged-src/a.rs"));
+    click(cx, window, "change-Unstaged-src/a.rs");
+    comment(cx, window, "Say what it does.");
+    click(cx, window, "changes-seen");
+    until(cx, window, |window| shows(window, "seen-src/a.rs"));
+    let kept = store.read_with(cx, |store, _| store.kept::<Value>("reviews").unwrap());
+
+    let (window, _, _) = open_on(cx, exec, kept);
+    until(cx, window, |window| shows(window, "seen-src/a.rs"));
+    click(cx, window, "change-Unstaged-src/a.rs");
+    until(cx, window, |window| shows(window, "shown-comment-1"));
+    // The agent changes the file again.
+    *version.lock().unwrap() = "two";
+    click(cx, window, "changes-refresh");
+    until(cx, window, |window| !shows(window, "seen-src/a.rs"));
+    assert!(
+        cx.update_window(window.into(), |_, window, _| shows(window, "shown-comment-1"))
+            .unwrap()
+    );
 }

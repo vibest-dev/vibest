@@ -103,6 +103,13 @@ staged files, the unstaged ones, and those of the commits since main, each with 
 A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
 nothing is changed or git cannot be read.
 
+The plus beside a line of the diff writes a comment on that line, or on all lines that are marked by a drag over their
+numbers. It stands below its lines and moves with them. The bar at the bottom counts the comments on the shown worktree
+or branch, over all its files, and unfolds them as a list: a click there leads to the lines, and each comment can be
+edited or removed. Send gives them in one message to the agent of the open conversation, or to another one of the
+project; the message names the file, the lines and their text. What was sent goes out again only after it was edited. A
+file marked as seen has a tick in the list until it changes. Comments and ticks are there again at the next start.
+
 Library shows what a person reads in the project's vibest folder: the five newest files as small pages, and all of them
 as a list with folders that open, sorted by name, size or date. A click opens the file in Files.
 

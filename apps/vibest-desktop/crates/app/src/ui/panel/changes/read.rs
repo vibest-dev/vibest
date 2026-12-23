@@ -1,5 +1,7 @@
 //! What git says about the branch the Changes page shows.
 
+use std::collections::HashMap;
+
 use vibest_state::changes::{
     BranchOption, ChangedFile, Commits, FileGroup, FileStatus, GroupKind, RepositoryBranches, Selection, Target,
     changed_files, file_groups, repository_options, shown_branch, untracked_files,
@@ -12,6 +14,12 @@ use crate::exec::{Command, Exec};
 /// The files git does not know, each with its lines. Git ends with 1 for every file that is not empty.
 const UNTRACKED: &str = "git ls-files --others --exclude-standard -z |
   xargs -0 -n 1 git -c core.quotepath=false diff --no-index --numstat -- /dev/null 2>/dev/null; true";
+
+/// What each file is now: its hash in the worktree, or on the branch when there is one.
+const VERSIONS: &str = r#"branch=$1; shift; for file do
+  if [ "$branch" ]; then git rev-parse -q --verify "$branch:$file"; else git hash-object -- "$file"; fi 2>/dev/null ||
+    echo gone
+done"#;
 
 #[derive(Clone, Debug)]
 pub struct Read {
@@ -152,6 +160,24 @@ async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Res
 }
 
 impl Read {
+    /// The same for a worktree or a branch at every read, on whichever machine it is.
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.on.as_deref().unwrap_or_default(), self.branch.key)
+    }
+
+    /// What tells whether these files changed since the last time.
+    pub async fn versions(&self, exec: &Exec, files: Vec<String>) -> Result<HashMap<String, String>, String> {
+        if files.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let branch = self.branch.reference.as_deref().unwrap_or_default();
+        let mut argv = vec!["sh", "-c", VERSIONS, "sh", branch];
+        argv.extend(files.iter().map(String::as_str));
+        let command = Command::new(self.on.as_deref(), Some(&self.branch.path), &argv);
+        let versions = exec.run(command).await?.text();
+        Ok(files.into_iter().zip(versions.lines().map(String::from)).collect())
+    }
+
     pub fn file(&self, selection: &Selection) -> Option<&ChangedFile> {
         let group = self.groups.iter().find(|group| group.kind == selection.group)?;
         group.files.iter().find(|file| file.path == selection.path)

@@ -1,5 +1,6 @@
 //! The Changes page: what is changed in a worktree or on a branch, and the diff of one file.
 
+mod comments;
 pub(super) mod read;
 
 use std::collections::{HashMap, HashSet};
@@ -7,7 +8,7 @@ use std::path::Path;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::diff::{Diff, DiffFile, DiffParseOptions, DiffState};
+use gpui_kit::component::diff::{Diff, DiffFile, DiffLineRange, DiffParseOptions, DiffState};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -23,6 +24,7 @@ use vibest_state::changes::{
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::worktrees::OwnerSession;
 
+use self::comments::Comments;
 use self::read::{Read, read};
 use super::files::{on_screen, status_color, status_letter};
 use crate::exec::Exec;
@@ -66,6 +68,7 @@ pub struct Changes {
     open: Option<Selection>,
     shown: Shown,
     diff: Entity<DiffState>,
+    comments: Comments,
     following: Option<Task<()>>,
     loading: Option<Task<()>>,
     asking: Option<Task<()>>,
@@ -81,7 +84,7 @@ enum Row {
 }
 
 impl Changes {
-    pub fn new(store: Entity<Store>, _: &mut Window, cx: &mut Context<Self>) -> Changes {
+    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Changes {
         let mut changes = Changes {
             exec: store.read(cx).exec().clone(),
             target: None,
@@ -94,6 +97,7 @@ impl Changes {
             open: None,
             shown: Shown::default(),
             diff: cx.new(|cx| DiffState::new([], cx)),
+            comments: Comments::new(&store, window, cx),
             following: None,
             loading: None,
             asking: None,
@@ -120,6 +124,8 @@ impl Changes {
             self.read = None;
             self.problem = None;
             self.open = None;
+            self.comments.versions.clear();
+            self.comments.agent = None;
             self.show_patch(Ok(String::new()), cx);
         }
         if !same || self.following.is_none() {
@@ -145,7 +151,16 @@ impl Changes {
                 {
                     watch = Some((folder.clone(), Watch::new(Path::new(folder))));
                 }
-                if this.update(cx, |this, cx| this.show(read, cx)).is_err() {
+                let marked = |read: &Read| this.read_with(cx, |this, _| this.marked(&read.key()));
+                let versions = match &read {
+                    Ok(read) => read.versions(&exec, marked(read).unwrap_or_default()).await,
+                    Err(_) => Ok(HashMap::new()),
+                };
+                let shown = this.update(cx, |this, cx| {
+                    this.comments.versions.extend(versions.unwrap_or_default());
+                    this.show(read, cx);
+                });
+                if shown.is_err() {
                     return;
                 }
                 let watch = watch.as_ref().and_then(|(_, watch)| watch.as_ref());
@@ -203,6 +218,7 @@ impl Changes {
         };
         self.diff
             .update(cx, |diff, cx| diff.set_files(files.unwrap_or_default(), cx));
+        self.reveal_comment(cx);
         cx.notify();
     }
 
@@ -471,6 +487,7 @@ impl Changes {
         let p = palette(cx);
         let hover = color(p.hover);
         let open = self.open.as_ref() == Some(&selection);
+        let comments = self.comments_on(&file.path);
         let (folder, name) = match file.path.rfind('/') {
             Some(end) => file.path.split_at(end + 1),
             None => ("", file.path.as_str()),
@@ -505,6 +522,21 @@ impl Changes {
                     )
                     .child(div().flex_none().max_w_full().truncate().child(name.to_string())),
             )
+            .children((comments > 0).then(|| {
+                h_flex()
+                    .flex_none()
+                    .gap(scaled(INLINE_GAP_TIGHT))
+                    .text_size(scaled(META))
+                    .text_color(color(p.muted))
+                    .child(icon("square-pen", INLINE_ICON))
+                    .child(comments.to_string())
+            }))
+            .children(self.is_seen(&file.path).then(|| {
+                div()
+                    .id(id(format!("seen-{}", file.path)))
+                    .child(icon("check", INLINE_ICON).text_color(color(p.dim)))
+                    .test_support()
+            }))
             .children(line_counts(file.stat.add, file.stat.del, cx));
         tip(row, file.path.clone()).test_support()
     }
@@ -512,6 +544,7 @@ impl Changes {
     /// The open file: its state, its path and its diff.
     fn open_file(&self, file: &ChangedFile, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = palette(cx);
+        let (page, path) = (cx.entity(), file.path.clone());
         let state = match file.status {
             FileStatus::Added => "Added",
             FileStatus::Modified => "Modified",
@@ -538,10 +571,16 @@ impl Changes {
                     .child(div().flex_none().text_color(status_color(file.status, cx)).child(state))
                     .child(
                         div()
+                            .flex_1()
                             .min_w_0()
                             .truncate()
                             .font_weight(FontWeight::MEDIUM)
                             .child(file.path.clone()),
+                    )
+                    .child(
+                        icon_button("changes-seen", "circle-check", "Seen", self.is_seen(&path), cx)
+                            .on_click(cx.listener(move |this, _, _, cx| this.toggle_seen(path.clone(), cx)))
+                            .test_support(),
                     ),
             )
             .child(
@@ -550,7 +589,14 @@ impl Changes {
                         .header_visible(false)
                         .font_family(MONO)
                         .text_size(scaled(TERMINAL))
-                        .size_full(),
+                        .size_full()
+                        .on_add_annotation(
+                            cx.listener(|this, range: &DiffLineRange, window, cx| this.comment_on(range, window, cx)),
+                        )
+                        .annotations(self.annotations(cx))
+                        .render_annotation(move |annotation, _, cx| {
+                            page.update(cx, |page, cx| page.annotation(annotation.id(), cx))
+                        }),
                 ),
             )
             .children(note.map(|note| {
@@ -576,13 +622,13 @@ impl Render for Changes {
             .text_size(scaled(BODY))
             .child(self.header(cx));
         if rows.is_empty() {
-            return page.child(
-                div()
-                    .px(scaled(EDGE + INLINE_GAP))
-                    .py(scaled(10.))
-                    .text_color(color(p.dim))
-                    .child(self.note()),
-            );
+            let note = div()
+                .flex_1()
+                .px(scaled(EDGE + INLINE_GAP))
+                .py(scaled(10.))
+                .text_color(color(p.dim))
+                .child(self.note());
+            return page.child(note).children(self.comments_bar(cx));
         }
         let file = self
             .read
@@ -607,6 +653,7 @@ impl Render for Changes {
                 .child(list.size_full().p(scaled(EDGE))),
         )
         .children(file.map(|file| self.open_file(&file, cx)))
+        .children(self.comments_bar(cx))
     }
 }
 
