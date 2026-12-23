@@ -1,8 +1,8 @@
-import { LOCAL, MINI, mockState } from "@vibest/state/fakes/vibest-mock"
-import { projectGroups } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
-import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "./switcher-cards.ts"
+import { LOCAL, MINI, mockState } from "../fakes/vibest-mock.ts"
+import { projectGroups } from "../src/project-groups.ts"
+import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "../src/switcher.ts"
 
 const NOW = 1_800_000_000_000
 const groups = projectGroups(mockState(NOW))

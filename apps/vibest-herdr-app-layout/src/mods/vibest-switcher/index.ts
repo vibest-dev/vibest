@@ -1,4 +1,5 @@
 import { isProjectSpace } from "@vibest/state/project-space"
+import { firstPick, releaseAction, stepPick, type SwitcherCard, switcherCards } from "@vibest/state/switcher"
 import {
   type AsyncContext,
   type Context,
@@ -16,7 +17,6 @@ import { switcherClosed, switcherSteps } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { firstPick, releaseAction, stepPick, type SwitcherCard, switcherCards } from "./switcher-cards.ts"
 import { type SwitcherUi, switcherView } from "./view.ts"
 
 interface SwitcherProps {

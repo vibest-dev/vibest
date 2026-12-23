@@ -13,6 +13,7 @@ import { pulls } from "./pulls.ts"
 import { spaceTabs } from "./space-tabs.ts"
 import { spaceTrees } from "./space-tree.ts"
 import { start } from "./start.ts"
+import { switcher } from "./switcher.ts"
 import { worktrees } from "./worktrees.ts"
 
 export const logic = () => ({
@@ -31,5 +32,6 @@ export const logic = () => ({
   "space-tabs": spaceTabs(),
   "space-tree": spaceTrees(),
   start: start(),
+  switcher: switcher(),
   worktrees: worktrees(),
 })
