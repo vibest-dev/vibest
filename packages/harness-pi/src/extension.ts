@@ -214,11 +214,13 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string) {
 
           return model === undefined ? undefined : yield* Effect.asVoid(pi.setModel(model))
         }
+
         case "effort": {
           const level = LEVELS.find((each) => each === order.effort)
 
           return level === undefined ? undefined : yield* pi.setThinkingLevel(level)
         }
+
         case "command": {
           const text = `/${order.name} ${order.args}`.trim()
           yield* Ref.set(commanded, text)
