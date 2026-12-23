@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import { markdownDocument } from "./markdown.ts"
+import { markdownDocument } from "../src/markdown.ts"
 
 test("preview keeps the document body, while a recent card uses the front matter title or first heading", () => {
   const body = "# Build quirks\n\nUse Bun.\n---\nMore."

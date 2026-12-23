@@ -1,7 +1,7 @@
+import { fileVisual } from "@vibest/state/file-meta"
 import { h_flex } from "gpui-base"
 import { type Color, type Element, svg } from "gpui-kit"
 
-import { fileVisual } from "./file-meta.ts"
 import { INLINE_ICON } from "./icon-button.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"

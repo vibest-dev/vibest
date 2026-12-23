@@ -1,5 +1,6 @@
 import { changes } from "./changes.ts"
 import { confirmText } from "./confirm-text.ts"
+import { fileMeta } from "./file-meta.ts"
 import { gitRefs } from "./git-refs.ts"
 import { panelState } from "./panel-state.ts"
 import { panelTabs } from "./panel-tabs.ts"
@@ -12,6 +13,7 @@ import { worktrees } from "./worktrees.ts"
 export const logic = () => ({
   changes: changes(),
   "confirm-text": confirmText(),
+  "file-meta": fileMeta(),
   "git-refs": gitRefs(),
   "panel-state": panelState(),
   "panel-tabs": panelTabs(),

@@ -1,4 +1,13 @@
 import { Text } from "@vibest/schema/text"
+import {
+  dirtyFolderMarks,
+  filterRepoFiles,
+  isImageFile,
+  isMutedTreeEntry,
+  relativeFilePath,
+} from "@vibest/state/file-meta"
+import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
+import { markdownDocument } from "@vibest/state/markdown"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { visibleFile } from "@vibest/state/panel-state"
 import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
@@ -19,15 +28,7 @@ import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu
 import { button, readable } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
-import {
-  dirtyFolderMarks,
-  filterRepoFiles,
-  isImageFile,
-  isMutedTreeEntry,
-  relativeFilePath,
-} from "../../shared/file-meta.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { markdownDocument } from "../../shared/markdown.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -43,10 +44,8 @@ import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-si
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
-import { REPO_FILES_LIMIT } from "./file-index.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
-import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const TOOLBAR_H = 44
 const TREE_ROW_H = 29

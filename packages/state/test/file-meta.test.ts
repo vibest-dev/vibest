@@ -10,7 +10,7 @@ import {
   isMutedTreeEntry,
   relativeFilePath,
   treeRoot,
-} from "./file-meta.ts"
+} from "../src/file-meta.ts"
 
 describe("fileVisual and isImageFile", () => {
   it("classifies code, config, shell, markup, and image files with semantic colors", () => {
