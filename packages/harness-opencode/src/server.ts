@@ -44,7 +44,7 @@ const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed
 
 const FORMS = ["form.created", "form.replied", "form.cancelled"]
 
-const WRITING = ["session.text.delta", "session.reasoning.delta"]
+const WRITING = ["session.text.delta", "session.reasoning.delta", "session.step.ended"]
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
@@ -323,10 +323,12 @@ const integration = (ctx: Context, sessionId: string) =>
         (ms, wake) => void setTimeout(wake, ms),
       )
 
-      const writes = ({ type, data }: WritingEvent) =>
+      const writes = (event: WritingEvent) =>
         Effect.map(Ref.get(current), (session) => {
-          if (data.sessionID === session)
-            live.add(type === "session.text.delta" ? "text" : "reasoning", data.ordinal, data.delta)
+          if (event.data.sessionID !== session) return
+
+          if (event.type === "session.step.ended") live.clear()
+          else live.add(event.type === "session.text.delta" ? "text" : "reasoning", event.data.ordinal, event.data.delta)
         })
 
       const ended = (event: ExecutionEvent) =>

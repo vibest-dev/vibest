@@ -34,10 +34,12 @@ export interface ExecutionEvent {
   }
 }
 
-export interface WritingEvent {
-  readonly type: "session.text.delta" | "session.reasoning.delta"
-  readonly data: { readonly sessionID: string; readonly ordinal: number; readonly delta: string }
-}
+export type WritingEvent =
+  | {
+      readonly type: "session.text.delta" | "session.reasoning.delta"
+      readonly data: { readonly sessionID: string; readonly ordinal: number; readonly delta: string }
+    }
+  | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } }
 
 export interface AskedForm {
   readonly id: string
