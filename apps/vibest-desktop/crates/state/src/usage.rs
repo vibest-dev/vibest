@@ -15,7 +15,7 @@ fn text_in(limit: &UsagePageDataItemLimitsItem, zone: TimeZone) -> String {
     let resets = millis(&limit.reset_at);
     match Timestamp::from_millisecond(resets as i64) {
         Ok(at) if resets > 0. && limit.status == UsagePageDataItemLimitsItemStatus::Limited => {
-            format!("{used}, resets {}", at.to_zoned(zone).strftime("%a %H:%M"))
+            format!("{used}, resets {}", at.to_zoned_datetime(zone).strftime("%a %H:%M"))
         }
         _ => used,
     }
