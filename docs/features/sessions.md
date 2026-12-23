@@ -295,20 +295,38 @@ once, after the handoff input, to the new harness.
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
-typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`): text, collapsed reasoning, each tool
-call paired with its result, an edit as its path (relative to the session's worktree) and line counts, and a notice for
-compaction or a record vibest does not know. A command the person ran themselves (`!git status`) is their message, with
-the command and its output as a tool call. vibestd reads the harness's record on the machine that runs the session; a call
-for a session on another environment is forwarded there. The first page is the last 50 messages; `before` reads older
-ones, `after` reads what was written since a page, its last message always again included, since a tool's result lands in
-the message that called it. More than a page of new messages, or a last
-message no longer on the active branch (a rewind), answers the latest page with `replaced: true`, and the view
-starts over from it. A partial last line is left out until it ends. A new harness session id (Claude's `/clear`)
-starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no reasoning text,
-tool input beyond its path, tool output or error text (a failed tool call says only `failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
-`session.transcript.changed` on the event stream. Claude, Pi, Grok, OpenCode and agy are read; another harness answers one
-`unsupported` notice. The first page and `before` decode the whole conversation; `after` and `part` read from their
-place on.
+typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's record
+on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi, Grok,
+OpenCode and agy are read; another harness answers one `unsupported` notice.
+
+A message has these parts, the same for every harness:
+
+- text, and collapsed reasoning.
+- a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
+  `other`), a title (a command's first line, a file's path from the session's worktree), when it started and ended, and a
+  command's exit code. A command that ended with another code than 0 is a failed step. An edit's output is its patch.
+- after a step, by its `toolCallId`: the path and line counts of each file it edited, the task list as it stands after it,
+  and the session it started.
+- a picture or a PDF, of the person's message or a step's result.
+- a notice, for a compaction, a background task that ended, or a record vibest does not know.
+
+A command the person ran themselves (`!git status`) is their message, with the command and its output as a step.
+
+A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
+failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
+worked belongs to the turn it was read in. A message vibest delivered has its `messageId` and, when it is not the
+person's, its `sender`; its text comes without the lines vibest puts around it, and messages delivered together show as
+one each.
+
+The first page is the last 50 messages; `before` reads older ones, `after` reads what was written since a page, its last
+turn always again included, since a tool's result lands in the message that called it and a turn's facts change until it
+ends. More than a page of new messages, or a last turn no longer on the active branch (a rewind), answers the latest page
+with `replaced: true`, and the view starts over from it. A partial last line is left out until it ends. A new harness
+session id (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages
+carry no reasoning text, tool input beyond its path, tool output, error text or picture (a failed step says only
+`failed`); `part=<ref>` answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end)
+emits `session.transcript.changed` on the event stream. The first page and `before` decode the whole conversation; `after`
+and `part` read from their place on.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
 read along its active branch (a rewound branch is left out; a compaction continues from the record before it), with every
