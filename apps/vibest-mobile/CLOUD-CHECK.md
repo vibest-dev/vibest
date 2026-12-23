@@ -9,11 +9,12 @@ Steps for an agent on a fresh Mac. No Apple, Expo or Google account, no signing,
 - CocoaPods: `brew install cocoapods` (or `gem install cocoapods`). Check with `pod --version`.
 - Bun (the repo's test runner): `curl -fsSL https://bun.sh/install | bash`.
 
-## 2. Get the branch and install
+## 2. Get the repository and install
+
+Use the requested commit, or stay on main if none was specified.
 
 ```bash
 git clone https://github.com/vibest-dev/vibest.git && cd vibest
-git switch feat/mobile-app
 pnpm install
 ```
 

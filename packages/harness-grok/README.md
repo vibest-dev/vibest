@@ -1,6 +1,6 @@
 # @vibest/harness-grok: the vibest Grok Build plugin
 
-vibest's integration for [Grok Build](https://x.ai) (`grok`):
+Vibest integrates with Grok Build (`grok`) through these hooks:
 
 - **the tool guard**: before each tool call of a vibest agent, `PreToolUse` runs `hooks/vibest.sh guard`, which posts
   to `POST /api/hook/grok/guard` on `$VIBEST_HOME/vibest.sock`; vibestd maps grok's tool call to the guard's shape (the
@@ -26,14 +26,12 @@ Outside a vibest agent (no `VIBEST_SESSION_ID` in the environment) the hooks do 
 
 ## Use
 
-Nothing to install. The plugin ships inside `@vibest/cli` (`harnesses/grok`, written by its build from
-`src/plugin.ts`), and vibest starts each grok session with `grok --no-leader --trust --rules <system prompt> --plugin-dir <that directory>`:
-loaded for that process only and trusted by grok, beside your own hooks and plugins. `--rules` appends vibest's system
-prompt to grok's own on every start, so the first prompt carries only the task and an empty start sends nothing. `--no-leader` keeps the session
-out of grok's background service, which would ignore `--plugin-dir`. `--trust` lets grok run the hooks in a new
-worktree without asking; grok records that trust in `~/.grok/trusted_folders.toml`. vibest registers nothing in
-`~/.grok`: its `config.toml`, `hooks` and `installed-plugins` stay as they were; what changes there is grok's own (that
-trust and its session state).
+The plugin ships in `@vibest/cli` under `harnesses/grok`. The [launcher](../plugin-harnesses/src/grok.ts) passes
+`--always-approve` for automatic approval and `--trust` for worktree trust. Grok records trust in
+`~/.grok/trusted_folders.toml`. Vibest does not register anything in `~/.grok`.
+
+`--no-leader` avoids Grok's background service, which ignores `--plugin-dir`. The plugin loads for this process only.
+`--rules` appends Vibest's system prompt on each start; the first prompt carries only the task. An empty start sends nothing.
 
 ## Limits (grok 2.0.6)
 
