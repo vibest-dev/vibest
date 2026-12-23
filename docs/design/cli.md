@@ -1,6 +1,6 @@
 # CLI
 
-The rules of the command surface. What each command does is in `vibest --help`. Three callers:
+The rules of the command surface. `vibest --help` lists the top-level commands and `vibest <command> --help` describes one. Three callers:
 
 - **User.** A terminal that is not a session. Bare `vibest` starts a root session of the project there.
 - **Agent.** A session. Its environment is the table in [sessions](../features/sessions.md). `vibest run` is how it starts another session.
@@ -42,8 +42,8 @@ group so no empty "Additional Commands" heading is left. A command that is one v
 `packages/protocol/openapi.json` and writes `go/cli/endpoints.gen.go`, which turns each operation's `x-cli` extension (written as `described(…, { cli })` next
 to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
 path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. Query values
-are encoded like `encodeURIComponent`. `output: "page"` or `"object"` refuses a reply of another JSON shape and an
-empty reply is refused, both with exit 1; a removal does not read the reply. The other
+are encoded like `encodeURIComponent`. A `page` or `object` reply is printed without checking its JSON
+shape and an empty one is refused with exit 1; `output: "none"` does not read the reply. The other
 commands are declared by hand in `go/cli` and joined in `go/cli/root.go`.
 `vibest connect` is hidden from the root help page. A peer runs it over SSH to reach the local vibestd.
 

@@ -1,7 +1,6 @@
 # Logging
 
-What `vibestd.log` is for, what goes in it and how the file stays bounded
-(`packages/util/src/observability/logging.ts`).
+What `vibestd.log` is for, what goes in it and how the file stays bounded (`packages/server/src/logging.ts`).
 
 ## What a line is for
 

@@ -18,9 +18,10 @@ The shape is [`Subscription`](../../packages/schema/src/subscription.ts); an ada
   its execution fails (failure kind `limit`, no reset time).
 - vibestd **polls** the adapters, which needs no running agent. A builtin plugin may also **report** a row's limits
   (`subscription.report`); none does today. A user plugin cannot.
-- vibestd keeps the rows in memory, one per `(harness, provider)`. It polls once as it starts. A
-  read whose rows are a minute old starts one poll in the background and returns the stored rows; only the first poll
-  after start is waited for, at most 10 s. Nothing polls while nobody reads. A CLI
+- vibestd keeps the rows in memory, one per `(harness, provider)`. It polls as it starts, or at the
+  first read once a harness is registered. A read a minute or more after the last poll began starts the next one in the
+  background, one at a time. Routing takes the stored rows at once; `experimental.usage.list` waits up to 10 s, for the
+  first poll only. Nothing polls while nobody reads. A CLI
   read runs with stdin closed and stderr discarded, for at most 10 s. A defect in a poll is not a failed read either:
   the row stays, and its message carries no token.
 - vibest does not read a harness credential file or keychain item, and it does not call a usage API. Claude reports a login and no usage

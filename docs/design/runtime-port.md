@@ -16,7 +16,7 @@ built on it.
    replace it the same way (an `add` with the same `id`), and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, herdr-core (`hc`) and rex ship as builtin
    runtime plugins; a new product is a new plugin, never a core change.
 3. **Environments are vibest's, terminals are the runtime's.** Every environment runs its own vibestd, and vibestds reach
-   each other over vibest's own ssh pipe ([Multiple environments](multi-environment.md)). A runtime manages only the terminals in its own environment; the
+   each other over SSH or iroh ([Multiple environments](multi-environment.md)). A runtime manages only the terminals in its own environment; the
    connection to its product (socket, server) is the plugin's, opened and re-opened in its own scope.
 4. **Connections go outward only.** vibestd calls runtimes; a runtime does not route requests back to vibestd.
 5. **The truth about an execution comes from vibest's harness integration**, not from the runtime.
@@ -115,8 +115,8 @@ online.
 
 `run(terminal, launch)` starts a program in an existing terminal once its shell is ready. Without `run`,
 [session.launch](../../packages/core/src/session/entry.ts) fails with `SessionLaunchFailed` before opening the pane.
-`present` gets `agent`, `harness`, `title`, `definition` and `session` for the terminal and `projectId`, `project` and `live` for the
-project's workspace; any other key is the caller's own, and a runtime shows only the keys it knows.
+`present` gets `session`, `projectId` and `title` when a root session starts, and `agent`, `harness`, `title`, `definition`,
+`session`, `project` and `live` from `Launcher.show`; any other key is the caller's own, and a runtime shows only the keys it knows.
 
 Unit tests use fake clients, connections or sockets instead of installed runtimes.
 The `runtimeContract` helper in `@vibest/plugin/testing` checks required members, then each optional one present. It is framework-free and fails with
@@ -233,8 +233,8 @@ question or auth; an unknown blocked reason would omit kind, and native reports 
 
 The agy integration is described in [its README](../../packages/harness-agy/README.md). agy writes no OSC 7501:
 classic herdr detects its state from its screen (it finds agy by process name), and on herdr-core its status is `unknown`
-and its `execution` alone says whether it works. In its `clearKeys`, `ctrl+u` empties the line before the cursor and, at a
-line's start, joins it to the line above, so 40 of them empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
+and its `execution` alone says whether it works. With the cursor on the last line, its
+`clearKeys` (`ctrl+e`, then `ctrl+u` 40 times) empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
 
 Claude Code owns its OSC 7501 output; vibest adds no second writer. Claude negotiates support with the terminal
 and reports native `working`, `blocked` (including permission/question/auth kinds), `done`, interrupted `idle`,

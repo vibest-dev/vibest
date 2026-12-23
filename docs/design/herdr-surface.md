@@ -4,8 +4,8 @@
 
 - **Terminal ids.** A terminal is `<herdr session>/<pane id>`; one recorded by an older vibest may also carry an agent
   name. A named terminal is only that agent while it still sits in that pane; an unnamed one is the agent herdr detected
-  holding the pane, never a named one. A pane another agent holds is never closed or read as this terminal: `agentStatus`
-  answers `not_found`, which core reads as absent. The runtime’s `open` target is the caller's herdr location as JSON, read
+  holding the pane, never a named one. When another agent holds the pane, `close` refuses and `agentStatus`
+  answers `not_found`, which core reads as absent; `read` does not check who holds it. The runtime’s `open` target is the caller's herdr location as JSON, read
   only by runtime-herdr.
 - **open.** An agent another environment started (`remote`, from `remote.run`) opens in herdr's default session `default`
   (`REMOTE_SESSION`, also what `herdr machine add` uses without `--remote-session`), never beside a pane, so the
