@@ -43,7 +43,7 @@ enum Choice {
     Agent(String),
 }
 
-pub fn note(text: impl Into<SharedString>, cx: &App) -> impl IntoElement + use<> {
+pub fn note<T: Into<SharedString>>(text: T, cx: &App) -> impl IntoElement + use<T> {
     let text = text.into();
     div()
         .id("prs-note")
