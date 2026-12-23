@@ -23,7 +23,7 @@ Stop and tell the person what is missing unless all of these are true:
 - `git` and `curl` are there.
 - At least one supported coding agent is there: Claude Code (`claude`), Pi (`pi`), Antigravity (`agy`), Grok Build (`grok`) or OpenCode (`opencode`).
 
-If `vibest` is already there, do not install it again. Tell the person that `vibest upgrade` updates it, and go to step 3.
+If `vibest` is already there, do not install it again. Tell the person that `vibest upgrade --beta` updates it to the newest release. They run it themselves, or you run it after they say yes. Go to step 3 only when it is done.
 
 ## 2. Install
 
