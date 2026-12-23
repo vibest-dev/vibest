@@ -16,19 +16,24 @@ use vibest_api::{Error, Target};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::mark::project_mark;
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 
 use super::{Sidebar, row, title};
 use crate::glass;
 use crate::live::now;
+use crate::settings::{self, Marks};
 use crate::store::{Page, Store};
-use crate::style::{META, RADIUS, palette, scaled};
+use crate::style::{META, RADIUS, hex, palette, scaled};
 use crate::ui::overlay::confirm::confirm;
 use crate::ui::overlay::toast;
 use crate::ui::parts::{color, group_status, icon_button, id, machine_icon, status_word, tile};
 
 const TILE: f32 = 22.;
+/// The dot that marks a project by its colour, and its room.
+const DOT: f32 = 9.;
+const DOT_ROOM: f32 = 14.;
 const CARD_WIDTH: f32 = 280.;
 const CARD_DELAY: Duration = Duration::from_millis(500);
 /// How long Control is held before the projects show their numbers.
@@ -250,8 +255,28 @@ fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> 
         )
 }
 
-/// The project at this place of the list, which has none once it goes; `on` while it is the one on screen. Its right end says its status, starts a
-/// session under the pointer, and is its number while Control is held.
+/// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
+fn mark(group: &ProjectGroup, store: &Store, cx: &App) -> AnyElement {
+    match settings::get(cx).project_marks {
+        Marks::Letter => tile(&group.label, store.favicon(group), TILE).into_any_element(),
+        Marks::Color => h_flex()
+            .id(id(format!("project-dot-{}", group.key)))
+            .flex_none()
+            .size(scaled(DOT_ROOM))
+            .justify_center()
+            .child(
+                div()
+                    .size(scaled(DOT))
+                    .rounded_full()
+                    .bg(hex(project_mark(&group.label).color)),
+            )
+            .test_support()
+            .into_any_element(),
+    }
+}
+
+/// The project at this place of the list, which has none once it goes; `on` while it is the one on screen. Its right end
+/// says its status, starts a session under the pointer, and is its number while Control is held.
 pub fn project_row(
     sidebar: &Sidebar,
     group: &ProjectGroup,
@@ -278,7 +303,7 @@ pub fn project_row(
         status_word(group_status(group), cx)
     };
     let row = row(format!("project-{key}"), on, cx)
-        .child(tile(&group.label, store.read(cx).favicon(group), TILE))
+        .child(mark(group, store.read(cx), cx))
         .child(title(group.label.clone(), cx))
         .children(end)
         .on_hover(cx.listener({
