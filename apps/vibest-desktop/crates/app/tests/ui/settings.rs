@@ -8,6 +8,7 @@ use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
+use vibest_api::types::SessionNeeds;
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
 use vibest_desktop::live::Snapshot;
@@ -56,22 +57,22 @@ fn a_changed_setting_and_key_are_there_after_a_restart(cx: &mut TestAppContext) 
             settings.zoom = 1.3;
             settings.interface_font = "Helvetica".into();
         });
-        files::give_key("cmd-j", "sidebar.toggle", cx);
+        files::give_key("cmd-e", "sidebar.toggle", cx);
         files::give_key("cmd-b", TERMINAL, cx);
     });
     let written = std::fs::read_to_string(folder.join("keys.json")).unwrap();
     assert_eq!(
         written,
-        "{\n  \"cmd-b\": \"terminal\",\n  \"cmd-j\": \"sidebar.toggle\"\n}\n"
+        "{\n  \"cmd-b\": \"terminal\",\n  \"cmd-e\": \"sidebar.toggle\"\n}\n"
     );
     start(&folder, cx);
     cx.update(|cx| {
         assert_eq!(settings::get(cx).interface_font, "Helvetica");
         assert_eq!(style::look(cx).zoom, 1.3);
-        assert_eq!(keys::bound(cx)["cmd-j"], "sidebar.toggle");
+        assert_eq!(keys::bound(cx)["cmd-e"], "sidebar.toggle");
         // The usual key again is no change.
         files::give_key("cmd-b", "sidebar.toggle", cx);
-        files::give_key("cmd-j", TERMINAL, cx);
+        files::give_key("cmd-e", TERMINAL, cx);
     });
     assert_eq!(std::fs::read_to_string(folder.join("keys.json")).unwrap(), "{}\n");
     std::fs::remove_dir_all(folder).unwrap();
@@ -151,8 +152,8 @@ fn a_command_gets_the_keys_that_are_pressed(cx: &mut TestAppContext) {
     let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
     show_page(cx, window, "Keyboard");
     click(cx, window, "add-key-session.new");
-    press(cx, window, "cmd-j");
-    assert_eq!(has("cmd-j", cx).as_deref(), Some("session.new"));
+    press(cx, window, "cmd-e");
+    assert_eq!(has("cmd-e", cx).as_deref(), Some("session.new"));
 
     // The sidebar has this one, so the person is asked.
     click(cx, window, "add-key-session.new");
@@ -163,8 +164,8 @@ fn a_command_gets_the_keys_that_are_pressed(cx: &mut TestAppContext) {
     assert_eq!(has("cmd-b", cx).as_deref(), Some("session.new"));
 
     frame(cx, window);
-    click(cx, window, "drop-key-cmd-j");
-    assert_eq!(has("cmd-j", cx), None);
+    click(cx, window, "drop-key-cmd-e");
+    assert_eq!(has("cmd-e", cx), None);
 }
 
 #[gpui_kit::test]
@@ -173,28 +174,30 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
     let groups = groups_of(&snapshot);
     let there = groups[1..].iter().find(|group| !group.tops.is_empty()).unwrap();
     let agent = &there.tops[0];
-    let with = |status| {
+    let with = |needs| {
         let mut snapshot = Arc::unwrap_or_clone(snapshot.clone());
         let mut sessions = snapshot.state.sessions.iter_mut();
         let session = sessions.find(|session| session.key() == agent.key()).unwrap();
-        session.status = status;
+        session.session.needs = Some(needs);
+        session.status = AgentStatus::Idle;
         Arc::new(snapshot)
     };
-    let working = with(AgentStatus::Working);
-    let idle = with(AgentStatus::Idle);
+    let working = with(None);
+    let finished = with(Some(SessionNeeds::Look));
     let key = agent.key();
     let told = |before: &Snapshot, after: &Snapshot, looking| {
         let news = news(&before.state, &after.state, looking);
         news.first().map(|(news, _)| *news)
     };
-    let blocked = with(AgentStatus::Blocked);
-    assert_eq!(told(&working, &blocked, Some(&key)), Some(News::NeedsYou));
-    assert_eq!(told(&blocked, &working, None), None);
-    assert_eq!(told(&working, &idle, Some(&key)), None);
+    let asks = with(Some(SessionNeeds::Answer));
+    assert_eq!(told(&working, &asks, None), Some(News::NeedsYou));
+    assert_eq!(told(&working, &asks, Some(&key)), None);
+    assert_eq!(told(&asks, &working, None), None);
+    assert_eq!(told(&working, &finished, Some(&key)), None);
 
     let (window, store) = open_window(cx, working);
     cx.update(|cx| settings::change(cx, |settings| settings.sounds = false));
-    store.update(cx, |store, cx| store.set(idle, cx));
+    store.update(cx, |store, cx| store.set(finished, cx));
     frame(cx, window);
     cx.update_window(window.into(), |_, window, cx| {
         assert_eq!(window.notifications(cx).len(), 1);
