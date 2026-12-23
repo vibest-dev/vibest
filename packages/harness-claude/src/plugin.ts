@@ -33,6 +33,10 @@ const STYLE = new RegExp(String.raw`\u001b\[[\d;]*m|\*\*`, "g")
 
 const plain = (text: string | undefined) => text?.replace(STYLE, "")
 
+const PRINTED = /<local-command-std(?:out|err)>([^]*?)<\/local-command-std/
+
+const PRINTED_MS = 1000
+
 const EFFORT_SET = /^Set effort level to (\w+)/
 
 const EFFORT_KEPT = /^(Couldn't|Not applied|Effort isn't)/
@@ -170,6 +174,8 @@ export function register(on: On) {
   let ordering = false
   let switching = false
   let commandBegan = () => {}
+  let printed: string | undefined
+  let commandPrinted = () => {}
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -312,7 +318,14 @@ export function register(on: On) {
     }
 
     const before = model
-    const text = await host.run(kind, String(member(control, kind)))
+    const row = new Promise<void>((resolve) => (commandPrinted = resolve))
+    printed = undefined
+    let text = await host.run(kind, String(member(control, kind)))
+
+    if (text === undefined) {
+      await timeout(row, PRINTED_MS, host.after).catch(() => undefined)
+      text = printed
+    }
 
     if (kind === "effort") effort = effortAfter(text, effort)
 
@@ -570,8 +583,9 @@ export function register(on: On) {
         return next(e)
       })
       on("command.run", { command: "effort" }, async ($, e, next) => {
+        printed = undefined
         const result = await next(e)
-        effort = effortAfter(plain(result.text), effort)
+        effort = effortAfter(plain(result.text) ?? printed, effort)
         void reportChat(nativeHost($))
 
         return result
@@ -588,6 +602,22 @@ export function register(on: On) {
         return switching && answer.block === undefined && answer.permissionDecision === undefined
           ? { ...answer, permissionDecision: "allow" }
           : answer
+      })
+      on("session.append", { door: ["command", "notice"] }, ($, e, next) => {
+        const row = e.message.content.map((block) => (block.type === "text" ? block.text : "")).join("")
+        const text = plain(PRINTED.exec(row)?.[1])
+
+        if (text !== undefined && e.agentId === undefined) {
+          printed = text
+          commandPrinted()
+
+          if (EFFORT_SET.test(text)) {
+            effort = effortAfter(text, effort)
+            void reportChat(nativeHost($))
+          }
+        }
+
+        return next(e)
       })
     } catch {}
   }

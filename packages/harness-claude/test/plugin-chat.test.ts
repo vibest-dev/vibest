@@ -119,6 +119,24 @@ describe("Claude plugin chat", () => {
     assert.deepInclude(reported().at(-1), { model: { provider: null, model: "claude-sonnet-5-6" }, effort: "high" })
   })
 
+  it("a change Claude answers only in the conversation ends with that answer", async () => {
+    const said = ["Set effort level to low", "Model switch was blocked by a hook: not here"]
+
+    const { h, ask, outcomes } = await chatting(async () => {
+      const text = `<local-command-stdout>${said.shift()}</local-command-stdout>`
+      const append = { door: "command", message: { type: "user", content: [{ type: "text", text }] } }
+      await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
+
+      return {}
+    })
+
+    await ask({ type: "effort", effort: "low" }, { type: "model", provider: null, model: "x" })
+    assert.deepStrictEqual(outcomes(), [
+      { controlId: "c1", status: "done", text: null },
+      { controlId: "c2", status: "failed", text: "Model switch was blocked by a hook: not here" },
+    ])
+  })
+
   it("a command that starts a turn is done when the turn starts, and counts as the person's prompt", async () => {
     const { h, ask, outcomes } = await chatting(() => new Promise(() => {}))
     await ask({ type: "command", name: "review", args: "" })
@@ -164,6 +182,12 @@ describe("Claude plugin chat", () => {
     assert.strictEqual(await effort("Couldn't set effort level: no"), "max")
     assert.isNull(await effort())
     await effort("Set effort level to low")
+
+    const row = `<local-command-stdout>Set effort level to \u001b[1mmedium\u001b[22m</local-command-stdout>`
+    const append = { door: "command", message: { type: "user", content: [{ type: "text", text: row }] } }
+    await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
+    await settle()
+    assert.strictEqual(reported().at(-1)!.effort, "medium", "Claude says it only in the conversation")
 
     switchTo("claude-haiku-5-5")
     await h.hooks["classic.PostModelSwitch"]!(h.$, {}, async (e: HookEvent) => e)
