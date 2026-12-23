@@ -1,3 +1,5 @@
+English | [简体中文](README.zh-CN.md)
+
 # Vibest
 
 **The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.

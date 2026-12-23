@@ -31,7 +31,7 @@ var (
 
 var refusedOnPurpose = []string{"auth export", "mcp auth start linear"}
 
-var commandLineSources = []string{"skills", "docs/features", "docs/testing", "README.md", "packages", "e2e/src", "apps"}
+var commandLineSources = []string{"skills", "docs/features", "docs/testing", "README.md", "README.zh-CN.md", "packages", "e2e/src", "apps"}
 
 func TestTheCommandLineCheckTellsRealLinesFromBrokenOnes(t *testing.T) {
 	for line, broken := range map[string]bool{
