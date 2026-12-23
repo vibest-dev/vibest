@@ -7,7 +7,8 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use vibest_state::model::locale_compare;
-use vibest_state::panel_state::{PanelItem, PanelTab, file_name};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelTab, file_name};
 
 use super::folder::Folder;
 use super::status::status_letter;
@@ -40,7 +41,11 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
     let shown = changed.len().min(CHANGED);
     let open_changes = {
         let store = store.clone();
-        move |cx: &mut App| store.update(cx, |store, cx| store.open_tab(PanelTab::Changes, cx))
+        move |cx: &mut App| {
+            store.update(cx, |store, cx| {
+                store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
+            })
+        }
     };
     let (accent, foreground, hover) = (color(p.accent), color(p.foreground), color(p.hover));
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {

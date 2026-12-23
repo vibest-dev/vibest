@@ -18,7 +18,8 @@ use gpui_kit::{
     Styled as _, Subscription, Window, div, px,
 };
 use vibest_state::file_meta::{TreeRoot, tree_root};
-use vibest_state::panel_state::{PanelFile, PanelTab, file_name};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 
 use self::breadcrumbs::Breadcrumbs;
 use self::folder::{Folder, Reread};
@@ -89,7 +90,7 @@ impl Files {
     /// Shows the file the store has open, in the folder it belongs to.
     fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let file = store.panel().file().cloned();
+        let file = store.panel().visible_file().cloned();
         let root = tree_root(file.as_ref(), || match store.place() {
             Some(place) => TreeRoot {
                 key: format!("{} {}", place.key, place.wanted),
@@ -141,7 +142,9 @@ impl Files {
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.store.update(cx, |store, cx| store.open_tab(PanelTab::Changes, cx));
+                    this.store.update(cx, |store, cx| {
+                        store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
+                    });
                 }))
                 .into_any_element(),
         };
