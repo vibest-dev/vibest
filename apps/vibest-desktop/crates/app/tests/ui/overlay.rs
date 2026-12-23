@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext, WindowHandle};
+use gpui_kit::{AppContext as _, Modifiers, TestAppContext, VisualTestContext, WindowHandle};
 use vibest_desktop::store::Page;
 use vibest_desktop::ui::overlay::confirm::{confirm, rename};
 

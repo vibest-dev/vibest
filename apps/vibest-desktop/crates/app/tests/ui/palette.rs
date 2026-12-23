@@ -2,7 +2,7 @@
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, WindowHandle};
+use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
 use vibest_desktop::store::{Page, PanelMode};
 
 use crate::{frame, groups_of, open_window, press, snapshot_of, tab};
