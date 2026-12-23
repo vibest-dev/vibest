@@ -218,10 +218,11 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     sql<{
       executionId: number
       outcome: typeof ExecutionOutcome.Type | null
+      failure: string | null
       reply: string | null
       allocatedAt: number
       endedAt: number | null
-    }>`SELECT id AS "executionId", outcome, reply, allocated_at, ended_at FROM execution
+    }>`SELECT id AS "executionId", outcome, failure, reply, allocated_at, ended_at FROM execution
         WHERE session_id = ${id} AND outcome IS NOT 'not_started'
           ${before === undefined ? sql`` : sql`AND id < ${before}`}
         ORDER BY id DESC LIMIT ${limit}`.pipe(Effect.orDie),

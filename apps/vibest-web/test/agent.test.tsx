@@ -363,7 +363,7 @@ describe("Agent view", () => {
 
   it("shows what each turn changed, down to the lines of one file", async () => {
     const turns = `GET /api/experimental/session/${RUNNER}/execution`
-    const turn = { allocatedAt: 1, endedAt: 2, outcome: "completed" }
+    const turn = { allocatedAt: 1, endedAt: 2, outcome: "completed", failure: null }
 
     await open([
       [

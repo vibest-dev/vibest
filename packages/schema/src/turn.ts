@@ -17,6 +17,7 @@ export type Changes = typeof Changes.Type
 export const Info = Schema.Struct({
   ...Execution.fields,
   allocatedAt: Schema.Number,
+  failure: Schema.NullOr(Schema.String).annotateKey({ description: "Why the turn failed, as the harness said it" }),
   changes: Schema.NullOr(Changes).annotateKey({
     description:
       "What the turn changed in the session's folder; null while it runs and when no files were saved for it",

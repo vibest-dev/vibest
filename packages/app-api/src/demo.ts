@@ -258,6 +258,7 @@ export const makeDemo = () => {
     allocatedAt: now - 9 * MINUTE,
     endedAt: now - 6 * MINUTE,
     outcome: "completed",
+    failure: null,
     summary: "The live state now survives a reconnect.",
     changes: { fileCount: 2, additions: 4, deletions: 1 },
   }
@@ -509,7 +510,8 @@ export const makeDemo = () => {
 
     const turns = /^\/api\/experimental\/session\/([^/]+)\/execution(\/1\/diff)?$/.exec(path)
 
-    if (turns !== null) return [200, page(turns[1] !== DEMO.runner ? [] : turns[2] === undefined ? [TURN] : TURN_DIFF)]
+    if (turns !== null)
+      return [200, page<object>(turns[1] !== DEMO.runner ? [] : turns[2] === undefined ? [TURN] : TURN_DIFF)]
 
     const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
 

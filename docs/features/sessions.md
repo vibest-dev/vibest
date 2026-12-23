@@ -320,7 +320,7 @@ A turn is one execution of a session, named by the session id and its `execution
 session's folder when a turn starts and when it ends, for every harness. All three operations are the user's only.
 
 - `vibest turn ls <session>` lists the turns, newest first, with the summary and how many files and lines each one
-  changed. `changes` is null while a turn runs and when no files were saved for it.
+  changed. `changes` is null while a turn runs and when no files were saved for it; `failure` says why a turn failed.
 - `vibest turn diff <session> <turn>` prints one patch per file, new files included. While the turn runs it is what
   changed until now.
 - `vibest turn restore <session> <turn>` puts the files back to what they were before the turn; later turns are undone
