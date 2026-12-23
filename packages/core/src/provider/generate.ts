@@ -1,4 +1,4 @@
-import type { AIError, DecisionResponse } from "@opencode/ai/effect"
+import type { AIError, DecisionModel, DecisionResponse } from "@opencode/ai/effect"
 import type * as OpencodeAI from "@opencode/ai/effect"
 import { InvalidRequest } from "@vibest/schema/error"
 import {
@@ -273,8 +273,10 @@ export const make = (aiLayer: AILayer) =>
       const module = yield* Effect.tryPromise({ try: load, catch: invalid })
       const { sdk } = yield* loadSdk
 
+      const isDecisionModel = (value: unknown): value is DecisionModel => Schema.is(sdk.DecisionModelSchema)(value)
+
       const built = yield* Effect.try({
-        try: () => DecisionPackages.construct(module, runtime.modelID, settings, Schema.is(sdk.DecisionModelSchema)),
+        try: () => DecisionPackages.construct(module, runtime.modelID, settings, isDecisionModel),
         catch: invalid,
       })
 
