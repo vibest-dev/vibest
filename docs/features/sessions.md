@@ -329,8 +329,8 @@ session's folder when a turn starts and when it ends, for every harness. All thr
 - `vibest turn restore <session>` returns the files to what they were before going back, with everything a person had
   changed then. The answer of going back names this command in `undo`.
 
-Both list every file they would write or remove, mark those that were changed outside the session's turns, and ask
-`[Y/n]`. `--yes` goes on without asking; outside a terminal the command prints the list as JSON and exits 1 without it.
+Both name the folder, list every file they would write or remove, mark those that were changed outside the session's
+turns, and ask `[Y/n]`. `--yes` goes on without asking; outside a terminal the command prints the list as JSON and exits 1 without it.
 The operation (`experimental.session.turnRestore`) is the same in two calls: without `yes` it changes nothing and answers
 the list, with `yes` it goes back.
 
@@ -340,14 +340,15 @@ worked in the same folder since the turn began (`TurnRestoreRefused`), since its
 Going back writes only files that differ from the state saved just before it, and removes only files that were made since
 the turn began and are in that state. So these stay as they are: a file Git ignores, also one that only a `.gitignore`
 line of the undone turns ignored (it is then an ordinary new file); a file whose changes Git was told not to look at
-(`git update-index --assume-unchanged` or `--skip-worktree`); and a folder with ignored files that stands where the turn
-began with a file or a link, which is then not put back. One kind of ignored file is written over: a file that was not
-ignored when the turn began. It is saved, and listed, as any other.
+(`git update-index --assume-unchanged` or `--skip-worktree`); and a folder with ignored files, or a repository of its own,
+that stands where the turn began with something else, which is then not put back and is named in the list (`left`). A file
+made since the turn began also stays when the `.gitignore` that going back brings back ignores it: the question lists it,
+the answer does not. One kind of ignored file is written over: a file that was not ignored when the turn began. It is
+saved, and listed, as any other.
 
 Going back a second time replaces the state to return to only when a file was changed in between. The earlier state is
-then kept too, but `vibest turn restore` no longer returns to it; the question names the files that only it holds
-(`older`). Git still has them: `git for-each-ref refs/vibest/turns/<session id>` lists it as `undone-<tree>`, and
-`git show <ref>:<file>` prints a file of it.
+then kept too, but `vibest turn restore` no longer returns to it; the question names the files that only it holds and the
+Git ref that keeps them (`older`), and `git show <ref>:<file>` prints one.
 
 The files are saved as Git objects of the repository itself: a tree with every file Git does not ignore, written through
 an index of vibest's own (`turns.index` in the session's folder of the project), and kept by
