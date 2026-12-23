@@ -1,3 +1,5 @@
+import type { PanelFile } from "@vibest/state/panel-file"
+import type { PanelTab } from "@vibest/state/panel-tabs"
 import { run, setShared, shared, window } from "herdr"
 
 import {
@@ -11,7 +13,6 @@ import {
   WORKSPACE,
 } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
-import type { PanelFile } from "./panel-file.ts"
 import { keepsPanelFocus } from "./panel-focus-state.ts"
 import { clearPanelFocus } from "./panel-focus.ts"
 import {
@@ -24,12 +25,9 @@ import {
   patchPanel,
   projectPanel,
 } from "./panel-state.ts"
-import type { PanelTab } from "./panel-tab-list.ts"
 import { panelProject } from "./project-selection.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
-
-export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
 export const readPanel = (key = panelProject().key): PanelState => projectPanel(viewState.panels.get(), key)
 

@@ -1,4 +1,18 @@
 import { githubRepositories, pullColor } from "@vibest/state/github-pull"
+import { fileName, sameFile } from "@vibest/state/panel-file"
+import {
+  activePanelTab,
+  ALL_TABS,
+  moveTab,
+  PANEL_LABELS,
+  PANEL_TAB_GAP as GAP,
+  type PanelTab,
+  panelTabControls,
+  panelTabSize,
+  panelTabStrip,
+  PINNED_TAB,
+  tabClosable,
+} from "@vibest/state/panel-tabs"
 import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
 import {
   type AsyncContext,
@@ -19,7 +33,6 @@ import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { relativeFilePath } from "../../shared/file-meta.ts"
-import { fileName, sameFile } from "../../shared/file-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
@@ -27,22 +40,8 @@ import { openMenu } from "../../shared/menu-overlay.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { pressedBelow } from "../../shared/panel-focus-state.ts"
 import { clearPanelFocus, markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { PULL_ICONS } from "../../shared/panel-icons.ts"
+import { PANEL_ICONS, PULL_ICONS } from "../../shared/panel-icons.ts"
 import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "../../shared/panel-state.ts"
-import {
-  activePanelTab,
-  ALL_TABS,
-  panelTabControls,
-  panelTabSize,
-  panelTabStrip,
-  PANEL_TAB_GAP as GAP,
-  tabClosable,
-  moveTab,
-  PANEL_ICONS,
-  PANEL_LABELS,
-  PINNED_TAB,
-  type PanelTab,
-} from "../../shared/panel-tab-list.ts"
 import {
   closeActivePanelTab,
   closePanelItem,

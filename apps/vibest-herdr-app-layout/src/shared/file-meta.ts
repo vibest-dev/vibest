@@ -1,6 +1,5 @@
 import { ProjectFolder } from "@vibest/schema/project-folder"
-
-import type { PanelFile } from "./panel-file.ts"
+import type { PanelFile } from "@vibest/state/panel-file"
 
 export const libraryRoots: readonly string[] = [
   ProjectFolder.notes,

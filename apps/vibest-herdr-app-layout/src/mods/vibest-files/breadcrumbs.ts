@@ -1,10 +1,10 @@
+import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { h_flex, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { button } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { breadcrumbMenus, libraryRoots } from "../../shared/file-meta.ts"
-import { fileName, type PanelFile } from "../../shared/file-view.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { BODY, META } from "../../shared/text-size.ts"

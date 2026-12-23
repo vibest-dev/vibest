@@ -1,3 +1,4 @@
+import { PANEL_LABELS } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
 import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
@@ -21,7 +22,6 @@ import {
 } from "./context-menu-items.ts"
 import { controlName, projectName } from "./control-name.ts"
 import { openMenu } from "./menu-overlay.ts"
-import { PANEL_LABELS } from "./panel-tab-list.ts"
 import {
   closePanelItem,
   closeOtherPanelItems,

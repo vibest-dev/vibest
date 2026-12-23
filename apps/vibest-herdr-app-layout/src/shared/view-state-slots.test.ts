@@ -1,6 +1,6 @@
+import type { PanelFile } from "@vibest/state/panel-file"
 import { describe, expect, it } from "vitest"
 
-import type { PanelFile } from "./panel-file.ts"
 import { openItem, projectPanel } from "./panel-state.ts"
 import { CACHE, SIGNAL, type Slot, switchChoice, VIEW } from "./view-state-slots.ts"
 

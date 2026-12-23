@@ -1,6 +1,6 @@
+import type { PanelFile } from "@vibest/state/panel-file"
 import { expect, test } from "vitest"
 
-import type { PanelFile } from "./panel-file.ts"
 import {
   closeItem,
   keepOnly,

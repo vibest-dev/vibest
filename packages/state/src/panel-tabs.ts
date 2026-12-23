@@ -1,4 +1,4 @@
-import { sameFile, type PanelFile } from "./file-view.ts"
+import { type PanelFile, sameFile } from "./panel-file.ts"
 
 export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library"
 
@@ -26,17 +26,6 @@ export const PANEL_LABELS = {
   files: "Files",
   changes: "Changes",
   prs: "PRs",
-} as const satisfies Record<PanelTab, string>
-
-export const PANEL_ICONS = {
-  overview: "mods/vibest-panel-tabs/overview.svg",
-  agents: "layers",
-  issues: "circle-check",
-  notes: "file-text",
-  library: "files",
-  files: "folder",
-  changes: "git-compare",
-  prs: "mods/vibest-agents/pull-request.svg",
 } as const satisfies Record<PanelTab, string>
 
 const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "issues"]

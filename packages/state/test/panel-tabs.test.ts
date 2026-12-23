@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 
-import type { PanelFile } from "./file-view.ts"
+import type { PanelFile } from "../src/panel-file.ts"
 import {
   activePanelTab,
   closeTab,
@@ -11,7 +11,7 @@ import {
   tabClosable,
   moveTab,
   openTabs,
-} from "./panel-tab-list.ts"
+} from "../src/panel-tabs.ts"
 
 test("only some tabs are open until the user opens more", () => {
   expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes", "prs"])
@@ -78,7 +78,7 @@ test("overflow exposes partial tabs in the full strip and only scrolls to reveal
     [302, 2],
     [485, 3],
     [742, 5],
-  ]) {
+  ] as const) {
     const first = panelTabStrip(room, count, 0, 0, room - 1)
     expect(first).toEqual({ left: 0, fadeLeft: false, fadeRight: true, hovered: cut })
 

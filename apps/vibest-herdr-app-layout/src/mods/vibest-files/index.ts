@@ -1,4 +1,5 @@
 import { Text } from "@vibest/schema/text"
+import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
 import {
   type AsyncContext,
@@ -24,7 +25,6 @@ import {
   isMutedTreeEntry,
   relativeFilePath,
 } from "../../shared/file-meta.ts"
-import { fileName, type PanelFile } from "../../shared/file-view.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { markdownDocument } from "../../shared/markdown.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"

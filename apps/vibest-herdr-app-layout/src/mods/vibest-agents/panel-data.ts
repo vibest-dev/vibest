@@ -1,5 +1,6 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
+import type { PanelFile } from "@vibest/state/panel-file"
 import {
   type AgentCard,
   agentCards,
@@ -19,10 +20,7 @@ import {
 } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 
-import type { PanelFile } from "../../shared/panel-file.ts"
 import type { ProjectSnapshot } from "../../shared/vibest-source.ts"
-
-export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
 export interface ProjectBundle {
   readonly memberKey: string
