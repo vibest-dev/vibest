@@ -1,7 +1,7 @@
 //! The comments on the shown changes: written at the lines of the diff, listed below it, and sent to an agent in one
 //! message. And the files the person has seen.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -11,21 +11,23 @@ use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, ElementId, Empty, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
+    AnyElement, App, AppContext as _, AsyncWindowContext, Context, ElementId, Empty, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _, Task, WeakEntity, Window, div,
 };
 use serde_json::json;
-use vibest_api::Target;
 use vibest_api::types::SessionSendInput;
-use vibest_state::changes::kept_selection;
-use vibest_state::comments::{Comment, Line, Lines, Review, Side, message};
-use vibest_state::model::Session;
+use vibest_api::{Client, Target as At};
+use vibest_state::changes::{Selection, Target, kept_selection};
+use vibest_state::comments::{CHANGED, Comment, Line, Lines, Place, Review, Seen, Side, message, version};
+use vibest_state::model::{Session, environment_place};
 
 use super::Changes;
+use super::read::Read;
+use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{
-    BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS,
-    color, palette, scaled,
+    BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, MONO,
+    RADIUS, color, palette, scaled,
 };
 use crate::ui::overlay::toast;
 use crate::ui::parts::{harness_tile, icon_button, id, pill};
@@ -40,16 +42,15 @@ const MAX_LIST: f32 = 240.;
 pub(super) struct Comments {
     /// By `Read::key`.
     reviews: BTreeMap<String, Review>,
-    /// The seen files as they are now.
-    pub(super) versions: HashMap<String, String>,
+    /// The review on screen.
+    branch: String,
+    /// Where the lines of its comments are, by number; without those whose lines changed.
+    places: HashMap<u64, Place>,
+    /// The text of the comment in the editor.
     words: Entity<TextareaState>,
-    /// The comment in the editor, and the branch it is about.
-    writing: Option<(String, Comment)>,
     unfolded: bool,
     /// The comment whose lines the diff goes to as soon as it has them.
     reveal: Option<u64>,
-    /// The session chosen to get the comments, by its key; the one of the open conversation otherwise.
-    pub(super) agent: Option<String>,
     sending: Option<Task<()>>,
 }
 
@@ -61,23 +62,30 @@ impl Comments {
                 .auto_grow(2, 12)
                 .submit_on_enter(true)
         });
-        cx.subscribe(&words, |changes: &mut Changes, _, event: &InputEvent, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                changes.keep_writing(cx);
-            }
+        cx.subscribe(&words, |changes: &mut Changes, _, event: &InputEvent, cx| match event {
+            InputEvent::Change => changes.keep_words(cx),
+            InputEvent::PressEnter { shift: false, .. } => changes.keep_writing(cx),
+            _ => {}
         })
         .detach();
         Self {
             reviews: store.read(cx).kept(KEPT).unwrap_or_default(),
-            versions: HashMap::new(),
+            branch: String::new(),
+            places: HashMap::new(),
             words,
-            writing: None,
             unfolded: false,
             reveal: None,
-            agent: None,
             sending: None,
         }
     }
+}
+
+/// Where a message goes, and the branch it is about.
+struct Letter {
+    branch: String,
+    target: Target,
+    to: At,
+    session: String,
 }
 
 fn plural(count: usize) -> String {
@@ -89,7 +97,12 @@ impl Changes {
         self.comments.reviews.get(&self.read.as_ref()?.key())
     }
 
-    fn change_review(&mut self, branch: String, change: impl FnOnce(&mut Review), cx: &mut Context<Self>) {
+    /// Changes the review on screen.
+    fn change_review(&mut self, change: impl FnOnce(&mut Review), cx: &mut Context<Self>) {
+        self.change_review_of(self.comments.branch.clone(), change, cx);
+    }
+
+    fn change_review_of(&mut self, branch: String, change: impl FnOnce(&mut Review), cx: &mut Context<Self>) {
         let reviews = &mut self.comments.reviews;
         change(reviews.entry(branch).or_default());
         reviews.retain(|_, review| !review.is_empty());
@@ -97,45 +110,97 @@ impl Changes {
         cx.notify();
     }
 
-    /// The files that were seen on this branch, now or before they changed.
-    pub(super) fn marked(&self, branch: &str) -> Vec<String> {
-        let review = self.comments.reviews.get(branch);
-        review
-            .into_iter()
-            .flat_map(|review| review.seen.keys())
-            .cloned()
+    /// The files whose patches the review needs: those that are seen, and those with comments, in each group they are in.
+    pub(super) fn reviewed(&self, read: &Read) -> HashSet<Selection> {
+        let Some(review) = self.comments.reviews.get(&read.key()) else {
+            return HashSet::new();
+        };
+        let commented: HashSet<&str> = review.all().map(|comment| comment.file.path.as_str()).collect();
+        let files = read.groups.iter().flat_map(|group| {
+            group.files.iter().map(|file| Selection {
+                group: group.kind,
+                path: file.path.clone(),
+            })
+        });
+        files
+            .filter(|file| commented.contains(file.path.as_str()))
+            .chain(review.seen.iter().map(|seen| seen.file.clone()))
             .collect()
     }
 
-    /// Whether the person marked the file as seen and it is still the same.
-    pub(super) fn is_seen(&self, path: &str) -> bool {
-        let seen = self.review().and_then(|review| review.seen.get(path));
-        seen.is_some() && seen == self.comments.versions.get(path)
+    /// Finds the lines of the comments in these patches. The editor goes on with what was being written on the branch.
+    pub(super) fn find_comments(
+        &mut self,
+        patches: &HashMap<Selection, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(branch) = self.read.as_ref().map(|read| read.key()) else {
+            return;
+        };
+        let review = self.comments.reviews.get(&branch);
+        if self.comments.branch != branch {
+            let writing = review.and_then(|review| review.writing.as_ref());
+            let text = writing.map(|comment| comment.text.clone()).unwrap_or_default();
+            self.comments
+                .words
+                .update(cx, |words, cx| words.set_value(text, window, cx));
+            self.comments.branch = branch;
+            self.comments.reveal = None;
+        }
+        let place = |comment: &Comment| {
+            let of_file = patches.iter().filter(|(file, _)| file.path == comment.file.path);
+            let place = comment.place(of_file.map(|(file, patch)| (file.group, patch.as_str())).collect())?;
+            Some((comment.id, place))
+        };
+        self.comments.places = review
+            .into_iter()
+            .flat_map(|review| review.all())
+            .filter_map(place)
+            .collect();
     }
 
-    pub(super) fn toggle_seen(&mut self, path: String, cx: &mut Context<Self>) {
-        let Some(read) = self.read.clone() else { return };
-        let branch = read.key();
-        if self.is_seen(&path) {
-            return self.change_review(branch, |review| drop(review.seen.remove(&path)), cx);
+    /// Takes the mark from the files that are not what the person saw any more.
+    pub(super) fn forget_seen(&mut self, patches: &HashMap<Selection, String>, cx: &mut Context<Self>) {
+        let same = |seen: &Seen| {
+            patches
+                .get(&seen.file)
+                .is_none_or(|patch| version(patch) == seen.version)
+        };
+        if self.review().is_some_and(|review| !review.seen.iter().all(same)) {
+            self.change_review(|review| review.seen.retain(same), cx);
         }
-        let exec = self.exec.clone();
-        cx.spawn(async move |this, cx| {
-            let Ok(versions) = read.versions(&exec, vec![path]).await else {
-                return;
-            };
-            let _ = this.update(cx, |this, cx| {
-                this.comments.versions.extend(versions.clone());
-                this.change_review(branch, |review| review.seen.extend(versions), cx);
-            });
-        })
-        .detach();
+    }
+
+    pub(super) fn is_seen(&self, file: &Selection) -> bool {
+        self.review()
+            .is_some_and(|review| review.seen.iter().any(|seen| seen.file == *file))
+    }
+
+    /// Marks the open file as seen, as it is on screen, or takes the mark away.
+    pub(super) fn toggle_seen(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.open.clone().filter(|_| !self.shown.patch.is_empty()) else {
+            return;
+        };
+        let seen = self.is_seen(&file);
+        let version = version(&self.shown.patch);
+        let mark = |review: &mut Review| match seen {
+            true => review.seen.retain(|seen| seen.file != file),
+            false => review.seen.push(Seen { file, version }),
+        };
+        self.change_review(mark, cx);
     }
 
     /// How many comments a file has.
-    pub(super) fn comments_on(&self, path: &str) -> usize {
+    pub(super) fn comments_on(&self, file: &Selection) -> usize {
         let comments = self.review().into_iter().flat_map(|review| &review.comments);
-        comments.filter(|comment| comment.file.path == path).count()
+        let group = |comment: &Comment| {
+            let place = self.comments.places.get(&comment.id);
+            place.map_or(comment.file.group, |place| place.group)
+        };
+        comments
+            .filter(|comment| comment.file.path == file.path && group(comment) == file.group)
+            .count()
     }
 
     /// Opens the editor at these lines of the open file.
@@ -152,40 +217,55 @@ impl Changes {
             start: line(range.side(), range.start()),
             end: line(range.end_side(), range.end()),
         };
-        self.write(Comment::on(file, lines, &self.shown.patch), window, cx);
+        let Some(comment) = Comment::on(file, lines, &self.shown.patch) else {
+            return;
+        };
+        let place = Place {
+            group: comment.file.group,
+            lines: comment.lines,
+        };
+        self.write(comment, window, cx);
+        self.comments.places.insert(0, place);
     }
 
     /// Opens the editor with a comment. What was being written is kept first.
     fn write(&mut self, comment: Comment, window: &mut Window, cx: &mut Context<Self>) {
         self.keep_writing(cx);
-        let Some(branch) = self.read.as_ref().map(|read| read.key()) else {
-            return;
-        };
         self.comments.words.update(cx, |words, cx| {
             words.set_value(comment.text.clone(), window, cx);
             // The person goes on at the end of the text; this takes the keyboard too.
             let last = comment.text.matches('\n').count() as u32;
             words.set_cursor_position(Position::new(last, u32::MAX), window, cx);
         });
-        self.comments.writing = Some((branch, comment));
-        cx.notify();
+        self.change_review(|review| review.writing = Some(comment), cx);
+    }
+
+    /// Keeps the text in the editor as it is being written.
+    fn keep_words(&mut self, cx: &mut Context<Self>) {
+        if self.writing().is_some() {
+            let text = self.comments.words.read(cx).value().to_string();
+            let write = |review: &mut Review| {
+                if let Some(comment) = &mut review.writing {
+                    comment.text = text;
+                }
+            };
+            self.change_review(write, cx);
+        }
     }
 
     /// Takes the comment out of the editor into the list.
     fn keep_writing(&mut self, cx: &mut Context<Self>) {
-        let Some((branch, mut comment)) = self.comments.writing.take() else {
+        if self.writing().is_none() {
             return;
-        };
-        comment.text = self.comments.words.read(cx).value().trim().to_string();
-        if !comment.text.is_empty() {
-            self.change_review(branch, |review| review.put(comment), cx);
         }
-        cx.notify();
+        let mut new = None;
+        self.change_review(|review| new = review.keep_writing(), cx);
+        let place = self.comments.places.remove(&0);
+        self.comments.places.extend(new.zip(place));
     }
 
     fn stop_writing(&mut self, cx: &mut Context<Self>) {
-        self.comments.writing = None;
-        cx.notify();
+        self.change_review(|review| review.writing = None, cx);
     }
 
     fn edit_comment(&mut self, number: u64, window: &mut Window, cx: &mut Context<Self>) {
@@ -196,15 +276,20 @@ impl Changes {
         }
     }
 
-    /// Shows the lines of a comment. Its file may have moved to another group since it was written.
+    /// Shows the lines of a comment; its file, when they changed.
     fn open_comment(&mut self, number: u64, cx: &mut Context<Self>) {
         let comment = self.review().and_then(|review| review.get(number));
         let Some((read, file)) = self.read.as_ref().zip(comment.map(|comment| &comment.file)) else {
             return;
         };
+        let place = self.comments.places.get(&number).map(|place| Selection {
+            group: place.group,
+            path: file.path.clone(),
+        });
+        let file = place.as_ref().unwrap_or(file);
         if let Some(found) = kept_selection(&read.groups, Some(file)).filter(|found| found.path == file.path) {
+            self.comments.reveal = place.map(|_| number);
             self.select(found, cx);
-            self.comments.reveal = Some(number);
             self.reveal_comment(cx);
         }
     }
@@ -224,11 +309,11 @@ impl Changes {
 
     /// The line of the shown diff that a comment stands below. None when it is about another file, or its lines changed.
     fn position(&self, comment: &Comment, cx: &App) -> Option<DiffLinePosition> {
-        let open = self.open.as_ref()?;
-        if open.path != comment.file.path {
+        let (open, place) = (self.open.as_ref()?, self.comments.places.get(&comment.id)?);
+        let end = place.lines.end;
+        if (open.group, &open.path) != (place.group, &comment.file.path) || !self.shown.lines.contains(&end) {
             return None;
         }
-        let end = comment.place(&self.shown.patch)?.end;
         let side = match end.side {
             Side::Old => DiffSide::Original,
             Side::New => DiffSide::Modified,
@@ -237,10 +322,9 @@ impl Changes {
         Some(DiffLinePosition::new(path, side, end.number))
     }
 
-    /// The comment in the editor, when it is about the shown branch.
+    /// The comment in the editor.
     fn writing(&self) -> Option<&Comment> {
-        let (branch, comment) = self.comments.writing.as_ref()?;
-        (self.read.as_ref()?.key() == *branch).then_some(comment)
+        self.review()?.writing.as_ref()
     }
 
     /// Where the comments and the editor stand in the shown diff.
@@ -270,6 +354,29 @@ impl Changes {
         div().w_full().font_family(words).child(body).into_any_element()
     }
 
+    /// Where the lines of a comment are now, in words.
+    fn lines(&self, comment: &Comment) -> String {
+        let place = self.comments.places.get(&comment.id);
+        place.map_or(CHANGED.into(), |place| place.lines.label())
+    }
+
+    /// The lines as they were when the comment was written, once the diff does not have them any more.
+    fn old_lines(&self, comment: &Comment, cx: &App) -> Option<AnyElement> {
+        if self.comments.places.contains_key(&comment.id) {
+            return None;
+        }
+        let lines = comment
+            .marked
+            .lines()
+            .map(|line| div().truncate().child(line.to_string()));
+        let old = v_flex()
+            .font_family(MONO)
+            .text_size(scaled(META))
+            .text_color(color(palette(cx).muted))
+            .children(lines);
+        Some(old.into_any_element())
+    }
+
     fn editor(&self, comment: &Comment, cx: &mut Context<Self>) -> AnyElement {
         let p = palette(cx);
         v_flex()
@@ -288,8 +395,9 @@ impl Changes {
                     .truncate()
                     .text_size(scaled(META))
                     .text_color(color(p.dim))
-                    .child(format!("{}, {}", comment.file.path, comment.lines.label())),
+                    .child(format!("{}, {}", comment.file.path, self.lines(comment))),
             )
+            .children(self.old_lines(comment, cx))
             .child(
                 Textarea::new(&self.comments.words)
                     .appearance(false)
@@ -320,16 +428,26 @@ impl Changes {
         let p = palette(cx);
         let hover = color(p.hover);
         let number = comment.id;
-        let (kind, lines) = (if listed { "listed" } else { "shown" }, comment.lines.label());
+        let kind = if listed { "listed" } else { "shown" };
+        let lines = match listed {
+            true => format!("{}, {}", comment.file.path, self.lines(comment)),
+            false => self.lines(comment),
+        };
         let name = |what: &str| format!("{kind}-{what}-{number}");
         let head = h_flex()
             .gap(scaled(INLINE_GAP_TIGHT))
             .text_size(scaled(META))
             .text_color(color(p.dim))
-            .child(div().flex_1().min_w_0().truncate().child(match listed {
-                true => format!("{}, {lines}", comment.file.path),
-                false => lines,
-            }))
+            .child(
+                div()
+                    .id(id(name("lines")))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .aria_label(lines.clone())
+                    .child(lines)
+                    .test_support(),
+            )
             .children(
                 (!comment.is_unsent()).then(|| div().id(id(name("sent"))).flex_none().child("Sent").test_support()),
             )
@@ -345,9 +463,7 @@ impl Changes {
                 icon_button(name("remove"), "x", "Remove", false, cx)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        if let Some(branch) = this.read.as_ref().map(|read| read.key()) {
-                            this.change_review(branch, |review| review.comments.retain(|each| each.id != number), cx);
-                        }
+                        this.change_review(|review| review.remove(number), cx);
                     }))
                     .test_support(),
             );
@@ -367,47 +483,77 @@ impl Changes {
                     .on_click(cx.listener(move |this, _, _, cx| this.open_comment(number, cx)))
             })
             .child(head)
+            .children(self.old_lines(comment, cx))
             .child(comment.text.clone())
             .test_support()
             .into_any_element()
     }
 
-    /// The session that gets the comments: the chosen one, else the one of the open conversation.
+    /// The session that gets the comments: the chosen one, or the one of the open conversation when none was ever chosen.
+    /// None when the chosen one is gone.
     fn agent<'a>(&self, store: &'a Store) -> Option<&'a Session> {
-        let chosen = self.comments.agent.as_ref();
-        let sessions = store.group().into_iter().flat_map(|group| &group.sessions);
-        let mut sessions = sessions.filter(|session| chosen == Some(&session.key()));
-        sessions.next().or(store.session())
+        let Some(chosen) = self.review().and_then(|review| review.agent.as_ref()) else {
+            return store.session();
+        };
+        store.group()?.sessions.iter().find(|session| session.key() == *chosen)
     }
 
     /// Sends the comments that are new or were edited since the last time.
     fn send_comments(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.keep_writing(cx);
         let store = self.store.read(cx);
-        let (Some(read), Some(review), Some(agent)) = (&self.read, self.review(), self.agent(store)) else {
+        let (Some(target), Some(review), Some(agent)) = (self.target.clone(), self.review(), self.agent(store)) else {
             return;
         };
-        let went = review.unsent();
-        if went.is_empty() || self.comments.sending.is_some() {
+        if review.unsent().is_empty() || self.comments.sending.is_some() {
             return;
         }
-        let branch = read.key();
-        let text = message(&read.branch.name, &read.branch.path, &went);
-        let input: SessionSendInput = serde_json::from_value(json!({ "text": text })).expect("a message");
-        let (client, session) = (store.client().clone(), agent.id().to_string());
-        let to = Target::environment(agent.environment_id());
+        let letter = Letter {
+            branch: self.comments.branch.clone(),
+            target,
+            to: At::environment(agent.environment_id()),
+            session: agent.id().to_string(),
+        };
+        let (exec, client) = (self.exec.clone(), store.client().clone());
         self.comments.sending = Some(cx.spawn_in(window, async move |this, cx| {
-            let sent = client.session_send(&to, &session, &input).await;
+            let sent = Self::send(&this, letter, &exec, &client, cx).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.comments.sending = None;
-                match sent {
-                    Ok(_) => this.change_review(branch, |review| review.sent(&went), cx),
-                    Err(error) => toast::failed("Couldn't send the comments", error.message(), window, cx),
+                if let Err(problem) = sent {
+                    toast::failed("Couldn't send the comments", problem, window, cx);
                 }
                 cx.notify();
             });
         }));
         cx.notify();
+    }
+
+    /// Reads the changes once more, so that the message names the lines as they are now, and sends it.
+    async fn send(
+        this: &WeakEntity<Self>,
+        letter: Letter,
+        exec: &Exec,
+        client: &Client,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), String> {
+        Self::refresh(this, exec, &letter.target, cx).await?;
+        let written = this.read_with(cx, |this, _| {
+            let (read, review) = this.read.as_ref().zip(this.review())?;
+            let went = (read.key() == letter.branch).then(|| review.unsent())?;
+            let placed: Vec<_> = went
+                .iter()
+                .map(|comment| (comment, this.comments.places.get(&comment.id).cloned()))
+                .collect();
+            Some((message(&read.branch.name, &read.branch.path, &placed), went))
+        });
+        let (text, went) = written.ok().flatten().ok_or("Another branch is checked out now")?;
+        let input: SessionSendInput = serde_json::from_value(json!({ "text": text })).expect("a message");
+        let sent = client.session_send(&letter.to, &letter.session, &input).await;
+        sent.map_err(|error| error.message())?;
+        let _ = this.update(cx, |this, cx| {
+            this.change_review_of(letter.branch, |review| review.sent(&went), cx);
+        });
+        Ok(())
     }
 
     /// The comments on the shown branch, and who gets them.
@@ -466,43 +612,58 @@ impl Changes {
         Some(bar.into_any_element())
     }
 
-    fn agent_picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let name_of = |session: &Session| match session.session.title.as_str() {
+    /// The name of a session, and its machine when another one of the project has the same name.
+    fn name_of(store: &Store, session: &Session) -> (String, Option<String>) {
+        let name = |session: &Session| match session.session.title.as_str() {
             "" => session.id().to_string(),
             title => title.to_string(),
         };
-        let label = self
-            .agent(self.store.read(cx))
-            .map_or("Choose an agent".into(), name_of);
-        let (store, page) = (self.store.clone(), cx.entity());
+        let sessions = store.group().into_iter().flat_map(|group| &group.sessions);
+        let same = sessions.filter(|other| name(other) == name(session)).count();
+        let machine = (same > 1).then(|| {
+            let place = environment_place(&store.snapshot().state, session.environment_id());
+            place.label.unwrap_or_else(|| "This machine".into())
+        });
+        (name(session), machine)
+    }
+
+    fn agent_picker(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let store = self.store.read(cx);
+        let (label, machine) = self
+            .agent(store)
+            .map_or(("Choose an agent".into(), None), |agent| Self::name_of(store, agent));
+        let said = [Some(label.as_str()), machine.as_deref()];
+        let said: Vec<&str> = said.into_iter().flatten().collect();
+        let (dim, page) = (color(palette(cx).dim), cx.entity());
         Button::new("comments-agent")
             .ghost()
             .small()
-            .accessibility_label(format!("Send to: {label}"))
+            .accessibility_label(format!("Send to: {}", said.join(", ")))
             .child(
-                div()
-                    .max_w(scaled(200.))
+                h_flex()
+                    .max_w(scaled(240.))
                     .px(scaled(CONTROL_INSET_X))
-                    .truncate()
-                    .child(label),
+                    .gap(scaled(INLINE_GAP_TIGHT))
+                    .child(div().min_w_0().truncate().child(label))
+                    .children(machine.map(|machine| div().flex_none().text_color(dim).child(machine))),
             )
             .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, cx| {
-                let shown = store.read(cx);
-                let chosen = page.read(cx).agent(shown).map(Session::key);
-                for session in shown.group().into_iter().flat_map(|group| &group.sessions) {
+                let shown = page.read(cx);
+                let store = shown.store.read(cx);
+                let chosen = shown.agent(store).map(Session::key);
+                for session in store.group().into_iter().flat_map(|group| &group.sessions) {
                     let (key, page) = (session.key(), page.clone());
                     let harness = session.session.harness.to_string();
                     let tile = move |cx: &App| {
                         harness_tile(&harness, CHROME_ICON, None, color(palette(cx).popover)).into_any_element()
                     };
-                    let item = new_menu::entry(format!("agent-{key}"), tile, name_of(session), String::new())
+                    let (name, machine) = Self::name_of(store, session);
+                    let item = new_menu::entry(format!("agent-{key}"), tile, name, machine.unwrap_or_default())
                         .checked(chosen.as_ref() == Some(&key))
                         .on_click(move |_, _, cx| {
-                            page.update(cx, |page, cx| {
-                                page.comments.agent = Some(key.clone());
-                                cx.notify();
-                            });
+                            let choose = |review: &mut Review| review.agent = Some(key.clone());
+                            page.update(cx, |page, cx| page.change_review(choose, cx));
                         });
                     menu = menu.item(item);
                 }

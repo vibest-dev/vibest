@@ -1,14 +1,14 @@
 //! The comments a person writes on changed lines, the message that takes them to an agent, and the files the person has
 //! seen. The desktop client alone has them.
 
-use std::collections::BTreeMap;
+use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::changes::Selection;
+use crate::changes::{GroupKind, Selection};
 
 /// The file before the change or after it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Side {
     Old,
@@ -16,7 +16,7 @@ pub enum Side {
 }
 
 /// A line of a diff, by its number on one side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Line {
     pub side: Side,
     pub number: usize,
@@ -110,19 +110,19 @@ fn rows_for<'a>(patch: &'a str, lines: &Lines) -> Vec<Row<'a>> {
     rows
 }
 
-/// The marked lines as the patch has them, each with its sign.
-fn marked(patch: &str, lines: &Lines) -> String {
-    let rows = rows_for(patch, lines);
-    let at = |line: Line| rows.iter().position(|row| row.on(line.side) == Some(line));
-    let Some((start, end)) = at(lines.start).zip(at(lines.end)) else {
-        return String::new();
-    };
-    let marked: Vec<&str> = rows[start.min(end)..=start.max(end)]
-        .iter()
-        .map(|row| row.line)
-        .collect();
-    marked.join("\n")
+/// The lines a patch shows.
+pub fn shown_lines(patch: &str) -> HashSet<Line> {
+    let rows = rows(patch).into_iter();
+    rows.flat_map(|row| [row.on(Side::Old), row.on(Side::New)])
+        .flatten()
+        .collect()
 }
+
+/// How many lines next to the marked ones tell their place.
+const AROUND: usize = 2;
+
+/// What stands for the lines of a comment that are nowhere any more.
+pub const CHANGED: &str = "these lines have changed since";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Comment {
@@ -130,24 +130,64 @@ pub struct Comment {
     pub id: u64,
     #[serde(flatten)]
     pub file: Selection,
+    /// Where the lines were when the comment was written.
     pub lines: Lines,
-    /// The lines as they were when the comment was written, each with its sign.
+    /// The lines as they were then, each with its sign.
     pub marked: String,
+    /// The lines above and below them then, without signs: as many as it takes to tell them from others with their text.
+    pub above: Vec<String>,
+    pub below: Vec<String>,
+    /// How many of these stood next to another place with the same text then.
+    pub others: usize,
     pub text: String,
     /// The text that went to an agent last.
     pub sent: Option<String>,
 }
 
+/// Where the lines of a comment are now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub group: GroupKind,
+    pub lines: Lines,
+}
+
 impl Comment {
-    /// A comment on these lines of a file's patch, which says nothing yet.
-    pub fn on(file: Selection, lines: Lines, patch: &str) -> Self {
-        Self {
+    /// A comment on these lines of a file's patch, which says nothing yet. None when the patch does not have them.
+    pub fn on(file: Selection, lines: Lines, patch: &str) -> Option<Self> {
+        let rows = rows_for(patch, &lines);
+        let at = |line: Line| rows.iter().position(|row| row.on(line.side) == Some(line));
+        let (mut start, mut end) = ((at(lines.start)?, lines.start), (at(lines.end)?, lines.end));
+        // Marked from below.
+        if start.0 > end.0 {
+            (start, end) = (end, start);
+        }
+        let texts = |rows: &[Row]| rows.iter().map(|row| row.text.to_string()).collect();
+        let marked: Vec<&str> = rows[start.0..=end.0].iter().map(|row| row.line).collect();
+        let mut comment = Self {
             id: 0,
             file,
-            lines,
-            marked: marked(patch, &lines),
+            lines: Lines {
+                start: start.1,
+                end: end.1,
+            },
+            marked: marked.join("\n"),
+            above: vec![],
+            below: vec![],
+            others: 0,
             text: String::new(),
             sent: None,
+        };
+        let mut around = AROUND;
+        loop {
+            comment.above = texts(&rows[start.0.saturating_sub(around)..start.0]);
+            comment.below = texts(&rows[end.0 + 1..rows.len().min(end.0 + 1 + around)]);
+            let mut near: Vec<usize> = comment.found(patch).into_iter().map(|(near, _)| near).collect();
+            near.sort_unstable_by(|a, b| b.cmp(a));
+            comment.others = near.get(1).copied().unwrap_or(0);
+            if around >= rows.len() || near.get(1) < near.first() {
+                return Some(comment);
+            }
+            around *= 2;
         }
     }
 
@@ -156,55 +196,118 @@ impl Comment {
         self.sent.as_ref() != Some(&self.text)
     }
 
-    /// Where its lines are in the diff now, which may be further up or down. None when they changed.
-    pub fn place(&self, patch: &str) -> Option<Lines> {
-        let Lines { start, end } = self.lines;
+    /// Every place in a patch with its text, and how many of the lines above and below stand there too.
+    fn found(&self, patch: &str) -> Vec<(usize, Lines)> {
         let rows = rows_for(patch, &self.lines);
-        let marked: Vec<&str> = self
-            .marked
-            .lines()
-            .map(|line| line.get(1..).unwrap_or_default())
-            .collect();
-        rows.windows(marked.len().max(1))
-            .filter(|rows| rows.iter().map(|row| row.text).eq(marked.iter().copied()))
-            .filter_map(|rows| {
-                Some(Lines {
-                    start: rows.first()?.on(start.side)?,
-                    end: rows.last()?.on(end.side)?,
-                })
+        let texts: Vec<&str> = rows.iter().map(|row| row.text).collect();
+        let marked = self.marked.lines().map(|line| line.get(1..).unwrap_or_default());
+        let marked: Vec<&str> = marked.collect();
+        let same = |now: &mut dyn Iterator<Item = &&str>, then: &mut dyn Iterator<Item = &String>| {
+            now.zip(then).take_while(|(now, then)| *now == then).count()
+        };
+        let places = texts.windows(marked.len()).enumerate();
+        places
+            .filter(|(_, texts)| *texts == marked)
+            .filter_map(|(at, _)| {
+                let end = at + marked.len();
+                let near = same(&mut texts[..at].iter().rev(), &mut self.above.iter().rev())
+                    + same(&mut texts[end..].iter(), &mut self.below.iter());
+                let lines = Lines {
+                    start: rows[at].on(self.lines.start.side)?,
+                    end: rows[end - 1].on(self.lines.end.side)?,
+                };
+                Some((near, lines))
             })
-            .min_by_key(|lines| lines.start.number.abs_diff(start.number))
+            .collect()
+    }
+
+    /// Where its lines are in the diffs of its file now: in the group it was written in, else in another one. None when
+    /// they changed, or when the lines around do not tell which of several places it is.
+    pub fn place(&self, mut diffs: Vec<(GroupKind, &str)>) -> Option<Place> {
+        diffs.sort_by_key(|(group, _)| (*group != self.file.group, *group));
+        let alone = self.above.is_empty() && self.below.is_empty();
+        for (group, patch) in diffs {
+            let mut found = self.found(patch);
+            // Next to no more of its lines than the other places had, it may be one of those.
+            found.retain(|(near, _)| *near > self.others || alone);
+            let Some(most) = found.iter().map(|(near, _)| *near).max() else {
+                continue;
+            };
+            found.retain(|(near, _)| *near == most);
+            return match found[..] {
+                [(_, lines)] => Some(Place { group, lines }),
+                _ => None,
+            };
+        }
+        None
     }
 }
 
-/// What a person said about the changes of one worktree or branch, and what they have seen of it.
+/// A file the person has seen, in the group they saw it in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    #[serde(flatten)]
+    pub file: Selection,
+    /// The version of its diff.
+    pub version: String,
+}
+
+/// What tells one version of a file's diff from another: what git writes above the lines, with the hashes of both sides.
+pub fn version(patch: &str) -> String {
+    let above: Vec<&str> = patch.lines().take_while(|line| !line.starts_with("@@")).collect();
+    above.join("\n")
+}
+
+/// What a person said about the changes of one branch, and what they have seen of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Review {
     pub comments: Vec<Comment>,
-    /// The seen files, each with the version the person saw.
-    pub seen: BTreeMap<String, String>,
+    /// The comment in the editor, with its text so far.
+    pub writing: Option<Comment>,
+    pub seen: Vec<Seen>,
+    /// The session the person chose to get the comments, by its key.
+    pub agent: Option<String>,
 }
 
 impl Review {
     pub fn is_empty(&self) -> bool {
-        self.comments.is_empty() && self.seen.is_empty()
+        *self == Self::default()
     }
 
     pub fn get(&self, id: u64) -> Option<&Comment> {
         self.comments.iter().find(|comment| comment.id == id)
     }
 
-    /// Takes the new text of a comment, or adds the comment, after those above it in its file.
-    pub fn put(&mut self, mut comment: Comment) {
+    /// The comments and the one in the editor.
+    pub fn all(&self) -> impl Iterator<Item = &Comment> {
+        self.comments.iter().chain(&self.writing)
+    }
+
+    /// Takes the comment out of the editor into the list: its new text, or the comment itself, after those above it in
+    /// its file. One that says nothing is dropped. Returns the number of a new one.
+    pub fn keep_writing(&mut self) -> Option<u64> {
+        let mut comment = self.writing.take()?;
+        comment.text = comment.text.trim().into();
+        if comment.text.is_empty() {
+            return None;
+        }
         if let Some(before) = self.comments.iter_mut().find(|each| each.id == comment.id) {
             before.text = comment.text;
-            return;
+            return None;
         }
-        comment.id = self.comments.iter().map(|each| each.id).max().unwrap_or(0) + 1;
+        let id = self.comments.iter().map(|each| each.id).max().unwrap_or(0) + 1;
+        comment.id = id;
         self.comments.push(comment);
         self.comments
             .sort_by(|a, b| (&a.file.path, a.lines.start.number).cmp(&(&b.file.path, b.lines.start.number)));
+        Some(id)
+    }
+
+    /// Takes a comment away, also out of the editor.
+    pub fn remove(&mut self, id: u64) {
+        self.comments.retain(|comment| comment.id != id);
+        self.writing.take_if(|comment| comment.id == id);
     }
 
     /// What the next message takes along.
@@ -226,24 +329,24 @@ impl Review {
     }
 }
 
-/// The message an agent gets: where the changes are, and for each comment its file, its lines and their text.
-pub fn message(branch: &str, folder: &str, comments: &[Comment]) -> String {
+/// The message an agent gets: where the changes are, and for each comment its file, where its lines are now, and their
+/// text.
+pub fn message(branch: &str, folder: &str, comments: &[(&Comment, Option<Place>)]) -> String {
     let mut text = format!("Please go through these comments on the changes of {branch} in {folder}.\n");
-    for Comment {
-        file,
-        lines,
-        marked,
-        text: said,
-        ..
-    } in comments
-    {
+    for (comment, place) in comments {
+        let Comment {
+            file,
+            marked,
+            text: said,
+            ..
+        } = comment;
         // Longer than any fence in the lines themselves.
         let mut fence = "```".to_string();
         while marked.contains(&fence) {
             fence.push('`');
         }
-        let label = lines.label();
-        text += &format!("\n{}, {label}:\n{fence}diff\n{marked}\n{fence}\n{said}\n", file.path);
+        let lines = place.as_ref().map_or(CHANGED.into(), |place| place.lines.label());
+        text += &format!("\n{}, {lines}:\n{fence}diff\n{marked}\n{fence}\n{said}\n", file.path);
     }
     text
 }
@@ -251,7 +354,6 @@ pub fn message(branch: &str, folder: &str, comments: &[Comment]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::changes::GroupKind;
 
     const PATCH: &str = "diff --git a/a.rs b/a.rs
 --- a/a.rs
@@ -272,27 +374,50 @@ mod tests {
         }
     }
 
-    fn commented(lines: Lines, text: &str) -> Review {
+    fn comment_on(lines: Lines, patch: &str) -> Comment {
         let file = Selection {
             group: GroupKind::Unstaged,
             path: "a.rs".into(),
         };
-        let mut review = Review::default();
-        review.put(Comment {
-            text: text.into(),
-            ..Comment::on(file, lines, PATCH)
-        });
+        Comment::on(file, lines, patch).unwrap()
+    }
+
+    fn commented(lines: Lines, text: &str) -> Review {
+        let mut review = Review {
+            writing: Some(comment_on(lines, PATCH)),
+            ..Review::default()
+        };
+        review.writing.as_mut().unwrap().text = text.into();
+        review.keep_writing();
         review
     }
 
+    /// Where its lines are in this patch of its own group.
+    fn now(comment: &Comment, patch: &str) -> Option<Lines> {
+        comment
+            .place(vec![(GroupKind::Unstaged, patch)])
+            .map(|place| place.lines)
+    }
+
     #[test]
-    fn the_message_names_the_file_the_lines_and_their_text() {
+    fn the_message_names_the_file_the_lines_as_they_are_now_and_their_text() {
         let review = commented(lines((Side::Old, 2), (Side::New, 2)), "Keep the old name.");
+        let comment = &review.comments[0];
+        let place = |start, end| {
+            Some(Place {
+                group: GroupKind::Unstaged,
+                lines: lines(start, end),
+            })
+        };
         assert_eq!(
-            message("feature", "/srv/web", &review.unsent()),
+            message(
+                "feature",
+                "/srv/web",
+                &[(comment, place((Side::Old, 2), (Side::New, 4)))]
+            ),
             "Please go through these comments on the changes of feature in /srv/web.
 
-a.rs, old line 2 to line 2:
+a.rs, old line 2 to line 4:
 ```diff
 -    old();
 +    new();
@@ -300,16 +425,23 @@ a.rs, old line 2 to line 2:
 Keep the old name.
 "
         );
+        assert!(
+            message("feature", "/srv/web", &[(comment, None)])
+                .contains("\na.rs, these lines have changed since:\n```diff\n-    old();\n")
+        );
         let two = lines((Side::New, 2), (Side::New, 3));
         assert_eq!(
-            (two.label(), marked(PATCH, &two)),
+            (two.label(), comment_on(two, PATCH).marked),
             ("lines 2-3".into(), "+    new();\n     last();".into())
         );
         let one = lines((Side::Old, 2), (Side::Old, 2));
         assert_eq!(
-            (one.label(), marked(PATCH, &one)),
+            (one.label(), comment_on(one, PATCH).marked),
             ("old line 2".into(), "-    old();".into())
         );
+        // Marked from below.
+        let up = comment_on(lines((Side::New, 2), (Side::Old, 2)), PATCH);
+        assert_eq!(up.lines, lines((Side::Old, 2), (Side::New, 2)));
     }
 
     #[test]
@@ -318,11 +450,11 @@ Keep the old name.
         let went = review.unsent();
         review.sent(&went);
         assert!(review.unsent().is_empty());
-        let edited = "Why this name?".into();
-        review.put(Comment {
-            text: edited,
+        review.writing = Some(Comment {
+            text: "Why this name?".into(),
             ..went[0].clone()
         });
+        review.keep_writing();
         assert_eq!(review.unsent().len(), 1);
         // The message that was on its way had the text before the edit.
         review.sent(&went);
@@ -331,11 +463,59 @@ Keep the old name.
 
     #[test]
     fn a_comment_follows_its_lines_until_they_change() {
-        let review = commented(lines((Side::New, 2), (Side::New, 3)), "Why?");
-        let comment = &review.comments[0];
-        assert_eq!(comment.place(PATCH), Some(comment.lines));
+        let comment = comment_on(lines((Side::New, 2), (Side::New, 3)), PATCH);
+        assert_eq!(now(&comment, PATCH), Some(comment.lines));
         let lower = "@@ -1,4 +1,5 @@\n+// new\n fn main() {\n-    old();\n+    new();\n     last();\n }\n";
-        assert_eq!(comment.place(lower), Some(lines((Side::New, 3), (Side::New, 4))));
-        assert_eq!(comment.place(&PATCH.replace("new()", "newer()")), None);
+        assert_eq!(now(&comment, lower), Some(lines((Side::New, 3), (Side::New, 4))));
+        assert_eq!(now(&comment, &PATCH.replace("new()", "newer()")), None);
+        // The agent stages the file and goes on in it.
+        let place = comment.place(vec![
+            (GroupKind::Unstaged, "@@ -9 +9 @@\n+more\n"),
+            (GroupKind::Staged, lower),
+        ]);
+        assert_eq!(place.map(|place| place.group), Some(GroupKind::Staged));
+    }
+
+    #[test]
+    fn the_lines_around_tell_one_place_from_another() {
+        let file = |blocks: &[&str]| {
+            let text = blocks.concat();
+            let count = text.lines().count();
+            let added: Vec<String> = text.lines().map(|line| format!("+{line}\n")).collect();
+            format!("@@ -0,0 +1,{count} @@\n{}", added.concat())
+        };
+        let (one, two) = ("fn one() {\n    go();\n}\n\n", "fn two() {\n    go();\n}\n\n");
+        let line = |number| lines((Side::New, number), (Side::New, number));
+        // go() of the second function: a new line above moves it, and nearer to where it was is the other one.
+        let comment = comment_on(line(6), &file(&[one, two]));
+        assert_eq!(now(&comment, &file(&["// new\n", one, two])), Some(line(7)));
+        assert_eq!(now(&comment, &file(&[two, one, one])), Some(line(2)));
+        // The function is gone. The other one is not it, although the lines below are the same.
+        assert_eq!(now(&comment, &file(&[one])), None);
+
+        // The same function twice. As long as the file is the same, it is the one that was marked.
+        let twice = file(&[one, one, one]);
+        let comment = comment_on(line(6), &twice);
+        assert_eq!(now(&comment, &twice), Some(line(6)));
+        assert_eq!(
+            now(
+                &comment,
+                &file(&["// new\n", one, "// new\n", one, "// new\n", one, "// new\n"])
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_review_is_kept_as_it_is_with_what_is_being_written() {
+        let mut review = commented(lines((Side::New, 2), (Side::New, 2)), "Why?");
+        review.writing = Some(comment_on(lines((Side::New, 3), (Side::New, 3)), PATCH));
+        review.seen = vec![Seen {
+            file: review.comments[0].file.clone(),
+            version: version(PATCH),
+        }];
+        let kept = serde_json::to_string(&review).unwrap();
+        assert_eq!(serde_json::from_str::<Review>(&kept).unwrap(), review);
+        assert_eq!(version(PATCH), "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs");
     }
 }

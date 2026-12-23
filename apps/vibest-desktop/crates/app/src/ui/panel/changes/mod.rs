@@ -13,14 +13,16 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, uniform_list,
+    AnyElement, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    WeakEntity, Window, div, uniform_list,
 };
 use vibest_api::Target as At;
 use vibest_state::changes::{
     BranchOption, ChangedFile, FileGroup, FileStatus, GroupKind, Selection, Target, kept_selection, repository_options,
     shown_patch, target_of,
 };
+use vibest_state::comments::{Line, shown_lines};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::worktrees::OwnerSession;
 
@@ -47,7 +49,9 @@ pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Changes::new(store, 
 #[derive(Default)]
 struct Shown {
     patch: String,
-    /// The lines that are left out.
+    /// The lines of the file that are on screen.
+    lines: HashSet<Line>,
+    /// How many are left out.
     more: usize,
     /// Why there is no diff.
     problem: Option<SharedString>,
@@ -101,16 +105,16 @@ impl Changes {
             following: None,
             loading: None,
             asking: None,
-            _changes: cx.observe(&store, |this, _, cx| this.locate(cx)),
+            _changes: cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
             store,
         };
-        changes.locate(cx);
+        changes.locate(window, cx);
         changes
     }
 
     /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
     /// page is on screen.
-    fn locate(&mut self, cx: &mut Context<Self>) {
+    fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         if !on_screen(store, PanelTab::Changes) {
             self.following = None;
@@ -125,44 +129,37 @@ impl Changes {
             self.read = None;
             self.problem = None;
             self.open = None;
-            self.comments.versions.clear();
-            self.comments.agent = None;
-            self.show_patch(Ok(String::new()), cx);
+            self.show_patch(String::new(), cx);
         }
         if !same || self.following.is_none() {
-            self.follow(cx);
+            self.follow(window, cx);
         }
         cx.notify();
     }
 
     /// Reads the changes now, and again whenever there may be others.
-    fn follow(&mut self, cx: &mut Context<Self>) {
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.target.clone() else {
             self.following = None;
             return;
         };
         let exec = self.exec.clone();
-        self.following = Some(cx.spawn(async move |this, cx| {
+        self.following = Some(cx.spawn_in(window, async move |this, cx| {
             let mut watch: Option<(String, Option<Watch>)> = None;
             loop {
-                let read = read(&exec, &target).await;
-                let folder = read.as_ref().ok().filter(|read| read.on.is_none());
-                if let Some(folder) = folder.map(|read| &read.branch.path)
-                    && watch.as_ref().is_none_or(|(watched, _)| watched != folder)
-                {
-                    watch = Some((folder.clone(), Watch::new(Path::new(folder))));
-                }
-                let marked = |read: &Read| this.read_with(cx, |this, _| this.marked(&read.key()));
-                let versions = match &read {
-                    Ok(read) => read.versions(&exec, marked(read).unwrap_or_default()).await,
-                    Err(_) => Ok(HashMap::new()),
-                };
-                let shown = this.update(cx, |this, cx| {
-                    this.comments.versions.extend(versions.unwrap_or_default());
-                    this.show(read, cx);
+                let problem = Self::refresh(&this, &exec, &target, cx).await.err();
+                let folder = this.update(cx, |this, cx| {
+                    this.problem = problem;
+                    cx.notify();
+                    let here = this.read.as_ref().filter(|read| read.on.is_none())?;
+                    Some(here.branch.path.clone())
                 });
-                if shown.is_err() {
-                    return;
+                let Ok(folder) = folder else { return };
+                if let Some(folder) = folder
+                    && watch.as_ref().is_none_or(|(watched, _)| *watched != folder)
+                {
+                    let there = Watch::new(Path::new(&folder));
+                    watch = Some((folder, there));
                 }
                 let watch = watch.as_ref().and_then(|(_, watch)| watch.as_ref());
                 due(watch, cx.background_executor()).await;
@@ -170,50 +167,84 @@ impl Changes {
         }));
     }
 
-    fn show(&mut self, read: Result<Read, String>, cx: &mut Context<Self>) {
-        match read {
-            Ok(read) => {
-                self.open = kept_selection(&read.groups, self.open.as_ref());
-                self.read = Some(read);
-                self.problem = None;
-                self.load(cx);
+    /// Reads the changes and shows them, with the patches of the open file and of the files the review is about.
+    async fn refresh(
+        this: &WeakEntity<Self>,
+        exec: &Exec,
+        target: &Target,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<(), String> {
+        let read = read(exec, target).await?;
+        let mut patches = HashMap::new();
+        loop {
+            // The person may have opened or commented on another file in the meantime.
+            let missing = this.update_in(cx, |this, window, cx| {
+                if this.target.as_ref().map(|now| &now.key) != Some(&target.key) {
+                    return Err("Another branch is on screen now".to_string());
+                }
+                let mut missing = this.reviewed(&read);
+                missing.extend(kept_selection(&read.groups, this.open.as_ref()));
+                missing.retain(|file| !patches.contains_key(file));
+                if missing.is_empty() {
+                    this.show(read.clone(), &patches, window, cx);
+                }
+                Ok(missing)
+            });
+            let missing = missing.map_err(|gone| gone.to_string())??;
+            if missing.is_empty() {
+                return Ok(());
             }
-            Err(problem) => self.problem = Some(problem),
+            patches.extend(read.patches(exec, missing).await?);
         }
+    }
+
+    fn show(&mut self, read: Read, patches: &HashMap<Selection, String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open = kept_selection(&read.groups, self.open.as_ref());
+        self.read = Some(read);
+        self.find_comments(patches, window, cx);
+        self.forget_seen(patches, cx);
+        self.loading = None;
+        let patch = self.open.as_ref().and_then(|open| patches.get(open));
+        self.show_patch(patch.cloned().unwrap_or_default(), cx);
         cx.notify();
     }
 
     fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
         if self.open.as_ref() != Some(&selection) {
             self.open = Some(selection);
-            self.show_patch(Ok(String::new()), cx);
+            self.show_patch(String::new(), cx);
             self.load(cx);
         }
     }
 
-    /// Reads the diff of the open file.
+    /// Reads the diff of the file that was opened.
     fn load(&mut self, cx: &mut Context<Self>) {
         let (Some(read), Some(open)) = (self.read.clone(), self.open.clone()) else {
-            self.loading = None;
-            self.show_patch(Ok(String::new()), cx);
             return;
         };
         let exec = self.exec.clone();
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let patch = read.patch(&exec, &open).await;
-            let _ = this.update(cx, |this, cx| this.show_patch(patch, cx));
+            let mut patches = read
+                .patches(&exec, HashSet::from([open.clone()]))
+                .await
+                .unwrap_or_default();
+            let _ = this.update(cx, |this, cx| {
+                this.forget_seen(&patches, cx);
+                this.show_patch(patches.remove(&open).unwrap_or_default(), cx);
+            });
         }));
     }
 
-    fn show_patch(&mut self, patch: Result<String, String>, cx: &mut Context<Self>) {
-        let (patch, more) = shown_patch(patch.as_deref().unwrap_or_default());
+    fn show_patch(&mut self, patch: String, cx: &mut Context<Self>) {
         // The same diff keeps its place and what is selected in it.
         if patch == self.shown.patch && self.shown.problem.is_none() && !patch.is_empty() {
             return;
         }
-        let files = DiffFile::parse_with(&patch, DiffParseOptions::new().truncated_hunks(true));
+        let (shown, more) = shown_patch(&patch);
+        let files = DiffFile::parse_with(&shown, DiffParseOptions::new().truncated_hunks(true));
         self.shown = Shown {
             problem: files.is_err().then(|| "Cannot preview this diff".into()),
+            lines: shown_lines(&shown),
             patch,
             more,
         };
@@ -223,12 +254,12 @@ impl Changes {
         cx.notify();
     }
 
-    fn pick(&mut self, key: String, cx: &mut Context<Self>) {
+    fn pick(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
         self.picker_open = false;
         if let Some(target) = &self.target {
             self.picks.insert(target.place.project.clone(), key);
         }
-        self.locate(cx);
+        self.locate(window, cx);
     }
 
     fn set_picker(&mut self, open: bool, cx: &mut Context<Self>) {
@@ -307,7 +338,7 @@ impl Changes {
                         false,
                         cx,
                     )
-                    .on_click(cx.listener(|this, _, _, cx| this.follow(cx)))
+                    .on_click(cx.listener(|this, _, window, cx| this.follow(window, cx)))
                     .test_support(),
                 )
             })
@@ -366,7 +397,7 @@ impl Changes {
                 .cursor_pointer()
                 .when(Some(&option.key) == key.as_ref(), |row| row.bg(color(p.selected)))
                 .hover(move |row| row.bg(hover))
-                .on_click(cx.listener(move |this, _, _, cx| this.pick(picked.clone(), cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.pick(picked.clone(), window, cx)))
                 .child(
                     div()
                         .truncate()
@@ -488,11 +519,12 @@ impl Changes {
         let p = palette(cx);
         let hover = color(p.hover);
         let open = self.open.as_ref() == Some(&selection);
-        let comments = self.comments_on(&file.path);
+        let (comments, seen) = (self.comments_on(&selection), self.is_seen(&selection));
         let (folder, name) = match file.path.rfind('/') {
             Some(end) => file.path.split_at(end + 1),
             None => ("", file.path.as_str()),
         };
+        let seen_id = format!("seen-{:?}-{}", selection.group, file.path);
         let row = h_flex()
             .id(id(format!("change-{:?}-{}", selection.group, file.path)))
             .h(scaled(ROW))
@@ -532,9 +564,9 @@ impl Changes {
                     .child(icon("square-pen", INLINE_ICON))
                     .child(comments.to_string())
             }))
-            .children(self.is_seen(&file.path).then(|| {
+            .children(seen.then(|| {
                 div()
-                    .id(id(format!("seen-{}", file.path)))
+                    .id(id(seen_id))
                     .child(icon("check", INLINE_ICON).text_color(color(p.dim)))
                     .test_support()
             }))
@@ -545,7 +577,8 @@ impl Changes {
     /// The open file: its state, its path and its diff.
     fn open_file(&self, file: &ChangedFile, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = palette(cx);
-        let (page, path) = (cx.entity(), file.path.clone());
+        let page = cx.entity();
+        let seen = self.open.as_ref().is_some_and(|open| self.is_seen(open));
         let state = match file.status {
             FileStatus::Added => "Added",
             FileStatus::Modified => "Modified",
@@ -579,8 +612,8 @@ impl Changes {
                             .child(file.path.clone()),
                     )
                     .child(
-                        icon_button("changes-seen", "circle-check", "Seen", self.is_seen(&path), cx)
-                            .on_click(cx.listener(move |this, _, _, cx| this.toggle_seen(path.clone(), cx)))
+                        icon_button("changes-seen", "circle-check", "Seen", seen, cx)
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_seen(cx)))
                             .test_support(),
                     ),
             )

@@ -1,10 +1,10 @@
 //! What git says about the branch the Changes page shows.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use vibest_state::changes::{
     BranchOption, ChangedFile, Commits, FileGroup, FileStatus, GroupKind, RepositoryBranches, Selection, Target,
-    changed_files, file_groups, repository_options, shown_branch, untracked_files,
+    branch_key, changed_files, file_groups, repository_options, shown_branch, untracked_files,
 };
 use vibest_state::git_refs::{BASE_REFS, compare_base};
 use vibest_state::worktrees::{Repository, parse_worktrees};
@@ -15,11 +15,15 @@ use crate::exec::{Command, Exec};
 const UNTRACKED: &str = "git ls-files --others --exclude-standard -z |
   xargs -0 -n 1 git -c core.quotepath=false diff --no-index --numstat -- /dev/null 2>/dev/null; true";
 
-/// What each file is now: its hash in the worktree, or on the branch when there is one.
-const VERSIONS: &str = r#"branch=$1; shift; for file do
-  if [ "$branch" ]; then git rev-parse -q --verify "$branch:$file"; else git hash-object -- "$file"; fi 2>/dev/null ||
-    echo gone
-done"#;
+/// The patches of files git does not know. The first argument is how git shows a patch.
+const FRESH: &str =
+    r#"how=$1; shift; for file do git -c core.quotepath=false diff --no-index $how -- /dev/null "$file"; done; true"#;
+
+/// Stands for what a file that git does not know is compared with.
+const NEW: &str = "/dev/null";
+
+/// How git shows a patch, whatever the person has set: with the whole hashes of both sides, which tell its version.
+const PATCH: &str = "--no-ext-diff --no-textconv --no-color --full-index --src-prefix=a/ --dst-prefix=b/";
 
 #[derive(Clone, Debug)]
 pub struct Read {
@@ -160,22 +164,15 @@ async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Res
 }
 
 impl Read {
-    /// The same for a worktree or a branch at every read, on whichever machine it is.
+    /// The same for a branch at every read, on whichever machine it is and wherever it is checked out; for a commit
+    /// without a branch, the same for its folder.
     pub fn key(&self) -> String {
-        format!("{}:{}", self.on.as_deref().unwrap_or_default(), self.branch.key)
-    }
-
-    /// What tells whether these files changed since the last time.
-    pub async fn versions(&self, exec: &Exec, files: Vec<String>) -> Result<HashMap<String, String>, String> {
-        if files.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let branch = self.branch.reference.as_deref().unwrap_or_default();
-        let mut argv = vec!["sh", "-c", VERSIONS, "sh", branch];
-        argv.extend(files.iter().map(String::as_str));
-        let command = Command::new(self.on.as_deref(), Some(&self.branch.path), &argv);
-        let versions = exec.run(command).await?.text();
-        Ok(files.into_iter().zip(versions.lines().map(String::from)).collect())
+        let checked_out = self.lists.iter().find_map(|list| {
+            let tree = list.worktrees.iter().find(|tree| tree.path == self.branch.key)?;
+            Some(branch_key(&list.path, tree.branch.as_ref()?))
+        });
+        let branch = checked_out.unwrap_or_else(|| self.branch.key.clone());
+        format!("{}:{branch}", self.on.as_deref().unwrap_or_default())
     }
 
     pub fn file(&self, selection: &Selection) -> Option<&ChangedFile> {
@@ -183,26 +180,60 @@ impl Read {
         group.files.iter().find(|file| file.path == selection.path)
     }
 
-    /// The patch of one file.
-    pub async fn patch(&self, exec: &Exec, selection: &Selection) -> Result<String, String> {
-        let Some(file) = self.file(selection) else {
-            return Ok(String::new());
-        };
-        let plain = ["--no-ext-diff", "--no-textconv", "--no-color"];
-        if file.fresh {
-            let new = ["git", "diff", "--no-index"];
-            let argv = [&new[..], &plain, &["--", "/dev/null", &file.path]].concat();
-            let command = Command::new(self.on.as_deref(), Some(&self.branch.path), &argv);
-            return Ok(exec.run(command).await?.text());
+    /// The patches of these files, each asked for with the others of its group. Empty for a file that is not changed.
+    pub async fn patches(&self, exec: &Exec, files: HashSet<Selection>) -> Result<HashMap<Selection, String>, String> {
+        let mut asked: BTreeMap<Vec<&str>, Vec<&Selection>> = BTreeMap::new();
+        for selection in &files {
+            if let Some(file) = self.file(selection) {
+                asked.entry(self.against(selection, file)).or_default().push(selection);
+            }
         }
-        let against: Vec<&str> = match (selection.group, &self.range) {
+        let mut patches: HashMap<Selection, String> = HashMap::new();
+        for (against, files) in asked {
+            let paths = files.iter().map(|file| file.path.as_str());
+            let text = if against == [NEW] {
+                let argv: Vec<&str> = ["sh", "-c", FRESH, "sh", PATCH].into_iter().chain(paths).collect();
+                let command = Command::new(self.on.as_deref(), Some(&self.branch.path), &argv);
+                exec.run(command).await?.text()
+            } else {
+                let mut args = vec!["-c", "core.quotepath=false", "diff"];
+                args.extend(against);
+                args.extend(PATCH.split(' ').chain(["--no-renames", "--"]).chain(paths));
+                exec.git(self.on.as_deref(), &self.branch.path, &args).await?
+            };
+            for patch in split_patches(&text) {
+                let is = |file: &&&Selection| patch.starts_with(&format!("diff --git a/{0} b/{0}\n", file.path));
+                if let Some(file) = files.iter().find(is) {
+                    patches.insert((*file).clone(), patch.into());
+                }
+            }
+        }
+        for file in files {
+            patches.entry(file).or_default();
+        }
+        Ok(patches)
+    }
+
+    /// What git compares a file with.
+    fn against(&self, selection: &Selection, file: &ChangedFile) -> Vec<&str> {
+        match (selection.group, &self.range) {
+            _ if file.fresh => vec![NEW],
             // Both sides of a conflict, as they are in the file.
             _ if file.status == FileStatus::Conflicted => vec!["HEAD"],
             (GroupKind::Staged, _) => vec!["--cached"],
             (GroupKind::Commits, Some([from, tip])) => vec![from, tip],
             (GroupKind::Unstaged | GroupKind::Commits, _) => vec![],
-        };
-        let args = [&["diff"][..], &against, &plain, &["--no-renames", "--", &file.path]].concat();
-        exec.git(self.on.as_deref(), &self.branch.path, &args).await
+        }
     }
+}
+
+/// The patch of each file in what git wrote for several.
+fn split_patches(text: &str) -> impl Iterator<Item = &str> {
+    let starts = text.match_indices("diff --git ").map(|(at, _)| at);
+    let mut starts: Vec<usize> = starts
+        .filter(|at| *at == 0 || text.as_bytes()[at - 1] == b'\n')
+        .collect();
+    starts.push(text.len());
+    let pairs: Vec<(usize, usize)> = starts.windows(2).map(|pair| (pair[0], pair[1])).collect();
+    pairs.into_iter().map(|(start, end)| &text[start..end])
 }

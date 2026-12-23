@@ -149,6 +149,11 @@ fn worktree_option(worktree: &Worktree, owners: &[OwnerSession], label: Option<&
     }
 }
 
+/// A branch of a repository, wherever it is checked out.
+pub fn branch_key(repository: &str, branch: &str) -> String {
+    format!("{repository}#{branch}")
+}
+
 fn named(repository: Option<&str>, branch: &str) -> String {
     repository.map_or(branch.into(), |repository| format!("{repository} · {branch}"))
 }
@@ -162,7 +167,7 @@ pub fn repository_options(list: &RepositoryBranches, owners: &[OwnerSession]) ->
         .iter()
         .filter(|branch| !checked_out.contains(branch.as_str()))
         .map(|branch| BranchOption {
-            key: format!("{}#{branch}", list.path),
+            key: branch_key(&list.path, branch),
             path: list.path.clone(),
             reference: Some(branch.clone()),
             name: named(label, branch),
@@ -213,7 +218,7 @@ pub fn target_of(place: Place, picks: &HashMap<String, String>) -> Target {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupKind {
     Staged,
@@ -251,7 +256,7 @@ pub fn file_groups(staged: Vec<ChangedFile>, unstaged: Vec<ChangedFile>, commits
     groups
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Selection {
     pub group: GroupKind,
     pub path: String,
