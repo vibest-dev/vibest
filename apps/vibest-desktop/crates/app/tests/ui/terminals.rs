@@ -16,7 +16,7 @@ use gpui_kit::{AppContext as _, Bounds, Entity, Pixels, Point, TestAppContext, W
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::{RETRY, Snapshot};
-use vibest_desktop::store::Store;
+use vibest_desktop::store::{PanelMode, Store};
 use vibest_desktop::terminals;
 use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::live_terminal::Cores;
@@ -236,18 +236,18 @@ fn a_terminal_behind_the_full_panel_is_not_attached(cx: &mut TestAppContext) {
         .iter()
         .find(|g| !g.tops.is_empty())
         .expect("a second project");
-    let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
+    let (window, store) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());
     let asked = || attaches.lock().unwrap().len();
     until(cx, window, |_| asked() == 1);
 
-    click(cx, window, "panel-full");
+    store.update(cx, |store, cx| store.set_panel_mode(PanelMode::Panel, cx));
     click(cx, window, format!("project-{}", other.key));
     for _ in 0..20 {
         frame(cx, window);
     }
     assert_eq!(asked(), 1, "nobody sees the second project's terminal");
 
-    click(cx, window, "panel-full");
+    store.update(cx, |store, cx| store.set_panel_mode(PanelMode::Split, cx));
     until(cx, window, |_| asked() == 2);
     let attaches = attaches.lock().unwrap();
     assert_eq!(attaches[0].1, attaches[1].1, "both get the size of the same pane");
@@ -514,10 +514,11 @@ fn a_projects_terminals_are_found_again_and_their_tab_goes_with_exit(cx: &mut Te
     let home = &group.members[0];
     let (calls, core) = default_core("again", vec![shell("t90", &labels(home.project.id()))]);
     let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("again")));
-    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
-    let tab = format!("tab-{}", terminal_tab_key(&home.place.environment_id, "t90"));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let key = terminal_tab_key(&home.place.environment_id, "t90");
+    let tab = format!("tab-{key}");
     until(cx, window, |window| window.try_find(tab.clone()).is_some());
-    click(cx, window, tab.clone());
+    store.update(cx, |store, cx| store.select_tab(&group.key, &key, cx));
     until(cx, window, |window| live(window) && channel_of(&calls, "t90").is_some());
 
     let exit = json!({ "reason": "exited", "exit_code": 0 });
@@ -550,7 +551,7 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
     let [first, second] = ["t1", "t90"].map(|id| terminal_tab_key(&home.place.environment_id, id));
     let [left, right] = [&first, &second].map(|key| format!("pane-{key}"));
     until(cx, window, |window| window.try_find(format!("tab-{first}")).is_some());
-    click(cx, window, format!("tab-{first}"));
+    store.update(cx, |store, cx| store.select_tab(&group.key, &first, cx));
     until(cx, window, |_| channel_of(&calls, "t1").is_some());
     let core = core.recv().unwrap();
     types_into(cx, window, &core, "a", channel_of(&calls, "t1").unwrap());
