@@ -68,6 +68,12 @@ impl FakeCore {
         (&self.socket).write_all(&hc::encode(channel, kind, payload)).unwrap();
     }
 
+    /// The frames that are here already.
+    #[allow(dead_code, reason = "only the window's tests ask")]
+    pub fn arrived(&self) -> Vec<Frame> {
+        self.frames.try_iter().collect()
+    }
+
     pub fn received(&self) -> Frame {
         self.frames
             .recv_timeout(Duration::from_secs(10))
