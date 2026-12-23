@@ -10,7 +10,7 @@ herdr-app: Apache License 2.0
   drag_paths,padding_tests}.rs, crates/terminal/src/hc.rs and crates/ghostty-sys. Each one names its source and says
   what vibest changed at its top. herdr-app has no NOTICE file.
 
-The harness icons have their notices beside them, in crates/app/assets/harness.
+The icons have their notices beside them, in the folders harness, programs and mods of crates/app/assets.
 
 
 --------------------------------------------------------------------------------
