@@ -136,14 +136,10 @@ const activeRecords = (links: ReadonlyArray<Link | undefined>, records: Readonly
   )
 
   for (const record of records) {
-    if (record?.uuid === undefined) continue
+    if (record?.uuid === undefined || !active.has(record.parentUuid ?? "")) continue
     const content = record.message?.content
     const parallelCall = record.type === "assistant" && messages.has(record.message?.id ?? "")
-
-    const itsResult =
-      active.has(record.parentUuid ?? "") &&
-      Array.isArray(content) &&
-      content.some((block) => block.type === "tool_result")
+    const itsResult = Array.isArray(content) && content.some((block) => block.type === "tool_result")
 
     if (parallelCall || itsResult) active.add(record.uuid)
   }
