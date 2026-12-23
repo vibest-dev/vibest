@@ -1,6 +1,5 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { SessionSearch } from "@vibest/app-api/api"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { connected, LOCAL, PEER, PROJECT, recorded, RUNNER, say, text, transcriptPage } from "./fixtures.ts"
@@ -22,7 +21,11 @@ const hit = {
   text: "It fails:\nError: ENOSPC",
 } as const
 
-const answer = (more: { data?: []; unread?: number; unanswered?: SessionSearch["unanswered"][number][] }) => ({
+const answer = (more: {
+  data?: []
+  unread?: number
+  unanswered?: ReadonlyArray<{ environmentId: string; name: string; message: string }>
+}) => ({
   data: [hit],
   cursor: {},
   unread: 0,
