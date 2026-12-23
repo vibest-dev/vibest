@@ -45,6 +45,7 @@ export class TurnNotFound extends GuidedError<TurnNotFound>()(
   (e) => ({
     message: `${e.sessionId} has no turn ${e.executionId}`,
     action: `List its turns (\`vibest turn ls ${e.sessionId}\`).`,
+    actionBy: "user",
   }),
 ) {}
 
@@ -55,6 +56,7 @@ export class TurnUnavailable extends GuidedError<TurnUnavailable>()(
   (e) => ({
     message: `no files are saved for turn ${e.executionId} of ${e.sessionId}`,
     action: `Choose a turn that has changes in \`vibest turn ls ${e.sessionId}\`. Files are saved only when the session's folder is the top of a Git repository, and only until the session is archived.`,
+    actionBy: "user",
   }),
 ) {}
 
@@ -81,9 +83,11 @@ export class TurnRestoreRefused extends GuidedError<TurnRestoreRefused>()(
       ? {
           message: `another session worked in the folder of ${e.sessionId} since turn ${e.executionId} began, and going back would undo its work too:\n\n${listed(e.sessionIds)}`,
           action: "Undo the changes by hand; no file was changed.",
+          actionBy: "user",
         }
       : {
           message: `files changed outside the turns of ${e.sessionId} since turn ${e.executionId} began, and going back loses those changes:\n\n${listed(e.files)}`,
-          action: `Ask the user, then pass --yes (\`vibest turn restore ${e.sessionId} ${e.executionId} --yes\`); no file was changed.`,
+          action: `Pass --yes to go back all the same (\`vibest turn restore ${e.sessionId} ${e.executionId} --yes\`); no file was changed.`,
+          actionBy: "user",
         },
 ) {}
