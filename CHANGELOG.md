@@ -5,24 +5,24 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ## 0.0.4
 
-Machines are now called environments, and you can connect two of them without SSH. The first `vibest` sets up your defaults, `vibest web` opens a web UI, and a message sent with `--steer` reaches a working agent without stopping it. Several defaults, commands and JSON fields changed: read the breaking changes before you upgrade scripts or plugins.
+Machines are now called environments, and you can connect two of them without SSH. The first `vibest` sets up your defaults, `vibest web` opens a web UI, and a message sent with `--steer` reaches a working Claude, Pi or OpenCode agent without stopping it (agy and Grok are still interrupted). Several defaults, commands and JSON fields changed: read the breaking changes before you upgrade scripts or plugins.
 
 ### New
 
 - **First run:** `vibest` finds your terminal runtime and harness (the coding CLI an agent runs in), asks when there is a choice, and saves the answers. With no runtime it offers to install herdr-core. `vibest config` shows the defaults and `vibest config set <key> <value>` changes them.
-- **Starting a session:** In a terminal, `vibest` lets you pick the agent. `vibest -- "fix the login page"` starts a session with its first prompt.
+- **Starting a session:** After the first run, `vibest` in a terminal lets you pick the agent for a new session. `vibest -- "fix the login page"` starts a session with its first prompt.
 - **Environments without SSH:** Run `vibest environment invite` on one machine and the command it prints on the other. The code works once, within 10 minutes, and gives control of the machine that made it.
 - **Web UI:** `vibest web` opens your projects, issues, agents, attention items and automations in the browser. It shows the conversations of Claude and agy sessions; other harnesses are not supported yet.
-- **Agents:** `vibest run --agent explorer` finds code, `planner` writes a plan and `reviewer` reviews a change. All three are told to change no code. The new skills `brainstorm`, `bug-hunt`, `deep-research` and `swarm` describe ways for several agents to work together.
-- **Upgrades:** `vibest harness upgrade` upgrades your harnesses with the tool that installed each one. `vibest upgrade --agents` and `vibest server restart --agents` restart the running agents without asking.
+- **Agents:** Your agent can hand work to three new agents: `explorer` finds code, `planner` writes a plan and `reviewer` reviews a change (`vibest run --agent explorer -- "<task>"`). All three are told to change no code. The new skills `brainstorm`, `bug-hunt`, `deep-research` and `swarm` describe ways for several agents to work together.
+- **Upgrades:** `vibest harness upgrade` upgrades your harnesses with the tool that installed each one. `--agents` on `vibest upgrade` and `vibest server restart` answers yes to restarting the running agents.
 - **Settings:** `worktree.directory` in `vibest.json` chooses where new worktrees go. `relays` names the only iroh relay servers that invite-code connections may use.
 - **Attention:** An answer to an attention item closes only that item.
 
 ### Upgrade
 
-- **From 0.0.3:** In your own terminal, run `vibest upgrade` and accept the agent restart prompt to keep working in the same conversations. The database is migrated when the new version starts, and 0.0.3 cannot open it afterwards.
-- **Connected machines:** 0.0.3 and 0.0.4 do not connect to each other, so every connected machine has to be upgraded once. After upgrading this one, find each UUID with `vibest environment ls` and run `vibest environment upgrade <uuid>`; your saved machines are kept. Agents there keep running: run `vibest server restart --agents` on that machine to move them to the new version. For duplicate installs or wrappers, run `vibest upgrade` on that machine instead.
-- **Before 0.0.2-beta.17:** Install **0.0.2-beta.17** first (npm: `npm i -g @vibest/cli@0.0.2-beta.17`), run `vibest server restart` on that version to open the database, then run `vibest upgrade`.
+- **From 0.0.3:** In your own terminal, run `vibest upgrade` and accept the agent restart prompt to keep working in the same conversations. Working agents are interrupted and told to continue; idle ones resume on their next message. agy and Grok sessions cannot be restarted this way: quit and reopen them yourself. The database is migrated when the new version starts, and 0.0.3 cannot open it afterwards.
+- **Connected machines:** 0.0.3 and 0.0.4 do not connect to each other, so every connected machine has to be upgraded once. After upgrading this one, find each UUID with `vibest environment ls` and run `vibest environment upgrade <uuid>`; your saved machines are kept. In a terminal it also asks whether to restart the agents there; if you answer no or have no terminal, run `vibest server restart --agents` on that machine later. If a machine has several vibest installs, remove all but one first. If vibest runs through a wrapper script there, run `vibest upgrade` on that machine instead.
+- **Before 0.0.2-beta.17:** Run `npm i -g @vibest/cli@0.0.2-beta.17`, then `"$(npm prefix -g)/bin/vibest" server restart` (`server start` if no server is running), then `"$(npm prefix -g)/bin/vibest" upgrade --stable`. The full path makes sure you run that version.
 - **Claude Code:** 2.1.333 or newer is required (0.0.3 accepted 2.1.316). Run `vibest harness upgrade claude`.
 
 For a new installation, run `npm i -g @vibest/cli`. Vibest is still in public beta: before 1.0, the CLI, HTTP API and plugin API may change incompatibly.
@@ -34,8 +34,10 @@ For a new installation, run `npm i -g @vibest/cli`. Vibest is still in public be
 - Replace `vibest machine` with `vibest environment` and `--machine <name>` with `--environment-id <uuid>`. `login`, `upgrade` and `remove` take the UUID from `vibest environment ls`, not the name.
 - In `vibest.json`, rename `defaultHarness` to `defaultVibestHarness` and `defaultRuntime` to `defaultVibestRuntime`; the old keys are ignored. They now apply only to sessions you open with `vibest`. Replace `vibest onboard` with `vibest config set <key> <value>`.
 - `vibest` starts the `general` agent instead of `coordinator`. To keep the old default, run `vibest config set defaultVibestAgent coordinator`.
-- Claude is no longer started when no harness was chosen. Without a terminal, pass `--harness` and `--runtime` or set both defaults first.
-- `vibest server restart` now offers to restart every running agent, not only those on an older version, and `--yes` restarts them all. Answer no to leave them running.
+- Claude is no longer started when no harness was chosen. Without a terminal, pass `--detach`, `--harness` and `--runtime`, or set the last two as defaults first.
+- `vibest server restart` now offers to restart running agents even when they are up to date, and `--yes` restarts them without asking. Answer no to leave them running. When an agent runs it or `vibest upgrade`, only the agents of its project restart.
+- `vibest environment add --install` over SSH now also copies this machine's herdr-core to the other one, without asking, when no terminal runtime is running there. Leave out `--install` to be asked first.
+- `vibest --resume` and `vibest --continue` keep the session's provider and model. A new `--provider`, here or on `vibest run`, drops the old model: add `--model` to choose one.
 
 **Scripts and agent instructions**
 
@@ -43,22 +45,22 @@ For a new installation, run `npm i -g @vibest/cli`. Vibest is still in public be
 - Pass `{"environmentId":"<uuid>","sessionId":"ses_…"}` instead of a session ID to `run --from/--to/--with`, `session link`, `session unlink`, `issue create --session` and `issue update --add-session/--remove-session`.
 - `send --steer` no longer stops a Claude, Pi or OpenCode agent: it reads the message between tool calls and keeps working. To stop it, run `vibest interrupt <id>` first. agy and Grok are still interrupted.
 - `archive` refuses a session with queued messages; add `--yes` to drop them. Replace `ls --issue <n>` with `issue get <n>`.
-- `doctor` exits 1 when it finds an issue and prints a new report. Parse `doctor --json` instead of the text. Invalid input to `mcp` and `automation` commands exits 2 instead of 1.
-- Update parsers: `ls` returns `environments` and `environmentId` instead of `machines` and `machine`. State `waiting` is now `queued` and `idle` is `open`; outcome `succeeded` is `completed`. `status` has `server.kind` instead of `server.machineKind`. `environment add` and `environment upgrade` print JSON.
+- `doctor` exits 1 when it finds an issue and prints a new report. Parse `doctor --json` instead of the text. Arguments that `mcp` and `automation` commands reject themselves exit 2 instead of 1; errors returned by vibestd still exit 1.
+- Update parsers: `ls` returns `environments` and `environmentId` instead of `machines` and `machine`. State `waiting` is now `queued` and `idle` is `open`; outcome `succeeded` is `completed`. `status` has `server.kind` instead of `server.machineKind`, and `server status` has `kind`. An issue's `sessions` holds `{environmentId, sessionId}` objects instead of IDs. `keptWorktrees` from `project archive` holds objects: read `path`. `environment add` and `environment upgrade` print JSON.
 - Agents no longer get lists of agents, MCP servers, active issues and open attention items in their system prompt. Tell them to run `vibest agent ls`, `mcp ls`, `issue ls` or `attention ls`.
 
 **Plugin authors**
 
-- Events: read `eventId` and `createdAt` instead of `id` and `created`. Subscribe to `session.execution.completed` instead of `session.execution.succeeded`, and to `environment.added` and `environment.removed` instead of `machine.*`. `session.linked` and `session.unlinked` carry `from` and `to` references; `routing` is gone from session events.
+- Events: read `eventId` and `createdAt` instead of `id` and `created`. Subscribe to `session.execution.completed` instead of `session.execution.succeeded`, and to `environment.added` and `environment.removed` instead of `machine.*`. Match those two by `environmentId`: `environment.added` has no `target` and `environment.removed` has no `name`. `session.linked` and `session.unlinked` carry `from` and `to` references; `routing` is gone from session events.
 - Import `Session` from `@vibest/plugin` and use `Session.Info` and `Session.SendInput` instead of `SessionInfo` and `SessionSend`. Session states and outcomes changed as above. Define exactly one of `effect` and `setup`.
 - `session.hook("start.before")` runs only for new sessions, not on a reopen or handoff. It cannot override `--harness`, `--provider` or `--model`, and changing the harness clears provider and model unless you set them too.
-- `agent.hook("experimental.choose.before")` starts with `defaultVibestAgent` for a session opened with `vibest`. `experimental.session.status` no longer returns `unseen_turn` or `finishedTurns`, and adds the statuses `done` and `error`. See the [plugin reference](https://github.com/vibest-dev/vibest/blob/3bad739962ae62548ef665cfbd3f73adcde3ebd8/packages/plugin/README.md).
+- `agent.hook("experimental.choose.before")` starts with `defaultVibestAgent` for a session opened with `vibest`, and does not run when the agent was picked or passed with `--agent`. `experimental.session.status` no longer returns `unseen_turn` or `finishedTurns`, and adds the statuses `done` and `error`. See the [plugin reference](https://github.com/vibest-dev/vibest/blob/3bad739962ae62548ef665cfbd3f73adcde3ebd8/packages/plugin/README.md).
 
 **HTTP and CodeMode clients**
 
-- Regenerate clients from the [OpenAPI document](https://github.com/vibest-dev/vibest/blob/3bad739962ae62548ef665cfbd3f73adcde3ebd8/packages/protocol/openapi.json) (protocol 75, generation 44). `/api/machine` routes and `machine.*` operations are now `/api/environment` and `environment.*`, also in `codemode.vibest` allowlists; errors named `Machine…` are `Environment…`.
-- Send the header `vibest-environment-id: <uuid>` instead of `vibest-machine: <name>`, and `environmentId` instead of `machine` in `session.run`. Send `vibest-directory` as plain UTF-8, not percent-encoded.
-- `session.seen` is gone: keep read state in your client. Replace `session.list` with `issueId` by `issue.get`. `experimental.codemode.execute` runs only on the environment you call.
+- Regenerate clients from the [OpenAPI document](https://github.com/vibest-dev/vibest/blob/3bad739962ae62548ef665cfbd3f73adcde3ebd8/packages/protocol/openapi.json) (protocol 75, generation 44). `/api/machine` routes and `machine.*` operations are now `/api/environment` and `environment.*`, also in `codemode.vibest` allowlists; errors named `Machine…` are `Environment…`. `experimental.machine.load` is `experimental.environment.load`: name the environment in the header below, not in the `machine` query parameter.
+- Send the header `vibest-environment-id: <uuid>` instead of `vibest-machine: <name>`, and `environmentId` instead of `machine` in the body of `session.run`, which refuses that header. Send `vibest-directory` as plain UTF-8, not percent-encoded.
+- `session.seen` is gone: keep read state in your client. Replace `session.list` with `issueId` by `issue.get`. `experimental.codemode.execute`, `experimental.agent.restart` and `debug.heapDump` run only on the environment you call. `vibest api` no longer offers `hook.*`, `inbox.*`, `session.attach` and `session.claim`: call their HTTP routes instead.
 - Each event has an `environmentId`, and `machine.updated` is now `environment.updated`. Skip event types you do not know: the stream adds attention, automation, runtime and transcript events.
 - New: `experimental.session.transcript` reads a Claude or agy conversation, and `fs.*` and `vcs.*` read files and changes.
 
