@@ -23,7 +23,7 @@ use gpui_kit::{
 };
 use vibest_state::transcript::{Answer, Asked, Effect, Offer, Question, Request, ToolKind};
 
-use super::step::{diff, output, patched};
+use super::step::{code, diff, patched};
 use crate::conversation::Conversation;
 use crate::glass;
 use crate::style::{CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, palette, scaled};
@@ -194,14 +194,22 @@ impl RequestCard {
         kind: ToolKind,
         title: &str,
         detail: &str,
+        facts: &[String],
         options: &[Offer],
         cx: &Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
         let shown = match &self.diff {
             Some(diff) => patched(diff, detail, p),
-            None => output("request", None, Some(detail), p),
+            None => code("request", None, detail, p),
         };
+        let told = (!facts.is_empty()).then(|| {
+            let facts = facts.iter().map(|fact| div().child(fact.clone()));
+            v_flex()
+                .text_size(scaled(META))
+                .text_color(color(p.dim))
+                .children(facts)
+        });
         let head = h_flex()
             .gap(scaled(INLINE_GAP))
             .child(icon(glyph(kind), INLINE_ICON).text_color(color(p.blocked)))
@@ -210,6 +218,7 @@ impl RequestCard {
             .gap(scaled(INLINE_GAP))
             .child(head)
             .when(!detail.is_empty(), |el| el.child(shown))
+            .children(told)
             .child(self.offered(options, cx))
             .child(Input::new(&self.instead).small())
             .into_any_element()
@@ -297,8 +306,9 @@ impl Render for RequestCard {
                 kind,
                 title,
                 detail,
+                facts,
                 options,
-            } => self.permission(*kind, title, detail, options, cx),
+            } => self.permission(*kind, title, detail, facts, options, cx),
             Asked::Question { questions } => self.questions(questions, cx),
             Asked::Plan { plan, options } => self.plan(plan, options, cx),
         };

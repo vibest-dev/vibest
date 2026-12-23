@@ -976,6 +976,7 @@
                 "kind": "command",
                 "title": "git mv docs/scrollback.md docs/history.md",
                 "detail": "git mv docs/scrollback.md docs/history.md",
+                "facts": ["Runs outside the sandbox"],
                 "options": [
                   {
                     "optionId": "allow",

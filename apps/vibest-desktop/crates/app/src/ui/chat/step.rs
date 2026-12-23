@@ -310,6 +310,11 @@ pub(super) fn output(key: &str, told: Option<Div>, text: Option<&str>, p: &Palet
         let earlier = count(before, "earlier line", "earlier lines");
         div().text_color(color(p.dim)).child(format!("… {earlier}"))
     });
+    code(key, told.into_iter().chain(earlier), text, p)
+}
+
+/// Text in the frame of an output, all of it, after what stands before it; a long one scrolls.
+pub(super) fn code(key: &str, before: impl IntoIterator<Item = Div>, text: &str, p: &Palette) -> AnyElement {
     let shown = v_flex()
         .id(id(format!("chat-output-{key}")))
         .max_h(scaled(OUTPUT_MAX))
@@ -320,8 +325,7 @@ pub(super) fn output(key: &str, told: Option<Div>, text: Option<&str>, p: &Palet
         .font_family(MONO)
         .text_size(scaled(CODE))
         .line_height(scaled(CODE_LINE))
-        .children(told)
-        .children(earlier)
+        .children(before)
         .when(!text.is_empty(), |el| el.child(text.to_string()));
     framed(p).child(shown).into_any_element()
 }

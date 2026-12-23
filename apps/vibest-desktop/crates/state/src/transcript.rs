@@ -277,11 +277,14 @@ pub struct Request {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Asked {
-    /// Whether a tool may run. The detail is the command, the patch of an edit, or the tool's input.
+    /// Whether a tool may run. The detail is what a yes allows: the command, the patch of an edit, or the tool's whole
+    /// input as JSON. The facts are what else a yes allows, each a sentence.
     Permission {
         kind: ToolKind,
         title: String,
         detail: String,
+        #[serde(default)]
+        facts: Vec<String>,
         options: Vec<Offer>,
     },
     Question {
