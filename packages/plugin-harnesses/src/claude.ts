@@ -132,5 +132,6 @@ export const claude: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
+  changes: "default",
   request: claudeRequest,
 }

@@ -13,6 +13,28 @@ export interface PromptEvent {
 export interface ModelRef {
   readonly providerID: string
   readonly id: string
+  readonly variant?: string
+}
+
+export interface ModelInfo extends ModelRef {
+  readonly variants: ReadonlyArray<{ readonly id: string }>
+  readonly limit: { readonly context: number }
+}
+
+export interface Tokens {
+  readonly input: number
+  readonly output: number
+  readonly reasoning: number
+  readonly cache: { readonly read: number; readonly write: number }
+}
+
+export interface ModelEvent {
+  readonly type: "session.model.selected"
+  readonly data: { readonly sessionID: string }
+}
+
+interface Located {
+  readonly location: { readonly directory: string }
 }
 
 export interface ToolEvent {
@@ -55,6 +77,7 @@ export type FormAnswer = Readonly<Record<string, string | ReadonlyArray<string>>
 export interface Message {
   readonly type: string
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
+  readonly tokens?: Tokens
 }
 
 export interface SystemPart {
@@ -88,7 +111,14 @@ export interface Context {
       readonly delivery: "queue" | "steer"
     }) => Promise<void>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
-    readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>
+    readonly get: (input: {
+      readonly sessionID: string
+    }) => Promise<{ readonly parentID?: string; readonly model?: ModelRef }>
+    readonly command: (input: {
+      readonly sessionID: string
+      readonly name: string
+      readonly text: string
+    }) => Promise<void>
     readonly form: {
       readonly reply: (input: {
         readonly sessionID: string
@@ -98,8 +128,12 @@ export interface Context {
     }
   }
   readonly model: {
-    readonly default: (input: { readonly location: { readonly directory: string } }) => Promise<{
-      readonly data?: ModelRef
+    readonly default: (input: Located) => Promise<{ readonly data?: ModelRef }>
+    readonly list: (input: Located) => Promise<{ readonly data: ReadonlyArray<ModelInfo> }>
+  }
+  readonly command: {
+    readonly list: (input: Located) => Promise<{
+      readonly data: ReadonlyArray<{ readonly name: string; readonly description?: string }>
     }>
   }
   readonly tool: {
@@ -109,7 +143,7 @@ export interface Context {
     readonly subscribe: (options: {
       readonly types: ReadonlyArray<string>
       readonly signal: AbortSignal
-    }) => AsyncIterable<ExecutionEvent | FormEvent | WritingEvent>
+    }) => AsyncIterable<ExecutionEvent | FormEvent | WritingEvent | ModelEvent>
   }
 }
 

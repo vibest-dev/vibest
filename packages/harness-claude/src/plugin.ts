@@ -16,6 +16,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 export const FULL_MAX = 100
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
@@ -48,6 +49,16 @@ function nativeHost($: EngineInterface) {
     submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
     promptBox: async () => (await $.prompt.read()).text,
     abort: (turnId: string) => $.turn.abort({ turnId }),
+    run: (command: string, args: string) => $.command.run({ command, args }),
+    chat: async () => {
+      const [model, { context }, commands] = await Promise.all([$.session.model(), $.session.usage(), $.command.list()])
+
+      return {
+        model: { provider: null, model },
+        context: { tokens: context.tokens ?? null, window: context.window },
+        commands: commands.map(({ name, description }) => ({ name, description })),
+      }
+    },
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
@@ -131,6 +142,7 @@ export function register(on: On) {
   const steers = new WeakSet<Taken>()
   const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
   let live: ReturnType<typeof liveText> | undefined
+  let effort: string | null = null
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -252,6 +264,25 @@ export function register(on: On) {
     await attempt(0)
   }
 
+  const reportChat = async (host: Host) => {
+    const chat = await host.chat().catch(() => undefined)
+
+    if (chat !== undefined) await report(host, hookRoute("claude", "chat"), { ...chat, effort, efforts: EFFORTS })
+  }
+
+  const controlled = async (host: Host, control: { readonly [key: string]: Json }) => {
+    const [command, args] =
+      control.type === "command" ? [control.name, control.args] : [control.type, control[String(control.type)]]
+
+    try {
+      await host.run(String(command), String(args))
+
+      if (control.type === "effort") effort = String(args)
+    } catch {}
+
+    await reportChat(host)
+  }
+
   const inOrder = (send: () => Promise<void>) => {
     const sent = reports.then(send)
     reports = sent.catch(() => undefined)
@@ -271,6 +302,8 @@ export function register(on: On) {
     if (r.status !== 200 && r.status !== 204) throw new Error(errorOf(r.body) ?? `${what} answered ${r.status}`)
 
     if (failures >= POLL_FAILURES_SHOWN) host.status(undefined)
+
+    if (failures > 0) void reportChat(host)
     failures = 0
   }
 
@@ -285,6 +318,14 @@ export function register(on: On) {
     if (Predicate.isNumber(interrupt)) {
       interruptFor = interrupt
       await abortInterrupted(host)
+
+      return true
+    }
+
+    const control = member(waited.body, "control")
+
+    if (isFields(control)) {
+      void controlled(host, control)
 
       return true
     }
@@ -447,7 +488,10 @@ export function register(on: On) {
     launched ??= ready
     await ready
 
-    if (await identity(host).catch(() => undefined)) void ask(host)
+    if (await identity(host).catch(() => undefined)) {
+      void ask(host)
+      void reportChat(host)
+    }
 
     return next(e)
   })
@@ -483,6 +527,7 @@ export function register(on: On) {
     const written =
       event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
 
+    if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
     written?.clear()
     const stream = next(event)
 
@@ -573,6 +618,7 @@ export function register(on: On) {
 
         if (queue.length > 0) host.redraw()
         void ask(host)
+        void reportChat(host)
       }
     }
 
@@ -586,7 +632,11 @@ export function register(on: On) {
       const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
       const taken = own ? takeFull(event.text) : undefined
 
-      if (own && taken === undefined) return next(event)
+      if (own && taken === undefined) {
+        if (event.command !== undefined) void reportTyped(host, event.text, "bridge")
+
+        return next(event)
+      }
 
       if (taken !== undefined) {
         const entered = event.text.includes(taken.content.trim())

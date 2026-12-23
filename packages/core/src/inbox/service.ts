@@ -1,3 +1,4 @@
+import type { Chat } from "@vibest/schema/chat"
 import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
@@ -19,7 +20,7 @@ import { InboxStore } from "./store.ts"
 
 export const INBOX_WAIT = Duration.seconds(25)
 
-export type Waited = "ready" | { readonly interrupt: number } | undefined
+export type Waited = "ready" | { readonly interrupt: number } | { readonly control: Chat.Control } | undefined
 
 interface Subscriber {
   readonly process: number | undefined
@@ -64,6 +65,7 @@ export interface Interface {
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
+  readonly control: (sessionId: string, control: Chat.Control) => Effect.Effect<void>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly lost: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<string>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
@@ -87,12 +89,22 @@ export const layer = Layer.effect(
 
     const waiting = new Map<string, Set<Subscriber>>()
     const interrupting = new Map<string, Interrupting>()
+    const controls = new Map<string, Array<Chat.Control>>()
 
     const wake = (id: string | undefined) =>
       Effect.sync(() => {
         for (const subscriber of (id === undefined ? undefined : waiting.get(id)) ?? [])
           Queue.offerUnsafe(subscriber.wakes, WAKE)
       })
+
+    const control = (sessionId: string, next: Chat.Control) =>
+      Effect.suspend(() => {
+        controls.set(sessionId, [...(controls.get(sessionId) ?? []), next])
+
+        return wake(sessionId)
+      })
+
+    const nextControl = (sessionId: string) => controls.get(sessionId)?.shift()
 
     const tell = (subscriber: Subscriber, entry: Interrupting) => {
       if (entry.told.has(subscriber.process)) return
@@ -129,7 +141,7 @@ export const layer = Layer.effect(
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
 
-    const stream = (sessionId: string, process: number | undefined) =>
+    const signals = (sessionId: string, process: number | undefined) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const subscriber: Subscriber = {
@@ -156,6 +168,18 @@ export const layer = Layer.effect(
             tell(subscriber, entry)
 
           return Stream.merge(Stream.fromQueue(subscriber.interrupts), Stream.fromQueue(subscriber.wakes))
+        }),
+      )
+
+    const stream = (sessionId: string, process: number | undefined) =>
+      signals(sessionId, process).pipe(
+        Stream.flatMap((signal) => {
+          const given = signal.type === "wake" ? (controls.get(sessionId)?.splice(0) ?? []) : []
+
+          return Stream.fromIterable<InboxSignal>([
+            ...given.map((next) => ({ type: "control" as const, control: next })),
+            signal,
+          ])
         }),
       )
 
@@ -240,12 +264,15 @@ export const layer = Layer.effect(
       )
 
     const wait = Effect.fn("Inbox.wait")((sessionId: SessionId, process: number | undefined) =>
-      stream(sessionId, process).pipe(
-        Stream.mapEffect((signal) =>
-          signal.type === "interrupt"
-            ? Effect.succeed<Waited>({ interrupt: signal.executionId })
-            : Effect.map(takeableEither(sessionId, process), (isReady): Waited => (isReady ? "ready" : undefined)),
-        ),
+      signals(sessionId, process).pipe(
+        Stream.mapEffect((signal): Effect.Effect<Waited> => {
+          if (signal.type === "interrupt") return Effect.succeed({ interrupt: signal.executionId })
+          const next = nextControl(sessionId)
+
+          return next === undefined
+            ? Effect.map(takeableEither(sessionId, process), (isReady) => (isReady ? "ready" : undefined))
+            : Effect.succeed({ control: next })
+        }),
         Stream.filter(Predicate.isNotUndefined),
         Stream.runHead,
         Effect.timeoutOption(INBOX_WAIT),
@@ -325,6 +352,7 @@ export const layer = Layer.effect(
       render,
       stream,
       interrupt,
+      control,
       undelivered,
       lost,
       dropQueue,

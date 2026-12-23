@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { Chat } from "./chat.ts"
 import { Environment, EnvironmentNote } from "./environment.ts"
 import { GuidedError } from "./error.ts"
 import { Actor, ephemeral, ExecutionOutcome, SessionActor } from "./event.ts"
@@ -103,6 +104,7 @@ export const Event = {
   Status: ephemeral({ type: "session.status", schema: { status: Status } }),
   TranscriptChanged: ephemeral({ type: "session.transcript.changed", schema: { sessionId: Id } }),
   RequestChanged: ephemeral({ type: "session.request.changed", schema: { sessionId: Id } }),
+  ChatChanged: ephemeral({ type: "session.chat.changed", schema: { sessionId: Id } }),
 }
 
 export const ExecutionState = Schema.Literals([
@@ -215,6 +217,7 @@ export const Accepted = Schema.Struct({ executionId: Schema.Number })
 export const InboxSignal = Schema.Union([
   Schema.Struct({ type: Schema.tag("wake") }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
+  Schema.Struct({ type: Schema.tag("control"), control: Chat.Control }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
 
 export type InboxSignal = typeof InboxSignal.Type
@@ -232,6 +235,7 @@ export const InboxTakeInput = Schema.Struct({
 export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
+  control: Schema.optionalKey(Chat.Control),
 })
 
 export type HarnessId = string

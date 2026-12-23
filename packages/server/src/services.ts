@@ -38,6 +38,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
+import { SessionChat } from "@vibest/core/session/chat"
 import { Delivery } from "@vibest/core/session/delivery"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Executions } from "@vibest/core/session/executions"
@@ -84,6 +85,7 @@ export const services = LayerNode.group([
   SessionQueue.node,
   SessionRequests.node,
   SessionWriting.node,
+  SessionChat.node,
   Transcript.node,
   Inbox.node,
   Subscriptions.node,

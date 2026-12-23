@@ -11,6 +11,7 @@ import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
+import { SessionChat } from "@vibest/core/session/chat"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionQueue } from "@vibest/core/session/queue"
 import { SessionRequests } from "@vibest/core/session/requests"
@@ -48,6 +49,11 @@ const PERSONS_QUEUE = {
 
 const PERSONS_ANSWER = {
   why: "shows and answers what the harness asks the person, so only the user may call it",
+  actionBy: "user",
+} as const
+
+const PERSONS_CHAT = {
+  why: "shows and changes how the person's agent runs, so only the user may call it",
   actionBy: "user",
 } as const
 
@@ -102,6 +108,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const queue = yield* SessionQueue.Service
     const requests = yield* SessionRequests.Service
     const writing = yield* SessionWriting.Service
+    const chat = yield* SessionChat.Service
 
     const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
       userOnly(method, why).pipe(
@@ -583,6 +590,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
             : yield* transcript.part(resolved, query.part)
         }),
+      )
+      .handle("experimental.session.chat", ({ params: { sessionId: id } }) =>
+        Effect.flatMap(personSession("experimental.session.chat", id, PERSONS_CHAT), chat.read),
+      )
+      .handle("experimental.session.chat.control", ({ params: { sessionId: id }, payload }) =>
+        Effect.flatMap(personSession("experimental.session.chat.control", id, PERSONS_CHAT), (resolved) =>
+          chat.control(resolved, payload),
+        ),
       )
       .handle("experimental.session.transcript.live", ({ params: { sessionId: id } }) =>
         Effect.map(personSession("experimental.session.transcript.live", id), writing.watch),

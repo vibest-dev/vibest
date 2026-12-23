@@ -3,6 +3,7 @@ import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
+import type { Chat } from "@vibest/schema/chat"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { liveText } from "@vibest/schema/live-text"
 import { Accepted, senderHead, type Taken } from "@vibest/schema/session"
@@ -30,8 +31,10 @@ import type {
   ExecutionEvent,
   FormEvent,
   Message,
+  ModelEvent,
   ModelRef,
   PromptEvent,
+  Tokens,
   ToolEvent,
   WritingEvent,
 } from "./opencode.ts"
@@ -86,11 +89,15 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
 
-type HostEvent = ExecutionEvent | FormEvent | WritingEvent
+const total = ({ input, output, reasoning, cache }: Tokens) => input + output + reasoning + cache.read + cache.write
+
+type HostEvent = ExecutionEvent | FormEvent | WritingEvent | ModelEvent
 
 const isForm = (event: HostEvent): event is FormEvent => event.type.startsWith("form.")
 
 const isWriting = (event: HostEvent): event is WritingEvent => WRITING.includes(event.type)
+
+const isModel = (event: HostEvent): event is ModelEvent => event.type === "session.model.selected"
 
 const failureOf = (event: ExecutionEvent) =>
   event.data.error === undefined ? "error" : `${event.data.error.type}: ${event.data.error.message}`
@@ -305,6 +312,66 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* bindAnswer(typed)
         })
 
+      const reportChat = Effect.gen(function* () {
+        const session = yield* Ref.get(current)
+
+        if (session === undefined) return
+        const location = { directory: ctx.location.directory }
+
+        const [{ model }, models, commands, messages] = yield* Effect.tryPromise(() =>
+          Promise.all([
+            ctx.session.get({ sessionID: session }),
+            ctx.model.list({ location }),
+            ctx.command.list({ location }),
+            ctx.session.context({ sessionID: session }),
+          ]),
+        )
+
+        const info = models.data.find((each) => each.id === model?.id && each.providerID === model.providerID)
+        const tokens = messages.findLast((message) => message.tokens !== undefined)?.tokens
+
+        const facts: Chat.Facts = {
+          model: model === undefined ? null : { provider: model.providerID, model: model.id },
+          effort: model?.variant ?? null,
+          efforts: (info?.variants ?? []).map(({ id }) => id),
+          context:
+            info === undefined
+              ? null
+              : { tokens: tokens === undefined ? null : total(tokens), window: info.limit.context },
+          commands: commands.data.map(({ name, description }) => ({ name, description: description ?? "" })),
+        }
+
+        const headers = yield* claimHeaders(yield* claim)
+        yield* hookCall(layout.socket, headers, (client) =>
+          client["server.hook"]["hook.chat"]({ params: { harness: HARNESS }, payload: facts }),
+        )
+      }).pipe(Effect.ignore)
+
+      const ordered = (sessionID: string, order: Chat.Control) => {
+        switch (order.type) {
+          case "model":
+            return ctx.session.switchModel({
+              sessionID,
+              model: { providerID: order.provider ?? "", id: order.model },
+            })
+          case "effort":
+            return ctx.session.get({ sessionID }).then(async ({ model }) => {
+              if (model !== undefined)
+                await ctx.session.switchModel({ sessionID, model: { ...model, variant: order.effort } })
+            })
+          case "command":
+            return ctx.session.command({ sessionID, name: order.name, text: order.args })
+        }
+      }
+
+      const control = (order: Chat.Control) =>
+        Effect.gen(function* () {
+          const session = yield* Ref.get(current)
+
+          if (session !== undefined) yield* Effect.tryPromise(() => ordered(session, order)).pipe(Effect.ignore)
+          yield* reportChat
+        })
+
       const live = liveText(
         (written) =>
           run(
@@ -351,6 +418,7 @@ const integration = (ctx: Context, sessionId: string) =>
           })
           yield* Ref.set(busy, false)
           yield* takeNext
+          yield* reportChat
         })
 
       const forms = yield* FiberMap.make<string>()
@@ -422,28 +490,38 @@ const integration = (ctx: Context, sessionId: string) =>
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))
       yield* Stream.fromAsyncIterable(
         ctx.event.subscribe({
-          types: ["session.execution.started", ...EXECUTION_ENDS, ...FORMS, ...WRITING],
+          types: ["session.execution.started", "session.model.selected", ...EXECUTION_ENDS, ...FORMS, ...WRITING],
           signal: aborted.signal,
         }),
         (cause) => cause,
       ).pipe(
-        Stream.runForEach((event) =>
-          (isWriting(event) ? writes(event) : isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore),
-        ),
+        Stream.runForEach((event) => {
+          if (isWriting(event)) return writes(event)
+
+          if (isModel(event)) return reportChat
+
+          return (isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore)
+        }),
         Effect.ignore,
         Effect.forkIn(scope),
       )
 
       const subscription = withVibest(yield* claim, (client) =>
-        client["server.inbox"]
-          ["inbox.subscribe"]()
-          .pipe(
-            Effect.flatMap((stream) =>
-              Stream.runForEach(stream, (signal) =>
-                signal.type === "interrupt" ? Effect.andThen(Ref.set(asked, signal.executionId), settle) : takeNext,
-              ),
-            ),
+        client["server.inbox"]["inbox.subscribe"]().pipe(
+          Effect.tap(() => reportChat),
+          Effect.flatMap((stream) =>
+            Stream.runForEach(stream, (signal) => {
+              switch (signal.type) {
+                case "interrupt":
+                  return Effect.andThen(Ref.set(asked, signal.executionId), settle)
+                case "control":
+                  return control(signal.control)
+                case "wake":
+                  return takeNext
+              }
+            }),
           ),
+        ),
       ).pipe(
         Effect.retry({
           while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
