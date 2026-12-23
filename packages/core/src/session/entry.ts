@@ -35,6 +35,7 @@ import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
+import { NO_TASK_YET } from "./system-prompt.ts"
 
 export * as SessionLaunch from "./entry.ts"
 
@@ -72,16 +73,13 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
   return place !== undefined && place.runtime === runtime && canonicalTarget(place.target) === canonicalTarget(target)
 }
 
-const ROOT_FIRST_INPUT =
-  "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
-
 const firstTexts = (
   existing: SessionRow | undefined,
   decided: string,
   message: string | undefined,
   systemPromptInPrompt: boolean,
 ) => {
-  const bootstrap = systemPromptInPrompt ? ROOT_FIRST_INPUT : undefined
+  const bootstrap = systemPromptInPrompt ? NO_TASK_YET : undefined
 
   return existing === undefined
     ? { firstInput: decided === "" ? bootstrap : decided }
