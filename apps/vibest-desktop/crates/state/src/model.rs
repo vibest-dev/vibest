@@ -242,7 +242,7 @@ pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a 
         s.session
             .terminal
             .as_ref()
-            .is_some_and(|terminal| terminal.runtime == "hc")
+            .is_some_and(|terminal| terminal.runtime.as_str() == "hc")
     };
     let own = sessions.iter().filter(own);
     own.flat_map(|s| {
