@@ -7,6 +7,7 @@ mod files;
 mod hub;
 mod keys;
 mod library;
+mod motion;
 mod overlay;
 mod palette;
 mod panel;
@@ -125,7 +126,7 @@ pub fn open_on_core(
     open(cx, vibestd, snapshot, start, cores, Exec::fake(|_| Output::default()))
 }
 
-/// Opens the window on machines whose programs answer with `exec`.
+/// Opens the window on machines whose programs answer with `exec`. Nothing in it moves; tests/ui/motion.rs turns that on.
 pub fn open_with(
     cx: &mut TestAppContext,
     vibestd: &FakeVibestd,
@@ -148,6 +149,7 @@ fn open(
         gpui_kit::init(cx);
         terminal::init(cx);
         vibest_desktop::keys::install(&Keys::new(), cx);
+        cx.set_reduce_motion(true);
     });
     let mut shown = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
