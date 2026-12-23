@@ -243,15 +243,13 @@ export class ProjectsView {
       )
       .when(row.upgrade !== null, (el) =>
         el.child(
-          actionPill(
+          iconButton(
             t,
             `machine-upgrade-${row.environmentId}`,
+            "mods/vibest-sidebar/upgrade.svg",
             controlName("Upgrade vibest on", row.upgrade!.target),
-            "Upgrade",
-            true,
-            false,
             () => this.ui.upgrade(row.upgrade!.argv),
-          ),
+          ).tooltip(`Upgrade vibest on ${row.upgrade!.target}`),
         ),
       )
   }

@@ -23,7 +23,8 @@
     "@vibest/a2ui": "workspace:*",
     "@vibest/protocol": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "@vibest/state": "workspace:*"
+    "@vibest/state": "workspace:*",
+    "cronstrue": "3.71.0"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

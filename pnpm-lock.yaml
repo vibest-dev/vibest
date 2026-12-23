@@ -212,6 +212,9 @@ overrides:
   effect: 4.1.7
   '@effect/platform-node-shared': 4.1.7
 
+patchedDependencies:
+  cronstrue@3.71.0: bda5bf8a0f21168db31e9bdc8897c5559164d4d7fff837b707f5ed2bbad80e7d
+
 importers:
 
   .:
@@ -273,6 +276,9 @@ importers:
       '@vibest/state':
         specifier: workspace:*
         version: link:../../packages/state
+      cronstrue:
+        specifier: 3.71.0
+        version: 3.71.0(patch_hash=bda5bf8a0f21168db31e9bdc8897c5559164d4d7fff837b707f5ed2bbad80e7d)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -4517,6 +4523,10 @@ packages:
   core-js-compat@3.52.0:
     resolution: {integrity: sha512-Lms1atqlfKPJyc4eB3hMYNoRUWBa8lyg2TyZwff2NdnGTLciuOLpJfnvaurfb/5L3pZDiqiXvJ6VHj2SQhVUuw==}
     engines: {node: '>=6.4.0'}
+
+  cronstrue@3.71.0:
+    resolution: {integrity: sha512-tcpiy342wbrjgXy0l6V5tq/B/H19yoDaCiiWKZfhmkeD2Zp9DrSCP2EEr67le310V8Skwo2PQI7Yat6y5jqMIw==}
+    hasBin: true
 
   cross-fetch@3.2.0:
     resolution: {integrity: sha512-Q+xVJLoGOeIMXZmbUK4HYk+69cQH6LudR0Vu/pRm2YlU/hDV9CiS0gKUMaWY5f2NeUH9C1nV3bsTlCo0FsTV1Q==}
@@ -9748,6 +9758,8 @@ snapshots:
   core-js-compat@3.52.0:
     dependencies:
       browserslist: 4.29.6
+
+  cronstrue@3.71.0(patch_hash=bda5bf8a0f21168db31e9bdc8897c5559164d4d7fff837b707f5ed2bbad80e7d): {}
 
   cross-fetch@3.2.0:
     dependencies:
