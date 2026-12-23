@@ -8082,10 +8082,11 @@ func (v *SessionTranscriptPartType5) UnmarshalJSON(data []byte) error {
 }
 
 type SessionTranscriptPartType6Data struct {
-	ToolCallId *string `json:"toolCallId,omitzero"`
-	Path       string  `json:"path"`
-	Added      int64   `json:"added"`
-	Removed    int64   `json:"removed"`
+	ToolCallId     *string `json:"toolCallId,omitzero"`
+	Path           string  `json:"path"`
+	Added          int64   `json:"added"`
+	Removed        int64   `json:"removed"`
+	RemovedUnknown *bool   `json:"removedUnknown,omitzero"`
 }
 
 func (v SessionTranscriptPartType6Data) MarshalJSON() ([]byte, error) {
@@ -8376,9 +8377,10 @@ func (v *SessionTranscriptTurnOutcome) UnmarshalJSON(data []byte) error {
 }
 
 type SessionTranscriptTurnFilesItem struct {
-	Path    string `json:"path"`
-	Added   int64  `json:"added"`
-	Removed int64  `json:"removed"`
+	Path           string `json:"path"`
+	Added          int64  `json:"added"`
+	Removed        int64  `json:"removed"`
+	RemovedUnknown *bool  `json:"removedUnknown,omitzero"`
 }
 
 func (v SessionTranscriptTurnFilesItem) MarshalJSON() ([]byte, error) {

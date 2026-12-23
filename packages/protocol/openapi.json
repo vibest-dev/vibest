@@ -41740,6 +41740,13 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "removedUnknown": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                   }
                 },
                 "required": [
@@ -42127,6 +42134,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "removedUnknown": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ],
+                  "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                 }
               },
               "required": [
