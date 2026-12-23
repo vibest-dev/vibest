@@ -1,0 +1,325 @@
+import { Transcript as T } from "@vibest/schema/transcript"
+import { Config, Effect, Option, Result, Schema } from "effect"
+import { Hex } from "effect/encoding"
+import { SqlClient } from "effect/sql"
+
+import { fieldsOf, type Fields } from "./protobuf.ts"
+import type { SqliteFile } from "./sqlite-file.ts"
+import { commandParts, transcriptBuilder, type EditOf } from "./transcript.ts"
+
+const TURN = 1_000_000
+
+const BLOB = "agentKv:blob:"
+
+const TURN_KEY = "agentHost:turns:"
+
+const decoder = new TextDecoder()
+
+const Manifest = Schema.Struct({
+  manifestVersion: Schema.Number,
+  latestRootBlobIdHex: Schema.optional(Schema.String),
+})
+
+const Root = Schema.Struct({
+  turns: Schema.Tuple([Schema.Int, Schema.Int]),
+  lastTurn: Schema.optional(Schema.String),
+})
+
+const decodeManifest = Schema.decodeUnknownOption(Schema.fromJsonString(Manifest))
+
+const decodeRoot = Schema.decodeUnknownOption(Schema.fromJsonString(Root))
+
+interface Turn {
+  readonly index: number
+  readonly id: Uint8Array | undefined
+}
+
+interface Tool {
+  readonly name: string
+  readonly input: Readonly<Record<string, number>>
+  readonly output: (success: Fields) => string
+}
+
+const lines = (...texts: ReadonlyArray<string>) => texts.filter((text) => text !== "").join("\n")
+
+const strings = (values: ReadonlyArray<Uint8Array>) => values.map((value) => decoder.decode(value)).join("\n")
+
+const silent = () => ""
+
+const shellOutput = (interleaved: number) => (result: Fields) =>
+  result.text(interleaved) || lines(result.text(5), result.text(6))
+
+const grepOutput = (success: Fields) =>
+  success
+    .inners(4)
+    .flatMap((workspace) => workspace.inners(2))
+    .flatMap((result) => [
+      ...result.inners(2).map((files) => strings(files.bytes(1))),
+      ...result
+        .inners(3)
+        .flatMap((content) =>
+          content
+            .inners(1)
+            .flatMap((file) =>
+              file.inners(2).map((match) => `${file.text(1)}:${match.number(1) ?? 0}:${match.text(2)}`),
+            ),
+        ),
+    ])
+    .join("\n")
+
+const SHELL = 1
+
+const EDIT = 12
+
+const MCP = 15
+
+const TOOLS = new Map<number, Tool>([
+  [SHELL, { name: "Shell", input: { command: 1, working_directory: 2, description: 15 }, output: shellOutput(10) }],
+  [3, { name: "Delete", input: { path: 1 }, output: silent }],
+  [4, { name: "Glob", input: { pattern: 2, path: 1 }, output: (success) => strings(success.bytes(3)) }],
+  [5, { name: "Grep", input: { pattern: 1, path: 2, glob: 3 }, output: grepOutput }],
+  [8, { name: "Read", input: { path: 1 }, output: (success) => success.text(1) }],
+  [9, { name: "UpdateTodos", input: {}, output: silent }],
+  [10, { name: "ReadTodos", input: {}, output: silent }],
+  [EDIT, { name: "Edit", input: { path: 1 }, output: silent }],
+  [13, { name: "Ls", input: { path: 1 }, output: silent }],
+  [
+    MCP,
+    {
+      name: "Mcp",
+      input: { server: 4, tool: 5 },
+      output: (success) => lines(...success.inners(1).flatMap((item) => item.inners(1).map((text) => text.text(1)))),
+    },
+  ],
+  [16, { name: "SemSearch", input: { query: 1 }, output: silent }],
+  [17, { name: "CreatePlan", input: { name: 4, plan: 1 }, output: silent }],
+  [
+    18,
+    {
+      name: "WebSearch",
+      input: { query: 1 },
+      output: (success) =>
+        success
+          .inners(1)
+          .map((page) => lines(page.text(1), page.text(2)))
+          .join("\n\n"),
+    },
+  ],
+  [19, { name: "Task", input: { description: 1, prompt: 2 }, output: silent }],
+  [23, { name: "AskQuestion", input: { title: 1 }, output: silent }],
+  [24, { name: "Fetch", input: { url: 1 }, output: (success) => success.text(2) }],
+  [37, { name: "WebFetch", input: { url: 1 }, output: (success) => success.text(2) }],
+  [1000, { name: "Execute", input: { code: 1 }, output: (success) => success.text(1) }],
+])
+
+const UNKNOWN: Tool = { name: "Tool", input: {}, output: silent }
+
+const TITLE_KEYS = [
+  "description",
+  "command",
+  "path",
+  "pattern",
+  "query",
+  "url",
+  "tool",
+  "name",
+  "title",
+  "prompt",
+  "code",
+]
+
+const errorOf = (field: number, result: Fields) => {
+  if (field === SHELL && result.inner(3) !== undefined) return "timed out"
+  const failure = [2, 3, 4, 5, 6, 7].flatMap((other) => result.inners(other))[0]
+  const texts = field === MCP ? [1] : [3, 2, 1]
+
+  return (failure && texts.map((text) => failure.text(text)).find((text) => text !== "")) ?? "failed"
+}
+
+const resultOf = (field: number, tool: Tool, result: Fields) => {
+  const success = result.inner(1)
+  const failed = field === SHELL ? result.inner(2) : undefined
+
+  if (success !== undefined) return { output: tool.output(success) }
+
+  return { error: failed === undefined ? errorOf(field, result) : shellOutput(9)(failed) }
+}
+
+const editDetail = (field: number, result: Fields): Schema.Json | undefined => {
+  const success = field === EDIT ? result.inner(1) : undefined
+
+  return success && { path: success.text(1), added: success.number(3) ?? 0, removed: success.number(4) ?? 0 }
+}
+
+const decodeEdit = Schema.decodeUnknownOption(T.Edit)
+
+const grokEdits: EditOf = (_toolName, _input, detail) => Option.toArray(decodeEdit(detail))
+
+const commandResult = (output: Fields | undefined) => {
+  if (output === undefined) return undefined
+  const text = lines(output.text(1), output.text(2))
+
+  return (output.number(3) ?? 0) === 0 ? { output: text } : { error: text }
+}
+
+const keyOf = (blob: Uint8Array) => `${BLOB}${Hex.encode(blob)}`
+
+const headerOf = (root: Uint8Array) =>
+  decodeRoot(decoder.decode(root.subarray(4, 4 + new DataView(root.buffer, root.byteOffset).getUint32(0, true))))
+
+const read = Effect.fnUntraced(function* (conversation: string, from: number) {
+  const sql = yield* SqlClient.SqlClient
+  const transcript = transcriptBuilder("grok", grokEdits)
+
+  const valuesOf = (keys: ReadonlyArray<string>) =>
+    sql<{ readonly key: string; readonly value: Uint8Array }>`
+      SELECT key, CAST(value AS BLOB) AS value FROM cursorDiskKV
+      WHERE key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`.pipe(
+      Effect.map((rows) => new Map(rows.map((row) => [row.key, row.value]))),
+    )
+
+  const blobsOf = (ids: ReadonlyArray<Uint8Array>) =>
+    Effect.map(valuesOf(ids.map(keyOf)), (values) => (id: Uint8Array | undefined) => {
+      const value = id === undefined ? undefined : values.get(keyOf(id))
+
+      return value && fieldsOf(value)
+    })
+
+  const turnsOf = Effect.fnUntraced(function* (version: number, root: Uint8Array) {
+    if (version === 1)
+      return fieldsOf(root)
+        .bytes(8)
+        .map((id, index): Turn => ({ index, id }))
+
+    const header = Option.getOrUndefined(headerOf(root))
+
+    if (header === undefined) return undefined
+    const [start, end] = header.turns
+    const first = Math.max(start, Math.floor(from / TURN))
+    const listed = Array.from({ length: Math.max(0, end - first) }, (_, n) => first + n)
+    const keyed = (index: number) => `${TURN_KEY}${String(index).padStart(12, "0")}`
+    const ids = yield* valuesOf(listed.map(keyed))
+    const last = header.lastTurn === undefined ? undefined : Result.getOrUndefined(Hex.decode(header.lastTurn))
+
+    return [
+      ...listed.map((index): Turn => ({ index, id: ids.get(keyed(index)) })),
+      ...(last === undefined ? [] : [{ index: end, id: last }]),
+    ]
+  })
+
+  const show = (ref: string, step: Fields) => {
+    const said = step.inner(1)
+    const thought = step.inner(3)
+    const call = step.inner(2)
+
+    if (said?.text(1)) transcript.add(ref, said.number(2), { type: "text", text: said.text(1) })
+
+    if (thought?.text(1)) transcript.add(ref, thought.number(3), T.reasoning(ref, thought.text(1)))
+
+    if (call === undefined) return
+    const toolCallId = call.text(57) || ref
+    const [field, tool] = [...TOOLS].find(([known]) => call.bytes(known).length > 0) ?? [0, UNKNOWN]
+    const args = call.inner(field)?.inner(1)
+    const result = call.inner(field)?.inner(2)
+
+    const input = Object.fromEntries(
+      Object.entries(tool.input).flatMap(([name, number]): ReadonlyArray<[string, string]> => {
+        const value = args?.text(number)
+
+        return value ? [[name, value]] : []
+      }),
+    )
+
+    const title = T.titleOf(input, TITLE_KEYS)
+    transcript.add(ref, call.number(59), T.toolCall({ ref, toolCallId, toolName: tool.name, title, input }))
+
+    if (result !== undefined) transcript.resolve(toolCallId, resultOf(field, tool, result), editDetail(field, result))
+    else if (tool === UNKNOWN && call.number(60) !== undefined) transcript.resolve(toolCallId, { output: "" })
+  }
+
+  const [stored] = yield* sql<{ readonly value: string }>`
+    SELECT CAST(value AS TEXT) AS value FROM ItemTable WHERE key = 'agentHost:sessionManifest'`
+
+  if (stored === undefined) return []
+  const manifest = Option.getOrUndefined(decodeManifest(stored.value))
+
+  if (manifest === undefined || manifest.manifestVersion > 2) return undefined
+  const rootKey = `${BLOB}${manifest.latestRootBlobIdHex ?? ""}`
+
+  if (rootKey === BLOB) return []
+  const root = (yield* valuesOf([rootKey])).get(rootKey)
+  const turns = root && (yield* turnsOf(manifest.manifestVersion, root))
+
+  if (turns === undefined) return undefined
+  const turnBlob = yield* blobsOf(turns.flatMap((turn) => turn.id ?? []))
+
+  const wanted = turns.flatMap(({ index, id }) => {
+    const turn = turnBlob(id)
+
+    return turn === undefined || (index + 1) * TURN <= from
+      ? []
+      : [{ at: index * TURN, said: turn.inner(1), ran: turn.inner(2) }]
+  })
+
+  const blob = yield* blobsOf(
+    wanted.flatMap(({ said, ran }) =>
+      [said, ran].flatMap((turn) => (turn ? [...turn.bytes(1), ...turn.bytes(2)] : [])),
+    ),
+  )
+
+  const longTexts = yield* valuesOf(wanted.flatMap(({ said }) => (blob(said?.bytes(1)[0])?.bytes(18) ?? []).map(keyOf)))
+
+  for (const { at, said, ran } of wanted) {
+    const ref = T.refAt(conversation, at)
+    const user = blob(said?.bytes(1)[0])
+    const command = blob(ran?.bytes(1)[0])
+
+    if (command !== undefined && at >= from)
+      transcript.user(
+        ref,
+        undefined,
+        commandParts(ref, "Shell", command.text(1), commandResult(blob(ran?.bytes(2)[0]))),
+      )
+
+    if (user !== undefined && user.number(5) !== 1 && at >= from) {
+      const text = user.text(1) || strings(user.bytes(18).flatMap((id) => longTexts.get(keyOf(id)) ?? []))
+      const images = user.inner(3)?.inners(1) ?? []
+
+      transcript.user(ref, user.number(25), [
+        { type: "text", text },
+        ...images.map(() => T.notice("unsupported", "a Grok image")),
+      ])
+    }
+
+    const compactions = new Set(said?.numbers(1001))
+    const steps = [...(said?.bytes(2) ?? []), undefined]
+
+    steps.forEach((id, n) => {
+      const stepAt = at + 1 + n
+
+      if (stepAt < from) return
+      const step = blob(id)
+
+      if (compactions.has(n))
+        transcript.add(
+          T.refAt(conversation, stepAt),
+          undefined,
+          T.notice("compacted", "The conversation was compacted"),
+        )
+
+      if (step !== undefined) show(T.refAt(conversation, stepAt), step)
+    })
+  }
+
+  return transcript.messages
+})
+
+export const grokStore: SqliteFile.Store = {
+  harness: "grok",
+  file: ({ userHome, harnessSessionId }) =>
+    Config.String("GROK_HOME").pipe(
+      Config.withDefault(`${userHome}/.grok`),
+      Effect.map((home) => `${home}/agent-host/sessions/${harnessSessionId}/session.sqlite`),
+    ),
+  read,
+}

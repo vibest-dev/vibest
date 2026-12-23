@@ -28,6 +28,8 @@ const builtin = (plugin: Plugin.Plugin): Builtin => ({
   plugin,
 })
 
+export { SqliteFile } from "@vibest/plugin-harnesses/sqlite-file"
+
 export const pre = (home: string) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin

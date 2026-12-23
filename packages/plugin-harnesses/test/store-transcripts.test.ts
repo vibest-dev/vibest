@@ -1,0 +1,293 @@
+import { assert, describe, it } from "@effect/vitest"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import type { Schema } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Predicate } from "effect"
+import { Hex } from "effect/encoding"
+import { SqlClient } from "effect/sql"
+
+import { grokStore } from "../src/grok-transcript.ts"
+import { opencodeStore } from "../src/opencode-transcript.ts"
+import { SqliteFile } from "../src/sqlite-file.ts"
+import { conversation } from "./shown.ts"
+
+const TIME = Date.parse("2026-12-23T10:00:00.000Z")
+
+const source = { userHome: "/home/u", directory: "/work/repo", harnessSessionId: "c1" }
+
+const readerOf = (store: SqliteFile.Store, sql: SqlClient.SqlClient, file: string) =>
+  SqliteFile.storeTranscript(
+    FileSystem.makeNoop({ exists: (path) => Effect.succeed(path === file) }),
+    () => Layer.succeed(SqlClient.SqlClient, sql),
+    store,
+  )
+
+const provided = Effect.provide([memorySqlOnly, ConfigProvider.layer(ConfigProvider.fromUnknown({}))])
+
+type Value = string | number | Uint8Array | Fields
+
+type Fields = ReadonlyArray<readonly [field: number, value: Value]>
+
+const varint = (value: number): ReadonlyArray<number> =>
+  value < 0x80 ? [value] : [(value % 0x80) + 0x80, ...varint(Math.floor(value / 0x80))]
+
+const bytesOf = (value: Exclude<Value, number>) =>
+  Predicate.isString(value) ? new TextEncoder().encode(value) : value instanceof Uint8Array ? value : encoded(value)
+
+const encoded = (fields: Fields): Uint8Array =>
+  Uint8Array.from(
+    fields.flatMap(([field, value]) => {
+      if (Predicate.isNumber(value)) return [...varint(field * 8), ...varint(value)]
+      const bytes = bytesOf(value)
+
+      return [...varint(field * 8 + 2), ...varint(bytes.length), ...bytes]
+    }),
+  )
+
+const blobId = (n: number) => new Uint8Array(32).fill(n)
+
+const linearRoot = (header: Schema.JsonObject) => {
+  const json = new TextEncoder().encode(JSON.stringify(header))
+  const root = new Uint8Array(4 + json.length)
+  new DataView(root.buffer).setUint32(0, json.length, true)
+  root.set(json, 4)
+
+  return root
+}
+
+describe("conversations read from a harness's database", () => {
+  it.effect(
+    "OpenCode: messages with their parts, a tool's result, a patch as the files it changed, a command the person ran, a compaction, and only what came since a place",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)`
+        yield* sql`CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)`
+
+        const message = (seq: number, type: string, data: Schema.Json, session = "ses_c1") =>
+          sql`INSERT INTO session_message VALUES (${`msg_${session}_${seq}`}, ${session}, ${type}, ${seq}, ${TIME}, ${JSON.stringify(data)})`
+
+        const part = (seq: number, ordinal: number, type: string, data: Schema.Json) =>
+          sql`INSERT INTO session_part VALUES (${`msg_ses_c1_${seq}`}, 'ses_c1', ${ordinal}, ${type}, ${JSON.stringify(data)})`
+
+        yield* message(1, "user", { text: "Fix the failing test" })
+        yield* message(2, "user", { text: "Another conversation" }, "ses_c2")
+        yield* message(3, "assistant", { content: [] })
+        yield* part(3, 1, "tool", {
+          id: "t1",
+          name: "shell",
+          state: {
+            status: "completed",
+            input: { command: "pnpm test" },
+            content: [{ type: "text", text: "1 failed" }],
+          },
+        })
+        yield* part(3, 0, "reasoning", { text: "Run it first." })
+        yield* part(3, 2, "tool", {
+          id: "t2",
+          name: "patch",
+          state: {
+            status: "completed",
+            input: { patchText: "…" },
+            content: [{ type: "text", text: "Success" }],
+            metadata: {
+              files: [
+                { file: "src/sum.ts", patch: "…", additions: 2, deletions: 1, status: "modified" },
+                { file: "README.md", patch: "…", additions: 1, deletions: 0, status: "added" },
+              ],
+            },
+          },
+        })
+        yield* part(3, 3, "tool", {
+          id: "t3",
+          name: "read",
+          state: { status: "error", input: { path: "missing.ts" }, error: { type: "unknown", message: "not found" } },
+        })
+        yield* part(3, 4, "text", { text: "Fixed." })
+        yield* message(4, "shell", { command: "git status", status: "exited", exit: 0, output: { output: "clean" } })
+        yield* message(5, "compaction", { status: "completed", summary: "…" })
+
+        const read = readerOf(opencodeStore, sql, "/home/u/.local/share/opencode/opencode.db")
+        const messages = yield* read(source, 0)
+
+        assert.deepStrictEqual(conversation(messages), [
+          ["user", ["text:Fix the failing test"]],
+          [
+            "assistant",
+            [
+              "reasoning:Run it first.",
+              "tool:shell:output-available:1 failed:pnpm test",
+              "edit:src/sum.ts:+2-1",
+              "edit:README.md:+1-0",
+              "tool:read:output-error:not found:missing.ts",
+              "text:Fixed.",
+            ],
+          ],
+          ["user", ["text:!git status", "tool:shell:output-available:clean:git status"]],
+          ["assistant", ["notice:compacted:The conversation was compacted"]],
+        ])
+        assert.deepStrictEqual(messages[0]!.metadata, { harness: "opencode", time: TIME })
+        assert.deepStrictEqual(yield* read(source, 3), messages.slice(1))
+        assert.deepStrictEqual(yield* read({ ...source, userHome: "/home/new" }, 0), [], "no database yet")
+      }).pipe(provided),
+  )
+
+  it.effect(
+    "Grok: turns with their steps, tool results, an edit's lines, a command the person ran, a compaction, and only what came since a place, from both kinds of session file",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)`
+        yield* sql`CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB)`
+
+        const blob = (n: number, value: Uint8Array) =>
+          sql`INSERT INTO cursorDiskKV VALUES (${`agentKv:blob:${Hex.encode(blobId(n))}`}, ${value})`
+
+        const manifest = (manifestVersion: number, root: number) =>
+          sql`INSERT OR REPLACE INTO ItemTable VALUES ('agentHost:sessionManifest', ${JSON.stringify({ manifestVersion, latestRootBlobIdHex: Hex.encode(blobId(root)) })})`
+
+        const tool = (id: string, field: number, input: Fields, result: Fields): Fields => [
+          [
+            2,
+            [
+              [
+                field,
+                [
+                  [1, input],
+                  [2, result],
+                ],
+              ],
+              [57, id],
+              [59, TIME],
+            ],
+          ],
+        ]
+
+        const path = "/work/repo/src/sum.ts"
+
+        const blobs: ReadonlyArray<Fields> = [
+          [
+            [1, "Fix the failing test"],
+            [25, TIME],
+          ],
+          [[3, [[1, "Run it first."]]]],
+          [[1, [[1, "I'll run the tests."]]]],
+          tool(
+            "t1",
+            1,
+            [
+              [1, "pnpm test"],
+              [15, "Run the tests"],
+            ],
+            [
+              [
+                2,
+                [
+                  [3, 1],
+                  [9, "1 failed"],
+                ],
+              ],
+            ],
+          ),
+          tool(
+            "t2",
+            12,
+            [[1, path]],
+            [
+              [
+                1,
+                [
+                  [1, path],
+                  [3, 2],
+                  [4, 1],
+                ],
+              ],
+            ],
+          ),
+          tool("t3", 8, [[1, "/work/repo/missing.ts"]], [[2, [[1, "not found"]]]]),
+          [[1, "git status"]],
+          [
+            [1, "clean"],
+            [3, 0],
+          ],
+          [[18, blobId(20)]],
+          [[1, [[1, "Done."]]]],
+          [
+            [
+              1,
+              [
+                [1, blobId(0)],
+                [2, blobId(1)],
+                [2, blobId(2)],
+                [2, blobId(3)],
+                [2, blobId(4)],
+                [2, blobId(5)],
+                [1001, Uint8Array.of(5)],
+              ],
+            ],
+          ],
+          [
+            [
+              2,
+              [
+                [1, blobId(6)],
+                [2, blobId(7)],
+              ],
+            ],
+          ],
+          [
+            [
+              1,
+              [
+                [1, blobId(8)],
+                [2, blobId(9)],
+              ],
+            ],
+          ],
+          [
+            [8, blobId(10)],
+            [8, blobId(11)],
+            [8, blobId(12)],
+          ],
+        ]
+
+        yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
+        yield* blob(20, new TextEncoder().encode("A long message"))
+        yield* blob(21, linearRoot({ version: 1, turns: [0, 2], lastTurn: Hex.encode(blobId(12)) }))
+        yield* sql`INSERT INTO cursorDiskKV VALUES ('agentHost:turns:000000000000', ${blobId(10)}), ('agentHost:turns:000000000001', ${blobId(11)})`
+
+        const read = readerOf(grokStore, sql, "/home/u/.grok/agent-host/sessions/c1/session.sqlite")
+        assert.deepStrictEqual(yield* read(source, 0), [], "a session before its first message")
+
+        yield* manifest(2, 21)
+        const messages = yield* read(source, 0)
+
+        assert.deepStrictEqual(conversation(messages), [
+          ["user", ["text:Fix the failing test"]],
+          [
+            "assistant",
+            [
+              "reasoning:Run it first.",
+              "text:I'll run the tests.",
+              "tool:Shell:output-error:1 failed:Run the tests",
+              `edit:${path}:+2-1`,
+              "tool:Read:output-error:not found:/work/repo/missing.ts",
+              "notice:compacted:The conversation was compacted",
+            ],
+          ],
+          ["user", ["text:!git status", "tool:Shell:output-available:clean:git status"]],
+          ["user", ["text:A long message"]],
+          ["assistant", ["text:Done."]],
+        ])
+        assert.deepStrictEqual(messages[0]!.metadata, { harness: "grok", time: TIME })
+        assert.deepStrictEqual(yield* read(source, 2_000_001), messages.slice(-1))
+
+        yield* manifest(1, 13)
+        assert.deepStrictEqual(yield* read(source, 0), messages)
+
+        yield* manifest(9, 13)
+        assert.deepStrictEqual(conversation(yield* read(source, 0)), [
+          ["assistant", ["notice:unsupported:vibest cannot read this grok conversation"]],
+        ])
+      }).pipe(provided),
+  )
+})
