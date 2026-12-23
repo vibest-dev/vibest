@@ -29,7 +29,7 @@ fn answer(command: &Command) -> Output {
         ..Output::default()
     };
     match argv.as_slice() {
-        ["sh", "-c", _, "files", "/work"] => {
+        ["sh", "-c", _, "files", "/work" | "/work/"] => {
             let files = FILES.iter().filter(|(path, _)| !path.contains('/'));
             let files: String = files.map(|(path, _)| format!("f\0{path}\0")).collect();
             said(format!("d\0src\0{files}"))
