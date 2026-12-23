@@ -9,6 +9,7 @@ import { Harnesses, pulls } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { Search } from "@vibest/core/search"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
@@ -81,6 +82,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const self = yield* Identity.Service
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
+    const search = yield* Search.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -518,6 +520,19 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             Effect.fail(new Forbidden({ method: "session.unlink", message: e.message })),
           ),
         ),
+      )
+      .handle("experimental.session.search", ({ query: { query } }) =>
+        Effect.gen(function* () {
+          yield* userOnly("experimental.session.search")
+          const forPeer = Predicate.isTagged(yield* Caller, "Remote")
+
+          const [here, away] = yield* Effect.all(
+            [search.find(query), forPeer ? Effect.succeed([]) : remoteService.search(query)],
+            { concurrency: "unbounded" },
+          )
+
+          return { ...Search.merged([here, ...away]), cursor: {} }
+        }),
       )
       .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
         Effect.gen(function* () {

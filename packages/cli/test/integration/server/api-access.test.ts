@@ -167,6 +167,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["debug.heapDump", c["server.debug"]["debug.heapDump"]({ payload: {} })],
         ["fs.read", c["server.fs"]["fs.read"]({ query: { path: "notes.md" } })],
+        ["experimental.session.search", c["server.session"]["experimental.session.search"]({ query: { query: "x" } })],
         [
           "experimental.session.transcript",
           c["server.session"]["experimental.session.transcript"]({ params: { sessionId: id }, query: {} }),
