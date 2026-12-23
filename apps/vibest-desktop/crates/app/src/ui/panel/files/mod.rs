@@ -21,7 +21,7 @@ use vibest_state::file_meta::{TreeRoot, tree_root};
 use vibest_state::panel_state::{PanelFile, PanelTab, file_name};
 
 use self::breadcrumbs::Breadcrumbs;
-use self::folder::Folder;
+use self::folder::{Folder, Reread};
 use self::menu::file_actions;
 use self::preview::Preview;
 use self::tree::FileTree;
@@ -46,7 +46,7 @@ pub struct Files {
     file: Option<PanelFile>,
     /// The tree is shown beside a file.
     tree_open: bool,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Files {
@@ -59,6 +59,9 @@ impl Files {
         let changes = [
             cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
             cx.observe(&folder, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&folder, window, |this, _, _: &Reread, window, cx| {
+                this.preview.update(cx, |preview, cx| preview.refresh(window, cx));
+            }),
             cx.observe(&preview, |_, _, cx| cx.notify()),
         ];
         let mut files = Files {
