@@ -315,10 +315,11 @@ questions and its plans, OpenCode its questions. The terminal and a client show 
 counts. `experimental.session.requests` (the user only) lists what a session asks now, `session.request.changed` on the
 event stream says when to read it again, and `experimental.session.answer` answers one:
 
-- a permission: the tool, what would run (the command, the patch of an edit, else the tool's input), what a yes allows
-  beyond that ("Runs outside the sandbox", "Replaces every match in the file") and the harness's own choices. A call with
-  an option vibest does not know shows its whole input. Claude's choices are "Yes", "No" and, when Claude suggests a
-  rule, a yes that says which rule it adds and where.
+- a permission: the tool, what would run (the command, the patch of an edit, the content of a file to write, else the
+  tool's input), what a yes allows beyond that ("Runs outside the sandbox", "Replaces every match in the file",
+  "Replaces the whole file if it exists") and the harness's own choices. A call with an option vibest does not know shows
+  its whole input. Claude's choices are "Yes", "No" and, when Claude suggests a rule, a yes that says which rule it adds
+  and where.
 - a question: its choices, one or several, and the person's own words instead of or beside them.
 - a plan: its text, each permission it asks for along with it, "Yes" and "No".
 

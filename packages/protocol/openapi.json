@@ -44399,7 +44399,7 @@
           },
           "detail": {
             "type": "string",
-            "description": "What would run: the command or the patch of an edit, or the tool's whole input as JSON when they would not say all of it"
+            "description": "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it"
           },
           "facts": {
             "type": "array",
