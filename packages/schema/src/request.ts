@@ -26,7 +26,7 @@ export const Permission = Schema.Struct({
   title: Schema.String.annotate({ description: "One plain line, as in the transcript" }),
   detail: Schema.String.annotate({
     description:
-      "What would run: the command or the patch of an edit, or the tool's whole input as JSON when they would not say all of it",
+      "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it",
   }),
   facts: Facts,
   options: Schema.Array(Option),

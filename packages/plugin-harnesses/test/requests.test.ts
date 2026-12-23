@@ -81,6 +81,11 @@ describe("Claude's requests", () => {
     assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: true })?.facts, ["Replaces every match in the file"])
     assert.deepStrictEqual(shown("Edit", { ...edit, replace_all: false })?.facts, [])
 
+    assert.deepStrictEqual(shown("Write", { file_path: "/work/a.json", content: "{\n}\n" }), {
+      detail: "{\n}\n",
+      facts: ["Replaces the whole file if it exists"],
+    })
+
     for (const [toolName, input] of [
       ["NotebookEdit", { notebook_path: "/work/a.ipynb", cell_id: "c1", new_source: "", edit_mode: "delete" }],
       ["Bash", { command: "npm test", as_root: true }],

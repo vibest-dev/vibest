@@ -23,14 +23,12 @@ function Choice({ asked, disabled, onAnswer }: AskedProps<Choosable>) {
         <ChatMarkdown source={asked.plan} />
       ) : (
         <>
-          <Inline gap="sm">
-            <Text weight="medium">{asked.toolName}</Text>
-            {asked.title === asked.detail ? null : (
-              <Text mono size="xs" tone="muted" truncate>
-                {asked.title}
-              </Text>
-            )}
-          </Inline>
+          <Text weight="medium">{asked.toolName}</Text>
+          {asked.title === asked.detail ? null : (
+            <Text mono size="xs" tone="muted" wrap>
+              {asked.title}
+            </Text>
+          )}
           <CodeBlock>{asked.detail}</CodeBlock>
         </>
       )}

@@ -76,6 +76,8 @@ const alwaysLabel = (suggestions: ReadonlyArray<Suggestion>) =>
 interface Form {
   readonly told: ReadonlyArray<string>
   readonly facts: Readonly<Record<string, string>>
+  readonly always?: ReadonlyArray<string>
+  readonly shown?: string
 }
 
 const FORMS = new Map<string, Form>([
@@ -93,17 +95,28 @@ const FORMS = new Map<string, Form>([
     "Edit",
     { told: ["file_path", "old_string", "new_string"], facts: { replace_all: "Replaces every match in the file" } },
   ],
-  ["Write", { told: ["file_path", "content"], facts: {} }],
+  [
+    "Write",
+    {
+      told: ["file_path", "content"],
+      facts: {},
+      always: ["Replaces the whole file if it exists"],
+      shown: "content",
+    },
+  ],
   ["ExitPlanMode", { told: ["plan", "planFilePath"], facts: {} }],
 ])
 
 const reachOf = (toolName: string, input: Schema.JsonObject) => {
-  const { told, facts }: Form = FORMS.get(toolName) ?? { told: [], facts: {} }
+  const { told, facts, always = [], shown }: Form = FORMS.get(toolName) ?? { told: [], facts: {} }
   const rest = Object.entries(input).filter(([name]) => !told.includes(name))
 
   return rest.every(([name, value]) => name in facts && Predicate.isBoolean(value))
-    ? { facts: rest.flatMap(([name, value]) => (value === true ? (facts[name] ?? []) : [])) }
-    : { facts: [], input: JSON.stringify(input, null, 2) }
+    ? {
+        facts: [...always, ...rest.flatMap(([name, value]) => (value === true ? (facts[name] ?? []) : []))],
+        detail: shown === undefined ? undefined : T.field(input, [shown]),
+      }
+    : { facts: always, detail: JSON.stringify(input, null, 2) }
 }
 
 const YES: Request.Option = { optionId: "allow", label: "Yes", effect: "allow" }
@@ -154,7 +167,7 @@ const questions = (input: Schema.JsonObject): Asks | undefined => {
 const plan = (input: Schema.JsonObject): Asks => {
   const { allowedPrompts = [], ...rest } = input
   const prompts = Option.getOrUndefined(decodePrompts(allowedPrompts))
-  const { input: whole } = reachOf("ExitPlanMode", prompts === undefined ? input : rest)
+  const { detail: whole } = reachOf("ExitPlanMode", prompts === undefined ? input : rest)
   const text = T.field(input, ["plan"]) ?? ""
 
   return {
@@ -176,7 +189,7 @@ const permission = (
   input: Schema.JsonObject,
   suggested: Schema.Json | undefined,
 ): Asks => {
-  const { facts, input: detail = step.detail } = reachOf(step.toolName, input)
+  const { facts, detail = step.detail } = reachOf(step.toolName, input)
   const suggestions = Option.getOrUndefined(decodeSuggestions(suggested))
 
   const always: ReadonlyArray<Request.Option> =
