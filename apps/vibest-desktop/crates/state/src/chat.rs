@@ -4,16 +4,12 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::transcript::Request;
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chat {
     /// The first one first; the last one may still go on.
     pub turns: Vec<Turn>,
     /// Messages the agent gets when its turn is over, the next one first.
     pub waiting: Vec<Waiting>,
-    /// What the agent asks and waits for, the first one first.
-    pub requests: Vec<Request>,
 }
 
 /// What follows from one message, or from several that went in together.

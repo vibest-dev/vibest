@@ -38,6 +38,7 @@ pub enum Problem {
 pub struct Heard {
     pub transcript: u64,
     pub queue: u64,
+    pub requests: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -346,6 +347,10 @@ impl Live {
             }
             Event::SessionTranscriptChanged(e) => {
                 self.hear(&e.environment_id, &e.data.session_id).transcript += 1;
+                true
+            }
+            Event::SessionRequestChanged(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).requests += 1;
                 true
             }
             Event::SessionInboxEnqueued(e) => {

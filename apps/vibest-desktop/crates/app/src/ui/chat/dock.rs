@@ -139,7 +139,7 @@ impl Dock {
     /// answered the keyboard is back in the field.
     fn follow_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        let first = self.conversation.read(cx).chat().requests.first().cloned();
+        let first = self.conversation.read(cx).requests().first().cloned();
         let shown = self.request.as_ref().map(|card| card.read(cx).id().to_string());
         if shown.as_deref() == first.as_ref().map(|request| request.request_id.as_str()) {
             return;
@@ -376,8 +376,7 @@ impl Dock {
     fn note(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let p = palette(cx);
         let session = self.session(self.store.read(cx))?;
-        let asks =
-            self.conversation.read(cx).chat().requests.is_empty() && shown_status(session) == AgentStatus::Blocked;
+        let asks = self.conversation.read(cx).requests().is_empty() && shown_status(session) == AgentStatus::Blocked;
         let says = match self.away(cx) {
             Some(why) => format!("{why}. What you write stays here."),
             None if session.session.state == SessionState::Stopped => {

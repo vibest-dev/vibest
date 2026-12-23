@@ -2,20 +2,18 @@
 //! when the session says that it changed and when its machine connects again, and older pages when the person scrolls
 //! up (packages/app-api/src/transcript.ts keeps the same rules).
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::{Context, EventEmitter, Task};
-use serde::Deserialize;
-use serde_json::Value;
 use vibest_api::types::{
-    SessionAck, SessionQueuedMessage, SessionSendInput, SessionSendInputDelivery, SessionSendInputFilesItem,
-    SessionTranscript, SessionTranscriptAnswer, SessionTranscriptLivePartsItem, SessionTranscriptTurn, VibestUiMessage,
+    SessionAck, SessionQueuedMessage, SessionRequest, SessionRequestAnswer, SessionSendInput, SessionSendInputDelivery,
+    SessionSendInputFilesItem, SessionTranscript, SessionTranscriptAnswer, SessionTranscriptLivePartsItem,
+    SessionTranscriptTurn, VibestUiMessage,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::transcript::{Answer, Requests, chat, drop_arrived, set_live, unsupported};
+use vibest_state::transcript::{chat, drop_arrived, set_live, unsupported};
 
 use crate::live::{Heard, Snapshot, now};
 
@@ -51,7 +49,8 @@ pub struct Conversation {
     echoes: Vec<Echo>,
     /// How many messages were sent from here, for their ids.
     sent: usize,
-    seed: Seed,
+    /// What the agent asks and waits for, the first one first.
+    requests: Vec<SessionRequest>,
     chat: Chat,
 }
 
@@ -64,14 +63,6 @@ struct Echo {
 
 /// A message taken back: its text and files.
 pub type Draft = (String, Vec<SessionSendInputFilesItem>);
-
-/// What a fixture says of a conversation that the client does not read from vibestd yet.
-// ponytail: what is asked comes from vibestd in the next step of I-592.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Seed {
-    requests: Requests,
-}
 
 /// The turns of the conversation that changed.
 pub enum Changed {
@@ -97,7 +88,6 @@ impl Conversation {
         environment_id: &str,
         session_id: &str,
         snapshot: &Snapshot,
-        seed: Seed,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut conversation = Self {
@@ -119,12 +109,13 @@ impl Conversation {
             queue: vec![],
             echoes: vec![],
             sent: 0,
-            seed,
+            requests: vec![],
             chat: Chat::default(),
         };
         conversation.heard = conversation.heard_in(snapshot);
         conversation.read(cx);
         conversation.read_queue(cx);
+        conversation.read_requests(cx);
         conversation
     }
 
@@ -152,9 +143,27 @@ impl Conversation {
         if again || heard.queue != was.queue {
             self.read_queue(cx);
         }
+        if again || heard.requests != was.requests {
+            self.read_requests(cx);
+        }
         if again && self.following.is_some() {
             self.follow(cx);
         }
+    }
+
+    /// Reads what the agent asks: one answered in its terminal is gone.
+    fn read_requests(&mut self, cx: &mut Context<Self>) {
+        let (client, target, session_id) = self.target();
+        cx.spawn(async move |this, cx| {
+            let Ok(requests) = client.session_requests(&target, &session_id).await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.requests = requests.data;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Reads what waits for the session. A text sent from here that waits is shown there.
@@ -340,10 +349,7 @@ impl Conversation {
 
     /// Draws the chat again from what was read, and tells the views which turns changed.
     fn show(&mut self, cx: &mut Context<Self>) {
-        let mut chat = Chat {
-            requests: self.seed.requests.data.clone(),
-            ..chat(&self.messages, &self.turns, &self.queue)
-        };
+        let mut chat = chat(&self.messages, &self.turns, &self.queue);
         set_live(&mut chat, &self.live);
         for echo in &self.echoes {
             if !chat.working() {
@@ -390,6 +396,10 @@ impl Conversation {
 
     pub fn chat(&self) -> &Chat {
         &self.chat
+    }
+
+    pub fn requests(&self) -> &[SessionRequest] {
+        &self.requests
     }
 
     /// Whether its first page came in.
@@ -488,24 +498,21 @@ impl Conversation {
         .detach();
     }
 
-    /// Answers what the agent asks.
-    // ponytail: the fixture drops the answer; vibestd gets it in the next step of I-592.
-    pub fn answer(&mut self, request_id: &str, _: Answer, cx: &mut Context<Self>) {
-        self.chat.requests.retain(|request| request.request_id != request_id);
+    /// Answers what the agent asks. When vibestd does not take the answer, what is still open is read again.
+    pub fn answer(&mut self, request_id: &str, answer: SessionRequestAnswer, cx: &mut Context<Self>) {
+        self.requests.retain(|request| request.request_id != request_id);
         cx.notify();
-    }
-}
-
-/// What the conversations of a fixture have that the client does not read from vibestd yet, by the key of their
-/// session's tab.
-pub fn seeds_in_fixture(fixture: &Value) -> HashMap<String, Seed> {
-    let chats = fixture["chats"].as_object().into_iter().flatten();
-    let of_environment = chats.flat_map(|(environment_id, chats)| {
-        let chats = chats.as_object().into_iter().flatten();
-        chats.map(move |(session_id, value)| {
-            let seed = Seed::deserialize(value).unwrap_or_else(|e| panic!("the chat of {session_id}: {e}"));
-            (session_tab_key(environment_id, session_id), seed)
+        let (client, target, session_id) = self.target();
+        let request_id = request_id.to_string();
+        cx.spawn(async move |this, cx| {
+            if client
+                .session_answer(&target, &session_id, &request_id, &answer)
+                .await
+                .is_err()
+            {
+                let _ = this.update(cx, |this, cx| this.read_requests(cx));
+            }
         })
-    });
-    of_environment.collect()
+        .detach();
+    }
 }

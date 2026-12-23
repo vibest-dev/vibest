@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use vibest_api::types::{
     SessionQueuedMessage, SessionQueuedMessageSender as QueuedSender, SessionTranscript,
@@ -24,105 +24,6 @@ use crate::model::millis;
 const LIVE: &str = "live/";
 /// What stands between the paragraphs of a message, and between the messages that went in together.
 const PARAGRAPH: &str = "\n\n";
-
-// ponytail: the requests are written out here until the client reads them from vibestd (the next step of I-592); then
-// the generated types take their place.
-
-/// What a step does, as vibestd tells it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ToolKind {
-    Command,
-    Edit,
-    Read,
-    Search,
-    Web,
-    Agent,
-    #[default]
-    #[serde(other)]
-    Other,
-}
-
-/// The answer of `experimental.session.requests`: what the agent asks and waits for, the first one first.
-#[derive(Debug, Default, Deserialize)]
-pub struct Requests {
-    pub data: Vec<Request>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Request {
-    pub request_id: String,
-    pub asked: Asked,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum Asked {
-    /// Whether a tool may run. The detail is what a yes allows: the command, the patch of an edit, or the tool's whole
-    /// input as JSON. The facts are what else a yes allows, each a sentence.
-    Permission {
-        kind: ToolKind,
-        title: String,
-        detail: String,
-        #[serde(default)]
-        facts: Vec<String>,
-        options: Vec<Offer>,
-    },
-    Question {
-        questions: Vec<Question>,
-    },
-    /// A plan in Markdown, to go on with or not. The facts are the permissions a yes also gives, each a sentence.
-    Plan {
-        plan: String,
-        #[serde(default)]
-        facts: Vec<String>,
-        options: Vec<Offer>,
-    },
-}
-
-/// An answer the harness offers, in its words.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Offer {
-    pub option_id: String,
-    pub label: String,
-    pub effect: Effect,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Effect {
-    Allow,
-    AllowAlways,
-    /// Takes the person's words with it; without them the agent stops.
-    Deny,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Question {
-    pub question: String,
-    pub header: Option<String>,
-    pub options: Vec<Choice>,
-    pub multiple: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Choice {
-    pub label: String,
-    pub description: Option<String>,
-}
-
-/// What `experimental.session.answer` takes.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum Answer {
-    /// One of the offers, and with a no what the agent should do instead.
-    #[serde(rename = "option")]
-    Offer { option_id: String, text: Option<String> },
-    /// For each question the chosen labels, or the person's own words.
-    Choices { choices: Vec<Vec<String>> },
-}
 
 /// Puts what the agent is writing at the end of its turn, in the place of what was there before. No parts take it away
 /// once the transcript has it.

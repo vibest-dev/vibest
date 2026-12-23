@@ -7,7 +7,6 @@ use gpui_kit::{AppContext, TitlebarOptions, WindowOptions};
 use tokio::sync::{Notify, watch};
 use vibest_api::{Client, Socket};
 use vibest_desktop::assets::{self, AppAssets};
-use vibest_desktop::conversation;
 use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::keys;
@@ -81,7 +80,6 @@ fn main() {
     let start = starter(fixture.is_some(), wake.clone());
     // A fixture names terminals and folders that are not on this machine.
     let played = fixture.is_some();
-    let seeds = fixture.as_ref().map(conversation::seeds_in_fixture).unwrap_or_default();
     let cores = Cores::new(match played {
         true => |_| None,
         false => |name| std::env::var(name).ok(),
@@ -125,7 +123,6 @@ fn main() {
             let store = cx.new(|cx| {
                 let mut store = Store::watch(snapshots, client, cores, exec, cx);
                 store.restore(state);
-                store.seed(seeds);
                 store
             });
             if let Some(file) = file {

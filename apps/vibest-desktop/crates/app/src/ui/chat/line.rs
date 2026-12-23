@@ -83,7 +83,7 @@ impl ChatView {
                 answer,
             } => ended(key, *milliseconds, *outcome, result, answer.as_deref(), p),
             Line::Working { started_at } => {
-                let says = match self.conversation.read(cx).chat().requests.is_empty() {
+                let says = match self.conversation.read(cx).requests().is_empty() {
                     true => ShimmerText::new("Working").id("chat-working").into_any_element(),
                     false => h_flex()
                         .id("chat-asks")

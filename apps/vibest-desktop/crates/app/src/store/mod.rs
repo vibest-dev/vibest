@@ -31,7 +31,7 @@ use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
 
-use crate::conversation::{Conversation, Readable, Seed};
+use crate::conversation::{Conversation, Readable};
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
@@ -116,8 +116,6 @@ pub struct Store {
     conversations: HashMap<String, Entity<Conversation>>,
     /// The sessions whose conversation vibestd cannot read, by the key of their tab.
     unreadable: HashSet<String>,
-    /// What a fixture says of conversations that the client does not read from vibestd yet.
-    seeds: HashMap<String, Seed>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -150,7 +148,6 @@ impl Store {
             kept: Saved::new(),
             conversations: HashMap::new(),
             unreadable: HashSet::new(),
-            seeds: HashMap::new(),
         };
         store.derive();
         store
@@ -438,10 +435,6 @@ impl Store {
         session_of(self.group()?, self.tab()?)
     }
 
-    pub fn seed(&mut self, seeds: HashMap<String, Seed>) {
-        self.seeds = seeds;
-    }
-
     pub fn conversation(&self, pane: &str) -> Option<&Entity<Conversation>> {
         self.conversations.get(pane)
     }
@@ -454,17 +447,8 @@ impl Store {
         let mut sessions = self.snapshot.state.sessions.iter();
         let session = sessions.find(|s| session_tab_key(s.environment_id(), s.id()) == pane)?;
         let (environment_id, session_id) = (session.environment_id().to_string(), session.id().to_string());
-        let (client, snapshot, seed) = (self.client.clone(), self.snapshot.clone(), self.seeds.remove(pane));
-        let conversation = cx.new(|cx| {
-            Conversation::new(
-                client,
-                &environment_id,
-                &session_id,
-                &snapshot,
-                seed.unwrap_or_default(),
-                cx,
-            )
-        });
+        let (client, snapshot) = (self.client.clone(), self.snapshot.clone());
+        let conversation = cx.new(|cx| Conversation::new(client, &environment_id, &session_id, &snapshot, cx));
         let key = pane.to_string();
         cx.subscribe(&conversation, move |store, _, Readable(readable), cx| {
             if *readable {

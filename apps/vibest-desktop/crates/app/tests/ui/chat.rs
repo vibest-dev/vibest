@@ -7,7 +7,7 @@ use gpui_kit::component::input::Paste;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, ClipboardItem, Entity, Image, ImageFormat, TestAppContext, WindowHandle};
 use serde_json::{Value, json};
-use vibest_desktop::conversation::{Conversation, seeds_in_fixture};
+use vibest_desktop::conversation::Conversation;
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::{Heard, Snapshot};
 use vibest_desktop::store::Store;
@@ -46,7 +46,6 @@ fn open_played(
     vibestd.data().answers.extend(answers);
     let (window, store) = open_on(cx, &vibestd, snapshot, no_start());
     store.update(cx, |store, cx| {
-        store.seed(seeds_in_fixture(&fixture));
         store.open_session(session.environment_id(), session.id(), cx);
     });
     frame(cx, window);
@@ -132,7 +131,7 @@ fn write(cx: &mut TestAppContext, window: WindowHandle<Root>, text: &str) {
 
 fn requests(cx: &mut TestAppContext, conversation: &Entity<Conversation>) -> Vec<String> {
     conversation.read_with(cx, |conversation, _| {
-        let requests = conversation.chat().requests.iter();
+        let requests = conversation.requests().iter();
         requests.map(|request| request.request_id.clone()).collect()
     })
 }
@@ -368,7 +367,9 @@ fn a_request_does_not_take_what_is_typed(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &mut TestAppContext) {
-    let (window, _, conversation, vibestd) = open_played(cx, "Rename the setting", vec![takes(RENAME)]);
+    let answered = |id: &str| format!("POST /api/experimental/session/{RENAME}/request/{id}");
+    let answers = vec![takes(RENAME), (answered("r1"), json!("")), (answered("r2"), json!(""))];
+    let (window, _, conversation, vibestd) = open_played(cx, "Rename the setting", answers);
     press(cx, window, "tab");
     press(cx, window, "enter");
     assert_eq!(requests(cx, &conversation), ["r2", "r3", "r4"]);
@@ -386,4 +387,26 @@ fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &
     assert_eq!(sent(&vibestd, RENAME)[0]["text"], "Wait");
     click(cx, window, "request-option-deny");
     assert_eq!(requests(cx, &conversation), ["r3", "r4"]);
+    frame(cx, window);
+    let body = |id: &str| vibestd.asked(&answered(id))[0].body.clone().unwrap();
+    assert_eq!(body("r1"), json!({ "type": "option", "optionId": "allow" }));
+    assert_eq!(body("r2"), json!({ "type": "option", "optionId": "deny" }));
+}
+
+#[gpui_kit::test]
+fn an_answer_given_in_the_terminal_takes_the_card_away(cx: &mut TestAppContext) {
+    let (window, store, conversation, vibestd) = open_played(cx, "Rename the setting", vec![]);
+    assert!(
+        shows(cx, window, "request-option-allow_always"),
+        "the card offers what the harness offers"
+    );
+    let open = format!("GET /api/experimental/session/{RENAME}/request {MACHINE}");
+    vibestd.data().answers.get_mut(&open).unwrap()["data"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    changed(cx, &store, RENAME, |heard| heard.requests += 1);
+    frame(cx, window);
+    assert_eq!(requests(cx, &conversation), ["r2", "r3", "r4"]);
+    assert!(!shows(cx, window, "request-option-allow_always"));
 }
