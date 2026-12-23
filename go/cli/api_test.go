@@ -72,6 +72,28 @@ func TestApiRunPlacesTheSessionInTheBodyWithoutRouting(t *testing.T) {
 	}
 }
 
+func TestApiSendsAnEnvironmentIDAsGivenForVibestdToRefuse(t *testing.T) {
+	call := func(args ...string) testkit.Request {
+		called := callEndpoint(t, append([]string{"api"}, args...), nil, ok200(fullPing()), reply("403 Forbidden", `{"_tag":"InvalidCaller","message":"no"}`))
+		if called.out.Code != 1 || !strings.HasPrefix(called.out.Stderr, "InvalidCaller: no") || len(called.requests) != 2 {
+			t.Fatalf("%q: %+v", args, called)
+		}
+		return called.requests[1]
+	}
+	if req := call("environment.remove", "--environment-id", "mini"); req.Route != "/api/environment/mini" {
+		t.Errorf("path: %+v", req)
+	}
+	if req := call("session.run", "--prompt", "task", "--environment-id", "mini"); !strings.Contains(req.Body, `"environmentId":"mini"`) {
+		t.Errorf("body: %+v", req)
+	}
+	for _, id := range []string{"mini", ""} {
+		req := call("harness.list", "--environment-id", id)
+		if sent, ok := req.Headers[sock.HeaderEnvironmentID]; !ok || sent != id {
+			t.Errorf("header %q: %+v", id, req)
+		}
+	}
+}
+
 func TestApiPutsQueryFieldsInTheQuery(t *testing.T) {
 	got := apiCase(t, "api", "session.list", "--all-projects", "--limit", "5")
 	if got.code != 0 {

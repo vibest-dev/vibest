@@ -159,7 +159,7 @@ func operationCommand(op *Operation) *Command {
 		cmd.Args = append(cmd.Args, arg)
 	}
 	if op.Environment {
-		cmd.Args = append(cmd.Args, &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls); its paths stay as given", Validate: environmentIDValue})
+		cmd.Args = append(cmd.Args, &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls); its paths stay as given"})
 	}
 	cmd.Args = append(cmd.Args, &Arg{ID: "data", Long: "data", Help: "A JSON object of fields, for nested values; the flags override its keys. @path reads a file, - reads stdin", ValueName: "json"})
 	return cmd
@@ -326,17 +326,7 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 	}
 	var paths []string
 	for _, field := range op.Fields {
-		value, ok := data.Get(field.Name)
-		if !ok {
-			continue
-		}
-		if field.Name == "environmentId" {
-			id, _ := value.(string)
-			if err := environmentIDValue(id); err != nil {
-				return nil, usageError("InvalidInput: --environment-id: " + err.Error())
-			}
-		}
-		if field.LocalPath {
+		if _, ok := data.Get(field.Name); ok && field.LocalPath {
 			paths = append(paths, field.Name)
 		}
 	}
