@@ -257,6 +257,8 @@ describe("conversations read from a harness's database", () => {
               1,
               [
                 [1, blobId(8)],
+                [2, blobId(15)],
+                [2, blobId(16)],
                 [2, blobId(9)],
               ],
             ],
@@ -292,10 +294,38 @@ describe("conversations read from a harness's database", () => {
               ],
             ],
           ),
+          tool("t5", 8, [[1, path]], [[1, [[10, blobId(22)]]]]),
+          tool(
+            "t6",
+            13,
+            [[1, "/work/repo"]],
+            [
+              [
+                1,
+                [
+                  [
+                    1,
+                    [
+                      [1, "/work/repo"],
+                      [
+                        2,
+                        [
+                          [1, "/work/repo/src"],
+                          [3, [[1, "sum.ts"]]],
+                        ],
+                      ],
+                      [3, [[1, "README.md"]]],
+                    ],
+                  ],
+                ],
+              ],
+            ],
+          ),
         ]
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
         yield* blob(20, new TextEncoder().encode("A long message"))
+        yield* blob(22, new TextEncoder().encode("a long file"))
         yield* blob(21, linearRoot({ version: 1, turns: [0, 2], lastTurn: Hex.encode(blobId(12)) }))
         yield* sql`INSERT INTO cursorDiskKV VALUES ('agentHost:turns:000000000000', ${blobId(10)}), ('agentHost:turns:000000000001', ${blobId(11)})`
 
@@ -323,7 +353,14 @@ describe("conversations read from a harness's database", () => {
           ],
           ["user", ["text:!git status", "tool:Shell:output-available:clean:git status"]],
           ["user", ["text:A long message"]],
-          ["assistant", ["text:Done."]],
+          [
+            "assistant",
+            [
+              `tool:Read:output-available:a long file:${path}`,
+              "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
+              "text:Done.",
+            ],
+          ],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "grok", time: TIME })
         assert.deepStrictEqual(yield* read(source, 2_000_001), messages.slice(-1))
