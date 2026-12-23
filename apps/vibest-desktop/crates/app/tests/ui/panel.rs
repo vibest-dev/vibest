@@ -4,14 +4,15 @@ use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{App, Entity, TestAppContext, WindowHandle};
 use serde_json::{Value, json};
+use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::store::Store;
 use vibest_state::groups::group_agents;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, open_window, press, snapshot_from, snapshot_of, tab, until,
-    with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_window, open_with, press, snapshot_from, snapshot_of,
+    tab, until, with_screens,
 };
 
 const DEFAULT: [PanelTab; 3] = [PanelTab::Overview, PanelTab::Agents, PanelTab::Issues];
@@ -250,6 +251,41 @@ fn an_agents_card_opens_its_session_and_its_issue_is_found_in_issues(cx: &mut Te
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-{}", agent.key()));
     cx.read(|cx| assert_eq!(store.read(cx).session().unwrap().id(), agent.id()));
+}
+
+/// A branch one commit ahead of main and two ahead of its upstream, with one file changed.
+fn on_a_branch(command: &Command) -> Output {
+    let is = |word: &str| command.argv.iter().any(|arg| arg == word);
+    let text = if is("status") {
+        "# branch.oid aaaaaaaaaa\n# branch.head feature\n# branch.upstream origin/feature\n# branch.ab +2 -0\n"
+    } else if is("for-each-ref") {
+        "refs/heads/main\t\n"
+    } else if is("merge-base") {
+        "aaa\n"
+    } else if is("rev-list") {
+        "1\n"
+    } else if is("--numstat") {
+        "3\t1\tsrc/a.rs\0"
+    } else if is("--name-status") {
+        "M\0src/a.rs\0"
+    } else {
+        ""
+    };
+    Output {
+        code: Some(0),
+        stdout: text.into(),
+        ..Output::default()
+    }
+}
+
+#[gpui_kit::test]
+fn the_overview_says_the_branch_and_leads_to_what_is_changed(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), Exec::fake(on_a_branch));
+    until(cx, window, |window| window.try_find("context-changes").is_some());
+    click(cx, window, "context-changes");
+    cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Changes)));
 }
 
 #[gpui_kit::test]
