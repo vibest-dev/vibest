@@ -1,4 +1,4 @@
-//! project-tabs.ts: the session tabs of each project.
+//! project-tabs.ts: the tabs of each project: its sessions, and the terminals opened in it without a session.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -10,27 +10,98 @@ use crate::model::session_key;
 pub const PROJECT_TABS_MAX: usize = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename = "session", rename_all = "camelCase")]
-pub struct TabEntry {
-    pub environment_id: String,
-    pub session_id: String,
-    pub title: String,
-    pub top_level: bool,
-    pub running: bool,
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum TabEntry {
+    Session {
+        environment_id: String,
+        session_id: String,
+        title: String,
+        top_level: bool,
+        running: bool,
+    },
+    Terminal {
+        environment_id: String,
+        terminal_id: String,
+        /// What its program calls it.
+        title: String,
+        /// What the person calls it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
 }
 
 pub fn session_tab_key(environment_id: &str, session_id: &str) -> String {
     format!("session:{}", session_key(environment_id, session_id))
 }
 
+pub fn terminal_tab_key(environment_id: &str, terminal_id: &str) -> String {
+    format!("terminal:{environment_id}/{terminal_id}")
+}
+
 impl TabEntry {
     pub fn key(&self) -> String {
-        session_tab_key(&self.environment_id, &self.session_id)
+        match self {
+            TabEntry::Session {
+                environment_id,
+                session_id,
+                ..
+            } => session_tab_key(environment_id, session_id),
+            TabEntry::Terminal {
+                environment_id,
+                terminal_id,
+                ..
+            } => terminal_tab_key(environment_id, terminal_id),
+        }
+    }
+
+    pub fn label(&self) -> &str {
+        match self {
+            TabEntry::Session { title, .. } => title,
+            TabEntry::Terminal { title, name, .. } => name.as_deref().unwrap_or(title),
+        }
     }
 
     /// A running main session keeps its tab.
     pub fn closable(&self) -> bool {
-        !(self.top_level && self.running)
+        !matches!(
+            self,
+            TabEntry::Session {
+                top_level: true,
+                running: true,
+                ..
+            }
+        )
+    }
+
+    fn is_main(&self) -> bool {
+        matches!(self, TabEntry::Session { top_level: true, .. })
+    }
+
+    /// Takes what is known now; an empty title and a missing name say nothing.
+    fn update(&mut self, now: TabEntry) {
+        match (self, now) {
+            (
+                TabEntry::Terminal { title, name, .. },
+                TabEntry::Terminal {
+                    title: new_title,
+                    name: new_name,
+                    ..
+                },
+            ) => {
+                if !new_title.is_empty() {
+                    *title = new_title;
+                }
+                *name = new_name.or(name.take());
+            }
+            (open, mut now) => {
+                if let (TabEntry::Session { title, .. }, TabEntry::Session { title: new, .. }) = (&mut *open, &mut now)
+                    && new.is_empty()
+                {
+                    *new = std::mem::take(title);
+                }
+                *open = now;
+            }
+        }
     }
 }
 
@@ -56,22 +127,40 @@ pub struct LiveSession {
     pub parent_id: Option<String>,
 }
 
+/// A terminal without a session, as its core lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveTerminal {
+    pub environment_id: String,
+    pub project_key: String,
+    pub terminal_id: String,
+    pub title: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveSessions {
     pub sessions: Vec<LiveSession>,
+    /// The terminals without a session; None until they were read.
+    pub terminals: Option<Vec<LiveTerminal>>,
     /// The machines that are still being read; None while the client is not connected.
     pub pending_environments: Option<HashSet<String>>,
     pub down_environments: HashSet<String>,
 }
 
 fn tops_first(entries: &mut [TabEntry]) {
-    entries.sort_by_key(|entry| !entry.top_level);
+    entries.sort_by_key(|entry| !entry.is_main());
 }
 
 impl ProjectTabList {
-    fn entry(&self, key: &str) -> Option<&TabEntry> {
+    pub fn entry(&self, key: &str) -> Option<&TabEntry> {
         self.entries.iter().find(|entry| entry.key() == key)
+    }
+
+    fn add(&mut self, entry: TabEntry) {
+        if self.entry(&entry.key()).is_none() {
+            self.entries.push(entry);
+        }
     }
 
     fn select(&mut self, key: String) {
@@ -80,7 +169,7 @@ impl ProjectTabList {
         self.active_key = Some(key);
     }
 
-    /// Closes the tabs used longest ago until `max` are left; `keep` and the running main sessions stay.
+    /// Closes the tabs used longest ago until `max` are left; `keep`, the running main sessions and the terminals stay.
     fn cap(&mut self, keep: Option<&str>, max: usize) {
         while self.entries.len() > max.max(1) {
             let last_used = |entry: &TabEntry| {
@@ -91,7 +180,9 @@ impl ProjectTabList {
                 .entries
                 .iter()
                 .enumerate()
-                .filter(|(_, entry)| entry.closable() && Some(entry.key().as_str()) != keep)
+                .filter(|(_, entry)| {
+                    matches!(entry, TabEntry::Session { .. }) && entry.closable() && Some(entry.key().as_str()) != keep
+                })
                 .rev()
                 .max_by_key(|(_, entry)| last_used(entry))
                 .map(|(at, _)| at);
@@ -107,52 +198,76 @@ impl ProjectTabList {
         // The parent of the selected session, when that session is a helper again.
         let mut nested_under = None;
         self.entries.retain_mut(|entry| {
-            if live.down_environments.contains(&entry.environment_id) {
-                entry.running = false;
-                return true;
-            }
-            let Some(now) = live
-                .sessions
-                .iter()
-                .find(|s| s.environment_id == entry.environment_id && s.session_id == entry.session_id)
-            else {
-                return live
-                    .pending_environments
-                    .as_ref()
-                    .is_none_or(|pending| pending.contains(&entry.environment_id));
-            };
-            if now.project_key != project_key || !now.running {
-                return false;
-            }
-            if entry.top_level && !now.is_top {
-                if active.as_ref() == Some(&entry.key()) {
-                    nested_under = now
-                        .parent_id
-                        .as_ref()
-                        .map(|parent| session_tab_key(&entry.environment_id, parent));
+            let key = entry.key();
+            match entry {
+                TabEntry::Session {
+                    environment_id,
+                    session_id,
+                    title,
+                    top_level,
+                    running,
+                } => {
+                    if live.down_environments.contains(environment_id) {
+                        *running = false;
+                        return true;
+                    }
+                    let Some(now) = live
+                        .sessions
+                        .iter()
+                        .find(|s| s.environment_id == *environment_id && s.session_id == *session_id)
+                    else {
+                        return live.is_pending(environment_id);
+                    };
+                    if now.project_key != project_key || !now.running {
+                        return false;
+                    }
+                    if *top_level && !now.is_top {
+                        if active.as_ref() == Some(&key) {
+                            nested_under = now
+                                .parent_id
+                                .as_ref()
+                                .map(|parent| session_tab_key(environment_id, parent));
+                        }
+                        return false;
+                    }
+                    if !now.title.is_empty() {
+                        title.clone_from(&now.title);
+                    }
+                    *top_level = now.is_top;
+                    *running = true;
+                    true
                 }
-                return false;
+                TabEntry::Terminal {
+                    environment_id, title, ..
+                } => {
+                    let Some(terminals) = &live.terminals else { return true };
+                    let Some(now) = terminals.iter().find(|terminal| terminal.key() == key) else {
+                        return live.down_environments.contains(environment_id) || live.is_pending(environment_id);
+                    };
+                    if !now.title.is_empty() {
+                        title.clone_from(&now.title);
+                    }
+                    now.project_key == project_key
+                }
             }
-            if !now.title.is_empty() {
-                entry.title.clone_from(&now.title);
-            }
-            entry.top_level = now.is_top;
-            entry.running = true;
-            true
         });
         for top in live.running_tops().filter(|top| top.project_key == project_key) {
-            if self
-                .entry(&session_tab_key(&top.environment_id, &top.session_id))
-                .is_none()
-            {
-                self.entries.push(TabEntry {
-                    environment_id: top.environment_id.clone(),
-                    session_id: top.session_id.clone(),
-                    title: top.title.clone(),
-                    top_level: true,
-                    running: true,
-                });
-            }
+            self.add(TabEntry::Session {
+                environment_id: top.environment_id.clone(),
+                session_id: top.session_id.clone(),
+                title: top.title.clone(),
+                top_level: true,
+                running: true,
+            });
+        }
+        let terminals = live.terminals.iter().flatten();
+        for terminal in terminals.filter(|terminal| terminal.project_key == project_key) {
+            self.add(TabEntry::Terminal {
+                environment_id: terminal.environment_id.clone(),
+                terminal_id: terminal.terminal_id.clone(),
+                title: terminal.title.clone(),
+                name: None,
+            });
         }
         tops_first(&mut self.entries);
         let open: Vec<String> = self.entries.iter().map(TabEntry::key).collect();
@@ -165,7 +280,20 @@ impl ProjectTabList {
     }
 }
 
+impl LiveTerminal {
+    fn key(&self) -> String {
+        terminal_tab_key(&self.environment_id, &self.terminal_id)
+    }
+}
+
 impl LiveSessions {
+    /// Whether the machine may still have what is not listed.
+    fn is_pending(&self, environment_id: &str) -> bool {
+        self.pending_environments
+            .as_ref()
+            .is_none_or(|pending| pending.contains(environment_id))
+    }
+
     fn running_tops(&self) -> impl Iterator<Item = &LiveSession> {
         self.sessions
             .iter()
@@ -232,18 +360,23 @@ impl ProjectTabs {
         let list = self.by_project.entry(project_key.into()).or_default();
         let key = entry.key();
         match list.entries.iter_mut().find(|open| open.key() == key) {
-            Some(open) if entry.title.is_empty() => {
-                *open = TabEntry {
-                    title: std::mem::take(&mut open.title),
-                    ..entry
-                }
-            }
-            Some(open) => *open = entry,
+            Some(open) => open.update(entry),
             None => list.entries.push(entry),
         }
         tops_first(&mut list.entries);
         list.select(key.clone());
         list.cap(Some(&key), max);
+    }
+
+    /// Gives a terminal the person's name for it; None takes it back.
+    pub fn rename(&mut self, project_key: &str, key: &str, to: Option<String>) {
+        let list = self.by_project.get_mut(project_key);
+        let entries = list.into_iter().flat_map(|list| &mut list.entries);
+        for entry in entries.filter(|entry| entry.key() == key) {
+            if let TabEntry::Terminal { name, .. } = entry {
+                name.clone_from(&to);
+            }
+        }
     }
 
     /// Closes a tab. When it was the selected one, gives the tab that is selected now.
@@ -301,10 +434,12 @@ impl ProjectTabs {
             .map(|(project_key, _)| project_key.as_str())
     }
 
-    /// Makes the tabs follow the sessions: every running main session has one, a session that ended loses its tab.
+    /// Makes the tabs follow the sessions and terminals: every running main session and every terminal has one, and what
+    /// ended loses its tab.
     pub fn prune(&mut self, live: &LiveSessions) {
-        for top in live.running_tops() {
-            self.by_project.entry(top.project_key.clone()).or_default();
+        let terminals = live.terminals.iter().flatten().map(|terminal| &terminal.project_key);
+        for project_key in live.running_tops().map(|top| &top.project_key).chain(terminals) {
+            self.by_project.entry(project_key.clone()).or_default();
         }
         self.by_project.retain(|project_key, list| {
             list.prune(project_key, live);
