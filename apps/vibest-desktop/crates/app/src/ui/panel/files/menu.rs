@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::{App, ClipboardItem, Entity};
 use vibest_state::file_meta::relative_file_path;
-use vibest_state::panel_state::{PanelFile, PanelItem, PanelTab};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
 use super::preview::Preview;
 use crate::store::Store;
@@ -49,7 +50,9 @@ pub fn file_actions(
     let store = store.clone();
     let menu = menu
         .item(item("Show changes", "git-compare", move |cx| {
-            store.update(cx, |store, cx| store.open_tab(PanelTab::Changes, cx));
+            store.update(cx, |store, cx| {
+                store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
+            });
         }))
         .separator();
     path_actions(menu, file, relative_file_path(file, cwd), "Copy path")

@@ -14,14 +14,15 @@ use gpui_kit::component::resizable::{h_resizable, resizable_panel};
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, px,
 };
 use vibest_state::file_meta::{TreeRoot, tree_root};
-use vibest_state::panel_state::{PanelFile, PanelTab, file_name};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 
 use self::breadcrumbs::Breadcrumbs;
-use self::folder::Folder;
+use self::folder::{Folder, Reread};
 use self::menu::file_actions;
 use self::preview::Preview;
 use self::tree::FileTree;
@@ -46,7 +47,7 @@ pub struct Files {
     file: Option<PanelFile>,
     /// The tree is shown beside a file.
     tree_open: bool,
-    _changes: [Subscription; 3],
+    _changes: [Subscription; 4],
 }
 
 impl Files {
@@ -59,6 +60,9 @@ impl Files {
         let changes = [
             cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
             cx.observe(&folder, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&folder, window, |this, _, _: &Reread, window, cx| {
+                this.preview.update(cx, |preview, cx| preview.refresh(window, cx));
+            }),
             cx.observe(&preview, |_, _, cx| cx.notify()),
         ];
         let mut files = Files {
@@ -86,7 +90,7 @@ impl Files {
     /// Shows the file the store has open, in the folder it belongs to.
     fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let file = store.panel().file().cloned();
+        let file = store.panel().visible_file().cloned();
         let root = tree_root(file.as_ref(), || match store.place() {
             Some(place) => TreeRoot {
                 key: format!("{} {}", place.key, place.wanted),
@@ -138,7 +142,9 @@ impl Files {
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.store.update(cx, |store, cx| store.open_tab(PanelTab::Changes, cx));
+                    this.store.update(cx, |store, cx| {
+                        store.open_item(PanelItem::Tab(PanelTab::Changes), false, cx)
+                    });
                 }))
                 .into_any_element(),
         };
