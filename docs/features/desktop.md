@@ -22,9 +22,10 @@ Its tab gives way to the session once that runs, and a start that fails says why
 what was typed and not sent. A project without a tab opens on its start page. An agent that cannot start says why, and
 offers the command that helps when this computer can run it.
 
-A tab closes with its button or `cmd-w`; that of a running session stays. `f2` names a terminal. A right-click on a tab
-copies the session's id or stops it, and names a terminal or closes the tabs beside it. Stopping a session stops the
-agents it started too: then it asks first and names them.
+Left and right go along a row of tabs that has the keyboard, and enter opens one. A tab closes with its button or
+`cmd-w`; that of a running session stays. `f2` names a terminal. A right-click on a tab copies the session's id or
+stops it, and names a terminal or closes the tabs beside it. Stopping a session stops the agents it started too: then it
+asks first and names them.
 
 Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The next start shows the same page, tabs,
 panel, widths and window place, from `desktop/state.json` in the vibest home.

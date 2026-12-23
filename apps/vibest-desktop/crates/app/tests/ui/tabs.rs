@@ -10,7 +10,10 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::project_tabs::{session_tab_key, terminal_tab_key};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
-use crate::{click, fixture, frame, groups_of, no_start, open_on, snapshot_from, tab, until, with_screens};
+use crate::{
+    click, fixture, frame, groups_of, no_start, open_on, open_window, press, snapshot_from, snapshot_of, tab, until,
+    with_screens,
+};
 
 /// The window on a project whose session has agents that run in herdr-core too.
 fn open(cx: &mut TestAppContext) -> (FakeVibestd, ProjectGroup, WindowHandle<Root>, Entity<Store>) {
@@ -95,6 +98,29 @@ fn a_session_without_agents_stops_at_once(cx: &mut TestAppContext) {
     });
     choose(cx, window, &tab(agent), "stop");
     assert_eq!(stopped(&vibestd), [agent.id()]);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_along_the_tabs(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let (window, store) = open_window(cx, snapshot);
+    // One without a terminal, which would take the keyboard from its tab.
+    let agent = group
+        .sessions
+        .iter()
+        .find(|s| s.parent.is_some() && s.session.terminal.is_none());
+    let agent = agent.unwrap();
+    store.update(cx, |store, cx| {
+        store.open_session(agent.environment_id(), agent.id(), cx);
+    });
+    click(cx, window, tab(agent));
+    press(cx, window, "home");
+    press(cx, window, "enter");
+    store.read_with(cx, |store, _| {
+        assert_eq!(store.tab(), store.tabs(&group.key).first());
+        assert_ne!(format!("tab-{}", store.tab().unwrap().key()), tab(agent));
+    });
 }
 
 #[gpui_kit::test]

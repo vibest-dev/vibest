@@ -1,12 +1,12 @@
 //! The bar above the terminal (herdr-app vibest-topbar/view.ts): the tabs of the project's sessions and terminals.
 
-use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
+use gpui_kit::base::{self, ElementExt as _, Tab, TestSupportExt as _};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Div, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Render, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    AnyElement, App, ClickEvent, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, relative,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{environment_down, environment_place, shown_status, status_label_of};
@@ -70,11 +70,10 @@ impl Tabs {
     /// The tab of the start page, while that is on screen.
     fn start_tab(&self, cx: &App) -> AnyElement {
         let store = self.store.clone();
-        tab_card(START, true, cx)
+        tab_card(START, "New session", true, cx)
             .child(icon("plus", INLINE_ICON))
             .child(div().flex_1().min_w_0().truncate().child("New session"))
             .child(close_button(START, Store::on(&store, Store::close_start), cx))
-            .test_support()
             .context_menu(move |menu, _, _| {
                 menu.item(PopupMenuItem::new("Close tab").on_click(Store::on(&store, Store::close_start)))
             })
@@ -126,7 +125,7 @@ impl Tabs {
             None => div().into_any_element(),
         };
         let under = key.clone();
-        let el = tab_card(&key, active, cx)
+        let el = tab_card(&key, &about, active, cx)
             .cursor_pointer()
             .when(down.is_some(), |tab| tab.opacity(0.6))
             .child(program)
@@ -157,13 +156,17 @@ impl Tabs {
             .on_click(Store::on(&self.store, move |store, cx| {
                 store.select_tab(&project, &key, cx)
             }));
-        tip(el, about).test_support().context_menu(menu).into_any_element()
+        tip(el, about).context_menu(menu).into_any_element()
     }
 }
 
-/// The shape of a tab.
-fn tab_card(key: &str, active: bool, cx: &App) -> Stateful<Div> {
-    card_tab(h_flex().id(id(format!("tab-{key}"))), active, palette(cx))
+/// The shape of a tab. Kit's Tabs lets the keyboard reach it: the arrows go along the row, Enter opens.
+fn tab_card(key: &str, about: &str, active: bool, cx: &App) -> Tab {
+    card_tab(Tab::new(id(format!("tab-{key}"))), active, palette(cx))
+        .selected(active)
+        .accessibility_label(about.to_string())
+        .justify_start()
+        .line_height(relative(1.5))
         .flex_none()
         .w(scaled(TAB_WIDTH))
         .h(scaled(TAB_HEIGHT))
@@ -228,8 +231,9 @@ impl Render for Tabs {
                 .flex_initial()
                 .min_w_0()
                 .child(
-                    h_flex()
-                        .id("session-tabs")
+                    base::Tabs::new("session-tabs")
+                        .flex()
+                        .items_center()
                         .flex_initial()
                         .min_w_0()
                         .h(scaled(TAB_HEIGHT))
