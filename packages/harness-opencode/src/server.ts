@@ -4,6 +4,7 @@ import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import type { Chat } from "@vibest/schema/chat"
+import { messageOf } from "@vibest/schema/error"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { liveText } from "@vibest/schema/live-text"
 import { Accepted, senderHead, type Taken } from "@vibest/schema/session"
@@ -26,7 +27,9 @@ import {
   Stream,
 } from "effect"
 
+import { compacts, factsOf, obey } from "./chat.ts"
 import type {
+  CompactionEvent,
   Context,
   ExecutionEvent,
   FormEvent,
@@ -34,7 +37,6 @@ import type {
   ModelEvent,
   ModelRef,
   PromptEvent,
-  Tokens,
   ToolEvent,
   WritingEvent,
 } from "./opencode.ts"
@@ -46,6 +48,8 @@ const HARNESS = "opencode"
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
 
 const FORMS = ["form.created", "form.replied", "form.cancelled"]
+
+const COMPACTIONS = ["session.compaction.ended", "session.compaction.failed"]
 
 const WRITING = ["session.text.delta", "session.reasoning.delta", "session.step.ended"]
 
@@ -89,13 +93,13 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
 
-const total = ({ input, output, reasoning, cache }: Tokens) => input + output + reasoning + cache.read + cache.write
-
-type HostEvent = ExecutionEvent | FormEvent | WritingEvent | ModelEvent
+type HostEvent = ExecutionEvent | FormEvent | WritingEvent | ModelEvent | CompactionEvent
 
 const isForm = (event: HostEvent): event is FormEvent => event.type.startsWith("form.")
 
 const isWriting = (event: HostEvent): event is WritingEvent => WRITING.includes(event.type)
+
+const isCompaction = (event: HostEvent): event is CompactionEvent => COMPACTIONS.includes(event.type)
 
 const isModel = (event: HostEvent): event is ModelEvent => event.type === "session.model.selected"
 
@@ -314,64 +318,52 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* bindAnswer(typed)
         })
 
-      const reportChat = Effect.gen(function* () {
-        const session = yield* Ref.get(current)
-
-        if (session === undefined) return
-        const location = { directory: ctx.location.directory }
-
-        const [{ model }, models, commands, messages] = yield* Effect.tryPromise(() =>
-          Promise.all([
-            ctx.session.get({ sessionID: session }),
-            ctx.model.list({ location }),
-            ctx.command.list({ location }),
-            ctx.session.context({ sessionID: session }),
-          ]),
-        )
-
-        const info = models.data.find((each) => each.id === model?.id && each.providerID === model.providerID)
-        const tokens = messages.findLast((message) => message.tokens !== undefined)?.tokens
-
-        const facts: Chat.Facts = {
-          model: model === undefined ? null : { provider: model.providerID, model: model.id },
-          effort: model?.variant ?? null,
-          efforts: (info?.variants ?? []).map(({ id }) => id),
-          context:
-            info === undefined
-              ? null
-              : { tokens: tokens === undefined ? null : total(tokens), window: info.limit.context },
-          commands: commands.data.map(({ name, description }) => ({ name, description: description ?? "" })),
-        }
-
-        const headers = yield* claimHeaders(yield* claim)
-        yield* hookCall(layout.socket, headers, (client) =>
-          client["server.hook"]["hook.chat"]({ params: { harness: HARNESS }, payload: facts }),
-        )
-      }).pipe(Effect.ignore)
-
-      const ordered = (sessionID: string, order: Chat.Control) => {
-        switch (order.type) {
-          case "model":
-            return ctx.session.switchModel({
-              sessionID,
-              model: { providerID: order.provider ?? "", id: order.model },
-            })
-          case "effort":
-            return ctx.session.get({ sessionID }).then(async ({ model }) => {
-              if (model !== undefined)
-                await ctx.session.switchModel({ sessionID, model: { ...model, variant: order.effort } })
-            })
-          case "command":
-            return ctx.session.command({ sessionID, name: order.name, text: order.args })
-        }
-      }
-
-      const control = (order: Chat.Control) =>
+      const reportChat = (known: {
+        readonly outcome?: Chat.Report["outcome"]
+        readonly messages?: ReadonlyArray<Message>
+      }) =>
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
 
-          if (session !== undefined) yield* Effect.tryPromise(() => ordered(session, order)).pipe(Effect.ignore)
-          yield* reportChat
+          if (session === undefined) return
+          const facts = yield* Effect.tryPromise(() => factsOf(ctx, session, known.messages))
+          const headers = yield* claimHeaders(yield* claim)
+          const payload = { ...facts, ...(known.outcome !== undefined && { outcome: known.outcome }) }
+          yield* hookCall(layout.socket, headers, (client) =>
+            client["server.hook"]["hook.chat"]({ params: { harness: HARNESS }, payload }),
+          )
+        }).pipe(Effect.ignore)
+
+      const compacting = yield* Ref.make<string | undefined>(undefined)
+
+      const ordered = ({ id, control }: Chat.Order) =>
+        Effect.gen(function* () {
+          const session = yield* Ref.get(current)
+
+          if (session === undefined) return
+
+          if (compacts(control)) yield* Ref.set(compacting, id)
+
+          yield* Effect.tryPromise({ try: () => obey(ctx, session, control), catch: messageOf }).pipe(
+            Effect.matchEffect({
+              onSuccess: () =>
+                compacts(control) ? Effect.void : reportChat({ outcome: { id, state: "done", text: null } }),
+              onFailure: (text) =>
+                Effect.andThen(Ref.set(compacting, undefined), reportChat({ outcome: { id, state: "failed", text } })),
+            }),
+          )
+        })
+
+      const compacted = ({ data: { sessionID, error } }: CompactionEvent) =>
+        Effect.gen(function* () {
+          if (sessionID !== (yield* Ref.get(current))) return
+          const id = yield* Ref.getAndSet(compacting, undefined)
+
+          if (id === undefined) return yield* reportChat({})
+          yield* reportChat({
+            outcome:
+              error === undefined ? { id, state: "done", text: null } : { id, state: "failed", text: error.message },
+          })
         })
 
       const live = liveText(
@@ -423,7 +415,7 @@ const integration = (ctx: Context, sessionId: string) =>
           })
           yield* Ref.set(busy, false)
           yield* takeNext
-          yield* reportChat
+          yield* reportChat({ messages })
         })
 
       const forms = yield* FiberMap.make<string>()
@@ -495,7 +487,14 @@ const integration = (ctx: Context, sessionId: string) =>
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))
       yield* Stream.fromAsyncIterable(
         ctx.event.subscribe({
-          types: ["session.execution.started", "session.model.selected", ...EXECUTION_ENDS, ...FORMS, ...WRITING],
+          types: [
+            "session.execution.started",
+            "session.model.selected",
+            ...EXECUTION_ENDS,
+            ...FORMS,
+            ...WRITING,
+            ...COMPACTIONS,
+          ],
           signal: aborted.signal,
         }),
         (cause) => cause,
@@ -503,7 +502,12 @@ const integration = (ctx: Context, sessionId: string) =>
         Stream.runForEach((event) => {
           if (isWriting(event)) return writes(event)
 
-          if (isModel(event)) return reportChat
+          if (isCompaction(event)) return compacted(event)
+
+          if (isModel(event))
+            return Effect.flatMap(Ref.get(current), (session) =>
+              event.data.sessionID === session ? reportChat({}) : Effect.void,
+            )
 
           return (isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore)
         }),
@@ -513,14 +517,14 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const subscription = withVibest(yield* claim, (client) =>
         client["server.inbox"]["inbox.subscribe"]().pipe(
-          Effect.tap(() => reportChat),
+          Effect.tap(() => reportChat({})),
           Effect.flatMap((stream) =>
             Stream.runForEach(stream, (signal) => {
               switch (signal.type) {
                 case "interrupt":
                   return Effect.andThen(Ref.set(asked, signal.executionId), settle)
                 case "wake":
-                  return Effect.andThen(Effect.forEach(signal.controls ?? [], control, { discard: true }), takeNext)
+                  return Effect.andThen(Effect.forEach(signal.controls ?? [], ordered, { discard: true }), takeNext)
               }
             }),
           ),

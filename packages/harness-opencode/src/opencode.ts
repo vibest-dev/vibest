@@ -33,6 +33,11 @@ export interface ModelEvent {
   readonly data: { readonly sessionID: string }
 }
 
+export interface CompactionEvent {
+  readonly type: "session.compaction.ended" | "session.compaction.failed"
+  readonly data: { readonly sessionID: string; readonly error?: { readonly message: string } }
+}
+
 interface Located {
   readonly location: { readonly directory: string }
 }
@@ -77,7 +82,9 @@ export type FormEvent =
 export type FormAnswer = Readonly<Record<string, string | ReadonlyArray<string>>>
 
 export interface Message {
+  readonly id: string
   readonly type: string
+  readonly status?: string
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
   readonly tokens?: Tokens
 }
@@ -109,18 +116,23 @@ export interface Context {
     readonly prompt: (input: {
       readonly sessionID: string
       readonly text: string
-      readonly metadata: { readonly vibest: Schema.JsonObject }
+      readonly metadata?: { readonly vibest: Schema.JsonObject }
+      readonly skills?: ReadonlyArray<{ readonly id: string }>
       readonly delivery: "queue" | "steer"
     }) => Promise<void>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
-    readonly get: (input: {
-      readonly sessionID: string
-    }) => Promise<{ readonly parentID?: string; readonly model?: ModelRef }>
+    readonly get: (input: { readonly sessionID: string }) => Promise<{
+      readonly parentID?: string
+      readonly model?: ModelRef
+      readonly revert?: { readonly messageID: string }
+    }>
     readonly command: (input: {
       readonly sessionID: string
       readonly name: string
       readonly text: string
+      readonly delivery: "queue"
     }) => Promise<void>
+    readonly compact: (input: { readonly sessionID: string; readonly delivery: "queue" }) => Promise<object>
     readonly form: {
       readonly reply: (input: {
         readonly sessionID: string
@@ -138,6 +150,11 @@ export interface Context {
       readonly data: ReadonlyArray<{ readonly name: string; readonly description?: string }>
     }>
   }
+  readonly skill: {
+    readonly list: (input: Located) => Promise<{
+      readonly data: ReadonlyArray<{ readonly id: string; readonly description?: string }>
+    }>
+  }
   readonly tool: {
     readonly hook: (name: "execute.before", callback: (event: ToolEvent) => Promise<void>) => Promise<Registration>
   }
@@ -145,7 +162,7 @@ export interface Context {
     readonly subscribe: (options: {
       readonly types: ReadonlyArray<string>
       readonly signal: AbortSignal
-    }) => AsyncIterable<ExecutionEvent | FormEvent | WritingEvent | ModelEvent>
+    }) => AsyncIterable<ExecutionEvent | FormEvent | WritingEvent | ModelEvent | CompactionEvent>
   }
 }
 
