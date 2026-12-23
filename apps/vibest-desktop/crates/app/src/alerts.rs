@@ -6,7 +6,9 @@ use std::sync::Arc;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{App, Entity, SharedString, Window};
-use vibest_state::model::{AgentStatus, Session, Watched, is_busy, shown_status};
+use vibest_api::types::SessionNeeds;
+use vibest_state::focus::needs;
+use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
 
 use crate::settings::{self, files};
 use crate::sound;
@@ -19,28 +21,24 @@ pub enum News {
 }
 
 /// The news between two states. A session that was not there before is none, so the first listing is silent; a subagent
-/// reports to the session that started it. The session the person has in front of them, by its key, only needs them.
+/// reports to the session that started it. The session the person has in front of them, by its key, is none either.
 pub fn news<'a>(before: &Watched, after: &'a Watched, looking: Option<&str>) -> Vec<(News, &'a Session)> {
     let told = |session: &'a Session| {
         let mut known = before.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
-        let news = news_of(shown_status(was), shown_status(session))?;
-        let seen = news == News::Finished && looking == Some(session.key().as_str());
-        (!seen).then_some((news, session))
+        Some((news_of(was, session)?, session))
     };
     let main = after.sessions.iter().filter(|session| session.parent.is_none());
-    main.filter_map(told).collect()
+    main.filter(|session| looking != Some(session.key().as_str()))
+        .filter_map(told)
+        .collect()
 }
 
-fn news_of(was: AgentStatus, is: AgentStatus) -> Option<News> {
-    let waits = |status| matches!(status, AgentStatus::Blocked | AgentStatus::Error);
-    let busy = |status| is_busy(status) || waits(status);
-    if waits(is) && !waits(was) {
-        Some(News::NeedsYou)
-    } else if busy(was) && !busy(is) && is != AgentStatus::Unknown {
-        Some(News::Finished)
-    } else {
-        None
+fn news_of(was: &Session, is: &Session) -> Option<News> {
+    match needs(is).filter(|now| needs(was) != Some(*now))? {
+        // What a turn that failed left to look at is no success.
+        SessionNeeds::Look if shown_status(is) != AgentStatus::Error => Some(News::Finished),
+        _ => Some(News::NeedsYou),
     }
 }
 
@@ -60,7 +58,7 @@ pub fn follow(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
 }
 
 fn tell(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut Window, cx: &mut App) {
-    let shown = store.read(cx).session().map(Session::key);
+    let shown = store.read(cx).on_screen().map(Session::key);
     let looking = shown.filter(|_| window.is_window_active());
     let news = news(before, after, looking.as_deref());
     let settings = settings::get(cx);
@@ -75,10 +73,8 @@ fn tell(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut W
         sound::play(sound);
     }
     for (news, session) in news {
-        let key = session.key();
-        if looking.as_ref() != Some(&key) {
-            window.push_notification(toast(news, session, store, cx).id1::<News>(SharedString::from(key)), cx);
-        }
+        let key = SharedString::from(session.key());
+        window.push_notification(toast(news, session, store, cx).id1::<News>(key), cx);
     }
 }
 

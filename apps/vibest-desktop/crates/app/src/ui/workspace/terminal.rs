@@ -10,6 +10,8 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
+use vibest_api::Target;
+use vibest_api::types::SessionNeeds;
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_disconnected};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -33,6 +35,8 @@ pub struct TerminalPane {
     live: Option<Entity<LiveTerminal>>,
     screen: Entity<SessionText>,
     on_screen: bool,
+    /// vibestd was told that the person has looked at what the session finished.
+    seen: bool,
 }
 
 impl TerminalPane {
@@ -41,12 +45,15 @@ impl TerminalPane {
         cx.observe(&screen, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&store, window, |this, _, window, cx| this.follow(window, cx))
             .detach();
+        cx.observe_window_activation(window, |this, window, cx| this.mark_seen(window, cx))
+            .detach();
         let mut pane = Self {
             store,
             key,
             live: None,
             screen,
             on_screen: true,
+            seen: false,
         };
         pane.follow(window, cx);
         pane
@@ -85,8 +92,29 @@ impl TerminalPane {
         sessions.find(|session| session_tab_key(session.environment_id(), session.id()) == self.key)
     }
 
+    /// Tells vibestd once that the person has looked at what the session finished: it is on screen, in a window that
+    /// has the focus.
+    fn mark_seen(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let looks = self.on_screen && window.is_window_active();
+        let done = |session: &&Session| session.session.needs == Some(Some(SessionNeeds::Look));
+        let Some(session) = self.session(store).filter(done).filter(|_| looks) else {
+            self.seen = false;
+            return;
+        };
+        if std::mem::replace(&mut self.seen, true) {
+            return;
+        }
+        let (client, id) = (store.client().clone(), session.id().to_string());
+        let to = Target::environment(session.environment_id());
+        // Without an answer it stays done until the person comes back to it.
+        cx.spawn(async move |_, _| client.session_mark_seen(&to, &id).await.is_ok())
+            .detach();
+    }
+
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+        self.mark_seen(window, cx);
         let store = self.store.read(cx);
         let session = self.session(store).cloned();
         let (client, cores) = (store.client().clone(), store.cores().clone());

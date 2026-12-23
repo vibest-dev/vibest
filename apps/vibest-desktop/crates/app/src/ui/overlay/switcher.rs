@@ -136,7 +136,7 @@ impl Switcher {
         let count = |count: usize, label: &str, tone: Hsla| {
             (count > 0).then(|| div().text_color(tone).child(format!("{count} {label}")))
         };
-        let empty = card.blocked + card.working + card.idle == 0;
+        let empty = card.blocked + card.done + card.working + card.idle == 0;
         v_flex()
             .id(id(format!("switcher-card-{}", card.key)))
             .flex_none()
@@ -178,6 +178,7 @@ impl Switcher {
                     .flex_none()
                     .gap(scaled(10.))
                     .children(count(card.blocked, "need you", color(p.blocked)))
+                    .children(count(card.done, "done", color(p.done)))
                     .children(count(card.working, "working", color(p.working)))
                     .children(count(card.idle, "idle", color(p.muted)))
                     .children(empty.then_some("No sessions")),

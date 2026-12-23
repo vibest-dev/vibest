@@ -392,6 +392,11 @@ impl Store {
         session_of(self.group()?, self.tab()?)
     }
 
+    /// The conversation on screen, unless the panel covers it.
+    pub fn on_screen(&self) -> Option<&Session> {
+        self.session().filter(|_| self.panel_mode != PanelMode::Panel)
+    }
+
     /// The folders the project on screen works in: those of its conversation, else of its start page.
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let group = self.group()?;
