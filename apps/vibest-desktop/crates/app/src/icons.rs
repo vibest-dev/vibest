@@ -1,21 +1,26 @@
 //! App icons: a table of glyphs and colours, and the card each is drawn on. A project's letters are a glyph too.
+//! `programs` finds the row of what a terminal runs, and `stack` puts cards together and moves them.
 //!
 //! A finished picture is one SVG text, drawn once at the screen's scale by GPUI's own SVG renderer and kept. `img` on
 //! SVG bytes would not do: it always draws at twice the SVG's size, which a 1x screen then shows blurred.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 use gpui_kit::component::{Theme, h_flex};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Animation, AnimationExt as _, App, DevicePixels, Div, Global, Hsla, IntoElement, ParentElement, RenderImage,
-    RenderOnce, Rgba, SharedString, Styled, SvgSize, Window, div, img, px, size,
+    App, DevicePixels, Div, Global, Hsla, ParentElement, RenderImage, Rgba, SharedString, Styled, SvgSize, Window, div,
+    img, size,
 };
 use usvg::{Options, Rect, Tree};
 
-use crate::style::{color, palette};
+use crate::style::{scaled, zoom};
+
+mod programs;
+mod stack;
+
+pub use programs::{PROGRAMS, program};
+pub use stack::{Card, Stack, Tile, hop};
 
 /// A colour or gradient, its colours in SVG's notation.
 pub enum Paint {
@@ -51,7 +56,7 @@ impl Paint {
 pub struct Row {
     pub id: &'static str,
     pub name: &'static str,
-    /// The commands that mean this app, besides its id.
+    /// The commands that mean this app, besides its id. One with a slash is the end of its script's path.
     pub commands: &'static [&'static str],
     pub glyph: &'static [u8],
     pub card: Paint,
@@ -83,6 +88,12 @@ const fn row(
     }
 }
 
+impl PartialEq for Row {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
 macro_rules! glyph {
     ($file:literal) => {
         include_bytes!(concat!("../assets/harness/", $file, ".svg"))
@@ -92,31 +103,38 @@ macro_rules! glyph {
 /// The harnesses and the shell, in the colours of the herdr-app layout (tool-tile.ts FILLS and GLYPHS).
 #[rustfmt::skip]
 pub static ROWS: [Row; 16] = [
-    row("claude", "Claude Code", &[], glyph!("claude"), "#d97757", "#ffffff"),
+    row("claude", "Claude Code", &["claude-code", "claude-code/cli.js"], glyph!("claude"), "#d97757", "#ffffff"),
     row("codex", "Codex", &[], glyph!("codex"), "#000000", "#ffffff"),
-    row("grok", "Grok Build", &[], glyph!("grok"), "#000000", "#ffffff"),
-    Row { step: 4., ..row("pi", "Pi", &[], glyph!("pi"), "#000000", "#ffffff") },
+    row("grok", "Grok Build", &["grok-build"], glyph!("grok"), "#000000", "#ffffff"),
+    Row { step: 4., ..row("pi", "Pi", &["pi-coding-agent/dist/cli.js"], glyph!("pi"), "#000000", "#ffffff") },
     row("opencode", "OpenCode", &[], glyph!("opencode"), "#000000", "#ffffff"),
     row("antigravity", "Antigravity", &["agy"], glyph!("antigravity"), "#3186ff", "#ffffff"),
     row("gemini", "Gemini CLI", &[], glyph!("gemini"), "#4893fc", "#ffffff"),
     row("amp", "Amp", &[], glyph!("amp"), "#f34e3f", "#ffffff"),
     row("goose", "Goose", &[], glyph!("goose"), "#000000", "#ffffff"),
-    row("kimi", "Kimi", &[], glyph!("kimi"), "#1783ff", "#ffffff"),
-    row("copilot", "Copilot", &[], glyph!("copilot"), "#000000", "#ffffff"),
-    row("cursor", "Cursor", &[], glyph!("cursor"), "#000000", "#ffffff"),
-    row("kiro", "Kiro", &[], glyph!("kiro"), "#9046ff", "#ffffff"),
-    row("qoder", "Qoder", &[], glyph!("qoder"), "#000000", "#ffffff"),
+    row("kimi", "Kimi", &["kimi-code", "kimicodecli"], glyph!("kimi"), "#1783ff", "#ffffff"),
+    row("copilot", "Copilot", &["github-copilot"], glyph!("copilot"), "#000000", "#ffffff"),
+    row("cursor", "Cursor", &["agent", "cursor-agent"], glyph!("cursor"), "#000000", "#ffffff"),
+    row("kiro", "Kiro", &["kiro-cli"], glyph!("kiro"), "#9046ff", "#ffffff"),
+    row("qoder", "Qoder", &["qodercli"], glyph!("qoder"), "#000000", "#ffffff"),
     row("crush", "Crush", &[], glyph!("crush"), "#ff388b", "#ffffff"),
-    row("shell", "Shell", &[], glyph!("shell"), "#1f1f1f", "#4ade80"),
+    row("shell", "Shell", programs::SHELLS, glyph!("shell"), "#1f1f1f", "#4ade80"),
 ];
 
 /// What an app without a row draws.
 pub static PLACEHOLDER: Row = row("agent", "Agent", &[], glyph!("agent"), "#64748b", "#ffffff");
 
+/// The row with this id or command.
+fn find(name: &str) -> Option<&'static Row> {
+    let mut rows = ROWS.iter().chain(&PROGRAMS);
+    rows.find(|row| {
+        let mut names = std::iter::once(&row.id).chain(row.commands);
+        names.any(|known| known.eq_ignore_ascii_case(name))
+    })
+}
+
 pub fn row_of(app: &str) -> &'static Row {
-    ROWS.iter()
-        .find(|row| row.id == app || row.commands.contains(&app))
-        .unwrap_or(&PLACEHOLDER)
+    find(app).unwrap_or(&PLACEHOLDER)
 }
 
 /// How cards look in one appearance. Lengths are in points where they say so, else in sizes of the card; strengths go
@@ -177,8 +195,8 @@ pub enum Face {
     Plain(Hsla),
 }
 
-/// The card as SVG, in points, with ROOM around it.
-fn svg(face: &Face, size: f32, scale: f32, dark: bool) -> String {
+/// The card as SVG, in points, with ROOM around it, turned by so many degrees.
+fn svg(face: &Face, size: f32, turn: f32, scale: f32, dark: bool) -> String {
     let look = if dark { &DARK } else { &LIGHT };
     let flat = |color: Hsla| (String::new(), format!("#{:08x}", u32::from(Rgba::from(color))));
     let ((card_def, card), glyph) = match face {
@@ -202,7 +220,7 @@ fn svg(face: &Face, size: f32, scale: f32, dark: bool) -> String {
     let (shadow, shadow_blur, drop) = look.shadow;
     let (rim, rim_width) = look.rim;
     format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{all}" height="{all}"><defs>{card_def}{outer_blur}{contact_blur}{inner_blur}<radialGradient id="light"><stop offset="0" stop-color="#ffffff" stop-opacity="{light}"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><radialGradient id="highlight"><stop offset="0" stop-color="#ffffff" stop-opacity="{highlight}"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><clipPath id="inside"><rect {edge}/></clipPath></defs>
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="{all}" height="{all}"><defs>{card_def}{outer_blur}{contact_blur}{inner_blur}<radialGradient id="light"><stop offset="0" stop-color="#ffffff" stop-opacity="{light}"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><radialGradient id="highlight"><stop offset="0" stop-color="#ffffff" stop-opacity="{highlight}"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient><clipPath id="inside"><rect {edge}/></clipPath></defs><g transform="rotate({turn} {middle} {middle})">
 <g transform="translate(0 {drop})" fill="#000000" fill-opacity="{shadow}"><rect {edge} filter="url(#outer)"/><rect {edge} filter="url(#contact)"/></g>
 <rect {edge} fill="none" stroke="#000000" stroke-opacity="{rim}" stroke-width="{rim_line}"/>
 <g clip-path="url(#inside)"><rect {edge} fill="{card}"/>
@@ -210,7 +228,7 @@ fn svg(face: &Face, size: f32, scale: f32, dark: bool) -> String {
 <circle cx="{middle}" cy="{ROOM}" r="{highlight_radius}" fill="url(#highlight)" style="mix-blend-mode:soft-light"/>
 <rect {edge} fill="none" stroke="{inner_color}" stroke-opacity="{inner}" stroke-width="2" filter="url(#inner)"/>
 <rect {edge} fill="none" stroke="#ffffff" stroke-opacity="{border}" stroke-width="2"/></g>
-{glyph}</svg>"##,
+{glyph}</g></svg>"##,
         outer_blur = blur("outer", shadow_blur),
         contact_blur = blur("contact", shadow_blur * look.contact),
         inner_blur = blur("inner", inner_blur),
@@ -296,26 +314,30 @@ fn glyph(file: &[u8], ink: &Paint, backing: Option<&str>, size: f32, fit: impl F
 /// The pictures drawn so far. Nothing is dropped: they are as many as the apps and project colours on screen.
 #[derive(Default)]
 struct Pictures(HashMap<Key, Arc<RenderImage>>);
-/// Id or letters, colour of a card that is no app's, size, scale, dark.
-type Key = (SharedString, Hsla, u32, u32, bool);
+/// Id or letters, colour of a card that is no app's; size, turn and scale; dark.
+type Key = (SharedString, Hsla, [u32; 3], bool);
 
 impl Global for Pictures {}
 
 /// A card of `size` points as a picture with ROOM around it, drawn the first time it is asked for.
 pub fn picture(face: &Face, points: f32, scale: f32, dark: bool, cx: &mut App) -> Arc<RenderImage> {
+    turned(face, points, 0., scale, dark, cx)
+}
+
+fn turned(face: &Face, points: f32, turn: f32, scale: f32, dark: bool, cx: &mut App) -> Arc<RenderImage> {
     let (id, fill) = match face {
         Face::App(row) => (row.id.into(), Hsla::default()),
         Face::Letters(text, fill) => (text.clone(), *fill),
         Face::Plain(fill) => (SharedString::default(), *fill),
     };
-    let key = (id, fill, points.to_bits(), scale.to_bits(), dark);
+    let key = (id, fill, [points, turn, scale].map(f32::to_bits), dark);
     if let Some(done) = cx.try_global::<Pictures>().and_then(|pictures| pictures.0.get(&key)) {
         return done.clone();
     }
     let renderer = cx.svg_renderer();
     let side = DevicePixels(((points + 2. * ROOM) * scale).round() as i32);
     let picture = renderer
-        .parse_svg(svg(face, points, scale, dark).as_bytes())
+        .parse_svg(svg(face, points, turn, scale, dark).as_bytes())
         .and_then(|svg| renderer.render_parsed(&svg, SvgSize::ExactSize(size(side, side))))
         .expect("a card is valid SVG");
     cx.default_global::<Pictures>().0.insert(key, picture.clone());
@@ -324,86 +346,40 @@ pub fn picture(face: &Face, points: f32, scale: f32, dark: bool, cx: &mut App) -
 
 /// A card in the appearance and at the scale of its window, under the children it gets. `grow` stretches its picture.
 pub fn card(face: Face, size: f32, grow: f32) -> Div {
+    turned_card(face, size, 0., grow)
+}
+
+fn turned_card(face: Face, size: f32, turn: f32, grow: f32) -> Div {
     let side = (size + 2. * ROOM) * grow;
     let inset = (size - side) / 2.;
     let picture = move |window: &mut Window, cx: &mut App| {
-        let dark = Theme::global(cx).is_dark();
-        Some(Ok(picture(&face, size, window.scale_factor(), dark, cx)))
+        let (scale, dark) = (window.scale_factor() * zoom(window), Theme::global(cx).is_dark());
+        Some(Ok(turned(&face, size, turn, scale, dark, cx)))
     };
     h_flex()
         .relative()
         .flex_none()
-        .size(px(size))
+        .size(scaled(size))
         .items_center()
         .justify_center()
-        .child(img(picture).absolute().top(px(inset)).left(px(inset)).size(px(side)))
+        .child(
+            img(picture)
+                .absolute()
+                .top(scaled(inset))
+                .left(scaled(inset))
+                .size(scaled(side)),
+        )
 }
 
 /// A state's dot on the corner of a card, in a ring of the colour around the card.
 pub fn badge(state: Hsla, ring: Hsla) -> Div {
     div()
         .absolute()
-        .right(px(-3.))
-        .bottom(px(-3.))
-        .size(px(10.))
+        .right(scaled(-3.))
+        .bottom(scaled(-3.))
+        .size(scaled(10.))
         .rounded_full()
         .bg(state)
         .border_2()
         .border_color(ring)
-}
-
-const BOUNCE: Duration = Duration::from_millis(700);
-/// How high a bounce goes and how much the card grows in it, in sizes of the card.
-const JUMP: f32 = 0.5;
-const GROW: f32 = 0.05;
-
-/// How high a bounce is at `at` of its time: one hop, and a quarter of it again.
-pub fn hop(at: f32) -> f32 {
-    let arc = |at: f32| 4. * at * (1. - at);
-    match at < 2. / 3. {
-        true => arc(at * 1.5),
-        false => arc(at * 3. - 2.) / 4.,
-    }
-}
-
-/// An app's card with the badge of its state. It bounces once when the badge turns to the colour of what waits for the
-/// person; with reduced motion GPUI goes straight to the end, where the card stands still.
-#[derive(IntoElement)]
-pub struct Tile {
-    pub app: &'static Row,
-    pub size: f32,
-    pub badge: Option<Hsla>,
-    pub ring: Hsla,
-}
-
-impl RenderOnce for Tile {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Tile {
-            app,
-            size,
-            badge: state,
-            ring,
-        } = self;
-        let waits = state == Some(color(palette(cx).blocked));
-        let bounces =
-            window
-                .use_keyed_state("bounces", cx, |_, _| (waits, 0_usize))
-                .update(cx, |(waited, bounces), _| {
-                    *bounces += usize::from(waits && !*waited);
-                    *waited = waits;
-                    *bounces
-                });
-        let draw = move |tile: Div, at: f32| {
-            tile.top(px(-JUMP * size * hop(at)))
-                .child(card(Face::App(app), size, 1. + GROW * hop(at)))
-                .when_some(state, |tile, state| tile.child(badge(state, ring)))
-        };
-        let tile = div().relative().flex_none().size(px(size));
-        match bounces {
-            0 => draw(tile, 1.).into_any_element(),
-            _ => tile
-                .with_animation(("bounce", bounces), Animation::new(BOUNCE), draw)
-                .into_any_element(),
-        }
-    }
 }
