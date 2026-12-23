@@ -672,16 +672,14 @@ fn a_session_started_in_a_terminal_takes_over_its_tab(cx: &mut TestAppContext) {
     let mut listed = fixture("machines");
     for step in listed["steps"].as_array_mut().unwrap() {
         let sessions = step.pointer_mut("/lists/sessions").and_then(Value::as_array_mut);
-        for sessions in sessions {
-            let main =
-                |session: &&Value| session["projectId"] == home.project.id() && session["parentSessionId"].is_null();
-            let mut started = sessions.iter().find(main).cloned();
-            for session in &mut started {
-                session["sessionId"] = id.into();
-                session["terminal"]["target"]["address"] = "t81".into();
-            }
-            sessions.extend(started);
-        }
+        let Some(sessions) = sessions else { continue };
+        let main = |session: &&Value| session["projectId"] == home.project.id() && session["parentSessionId"].is_null();
+        let Some(mut started) = sessions.iter().find(main).cloned() else {
+            continue;
+        };
+        started["sessionId"] = id.into();
+        started["terminal"]["target"]["address"] = "t81".into();
+        sessions.push(started);
     }
     let mut named = ours.clone();
     named["vibest.session"] = id.into();
