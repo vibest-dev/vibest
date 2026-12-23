@@ -438,16 +438,25 @@ func isString(value any) bool {
 	return ok
 }
 
-func endpointRun(endpoint *Endpoint, m *Matches) int {
+func endpointAnswer(endpoint *Endpoint, m *Matches) (endpointRequest, CallerContext, callAnswer, bool) {
 	request, ok := buildRequest(endpoint, m)
 	if !ok {
-		return 1
+		return request, CallerContext{}, callAnswer{}, false
 	}
 	caller, ok := callerOf(m)
 	if !ok {
-		return exitText(noCurrentDir)
+		exitText(noCurrentDir)
+		return request, caller, callAnswer{}, false
 	}
 	got, ok := endpointCall(endpoint, request, caller)
+	return request, caller, got, ok
+}
+
+func endpointRun(endpoint *Endpoint, m *Matches) int {
+	if endpoint.Operation == api.EndpointExperimentalSessionTurnRestore.ID {
+		return turnRestore(endpoint, m, TerminalUI{})
+	}
+	request, _, got, ok := endpointAnswer(endpoint, m)
 	if !ok {
 		return 1
 	}
