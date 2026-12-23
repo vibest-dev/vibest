@@ -18,6 +18,18 @@ export const linesOf = (bytes: Uint8Array, key: string, base = 0): ReadonlyArray
   return lines
 }
 
+export const readLines = (fs: FileSystem.FileSystem, path: string, key: string, from: number) =>
+  fs.stream(path, { offset: from }).pipe(
+    Stream.runCollect,
+    Effect.map((chunks) => {
+      const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
+      chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
+
+      return linesOf(bytes, key, from)
+    }),
+    Effect.orElseSucceed((): ReadonlyArray<T.Line> => []),
+  )
+
 export const fileTranscript =
   (
     fs: FileSystem.FileSystem,
@@ -25,13 +37,4 @@ export const fileTranscript =
     decode: T.Decode,
   ): Harness.TranscriptReader =>
   (source, from) =>
-    fs.stream(path(source), { offset: from }).pipe(
-      Stream.runCollect,
-      Effect.map((chunks) => {
-        const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
-        chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
-
-        return decode(linesOf(bytes, source.harnessSessionId, from))
-      }),
-      Effect.orElseSucceed(() => []),
-    )
+    Effect.map(readLines(fs, path(source), source.harnessSessionId, from), decode)

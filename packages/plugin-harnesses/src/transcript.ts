@@ -1,17 +1,13 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { countsOf } from "./patch.ts"
+import { countsOf, type FileChange } from "./patch.ts"
 
 export interface Step {
   readonly toolName: string
   readonly input: Schema.Json
   readonly detail: Schema.Json | undefined
-}
-
-export interface FileChange {
-  readonly path: string
-  readonly patch: string
+  readonly output: string
 }
 
 export interface Dialect {
@@ -129,7 +125,7 @@ const patchText = (edits: ReadonlyArray<FileChange>) => edits.map((edit) => edit
 
 export const askedStep = (dialect: Pick<Dialect, "kinds" | "edits">, toolName: string, given: Schema.Json) => {
   const { kind, input, title } = factsOf(dialect, toolName, given)
-  const patch = patchText(dialect.edits?.({ toolName, input, detail: undefined }) ?? [])
+  const patch = patchText(dialect.edits?.({ toolName, input, detail: undefined, output: "" }) ?? [])
   const command = kind === "command" ? T.field(input, ["command"]) : undefined
 
   return { toolName, kind, title, detail: command ?? (patch || JSON.stringify(input, null, 2)) }
@@ -194,7 +190,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
       return
     }
 
-    const step = { toolName, input, detail }
+    const step = { toolName, input, detail, output: result.output }
     const edits = dialect.edits?.(step) ?? []
     const todos = dialect.todos?.(step)
     const launch = launchOf(input, result.output)
@@ -202,7 +198,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const after: Array<T.Part> = [
       ...edits.map((edit): T.Part => ({
         type: "data-vibest-edit",
-        data: { toolCallId, path: edit.path, ...countsOf(edit.patch) },
+        data: { toolCallId, path: edit.path, ...countsOf(edit) },
       })),
       ...(todos === undefined ? [] : [{ type: "data-vibest-todos" as const, data: { toolCallId, items: todos } }]),
       ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: { toolCallId, ...launch } }]),

@@ -257,6 +257,13 @@ describe("transcript decoders", () => {
       result(11, "t2", "Task #1 created", { task: { id: "1", subject: "Fix the sum" } }),
       call(12, "t3", "TaskUpdate", { taskId: "1", status: "completed" }),
       result(13, "t3", "Updated task #1", { success: true, taskId: "1" }),
+      record(14, "user", "And the docs"),
+      call(15, "t4", "TaskUpdate", { taskId: "1", subject: "Fix both sums" }),
+      result(16, "t4", "Updated task #1", { success: true, taskId: "1" }),
+      call(17, "t5", "TaskList", {}),
+      result(18, "t5", "#2 Write the docs", {
+        tasks: [{ id: "2", subject: "Write the docs", status: "in_progress" }],
+      }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
@@ -271,6 +278,16 @@ describe("transcript decoders", () => {
           "todos:pending=Fix the sum",
           "tool:TaskUpdate:output-available:Updated task #1:",
           "todos:completed=Fix the sum",
+        ],
+      ],
+      ["user", ["text:And the docs"]],
+      [
+        "assistant",
+        [
+          "tool:TaskUpdate:output-available:Updated task #1:Fix both sums",
+          "todos:completed=Fix both sums",
+          "tool:TaskList:output-available:#2 Write the docs:",
+          "todos:in_progress=Write the docs",
         ],
       ],
     ])

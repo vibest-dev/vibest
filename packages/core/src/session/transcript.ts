@@ -2,13 +2,15 @@ import { InvalidCursor } from "@vibest/schema/page"
 import type { InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, Layer } from "effect"
+import { Config, Context, Effect, FileSystem, Layer } from "effect"
 import { Base64 } from "effect/encoding"
 
+import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Attachments } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
+import { handoffOf } from "./system-prompt.ts"
 import { type Handed, inTurns, turnOf, withSenders } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
@@ -49,7 +51,9 @@ const relativeTo = (directory: string) => {
   }
 }
 
-const SENT_FILE = "file:"
+const sentFile = (messageId: number, name: string) => `file:${messageId}/${name}`
+
+const SENT_FILE = /^file:(\d+)\/(.+)$/
 
 const MEDIA_TYPES = new Map([
   ["png", "image/png"],
@@ -101,6 +105,7 @@ export const layer = Layer.effect(
     const inboxStore = yield* InboxStore.Service
     const harnesses = yield* Harnesses.Service
     const attachments = yield* Attachments.Service
+    const fs = yield* FileSystem.FileSystem
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
     const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
@@ -109,13 +114,14 @@ export const layer = Layer.effect(
       const reader = harnesses.find(harness)?.transcript
 
       if (row === undefined || reader === undefined) return { harness, supported: false }
-      const { directory, harnessSessionId, id, projectId } = row
+      const { harnessSessionId, id, projectId } = row
 
       if (harnessSessionId === null) return { harness, supported: true }
+      const directory = yield* fs.realPath(row.directory).pipe(Effect.orElseSucceed(() => row.directory))
       const local = relativeTo(directory)
 
-      const read = (from: number) =>
-        reader({ userHome, directory, harnessSessionId }, from).pipe(
+      const read = (from: number, onePart = false) =>
+        reader({ userHome, directory, harnessSessionId }, from, onePart).pipe(
           Effect.map((messages): Messages => messages.map((m) => ({ ...m, parts: m.parts.map(local) }))),
         )
 
@@ -125,15 +131,17 @@ export const layer = Layer.effect(
     const handedIn = Effect.fnUntraced(function* (session: Session, executionId: number) {
       const rows = yield* inboxStore.handedIn(session.id, executionId)
 
-      return yield* Effect.forEach(rows, (row: InboxRow) =>
-        Effect.map(attachments.shown(session, row), ({ text, files }): Handed => ({
+      return yield* Effect.forEach(rows, ({ handoff, ...stored }) => {
+        const row: InboxRow = handoff ? { ...stored, text: handoffOf(stored.text) } : stored
+
+        return Effect.map(attachments.shown(session, row), ({ text, files }): Handed => ({
           ...row,
           parts: [
             ...(text === "" ? [] : [{ type: "text" as const, text }]),
-            ...files.map(({ name, size }) => T.file(`${SENT_FILE}${name}`, mediaTypeOf(name), "", name, size)),
+            ...files.map(({ name, size }) => T.file(sentFile(row.id, name), mediaTypeOf(name), "", name, size)),
           ],
-        })),
-      )
+        }))
+      })
     })
 
     const pageOf = Effect.fnUntraced(function* (
@@ -193,9 +201,11 @@ export const layer = Layer.effect(
         const at = parseRef(ref)
         const { conversation } = yield* source(sessionId)
 
-        if (conversation !== undefined && ref.startsWith(SENT_FILE)) {
+        const sent = SENT_FILE.exec(ref)
+
+        if (conversation !== undefined && sent !== null) {
           const { name, content } = yield* attachments
-            .read(conversation.session, ref.slice(SENT_FILE.length))
+            .read(conversation.session, Number(sent[1]), sent[2]!)
             .pipe(Effect.mapError(() => new T.PartNotFound({ part: ref })))
 
           const mediaType = mediaTypeOf(name)
@@ -204,7 +214,7 @@ export const layer = Layer.effect(
         }
 
         if (at === undefined || at.key !== conversation?.key) return yield* new T.PartNotFound({ part: ref })
-        const messages = yield* conversation.read(at.at)
+        const messages = yield* conversation.read(at.at, true)
         const part = messages.flatMap((m) => m.parts).find((p) => T.refOf(p) === ref)
 
         return part === undefined ? yield* new T.PartNotFound({ part: ref }) : { part }
@@ -216,5 +226,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Attachments.node],
+  deps: [SessionStore.node, InboxStore.node, Harnesses.node, Attachments.node, PlatformNode.fileSystem],
 })

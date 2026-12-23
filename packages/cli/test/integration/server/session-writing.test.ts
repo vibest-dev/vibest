@@ -29,7 +29,7 @@ test(
     assert.deepStrictEqual(yield* write(id, "I am"), { watched: false })
 
     const seen: Array<Transcript.Live> = []
-    const stream = yield* user["experimental.session.transcript.live"]({ params: { sessionId: id } })
+    const stream = yield* user["experimental.session.live"]({ params: { sessionId: id } })
     yield* stream.pipe(
       Stream.runForEach((live) => Effect.sync(() => seen.push(live))),
       Effect.forkScoped,
@@ -49,7 +49,7 @@ test(
 
     const agent = (yield* asSession(api, id))["server.session"]
     assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.transcript.live"]({ params: { sessionId: id } }))),
+      failureTag(yield* Effect.exit(agent["experimental.session.live"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
   }),

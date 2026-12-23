@@ -1,9 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import type { Request } from "@vibest/schema/request"
+
 import type { Check } from "../check.ts"
-import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import { entryRun, heldReplies, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
+import { followingText } from "../live-text.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -19,6 +22,7 @@ const lastUser = (messages: ReadonlyArray<Message>) => text(messages.findLast((m
 const fakeOpenCodeModel = (ran: string) => {
   const requests: Array<Array<Message>> = []
   const models: Array<{ model: string; task: string }> = []
+  const held = heldReplies()
   let childDone = false
 
   const answer = async (messages: Array<Message>, signal: AbortSignal) => {
@@ -67,6 +71,27 @@ const fakeOpenCodeModel = (ran: string) => {
       return signal.aborted ? "" : reply("OC-HOLD-DONE")
     }
 
+    if (task.includes("oc-ask"))
+      return toolDone
+        ? reply("OC-ANSWERED")
+        : toolCall(`call-ask-${requests.length}`, "question", {
+            questions: [
+              {
+                question: "Which color?",
+                header: "Color",
+                options: [
+                  { label: "Red", description: "Warm" },
+                  { label: "Blue", description: "Cold" },
+                ],
+              },
+            ],
+          })
+
+    const written = /ocwrite(\w+)/.exec(task)?.[1]
+
+    if (written !== undefined)
+      return text(messages[0]).includes("OpenCode") ? held.write(`WRITTEN-${written}`) : reply("A title")
+
     if (task.includes("oc-resume"))
       return reply(messages.some((m) => text(m).includes("oc-first")) ? "OC-REMEMBERS" : "OC-FORGOT")
 
@@ -99,6 +124,7 @@ const fakeOpenCodeModel = (ran: string) => {
     requests,
     models,
     childDone: () => childDone,
+    finish: held.finish,
     url: `http://127.0.0.1:${server.port}/v1`,
     stop: () => server.stop(true),
   }
@@ -521,9 +547,101 @@ const steered: Check = {
   },
 }
 
+const chat: Check = {
+  id: "S97-opencode",
+  covers: ["S96", "S97"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: a client follows the text it writes, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal; a question is answered through the api and OpenCode goes on with that answer; an open question leaves the list when the terminal goes on in another conversation",
+  run: async (w, evidence) => {
+    const o = await openCodeWorld(w, "hc", "occhat")
+    const at = { cwd: o.repo, env: o.cliEnv }
+    const terminal = terminalControls(w, o.core, "")
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("ocwriteone")
+      ids.push(id)
+
+      const open = async () =>
+        (
+          await w.json<{ data: ReadonlyArray<Request.Info> }>(
+            ["api", "experimental.session.requests", "--session-id", id],
+            at,
+          )
+        ).data
+
+      const questionShown = async () => (await terminal.screen(id)).includes("esc dismiss")
+
+      const ask = async () => {
+        await o.send(id, "oc-ask")
+        await until("the question listed", async () => (await open())[0]?.asked.type === "question", 60_000)
+        await until("the question on screen", questionShown, 20_000)
+      }
+
+      const goOnInANewConversation = async (task: string) => {
+        await terminal.pressKeys(id, ["ctrl+x", "n"])
+        await Bun.sleep(2_000)
+        await terminal.typeText(id, task)
+        await until(`${task} typed`, async () => (await terminal.screen(id)).includes(task), 20_000)
+        await terminal.pressKeys(id, ["enter"])
+      }
+
+      await followingText(w, id, at, path.join(evidence, "S97-opencode-live.txt"), async (live) => {
+        await live.only("WRITTEN-one")
+        await w.ok(["send", "--steer", id, "--", "ocwritetwo"], { ...at, timeoutMs: 60_000 })
+        await Bun.sleep(3_000)
+        o.model.finish()
+        await live.only("WRITTEN-two")
+        expect(o.executions(id).length === 1, `the steer started another execution: ${shown(o, id)}`)
+        o.model.finish()
+        await until("the first execution", () => o.ended(id, 1), 60_000)
+
+        await ask()
+        const [question] = await open()
+        await w.ok(
+          [
+            "api",
+            "experimental.session.answer",
+            "--session-id",
+            id,
+            "--request-id",
+            question!.requestId,
+            "--data",
+            JSON.stringify({ type: "choices", choices: [["Blue"]] }),
+          ],
+          at,
+        )
+        await until("the answered execution", () => o.ended(id, 2), 60_000)
+        const told = text(o.model.requests.findLast((m) => m.at(-1)?.role === "tool")?.at(-1))
+        expect(
+          o.executions(id)[1]!.reply === "OC-ANSWERED" && told.includes('"Which color?"="Blue"'),
+          `the answer did not reach OpenCode: ${told} ${shown(o, id)}`,
+        )
+        expect((await open()).length === 0, "the answered question is still listed")
+        await until(
+          "the terminal gone on with the answer",
+          async () => (await terminal.screen(id)).includes("OC-ANSWERED") && !(await questionShown()),
+          20_000,
+        )
+
+        await ask()
+        await live.only("")
+        await goOnInANewConversation("ocwritethree")
+        await live.only("WRITTEN-three")
+        await until("the question gone", async () => (await open()).length === 0, 30_000)
+        await goOnInANewConversation("ocwritefour")
+        await live.only("WRITTEN-four")
+      })
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
 const checks: ReadonlyArray<Check> = [
   listed,
   steered,
+  chat,
   fullIntegration("hc"),
   fullIntegration("rex"),
   draftAndChild,

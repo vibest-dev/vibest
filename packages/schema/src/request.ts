@@ -15,14 +15,20 @@ export const Option = Schema.Struct({
 
 export type Option = typeof Option.Type
 
+const Facts = Schema.Array(Schema.String).annotate({
+  description: "What a yes allows beyond the text shown, one plain line each: a client shows them all",
+})
+
 export const Permission = Schema.Struct({
   type: Schema.Literal("permission"),
   toolName: Schema.String,
   kind: ToolKind,
   title: Schema.String.annotate({ description: "One plain line, as in the transcript" }),
   detail: Schema.String.annotate({
-    description: "What would run: the command, the patch of an edit, else the tool's input as JSON",
+    description:
+      "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it",
   }),
+  facts: Facts,
   options: Schema.Array(Option),
 }).annotate({ identifier: "SessionPermissionRequest" })
 
@@ -43,6 +49,7 @@ export const Questions = Schema.Struct({
 export const Plan = Schema.Struct({
   type: Schema.Literal("plan"),
   plan: Schema.String.annotate({ description: "Markdown" }),
+  facts: Facts,
   options: Schema.Array(Option),
 }).annotate({ identifier: "SessionPlanRequest" })
 
@@ -53,8 +60,6 @@ export type Asked = typeof Asked.Type
 export const Info = Schema.Struct({ requestId: Schema.String, asked: Asked }).annotate({ identifier: "SessionRequest" })
 
 export type Info = typeof Info.Type
-
-export const List = Schema.Struct({ data: Schema.Array(Info) }).annotate({ identifier: "SessionRequests" })
 
 export const Answer = Schema.Union([
   Schema.Struct({
@@ -77,7 +82,7 @@ export type Answer = typeof Answer.Type
 export class RequestNotOpen extends GuidedError<RequestNotOpen>()(
   "RequestNotOpen",
   { sessionId: Schema.String, requestId: Schema.String },
-  404,
+  409,
   (e) => ({
     message: `request ${e.requestId} of ${e.sessionId} is not open, or does not offer this answer`,
     action: "Read the session's requests again; nothing was answered.",

@@ -2,8 +2,9 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Config, Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
+import { creating, type FileChange, overwriting } from "./patch.ts"
 import type { SqliteFile } from "./sqlite-file.ts"
-import { type FileChange, type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
+import { type Step, transcriptBuilder, writtenTodos } from "./transcript.ts"
 
 const Failure = Schema.Struct({ message: Schema.String })
 
@@ -87,8 +88,17 @@ const decodeChanges = Schema.decodeUnknownOption(
   Schema.Struct({ files: Schema.Array(Schema.Struct({ file: Schema.String, patch: Schema.String })) }),
 )
 
-const opencodeEdits = ({ detail }: Step): ReadonlyArray<FileChange> =>
-  (Option.getOrUndefined(decodeChanges(detail))?.files ?? []).map(({ file, patch }) => ({ path: file, patch }))
+const opencodeEdits = ({ toolName, input, detail, output }: Step): ReadonlyArray<FileChange> => {
+  const changes = Option.getOrUndefined(decodeChanges(detail))
+
+  if (changes !== undefined) return changes.files.map(({ file, patch }) => ({ path: file, patch }))
+  const path = T.field(input, ["path"])
+
+  if (toolName !== "write" || path === undefined) return []
+  const content = T.field(input, ["content"]) ?? ""
+
+  return [output.startsWith("Created ") ? creating(path, content) : overwriting(path, content)]
+}
 
 const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))
 
@@ -111,6 +121,8 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
     SELECT part.message_id AS message, json_set(part.data, '$.type', part.type) AS data
     FROM session_part part JOIN session_message message ON message.id = part.message_id
     WHERE message.session_id = ${session} AND message.seq >= ${from} ORDER BY part.ordinal`
+
+  const partsOf = Map.groupBy(parts, (part) => part.message)
 
   const transcript = transcriptBuilder({
     harness: "opencode",
@@ -182,8 +194,8 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
       }
 
       case "assistant": {
-        const stored = parts.flatMap((part) =>
-          part.message === row.id ? [Option.getOrElse(decodeBlock(part.data), () => UNREADABLE)] : [],
+        const stored = (partsOf.get(row.id) ?? []).map((part) =>
+          Option.getOrElse(decodeBlock(part.data), () => UNREADABLE),
         )
 
         ;[...stored, ...(data.content ?? [])].forEach((block, n) => add(ref, time, block, n))

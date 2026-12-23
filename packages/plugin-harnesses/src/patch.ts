@@ -1,3 +1,9 @@
+export interface FileChange {
+  readonly path: string
+  readonly patch: string
+  readonly overwrites?: true
+}
+
 const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
 
 const diffOf = (before: ReadonlyArray<string>, after: ReadonlyArray<string>) => {
@@ -54,13 +60,23 @@ export const replacing = (before: string, after: string): Hunk => {
   }
 }
 
-export const creating = (path: string, content: string) => patchOf(path, [replacing("", content)], true)
+export const creating = (path: string, content: string): FileChange => ({
+  path,
+  patch: patchOf(path, [replacing("", content)], true),
+})
 
-export const countsOf = (patch: string) => {
+export const overwriting = (path: string, content: string): FileChange => ({
+  path,
+  patch: patchOf(path, [replacing("", content)]),
+  overwrites: true,
+})
+
+export const countsOf = ({ patch, overwrites }: FileChange) => {
   const lines = patch.slice(patch.indexOf("@@")).split("\n")
 
   return {
     added: lines.filter((line) => line.startsWith("+")).length,
     removed: lines.filter((line) => line.startsWith("-")).length,
+    ...(overwrites && { removedUnknown: overwrites }),
   }
 }

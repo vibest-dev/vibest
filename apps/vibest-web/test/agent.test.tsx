@@ -10,6 +10,7 @@ import {
   PEER,
   peer,
   PROJECT,
+  queueChanged,
   recorded,
   RUNNER,
   runningTool,
@@ -64,8 +65,8 @@ const answers = (more: Answers) => {
 
   map.set(TRANSCRIPT, last)
   map.set(SEND, { sessionId: RUNNER })
-  map.set(QUEUE, { data: [] })
-  map.set(REQUESTS, { data: [] })
+  map.set(QUEUE, { data: [], cursor: {} })
+  map.set(REQUESTS, { data: [], cursor: {} })
 
   for (const [key, value] of more) map.set(key, value)
 
@@ -302,6 +303,7 @@ describe("Agent view", () => {
               delivery: "queue",
             },
           ],
+          cursor: {},
         },
       ],
       [`${TAKE_BACK}/7`, { text: "Then push", files }],
@@ -338,6 +340,7 @@ describe("Agent view", () => {
                 kind: "command",
                 title: "npm test",
                 detail: "npm test",
+                facts: ["Runs outside the sandbox"],
                 options: [
                   { optionId: "allow", label: "Yes", effect: "allow" },
                   { optionId: "deny", label: "No", effect: "deny" },
@@ -355,6 +358,7 @@ describe("Agent view", () => {
               },
             },
           ],
+          cursor: {},
         },
       ],
       [`${ANSWER}/req_1`, NO_CONTENT],
@@ -363,7 +367,8 @@ describe("Agent view", () => {
 
     const answered = () => app.calls.filter((c) => c.route.startsWith(ANSWER)).map((c) => c.body)
 
-    await userEvent.type(await screen.findByLabelText("What to do instead"), "Use bun")
+    await screen.findByText("Runs outside the sandbox")
+    await userEvent.type(screen.getByLabelText("What to do instead"), "Use bun")
     await userEvent.click(screen.getByRole("button", { name: "No" }))
     await waitFor(() => expect(answered()).toEqual([{ type: "option", optionId: "deny", text: "Use bun" }]))
 
@@ -372,6 +377,39 @@ describe("Agent view", () => {
     await userEvent.type(screen.getByLabelText("Your own answer: Which size?"), "XL")
     await userEvent.click(screen.getByRole("button", { name: "Answer" }))
     await waitFor(() => expect(answered()[1]).toEqual({ type: "choices", choices: [["Blue"], ["XL"]] }))
+  })
+
+  it("shows a plan with the permissions it asks for along with it", async () => {
+    const asked = {
+      type: "plan",
+      plan: "Run the tests first",
+      facts: ["Also asks to allow Bash: run any test command"],
+      options: [{ optionId: "allow", label: "Yes", effect: "allow" }],
+    }
+
+    await open([[REQUESTS, { data: [{ requestId: "req_1", asked }], cursor: {} }]])
+
+    await screen.findByText("Run the tests first")
+    screen.getByText("Also asks to allow Bash: run any test command")
+  })
+
+  it("does not show a message sent here again once another client took it back", async () => {
+    const map = answers([])
+    const app = await open([], undefined, map)
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Then push")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await screen.findByText("Sent")
+
+    map.set(QUEUE, { data: [{ messageId: 7, text: "Then push", files: [], delivery: "queue" }], cursor: {} })
+    app.push(queueChanged(2, RUNNER))
+    await screen.findByText("Waiting")
+    expect(screen.queryByText("Sent")).toBeNull()
+
+    map.set(QUEUE, { data: [], cursor: {} })
+    app.push(queueChanged(3, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Then push")).toBeNull())
   })
 
   it("reads a tool's content again once the tool finishes", async () => {

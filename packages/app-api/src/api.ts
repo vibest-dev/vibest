@@ -328,13 +328,13 @@ export const promiseApi = (
     takeBack: ({ sessionId, environmentId, messageId }: QueuedRequest): Promise<Draft> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.queue.remove"]({ params: { sessionId, messageId } }),
+          client["server.session"]["experimental.session.takeBack"]({ params: { sessionId, messageId } }),
         ).pipe(on(target(environmentId))),
       ),
     requests: ({ sessionId, environmentId }: SessionRequest): Promise<readonly Request.Info[]> =>
       read(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.request.list"]({ params: { sessionId } }),
+          client["server.session"]["experimental.session.requests"]({ params: { sessionId } }),
         ).pipe(
           Effect.map(({ data }) => data),
           on(target(environmentId)),
@@ -343,7 +343,7 @@ export const promiseApi = (
     answer: ({ sessionId, environmentId, requestId, answer }: AnswerRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.request.answer"]({
+          client["server.session"]["experimental.session.answer"]({
             params: { sessionId, requestId },
             payload: answer,
           }),
@@ -404,7 +404,7 @@ export const promiseApi = (
     ): Promise<void> =>
       runtime.runPromise(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript.live"]({ params: { sessionId } }),
+          client["server.session"]["experimental.session.live"]({ params: { sessionId } }),
         ).pipe(
           Effect.flatMap((stream) => Stream.runForEach(stream, (live) => Effect.sync(() => each(live)))),
           on(target(environmentId)),

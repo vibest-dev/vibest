@@ -482,7 +482,32 @@ export function register(on: On) {
     if (list?.length === 0) full.delete(line)
   }
 
+  const followText = () => {
+    try {
+      on("turn.step", async function* ($, event, next) {
+        const host = nativeHost($)
+
+        const written =
+          event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
+
+        if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
+        written?.clear()
+        const stream = next(event)
+
+        for await (const chunk of stream) {
+          if (chunk.kind === "text") written?.add("text", chunk.index, chunk.text)
+          else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index, chunk.text)
+
+          yield chunk
+        }
+
+        return await stream.result
+      })
+    } catch {}
+  }
+
   on("session.start", async ($, e, next) => {
+    followText()
     const host = nativeHost($)
     const ready = announce(host)
     launched ??= ready
@@ -519,26 +544,6 @@ export function register(on: On) {
     }
 
     return next(e)
-  })
-
-  on("turn.step", async function* ($, event, next) {
-    const host = nativeHost($)
-
-    const written =
-      event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
-
-    if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
-    written?.clear()
-    const stream = next(event)
-
-    for await (const chunk of stream) {
-      if (chunk.kind === "text") written?.add("text", chunk.index, chunk.text)
-      else if (chunk.kind === "thinking") written?.add("reasoning", chunk.index, chunk.text)
-
-      yield chunk
-    }
-
-    return await stream.result
   })
 
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {

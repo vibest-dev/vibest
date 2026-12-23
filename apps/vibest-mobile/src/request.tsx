@@ -30,6 +30,9 @@ function Choice({ asked, disabled, onAnswer }: AskedProps<Choosable>) {
           <Body>{asked.detail}</Body>
         </>
       )}
+      {asked.facts.map((fact) => (
+        <Body key={fact}>{fact}</Body>
+      ))}
       <Field label="What to do instead" onChange={setText} placeholder="With a no: what to do instead" value={text} />
       {asked.options.map(({ optionId, label, effect }) => {
         const Press = effect === "allow" ? Button : Ghost

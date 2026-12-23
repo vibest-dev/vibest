@@ -563,22 +563,22 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.queue", ({ params: { sessionId: id } }) =>
         personSession("experimental.session.queue", id, PERSONS_QUEUE).pipe(
           Effect.flatMap(queue.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => ({ data, cursor: {} })),
         ),
       )
-      .handle("experimental.session.queue.remove", ({ params: { sessionId: id, messageId } }) =>
-        personSession("experimental.session.queue.remove", id, PERSONS_QUEUE).pipe(
+      .handle("experimental.session.takeBack", ({ params: { sessionId: id, messageId } }) =>
+        personSession("experimental.session.takeBack", id, PERSONS_QUEUE).pipe(
           Effect.flatMap((resolved) => queue.remove(resolved, messageId)),
         ),
       )
-      .handle("experimental.session.request.list", ({ params: { sessionId: id } }) =>
-        personSession("experimental.session.request.list", id, PERSONS_ANSWER).pipe(
+      .handle("experimental.session.requests", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.requests", id, PERSONS_ANSWER).pipe(
           Effect.flatMap(requests.list),
-          Effect.map((data) => ({ data })),
+          Effect.map((data) => ({ data, cursor: {} })),
         ),
       )
-      .handle("experimental.session.request.answer", ({ params: { sessionId: id, requestId }, payload }) =>
-        personSession("experimental.session.request.answer", id, PERSONS_ANSWER).pipe(
+      .handle("experimental.session.answer", ({ params: { sessionId: id, requestId }, payload }) =>
+        personSession("experimental.session.answer", id, PERSONS_ANSWER).pipe(
           Effect.flatMap((resolved) => requests.answer(resolved, requestId, payload)),
         ),
       )
@@ -594,13 +594,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.chat", ({ params: { sessionId: id } }) =>
         Effect.flatMap(personSession("experimental.session.chat", id, PERSONS_CHAT), chat.read),
       )
-      .handle("experimental.session.chat.control", ({ params: { sessionId: id }, payload }) =>
-        Effect.flatMap(personSession("experimental.session.chat.control", id, PERSONS_CHAT), (resolved) =>
+      .handle("experimental.session.control", ({ params: { sessionId: id }, payload }) =>
+        Effect.flatMap(personSession("experimental.session.control", id, PERSONS_CHAT), (resolved) =>
           chat.control(resolved, payload),
         ),
       )
-      .handle("experimental.session.transcript.live", ({ params: { sessionId: id } }) =>
-        Effect.map(personSession("experimental.session.transcript.live", id), writing.watch),
+      .handle("experimental.session.live", ({ params: { sessionId: id } }) =>
+        Effect.map(personSession("experimental.session.live", id), writing.watch),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {

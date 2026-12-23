@@ -47,8 +47,22 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })
-    const said = withAttachments(secrets.redact(text), yield* attachments.add(session, files).pipe(Effect.orDie))
-    const sent = yield* inboxStore.sendOnce(id, said, sender, request, delivery, answers)
+    const said = secrets.redact(text)
+
+    const withFiles = (messageId: number) =>
+      attachments.add(session, files, messageId).pipe(
+        Effect.map((paths) => withAttachments(said, paths)),
+        Effect.orDie,
+      )
+
+    const sent = yield* inboxStore.sendOnce(
+      id,
+      files.length === 0 ? said : withFiles,
+      sender,
+      request,
+      delivery,
+      answers,
+    )
 
     if (!sent?.row)
       return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived; run a new session` })

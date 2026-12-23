@@ -424,7 +424,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   ),
   HttpApiEndpoint.get("experimental.session.queue", "/api/experimental/session/:sessionId/queue", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Session.Queue,
+    success: Page("SessionQueue", Session.QueuedMessage),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
     described("List the messages that wait for a session", "user", {
@@ -432,7 +432,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "The messages not yet handed to the session, in the order it gets them. session.inbox events on event.subscribe say when to read again. To send one now, take it back and send it with delivery steer.",
     }),
   ),
-  HttpApiEndpoint.delete("experimental.session.queue.remove", "/api/experimental/session/:sessionId/queue/:messageId", {
+  HttpApiEndpoint.delete("experimental.session.takeBack", "/api/experimental/session/:sessionId/queue/:messageId", {
     params: Schema.Struct({ sessionId: sessionParam, messageId: IntFromQuery }),
     success: Session.TakenBack,
     error: [Forbidden, SessionNotFound, Session.MessageNotQueued, ...LINE_ERRORS],
@@ -442,9 +442,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Only a message the person sent. Answers its text and files, in the form session.send takes, to change and send again.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.request.list", "/api/experimental/session/:sessionId/request", {
+  HttpApiEndpoint.get("experimental.session.requests", "/api/experimental/session/:sessionId/request", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Request.List,
+    success: Page("SessionRequests", Request.Info),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
     described("List what a session's harness asks the person", "user", {
@@ -452,16 +452,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Open permission requests, questions and plans to approve, with the harness's own choices. session.request.changed on event.subscribe says when to read again. The harness's terminal shows the same, and the first answer counts.",
     }),
   ),
-  HttpApiEndpoint.post(
-    "experimental.session.request.answer",
-    "/api/experimental/session/:sessionId/request/:requestId",
-    {
-      params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
-      payload: Request.Answer,
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
-    },
-  ).pipe(
+  HttpApiEndpoint.post("experimental.session.answer", "/api/experimental/session/:sessionId/request/:requestId", {
+    params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
+    payload: Request.Answer,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
+  }).pipe(
     described("Answer what a session's harness asks the person", "user", {
       description: "Gives the person's answer to the harness, which applies its own rules to it.",
     }),
@@ -498,7 +494,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "What the running harness reports: the model and effort in use, how full the context is, and the commands and skills it has. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
     }),
   ),
-  HttpApiEndpoint.post("experimental.session.chat.control", "/api/experimental/session/:sessionId/chat", {
+  HttpApiEndpoint.post("experimental.session.control", "/api/experimental/session/:sessionId/chat", {
     params: Schema.Struct({ sessionId: sessionParam }),
     payload: Chat.Control,
     success: HttpApiSchema.NoContent,
@@ -509,7 +505,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Hands it to the running harness, which does it at once or when its turn ends; experimental.session.chat has the new model and effort then. harness.models lists the models.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.transcript.live", "/api/experimental/session/:sessionId/transcript/live", {
+  HttpApiEndpoint.get("experimental.session.live", "/api/experimental/session/:sessionId/transcript/live", {
     params: Schema.Struct({ sessionId: sessionParam }),
     success: HttpApiSchema.StreamSse({ data: Transcript.Live, keepAlive: "15 seconds" }),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],

@@ -77,6 +77,7 @@ export interface TranscriptSource {
 export type TranscriptReader = (
   source: TranscriptSource,
   from: number,
+  onePart?: boolean,
 ) => Effect.Effect<ReadonlyArray<Transcript.Message>>
 
 export interface HarnessRequest {

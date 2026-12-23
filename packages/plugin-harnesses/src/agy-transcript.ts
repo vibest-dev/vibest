@@ -1,8 +1,8 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { creating, patchOf, replacing } from "./patch.ts"
-import { type FileChange, type Step as Done, transcriptBuilder } from "./transcript.ts"
+import { type FileChange, overwriting, patchOf, replacing } from "./patch.ts"
+import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
   type: Schema.String,
@@ -49,7 +49,7 @@ const agyEdits = ({ toolName, input }: Done): ReadonlyArray<FileChange> => {
   switch (toolName) {
     case "write_file":
     case "write_to_file":
-      return [{ path, patch: creating(path, T.field(input, ["Content", "CodeContent"]) ?? "") }]
+      return [overwriting(path, T.field(input, ["Content", "CodeContent"]) ?? "")]
     case "edit_file":
     case "replace_file_content":
       return [{ path, patch: patchOf(path, [replaced(input)]) }]

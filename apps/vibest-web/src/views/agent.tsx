@@ -3,7 +3,6 @@ import { useNavigate } from "@tanstack/react-router"
 import type { Draft } from "@vibest/app-api/api"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
-import { useQueue } from "@vibest/app-api/queue"
 import { useRequests } from "@vibest/app-api/requests"
 import { type Row, rowsOf, type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
 import type { Request } from "@vibest/schema/request"
@@ -88,6 +87,7 @@ interface AgentProps {
 interface Edits {
   readonly added: number
   readonly removed: number
+  readonly removedUnknown: boolean
   readonly partial: boolean
 }
 
@@ -165,9 +165,11 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
               <Text mono nowrap size="xs" tone="success">
                 +{edits.added}
               </Text>
-              <Text mono nowrap size="xs" tone="destructive">
-                −{edits.removed}
-              </Text>
+              {edits.removedUnknown ? null : (
+                <Text mono nowrap size="xs" tone="destructive">
+                  −{edits.removed}
+                </Text>
+              )}
             </Inline>
           )}
           {archived ? null : (
@@ -523,9 +525,11 @@ function PartView({ row: { part, opens }, role, sender, where }: PartProps) {
           <Text size="xs" tone="success">
             +{part.data.added}
           </Text>
-          <Text size="xs" tone="destructive">
-            −{part.data.removed}
-          </Text>
+          {part.data.removedUnknown ? null : (
+            <Text size="xs" tone="destructive">
+              −{part.data.removed}
+            </Text>
+          )}
         </>
       )
 
@@ -664,13 +668,13 @@ function useConversation(
   const {
     transcript,
     writing,
+    queue,
     failed: unread,
     loadOlder,
     echo,
     unecho,
   } = useTranscript(where.sessionId, where.environmentId)
 
-  const queue = useQueue(where)
   const requests = useRequests(where)
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
@@ -701,8 +705,6 @@ function useConversation(
     mutationFn: ({ messageId }: { readonly messageId: number; readonly sendNow: boolean }) =>
       api.takeBack({ ...where, messageId }),
     onSuccess: (draft, { sendNow }) => {
-      unecho(draft.text)
-
       if (sendNow) send.mutate({ ...draft, delivery: "steer" })
       else putBack(draft)
     },
@@ -722,8 +724,6 @@ function useConversation(
 
     setFiles((attached) => [...attached, ...read])
   }
-
-  const echoes = (transcript?.echoes ?? []).filter((echoed) => !queue.some((message) => message.text === echoed))
 
   useLayoutEffect(() => {
     const el = scroller.current
@@ -755,6 +755,7 @@ function useConversation(
   const edits = {
     added: edited.reduce((n, e) => n + e.added, 0),
     removed: edited.reduce((n, e) => n + e.removed, 0),
+    removedUnknown: edited.some((e) => e.removedUnknown),
     partial: transcript !== null && transcript.before !== null,
   }
 
@@ -765,14 +766,14 @@ function useConversation(
         unread ? null : (
           <Text tone="muted">Loading…</Text>
         )
-      ) : transcript.messages.length + echoes.length + queue.length === 0 ? (
+      ) : transcript.messages.length + transcript.echoes.length + queue.length === 0 ? (
         <Text tone="muted">No messages yet.</Text>
       ) : null}
       {transcript?.messages.map((message) => (
         <MessageView delegation={delegation} key={message.id} message={message} where={where} />
       ))}
       {writing.length === 0 ? null : <WritingView parts={writing} />}
-      {echoes.map((message, i) => (
+      {transcript?.echoes.map((message, i) => (
         <ChatTurn key={i} role="user">
           <Message from="me" meta="Sent">
             {message}

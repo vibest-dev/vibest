@@ -6912,7 +6912,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.queue.remove",
+        "operationId": "experimental.session.takeBack",
         "parameters": [
           {
             "name": "sessionId",
@@ -7062,16 +7062,13 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | MessageNotQueued | EnvironmentNotFound | EndpointNotFound",
+            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MessageNotQueuedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
@@ -7085,11 +7082,14 @@
             }
           },
           "409": {
-            "description": "EnvironmentIncompatible | ProtocolRejected",
+            "description": "MessageNotQueued | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageNotQueuedEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
                     },
@@ -7151,7 +7151,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.request.list",
+        "operationId": "experimental.session.requests",
         "parameters": [
           {
             "name": "sessionId",
@@ -7379,7 +7379,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.request.answer",
+        "operationId": "experimental.session.answer",
         "parameters": [
           {
             "name": "sessionId",
@@ -7513,16 +7513,13 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | RequestNotOpen | EnvironmentNotFound | EndpointNotFound",
+            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestNotOpenEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
@@ -7536,11 +7533,14 @@
             }
           },
           "409": {
-            "description": "EnvironmentIncompatible | ProtocolRejected",
+            "description": "RequestNotOpen | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RequestNotOpenEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
                     },
@@ -7902,7 +7902,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.transcript.live",
+        "operationId": "experimental.session.live",
         "parameters": [
           {
             "name": "sessionId",
@@ -43468,6 +43468,13 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "removedUnknown": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                   }
                 },
                 "required": [
@@ -43855,6 +43862,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "removedUnknown": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ],
+                  "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                 }
               },
               "required": [
@@ -44194,10 +44208,14 @@
             "items": {
               "$ref": "#/components/schemas/SessionRequest"
             }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
           }
         },
         "required": [
-          "data"
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },
@@ -44243,6 +44261,13 @@
             "type": "string",
             "description": "Markdown"
           },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What a yes allows beyond the text shown, one plain line each: a client shows them all"
+          },
           "options": {
             "type": "array",
             "items": {
@@ -44253,6 +44278,7 @@
         "required": [
           "type",
           "plan",
+          "facts",
           "options"
         ],
         "additionalProperties": false
@@ -44373,7 +44399,14 @@
           },
           "detail": {
             "type": "string",
-            "description": "What would run: the command, the patch of an edit, else the tool's input as JSON"
+            "description": "What would run: the command, the patch of an edit or the content of a file to write, or the tool's whole input as JSON when they would not say all of it"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What a yes allows beyond the text shown, one plain line each: a client shows them all"
           },
           "options": {
             "type": "array",
@@ -44388,6 +44421,7 @@
           "kind",
           "title",
           "detail",
+          "facts",
           "options"
         ],
         "additionalProperties": false
@@ -44478,10 +44512,14 @@
             "items": {
               "$ref": "#/components/schemas/SessionQueuedMessage"
             }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
           }
         },
         "required": [
-          "data"
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },

@@ -48,7 +48,14 @@ export type ToolPart = typeof ToolPart.Type
 
 const ofStep = { toolCallId: Schema.optionalKey(Schema.String) }
 
-const FileCounts = Schema.Struct({ path: Schema.String, added: Schema.Int, removed: Schema.Int })
+const FileCounts = Schema.Struct({
+  path: Schema.String,
+  added: Schema.Int,
+  removed: Schema.Int,
+  removedUnknown: Schema.optionalKey(Schema.Literal(true)).annotate({
+    description: "The harness overwrote the file without saying what was in it: show no count of removed lines",
+  }),
+})
 
 export const Edit = Schema.Struct({ ...ofStep, ...FileCounts.fields })
 

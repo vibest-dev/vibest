@@ -1,8 +1,9 @@
 import { focusManager } from "@tanstack/react-query"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
+import { useQueue } from "./queue.ts"
 
 type Message = Schema.Message
 
@@ -96,6 +97,7 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
 
 export const useTranscript = (sessionId: string, environmentId: string) => {
   const { api, live } = useApp()
+  const queue = useQueue({ sessionId, environmentId })
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
   const [writing, setWriting] = useState(NOTHING)
@@ -184,8 +186,10 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
       following = new AbortController()
       show(NOTHING)
 
-      if (focusManager.isFocused())
-        void api.followText(sessionId, environmentId, write, following.signal).catch(() => undefined)
+      if (!focusManager.isFocused()) return
+
+      readNewer()
+      void api.followText(sessionId, environmentId, write, following.signal).catch(() => undefined)
     }
 
     follow()
@@ -202,6 +206,13 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     }
   }, [api, enqueue, live, readNewer, environmentId, sessionId])
 
+  useLayoutEffect(() => {
+    const known = current.current
+    const echoes = known?.echoes.filter((echo) => !queue.some(({ text }) => text === echo)) ?? []
+
+    if (known !== null && echoes.length < known.echoes.length) commit({ ...known, echoes })
+  }, [queue])
+
   const unecho = useCallback((text: string) => {
     const known = current.current
 
@@ -212,5 +223,5 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     if (at !== -1) commit({ ...known, echoes: known.echoes.filter((_, i) => i !== at) })
   }, [])
 
-  return { transcript, writing, failed, loadOlder, echo, unecho }
+  return { transcript, writing, queue, failed, loadOlder, echo, unecho }
 }
