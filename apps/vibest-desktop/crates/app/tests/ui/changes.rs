@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{Entity, TestAppContext, Window, WindowHandle};
+use gpui_kit::{AppContext, Entity, TestAppContext, Window, WindowHandle};
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
