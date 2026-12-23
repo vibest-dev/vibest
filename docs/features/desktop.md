@@ -20,6 +20,11 @@ project, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. A question that 
 Every project once, merged across the machines it is on, with its open sessions, and each machine with its status. A
 machine that needs a login offers the command.
 
+Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
+name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
+its project finds a session too. `cmd-/` lists the shortcuts with the keys they have now. A command that does nothing
+where you are is in none of them.
+
 ## Panel
 
 The open project's pages. Overview leads to its agents and issues, Agents lists those under the open conversation, and
