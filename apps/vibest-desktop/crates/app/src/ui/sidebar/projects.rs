@@ -1,27 +1,200 @@
-//! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it.
+//! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
+//! done with a project here: adding it, starting a session in it, archiving it.
 
+use std::path::Path;
 use std::time::Duration;
 
 use gpui_kit::base::{HoverCard, TestSupportExt as _};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::{IconName, h_flex, v_flex};
 use gpui_kit::{
-    Anchor, AnyElement, App, Div, Entity, InteractiveElement, IntoElement, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div,
+    Anchor, AnyElement, App, ClickEvent, ClipboardItem, Context, Div, Entity, InteractiveElement, IntoElement,
+    ParentElement, PathPromptOptions, Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
-use vibest_state::groups::ProjectGroup;
-use vibest_state::project_card;
+use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
+use vibest_api::{Error, Target};
+use vibest_state::confirm_text::confirm_title;
+use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::project_card::{self, archive_asks, archive_failure};
+use vibest_state::project_tabs::TabEntry;
 
-use super::{row, title};
+use super::{Sidebar, row, title};
 use crate::glass;
 use crate::live::now;
 use crate::model::ago;
 use crate::store::{Page, Store};
 use crate::style::{META, RADIUS, palette, scaled};
-use crate::ui::parts::{color, group_status, id, machine_icon, status_word, tile};
+use crate::ui::overlay::confirm::confirm;
+use crate::ui::overlay::toast;
+use crate::ui::parts::{color, group_status, icon_button, id, machine_icon, status_word, tile};
 
 const TILE: f32 = 22.;
 const CARD_WIDTH: f32 = 280.;
 const CARD_DELAY: Duration = Duration::from_millis(500);
+/// How long Control is held before the projects show their numbers.
+const NUMBERS_DELAY: Duration = Duration::from_secs(2);
+/// The projects a key opens: Control with their number.
+const NUMBERED: usize = 9;
+
+impl Sidebar {
+    /// Follows the Control key.
+    pub fn control(&mut self, held: bool, cx: &mut Context<Self>) {
+        if held == self.control.is_some() {
+            return;
+        }
+        self.numbered = false;
+        self.control = held.then(|| {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(NUMBERS_DELAY).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.numbered = true;
+                    cx.notify();
+                });
+            })
+        });
+        cx.notify();
+    }
+
+    /// Asks for a folder and makes it a project on this machine.
+    pub(super) fn add_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Add project".into()),
+        });
+        let client = self.store.read(cx).client().clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(folders))) = picked.await else { return };
+            let Some(folder) = folders.first() else { return };
+            let input = ProjectAddInput {
+                directory: folder.to_string_lossy().into_owned(),
+            };
+            let added = client.project_add(&Target::default(), &input).await;
+            let _ = this.update_in(cx, |this, window, cx| match added {
+                Ok(project) => {
+                    this.added = Some(project.project_id.to_string());
+                    this.open_added(cx);
+                }
+                Err(error) => toast::failed("Couldn't add the project", error.message(), window, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Shows the project that was just added, once the lists have it: its start page while it has no session.
+    pub(super) fn open_added(&mut self, cx: &mut Context<Self>) {
+        let Some(added) = &self.added else { return };
+        let listed = self.store.read(cx).groups().iter().find_map(|group| {
+            let here = |m: &&ProjectMember| m.place.label.is_none() && m.project.id() == added;
+            let member = group.members.iter().find(here)?;
+            let environment_id = member.place.environment_id.clone();
+            Some((group.key.clone(), environment_id, group.tops.is_empty()))
+        });
+        let Some((key, environment_id, new)) = listed else {
+            return;
+        };
+        self.added = None;
+        self.store.update(cx, |store, cx| match new {
+            true => store.open_start(&key, Some(&environment_id), cx),
+            false => store.open(Page::Project(key), cx),
+        });
+    }
+
+    /// Archives a project on each of its machines. The first refusal ends it: one because of live sessions asks whether
+    /// they go too.
+    fn archive(&mut self, key: &str, force: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let Some(group) = store.group_of(key) else { return };
+        let (key, label) = (key.to_string(), group.label.clone());
+        let members = group.members.clone();
+        let client = store.client().clone();
+        let input = ProjectArchiveInput {
+            force: force.then_some(true),
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            for ProjectMember { place, project } in members {
+                let on = Target::environment(&place.environment_id);
+                let Err(error) = client.project_archive(&on, project.id(), &input).await else {
+                    continue;
+                };
+                let _ = this.update_in(cx, |_, window, cx| {
+                    let asks = matches!(
+                        &error,
+                        Error::Api { tag, reason, .. } if archive_asks(force, tag, reason.as_deref())
+                    );
+                    if !asks {
+                        toast::failed(archive_failure(place.label.as_deref()), error.message(), window, cx);
+                        return;
+                    }
+                    let sidebar = cx.entity();
+                    confirm(
+                        confirm_title("Archive", &label),
+                        "It still has live sessions. Archive them too?",
+                        "Archive",
+                        move |window, cx| sidebar.update(cx, |this, cx| this.archive(&key, true, window, cx)),
+                        window,
+                        cx,
+                    );
+                });
+                return;
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.store.update(cx, |store, cx| {
+                    if *store.page() == Page::Project(key) {
+                        store.open(Page::Home, cx);
+                    }
+                });
+            });
+        })
+        .detach();
+    }
+}
+
+/// The menu of the right mouse button on a project.
+fn project_menu(menu: PopupMenu, sidebar: &Entity<Sidebar>, key: &str, cx: &App) -> PopupMenu {
+    let store = &sidebar.read(cx).store;
+    let shown = store.read(cx);
+    let Some(group) = shown.group_of(key) else { return menu };
+    let item = |label: &'static str, icon: IconName| PopupMenuItem::new(label).icon(icon);
+    let folder = |member: &ProjectMember| member.project.project.directory.clone();
+    let mut menu = menu
+        .item(item("New session…", IconName::Plus).on_click(new_session(store, key)))
+        .separator();
+    if let Some(folder) = group.members.first().map(folder) {
+        menu = menu.item(
+            item("Copy path", IconName::Copy)
+                .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(folder.clone()))),
+        );
+    }
+    if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
+        menu = menu.item(
+            item("Open in Finder", IconName::Folder).on_click(move |_, _, cx| cx.open_with_system(Path::new(&folder))),
+        );
+    }
+    let extra = shown.tabs(key).iter().filter(|tab| tab.closable());
+    let extra: Vec<String> = extra.map(TabEntry::key).collect();
+    if !extra.is_empty() {
+        let key = key.to_string();
+        let close = Store::on(store, move |store, cx| {
+            for tab in &extra {
+                store.close_tab(&key, tab, cx);
+            }
+        });
+        menu = menu.item(item("Close extra tabs", IconName::Close).on_click(close));
+    }
+    let (sidebar, key) = (sidebar.clone(), key.to_string());
+    menu.separator()
+        .item(item("Archive project", IconName::Inbox).on_click(move |_, window, cx| {
+            sidebar.update(cx, |this, cx| this.archive(&key, false, window, cx));
+        }))
+}
+
+/// Opens the project's start page, where a session starts.
+fn new_session(store: &Entity<Store>, key: &str) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<> {
+    let key = key.to_string();
+    Store::on(store, move |store, cx| store.open_start(&key, None, cx))
+}
 
 /// What the card beside a project says: its machines and folders, its agents, and when one was last active.
 fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> {
@@ -78,23 +251,57 @@ fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> 
         )
 }
 
-/// A project; `on` while it is the one on screen.
-pub fn project_row(store: &Entity<Store>, group: &ProjectGroup, on: bool, cx: &App) -> AnyElement {
+/// The project at this place of the list; `on` while it is the one on screen. Its right end says its status, starts a
+/// session under the pointer, and is its number while Control is held.
+pub fn project_row(sidebar: &Sidebar, group: &ProjectGroup, at: usize, on: bool, cx: &Context<Sidebar>) -> AnyElement {
+    let store = &sidebar.store;
     let key = group.key.clone();
+    let end = if sidebar.numbered && at < NUMBERED {
+        let number = div()
+            .id(id(format!("project-number-{key}")))
+            .flex_none()
+            .text_size(scaled(META))
+            .text_color(color(palette(cx).dim))
+            .child(format!("⌃{}", at + 1));
+        Some(number.test_support().into_any_element())
+    } else if sidebar.hovered.as_ref() == Some(&key) {
+        let label = format!("New session in {}", group.label);
+        let button = icon_button(format!("new-session-{key}"), "plus", &label, false, cx);
+        let button = button.on_click(new_session(store, &key));
+        Some(button.test_support().into_any_element())
+    } else {
+        status_word(group_status(group), cx)
+    };
     let row = row(format!("project-{key}"), on, cx)
         .child(tile(&group.label, store.read(cx).favicon(group), TILE))
         .child(title(group.label.clone(), cx))
-        .children(status_word(group_status(group), cx))
+        .children(end)
+        .on_hover(cx.listener({
+            let key = key.clone();
+            move |this, over: &bool, _, cx| {
+                if *over {
+                    this.hovered = Some(key.clone());
+                } else if this.hovered.as_ref() == Some(&key) {
+                    this.hovered = None;
+                }
+                cx.notify();
+            }
+        }))
         .on_click(Store::on(store, {
             let key = key.clone();
             move |store, cx| store.open(Page::Project(key.clone()), cx)
-        }));
+        }))
+        .test_support()
+        .context_menu({
+            let (sidebar, key) = (cx.entity(), key.clone());
+            move |menu, _, cx| project_menu(menu, &sidebar, &key, cx)
+        });
     let store = store.clone();
     HoverCard::new(id(format!("project-hover-{key}")))
         .anchor(Anchor::LeftCenter)
         .open_delay(CARD_DELAY)
         .close_delay(Duration::ZERO)
-        .trigger(row.test_support())
+        .trigger(row)
         .content(move |_, _, cx| {
             let store = store.read(cx);
             match store.group_of(&key) {
