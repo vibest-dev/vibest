@@ -16,7 +16,7 @@ use super::ChatView;
 use super::line::{Strip, line_counts, says, sign};
 use crate::live::now;
 use crate::style::{
-    CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, palette, scaled, themed,
+    CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, MONO, RADIUS, palette, scaled, themed,
 };
 use crate::theme::Palette;
 use crate::ui::panel::open_session;

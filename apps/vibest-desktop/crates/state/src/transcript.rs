@@ -368,7 +368,8 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
             Part::Edit { data } => {
                 change_step(turn, &data.tool_call_id, |kind| {
                     if let StepKind::Edit { added, removed, .. } = kind {
-                        (*added, *removed) = (*added + data.added, *removed + data.removed);
+                        *added += data.added;
+                        *removed += data.removed;
                     }
                 });
                 continue;
