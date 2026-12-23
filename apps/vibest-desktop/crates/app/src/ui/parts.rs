@@ -2,6 +2,7 @@
 //! card.ts, mark-tile.ts, tool-tile.ts).
 
 use std::cell::Cell;
+use std::f32::consts::TAU;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -12,9 +13,10 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, ScrollHandle, SharedString, Size,
-    Stateful, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, percentage, px, white,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty,
+    FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, ScrollHandle,
+    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, percentage,
+    px, white,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::file_meta::{FileVisualKind, file_visual};
@@ -29,8 +31,8 @@ use crate::motion;
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE, hex, palette,
-    scaled, themed,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
+    hex, palette, scaled, themed,
 };
 use crate::theme::Palette;
 
@@ -136,10 +138,11 @@ pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, 
         .inset();
     tab.rounded(scaled(RADIUS))
         .focus_visible(move |s| s.shadow(vec![ring]))
-        .when(on, |el| el.text_color(foreground))
-        .when(!on, |el| {
-            el.text_color(color(p.muted))
-                .hover(move |s| s.bg(hover).text_color(foreground))
+        .text_color(if on { foreground } else { color(p.muted) })
+        // GPUI only notices that the pointer leaves an element with a hover style, so the selected tab has one too.
+        .hover(move |s| match on {
+            true => s,
+            false => s.bg(hover).text_color(foreground),
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
@@ -173,10 +176,19 @@ pub fn machine_icon(state: &Watched, environment_id: &str) -> Icon {
     icon(name, INLINE_ICON)
 }
 
-/// A tooltip with this text.
+/// A tooltip with this text, which stays away while a menu is open.
 pub fn tip<E: StatefulInteractiveElement>(el: E, text: impl Into<SharedString>) -> E {
     let text = text.into();
-    el.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
+    el.tooltip(move |window, cx| {
+        let in_menu = window
+            .context_stack()
+            .iter()
+            .any(|context| context.contains("PopupMenu"));
+        match in_menu {
+            true => cx.new(|_| Empty).into(),
+            false => Tooltip::new(text.clone()).build(window, cx),
+        }
+    })
 }
 
 /// A 24 px square button with a 16 px icon; `on` shows it pressed.
@@ -388,6 +400,26 @@ impl Reveal {
     }
 }
 
+/// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
+pub fn working_mark(p: &Palette) -> impl IntoElement + use<> {
+    let tone = color(p.working);
+    let dot = move |at: f32, place: usize| {
+        let wave = ((at - place as f32 / 5.) * TAU).cos();
+        div().size(scaled(2.)).rounded_full().bg(tone.opacity(0.6 + 0.4 * wave))
+    };
+    v_flex().flex_none().gap(scaled(1.)).with_animation(
+        "working",
+        Animation::new(motion::SPINNER_TURN).repeat_synced().with_steps(12),
+        move |mark, at| {
+            mark.children((0..3).map(|row| {
+                h_flex()
+                    .gap(scaled(1.))
+                    .children((0..3).map(|column| dot(at, row + column)))
+            }))
+        },
+    )
+}
+
 /// The colour a status is drawn in (STATUS_TONE).
 pub fn tone(status: AgentStatus, cx: &App) -> Hsla {
     let p = palette(cx);
@@ -400,14 +432,18 @@ pub fn tone(status: AgentStatus, cx: &App) -> Hsla {
     })
 }
 
-/// A status word such as Done, in its colour; nothing for a status that shows none.
+/// A status word such as Done, in its colour, with the moving mark before Working; nothing for a status that shows none.
 pub fn status_word(status: AgentStatus, cx: &App) -> Option<AnyElement> {
     let label = status_label_of(status)?;
     Some(
-        div()
+        h_flex()
             .flex_none()
+            .gap(scaled(INLINE_GAP_TIGHT))
             .text_size(scaled(META))
             .text_color(tone(status, cx))
+            .when(status == AgentStatus::Working, |word| {
+                word.child(working_mark(palette(cx)))
+            })
             .child(label)
             .into_any_element(),
     )

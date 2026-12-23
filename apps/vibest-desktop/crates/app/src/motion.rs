@@ -1,10 +1,18 @@
 //! How long the window's parts move, and along which curve. GPUI Kit shows the end at once when the system asks for
 //! reduced motion.
 
-use std::time::Duration;
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use gpui_kit::base::motion::{Easing, Spring, Transition, TransitionId, spring};
-use gpui_kit::{App, Window};
+use gpui_kit::base::ElementExt as _;
+use gpui_kit::base::motion::{Easing, MotionReveal, Spring, Transition, TransitionId, spring};
+use gpui_kit::{
+    AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, Pixels, SharedString, Styled, Window, div,
+};
+
+use crate::style::scaled;
 
 /// Colours, and text that takes another's place.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -42,4 +50,119 @@ pub fn opened(pane: impl Into<TransitionId>, open: bool, window: &mut Window, cx
 /// A way to a new place that takes this long.
 pub fn glide(time: Duration) -> Transition {
     Transition::new(time).easing(GLIDE)
+}
+
+#[derive(Clone, Copy)]
+enum Way {
+    In,
+    Out,
+}
+
+/// The rows of a list. One that comes or goes while the list is looked at opens or closes in its place.
+pub struct Rows<T, L = String> {
+    list: Option<L>,
+    rows: Vec<Row<T>>,
+}
+
+pub struct Row<T> {
+    key: String,
+    pub item: T,
+    /// Its height when it last stood.
+    height: Rc<Cell<Pixels>>,
+    /// Which way it is on, and when it gets there.
+    moving: Option<(Way, Instant)>,
+}
+
+impl<T, L> Default for Rows<T, L> {
+    fn default() -> Self {
+        Self {
+            list: None,
+            rows: vec![],
+        }
+    }
+}
+
+impl<T, L: PartialEq> Rows<T, L> {
+    /// Takes the items there are now, each with its key. `list` names what they belong to: the rows of another list, and
+    /// those after a None, which is a list that is not known just now, are there at once.
+    pub fn follow(&mut self, list: Option<L>, items: impl IntoIterator<Item = (String, T)>, cx: &App) -> &[Row<T>] {
+        let now = cx.background_executor().now();
+        let moves = list.is_some() && self.list == list && !cx.reduce_motion();
+        self.list = list;
+        let before = std::mem::take(&mut self.rows).into_iter().enumerate();
+        let mut before: HashMap<String, (usize, Row<T>)> =
+            before.map(|(at, row)| (row.key.clone(), (at, row))).collect();
+        for (key, item) in items {
+            let (height, moving) = match before.remove(&key) {
+                Some((_, row)) => match row.moving {
+                    Some((Way::Out, _)) => (row.height, Some((Way::In, now + BASE))),
+                    moving => (row.height, moving.filter(|(_, end)| *end > now)),
+                },
+                None => (Rc::default(), Some((Way::In, now + BASE))),
+            };
+            self.rows.push(Row {
+                key,
+                item,
+                height,
+                moving: moving.filter(|_| moves),
+            });
+        }
+        let mut gone: Vec<(usize, Row<T>)> = before.into_values().filter(|_| moves).collect();
+        gone.sort_by_key(|(at, _)| *at);
+        for (at, row) in gone {
+            let end = match row.moving {
+                Some((Way::Out, end)) => end,
+                _ => now + BASE,
+            };
+            if end > now {
+                let moving = Some((Way::Out, end));
+                self.rows.insert(at.min(self.rows.len()), Row { moving, ..row });
+            }
+        }
+        &self.rows
+    }
+
+    /// The rows as `follow` left them.
+    pub fn rows(&self) -> &[Row<T>] {
+        &self.rows
+    }
+
+    pub fn by_key(&self) -> HashMap<&str, &Row<T>> {
+        self.rows.iter().map(|row| (row.key.as_str(), row)).collect()
+    }
+}
+
+impl<T> Row<T> {
+    /// Draws the row in a list that leaves `gap` between its rows.
+    pub fn draw(&self, gap: f32, row: AnyElement, window: &Window, cx: &App) -> Div {
+        let place = div().flex_none().w_full();
+        let Some((way, end)) = self.moving else {
+            let height = self.height.clone();
+            return place
+                .on_prepaint(move |bounds, _, _| height.set(bounds.size.height))
+                .child(row);
+        };
+        window.request_animation_frame();
+        let left = end.saturating_duration_since(cx.background_executor().now());
+        let gone = left.as_secs_f32() / BASE.as_secs_f32();
+        let open = match way {
+            Way::In => ENTER.sample(1. - gone),
+            Way::Out => 1. - EXIT.sample(1. - gone),
+        };
+        let place = place.opacity(open).mb(scaled(-gap * (1. - open)));
+        match way {
+            Way::In => {
+                let name = SharedString::from(format!("comes-{}", self.key));
+                let row = div().w_full().child(row).into_any_element();
+                place.child(MotionReveal::new(name, open, row))
+            }
+            // What is on its way out takes no press.
+            Way::Out => place
+                .relative()
+                .h(self.height.get() * open)
+                .overflow_hidden()
+                .child(row)
+                .child(div().absolute().inset_0().occlude()),
+        }
+    }
 }

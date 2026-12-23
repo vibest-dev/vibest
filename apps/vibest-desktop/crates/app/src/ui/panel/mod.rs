@@ -39,7 +39,9 @@ use super::shell::bar_beside_lights;
 use crate::keys::CloseTab;
 use crate::motion;
 use crate::store::{PanelMode, Store};
-use crate::style::{BODY, HIT_BOX, INLINE_ICON, LIGHTS_INSET, META, TAB_HEIGHT, palette, scaled, themed, zoom};
+use crate::style::{
+    BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, LIGHTS_INSET, META, TAB_HEIGHT, palette, scaled, themed, zoom,
+};
 use crate::theme::Palette;
 
 const CLOSE_SLOT: f32 = 16.;
@@ -246,22 +248,32 @@ impl PanelTabs {
             .when(dragged.is_some() && dragged == built_in, |body| body.opacity(0.6))
             .child(glyph)
             .child(
-                div()
+                // One line high: the word wraps out of sight when the name takes the room.
+                h_flex()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .when(preview, |title| title.italic())
-                    .child(title),
+                    .h(scaled(HIT_BOX))
+                    .line_height(scaled(HIT_BOX))
+                    .gap_x(scaled(INLINE_GAP))
+                    .flex_wrap()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .max_w_full()
+                            .truncate()
+                            .when(preview, |title| title.italic())
+                            .child(title),
+                    )
+                    .when(preview && !size.compact, |text| {
+                        text.child(
+                            div()
+                                .flex_none()
+                                .text_size(scaled(META))
+                                .text_color(color(p.muted))
+                                .child("Preview"),
+                        )
+                    }),
             )
-            .when(preview && !size.compact, |body| {
-                body.child(
-                    div()
-                        .flex_none()
-                        .text_size(scaled(META))
-                        .text_color(color(p.muted))
-                        .child("Preview"),
-                )
-            })
             .children(slot)
             .when_some(built_in, |body, tab| {
                 body.on_drag(tab, |_, _, _, cx| cx.new(|_| Empty))

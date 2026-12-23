@@ -12,11 +12,13 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Task, Window, div, px, transparent_black,
 };
+use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::machine_link_rows;
 
 use super::feedback::connection_note;
 use super::parts::{Reveal, color, drag_area, icon, icon_button, id};
 use super::shell::sidebar_toggle;
+use crate::motion::Rows;
 use crate::store::{Page, Store};
 use crate::style::{
     BAR_TOP, BODY, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, SIDEBAR_FOOTER, SIDEBAR_HEADER, palette,
@@ -28,11 +30,14 @@ use projects::project_row;
 /// projects-view.ts and sidebar.ts.
 const ROW: f32 = 32.;
 const HEADING: f32 = 32.;
+const ROW_GAP: f32 = 4.;
 const HUB_TOP: f32 = 8.;
 const BOTTOM: f32 = 16.;
 
 pub struct Sidebar {
     store: Entity<Store>,
+    /// The projects, without their sessions.
+    projects: Rows<ProjectGroup, ()>,
     /// The projects and machines, scrolled to the project on screen.
     lists: Reveal,
     /// The project under the pointer.
@@ -47,13 +52,17 @@ pub struct Sidebar {
 
 impl Sidebar {
     pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |this, _, cx| {
+        cx.observe(&store, |this, store, cx| {
+            if !store.read(cx).sidebar_open() {
+                this.projects = Rows::default();
+            }
             this.open_added(cx);
             cx.notify();
         })
         .detach();
         Self {
             store,
+            projects: Rows::default(),
             lists: Reveal::default(),
             hovered: None,
             added: None,
@@ -185,13 +194,23 @@ impl Render for Sidebar {
         self.numbered &= window.modifiers().control;
         let store = self.store.read(cx);
         let open = store.group().map(|group| group.key.clone());
-        let at = store
-            .groups()
-            .iter()
-            .position(|group| Some(&group.key) == open.as_ref());
+        let state = &store.snapshot().state;
+        let groups = store.groups();
+        let listed = groups.iter().map(|group| {
+            let project = ProjectGroup {
+                key: group.key.clone(),
+                label: group.label.clone(),
+                members: group.members.clone(),
+                tops: vec![],
+                sessions: vec![],
+            };
+            (group.key.clone(), project)
+        });
+        self.projects.follow(state.note.is_empty().then_some(()), listed, cx);
+        let rows = self.projects.rows();
+        let at = rows.iter().position(|row| Some(&row.item.key) == open.as_ref());
         // The projects follow their heading in the list.
         self.lists.show(open.clone().zip(at.map(|at| at + 1)));
-        let state = &store.snapshot().state;
         let hubs = [
             hub_row(
                 Page::Attention,
@@ -219,12 +238,13 @@ impl Render for Sidebar {
                 .text_color(color(palette(cx).muted))
                 .child("No vibest projects yet.")
         });
-        let projects: Vec<AnyElement> = store
-            .groups()
-            .iter()
-            .enumerate()
-            .map(|(at, group)| project_row(self, group, at, open.as_ref() == Some(&group.key), cx))
-            .collect();
+        let projects = rows.iter().map(|row| {
+            let at = groups.iter().position(|group| group.key == row.item.key);
+            let group = at.map_or(&row.item, |at| &groups[at]);
+            let on = open.as_ref() == Some(&group.key);
+            row.draw(ROW_GAP, project_row(self, group, at, on, cx), window, cx)
+        });
+        let projects: Vec<Div> = projects.collect();
         let links = match state.note.is_empty() {
             true => machine_link_rows(&state.environments),
             false => vec![],
@@ -248,7 +268,7 @@ impl Render for Sidebar {
                             .id("sidebar-lists")
                             .flex_1()
                             .min_h_0()
-                            .gap(scaled(4.))
+                            .gap(scaled(ROW_GAP))
                             .overflow_y_scroll()
                             .track_scroll(&self.lists.scroll)
                             .child(heading("Projects", state.note.clone(), add_project, cx))

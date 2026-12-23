@@ -7,7 +7,7 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Side, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Animation, AnimationExt as _, AnyElement, AppContext as _, Context, Div, Entity, FontWeight, HighlightStyle,
@@ -29,7 +29,7 @@ use vibest_state::panel_tabs::PanelTab;
 
 use super::{change, open_session};
 use crate::live::now;
-use crate::motion;
+use crate::motion::{self, Row, Rows};
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, CARD_ROW_HEIGHT, CARD_STACK_GAP, CHROME_ICON, COLUMN_WIDTH, CONTROL_INSET_X,
@@ -43,6 +43,7 @@ use crate::ui::parts::{Chevron, hover_fill, icon, icon_button, id, pane_text, sm
 
 /// A column of the board; a folded one has the plain width.
 const BOARD_COLUMN: f32 = COLUMN_WIDTH + 48.;
+const LIST_GAP: f32 = 2.;
 
 pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Issues::new(store, window, cx)).into());
 
@@ -92,6 +93,8 @@ pub struct Issues {
     reads: Reads,
     /// The group whose heading was clicked last.
     unfolded: Option<String>,
+    /// The issues by status, so that one whose status changes goes and comes.
+    moves: Rows<IssueInfo, ((String, String), IssueFilter)>,
     /// How many matches the last frame showed.
     hits: usize,
     page: ScrollHandle,
@@ -132,6 +135,7 @@ impl Issues {
             links: Links::default(),
             reads: Reads::default(),
             unfolded: None,
+            moves: Rows::default(),
             hits: 0,
             page: ScrollHandle::new(),
             columns: ISSUE_ORDER
@@ -163,6 +167,7 @@ impl Issues {
         let filter = self.filter(cx);
         let store = self.store.read(cx);
         let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
+            self.moves = Rows::default();
             return;
         };
         let member = &data.member;
@@ -409,7 +414,13 @@ impl Issues {
     }
 }
 
+/// Where an issue stands: under its status.
+fn place(issue: &IssueInfo) -> String {
+    format!("{}:{}", issue.status, issue.issue_id.as_str())
+}
+
 fn status_menu(menu: PopupMenu, issue: &IssueInfo, issues: &Entity<Issues>, p: &Palette) -> PopupMenu {
+    let menu = menu.check_side(Side::Right);
     ISSUE_ORDER.into_iter().fold(menu, |menu, status| {
         let (issue, issues, now) = (issue.clone(), issues.clone(), issue.status == status);
         menu.item(
@@ -659,7 +670,14 @@ impl Issues {
             .into_any_element()
     }
 
-    fn list(&self, groups: &[IssueGroup], current: Option<&str>, cx: &Context<Self>) -> AnyElement {
+    fn list(
+        &self,
+        groups: &[IssueGroup],
+        current: Option<&str>,
+        moves: &HashMap<&str, &Row<IssueInfo>>,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let mut rows: Vec<AnyElement> = vec![];
         for group in groups {
             rows.push(self.heading(group, false, cx));
@@ -668,7 +686,9 @@ impl Issues {
                     self.page.scroll_to_item(rows.len());
                 }
                 if !group.folded {
-                    rows.push(self.arriving(group, row, self.card(row, false, cx)));
+                    let card = self.arriving(group, row, self.card(row, false, cx));
+                    let card = moves[place(row.issue).as_str()].draw(LIST_GAP, card, window, cx);
+                    rows.push(card.into_any_element());
                 }
             }
         }
@@ -676,14 +696,21 @@ impl Issues {
             .id("issues-list")
             .flex_1()
             .min_h_0()
-            .gap(scaled(2.))
+            .gap(scaled(LIST_GAP))
             .overflow_y_scroll()
             .track_scroll(&self.page)
             .children(rows)
             .into_any_element()
     }
 
-    fn board(&self, groups: &[IssueGroup], current: Option<&str>, cx: &Context<Self>) -> AnyElement {
+    fn board(
+        &self,
+        groups: &[IssueGroup],
+        current: Option<&str>,
+        moves: &HashMap<&str, &Row<IssueInfo>>,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let p = palette(cx);
         let mut columns: Vec<AnyElement> = vec![];
         let mut folded: Vec<AnyElement> = vec![];
@@ -702,11 +729,11 @@ impl Issues {
                 self.page.scroll_to_item(columns.len());
                 scroll.scroll_to_item(at);
             }
-            let cards: Vec<AnyElement> = group
-                .rows
-                .iter()
-                .map(|row| self.arriving(group, row, self.card(row, true, cx)))
-                .collect();
+            let cards = group.rows.iter().map(|row| {
+                let card = self.arriving(group, row, self.card(row, true, cx));
+                moves[place(row.issue).as_str()].draw(CARD_STACK_GAP, card, window, cx)
+            });
+            let cards: Vec<Div> = cards.collect();
             let column = v_flex()
                 .w(scaled(BOARD_COLUMN))
                 .flex_none()
@@ -809,7 +836,7 @@ impl Issues {
 }
 
 impl Render for Issues {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let filter = self.filter(cx);
         let cx: &Context<Self> = cx;
@@ -848,8 +875,19 @@ impl Render for Issues {
             }
             .into_any_element();
         }
+        let connected = store.snapshot().state.note.is_empty();
+        let list = connected.then(|| (self.project.clone(), filter.clone()));
+        let issues = data.issues.iter().map(|issue| (place(issue), issue.clone()));
+        // An issue whose status changed is there twice until it has gone from its old place.
+        let issues: Vec<IssueInfo> = self
+            .moves
+            .follow(list, issues, cx)
+            .iter()
+            .map(|row| row.item.clone())
+            .collect();
+        let rows = self.moves.by_key();
         let links = self.links.of(&store.snapshot().state.sessions);
-        let results = issue_results(&data.issues, &links, &filter);
+        let results = issue_results(&issues, &links, &filter);
         self.hits = results.hits.len();
         if self.hit >= self.hits {
             self.hit = 0;
@@ -866,8 +904,8 @@ impl Render for Issues {
                 .child("No matching issues")
                 .test_support()
                 .into_any_element(),
-            true if board => self.board(groups, current, cx),
-            true => self.list(groups, current, cx),
+            true if board => self.board(groups, current, &rows, window, cx),
+            true => self.list(groups, current, &rows, window, cx),
         };
         body.child(self.toolbar(board, cx)).child(content).into_any_element()
     }
