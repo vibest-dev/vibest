@@ -662,11 +662,22 @@ const checks: ReadonlyArray<Check> = [
           })
 
         const record = chat.recorder(path.join(evidence, "S98-changes.json"))
+
+        const printed = async () => {
+          const projects = path.join(w.config.claude, "projects")
+          const files = (await fs.readdir(projects, { recursive: true })).filter((file) => file.endsWith(".jsonl"))
+          const texts = await Promise.all(files.map((file) => fs.readFile(path.join(projects, file), "utf8")))
+
+          return { rows: texts.flatMap((text) => text.split("\n").filter((row) => row.includes("local-command"))) }
+        }
+
         const effort = await record("effort", chat.outcome({ type: "effort", effort: "low" }))
+        await record("printed", printed())
         await chat.until("the new effort", (now) => now.effort === "low")
         const haiku = await record("haiku", pick("haiku"))
         await chat.until("the new model", (now) => now.model?.model.includes("haiku") === true)
         const sonnet = await record("sonnet", pick("sonnet"))
+        await record("printed", printed())
         const after = await chat.until("the model Claude stays on", (now) => now.model !== null)
         const saved = await record("saved", kept())
 
