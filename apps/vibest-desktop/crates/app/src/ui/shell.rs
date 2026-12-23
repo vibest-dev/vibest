@@ -43,10 +43,27 @@ struct SidebarEdge;
 /// What a drag on the room between the conversation and the panel carries.
 struct PanelEdge;
 
-/// How much of the sidebar is out of sight in this frame: 1 when it is hidden. A page's first bar moves with it.
-struct SidebarGone(f32);
+/// What the traffic lights and the button beside them need of the page in this frame: nothing while they stand over the
+/// sidebar.
+struct BesideLights {
+    /// The lights' room, in pixels.
+    lights: f32,
+    /// How much of the button the page has: it covers the sidebar's as far.
+    button: f32,
+}
 
-impl Global for SidebarGone {}
+impl BesideLights {
+    /// With the sidebar reaching so many pixels into the window.
+    fn new(sidebar: f32, zoom: f32) -> Self {
+        let lights = LIGHTS_INSET - sidebar;
+        BesideLights {
+            lights: lights.max(0.),
+            button: (1. + lights / (HIT_BOX * zoom)).clamp(0., 1.),
+        }
+    }
+}
+
+impl Global for BesideLights {}
 
 pub struct Shell {
     store: Entity<Store>,
@@ -133,7 +150,7 @@ impl Shell {
         // With the sidebar hidden the traffic lights stand over the banner.
         let banner = div()
             .pb(scaled(EDGE))
-            .pl(px(LIGHTS_INSET * cx.global::<SidebarGone>().0))
+            .pl(px(cx.global::<BesideLights>().lights))
             .child(element);
         Some(banner.into_any_element())
     }
@@ -356,14 +373,16 @@ impl Render for Shell {
         let store = self.store.read(cx);
         let (shown, chosen) = (store.sidebar_open(), store.sidebar_width());
         let open = motion::opened("sidebar", shown, window, cx);
-        cx.set_global(SidebarGone(1. - open));
+        let wide = share_out(width(window), Some(chosen), self.share(cx)).sidebar;
+        let reach = open * (wide + GAP);
+        cx.set_global(BesideLights::new(reach * zoom(window), zoom(window)));
+        // It stands still, as the traffic lights over it do, and the page covers and uncovers it.
         let sidebar = (open > 0.).then(|| {
-            let wide = share_out(width(window), Some(chosen), self.share(cx)).sidebar;
             let sidebar = h_flex()
                 .h_full()
                 .child(room(wide, self.sidebar.clone()))
                 .child(divider("sidebar-edge", SidebarEdge));
-            uncovered(open * (wide + GAP), moving(open), sidebar).justify_end()
+            uncovered(reach, moving(open), sidebar)
         });
         let across = self.widths(open, self.share(cx), window, cx).page();
         let page = room(across, self.page(across, open, window, cx));
@@ -411,18 +430,22 @@ pub fn sidebar_toggle(store: &Entity<Store>, glyph: &str, label: &str, cx: &App)
 }
 
 /// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
-/// lights, unless they stand over the banner above it. Both rooms grow as the sidebar leaves.
+/// lights, unless they stand over the banner above it.
 pub fn bar_beside_lights(store: &Entity<Store>, inset: f32, glyph: &str, cx: &App) -> Div {
-    let gone = cx.global::<SidebarGone>().0;
-    if gone <= 0. {
+    let &BesideLights { lights, button } = cx.global();
+    if button <= 0. {
         return bar();
     }
     let toggle = sidebar_toggle(store, glyph, "Show sidebar", cx);
     bar()
         .when(store.read(cx).snapshot().problem.is_none(), |bar| {
-            bar.pl(px(EDGE + gone * (inset - EDGE)))
+            bar.pl(px((lights + inset - LIGHTS_INSET).max(EDGE)))
         })
-        .child(uncovered(gone * HIT_BOX, moving(gone), toggle).h_auto())
+        .child(
+            uncovered(button * HIT_BOX, moving(button), toggle)
+                .h_auto()
+                .justify_end(),
+        )
 }
 
 /// The first bar of the conversation, a hub page and an empty page (sidebar-toggle.ts).

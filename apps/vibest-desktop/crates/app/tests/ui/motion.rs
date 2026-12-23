@@ -113,10 +113,12 @@ fn the_panes_beside_one_that_moves_go_with_it_and_leave_no_hole(cx: &mut TestApp
     let inset = |cx: &mut TestAppContext| screen(cx).left() - left(cx, window, "page");
 
     let (beside, from) = (inset(cx), left(cx, window, "panel-edge"));
+    let row = left(cx, window, "attention");
     store.update(cx, Store::toggle_sidebar);
     frames(cx, window, 2);
     let between = left(cx, window, "panel-edge");
     assert!((inset(cx) - beside).abs() < px(1.));
+    assert_eq!(left(cx, window, "attention"), row, "the page goes over the sidebar");
     frames(cx, window, 30);
     let to = left(cx, window, "panel-edge");
     assert!(to < between && between < from, "{to:?} {between:?} {from:?}");
