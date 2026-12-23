@@ -195,9 +195,14 @@ pub fn drop_arrived<'a, T>(
     arrived: impl IntoIterator<Item = &'a VibestUiMessage>,
 ) {
     let said = arrived.into_iter().filter(|message| matches!(message.role, Role::User));
-    let mut said: Vec<Vec<Option<&str>>> = said
-        .map(|message| texts(&message.parts).split(PARAGRAPH).map(Some).collect())
-        .collect();
+    let paragraphs = |message: &'a VibestUiMessage| -> Vec<Option<&'a str>> {
+        let texts = message.parts.iter().filter_map(|part| match part {
+            Part::Text(text) => Some(text.text.split(PARAGRAPH).map(Some)),
+            _ => None,
+        });
+        texts.flatten().collect()
+    };
+    let mut said: Vec<Vec<Option<&str>>> = said.map(paragraphs).collect();
     sent.retain(|sent| {
         let wanted: Vec<_> = text(sent).split(PARAGRAPH).map(Some).collect();
         for paragraphs in &mut said {
