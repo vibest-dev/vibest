@@ -7180,6 +7180,7 @@ type SessionAskedPermission struct {
 	Kind     SessionAskedPermissionKind `json:"kind"`
 	Title    string                     `json:"title"`
 	Detail   string                     `json:"detail"`
+	Facts    []string                   `json:"facts"`
 	Options  []SessionRequestOption     `json:"options"`
 }
 
@@ -7640,6 +7641,7 @@ type SessionPermissionRequest struct {
 	Kind     SessionPermissionRequestKind `json:"kind"`
 	Title    string                       `json:"title"`
 	Detail   string                       `json:"detail"`
+	Facts    []string                     `json:"facts"`
 	Options  []SessionRequestOption       `json:"options"`
 }
 
