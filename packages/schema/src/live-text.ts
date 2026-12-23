@@ -16,7 +16,7 @@ export const liveText = (
   let sending = false
   let resting = false
 
-  const next = async (): Promise<void> => {
+  const report = async () => {
     if (sending || parts === sent || (resting && parts.length > 0)) return
     sending = true
     sent = parts
@@ -25,15 +25,17 @@ export const liveText = (
     resting = true
     after(watched ? WATCHED_MS : UNWATCHED_MS, () => {
       resting = false
-      void next()
+      next()
     })
-    await next()
+    next()
   }
+
+  const next = () => void report().catch(() => undefined)
 
   const write = (now: ReadonlyArray<Part>) => {
     if (now.length === 0 && parts.length === 0) return
     parts = now
-    void next()
+    next()
   }
 
   return {
