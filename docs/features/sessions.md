@@ -292,6 +292,21 @@ instead of a fresh one, and its handoff input holds only what happened since it 
 repeat the session instructions. A message waiting for the session during a handoff is delivered
 once, after the handoff input, to the new harness.
 
+## S95. Messages that wait, and files with a message
+
+`experimental.session.queue` (the user only) lists the messages that wait for a session, in the order it gets them: the
+text, the names of the files sent with it, whether it waits for the end of the turn or steers, and the sender when it is
+not the person. The `session.inbox` events say when to read it again. `experimental.session.queue.remove` takes back a
+message the person sent: the agent never sees it, and the answer has its text and files, to change and send again. The
+views show waiting messages under the conversation with "Edit", which puts the message back into the field, and "Send
+now", which takes it back and sends it as a steer (S74). A message that was already handed to the agent, or that another
+agent sent, answers `MessageNotQueued`.
+
+`session.send` takes `files` from the person: vibestd writes them to `<project folder>/sessions/<session id>/files/`, as
+S57 does, and names each path on a line of its own after the text, `<attachment><absolute path></attachment>`, which the
+agent reads. The transcript and the queue show the files by name instead of those lines. An agent names a path in its
+text; `files` from a session is refused.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
@@ -316,7 +331,7 @@ A message names its turn (`executionId`), and `turns` gives each turn on the pag
 failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
 worked belongs to the turn it was read in. A message vibest delivered has its `messageId` and, when it is not the
 person's, its `sender`; its text comes without the lines vibest puts around it, and messages delivered together show as
-one each.
+one each. Files the person sent with it are parts of the message (S95).
 
 The first page is the last 50 messages; `before` reads older ones, `after` reads what was written since a page, its last
 turn always again included, since a tool's result lands in the message that called it and a turn's facts change until it
