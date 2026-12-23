@@ -13,9 +13,11 @@ driver = ["gpui-kit/driver"]
 [dependencies]
 anyhow = "1"
 async-channel = "2"
+bytes = "1"
 fancy-regex = "0.20"
 ghostty-sys = { path = "../ghostty-sys" }
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
+http-body-util = "0.1"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "tiff"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData", "CFString"] }
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont"] }
@@ -37,11 +39,6 @@ gpui-kit = { version = "=1.1.0", default-features = false, features = [
   "test-support",
 ] }
 base64 = "0.22"
-bytes = "1"
-http-body-util = "0.1"
-hyper = { version = "1", features = ["server", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 
 [build-dependencies]
 serde_json = "1"

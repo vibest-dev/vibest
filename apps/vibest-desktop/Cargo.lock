@@ -8026,8 +8026,6 @@ dependencies = [
  "ghostty-sys",
  "gpui-kit",
  "http-body-util",
- "hyper",
- "hyper-util",
  "image",
  "objc2-core-foundation",
  "objc2-core-text",

@@ -1,5 +1,5 @@
-//! The window in a headless GPUI test window, fed snapshots the connection loop makes from state fixtures through the
-//! fake Api: no vibestd, no ~/.vibest.
+//! The window in a headless GPUI test window, fed snapshots the connection loop makes from state fixtures played by a
+//! fake vibestd: no vibestd, no ~/.vibest.
 
 #[allow(dead_code, reason = "the terminal's own tests use the rest")]
 #[path = "../../terminal/tests/fake_core/mod.rs"]
@@ -15,10 +15,9 @@ use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
 use serde_json::{Value, json};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::Notify;
 use vibest_api::types::EnvironmentInfoStatus;
-use vibest_desktop::api::Call;
-use vibest_desktop::fake::FakeApi;
+use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::{Live, Problem, Snapshot};
 use vibest_desktop::model;
 use vibest_desktop::terminal;
@@ -43,10 +42,10 @@ fn snapshot_from(fixture: &Value) -> Arc<Snapshot> {
         .enable_all()
         .build()
         .unwrap();
-    runtime.block_on(tokio::task::LocalSet::new().run_until(async {
-        let api = FakeApi::from_state_fixture(fixture).unwrap();
-        let (live, mut snapshots) = Live::new(api, Duration::from_secs(3600), Arc::new(Notify::new()));
-        tokio::task::spawn_local(live.run());
+    runtime.block_on(async {
+        let client = FakeVibestd::from_state_fixture(fixture).client();
+        let (live, mut snapshots) = Live::new(client, Duration::from_secs(3600), Arc::new(Notify::new()));
+        tokio::spawn(live.run());
         loop {
             snapshots.changed().await.unwrap();
             if snapshots.borrow().state.note.is_empty() {
@@ -54,32 +53,33 @@ fn snapshot_from(fixture: &Value) -> Arc<Snapshot> {
                 return snapshots.borrow().clone();
             }
         }
-    }))
+    })
 }
+
+const RESOLVE: &str = "POST /api/attention/resolve";
 
 fn open(cx: &mut TestAppContext, snapshot: Arc<Snapshot>, start: Start) -> (WindowHandle<Root>, Entity<Desktop>) {
-    let (window, desktop, _) = open_with_calls(cx, snapshot, start);
-    (window, desktop)
+    open_on(cx, &FakeVibestd::default(), snapshot, start)
 }
 
-/// Opens the window and keeps what it asks the connection thread to do.
-fn open_with_calls(
+/// Opens the window on a vibestd that keeps what it is asked.
+fn open_on(
     cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
     snapshot: Arc<Snapshot>,
     start: Start,
-) -> (WindowHandle<Root>, Entity<Desktop>, mpsc::UnboundedReceiver<Call>) {
+) -> (WindowHandle<Root>, Entity<Desktop>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         terminal::init(cx);
     });
-    let (calls, received) = mpsc::unbounded_channel();
     let mut desktop = None;
     let window = cx.open_window(size(px(1200.), px(760.)), |window, cx| {
-        let view = cx.new(|cx| Desktop::new(snapshot, start, calls, Cores::new(|_| None), cx));
+        let view = cx.new(|cx| Desktop::new(snapshot, start, vibestd.client(), Cores::new(|_| None), cx));
         desktop = Some(view.clone());
         Root::new(view, window, cx)
     });
-    (window, desktop.unwrap(), received)
+    (window, desktop.unwrap())
 }
 
 fn no_start() -> Start {
@@ -154,7 +154,8 @@ fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext
     let groups = model::groups(&snapshot);
     let asks = model::open_asks(&snapshot, &groups);
     let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
-    let (window, desktop, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    let vibestd = FakeVibestd::default();
+    let (window, desktop) = open_on(cx, &vibestd, snapshot.clone(), no_start());
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click("attention", cx);
@@ -163,13 +164,9 @@ fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext
         assert_eq!(desktop.read(cx).page(), &Page::Attention);
     })
     .unwrap();
-    let resolved = std::iter::from_fn(|| calls.try_recv().ok()).find_map(|call| match call {
-        Call::Resolve {
-            attention_id, message, ..
-        } => Some((attention_id, message)),
-        _ => None,
-    });
-    assert_eq!(resolved, Some((first, None)));
+    cx.run_until_parked();
+    let resolved: Vec<Option<Value>> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
+    assert_eq!(resolved, [Some(json!({ "attentionId": first }))]);
 }
 
 #[gpui_kit::test]
@@ -304,10 +301,11 @@ fn a_new_snapshot_redraws_the_window(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_first_snapshot_reads_the_selected_session_screen(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
-    let (_, _, mut calls) = open_with_calls(cx, snapshot, no_start());
-    let screen = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::Screen { .. }));
+    let vibestd = FakeVibestd::default();
+    open_on(cx, &vibestd, snapshot, no_start());
+    cx.run_until_parked();
     assert!(
-        screen,
+        vibestd.data().requests.iter().any(|r| r.path.ends_with("/read")),
         "the home page reads its first session's screen without another event"
     );
 }
@@ -324,11 +322,9 @@ fn a_disconnected_machines_screen_is_read_once_it_is_back(cx: &mut TestAppContex
         .iter()
         .find_map(|g| g.tops.iter().find(|s| !s.local).map(|s| (g, s)))
         .expect("a session on another machine");
-    let (window, desktop, mut calls) = open_with_calls(cx, Arc::new(gone), no_start());
-    let mut asked = || {
-        std::iter::from_fn(|| calls.try_recv().ok())
-            .any(|call| matches!(call, Call::Screen { session_id, .. } if session_id == there.id()))
-    };
+    let vibestd = FakeVibestd::default();
+    let (window, desktop) = open_on(cx, &vibestd, Arc::new(gone), no_start());
+    let read = format!("GET /api/session/{}/read", there.id());
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click(format!("project-{}", group.key), cx);
@@ -336,12 +332,17 @@ fn a_disconnected_machines_screen_is_read_once_it_is_back(cx: &mut TestAppContex
         window.click(format!("session-tab-{}", there.key()), cx);
     })
     .unwrap();
-    assert!(!asked(), "nothing is read from a disconnected machine");
+    cx.run_until_parked();
+    assert!(
+        vibestd.asked(&read).is_empty(),
+        "nothing is read from a disconnected machine"
+    );
     cx.update_window(window.into(), |_, _, cx| {
         desktop.update(cx, |desktop, cx| desktop.set(back.clone(), cx));
     })
     .unwrap();
-    assert!(asked(), "the screen is read after the reconnect");
+    cx.run_until_parked();
+    assert_eq!(vibestd.asked(&read).len(), 1, "the screen is read after the reconnect");
 }
 
 #[gpui_kit::test]
@@ -350,7 +351,10 @@ fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     let groups = model::groups(&snapshot);
     let asks = model::open_asks(&snapshot, &groups);
     let first = model::ask_sections(&asks)[0].asks[0].ask.info.attention_id.to_string();
-    let (window, _, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    let vibestd = FakeVibestd::default();
+    let refusal = json!({ "_tag": "AttentionNotOpen", "message": "a1 is already resolved" });
+    vibestd.data().answers.insert(RESOLVE.into(), refusal);
+    let (window, _) = open_on(cx, &vibestd, snapshot.clone(), no_start());
     let resolve = |window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
         window.render_frame(cx);
         window.click(format!("resolve-{first}"), cx);
@@ -361,13 +365,6 @@ fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
         resolve(window, cx);
     })
     .unwrap();
-    let reply = std::iter::from_fn(|| calls.try_recv().ok())
-        .find_map(|call| match call {
-            Call::Resolve { reply, .. } => Some(reply),
-            _ => None,
-        })
-        .expect("a resolve call");
-    reply.send(Err("a1 is already resolved".into())).unwrap();
     cx.run_until_parked();
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
@@ -378,8 +375,8 @@ fn a_refused_resolve_shows_why_and_can_be_tried_again(cx: &mut TestAppContext) {
         resolve(window, cx);
     })
     .unwrap();
-    let again = std::iter::from_fn(|| calls.try_recv().ok()).any(|call| matches!(call, Call::Resolve { .. }));
-    assert!(again, "the item can be resolved again");
+    cx.run_until_parked();
+    assert_eq!(vibestd.asked(RESOLVE).len(), 2, "the item can be resolved again");
 }
 
 #[gpui_kit::test]
@@ -411,13 +408,14 @@ fn snapshot_in(terminal: impl Fn(&Value) -> Value) -> Arc<Snapshot> {
     snapshot_from(&fixture)
 }
 
-/// Answers the reads of a session's screen that were asked so far.
-fn answer_screens(calls: &mut mpsc::UnboundedReceiver<Call>) {
-    while let Ok(call) = calls.try_recv() {
-        if let Call::Screen { reply, .. } = call {
-            let _ = reply.send(Some("as it was".into()));
-        }
+/// A vibestd that reads every session's screen.
+fn reads_screens(snapshot: &Snapshot) -> FakeVibestd {
+    let vibestd = FakeVibestd::default();
+    for session in &snapshot.state.sessions {
+        let read = format!("GET /api/session/{}/read", session.id());
+        vibestd.data().answers.insert(read, json!({ "text": "as it was" }));
     }
+    vibestd
 }
 
 fn until(cx: &mut TestAppContext, window: WindowHandle<Root>, done: impl Fn(&gpui_kit::Window) -> bool) {
@@ -462,13 +460,12 @@ fn a_session_in_herdr_core_is_live_and_a_tab_switch_lets_it_go(cx: &mut TestAppC
         .iter()
         .find(|g| g.tops.len() > 1)
         .expect("a project with two tabs");
-    let (window, _, mut calls) = open_with_calls(cx, snapshot.clone(), no_start());
+    let (window, _) = open_on(cx, &reads_screens(&snapshot), snapshot.clone(), no_start());
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click(format!("project-{}", group.key), cx);
     })
     .unwrap();
-    answer_screens(&mut calls);
     let live =
         |window: &gpui_kit::Window| window.try_find("live-terminal").is_some() && window.try_find("terminal").is_none();
     until(cx, window, live);
@@ -498,7 +495,6 @@ fn a_session_in_herdr_core_is_live_and_a_tab_switch_lets_it_go(cx: &mut TestAppC
     })
     .unwrap();
     assert_eq!(next(hc::CLOSE).0, shown);
-    answer_screens(&mut calls);
     until(cx, window, live);
     cx.update_window(window.into(), |_, window, cx| window.press("z", cx))
         .unwrap();
@@ -515,13 +511,12 @@ fn a_session_elsewhere_shows_its_last_screen_and_why_it_is_not_live(cx: &mut Tes
         terminal["environmentId"] = json!(environment);
         terminal
     });
-    let (window, desktop, mut calls) = open_with_calls(cx, in_herdr, no_start());
+    let (window, desktop) = open_on(cx, &reads_screens(&in_herdr), in_herdr, no_start());
     let shown = |window: &gpui_kit::Window| {
         window.try_find("terminal").is_some()
             && window.try_find("terminal-not-live").is_some()
             && window.try_find("live-terminal").is_none()
     };
-    answer_screens(&mut calls);
     until(cx, window, shown);
     desktop.update(cx, |desktop, cx| desktop.set(elsewhere, cx));
     until(cx, window, shown);

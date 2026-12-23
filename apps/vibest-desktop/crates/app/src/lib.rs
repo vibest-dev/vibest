@@ -4,7 +4,6 @@
 extern crate gpui_kit as gpui;
 
 pub mod a2ui;
-pub mod api;
 pub mod assets;
 pub mod fake;
 pub mod live;
