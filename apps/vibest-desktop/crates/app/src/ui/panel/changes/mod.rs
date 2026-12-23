@@ -81,7 +81,7 @@ enum Row {
 impl Changes {
     pub fn new(store: Entity<Store>, _: &mut Window, cx: &mut Context<Self>) -> Changes {
         let mut changes = Changes {
-            exec: store.read(cx).exec(),
+            exec: store.read(cx).exec().clone(),
             target: None,
             picks: HashMap::new(),
             picker_open: false,
@@ -111,7 +111,7 @@ impl Changes {
 
     /// Shows the worktree of the shown session, or the branch that was picked for its project.
     fn locate(&mut self, cx: &mut Context<Self>) {
-        let place = self.store.read(cx).place();
+        let place = self.store.read(cx).project_place().map(|at| at.place);
         let target = place.map(|place| target_of(place, &self.picks));
         let key = |target: &Option<Target>| target.as_ref().map(|target| target.key.clone());
         let same = key(&target) == key(&self.target);
@@ -234,10 +234,10 @@ impl Changes {
             return;
         }
         let place = target.place.clone();
-        let client = self.store.read(cx).client(&place.environment_id);
+        let client = self.store.read(cx).client().clone();
         self.asking = Some(cx.spawn(async move |this, cx| {
             let at = At::project(&place.environment_id, &place.project_id);
-            let Ok(projects) = client.worktrees(&at).await else {
+            let Ok(projects) = client.worktree_list(&at).await else {
                 return;
             };
             let owners = projects

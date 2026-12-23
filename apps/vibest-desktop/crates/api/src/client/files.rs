@@ -39,7 +39,7 @@ impl Client {
     }
 
     /// The worktrees of the project of `target`, each with the sessions that worked in it, the archived ones too.
-    pub async fn worktrees(&self, target: &Target) -> Result<Vec<WorktreePageDataItem>, Error> {
+    pub async fn worktree_list(&self, target: &Target) -> Result<Vec<WorktreePageDataItem>, Error> {
         self.list("/api/worktree", &[], target).await
     }
 
