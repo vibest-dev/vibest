@@ -1,3 +1,4 @@
+import { ISSUES_NOT_LOADED, type ProjectBundle } from "@vibest/state/panel-data"
 import { isClosedIssue, issueLabel } from "@vibest/state/project-focus"
 import type { ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
 import { relativeTime, shownStatus, STATUS_TONE } from "@vibest/state/vibest-model"
@@ -37,7 +38,6 @@ import {
   type IssueText,
 } from "./issue-data.ts"
 import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
-import { ISSUES_NOT_LOADED, type ProjectBundle } from "./panel-data.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
 const highlighted = (t: Theme, text: IssueText, active: number): Element => {

@@ -1,6 +1,7 @@
 import { Text } from "@vibest/schema/text"
 import { libraryRoots } from "@vibest/state/file-meta"
 import { markdownDocument } from "@vibest/state/markdown"
+import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import { fileName } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
@@ -28,7 +29,6 @@ import {
   recentFiles,
   sortBy,
 } from "./library-data.ts"
-import { LOADING, type ProjectBundle } from "./panel-data.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
 interface Location {

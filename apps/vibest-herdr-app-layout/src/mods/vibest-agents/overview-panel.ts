@@ -1,4 +1,5 @@
 import { branchLabel, changesLabel, shortFolder, syncLabel } from "@vibest/state/branch"
+import { focusCardTarget, ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "@vibest/state/panel-data"
 import {
   agentCards,
   type FocusItem,
@@ -34,7 +35,6 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import type { WorkContextState } from "./context.ts"
-import { focusCardTarget, ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "./panel-data.ts"
 import { paneText } from "./panel-parts.ts"
 
 const focusCard = (t: Theme, item: FocusItem, disconnected: boolean): Element => {

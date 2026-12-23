@@ -1,3 +1,11 @@
+import {
+  artifactFile,
+  failedBundle,
+  loadedBundle,
+  mayRead,
+  type ProjectBundle,
+  withFeedIssues,
+} from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { ProjectMember } from "@vibest/state/project-groups"
@@ -22,7 +30,6 @@ import { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
-import { artifactFile, failedBundle, loadedBundle, mayRead, type ProjectBundle, withFeedIssues } from "./panel-data.ts"
 import { inspectorBadges, inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000

@@ -293,7 +293,13 @@ const eventsOf = () => {
   }
 }
 
-const issue = (n: number, projectN: number, status: WireIssue["status"], sessions: readonly number[], updatedAt = 1) =>
+export const issue = (
+  n: number,
+  projectN: number,
+  status: WireIssue["status"],
+  sessions: readonly number[],
+  updatedAt = 1,
+) =>
   check(Issue.Info)({
     issueId: id("iss", n),
     projectId: id("prj", projectN),

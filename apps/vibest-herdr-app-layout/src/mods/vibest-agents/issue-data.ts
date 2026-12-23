@@ -1,4 +1,5 @@
 import { githubPull } from "@vibest/state/github-pull"
+import { artifactRelPath } from "@vibest/state/panel-data"
 import type { IssuesView } from "@vibest/state/panel-state"
 import { isClosedIssue, ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
@@ -13,7 +14,6 @@ import {
 } from "@vibest/state/vibest-model"
 
 import { controlName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import { artifactRelPath } from "./panel-data.ts"
 
 export type IssueTarget =
   | { readonly type: "file"; readonly rel: string }

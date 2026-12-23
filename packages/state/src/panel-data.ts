@@ -1,15 +1,16 @@
 import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
-import type { PanelFile } from "@vibest/state/panel-file"
+
+import type { PanelFile } from "./panel-file.ts"
 import {
   type AgentCard,
   agentCards,
   type FocusItem,
+  mergeIssues,
   type VibestIssue,
   type VibestIssueStatus,
-  mergeIssues,
-} from "@vibest/state/project-focus"
-import type { AgentRow, ProjectMember, ProjectGroup } from "@vibest/state/project-groups"
+} from "./project-focus.ts"
+import type { AgentRow, ProjectGroup, ProjectMember } from "./project-groups.ts"
 import {
   type HarnessList,
   type IssueUpdate,
@@ -17,10 +18,8 @@ import {
   type VibestEnvironment,
   type VibestSession,
   type VibestState,
-} from "@vibest/state/vibest-model"
-import { pendingEnvironments } from "@vibest/state/watch-state"
-
-import type { ProjectSnapshot } from "../../shared/vibest-source.ts"
+} from "./vibest-model.ts"
+import { pendingEnvironments } from "./watch-state.ts"
 
 export interface ProjectBundle {
   readonly memberKey: string
@@ -34,7 +33,11 @@ export interface ProjectBundle {
   readonly loadedAt: number
 }
 
-export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: number): ProjectBundle => ({
+export const loadedBundle = (
+  bundle: ProjectBundle,
+  snap: Pick<ProjectBundle, "issues" | "info" | "notes">,
+  now: number,
+): ProjectBundle => ({
   ...bundle,
   loading: false,
   issues: snap.issues,
