@@ -642,7 +642,10 @@
                   "note": null
                 }
               ],
-              "target": null
+              "target": {
+                "type": "session",
+                "session": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+              }
             }
           ],
           "count": 1,

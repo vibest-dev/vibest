@@ -18,7 +18,7 @@ thing.
 - **What a logic fixture holds.** `packages/state/fixtures/logic/<module>.json` is a list of cases for the functions of
   one module: the `rule` a person sees, the function it asks (`call`), its `input` and the `answer` the TypeScript code
   gives. An input that needs sessions or project groups names a scenario above (`scenario`) and means the state its
-  steps leave; an answer names a session by its key. The cases are in `packages/state/script/logic/<module>.ts`, written
+  steps leave, with the terminal of every session that runs in hc open (`placed`); an answer names a session by its key. The cases are in `packages/state/script/logic/<module>.ts`, written
   and checked by the same script and test. Add a case when a rule a person sees has none, not for every branch.
 - **What fails.** `packages/state/test/fixtures.test.ts` fails when a committed fixture differs from what the TypeScript
   code computes, so a behaviour change rewrites the fixture in the same change. `cargo test` in

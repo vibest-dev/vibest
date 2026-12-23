@@ -243,7 +243,7 @@
         "sessionId": "ses_000000000020FixtureFixture"
       }
     },
-    "answer": null
+    "answer": "00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
   },
   {
     "rule": "a card of an issue without a running session opens Issues",
