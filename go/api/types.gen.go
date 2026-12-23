@@ -8329,6 +8329,50 @@ func (v *TurnPage) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type TurnRestore struct {
+	SessionId   string            `json:"sessionId"`
+	ExecutionId *Float            `json:"executionId" vibest:"nullable"`
+	Files       []TurnRestoreFile `json:"files"`
+	Older       []string          `json:"older"`
+	Undo        *string           `json:"undo" vibest:"nullable"`
+}
+
+func (v TurnRestore) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnRestore) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestoreFileStatus string
+
+const TurnRestoreFileStatusAdded TurnRestoreFileStatus = "added"
+const TurnRestoreFileStatusDeleted TurnRestoreFileStatus = "deleted"
+const TurnRestoreFileStatusModified TurnRestoreFileStatus = "modified"
+
+func (v TurnRestoreFileStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "TurnRestoreFileStatus", variants: []string{"added", "deleted", "modified"}}
+}
+
+func (v *TurnRestoreFileStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type TurnRestoreFile struct {
+	File    string                `json:"file"`
+	Status  TurnRestoreFileStatus `json:"status"`
+	Outside bool                  `json:"outside"`
+}
+
+func (v TurnRestoreFile) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *TurnRestoreFile) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type TurnRestoreInput struct {
 	ExecutionId *Float `json:"executionId,omitzero"`
 	Yes         *bool  `json:"yes,omitzero"`
@@ -8342,29 +8386,14 @@ func (v *TurnRestoreInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type TurnRestoreRefusedEncodedReason string
-
-const TurnRestoreRefusedEncodedReasonShared TurnRestoreRefusedEncodedReason = "shared"
-const TurnRestoreRefusedEncodedReasonChanged TurnRestoreRefusedEncodedReason = "changed"
-
-func (v TurnRestoreRefusedEncodedReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "TurnRestoreRefusedEncodedReason", variants: []string{"shared", "changed"}}
-}
-
-func (v *TurnRestoreRefusedEncodedReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type TurnRestoreRefusedEncoded struct {
-	Tag         string                          `json:"_tag"`
-	Message     *string                         `json:"message,omitzero"`
-	Action      *string                         `json:"action,omitzero"`
-	ActionBy    *ErrorActionBy                  `json:"actionBy,omitzero"`
-	SessionId   string                          `json:"sessionId"`
-	ExecutionId *Float                          `json:"executionId" vibest:"nullable"`
-	Reason      TurnRestoreRefusedEncodedReason `json:"reason"`
-	SessionIds  []string                        `json:"sessionIds"`
-	Files       []string                        `json:"files"`
+	Tag         string         `json:"_tag"`
+	Message     *string        `json:"message,omitzero"`
+	Action      *string        `json:"action,omitzero"`
+	ActionBy    *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId   string         `json:"sessionId"`
+	ExecutionId *Float         `json:"executionId" vibest:"nullable"`
+	SessionIds  []string       `json:"sessionIds"`
 }
 
 func (v TurnRestoreRefusedEncoded) MarshalJSON() ([]byte, error) {
@@ -8372,21 +8401,6 @@ func (v TurnRestoreRefusedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *TurnRestoreRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type TurnRestored struct {
-	SessionId   string   `json:"sessionId"`
-	ExecutionId *Float   `json:"executionId" vibest:"nullable"`
-	Files       []string `json:"files"`
-	Undo        *string  `json:"undo" vibest:"nullable"`
-}
-
-func (v TurnRestored) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *TurnRestored) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -11387,7 +11401,7 @@ type ExperimentalSessionLogResponse = SessionLog
 
 type ExperimentalSessionTurnRestoreRequest = TurnRestoreInput
 
-type ExperimentalSessionTurnRestoreResponse = TurnRestored
+type ExperimentalSessionTurnRestoreResponse = TurnRestore
 
 type ExperimentalSessionTranscriptQuery struct {
 	Before *string `json:"before,omitzero"`

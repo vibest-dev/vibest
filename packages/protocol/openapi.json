@@ -7623,11 +7623,11 @@
         ],
         "responses": {
           "200": {
-            "description": "TurnRestored",
+            "description": "TurnRestore",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TurnRestored"
+                  "$ref": "#/components/schemas/TurnRestore"
                 }
               }
             }
@@ -7746,7 +7746,7 @@
             }
           }
         },
-        "description": "Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, when another session worked in the folder since, and, without yes, when it would undo changes made outside the session's turns since.",
+        "description": "Without yes no file is changed: the answer lists the files that going back would write or remove, and marks those changed outside the session's turns. With yes it goes back. Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, and when another session worked in the folder since.",
         "summary": "Put the files of a session's folder back to before a turn",
         "requestBody": {
           "content": {
@@ -7762,7 +7762,7 @@
         "x-cli": {
           "command": "turn restore",
           "brief": "Put a session's files back to before a turn",
-          "about": "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
+          "about": "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. It lists the files it would write or remove and asks first; outside a terminal it changes nothing without --yes. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
           "args": [
             "sessionId",
             "executionId"
@@ -7778,7 +7778,7 @@
               "integer": true
             },
             "yes": {
-              "help": "Go back even when it undoes changes made outside the session's turns",
+              "help": "Go back without asking",
               "default": false
             }
           },
@@ -42122,20 +42122,7 @@
               }
             ]
           },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "shared",
-              "changed"
-            ]
-          },
           "sessionIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "files": {
             "type": "array",
             "items": {
               "type": "string"
@@ -42146,9 +42133,7 @@
           "_tag",
           "sessionId",
           "executionId",
-          "reason",
-          "sessionIds",
-          "files"
+          "sessionIds"
         ],
         "additionalProperties": false
       },
@@ -42272,7 +42257,7 @@
         ],
         "additionalProperties": false
       },
-      "TurnRestored": {
+      "TurnRestore": {
         "type": "object",
         "properties": {
           "sessionId": {
@@ -42300,8 +42285,24 @@
           "files": {
             "type": "array",
             "items": {
+              "$ref": "#/components/schemas/TurnRestoreFile"
+            },
+            "allOf": [
+              {
+                "description": "With yes the files that were written or removed, without it those that would be"
+              }
+            ]
+          },
+          "older": {
+            "type": "array",
+            "items": {
               "type": "string"
-            }
+            },
+            "allOf": [
+              {
+                "description": "Files as only the state from before an earlier going back holds them. The command in undo does not return to that state; Git keeps it as the ref undone-<tree> of the last turn"
+              }
+            ]
           },
           "undo": {
             "anyOf": [
@@ -42314,7 +42315,7 @@
             ],
             "allOf": [
               {
-                "description": "The command that returns the files to what they were before going back; null when they are that"
+                "description": "The command that returns the files to what they were before going back; null when no file was changed and when this returned to them"
               }
             ]
           }
@@ -42323,7 +42324,43 @@
           "sessionId",
           "executionId",
           "files",
+          "older",
           "undo"
+        ],
+        "additionalProperties": false
+      },
+      "TurnRestoreFile": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "deleted",
+              "modified"
+            ],
+            "allOf": [
+              {
+                "description": "What going back does: added and modified write the file, deleted removes it"
+              }
+            ]
+          },
+          "outside": {
+            "type": "boolean",
+            "allOf": [
+              {
+                "description": "Whether it was changed outside the session's turns"
+              }
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "status",
+          "outside"
         ],
         "additionalProperties": false
       },
@@ -42355,6 +42392,11 @@
               },
               {
                 "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "Change the files. Without it no file is changed, and the answer lists those that would be"
               }
             ]
           }
