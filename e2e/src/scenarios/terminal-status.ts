@@ -517,6 +517,7 @@ const checks: ReadonlyArray<Check> = [
 
         try {
           const lines = async () => (await Bun.file(written).text()).split("\n").filter(Boolean)
+          await Bun.sleep(2_000)
           await model.next("LIVE-ANSWER")
           await until(
             "the answer written live",
