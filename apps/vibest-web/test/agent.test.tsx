@@ -15,6 +15,7 @@ import {
   runningTool,
   say,
   sessions,
+  sessionUpdated,
   statuses,
   text,
   thought,
@@ -107,6 +108,17 @@ describe("Agent view", () => {
     expect(document.querySelector("[data-kind=edit]")?.textContent).toBe("src/live.ts+3−1")
     expect(screen.getByText("Context compacted")).toBeDefined()
     expect(transcriptReads(app)).toEqual([""])
+  })
+
+  it("marks a finished agent as seen once it is open", async () => {
+    const app = await open([], `/p/${PROJECT}/agents`)
+    const seen = `POST /api/session/${RUNNER}/mark-seen`
+
+    app.push(sessionUpdated(2, { ...sessions.find((s) => s.sessionId === RUNNER)!, needs: "look" }))
+    expect(app.calls.some((c) => c.route === seen)).toBe(false)
+
+    await userEvent.click(await screen.findByRole("link", { name: "Runner" }))
+    await waitFor(() => expect(app.calls.some((c) => c.route === seen)).toBe(true))
   })
 
   it("loads older pages with before when scrolled up", async () => {
