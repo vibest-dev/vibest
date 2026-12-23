@@ -359,7 +359,12 @@ impl Issues {
         let Some((group, data)) = store.group().zip(store.project()) else {
             return;
         };
-        let (label, machine) = (group.label.clone(), data.member.place.machine.clone());
+        let place = &data.member.place;
+        if let (Some(label), None) = (&place.label, &place.machine) {
+            let why = format!("herdr-core on this computer does not know {label}.");
+            return toast::failed(format!("Couldn't open {path}"), why, window, cx);
+        }
+        let (label, machine) = (group.label.clone(), place.machine.clone());
         let client = store.client().clone();
         let (environment_id, project_id) = &self.project;
         let target = Target::project(environment_id, project_id);
