@@ -1,5 +1,38 @@
 use serde_json::{Value, json};
-use vibest_state::terminal_tabs::{CoreTerminals, PlainTerminal, labels};
+use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::model::{EnvironmentPlace, Project};
+use vibest_state::project_tabs::LiveTerminal;
+use vibest_state::terminal_tabs::{CoreTerminals, labels};
+
+const SHOP: &str = "prj_000000000001FixtureFixture";
+const STUDIO_SHOP: &str = "prj_000000000002FixtureFixture";
+
+fn member(environment_id: &str, machine: Option<&str>, project_id: &str) -> ProjectMember {
+    let info = json!({ "projectId": project_id, "directory": "/shop", "archivedAt": null, "repositories": [] });
+    ProjectMember {
+        place: EnvironmentPlace {
+            environment_id: environment_id.into(),
+            label: machine.map(String::from),
+            machine: machine.map(String::from),
+        },
+        project: Project {
+            project: serde_json::from_value(info).unwrap(),
+            environment_id: environment_id.into(),
+            changed_at: 0,
+        },
+    }
+}
+
+/// One project, here and on the studio.
+fn shop() -> [ProjectGroup; 1] {
+    [ProjectGroup {
+        key: "shop".into(),
+        label: "shop".into(),
+        members: vec![member("here", None, SHOP), member("there", Some("studio"), STUDIO_SHOP)],
+        tops: vec![],
+        sessions: vec![],
+    }]
+}
 
 fn record(address: &str, created_ms: u64, labels: Value) -> Value {
     json!({
@@ -9,77 +42,90 @@ fn record(address: &str, created_ms: u64, labels: Value) -> Value {
     })
 }
 
-fn notice(terminals: &mut CoreTerminals, kind: &str, terminal: &str, data: Value) {
+fn notice(terminals: &mut CoreTerminals, kind: &str, terminal: &str, data: Value) -> bool {
     let event = json!({ "type": kind, "terminal": terminal, "data": data, "seq": 2 });
     let line = format!("{}\n", json!({ "jsonrpc": "2.0", "method": "event", "params": event }));
     let (start, end) = line.as_bytes().split_at(20);
-    terminals.read(start);
-    terminals.read(end);
+    assert!(!terminals.read(start), "half a line says nothing yet");
+    terminals.read(end)
 }
 
-fn plain(address: &str, title: &str, program: Option<&str>) -> PlainTerminal {
-    PlainTerminal {
-        address: address.into(),
-        project_id: "prj_shop".into(),
+fn listed(environment_id: &str, address: &str, title: &str) -> LiveTerminal {
+    LiveTerminal {
+        environment_id: environment_id.into(),
+        project_key: "shop".into(),
+        terminal_id: address.into(),
         title: title.into(),
-        program: program.map(str::to_owned),
     }
 }
 
 #[test]
 fn a_projects_terminals_are_the_live_ones_without_a_session() {
-    let mut session = labels("prj_shop");
+    let mut session = labels(SHOP);
     session["vibest.session"] = "ses_1".into();
-    let mut finished = record("t4", 4, labels("prj_shop"));
+    let mut finished = record("t4", 4, labels(SHOP));
     finished["state"] = "finished".into();
     let mut terminals = CoreTerminals::default();
     terminals.replace(&json!({ "seq": 1, "terminals": [
-        record("studio/t1", 5, labels("prj_shop")),
+        record("studio/t1", 5, labels(STUDIO_SHOP)),
         record("t2", 2, session),
-        record("t3", 3, labels("prj_shop")),
+        record("t3", 3, labels(SHOP)),
         finished,
         record("t5", 1, json!({})),
+        record("t6", 6, labels("prj_of_another_vibest")),
     ] }));
-    let found = terminals.plain();
     assert_eq!(
-        found,
-        [plain("t3", "Terminal 1", None), plain("studio/t1", "Terminal 2", None)]
+        terminals.in_projects(&shop()),
+        [
+            listed("here", "t3", "Terminal 1"),
+            listed("there", "studio/t1", "Terminal 2")
+        ]
     );
-    assert_eq!(found[0].machine(), None);
-    assert_eq!(found[1].machine(), Some("studio"));
+    assert!(terminals.in_projects(&[]).is_empty());
 }
 
 #[test]
 fn events_keep_the_terminals_up_to_date() {
-    let mut terminals = CoreTerminals::default();
-    notice(&mut terminals, "created", "t1", record("t1", 1, labels("prj_shop")));
-    assert_eq!(terminals.plain(), [plain("t1", "Terminal 1", None)]);
+    let (shop, mut terminals) = (shop(), CoreTerminals::default());
+    assert!(notice(&mut terminals, "created", "t1", record("t1", 1, labels(SHOP))));
+    assert_eq!(terminals.in_projects(&shop), [listed("here", "t1", "Terminal 1")]);
+    assert_eq!((terminals.program("t1"), terminals.folder("t1")), (None, Some("/shop")));
 
-    let vim = json!({ "pid": 200, "name": "vim", "argv": ["vim", "notes.md"], "cwd": "/shop" });
-    notice(&mut terminals, "foreground", "t1", vim);
-    notice(&mut terminals, "title", "t1", json!({ "title": "notes.md" }));
-    assert_eq!(terminals.plain(), [plain("t1", "notes.md", Some("vim"))]);
+    let vim = json!({ "pid": 200, "name": "vim", "argv": ["vim", "notes.md"], "cwd": "/shop/docs" });
+    assert!(notice(&mut terminals, "foreground", "t1", vim));
+    assert!(notice(&mut terminals, "title", "t1", json!({ "title": "notes.md" })));
+    assert_eq!(terminals.in_projects(&shop), [listed("here", "t1", "notes.md")]);
+    assert_eq!(
+        (terminals.program("t1"), terminals.folder("t1")),
+        (Some("vim"), Some("/shop/docs"))
+    );
 
     let zsh = json!({ "pid": 100, "name": "-zsh", "argv": ["-zsh"], "cwd": "/shop" });
     notice(&mut terminals, "foreground", "t1", zsh);
     notice(&mut terminals, "title", "t1", json!({ "title": "me@studio:~/shop" }));
-    assert_eq!(terminals.plain(), [plain("t1", "Terminal 1", None)]);
+    assert_eq!(terminals.in_projects(&shop), [listed("here", "t1", "Terminal 1")]);
+    assert_eq!(terminals.program("t1"), None);
 
-    notice(
-        &mut terminals,
-        "finished",
-        "t1",
-        json!({ "reason": "exited", "exit_code": 0 }),
-    );
-    assert!(terminals.plain().is_empty());
+    let exit = json!({ "reason": "exited", "exit_code": 0 });
+    assert!(notice(&mut terminals, "finished", "t1", exit));
+    assert!(terminals.in_projects(&shop).is_empty());
+}
+
+#[test]
+fn a_command_line_that_runs_before_the_shell_is_a_program() {
+    let mut terminals = CoreTerminals::default();
+    let mut updating = record("t1", 1, labels(SHOP));
+    updating["foreground"] = json!({ "pid": 100, "name": "sh", "argv": ["sh", "-c", "update"], "cwd": "/shop" });
+    terminals.put(&updating);
+    assert_eq!(terminals.program("t1"), Some("sh"));
 }
 
 #[test]
 fn missed_events_are_made_up_for_by_the_whole_list() {
     let mut terminals = CoreTerminals::default();
-    notice(&mut terminals, "created", "t1", record("t1", 1, labels("prj_shop")));
-    let all = json!({ "seq": 9, "terminals": [record("t2", 2, labels("prj_shop"))] });
+    notice(&mut terminals, "created", "t1", record("t1", 1, labels(SHOP)));
+    let all = json!({ "seq": 9, "terminals": [record("t2", 2, labels(SHOP))] });
     let missed = json!({ "jsonrpc": "2.0", "method": "missed", "params": all });
-    terminals.read(format!("{missed}\n").as_bytes());
-    assert_eq!(terminals.plain(), [plain("t2", "Terminal 1", None)]);
+    assert!(terminals.read(format!("{missed}\n").as_bytes()));
+    assert_eq!(terminals.in_projects(&shop()), [listed("here", "t2", "Terminal 1")]);
 }

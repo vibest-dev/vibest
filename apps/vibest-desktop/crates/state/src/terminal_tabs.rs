@@ -7,16 +7,20 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::confirm_text::{TitledPane, TitledTab, thread_title};
+use crate::groups::{ProjectGroup, ProjectMember};
+use crate::project_tabs::LiveTerminal;
 
 const RUNTIME: (&str, &str) = ("vibest.runtime", "hc");
 const PROJECT: &str = "vibest.project";
 const SESSION: &str = "vibest.session";
+/// Shows the terminal in herdr-app, in the space Vibest's layout has for the project.
+const SPACE: &str = "herdr.space";
 
 const SHELLS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"];
 
 /// The labels of a new terminal of the project.
 pub fn labels(project_id: &str) -> Value {
-    json!({ RUNTIME.0: RUNTIME.1, PROJECT: project_id })
+    json!({ RUNTIME.0: RUNTIME.1, PROJECT: project_id, SPACE: format!("vibest-{project_id}") })
 }
 
 /// The labels to follow: those of every terminal of Vibest.
@@ -24,28 +28,13 @@ pub fn followed() -> Value {
     json!({ RUNTIME.0: RUNTIME.1 })
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlainTerminal {
-    /// `t7`, or `studio/t7` on another machine.
-    pub address: String,
-    pub project_id: String,
-    pub title: String,
-    /// The program in it that is not the shell: closing the terminal ends it.
-    pub program: Option<String>,
-}
-
-impl PlainTerminal {
-    /// The machine as herdr-core names it; None is this one.
-    pub fn machine(&self) -> Option<&str> {
-        self.address.rsplit_once('/').map(|(machine, _)| machine)
-    }
-}
-
 #[derive(Deserialize)]
 struct Record {
+    /// `t7`, or `studio/t7` on another machine.
     address: String,
     state: String,
     created_ms: u64,
+    cwd: String,
     #[serde(default)]
     labels: BTreeMap<String, String>,
     #[serde(default)]
@@ -59,6 +48,7 @@ struct Foreground {
     pid: u32,
     name: String,
     argv: Vec<String>,
+    cwd: String,
 }
 
 impl Foreground {
@@ -82,82 +72,143 @@ impl CoreTerminals {
     pub fn replace(&mut self, snapshot: &Value) {
         self.records.clear();
         for record in snapshot["terminals"].as_array().into_iter().flatten() {
-            self.add(record);
+            self.put(record);
         }
     }
 
-    /// Takes a piece of the event stream, which may end within a line.
-    pub fn read(&mut self, piece: &[u8]) {
+    /// Takes a piece of the event stream, which may end within a line. Whether it says something the window shows.
+    pub fn read(&mut self, piece: &[u8]) -> bool {
         self.cut.extend_from_slice(piece);
         let Some(end) = self.cut.iter().rposition(|byte| *byte == b'\n') else {
-            return;
+            return false;
         };
         let rest = self.cut.split_off(end + 1);
+        let mut shown = false;
         for line in std::mem::replace(&mut self.cut, rest).split(|byte| *byte == b'\n') {
-            self.notice(line);
+            shown |= self.notice(line);
         }
+        shown
     }
 
-    fn notice(&mut self, line: &[u8]) {
+    fn notice(&mut self, line: &[u8]) -> bool {
         let Ok(notice) = serde_json::from_slice::<Value>(line) else {
-            return;
+            return false;
         };
         let event = &notice["params"];
         if notice["method"] == "missed" {
-            return self.replace(event);
+            self.replace(event);
+            return true;
         }
         let (Some(address), Some(kind)) = (event["terminal"].as_str(), event["type"].as_str()) else {
-            return;
+            return false;
         };
         let data = &event["data"];
-        let known = self.records.get_mut(address);
-        match (kind, known) {
-            ("created" | "restarted", _) => self.add(data),
+        match (kind, self.records.get_mut(address)) {
+            ("created" | "restarted", _) => self.put(data),
             ("finished" | "removed", _) => {
                 self.records.remove(address);
             }
-            ("labels", None) => self.add(&data["record"]),
+            ("labels", None) => self.put(&data["record"]),
             ("labels", Some(record)) => record.labels = decode(&data["labels"]).unwrap_or_default(),
-            ("title", Some(record)) => record.title = decode(&data["title"]).unwrap_or_default(),
-            ("foreground", Some(record)) => record.foreground = decode(data),
-            _ => {}
+            ("title", Some(record)) => {
+                record.title = decode(&data["title"]).unwrap_or_default();
+                return record.project().is_some();
+            }
+            ("foreground", Some(record)) => {
+                let before = record.folder().to_owned();
+                record.foreground = decode(data);
+                return record.folder() != before;
+            }
+            _ => return false,
         }
+        true
     }
 
-    fn add(&mut self, record: &Value) {
-        if let Some(record) = decode::<Record>(record).filter(|record| record.state == "live") {
+    /// Takes what the core says about one terminal now.
+    pub fn put(&mut self, record: &Value) {
+        let Some(record) = decode::<Record>(record) else { return };
+        if record.state == "live" {
             self.records.insert(record.address.clone(), record);
+        } else {
+            self.records.remove(&record.address);
         }
     }
 
-    /// The terminals without a session, the oldest first.
-    pub fn plain(&self) -> Vec<PlainTerminal> {
+    /// The terminals of these projects that have no session, the oldest first.
+    pub fn in_projects(&self, groups: &[ProjectGroup]) -> Vec<LiveTerminal> {
         let mut records: Vec<_> = self
             .records
             .values()
-            .filter(|record| record.labels.get(RUNTIME.0).is_some_and(|runtime| runtime == RUNTIME.1))
-            .filter(|record| !record.labels.contains_key(SESSION))
-            .filter_map(|record| Some((record, record.labels.get(PROJECT)?)))
+            .filter_map(|record| Some((record, record.project()?)))
             .collect();
         records.sort_by_key(|(record, _)| record.created_ms);
         let mut opened: BTreeMap<&str, usize> = BTreeMap::new();
         records
             .into_iter()
-            .map(|(record, project_id)| {
-                let index = opened.entry(project_id).or_default();
+            .filter_map(|(record, project_id)| {
+                let (group, member) = member_on(groups, record.machine(), project_id)?;
+                let index = opened.entry(&group.key).or_default();
                 *index += 1;
-                PlainTerminal {
-                    address: record.address.clone(),
-                    project_id: project_id.clone(),
+                Some(LiveTerminal {
+                    environment_id: member.place.environment_id.clone(),
+                    project_key: group.key.clone(),
+                    terminal_id: record.address.clone(),
                     title: record.title(*index),
-                    program: record.program(),
-                }
+                })
             })
             .collect()
     }
+
+    /// The program in a terminal that is not its shell: closing the terminal ends it.
+    pub fn program(&self, address: &str) -> Option<&str> {
+        let record = self.records.get(address)?;
+        let foreground = record.foreground.as_ref()?;
+        let at_shell = Some(foreground.pid) == record.pid && foreground.is_shell();
+        (!at_shell).then_some(foreground.name.as_str())
+    }
+
+    /// The folder that what runs in a terminal is in.
+    pub fn folder(&self, address: &str) -> Option<&str> {
+        self.records.get(address).map(Record::folder)
+    }
+}
+
+/// The project a terminal on this machine of herdr-core belongs to; None is this computer.
+fn member_on<'g>(
+    groups: &'g [ProjectGroup],
+    machine: Option<&str>,
+    project_id: &str,
+) -> Option<(&'g ProjectGroup, &'g ProjectMember)> {
+    let there = |member: &&ProjectMember| {
+        let place = &member.place;
+        member.project.id() == project_id
+            && place.machine.as_deref() == machine
+            && place.label.is_some() == machine.is_some()
+    };
+    groups
+        .iter()
+        .find_map(|group| Some((group, group.members.iter().find(there)?)))
 }
 
 impl Record {
+    fn machine(&self) -> Option<&str> {
+        self.address.rsplit_once('/').map(|(machine, _)| machine)
+    }
+
+    /// The project it belongs to, when it is one that Vibest opened without a session.
+    fn project(&self) -> Option<&str> {
+        let label = |name: &str| self.labels.get(name).map(String::as_str);
+        let plain = label(RUNTIME.0) == Some(RUNTIME.1) && label(SESSION).is_none();
+        label(PROJECT).filter(|_| plain)
+    }
+
+    fn folder(&self) -> &str {
+        match &self.foreground {
+            Some(foreground) => &foreground.cwd,
+            None => &self.cwd,
+        }
+    }
+
     /// What the program says it does, else the place of the terminal in its project.
     fn title(&self, index: usize) -> String {
         let tab = TitledTab {
@@ -171,12 +222,6 @@ impl Record {
             program: None,
         };
         thread_title(&tab, &[&pane])
-    }
-
-    fn program(&self) -> Option<String> {
-        let foreground = self.foreground.as_ref()?;
-        let at_shell = Some(foreground.pid) == self.pid && foreground.is_shell();
-        (!at_shell).then(|| foreground.name.clone())
     }
 }
 
