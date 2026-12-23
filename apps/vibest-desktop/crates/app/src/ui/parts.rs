@@ -213,8 +213,8 @@ pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement 
             size,
             white(),
             img(path.to_path_buf())
-                .size(px(size - 2.))
-                .rounded(px(size * icons::RADIUS - 1.)),
+                .size(scaled(size - 2.))
+                .rounded(scaled(size * icons::RADIUS - 1.)),
         ),
         None => {
             let mark = project_mark(label);
