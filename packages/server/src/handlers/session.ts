@@ -14,6 +14,7 @@ import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Turns } from "@vibest/core/session/turns"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
@@ -37,6 +38,11 @@ import * as CallerChecks from "./caller.ts"
 import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
+
+const RESTORES = {
+  why: "puts files back, over what an agent or a person wrote since, so only the user may call it",
+  actionBy: "user",
+} as const
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
@@ -81,6 +87,16 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const self = yield* Identity.Service
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
+    const turns = yield* Turns.Service
+
+    const known = (id: string) =>
+      sessionStore
+        .resolveSession(id)
+        .pipe(
+          Effect.catchTag("AmbiguousSession", (e) =>
+            Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
+          ),
+        )
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -523,17 +539,32 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         Effect.gen(function* () {
           yield* userOnly("experimental.session.transcript")
 
-          const resolved = yield* sessionStore
-            .resolveSession(id)
-            .pipe(
-              Effect.catchTag("AmbiguousSession", (e) =>
-                Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
-              ),
-            )
+          const resolved = yield* known(id)
 
           return query.part === undefined
             ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
             : yield* transcript.part(resolved, query.part)
+        }),
+      )
+      .handle("experimental.session.turns", ({ params: { sessionId }, query }) =>
+        Effect.gen(function* () {
+          yield* userOnly("experimental.session.turns")
+
+          return pageReply(yield* turns.list(yield* known(sessionId), yield* pageRequest(query)))
+        }),
+      )
+      .handle("experimental.session.turnDiff", ({ params: { sessionId, executionId } }) =>
+        Effect.gen(function* () {
+          yield* userOnly("experimental.session.turnDiff")
+
+          return pageReply({ data: yield* turns.diff(yield* known(sessionId), executionId) })
+        }),
+      )
+      .handle("experimental.session.turnRestore", ({ params: { sessionId, executionId }, payload }) =>
+        Effect.gen(function* () {
+          yield* userOnly("experimental.session.turnRestore", RESTORES)
+
+          return yield* turns.restore(yield* known(sessionId), executionId, payload.yes === true)
         }),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>

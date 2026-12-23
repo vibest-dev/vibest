@@ -110,6 +110,7 @@ describe("openapi patterns", () => {
 
 const PATH_PARAMETERS = new Set([
   "sessionId",
+  "executionId",
   "projectId",
   "automationId",
   "issueId",

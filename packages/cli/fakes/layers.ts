@@ -7,6 +7,7 @@ import { Builtins, builtinsNode } from "@vibest/core/plugin"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { Projectors } from "@vibest/core/reactor"
 import { Processes } from "@vibest/core/runtime/processes"
+import { Turns } from "@vibest/core/session/turns"
 import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -57,6 +58,7 @@ export const checkedSqlite = replayChecked.pipe(Layer.provideMerge(memorySqlOnly
 export const base: LayerNode.Replacements = [
   PlatformNode.sqlClient.replace(checkedSqlite),
   Git.node.replace(fakeGit),
+  Turns.node.replace(Layer.mock(Turns.Service, { beforeSaved: () => Effect.void })),
   builtinsNode.replace(Layer.succeed(Builtins, [])),
   pluginLoaderNode.replace(
     Layer.succeed(PluginLoader, {
