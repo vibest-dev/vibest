@@ -51,6 +51,35 @@ pub enum Tab {
     Issues,
 }
 
+impl Tab {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Agents => "Agents",
+            Self::Issues => "Issues",
+        }
+    }
+}
+
+/// How a project page shares its room (layout-tree.ts panelMode).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PanelMode {
+    /// The conversation beside the panel.
+    Split,
+    /// The panel in full screen.
+    Panel,
+    /// The conversation in full screen, under the panel's tabs.
+    Chat,
+    /// The conversation alone.
+    Hidden,
+}
+
+impl PanelMode {
+    fn is_full(self) -> bool {
+        matches!(self, Self::Panel | Self::Chat)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
     /// The first project.
@@ -123,8 +152,8 @@ pub struct Desktop {
     sessions: HashMap<String, String>,
     session_tabs: Reveal,
     screen: Screen,
-    panel_open: bool,
-    panel_full: bool,
+    panel: PanelMode,
+    panel_strip: Reveal,
     board: bool,
     closed_issues: bool,
     show_finished: bool,
@@ -166,8 +195,8 @@ impl Desktop {
             sessions: HashMap::new(),
             session_tabs: Reveal::default(),
             screen: Screen::default(),
-            panel_open: true,
-            panel_full: false,
+            panel: PanelMode::Split,
+            panel_strip: Reveal::default(),
             board: true,
             closed_issues: false,
             show_finished: false,
@@ -245,6 +274,27 @@ impl Desktop {
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
         self.sidebar_open = !self.sidebar_open;
         cx.notify();
+    }
+
+    fn set_panel(&mut self, panel: PanelMode, cx: &mut Context<Self>) {
+        self.panel = panel;
+        cx.notify();
+    }
+
+    /// Shows a tab of the open project's panel, in place of the conversation when that is in full screen.
+    fn show_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        let Some(key) = self.current().map(|(group, _)| group.key.clone()) else {
+            return;
+        };
+        if self.panel == PanelMode::Chat {
+            self.panel = PanelMode::Panel;
+        }
+        self.open(Page::Project { key, tab }, cx);
+    }
+
+    /// Whether this tab of the panel is the one shown.
+    fn shows_tab(&self, tab: Tab) -> bool {
+        self.panel != PanelMode::Chat && self.current().is_some_and(|(_, shown)| shown == tab)
     }
 
     fn start_vibest(&mut self, cx: &mut Context<Self>) {

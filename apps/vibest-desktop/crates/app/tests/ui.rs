@@ -332,6 +332,33 @@ fn a_page_takes_the_hidden_sidebars_room_and_leaves_the_traffic_lights_theirs(cx
 }
 
 #[gpui_kit::test]
+fn the_panel_in_full_screen_leads_back_to_the_conversation(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let session = format!("session-tab-{}", model::groups(&snapshot)[0].tops[0].key());
+    let (window, desktop) = open_window(cx, snapshot);
+    cx.update_window(window.into(), |_, window, cx| {
+        let mut after = |id: &'static str| {
+            window.render_frame(cx);
+            window.click(id, cx);
+            window.render_frame(cx);
+            let shown = |id: &str| window.try_find(id.to_string()).is_some();
+            (shown(&session), shown("tab-chat"), shown("tab-agents"))
+        };
+        assert_eq!(after("panel-full"), (false, true, true));
+        assert_eq!(after("tab-chat"), (true, true, true));
+        assert_eq!(after("tab-agents"), (false, true, true));
+        assert_eq!(after("panel-full"), (true, false, true));
+        assert_eq!(after("hide-panel"), (true, false, false));
+        assert_eq!(after("show-panel"), (true, false, true));
+        assert!(matches!(
+            desktop.read(cx).page(),
+            Page::Project { tab: Tab::Agents, .. }
+        ));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn a_machine_that_needs_a_login_offers_the_command(cx: &mut TestAppContext) {
     let mut snapshot = Snapshot::clone(&snapshot_of("machines"));
     let machine = &mut snapshot.state.environments[0];

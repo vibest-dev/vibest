@@ -16,10 +16,10 @@ use vibest_state::groups::ProjectGroup;
 use super::agents::agents;
 use super::issues::issues;
 use super::overview::overview;
-use super::panel_tabs::panel_tabs;
+use super::panel_tabs::{self, panel_tabs};
 use super::parts::{color, icon, pane};
 use super::topbar::{self, topbar};
-use super::{Desktop, GAP, Tab};
+use super::{Desktop, GAP, PanelMode, Tab};
 use crate::model::ProjectData;
 use crate::style::{
     BODY, CARD_INSET_X, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, TERMINAL, TERMINAL_WEIGHT, palette,
@@ -44,12 +44,15 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
     }
     let selected = topbar::selected(desktop);
     desktop.session_tabs.show(selected);
+    let selected = panel_tabs::selected(desktop);
+    desktop.panel_strip.show(selected);
     let desktop: &Desktop = desktop;
     let Some((group, tab, data)) = desktop.project() else {
         return div().into_any_element();
     };
-    let terminal = (!desktop.panel_full).then(|| terminal(desktop, group, cx));
-    let panel = desktop.panel_open.then(|| panel(desktop, group, tab, data, cx));
+    let terminal = (desktop.panel != PanelMode::Panel).then(|| terminal(desktop, group, data, cx));
+    let panel =
+        matches!(desktop.panel, PanelMode::Split | PanelMode::Panel).then(|| panel(desktop, group, tab, data, cx));
     h_flex()
         .flex_1()
         .h_full()
@@ -60,7 +63,7 @@ pub fn page(desktop: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop
         .into_any_element()
 }
 
-fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) -> AnyElement {
+fn terminal(desktop: &Desktop, group: &ProjectGroup, data: &ProjectData, cx: &mut Context<Desktop>) -> AnyElement {
     let p = palette(cx);
     let selected = desktop.selected_session(group);
     let screen = match selected {
@@ -100,6 +103,7 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>) 
     pane(cx)
         .flex_1()
         .min_w(px(MAIN_MIN))
+        .children((desktop.panel == PanelMode::Chat).then(|| panel_tabs(desktop, group, data, cx)))
         .child(topbar(desktop, group, cx))
         .child(screen)
         .into_any_element()
@@ -144,7 +148,6 @@ fn panel(
     data: &ProjectData,
     cx: &mut Context<Desktop>,
 ) -> AnyElement {
-    let full = desktop.panel_full;
     let body = match tab {
         Tab::Overview => overview(desktop, data, group, cx),
         Tab::Agents => agents(desktop, data, group, cx),
@@ -152,8 +155,10 @@ fn panel(
     };
     pane(cx)
         .flex_1()
-        .when(!full, |el| el.flex_grow(PANEL_WEIGHT).min_w(px(PANEL_MIN)))
-        .child(panel_tabs(desktop, group, tab, data, cx))
+        .when(desktop.panel == PanelMode::Split, |el| {
+            el.flex_grow(PANEL_WEIGHT).min_w(px(PANEL_MIN))
+        })
+        .child(panel_tabs(desktop, group, data, cx))
         .child(body)
         .into_any_element()
 }

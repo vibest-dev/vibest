@@ -287,17 +287,25 @@ fn toggle(glyph: &str, label: &str, cx: &mut Context<Desktop>) -> impl IntoEleme
         .test_support()
 }
 
-/// A page's first bar (sidebar-toggle.ts). With the sidebar hidden it has the button that shows it again, and leaves
-/// room for the traffic lights, unless they stand over the banner above it.
-pub fn first_bar(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
+/// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
+/// lights, unless they stand over the banner above it.
+pub fn bar_beside_lights(desktop: &Desktop, inset: f32, glyph: &str, cx: &mut Context<Desktop>) -> Div {
     match desktop.sidebar_open {
         true => bar(),
         false => bar()
-            .when(desktop.snapshot.problem.is_none(), |bar| {
-                bar.pl(px(LIGHTS_INSET - CARD_BORDER))
-            })
-            .child(toggle("mods/vibest-topbar/panel-left-open.svg", "Show sidebar", cx)),
+            .when(desktop.snapshot.problem.is_none(), |bar| bar.pl(px(inset)))
+            .child(toggle(glyph, "Show sidebar", cx)),
     }
+}
+
+/// The first bar of the conversation, a hub page and an empty page (sidebar-toggle.ts).
+pub fn first_bar(desktop: &Desktop, cx: &mut Context<Desktop>) -> Div {
+    bar_beside_lights(
+        desktop,
+        LIGHTS_INSET - CARD_BORDER,
+        "mods/vibest-topbar/panel-left-open.svg",
+        cx,
+    )
 }
 
 /// The settings button.

@@ -10,9 +10,9 @@ use vibest_state::Watched;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{Session, environment_down, environment_place, shown_status, status_label_of};
 
-use super::Desktop;
-use super::parts::{card_tab, color, harness_label, harness_tile, icon_button, id, machine_icon, tip, tone};
+use super::parts::{bar, card_tab, color, harness_label, harness_tile, icon_button, id, machine_icon, tip, tone};
 use super::sidebar::first_bar;
+use super::{Desktop, PanelMode};
 use crate::style::{TAB_HEIGHT, palette};
 
 const TAB_WIDTH: f32 = 152.;
@@ -117,34 +117,35 @@ pub fn topbar(desktop: &Desktop, group: &ProjectGroup, cx: &mut Context<Desktop>
         false,
         cx,
     );
-    let show_panel = (!desktop.panel_open).then(|| {
+    let show_panel = (desktop.panel == PanelMode::Hidden).then(|| {
         icon_button("show-panel", "panel-right", "Show panel", false, cx)
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.panel_open = true;
-                cx.notify();
-            }))
+            .on_click(cx.listener(|this, _, _, cx| this.set_panel(PanelMode::Split, cx)))
             .test_support()
     });
-    first_bar(desktop, cx)
-        .child(
-            h_flex()
-                .flex_initial()
-                .min_w_0()
-                .child(
-                    h_flex()
-                        .id("session-tabs")
-                        .flex_initial()
-                        .min_w_0()
-                        .h(px(TAB_HEIGHT))
-                        .gap(px(4.))
-                        .overflow_x_scroll()
-                        .track_scroll(&desktop.session_tabs.scroll)
-                        .children(tabs),
-                )
-                .on_prepaint(desktop.session_tabs.measure(|size| size.width, cx)),
-        )
-        .child(add)
-        .child(div().flex_1().min_w(px(DRAG_MIN_W)))
-        .children(show_panel)
-        .into_any_element()
+    // The panel's tabs stand above it while they lead back to the conversation.
+    let bar = match desktop.panel {
+        PanelMode::Chat => bar(),
+        _ => first_bar(desktop, cx),
+    };
+    bar.child(
+        h_flex()
+            .flex_initial()
+            .min_w_0()
+            .child(
+                h_flex()
+                    .id("session-tabs")
+                    .flex_initial()
+                    .min_w_0()
+                    .h(px(TAB_HEIGHT))
+                    .gap(px(4.))
+                    .overflow_x_scroll()
+                    .track_scroll(&desktop.session_tabs.scroll)
+                    .children(tabs),
+            )
+            .on_prepaint(desktop.session_tabs.measure(|size| size.width, cx)),
+    )
+    .child(add)
+    .child(div().flex_1().min_w(px(DRAG_MIN_W)))
+    .children(show_panel)
+    .into_any_element()
 }

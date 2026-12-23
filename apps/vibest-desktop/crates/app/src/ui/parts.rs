@@ -18,6 +18,7 @@ use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
+use vibest_state::panel_tabs::{TabSize, TabStrip, panel_tab_size, panel_tab_strip};
 
 use crate::assets::{self, harness_icon_path};
 pub use crate::style::color;
@@ -338,6 +339,8 @@ pub struct Reveal {
     /// Its height, or a row's width, as the last frame drew it; endless before the first.
     room: Rc<Cell<f32>>,
     shown: Option<(String, f32)>,
+    /// The place this frame scrolls to.
+    to: Option<usize>,
 }
 
 impl Default for Reveal {
@@ -346,13 +349,21 @@ impl Default for Reveal {
             scroll: ScrollHandle::new(),
             room: Rc::new(Cell::new(f32::INFINITY)),
             shown: None,
+            to: None,
         }
     }
 }
 
 impl Reveal {
+    /// How a row of the panel's tabs scrolls in this frame.
+    pub fn strip(&self, count: usize) -> (TabSize, TabStrip) {
+        let (room, offset) = (self.room.get(), -f32::from(self.scroll.offset().x));
+        (panel_tab_size(room), panel_tab_strip(room, count, offset, self.to))
+    }
+
     /// Keeps the item with this key, at this place in the list, in view.
     pub fn show(&mut self, item: Option<(String, usize)>) {
+        self.to = None;
         let Some((key, at)) = item else {
             self.shown = None;
             return;
@@ -360,6 +371,7 @@ impl Reveal {
         let now = Some((format!("{at}:{key}"), self.room.get()));
         if self.shown != now {
             self.shown = now;
+            self.to = Some(at);
             self.scroll.scroll_to_item(at);
         }
     }

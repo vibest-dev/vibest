@@ -15,7 +15,7 @@ use vibest_state::model::{environment_place, is_disconnected, millis};
 
 use super::parts::{color, icon_button, id, pane, pill, tile};
 use super::sidebar::first_bar;
-use super::{AskKey, Desktop, Page, Read, Tab, form};
+use super::{AskKey, Desktop, Page, PanelMode, Read, Tab, form};
 use crate::live::now;
 use crate::model::{ago, ask_key, ask_sections, ask_target, asker, automation_row, issue_line, open_asks};
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION, SECTION_GAP, TITLE, palette};
@@ -337,7 +337,9 @@ fn detail(desktop: &Desktop, ask: &OpenAsk, cx: &mut Context<Desktop>) -> AnyEle
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.sessions.insert(group_key.clone(), session_key.clone());
-            this.panel_full = false;
+            if this.panel == PanelMode::Panel {
+                this.panel = PanelMode::Split;
+            }
             this.open(
                 Page::Project {
                     key: group_key.clone(),
