@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
 use gpui_kit::{App, FontWeight, Hsla, Window, rgba};
 use serde_json::json;
+use vibest_state::model::ThemeColor;
 
 use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
@@ -33,6 +34,19 @@ pub fn hex(c: &str) -> Hsla {
     color(Rgba(
         u32::from_str_radix(c.trim_start_matches('#'), 16).unwrap_or(0) << 8 | 0xff,
     ))
+}
+
+/// A colour the shared state names, such as a file kind's.
+pub fn themed(c: ThemeColor, p: &Palette) -> Hsla {
+    color(match c {
+        ThemeColor::Ansi1 => p.ansi[1],
+        ThemeColor::Ansi2 => p.ansi[2],
+        ThemeColor::Ansi3 => p.ansi[3],
+        ThemeColor::Ansi4 => p.ansi[4],
+        ThemeColor::Ansi5 => p.ansi[5],
+        ThemeColor::Ansi6 => p.ansi[6],
+        ThemeColor::Muted => p.muted,
+    })
 }
 
 /// The palette of the mode Kit draws in.

@@ -16,6 +16,7 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
+use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
@@ -26,7 +27,8 @@ use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, ROW_HEIGHT, TITLE, hex, palette,
+    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE, hex,
+    palette, themed,
 };
 use crate::theme::Palette;
 
@@ -423,6 +425,56 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> Icon {
         IssueStatus::Canceled => p.issue_canceled,
     };
     icon(&format!("mods/vibest-agents/status-{status}.svg"), size).text_color(color(tone))
+}
+
+const FILE_ICON: &str = "mods/files/file.svg";
+
+/// A file's kind in the room of an icon: its letters, or a sign for a picture and for settings.
+pub fn file_glyph(path: &str, p: &Palette) -> AnyElement {
+    let visual = file_visual(path);
+    if visual.kind == FileVisualKind::File {
+        return icon(FILE_ICON, INLINE_ICON)
+            .text_color(color(p.muted))
+            .into_any_element();
+    }
+    let mark = match visual.badge {
+        Some("CFG") => "≡",
+        Some(badge) => badge,
+        None => "▧",
+    };
+    h_flex()
+        .w(px(INLINE_ICON))
+        .flex_none()
+        .justify_center()
+        .text_size(px(META))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(themed(visual.color, p))
+        .child(mark)
+        .into_any_element()
+}
+
+/// A file's kind as a small label on its colour; a `compact` one fits a row.
+pub fn file_badge(path: &str, compact: bool, p: &Palette) -> AnyElement {
+    let visual = file_visual(path);
+    let tone = themed(visual.color, p);
+    let (width, height) = if compact { (26., 18.) } else { (28., 20.) };
+    let badge = h_flex().h(px(height)).flex_none().justify_center();
+    if visual.kind == FileVisualKind::File {
+        return badge
+            .w(px(width))
+            .child(icon(FILE_ICON, INLINE_ICON).text_color(tone))
+            .into_any_element();
+    }
+    badge
+        .min_w(px(width))
+        .px(px(3.))
+        .rounded(px(RADIUS_SMALL))
+        .bg(tone.alpha(31. / 255.))
+        .text_size(px(META))
+        .font_weight(FontWeight::BOLD)
+        .text_color(tone)
+        .child(visual.badge.unwrap_or("IMG"))
+        .into_any_element()
 }
 
 /// What a tab of the panel says when it has nothing to show (panel-parts.ts paneText).
