@@ -30,7 +30,8 @@ export const keyVariables = (
   id: string,
   item: ConfigProvider.Info | undefined,
   catalog: ModelsDev.Catalog,
-): ReadonlyArray<string> => item?.env ?? catalog.get(item?.canonical ?? id)?.env ?? []
+): ReadonlyArray<string> =>
+  (item?.env ?? catalog.get(item?.canonical ?? id)?.env ?? []).filter((name) => name !== ModelsDev.CREDENTIALS_FILE)
 
 export const entries = (catalog: ModelsDev.Catalog, configured: Configured): ReadonlyArray<Entry> =>
   [...new Set([...catalog.keys(), ...Object.keys(configured)])]

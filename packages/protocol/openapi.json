@@ -37366,6 +37366,9 @@
               true
             ]
           },
+          "notice": {
+            "type": "string"
+          },
           "time": {
             "type": "object",
             "properties": {
@@ -37480,6 +37483,15 @@
             "items": {
               "$ref": "#/components/schemas/Connection.Info"
             }
+          },
+          "experimental": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/Connection.Status"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -37487,6 +37499,32 @@
           "name",
           "methods",
           "connections"
+        ],
+        "additionalProperties": false
+      },
+      "Connection.Status": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "needs_auth"
+                ]
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message"
         ],
         "additionalProperties": false
       },
@@ -37522,32 +37560,6 @@
         ],
         "additionalProperties": false
       },
-      "Connection.Status": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "needs_auth"
-                ]
-              }
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "message"
-        ],
-        "additionalProperties": false
-      },
       "Connection.CredentialInfo": {
         "type": "object",
         "properties": {
@@ -37573,6 +37585,15 @@
           },
           "status": {
             "$ref": "#/components/schemas/Connection.Status"
+          },
+          "experimental": {
+            "type": "object",
+            "properties": {
+              "identity": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [

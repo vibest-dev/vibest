@@ -11,7 +11,7 @@ interface Input {
 const RETRY_AFTER_MAX = Duration.toMillis("15 minutes")
 
 const retryAfter = (input: Input) => {
-  if (Predicate.isTagged(input.cause.reason, "RateLimit") || Predicate.isTagged(input.cause.reason, "ProviderInternal"))
+  if (Predicate.isTagged(input.cause.reason, "RateLimit") || Predicate.isTagged(input.cause.reason, "Provider"))
     return input.cause.reason.retryAfterMs === undefined
       ? undefined
       : Math.min(input.cause.reason.retryAfterMs, RETRY_AFTER_MAX)
@@ -38,7 +38,7 @@ const UNREACHABLE_WINDOW = Duration.hours(1)
 const UNREACHABLE_GAP_MAX = 30_000
 
 const isUnreachable = (error: AIError) =>
-  Predicate.isTagged(error.reason, "Transport") &&
+  Predicate.isTagged(error.reason, "Network") &&
   error.reason.code !== undefined &&
   UNREACHABLE_CODES.has(error.reason.code)
 
@@ -53,12 +53,9 @@ const unreachableSchedule = Schedule.max([
   ),
 )
 
-const MAX_TIMEOUT_RETRIES = 3
-
 const policy = Effect.gen(function* () {
   const step = yield* Schedule.toStep(schedule)
   const unreachable = yield* Schedule.toStep(unreachableSchedule)
-  const counts = { timeouts: 0 }
 
   return (input: Input) =>
     Effect.gen(function* () {
@@ -71,13 +68,7 @@ const policy = Effect.gen(function* () {
       if (!next) return undefined
       const [, duration] = next
 
-      if (Predicate.isTagged(input.cause.reason, "Transport") && input.cause.reason.code === "Timeout")
-        counts.timeouts++
-
-      return {
-        delay: Math.ceil(Duration.toMillis(duration)),
-        retry: input.retry && counts.timeouts <= MAX_TIMEOUT_RETRIES,
-      }
+      return { delay: Math.ceil(Duration.toMillis(duration)), retry: input.retry }
     })
 })
 
@@ -85,14 +76,18 @@ const ONE_SHOT_RETRIES = 3
 const NOT_SENT_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"])
 
 const notRun = (error: AIError) => {
-  if (error.retryHint !== undefined) return error.retryHint
   const reason = error.reason
+
+  const hint =
+    reason.http !== undefined && reason.http.status >= 400 ? reason.http.headers["x-should-retry"] : undefined
+
+  if (hint === "true" || hint === "false") return hint === "true"
 
   if (Predicate.isTagged(reason, "RateLimit")) return true
 
-  if (Predicate.isTagged(reason, "ProviderInternal")) return reason.http?.status === 503 || reason.http?.status === 529
+  if (Predicate.isTagged(reason, "Provider")) return reason.http?.status === 503 || reason.http?.status === 529
 
-  if (Predicate.isTagged(reason, "Transport"))
+  if (Predicate.isTagged(reason, "Network"))
     return reason.delivery === "not-sent" || (reason.code !== undefined && NOT_SENT_CODES.has(reason.code))
 
   return false
