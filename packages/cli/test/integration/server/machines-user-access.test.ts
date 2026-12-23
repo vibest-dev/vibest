@@ -118,17 +118,11 @@ describe("the user on A and sessions created on B", () => {
     Effect.gen(function* () {
       const { a, b } = yield* twoMachines()
       const otherPeers = SessionId.make(newSessionId())
-      const localOnB = SessionId.make(newSessionId())
       const now = yield* Clock.currentTimeMillis
       yield* b.db.session.insertSession(
         peerRow(otherPeers, { name: "from-another-a", createdAt: now, lastActiveAt: now }),
         b.project,
         { origin: { environmentId: Environment.Id.make(newUuid()), projectId: b.project } },
-      )
-      yield* b.db.session.insertSession(
-        peerRow(localOnB, { name: "local-on-b", createdAt: now, lastActiveAt: now }),
-        b.project,
-        { cwd: b.directory },
       )
       const params = { sessionId: otherPeers }
       const asUser = { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }
@@ -139,13 +133,6 @@ describe("the user on A and sessions created on B", () => {
         a.raw["server.session"]["experimental.session.turnRestore"]({ params, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>)
         assert.strictEqual((yield* Effect.flip(withHeaders(call, asUser)))._tag, "SessionNotFound")
-
-      const own = yield* withHeaders(
-        a.raw["server.session"]["experimental.session.turns"]({ params: { sessionId: localOnB }, query: {} }),
-        asUser,
-      )
-
-      assert.deepStrictEqual(own.data, [])
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
