@@ -184,9 +184,7 @@ impl RequestCard {
                 false => button.outline(),
             };
             let option_id = offer.option_id.clone();
-            button
-                .on_click(cx.listener(move |this, _, _, cx| this.take(option_id.clone(), cx)))
-                .test_support()
+            button.on_click(cx.listener(move |this, _, _, cx| this.take(option_id.clone(), cx)))
         });
         h_flex().flex_wrap().gap(scaled(INLINE_GAP_TIGHT)).children(buttons)
     }
@@ -264,8 +262,7 @@ impl RequestCard {
             .small()
             .ghost()
             .label("Read plan")
-            .on_click(move |_, window, cx| read_plan(whole.clone(), window, cx))
-            .test_support();
+            .on_click(move |_, window, cx| read_plan(whole.clone(), window, cx));
         v_flex()
             .gap(scaled(INLINE_GAP))
             .child(div().font_weight(FontWeight::MEDIUM).child(title))

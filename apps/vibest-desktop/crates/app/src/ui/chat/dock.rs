@@ -306,7 +306,6 @@ impl Dock {
                 .ghost()
                 .label("Show the terminal")
                 .on_click(cx.listener(|this, _, _, cx| this.store.update(cx, Store::toggle_chat)))
-                .test_support()
         });
         let line = h_flex()
             .id("chat-note")
