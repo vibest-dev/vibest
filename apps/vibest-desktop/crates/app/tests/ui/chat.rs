@@ -1,28 +1,48 @@
-//! The chat view, on the conversations of fixtures/chat.json.
+//! The chat view, on the conversations of fixtures/chat.json that a played vibestd answers.
+
+use std::sync::Arc;
 
 use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
-use serde_json::Value;
-use vibest_desktop::conversation::{Conversation, in_fixture};
+use serde_json::{Value, json};
+use vibest_desktop::conversation::{Conversation, seeds_in_fixture};
+use vibest_desktop::fake::FakeVibestd;
+use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Store;
 use vibest_state::chat::{Item, Outcome};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::session_tab_key;
 
-use crate::{click, frame, groups_of, open_window, press, snapshot_from};
+use crate::{add_screens, click, frame, groups_of, no_start, open_on, press, snapshot_from};
+
+const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
+const RELEASE: &str = "ses_000000000003FixtureFixture";
 
 /// Opens the window on the session with this title.
 fn open(cx: &mut TestAppContext, title: &str) -> (WindowHandle<Root>, Entity<Store>, Entity<Conversation>) {
+    let (window, store, conversation, _) = open_played(cx, title, vec![]);
+    (window, store, conversation)
+}
+
+/// Opens the window on the session with this title, on a vibestd that also has these answers.
+fn open_played(
+    cx: &mut TestAppContext,
+    title: &str,
+    answers: Vec<(String, Value)>,
+) -> (WindowHandle<Root>, Entity<Store>, Entity<Conversation>, FakeVibestd) {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/chat.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let snapshot = snapshot_from(&fixture);
     let groups = groups_of(&snapshot);
     let named = |session: &&Session| session.session.title == title;
     let session = groups[0].sessions.iter().find(named).unwrap().clone();
-    let (window, store) = open_window(cx, snapshot);
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    add_screens(&vibestd, &snapshot);
+    vibestd.data().answers.extend(answers);
+    let (window, store) = open_on(cx, &vibestd, snapshot, no_start());
     store.update(cx, |store, cx| {
-        store.set_chats(in_fixture(&fixture), cx);
+        store.seed(seeds_in_fixture(&fixture));
         store.open_session(session.environment_id(), session.id(), cx);
     });
     frame(cx, window);
@@ -31,7 +51,35 @@ fn open(cx: &mut TestAppContext, title: &str) -> (WindowHandle<Root>, Entity<Sto
     let conversation = store
         .read_with(cx, |store, _| store.conversation(&key).cloned())
         .unwrap();
-    (window, store, conversation)
+    (window, store, conversation, vibestd)
+}
+
+fn transcript_of(session: &str) -> String {
+    format!("GET /api/experimental/session/{session}/transcript")
+}
+
+/// A page with one message of the person, in a turn of its own that is over.
+fn page(text: &str, turn: u64, before: Option<&str>, after: &str) -> Value {
+    json!({
+        "messages": [{ "id": format!("m{turn}"), "role": "user", "metadata": { "harness": "claude", "executionId": turn, "time": turn },
+            "parts": [{ "type": "text", "text": text }] }],
+        "turns": [{ "executionId": turn, "allocatedAt": turn, "endedAt": turn, "outcome": "completed", "failure": null,
+            "files": [], "commands": { "total": 0, "failed": 0 } }],
+        "cursor": { "before": before, "after": after },
+        "replaced": false,
+    })
+}
+
+/// What the person said in the conversation, the first first.
+fn said(cx: &mut TestAppContext, conversation: &Entity<Conversation>) -> Vec<String> {
+    conversation.read_with(cx, |conversation, _| {
+        let items = conversation.chat().turns.iter().flat_map(|turn| turn.items.iter());
+        let messages = items.filter_map(|item| match &**item {
+            Item::Message(message) => Some(message.text.to_string()),
+            _ => None,
+        });
+        messages.collect()
+    })
 }
 
 #[track_caller]
@@ -68,6 +116,55 @@ fn a_session_shows_its_conversation_and_its_terminal_on_demand(cx: &mut TestAppC
     assert!(!shows(cx, window, "chat"));
     press(cx, window, "ctrl-`");
     assert!(shows(cx, window, "chat"));
+}
+
+#[gpui_kit::test]
+fn a_conversation_reads_older_pages_and_what_changed_on_its_machine(cx: &mut TestAppContext) {
+    let (window, store, conversation, vibestd) = open_played(
+        cx,
+        "Check the release",
+        vec![
+            (
+                format!("{} {MACHINE}", transcript_of(RELEASE)),
+                page("Second", 2, Some("b1"), "a2"),
+            ),
+            (
+                format!("{}?before=b1", transcript_of(RELEASE)),
+                page("First", 1, None, "a1"),
+            ),
+            (
+                format!("{}?after=a2", transcript_of(RELEASE)),
+                page("Third", 3, None, "a3"),
+            ),
+        ],
+    );
+    frame(cx, window);
+    assert_eq!(
+        said(cx, &conversation),
+        ["First", "Second"],
+        "its first line in sight reads the page before"
+    );
+    store.update(cx, |store, cx| {
+        let mut snapshot = Snapshot::clone(store.snapshot());
+        snapshot.transcripts.insert(session_tab_key(MACHINE, RELEASE), 1);
+        store.set(Arc::new(snapshot), cx);
+    });
+    frame(cx, window);
+    assert_eq!(said(cx, &conversation), ["First", "Second", "Third"]);
+    let asked = vibestd.asked(&transcript_of(RELEASE));
+    assert_eq!(asked.len(), 3);
+    assert!(
+        asked
+            .iter()
+            .all(|request| request.target.environment_id.as_deref() == Some(MACHINE))
+    );
+}
+
+#[gpui_kit::test]
+fn a_session_whose_conversation_vibestd_cannot_read_shows_its_terminal(cx: &mut TestAppContext) {
+    let (window, ..) = open(cx, "Review the split");
+    assert!(!shows(cx, window, "chat"));
+    assert!(!shows(cx, window, "show-terminal"), "nothing offers its conversation");
 }
 
 #[gpui_kit::test]

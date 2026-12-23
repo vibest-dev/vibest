@@ -456,6 +456,12 @@ impl Rows {
         found.unwrap_or_default()
     }
 
+    /// Puts the lines of a new turn before the one at this place.
+    pub fn insert(&mut self, turn: usize, rows: Vec<Row>) -> Change {
+        self.turns.insert(turn, 0);
+        self.set(turn, rows)
+    }
+
     /// Puts these lines in the place of a turn's; the turn after the last one is a new one.
     pub fn set(&mut self, turn: usize, rows: Vec<Row>) -> Change {
         if turn == self.turns.len() {
@@ -490,30 +496,36 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::transcript::{Transcript, chat};
+    use crate::transcript::chat;
+    use crate::transcript::sample::{message, page, reasoning, tool};
 
     fn turn(ended: bool) -> Turn {
-        let tool = |id: &str, kind: &str, title: &str| -> Value {
-            json!({ "type": "dynamic-tool", "toolCallId": id, "state": "output-available", "output": "",
-                "callProviderMetadata": { "vibest": { "title": title, "kind": kind } } })
-        };
-        let transcript = json!({
-            "messages": [
-                { "id": "m1", "role": "user", "metadata": { "executionId": 1 },
-                  "parts": [{ "type": "text", "text": "Split the tab" }] },
-                { "id": "a", "role": "assistant", "metadata": { "executionId": 1 }, "parts": [
-                    { "type": "text", "text": "I'll look." },
-                    tool("s1", "read", "a.rs"),
-                    { "type": "reasoning", "text": "" },
-                    tool("s2", "search", "Pane"),
-                    tool("s3", "edit", "a.rs"),
-                    { "type": "text", "text": "Done." },
-                ] },
-            ],
-            "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": ended.then_some(252_000) }],
-        });
-        let transcript: Transcript = serde_json::from_value(transcript).unwrap();
-        chat(&transcript, &[]).turns.remove(0)
+        let tool = |id: &str, kind: &str, title: &str| -> Value { tool(id, kind, title, "output-available") };
+        let transcript = page(
+            json!([
+                message(
+                    "m1",
+                    "user",
+                    json!({ "executionId": 1 }),
+                    json!([{ "type": "text", "text": "Split the tab" }])
+                ),
+                message(
+                    "a",
+                    "assistant",
+                    json!({ "executionId": 1 }),
+                    json!([
+                        { "type": "text", "text": "I'll look." },
+                        tool("s1", "read", "a.rs"),
+                        reasoning(""),
+                        tool("s2", "search", "Pane"),
+                        tool("s3", "edit", "a.rs"),
+                        { "type": "text", "text": "Done." },
+                    ])
+                ),
+            ]),
+            json!([crate::transcript::sample::turn(1, 0, ended.then_some(252_000))]),
+        );
+        chat(&transcript.messages, &transcript.turns, &[]).turns.remove(0)
     }
 
     fn keys(rows: &[Row]) -> Vec<&str> {

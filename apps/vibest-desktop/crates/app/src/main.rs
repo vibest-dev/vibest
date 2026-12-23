@@ -81,7 +81,7 @@ fn main() {
     let start = starter(fixture.is_some(), wake.clone());
     // A fixture names terminals and folders that are not on this machine.
     let played = fixture.is_some();
-    let chats = fixture.as_ref().map(conversation::in_fixture).unwrap_or_default();
+    let seeds = fixture.as_ref().map(conversation::seeds_in_fixture).unwrap_or_default();
     let cores = Cores::new(match played {
         true => |_| None,
         false => |name| std::env::var(name).ok(),
@@ -125,7 +125,7 @@ fn main() {
             let store = cx.new(|cx| {
                 let mut store = Store::watch(snapshots, client, cores, exec, cx);
                 store.restore(state);
-                store.set_chats(chats, cx);
+                store.seed(seeds);
                 store
             });
             if let Some(file) = file {

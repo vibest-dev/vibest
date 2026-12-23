@@ -93,12 +93,16 @@ pub fn read_of(session: &Session) -> String {
 /// A vibestd that answers what the project page asks by itself: the screen of its selected session.
 pub fn with_screens(snapshot: &Snapshot) -> FakeVibestd {
     let vibestd = FakeVibestd::default();
+    add_screens(&vibestd, snapshot);
+    vibestd
+}
+
+pub fn add_screens(vibestd: &FakeVibestd, snapshot: &Snapshot) {
     let screens = snapshot.state.sessions.iter().map(|session| {
         let read = format!("{} {}", read_of(session), session.environment_id());
         (read, json!({ "text": "$ vibest ls" }))
     });
     vibestd.data().answers.extend(screens);
-    vibestd
 }
 
 pub fn no_start() -> Start {

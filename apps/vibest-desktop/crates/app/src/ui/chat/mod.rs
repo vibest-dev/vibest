@@ -19,11 +19,11 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Pixels, Render, StatefulInteractiveElement, StyleRefinement, Styled, Task, Window, div, px,
 };
-use vibest_state::chat::{Line, Rows, turn_rows, worked_key};
+use vibest_state::chat::{Change, Line, Rows, turn_rows, worked_key};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::session_tab_key;
 
-use crate::conversation::{Conversation, TurnChanged};
+use crate::conversation::{Changed, Conversation};
 use crate::glass;
 use crate::store::Store;
 use crate::style::{BODY, EDGE, INLINE_GAP, INLINE_ICON, META, TITLE, palette, scaled};
@@ -67,13 +67,16 @@ impl ChatView {
         let list = cx.new(|cx| MessageScrollerState::new(0, cx));
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.observe(&list, |_, _, cx| cx.notify()).detach();
-        cx.subscribe(&conversation, |this, _, TurnChanged(turn), cx| this.follow(*turn, cx))
-            .detach();
+        cx.subscribe(&conversation, |this, _, changed, cx| match *changed {
+            Changed::Turn(turn) => this.follow(turn, cx),
+            Changed::Older(turns) => (0..turns).for_each(|turn| this.lay_new(turn, cx)),
+            Changed::All => this.lay_all(cx),
+        })
+        .detach();
         cx.subscribe(&dock, |this, _, _: &Sent, cx| {
             this.list.update(cx, |list, cx| list.scroll_to_end(cx));
         })
         .detach();
-        let turns = conversation.read(cx).chat().turns.len();
         let mut view = Self {
             store,
             key,
@@ -87,10 +90,7 @@ impl ChatView {
             focus: cx.focus_handle(),
             _clock: Self::clock(cx),
         };
-        for turn in 0..turns {
-            view.lay(turn, cx);
-        }
-        view.list.update(cx, |list, cx| list.reset(view.rows.all().len(), cx));
+        view.lay_all(cx);
         view
     }
 
@@ -145,6 +145,26 @@ impl ChatView {
     fn lay(&mut self, turn: usize, cx: &mut Context<Self>) {
         let rows = turn_rows(&self.conversation.read(cx).chat().turns[turn], |key| self.is_open(key));
         let change = self.rows.set(turn, rows);
+        self.splice(change, cx);
+    }
+
+    /// Lays out a turn that came in before the one at its place.
+    fn lay_new(&mut self, turn: usize, cx: &mut Context<Self>) {
+        let rows = turn_rows(&self.conversation.read(cx).chat().turns[turn], |key| self.is_open(key));
+        let change = self.rows.insert(turn, rows);
+        self.splice(change, cx);
+    }
+
+    fn lay_all(&mut self, cx: &mut Context<Self>) {
+        self.rows = Rows::default();
+        self.list.update(cx, |list, cx| list.reset(0, cx));
+        for turn in 0..self.conversation.read(cx).chat().turns.len() {
+            self.lay(turn, cx);
+        }
+        self.list.update(cx, |list, cx| list.reset(self.rows.all().len(), cx));
+    }
+
+    fn splice(&mut self, change: Change, cx: &mut Context<Self>) {
         self.list.update(cx, |list, cx| {
             if !change.gone.is_empty() || change.new > 0 {
                 list.splice(change.gone, change.new, cx);
@@ -173,7 +193,8 @@ impl ChatView {
     fn empty(&self, cx: &App) -> Option<AnyElement> {
         let p = palette(cx);
         let store = self.store.read(cx);
-        let session = self.session(store).filter(|_| self.rows.all().is_empty())?;
+        let read = self.conversation.read(cx).was_read();
+        let session = self.session(store).filter(|_| read && self.rows.all().is_empty())?;
         let page = v_flex()
             .absolute()
             .inset_0()

@@ -1,54 +1,30 @@
-//! A conversation in the form vibestd answers it (`experimental.session.transcript` and `.queue`), and the chat the view
-//! draws from it. vibestd says what a turn, a step and its kind are; this only puts them in the view's order.
+//! A conversation in the form vibestd answers it (`experimental.session.transcript`), and the chat the view draws from it.
+//! vibestd says what a turn, a step and its kind are; this only puts them in the view's order.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use vibest_api::types::{
+    SessionTranscript, SessionTranscriptPart as Part, SessionTranscriptPartDataVibestNoticeDataKind as NoticeKind,
+    SessionTranscriptPartDataVibestTodosDataItemsItemStatus as TodoStatus, SessionTranscriptTurn,
+    SessionTranscriptTurnEndedAt, SessionTranscriptTurnOutcome as TurnOutcome, VibestUiMessage,
+    VibestUiMessageMetadataSender as MessageSender, VibestUiMessageRole as Role,
+};
 
 use crate::chat::{
     Chat, ChatTask, Item, Message, Outcome, Sender, Step, StepKind, StepState, TaskState, Turn, TurnResult, Waiting,
 };
-
-// ponytail: the fields the view reads, written out here until feat/desktop-app has the generated types of #1443.
+use crate::model::millis;
 
 /// The start of the ids of what the agent is writing.
 const LIVE: &str = "live/";
 
-/// A page of `experimental.session.transcript`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct Transcript {
-    pub messages: Vec<UiMessage>,
-    pub turns: Vec<TurnFacts>,
-}
+// ponytail: the queue, the live text and the requests are written out here until the client reads them from vibestd
+// (the next steps of I-592); then the generated types take their place.
 
-#[derive(Debug, Deserialize)]
-pub struct UiMessage {
-    pub id: String,
-    pub role: Role,
-    #[serde(default)]
-    pub metadata: Metadata,
-    #[serde(default)]
-    pub parts: Vec<Part>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Role {
-    User,
-    Assistant,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Metadata {
-    pub time: Option<i64>,
-    pub execution_id: Option<u64>,
-    pub sender: Option<Actor>,
-}
-
+/// Who sent a waiting message.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Actor {
@@ -73,63 +49,7 @@ pub enum Actor {
     Person,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(tag = "type")]
-pub enum Part {
-    #[serde(rename = "text")]
-    Text { text: String },
-    #[serde(rename = "reasoning")]
-    Reasoning { text: String },
-    #[serde(rename = "dynamic-tool", rename_all = "camelCase")]
-    Tool {
-        tool_call_id: String,
-        #[serde(default)]
-        input: Value,
-        state: ToolState,
-        output: Option<Value>,
-        error_text: Option<String>,
-        call_provider_metadata: ToolMetadata,
-    },
-    #[serde(rename = "data-vibest-edit")]
-    Edit { data: EditData },
-    #[serde(rename = "data-vibest-session")]
-    Session { data: SessionData },
-    #[serde(rename = "data-vibest-todos")]
-    Todos { data: TodosData },
-    #[serde(rename = "data-vibest-notice")]
-    Notice { data: NoticeData },
-    /// A background task ended.
-    #[serde(rename = "data-vibest-background")]
-    Background { data: NoticeData },
-    #[serde(other)]
-    Other,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum ToolState {
-    InputAvailable,
-    OutputAvailable,
-    OutputError,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct ToolMetadata {
-    pub vibest: ToolFacts,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolFacts {
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub kind: ToolKind,
-    pub started_at: Option<i64>,
-    pub ended_at: Option<i64>,
-    pub exit_code: Option<i32>,
-}
-
+/// What a step does, as vibestd tells it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ToolKind {
@@ -142,94 +62,6 @@ pub enum ToolKind {
     #[default]
     #[serde(other)]
     Other,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EditData {
-    /// Absent only from a machine with an older vibest; then it belongs to the step before it.
-    pub tool_call_id: Option<String>,
-    pub added: usize,
-    pub removed: usize,
-    #[serde(default)]
-    pub removed_unknown: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionData {
-    pub tool_call_id: Option<String>,
-    pub session_id: String,
-    pub environment_id: Option<String>,
-    pub title: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TodosData {
-    pub tool_call_id: String,
-    pub items: Vec<Todo>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Todo {
-    pub text: String,
-    pub status: TodoStatus,
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TodoStatus {
-    Pending,
-    InProgress,
-    Completed,
-    Cancelled,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct NoticeData {
-    pub text: String,
-}
-
-/// A turn as vibestd counts it: one execution of the session.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TurnFacts {
-    pub execution_id: u64,
-    pub allocated_at: i64,
-    pub ended_at: Option<i64>,
-    pub outcome: Option<TurnOutcome>,
-    pub failure: Option<String>,
-    #[serde(default)]
-    pub files: Vec<FileFacts>,
-    #[serde(default)]
-    pub commands: CommandFacts,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TurnOutcome {
-    Completed,
-    Failed,
-    Interrupted,
-    Lost,
-    NotStarted,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileFacts {
-    pub added: usize,
-    pub removed: usize,
-    #[serde(default)]
-    pub removed_unknown: bool,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct CommandFacts {
-    pub total: usize,
-    pub failed: usize,
 }
 
 /// The answer of `experimental.session.queue`, in the order of delivery. Its cursor is not read: the queue is short.
@@ -364,22 +196,42 @@ pub fn set_live(chat: &mut Chat, parts: &[LivePart]) {
     }));
 }
 
-/// The lines that went, unless the harness did not say what was there.
-fn removed(removed: usize, unknown: bool) -> Option<usize> {
-    (!unknown).then_some(removed)
+/// Whether vibestd cannot read the conversation: then its one message has one notice that says so.
+pub fn unsupported(page: &SessionTranscript) -> bool {
+    let [message] = page.messages.as_slice() else {
+        return false;
+    };
+    matches!(message.parts.as_slice(), [Part::DataVibestNotice(notice)] if matches!(notice.data.kind, NoticeKind::Unsupported))
 }
 
-/// The chat of a transcript and its queue. A turn holds the messages of one execution; a message vibest did not see
+/// The lines that went, unless the harness did not say what was there.
+fn removed(removed: i64, unknown: Option<bool>) -> Option<usize> {
+    (unknown != Some(true)).then_some(removed as usize)
+}
+
+/// A time vibestd sends, in milliseconds.
+fn at(time: &impl Serialize) -> i64 {
+    millis(time) as i64
+}
+
+/// The text of a literal vibestd sends, such as a step's kind.
+fn literal(value: &impl Serialize) -> String {
+    let value = serde_json::to_value(value).unwrap_or_default();
+    value.as_str().unwrap_or_default().to_string()
+}
+
+/// The chat of a conversation and its queue. A turn holds the messages of one execution; a message vibest did not see
 /// starts a turn when the person wrote it.
-pub fn chat(transcript: &Transcript, queue: &[Queued]) -> Chat {
-    let facts: HashMap<u64, &TurnFacts> = transcript.turns.iter().map(|turn| (turn.execution_id, turn)).collect();
+pub fn chat(messages: &[VibestUiMessage], turns: &[SessionTranscriptTurn], queue: &[Queued]) -> Chat {
+    let facts: HashMap<i64, &SessionTranscriptTurn> = turns.iter().map(|turn| (turn.execution_id, turn)).collect();
     let mut turns: Vec<Turn> = vec![];
     let mut execution = None;
-    for message in &transcript.messages {
-        let (time, id) = (message.metadata.time.unwrap_or_default(), message.metadata.execution_id);
+    for message in messages {
+        let metadata = &message.metadata;
+        let (time, id) = (metadata.time.as_ref().map_or(0, at), metadata.execution_id);
         let starts = match id {
             Some(_) => turns.is_empty() || id != execution,
-            None => turns.is_empty() || message.role == Role::User,
+            None => turns.is_empty() || matches!(message.role, Role::User),
         };
         if starts {
             turns.push(match id.and_then(|id| facts.get(&id)) {
@@ -403,7 +255,7 @@ pub fn chat(transcript: &Transcript, queue: &[Queued]) -> Chat {
         match message.role {
             Role::User => turn.items.push(Arc::new(Item::Message(Message {
                 id: message.id.clone(),
-                from: sender(message.metadata.sender.as_ref()),
+                from: sender(metadata.sender.as_ref()),
                 text: texts(&message.parts).into(),
                 sent_at: time,
             }))),
@@ -412,7 +264,7 @@ pub fn chat(transcript: &Transcript, queue: &[Queued]) -> Chat {
     }
     let waiting = queue.iter().map(|queued| Waiting {
         id: queued.message_id.to_string(),
-        from: sender(queued.sender.as_ref()),
+        from: actor(queued.sender.as_ref()),
         text: queued.text.clone(),
     });
     Chat {
@@ -422,34 +274,59 @@ pub fn chat(transcript: &Transcript, queue: &[Queued]) -> Chat {
     }
 }
 
-fn turn_of(facts: &TurnFacts) -> Turn {
+fn turn_of(facts: &SessionTranscriptTurn) -> Turn {
     let outcome = match facts.outcome {
         None | Some(TurnOutcome::Completed) => Outcome::Done,
         Some(TurnOutcome::Interrupted) => Outcome::Stopped,
         Some(TurnOutcome::Failed | TurnOutcome::Lost | TurnOutcome::NotStarted) => Outcome::Failed,
     };
+    let files = &facts.files;
     Turn {
         id: format!("turn-{}", facts.execution_id),
-        started_at: facts.allocated_at,
-        ended_at: facts.ended_at,
+        started_at: at(&facts.allocated_at),
+        ended_at: match &facts.ended_at {
+            SessionTranscriptTurnEndedAt::Null => None,
+            ended_at => Some(at(ended_at)),
+        },
         outcome,
         error: facts.failure.clone(),
         result: TurnResult {
-            files: facts.files.len(),
-            added: facts.files.iter().map(|file| file.added).sum(),
-            removed: facts
-                .files
+            files: files.len(),
+            added: files.iter().map(|file| file.added as usize).sum(),
+            removed: files
                 .iter()
                 .map(|file| removed(file.removed, file.removed_unknown))
                 .sum(),
-            commands: facts.commands.total,
-            failed: facts.commands.failed,
+            commands: facts.commands.total as usize,
+            failed: facts.commands.failed as usize,
         },
         items: vec![],
     }
 }
 
-fn sender(actor: Option<&Actor>) -> Sender {
+fn sender(sender: Option<&MessageSender>) -> Sender {
+    match sender {
+        None | Some(MessageSender::User(_)) => Sender::Person,
+        Some(MessageSender::Session(session)) => Sender::Session {
+            environment_id: session.environment_id.to_string(),
+            session_id: session.session_id.to_string(),
+            title: session
+                .title
+                .clone()
+                .or_else(|| session.agent.clone())
+                .unwrap_or_default(),
+        },
+        Some(MessageSender::Plugin(plugin)) => Sender::System {
+            name: plugin.plugin.to_string(),
+        },
+        Some(MessageSender::Vibest(_)) => Sender::System { name: "Vibest".into() },
+        Some(MessageSender::Unresolved(agent)) => Sender::System {
+            name: (agent.title.clone().or_else(|| agent.agent.clone())).unwrap_or_else(|| agent.session_id.clone()),
+        },
+    }
+}
+
+fn actor(actor: Option<&Actor>) -> Sender {
     match actor {
         None | Some(Actor::Person) => Sender::Person,
         Some(Actor::Session {
@@ -479,10 +356,25 @@ fn sender(actor: Option<&Actor>) -> Sender {
 
 fn texts(parts: &[Part]) -> String {
     let texts = parts.iter().filter_map(|part| match part {
-        Part::Text { text } => Some(text.as_str()),
+        Part::Text(text) => Some(text.text.as_str()),
         _ => None,
     });
     texts.collect::<Vec<_>>().join("\n\n")
+}
+
+/// The step of a tool part, whose three states are three types.
+macro_rules! step {
+    ($part:expr, $state:expr, $detail:expr) => {{
+        let facts = &$part.call_provider_metadata.vibest;
+        Item::Step(Step {
+            id: $part.tool_call_id.clone(),
+            state: $state,
+            started_at: facts.started_at.as_ref().map(at),
+            ended_at: facts.ended_at.as_ref().map(at),
+            detail: $detail,
+            kind: step_kind(&literal(&facts.kind), &facts.title, facts.exit_code, &$part.input),
+        })
+    }};
 }
 
 /// The parts of an answer, as items of its turn. The facts that follow a step go into that step.
@@ -491,50 +383,49 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
     for (at, part) in parts.iter().enumerate() {
         let id = format!("{message}/{at}");
         let item = match part {
-            Part::Text { text } => Item::Text {
+            Part::Text(text) => Item::Text {
                 id,
-                text: text.as_str().into(),
+                text: text.text.as_str().into(),
             },
-            Part::Reasoning { text } => Item::Reasoning {
+            Part::Reasoning(reasoning) => Item::Reasoning {
                 id,
-                text: (!text.is_empty()).then(|| text.as_str().into()),
+                text: (!reasoning.text.is_empty()).then(|| reasoning.text.as_str().into()),
             },
-            Part::Notice { data } | Part::Background { data } => Item::Note {
+            Part::DataVibestNotice(notice) => Item::Note {
                 id,
-                text: data.text.clone(),
+                text: notice.data.text.clone(),
             },
-            Part::Tool {
-                tool_call_id,
-                input,
-                state,
-                output,
-                error_text,
-                call_provider_metadata: ToolMetadata { vibest },
-            } => Item::Step(Step {
-                id: tool_call_id.clone(),
-                state: match state {
-                    ToolState::InputAvailable if running => StepState::Running,
-                    ToolState::InputAvailable => StepState::Stopped,
-                    ToolState::OutputAvailable => StepState::Done,
-                    ToolState::OutputError => StepState::Failed,
+            Part::DataVibestBackground(ended) => Item::Note {
+                id,
+                text: ended.data.text.clone(),
+            },
+            Part::DynamicTool(step) => step!(
+                step,
+                if running {
+                    StepState::Running
+                } else {
+                    StepState::Stopped
                 },
-                started_at: vibest.started_at,
-                ended_at: vibest.ended_at,
-                detail: match (output, error_text) {
-                    (_, Some(error)) => Some(error.as_str().into()),
-                    (Some(Value::String(output)), _) => Some(output.as_str().into()),
-                    (Some(Value::Null) | None, _) => None,
-                    (Some(output), _) => Some(output.to_string().into()),
-                },
-                kind: step_kind(vibest, input),
-            }),
-            Part::Edit { data } => {
+                None
+            ),
+            Part::DynamicTool3(step) => step!(
+                step,
+                StepState::Done,
+                match &step.output {
+                    Value::String(output) => Some(output.as_str().into()),
+                    Value::Null => None,
+                    output => Some(output.to_string().into()),
+                }
+            ),
+            Part::DynamicTool4(step) => step!(step, StepState::Failed, Some(step.error_text.as_str().into())),
+            Part::DataVibestEdit(edit) => {
+                let data = &edit.data;
                 change_step(turn, data.tool_call_id.as_deref(), |kind| {
                     if let StepKind::Edit {
                         added, removed: before, ..
                     } = kind
                     {
-                        *added += data.added;
+                        *added += data.added as usize;
                         *before = before
                             .zip(removed(data.removed, data.removed_unknown))
                             .map(|(a, b)| a + b);
@@ -542,7 +433,8 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                 });
                 continue;
             }
-            Part::Session { data } => {
+            Part::DataVibestSession(session) => {
+                let data = &session.data;
                 change_step(turn, data.tool_call_id.as_deref(), |kind| {
                     *kind = StepKind::Agent {
                         environment_id: data.environment_id.clone().unwrap_or_default(),
@@ -552,8 +444,8 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                 });
                 continue;
             }
-            Part::Todos { data } => {
-                let tasks = data.items.iter().map(|todo| ChatTask {
+            Part::DataVibestTodos(todos) => {
+                let tasks = todos.data.items.iter().map(|todo| ChatTask {
                     text: todo.text.clone(),
                     state: match todo.status {
                         TodoStatus::Pending => TaskState::Open,
@@ -563,32 +455,34 @@ fn add_parts(turn: &mut Turn, message: &str, parts: &[Part]) {
                     },
                 });
                 let tasks = tasks.collect();
-                change_step(turn, Some(&data.tool_call_id), |kind| *kind = StepKind::Tasks { tasks });
+                change_step(turn, Some(&todos.data.tool_call_id), |kind| {
+                    *kind = StepKind::Tasks { tasks }
+                });
                 continue;
             }
-            Part::Other => continue,
+            Part::File(_) => continue,
         };
         turn.items.push(Arc::new(item));
     }
 }
 
-fn step_kind(facts: &ToolFacts, input: &Value) -> StepKind {
-    let title = facts.title.clone();
-    match facts.kind {
-        ToolKind::Command => StepKind::Command {
+fn step_kind(kind: &str, title: &str, exit_code: Option<i64>, input: &Value) -> StepKind {
+    let title = title.to_string();
+    match kind {
+        "command" => StepKind::Command {
             command: input["command"].as_str().map_or(title, str::to_string),
             folder: input["folder"].as_str().map(str::to_string),
-            exit_code: facts.exit_code,
+            exit_code: exit_code.map(|code| code as i32),
         },
-        ToolKind::Edit => StepKind::Edit {
+        "edit" => StepKind::Edit {
             path: title,
             added: 0,
             removed: Some(0),
         },
-        ToolKind::Read => StepKind::Read { path: title },
-        ToolKind::Search => StepKind::Search { pattern: title },
-        ToolKind::Web => StepKind::Web { target: title },
-        ToolKind::Agent | ToolKind::Other => StepKind::Other { title },
+        "read" => StepKind::Read { path: title },
+        "search" => StepKind::Search { pattern: title },
+        "web" => StepKind::Web { target: title },
+        _ => StepKind::Other { title },
     }
 }
 
@@ -605,39 +499,88 @@ fn change_step(turn: &mut Turn, id: Option<&str>, change: impl FnOnce(&mut StepK
     }
 }
 
+/// Parts and pages written as vibestd answers them, for tests.
+#[cfg(test)]
+pub(crate) mod sample {
+    use serde_json::{Value, json};
+    use vibest_api::types::SessionTranscript;
+
+    /// A step in this state: `input-available`, `output-available` or `output-error`.
+    pub fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
+        let mut tool = json!({ "type": "dynamic-tool", "toolName": "tool", "toolCallId": id, "state": state, "input": {},
+            "callProviderMetadata": { "vibest": { "ref": id, "size": 1, "title": title, "kind": kind, "exitCode": 1 } } });
+        match state {
+            "output-available" => tool["output"] = json!(""),
+            "output-error" => tool["errorText"] = json!("exit 1"),
+            _ => {}
+        }
+        tool
+    }
+
+    pub fn reasoning(text: &str) -> Value {
+        json!({ "type": "reasoning", "text": text, "providerMetadata": { "vibest": { "ref": "r", "size": 1 } } })
+    }
+
+    pub fn message(id: &str, role: &str, metadata: Value, parts: Value) -> Value {
+        let mut metadata = metadata;
+        metadata["harness"] = json!("claude");
+        json!({ "id": id, "role": role, "metadata": metadata, "parts": parts })
+    }
+
+    /// A turn of vibest's, with no files and no commands unless they are added.
+    pub fn turn(execution: i64, allocated: i64, ended: Option<i64>) -> Value {
+        json!({ "executionId": execution, "allocatedAt": allocated, "endedAt": ended, "outcome": null, "failure": null,
+            "files": [], "commands": { "total": 0, "failed": 0 } })
+    }
+
+    pub fn page(messages: Value, turns: Value) -> SessionTranscript {
+        let page = json!({ "messages": messages, "turns": turns, "cursor": { "before": null, "after": null }, "replaced": false });
+        serde_json::from_value(page).unwrap()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
+    use super::sample::{message, page, tool, turn};
     use super::*;
 
     #[test]
     fn a_transcript_makes_turns_whose_steps_carry_the_facts_after_them() {
-        let tool = |id: &str, kind: &str, state: &str| {
-            json!({ "type": "dynamic-tool", "toolCallId": id, "state": state, "errorText": "exit 1",
-                "callProviderMetadata": { "vibest": { "title": "a.rs", "kind": kind, "exitCode": 1 } } })
-        };
-        let transcript = json!({
-            "messages": [
-                { "id": "m0", "role": "user", "metadata": { "time": 5 }, "parts": [{ "type": "text", "text": "Before" }] },
-                { "id": "m1", "role": "user", "metadata": { "executionId": 1, "sender": { "type": "vibest" } },
-                  "parts": [{ "type": "text", "text": "Go" }] },
-                { "id": "a1", "role": "assistant", "metadata": { "executionId": 1 }, "parts": [
-                    tool("s1", "edit", "output-available"),
-                    { "type": "data-vibest-edit", "data": { "toolCallId": "s1", "path": "a.rs", "added": 3, "removed": 1 } },
-                    tool("s2", "command", "output-error"),
-                    { "type": "data-vibest-future" },
-                ] },
-            ],
-            "turns": [{ "executionId": 1, "allocatedAt": 10, "endedAt": null, "outcome": null, "failure": null,
-                "files": [{ "path": "a.rs", "added": 3, "removed": 1 }, { "path": "b.rs", "added": 9, "removed": 0, "removedUnknown": true }],
-                "commands": { "total": 1, "failed": 1 } }],
-        });
-        let queue = json!({ "data": [{ "messageId": 7, "text": "Next", "files": [], "delivery": "queue" }] });
-        let chat = chat(
-            &serde_json::from_value(transcript).unwrap(),
-            &serde_json::from_value::<Queue>(queue).unwrap().data,
+        let mut facts = turn(1, 10, None);
+        facts["files"] = json!([{ "path": "a.rs", "added": 3, "removed": 1 }, { "path": "b.rs", "added": 9, "removed": 0, "removedUnknown": true }]);
+        facts["commands"] = json!({ "total": 1, "failed": 1 });
+        let transcript = page(
+            json!([
+                message(
+                    "m0",
+                    "user",
+                    json!({ "time": 5 }),
+                    json!([{ "type": "text", "text": "Before" }])
+                ),
+                message(
+                    "m1",
+                    "user",
+                    json!({ "executionId": 1, "sender": { "type": "vibest" } }),
+                    json!([{ "type": "text", "text": "Go" }])
+                ),
+                message(
+                    "a1",
+                    "assistant",
+                    json!({ "executionId": 1 }),
+                    json!([
+                        tool("s1", "edit", "a.rs", "output-available"),
+                        { "type": "data-vibest-edit", "data": { "toolCallId": "s1", "path": "a.rs", "added": 3, "removed": 1 } },
+                        tool("s2", "command", "cargo test", "output-error"),
+                    ])
+                ),
+            ]),
+            json!([facts]),
         );
+        let queue = json!({ "data": [{ "messageId": 7, "text": "Next", "files": [], "delivery": "queue" }] });
+        let queue = serde_json::from_value::<Queue>(queue).unwrap();
+        let chat = chat(&transcript.messages, &transcript.turns, &queue.data);
         assert_eq!(chat.turns.len(), 2);
         assert_eq!(chat.turns[0].ended_at, Some(5));
         let turn = &chat.turns[1];
@@ -674,12 +617,25 @@ mod tests {
     }
 
     #[test]
+    fn a_conversation_vibestd_cannot_read_says_so_in_its_one_notice() {
+        let notice = |kind: &str| {
+            let notice = json!([{ "type": "data-vibest-notice", "data": { "kind": kind, "text": "No" } }]);
+            page(
+                json!([message("unsupported", "assistant", json!({}), notice)]),
+                json!([]),
+            )
+        };
+        assert!(unsupported(&notice("unsupported")));
+        assert!(!unsupported(&notice("compacted")));
+    }
+
+    #[test]
     fn live_text_takes_the_place_of_the_last_until_the_transcript_has_it() {
-        let transcript = json!({
-            "messages": [{ "id": "m1", "role": "user", "metadata": { "executionId": 1 }, "parts": [] }],
-            "turns": [{ "executionId": 1, "allocatedAt": 10, "endedAt": null }],
-        });
-        let mut chat = chat(&serde_json::from_value(transcript).unwrap(), &[]);
+        let transcript = page(
+            json!([message("m1", "user", json!({ "executionId": 1 }), json!([]))]),
+            json!([turn(1, 10, None)]),
+        );
+        let mut chat = chat(&transcript.messages, &transcript.turns, &[]);
         let live = |value| serde_json::from_value::<Live>(value).unwrap().parts;
         let keys = |chat: &Chat| -> Vec<String> { chat.turns[0].items.iter().map(|item| item.id().into()).collect() };
         set_live(

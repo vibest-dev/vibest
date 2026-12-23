@@ -25,7 +25,8 @@ pub struct FakeData {
     /// By method and path, then the call's environment and project where the answer depends on them: `GET
     /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`; or by method and
     /// path with its query: `GET /api/fs/read?location%5Bfolder%5D=prj_1&path=notes.md`. An answer with a `_tag`
-    /// refuses the call, and a text is answered as it is, for a file.
+    /// refuses the call, and a text is answered as it is, for a file. A session's transcript without an answer is one
+    /// vibestd cannot read.
     pub answers: HashMap<String, Value>,
     /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
     /// fails the test.
@@ -100,6 +101,9 @@ impl FakeData {
         let known = [&asked, &project, &environment, &route]
             .into_iter()
             .find_map(|key| self.answers.get(key));
+        if known.is_none() && route.starts_with("GET /api/experimental/session/") && route.ends_with("/transcript") {
+            return Ok(answer(&cannot_read()));
+        }
         match known.or(self.otherwise.as_ref()) {
             Some(known) => Ok(answer(known)),
             None => panic!(
@@ -136,8 +140,8 @@ impl FakeVibestd {
             .collect()
     }
 
-    /// A state fixture's inventory, lists, issues and attention, any `answers` it adds, and its events on one stream that
-    /// stays open; a fixture with no events is a vibestd that is not running.
+    /// A state fixture's inventory, lists, issues and attention, the transcripts of its `chats`, any `answers` it adds,
+    /// and its events on one stream that stays open; a fixture with no events is a vibestd that is not running.
     pub fn from_state_fixture(fixture: &Value) -> Self {
         let none = page(&json!([]));
         let mut answers: HashMap<String, Value> = HashMap::from([
@@ -188,6 +192,12 @@ impl FakeVibestd {
         for (environment_id, attention) in fixture["attention"].as_object().into_iter().flatten() {
             answers.insert(format!("GET /api/attention {environment_id}"), page(attention));
         }
+        for (environment_id, chats) in fixture["chats"].as_object().into_iter().flatten() {
+            for (session_id, chat) in chats.as_object().into_iter().flatten() {
+                let key = format!("GET /api/experimental/session/{session_id}/transcript {environment_id}");
+                answers.insert(key, chat["transcript"].clone());
+            }
+        }
         for (key, value) in fixture["answers"].as_object().into_iter().flatten() {
             answers.insert(key.clone(), value.clone());
         }
@@ -201,6 +211,18 @@ impl FakeVibestd {
             ..FakeData::default()
         })))
     }
+}
+
+/// The transcript of a session without one of its own: vibestd cannot read its harness's, so its terminal shows.
+fn cannot_read() -> Value {
+    json!({
+        "messages": [{ "id": "unsupported", "role": "assistant", "metadata": { "harness": "fixture" }, "parts": [
+            { "type": "data-vibest-notice", "data": { "kind": "unsupported", "text": "vibest cannot read fixture transcripts yet" } },
+        ] }],
+        "turns": [],
+        "cursor": { "before": null, "after": null },
+        "replaced": false,
+    })
 }
 
 fn text(id: &Value) -> &str {

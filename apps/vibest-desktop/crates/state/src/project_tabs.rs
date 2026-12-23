@@ -34,6 +34,10 @@ pub fn session_tab_key(environment_id: &str, session_id: &str) -> String {
     format!("session:{}", session_key(environment_id, session_id))
 }
 
+pub fn is_session_tab_key(key: &str) -> bool {
+    key.starts_with("session:")
+}
+
 pub fn terminal_tab_key(environment_id: &str, terminal_id: &str) -> String {
     format!("terminal:{environment_id}/{terminal_id}")
 }

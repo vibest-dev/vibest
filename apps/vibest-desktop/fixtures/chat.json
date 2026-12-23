@@ -872,7 +872,17 @@
           "replaced": false
         }
       },
-      "ses_000000000004FixtureFixture": {},
+      "ses_000000000004FixtureFixture": {
+        "transcript": {
+          "messages": [],
+          "turns": [],
+          "cursor": {
+            "before": null,
+            "after": null
+          },
+          "replaced": false
+        }
+      },
       "ses_000000000005FixtureFixture": {
         "transcript": {
           "messages": [

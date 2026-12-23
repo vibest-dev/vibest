@@ -113,13 +113,18 @@ impl TabPanes {
         let shown = layout.as_ref().map(SplitLayout::shown).unwrap_or_default();
         let shows_chat = |key: &str| self.store.read(cx).shows_chat(key);
         let (chats, shown): (Vec<_>, Vec<_>) = shown.into_iter().map(|(key, _)| key).partition(|key| shows_chat(key));
+        // A conversation vibestd cannot read gives the keyboard it had to its terminal.
+        let hidden = |(key, chat): (&String, &Entity<ChatView>)| {
+            !chats.contains(&key.as_str()) && chat.read(cx).has_focus(window, cx)
+        };
+        self.wants_keyboard |= self.chats.iter().any(hidden);
         for (hidden, pane) in &self.panes {
             if !shown.contains(&hidden.as_str()) {
                 pane.update(cx, |pane, cx| pane.hide(cx));
             }
         }
         for key in chats {
-            let Some(conversation) = self.store.read(cx).conversation(key).cloned() else {
+            let Some(conversation) = self.store.update(cx, |store, cx| store.open_conversation(key, cx)) else {
                 continue;
             };
             let store = self.store.clone();

@@ -13,6 +13,7 @@ use tokio::task::JoinSet;
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo};
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
+use vibest_state::project_tabs::session_tab_key;
 use vibest_state::watch::{
     ListOrder, ListRead, Lists, RECONNECTING, apply_event, empty_state, lists_read, with_inventory,
 };
@@ -41,6 +42,10 @@ pub struct Snapshot {
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     pub problem: Option<Problem>,
+    /// How often each session's conversation changed, by the key of its tab.
+    pub transcripts: HashMap<String, u64>,
+    /// How often each machine connected, by environment id: what it said before may be missing.
+    pub connections: HashMap<String, u64>,
 }
 
 impl Default for Snapshot {
@@ -51,6 +56,8 @@ impl Default for Snapshot {
             issues: HashMap::new(),
             automations: HashMap::new(),
             problem: None,
+            transcripts: HashMap::new(),
+            connections: HashMap::new(),
         }
     }
 }
@@ -208,7 +215,9 @@ impl Live {
                         changed |= apply_event(&mut self.snapshot.state, event, now());
                     }
                     if let Some(read) = arrival.read {
+                        *self.snapshot.connections.entry(read.environment_id.clone()).or_default() += 1;
                         self.read(read, &mut reads);
+                        changed = true;
                     }
                     changed
                 }
@@ -321,6 +330,11 @@ impl Live {
             Event::EnvironmentRemoved(e) => {
                 self.snapshot.attention.remove(e.data.environment_id.as_str());
                 self.snapshot.automations.remove(e.data.environment_id.as_str());
+                true
+            }
+            Event::SessionTranscriptChanged(e) => {
+                let key = session_tab_key(e.environment_id.as_str(), e.data.session_id.as_str());
+                *self.snapshot.transcripts.entry(key).or_default() += 1;
                 true
             }
             _ => false,

@@ -50,6 +50,11 @@ pub(super) struct Strip {
 
 impl ChatView {
     pub(super) fn line(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // The first line in sight asks for the older ones.
+        if at == 0 {
+            self.conversation
+                .update(cx, |conversation, cx| conversation.read_older(cx));
+        }
         let Some(row) = self.rows.all().get(at).cloned() else {
             return div().into_any_element();
         };
