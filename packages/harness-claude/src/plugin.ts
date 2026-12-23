@@ -49,6 +49,10 @@ interface Outcome {
   readonly text: string | null
 }
 
+interface Ended extends Outcome {
+  readonly controlId: Json | undefined
+}
+
 function nativeHost($: EngineInterface) {
   return {
     env: (name: Env) => {
@@ -168,12 +172,12 @@ export function register(on: On) {
   const steers = new WeakSet<Taken>()
   const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
   let live: ReturnType<typeof liveText> | undefined
-  let model: string | undefined
   let effort: string | null = null
   const orders: Array<Json> = []
   let ordering = false
   let switching = false
   let commandBegan = () => {}
+  let chats: Promise<void> = Promise.resolve()
   let printed: string | undefined
   let commandPrinted = () => {}
   let initialPending: number | undefined
@@ -297,14 +301,20 @@ export function register(on: On) {
     await attempt(0)
   }
 
-  const reportChat = async (host: Host, outcome?: Outcome & { readonly controlId: Json | undefined }) => {
+  const reportFacts = async (host: Host, outcome: Ended | undefined) => {
     if (!(await identity(host).catch(() => undefined))) return
     const chat = await host.chat().catch(() => undefined)
 
     if (chat === undefined) return
-    model = chat.model.model
     const facts = { ...chat, effort, efforts: null }
     await report(host, hookRoute("claude", "chat"), outcome === undefined ? facts : { ...facts, outcome })
+  }
+
+  const reportChat = (host: Host, outcome?: Ended) => {
+    const sent = chats.then(() => reportFacts(host, outcome))
+    chats = sent.catch(() => undefined)
+
+    return sent
   }
 
   const ran = async (host: Host, control: Json | undefined): Promise<Outcome> => {
@@ -317,7 +327,7 @@ export function register(on: On) {
       return { status: "done", text: (await Promise.race([began, run])) ?? null }
     }
 
-    const before = model
+    const before = host.model()
     const row = new Promise<void>((resolve) => (commandPrinted = resolve))
     printed = undefined
     let text = await host.run(kind, String(member(control, kind)))
@@ -332,7 +342,7 @@ export function register(on: On) {
     const done =
       kind === "effort"
         ? EFFORT_SET.test(text ?? "")
-        : text?.startsWith("Set model to") === true || (await host.model()) !== before
+        : text?.startsWith("Set model to") === true || (await host.model()) !== (await before)
 
     return done ? { status: "done", text: null } : { status: "failed", text: text ?? "Claude did not change it" }
   }

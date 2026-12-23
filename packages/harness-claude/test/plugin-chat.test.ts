@@ -137,6 +137,26 @@ describe("Claude plugin chat", () => {
     ])
   })
 
+  it("what Claude runs with reaches vibest in the order it changed", async () => {
+    const { h, reported } = await chatting(async () => ({}))
+    let go = () => {}
+
+    Object.assign(h.$.session, { cwd: () => new Promise((resolve) => (go = () => resolve("/work"))) })
+    await h.hooks["command.run"]!(h.$, { command: "effort", args: "low" }, async () => ({}))
+    await settle()
+    Object.assign(h.$.session, { cwd: async () => "/work" })
+    const text = "<local-command-stdout>Set effort level to low</local-command-stdout>"
+    const append = { door: "command", message: { type: "user", content: [{ type: "text", text }] } }
+    await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
+    await settle()
+    go()
+    await settle()
+    assert.deepStrictEqual(
+      reported().map(({ effort }) => effort),
+      [null, null, "low"],
+    )
+  })
+
   it("a command that starts a turn is done when the turn starts, and counts as the person's prompt", async () => {
     const { h, ask, outcomes } = await chatting(() => new Promise(() => {}))
     await ask({ type: "command", name: "review", args: "" })

@@ -318,6 +318,8 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* bindAnswer(typed)
         })
 
+      const reporting = yield* Semaphore.make(1)
+
       const reportChat = (known: {
         readonly outcome?: Chat.Report["outcome"]
         readonly messages?: ReadonlyArray<Message>
@@ -332,7 +334,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* hookCall(layout.socket, headers, (client) =>
             client["server.hook"]["hook.chat"]({ params: { harness: HARNESS }, payload }),
           )
-        }).pipe(Effect.ignore)
+        }).pipe(Effect.ignore, reporting.withPermit)
 
       const compacting = yield* Ref.make<string | undefined>(undefined)
 

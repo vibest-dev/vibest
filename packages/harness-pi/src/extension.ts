@@ -41,6 +41,7 @@ import {
   Ref,
   Schedule,
   Schema,
+  Semaphore,
   Stream,
 } from "effect"
 
@@ -215,6 +216,7 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: 
   const pi = yield* Pi
   const layout = yield* Layout
   const commanded = yield* Ref.make<string | undefined>(undefined)
+  const reporting = yield* Semaphore.make(1)
 
   const report = (ctx: ExtensionContext, outcome?: Chat.Report["outcome"]) =>
     Effect.gen(function* () {
@@ -243,7 +245,7 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: 
       yield* hookCall(layout.socket, headers, (client) =>
         client["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload }),
       )
-    }).pipe(Effect.ignore)
+    }).pipe(Effect.ignore, reporting.withPermit)
 
   const compact = (ctx: ExtensionContext, instructions: string) =>
     Effect.callback<void, Error>((resume) =>
