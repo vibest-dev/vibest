@@ -235,6 +235,14 @@ func pnpmHomeEnv(home string) []EnvVar {
 	}
 }
 
+func AsRoot(bin, command string) string {
+	path := `"$PATH"`
+	if bin != "" {
+		path = ShellQuote(bin) + ":" + path
+	}
+	return "sudo env PATH=" + path + " " + command
+}
+
 func RemoveCommand(entry PathVibest) string {
 	manager, _ := OwnerOf(entry.Real)
 	unlink := "rm " + ShellQuote(entry.Link)
@@ -250,7 +258,7 @@ func RemoveCommand(entry PathVibest) string {
 	case ManagerNpm:
 		uninstall, bin = "npm uninstall -g --prefix "+ShellQuote(manager.Prefix)+" @vibest/cli", joinPath(manager.Prefix, "bin")
 		if entry.PackagesNeedsRoot {
-			uninstall = "sudo env PATH=" + ShellQuote(bin) + `:"$PATH" ` + uninstall
+			uninstall = AsRoot(bin, uninstall)
 		}
 	default:
 		return unlink

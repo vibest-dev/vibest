@@ -338,7 +338,7 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 	reason := err.Error()
 	kept := keptServer(client)
 	now := probeVersionDisplay([]string{selfExe})
-	return nil, errors.New("UpgradeFailed: The command " + shown + " " + reason + ". The vibest at " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(shown, reason) + " Once that is fixed, run vibest upgrade again")
+	return nil, errors.New("UpgradeFailed: The command " + shown + " " + reason + ". The vibest at " + selfExe + " reports " + now + ", and " + kept + "." + permissionFix(install, reason) + " Once that is fixed, run vibest upgrade again")
 }
 
 func lowerASCIIBytes(text string) string {
@@ -351,10 +351,10 @@ func lowerASCIIBytes(text string) string {
 	return string(lower)
 }
 
-func permissionFix(shown, output string) string {
+func permissionFix(install update.PackageInstall, output string) string {
 	lower := lowerASCIIBytes(output)
 	if strings.Contains(lower, "eacces") || strings.Contains(lower, "permission denied") {
-		return " It may not write there as you; install it as root with: sudo " + shown + ", then run vibest upgrade to move vibestd and the agents onto it."
+		return " It may not write there as you; install it as root with: " + update.AsRoot(install.Bin.Dir, install.Shown()) + ", then run vibest upgrade to move vibestd and the agents onto it."
 	}
 	return ""
 }
