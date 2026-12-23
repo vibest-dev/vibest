@@ -26,6 +26,10 @@ The button beside the heading asks for a folder and makes it a project on this c
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
 closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
+`ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who works, the newest session
+and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the chosen
+project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
+
 ## Panel
 
 The open project's pages. Overview leads to its agents and issues, Agents lists those under the open conversation, and
