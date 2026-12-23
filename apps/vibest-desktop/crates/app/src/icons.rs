@@ -4,7 +4,7 @@
 //! SVG bytes would not do: it always draws at twice the SVG's size, which a 1x screen then shows blurred.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use gpui_kit::component::{Theme, h_flex};
@@ -13,7 +13,7 @@ use gpui_kit::{
     Animation, AnimationExt as _, App, DevicePixels, Div, Global, Hsla, IntoElement, ParentElement, RenderImage,
     RenderOnce, Rgba, SharedString, Styled, SvgSize, Window, div, img, px, size,
 };
-use usvg::{Rect, Tree};
+use usvg::{Options, Rect, Tree};
 
 use crate::style::{color, palette};
 
@@ -228,21 +228,35 @@ fn app_glyph(row: &Row, size: f32, scale: f32) -> String {
     glyph(row.glyph, &row.ink, row.backing, size, fit)
 }
 
-/// Letters as outlines of the interface's bold font, or of a font of the system for those it does not have.
-fn letters(text: &str, size: f32) -> String {
-    const FONT_SIZE: f32 = 100.;
-    let mut options = usvg::Options::default();
+/// The interface's bold font, for letters.
+static BOLD: LazyLock<Options> = LazyLock::new(bold);
+/// The same with the system's fonts, for letters it does not have. They are read once, when the first name needs them.
+static BOLD_AND_SYSTEM: LazyLock<Options> = LazyLock::new(|| {
+    let mut options = bold();
+    options.fontdb_mut().load_system_fonts();
+    options
+});
+
+fn bold() -> Options<'static> {
+    let mut options = Options::default();
     let fonts = options.fontdb_mut();
     fonts.load_font_data(include_bytes!("../assets/fonts/Geist-Bold.ttf").to_vec());
     let family = fonts.faces().next().map(|face| face.families[0].0.clone());
-    if !text.is_ascii() {
-        fonts.load_system_fonts();
-    }
     options.font_family = family.expect("a font file");
+    options
+}
+
+/// Letters as outlines.
+fn letters(text: &str, size: f32) -> String {
+    const FONT_SIZE: f32 = 100.;
+    let options = match text.is_ascii() {
+        true => &BOLD,
+        false => &BOLD_AND_SYSTEM,
+    };
     let line = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><text x="100" y="140" font-size="{FONT_SIZE}" font-weight="bold">{text}</text></svg>"#
     );
-    let outlines = Tree::from_str(&line, &options)
+    let outlines = Tree::from_str(&line, options)
         .expect("letters are valid SVG")
         .to_string(&usvg::WriteOptions::default());
     let fit = |bounds: Rect| (size * LETTERS / FONT_SIZE).min(size * LETTERS_WIDTH / bounds.width());
@@ -253,7 +267,7 @@ fn letters(text: &str, size: f32) -> String {
 /// `fit` says from the bounds of the shape how much to stretch it. The file is only a mask, so its own colours do not
 /// count.
 fn glyph(file: &[u8], ink: &Paint, backing: Option<&str>, size: f32, fit: impl Fn(Rect) -> f32) -> String {
-    let tree = Tree::from_data(file, &usvg::Options::default()).expect("a glyph is an SVG");
+    let tree = Tree::from_data(file, &Options::default()).expect("a glyph is an SVG");
     let bounds = tree.root().abs_stroke_bounding_box();
     let fit = fit(bounds);
     let middle = ROOM + size / 2.;
