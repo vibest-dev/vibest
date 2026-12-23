@@ -79,10 +79,11 @@ const world = Effect.gen(function* () {
       return execution
     })
 
-  const remove = (file: string) => fs.rmSync(at(file))
+  const remove = (file: string) => fs.rmSync(at(file), { recursive: true })
+  const link = (file: string, to: string) => fs.symlinkSync(to, at(file))
   const exists = (file: string) => fs.existsSync(at(file))
 
-  return { repo, project, store, git, put, read, until, turn, remove, exists }
+  return { repo, project, store, git, put, read, until, turn, remove, link, exists }
 })
 
 const hosted = process.env.RUNNER_OS !== undefined
@@ -214,5 +215,77 @@ describe.skipIf(!hosted)("Turns against real Git, in a temporary folder on hoste
         assert.deepStrictEqual("files" in again && again.files, ["local.txt"])
       }).pipe(Effect.provide(layer), Effect.scoped),
     60_000,
+  )
+
+  it.live("does not write a file whose local edits Git was told not to look at", () =>
+    Effect.gen(function* () {
+      const w = yield* world
+      const turns = yield* Turns.Service
+      w.put("config.txt", "committed\n")
+      w.put("local.json", "committed\n")
+      w.git("add", "--all")
+      w.git("commit", "--quiet", "--message=second")
+      w.git("update-index", "--assume-unchanged", "config.txt")
+      w.git("update-index", "--skip-worktree", "local.json")
+      w.put("config.txt", "a person's\n")
+      w.put("local.json", "a person's\n")
+
+      const turn = yield* w.turn(() => w.put("a.txt", "two\n"))
+      const restored = yield* turns.restore(S, turn, true)
+      assert.deepStrictEqual(restored.files, ["a.txt"])
+      assert.strictEqual(w.read("a.txt"), "one\n")
+      assert.strictEqual(w.read("config.txt"), "a person's\n")
+      assert.strictEqual(w.read("local.json"), "a person's\n")
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  )
+
+  it.live("leaves a folder with ignored files where a link was, and names every file it removes for another", () =>
+    Effect.gen(function* () {
+      const w = yield* world
+      const turns = yield* Turns.Service
+      w.link("data", "elsewhere")
+      w.put("logs/old.txt", "old\n")
+      w.put("plan", "a file\n")
+
+      const turn = yield* w.turn(() => {
+        w.put(".gitignore", "ignored.txt\n/data/\n/logs\n")
+        w.remove("data")
+        w.put("data/cache.db", "ignored\n")
+        w.remove("logs")
+        w.put("logs", "ignored\n")
+        w.remove("plan")
+        w.put("plan/a.md", "saved\n")
+      })
+
+      const restored = yield* turns.restore(S, turn, true)
+      assert.deepStrictEqual(restored.files, [".gitignore", "plan", "plan/a.md"])
+      assert.strictEqual(w.read("data/cache.db"), "ignored\n")
+      assert.strictEqual(w.read("logs"), "ignored\n")
+      assert.strictEqual(w.read("plan"), "a file\n")
+    }).pipe(Effect.provide(layer), Effect.scoped),
+  )
+
+  it.live("keeps the files from before an earlier going back when it goes back again", () =>
+    Effect.gen(function* () {
+      const w = yield* world
+      const turns = yield* Turns.Service
+      const first = yield* w.turn(() => w.put("a.txt", "two\n"))
+      const second = yield* w.turn(() => w.put("a.txt", "three\n"))
+      w.put("notes.md", "a person's\n")
+      yield* turns.restore(S, second, true)
+      assert.isUndefined(w.read("notes.md"))
+      w.put("later.txt", "later\n")
+      yield* turns.restore(S, first, true)
+
+      const kept = w
+        .git("for-each-ref", "--format=%(refname)", "refs/vibest")
+        .split("\n")
+        .filter((ref) => w.git("ls-tree", "--name-only", ref).split("\n").includes("notes.md"))
+
+      assert.lengthOf(kept, 1)
+      assert.strictEqual(w.git("show", `${kept[0]}:notes.md`), "a person's")
+      yield* turns.restore(S, null, true)
+      assert.strictEqual(w.read("later.txt"), "later\n")
+    }).pipe(Effect.provide(layer), Effect.scoped),
   )
 })
