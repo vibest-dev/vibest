@@ -289,6 +289,7 @@ const writing = (sessionId: string): Role =>
         Effect.sync(() => (ctx.mode === "tui" ? live.write(partsOf(e.message)) : undefined)),
       )
       yield* pi.handle("tool_execution_start", () => Effect.sync(live.clear))
+      yield* pi.handle("turn_end", () => Effect.sync(live.clear))
       yield* pi.handle("agent_settled", () => Effect.sync(live.clear))
     }),
   )
