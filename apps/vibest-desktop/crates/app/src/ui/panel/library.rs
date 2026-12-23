@@ -14,7 +14,8 @@ use vibest_state::library::{
     LibraryColumn, LibraryEntry, LibrarySort, file_size, folder_key, library_entries, library_rows, modified_date,
     recent_files,
 };
-use vibest_state::panel_state::{FileProject, PanelFile, PanelItem, file_name};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{FileProject, PanelFile, file_name};
 
 use crate::store::Store;
 use crate::style::{BODY, CARD_INSET_X, INLINE_ICON, META, RADIUS, color, palette};
