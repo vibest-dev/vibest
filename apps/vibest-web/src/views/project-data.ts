@@ -20,6 +20,14 @@ export {
 
 export const projectSearch = Schema.toStandardSchemaV1(Schema.Struct({ env: Schema.optional(Schema.String) }))
 
+export const agentSearch = Schema.toStandardSchemaV1(
+  Schema.Struct({
+    env: Schema.optional(Schema.String),
+    message: Schema.optional(Schema.String),
+    text: Schema.optional(Schema.String),
+  }),
+)
+
 export const projectLink = (member: ProjectMember) => ({
   params: { project: member.project.project.projectId },
   search: member.label === null ? {} : { env: member.environmentId },

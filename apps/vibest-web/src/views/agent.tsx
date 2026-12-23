@@ -66,6 +66,7 @@ import {
   useProjectData,
 } from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { reveal } from "./reveal.ts"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -281,6 +282,11 @@ type Part = Schema.Part
 interface Where {
   readonly sessionId: string
   readonly environmentId: string
+}
+
+interface Said {
+  readonly message: string
+  readonly text: string
 }
 
 const TOOL_STATE = {
@@ -515,7 +521,7 @@ function MessageView({
     return first.type === "data-vibest-session" ? (
       <Launched delegation={delegation} key={g} launch={first.data} where={where} />
     ) : (
-      <ChatTurn key={g} role={message.role}>
+      <ChatTurn key={g} message={message.id} role={message.role}>
         {parts.map((part, i) => (
           <PartView key={i} part={part} role={message.role} where={where} />
         ))}
@@ -537,14 +543,24 @@ function useConversation(
   readOnly: boolean,
   summary: React.ReactNode,
   delegation: Delegation,
+  said: Said | undefined,
 ) {
   const { api } = useApp()
   const disconnected = useDisconnected(where.environmentId)
-  const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
+
+  const {
+    transcript,
+    failed: unread,
+    loadOlder,
+    echo,
+    unecho,
+  } = useTranscript(where.sessionId, where.environmentId, said?.message)
+
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Delivery>("queue")
   const scroller = useRef<HTMLDivElement>(null)
   const atBottom = useRef(true)
+  const revealed = useRef(false)
   const seen = useRef<{ first: string | null; height: number }>({ first: null, height: 0 })
   const unsupported = noReader(transcript)
 
@@ -574,6 +590,19 @@ function useConversation(
 
     seen.current = { first, height: el.scrollHeight }
   }, [transcript])
+
+  useLayoutEffect(() => {
+    if (said === undefined || revealed.current) return
+
+    const turns = [...(scroller.current?.querySelectorAll("[data-message]") ?? [])].filter(
+      (turn) => turn.getAttribute("data-message") === said.message,
+    )
+
+    if (turns.length === 0) return
+    revealed.current = true
+    atBottom.current = false
+    reveal(turns, said.text)
+  }, [transcript, said])
 
   const onScroll = () => {
     const el = scroller.current!
@@ -643,6 +672,7 @@ function Conversation({
   summary,
   readOnly,
   delegation,
+  said,
 }: {
   where: Where
   title: string
@@ -650,8 +680,9 @@ function Conversation({
   summary: React.ReactNode
   readOnly: boolean
   delegation: Delegation
+  said: Said | undefined
 }) {
-  const chat = useConversation(where, title, readOnly, summary, delegation)
+  const chat = useConversation(where, title, readOnly, summary, delegation, said)
 
   return (
     <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
@@ -664,10 +695,12 @@ export function AgentView({
   projectId,
   sessionId,
   environmentId,
+  said,
 }: {
   projectId: string
   sessionId: string
   environmentId?: string
+  said?: Said
 }) {
   const { api } = useApp()
   const found = useGroup(projectId, environmentId)
@@ -711,6 +744,7 @@ export function AgentView({
       }}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
+      said={said}
       summary={<AgentSummary card={card} member={member} />}
       title={card.session.session.title}
       where={idsOf({ card, member })}

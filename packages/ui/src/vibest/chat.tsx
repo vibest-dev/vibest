@@ -57,13 +57,15 @@ export function ChatView({
 
 export function ChatTurn({
   role,
+  message,
   children,
 }: {
   role: "user" | "assistant"
+  message?: string
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-role={role} data-slot="chat-turn">
+    <div className="flex min-w-0 flex-col gap-1" data-message={message} data-role={role} data-slot="chat-turn">
       {children}
     </div>
   )
