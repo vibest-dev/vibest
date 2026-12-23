@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
@@ -24,6 +24,8 @@ fn folder(name: &str) -> PathBuf {
 
 /// Reads the files as the next start of the app does.
 fn start(folder: &Path, cx: &mut TestAppContext) {
+    // Another thread tells that a file changed.
+    cx.executor().allow_parking();
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.set_global(Settings::default());
@@ -72,6 +74,20 @@ fn a_changed_setting_and_key_are_there_after_a_restart(cx: &mut TestAppContext) 
         files::give_key("cmd-j", TERMINAL, cx);
     });
     assert_eq!(std::fs::read_to_string(folder.join("keys.json")).unwrap(), "{}\n");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[gpui_kit::test]
+fn a_file_changed_by_an_editor_is_read_again(cx: &mut TestAppContext) {
+    let folder = folder("edited");
+    start(&folder, cx);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while cx.update(|cx| style::look(cx).zoom) != 1.3 {
+        assert!(Instant::now() < deadline, "nobody read the file again");
+        std::fs::write(folder.join("settings.json"), r#"{ "zoom": 1.3 }"#).unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+        cx.run_until_parked();
+    }
     std::fs::remove_dir_all(folder).unwrap();
 }
 

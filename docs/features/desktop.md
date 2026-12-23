@@ -129,8 +129,9 @@ and it leads to the session that created it. What vibest refuses shows as a mess
 
 ## Settings
 
-A page each for the look, the keyboard, the alerts and the machines. A change shows at once and is there after a restart. The files are
-in `desktop` in the vibest home, and hold only what differs from the usual:
+A page each for the look, the keyboard, the alerts and the machines. A change shows at once and is there after a
+restart. The files are in `desktop` in the vibest home, are read again when you change them, and hold only what differs
+from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
 - `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
