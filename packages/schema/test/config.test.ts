@@ -210,4 +210,14 @@ describe("Config", () => {
       assert.isTrue(found.problems.some((problem) => problem.startsWith("vibest.json worktree")))
     }
   })
+
+  it("reads keepAwake and does not apply a value that is not true or false", () => {
+    assert.strictEqual(Config.diagnose({}).keepAwake, undefined)
+    assert.strictEqual(Config.diagnose({ keepAwake: false }).keepAwake, false)
+
+    const found = Config.diagnose({ keepAwake: "yes" })
+
+    assert.isTrue(found.keepAwakeInvalid)
+    assert.deepStrictEqual(found.problems, ["vibest.json keepAwake: expected true or false; it is not applied"])
+  })
 })

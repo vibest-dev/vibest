@@ -33,6 +33,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
 import { Infos } from "@vibest/core/session/infos"
+import { KeepAwake } from "@vibest/core/session/keep-awake"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
@@ -422,6 +423,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
         }),
       ),
       Runtimes.hostEnvNode.replace(noHostEnv),
+      KeepAwake.commandNode.replace(Layer.succeed(KeepAwake.Command, { argv: undefined })),
       Identity.node.replace(
         Layer.sync(Identity.Service, () => ({ id: Environment.Id.make(newUuid()), name: "test-host" })),
       ),
