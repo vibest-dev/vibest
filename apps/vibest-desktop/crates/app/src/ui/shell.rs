@@ -11,8 +11,8 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Action, AnyElement, AnyView, App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, StatefulInteractiveElement,
-    Styled, Window, div, point, px,
+    InteractiveElement, IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render,
+    StatefulInteractiveElement, Styled, Window, div, point, px,
 };
 
 use super::hub::attention::Attention;
@@ -323,6 +323,10 @@ impl Render for Shell {
             .track_focus(&self.focus)
             // A click takes the keyboard only for what types: a field and a terminal ask for it themselves.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_modifiers_changed(cx.listener(|this, held: &ModifiersChangedEvent, _, cx| {
+                this.sidebar
+                    .update(cx, |sidebar, cx| sidebar.control(held.modifiers.control, cx));
+            }))
             .on_drag_move(cx.listener(|this, drag: &DragMoveEvent<SidebarEdge>, window, cx| {
                 let wanted = f32::from(drag.event.position.x - drag.bounds.left()) / zoom(window) - EDGE;
                 let shown = share_out(width(window), Some(wanted), this.share(cx));

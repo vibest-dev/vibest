@@ -18,8 +18,23 @@ project, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. A question that 
 
 ## Sidebar
 
-Every project once, merged across the machines it is on, with its open sessions, and each machine with its status. A
-machine that needs a login offers the command.
+Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
+machine that needs a login offers the command. A project under the pointer shows a card with its machines, folders and
+agents, and a button that opens its start page. After Control was held for two seconds the first nine projects show the
+number that opens them with Control.
+
+The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
+mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
+closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
+
+`ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who works, the newest session
+and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the chosen
+project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
+
+Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
+name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
+its project finds a session too. `cmd-/` lists the shortcuts with the keys they have now. A command that does nothing
+where you are is in none of them.
 
 ## Panel
 
@@ -31,8 +46,8 @@ over the whole page, with one that leads back to the conversation.
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
 open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
-its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each time the page
-is shown, or that there is none.
+its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
+time the page is shown, or that there is none.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
 matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the

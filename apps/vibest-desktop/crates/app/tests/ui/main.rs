@@ -8,6 +8,7 @@ mod keys;
 mod library;
 mod motion;
 mod overlay;
+mod palette;
 mod panel;
 mod pulls;
 mod shell;
