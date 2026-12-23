@@ -1,11 +1,11 @@
-//! Files, by their path in a session's worktree, a project's repository or a project's vibest folder.
+//! Files, by their path in a session's worktree, a project's repository or a project's vibest folder; and the worktrees.
 
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use hyper::Method;
 
 use super::{Client, Error, Target, encode};
-use crate::types::FileEntry;
+use crate::types::{FileEntry, WorktreePageDataItem};
 
 /// Where a path starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +36,11 @@ impl Client {
         let path = format!("/api/fs/read?{kind}={}&path={}", encode(id), encode(path));
         let body = self.send(Method::GET, path, target, None).await?;
         Ok(body.collect().await?.to_bytes())
+    }
+
+    /// The worktrees of the project of `target`, each with the sessions that worked in it, the archived ones too.
+    pub async fn worktrees(&self, target: &Target) -> Result<Vec<WorktreePageDataItem>, Error> {
+        self.list("/api/worktree", &[], target).await
     }
 
     /// Every file and folder whose path contains `query`, by path; an empty query finds all.
