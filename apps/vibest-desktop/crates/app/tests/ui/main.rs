@@ -2,10 +2,12 @@
 //! fake vibestd: no vibestd, no ~/.vibest. A module for each area, and here what they share.
 
 mod changes;
+mod feedback;
 mod files;
 mod hub;
 mod keys;
 mod library;
+mod machines;
 mod motion;
 mod overlay;
 mod palette;
@@ -13,6 +15,7 @@ mod panel;
 mod peek;
 mod pulls;
 mod saved;
+mod settings;
 mod shell;
 mod sidebar;
 mod start;

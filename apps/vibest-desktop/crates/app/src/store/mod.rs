@@ -5,6 +5,7 @@
 //! one view alone, such as a search or a fold, stays in that view.
 
 mod launch;
+mod machine_kinds;
 mod project;
 
 use std::collections::{HashMap, HashSet};
@@ -176,6 +177,7 @@ impl Store {
         }
         self.kept = saved;
         self.start = None;
+        self.use_machine_kinds();
         self.derive();
     }
 
@@ -224,6 +226,7 @@ impl Store {
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
+        self.use_machine_kinds();
         self.derive();
         self.follow(cx);
         cx.notify();

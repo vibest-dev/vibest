@@ -7,14 +7,14 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext};
 use serde_json::{Value, json};
 use vibest_api::Target;
-use vibest_api::types::EnvironmentInfoStatus;
+use vibest_api::types::{AttentionInfo, EnvironmentInfoStatus};
 use vibest_desktop::fake::{FakeVibestd, page};
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::model::ask_sections;
 use vibest_desktop::store::{Page, open_asks};
 
 use crate::{
-    click, fixture, groups_of, no_start, open_on, open_window, snapshot_from, snapshot_of, until, with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_window, snapshot_from, snapshot_of, until, with_screens,
 };
 
 const RESOLVE: &str = "POST /api/attention/resolve";
@@ -204,6 +204,66 @@ fn a_form_answers_the_session_that_asks(cx: &mut TestAppContext) {
     let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
     let answer = json!({ "attentionId": ask.attention_id, "message": "Use main." });
     assert_eq!(sent, [Some(answer)]);
+}
+
+/// A form with one line to write, which is sent as it stands.
+fn note() -> Value {
+    json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention", "dataModel": { "note": "" }, "components": [
+        { "id": "root", "component": "Column", "children": ["note", "send"] },
+        { "id": "note", "component": "TextField", "label": "Note", "value": { "@path": "/note" } },
+        { "id": "send", "component": "Button", "child": "label",
+            "action": { "event": { "name": "reply", "userMessage": { "@path": "/note" } } } },
+        { "id": "label", "component": "Text", "text": "Send" },
+    ] } })
+}
+
+/// The snapshot with these requests in place of its own.
+fn with_asks(snapshot: &Snapshot, asks: Vec<AttentionInfo>) -> Arc<Snapshot> {
+    let mut snapshot = snapshot.clone();
+    *snapshot.attention.values_mut().next().unwrap() = asks;
+    Arc::new(snapshot)
+}
+
+#[gpui_kit::test]
+fn a_newer_request_leaves_the_form_that_is_being_filled_in(cx: &mut TestAppContext) {
+    let (vibestd, snapshot) = asking(&note());
+    let ask = snapshot.attention.values().next().unwrap()[0].clone();
+    let part = |name: &str| format!("att-{}-{name}", ask.attention_id.as_str());
+    let (window, store) = open_on(cx, &vibestd, snapshot.clone(), no_start());
+    click(cx, window, "attention");
+    until(cx, window, |window| window.try_find(part("note")).is_some());
+    click(cx, window, part("note"));
+    cx.update_window(window.into(), |_, window, cx| window.input("Use main.", cx))
+        .unwrap();
+    let mut newer = json!(ask);
+    newer["attentionId"] = json!("att_000000000001TestTestTestTe");
+    newer["ui"] = Value::Null;
+    let newer = serde_json::from_value(newer).unwrap();
+    store.update(cx, |store, cx| {
+        store.set(with_asks(&snapshot, vec![newer, ask.clone()]), cx)
+    });
+    frame(cx, window);
+    click(cx, window, part("send"));
+    cx.run_until_parked();
+    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
+    let answer = json!({ "attentionId": ask.attention_id, "message": "Use main." });
+    assert_eq!(sent, [Some(answer)]);
+}
+
+#[gpui_kit::test]
+fn a_form_is_forgotten_once_its_request_closed_elsewhere(cx: &mut TestAppContext) {
+    let (vibestd, snapshot) = asking(&note());
+    let id = snapshot.attention.values().next().unwrap()[0].attention_id.to_string();
+    let field = format!("att-{id}-note");
+    let (window, store) = open_on(cx, &vibestd, snapshot.clone(), no_start());
+    click(cx, window, "attention");
+    until(cx, window, |window| window.try_find(field.clone()).is_some());
+    store.update(cx, |store, cx| store.set(with_asks(&snapshot, vec![]), cx));
+    until(cx, window, |window| window.try_find(field.clone()).is_none());
+    store.update(cx, |store, cx| store.set(snapshot, cx));
+    until(cx, window, |window| window.try_find(field.clone()).is_some());
+    let read = format!("GET /api/experimental/attention/{id}/ui");
+    assert_eq!(vibestd.asked(&read).len(), 2, "it is read again");
 }
 
 #[gpui_kit::test]
