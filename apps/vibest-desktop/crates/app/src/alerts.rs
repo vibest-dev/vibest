@@ -25,7 +25,8 @@ pub fn news<'a>(before: &Watched, after: &'a Watched, looking: &[&str]) -> Vec<(
     let told = |session: &'a Session| {
         let mut known = before.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
-        let news = news_of(shown_status(was), shown_status(session))?;
+        // One that has just started shows as working before its terminal says so; its first rest ends no turn.
+        let news = news_of(was.status, shown_status(session))?;
         let seen = news == News::Finished && looking.contains(&pane_of(session).as_str());
         (!seen).then_some((news, session))
     };
