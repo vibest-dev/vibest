@@ -2,7 +2,9 @@
 
 use gpui_kit::component::IndexPath;
 use gpui_kit::component::command::{CommandGroup, CommandItem};
-use gpui_kit::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui_kit::{
+    AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div,
+};
 use vibest_state::model::{shown_status, status_label_of};
 use vibest_state::project_tabs::TabEntry;
 
@@ -10,7 +12,7 @@ use super::Opens;
 use super::palette::{choose, row};
 use crate::store::{Page, Store};
 use crate::style::{META, palette, scaled};
-use crate::ui::parts::{color, harness_tile, icon, tile, tone};
+use crate::ui::parts::{color, harness_tile, icon, id, tile, tone};
 
 pub const OPEN: Opens = Some(open);
 
@@ -50,10 +52,15 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
         projects.push((Place::Project(group.key.clone()), row(&group.label, mark, |_, _| None)));
         for session in &group.sessions {
             let (harness, status) = (session.session.harness.clone(), shown_status(session));
+            let key = session.key();
             let mark = move |_: &mut Window, cx: &mut App| {
                 let badge = status_label_of(status).map(|_| tone(status, cx));
                 let ring = color(palette(cx).popover);
-                Some(harness_tile(&harness, TILE, badge, ring).into_any_element())
+                // Typing puts other sessions in a row, and the tile must not take them for this one.
+                let tile = div()
+                    .id(id(key.clone()))
+                    .child(harness_tile(&harness, TILE, badge, ring));
+                Some(tile.into_any_element())
             };
             let place = Place::Session {
                 environment_id: session.environment_id().into(),
