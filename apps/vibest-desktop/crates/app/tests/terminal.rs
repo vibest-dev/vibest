@@ -11,11 +11,12 @@ use std::time::{Duration, Instant};
 use fake_core::FakeCore;
 use gpui_kit::base::Root;
 use gpui_kit::{
-    App, AppContext, Context, Entity, EntityInputHandler as _, ExternalPaths, FileDropEvent, IntoElement, KeyDownEvent,
+    AppContext, Context, Entity, EntityInputHandler as _, ExternalPaths, FileDropEvent, IntoElement, KeyDownEvent,
     Keystroke, Modifiers, ParentElement, PlatformInput, Render, Styled, TestAppContext, VisualTestContext, Window, div,
     point, px, size,
 };
 use serde_json::json;
+use vibest_desktop::terminal::look::{self, Look, OptionKey};
 use vibest_desktop::terminal::{self, TerminalView};
 use vibest_terminal::hc;
 
@@ -85,6 +86,16 @@ fn attached(cx: &mut TestAppContext) -> (FakeCore, Entity<Pane>, &mut VisualTest
     (fake, pane, cx)
 }
 
+/// Presses a key. True when the terminal leaves it to macOS, which makes its character.
+fn left_to_macos(keystroke: &Keystroke, is_held: bool, cx: &mut VisualTestContext) -> bool {
+    let event = PlatformInput::KeyDown(KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held,
+        prefer_character_input: false,
+    });
+    cx.update(|window, cx| window.dispatch_event(event, cx).propagate)
+}
+
 #[gpui_kit::test]
 fn bytes_from_the_core_become_cells_and_keys_go_back(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
@@ -117,25 +128,15 @@ fn bytes_from_the_core_become_cells_and_keys_go_back(cx: &mut TestAppContext) {
 fn macos_makes_the_character_of_a_key_and_holding_it_repeats_that(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
     let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
-    // GPUI's report of A with Caps Lock on.
-    let press = |cx: &mut VisualTestContext, is_held| {
-        let keystroke = Keystroke {
-            modifiers: Modifiers::default(),
-            key: "a".into(),
-            key_char: Some("a".into()),
-        };
-        let event = KeyDownEvent {
-            keystroke,
-            is_held,
-            prefer_character_input: false,
-        };
-        let left_to_macos =
-            |window: &mut Window, cx: &mut App| window.dispatch_event(PlatformInput::KeyDown(event), cx).propagate;
-        cx.update(left_to_macos)
+    // What GPUI reports for A with Caps Lock on.
+    let a = Keystroke {
+        key: "a".into(),
+        key_char: Some("a".into()),
+        ..Keystroke::default()
     };
-    assert!(press(cx, false));
+    assert!(left_to_macos(&a, false, cx));
     view.update_in(cx, |view, window, cx| view.replace_text_in_range(None, "A", window, cx));
-    assert!(!press(cx, true));
+    assert!(!left_to_macos(&a, true, cx));
     assert_eq!(next(&core, hc::DATA), b"A");
     assert_eq!(next(&core, hc::DATA), b"A");
 
@@ -144,8 +145,56 @@ fn macos_makes_the_character_of_a_key_and_holding_it_repeats_that(cx: &mut TestA
     until(cx, |cx| {
         view.read_with(cx, |view, _| first_row(view).starts_with("ready"))
     });
-    assert!(!press(cx, false));
+    assert!(!left_to_macos(&a, false, cx));
     assert_eq!(next(&core, hc::DATA), b"\x1b[97u");
+}
+
+#[gpui_kit::test]
+fn option_is_alt_or_makes_characters_by_the_setting(cx: &mut TestAppContext) {
+    let (core, _pane, cx) = attached(cx);
+    let pi = Keystroke {
+        modifiers: Modifiers::alt(),
+        key: "p".into(),
+        key_char: Some("π".into()),
+    };
+    // The keyboard of a test is not a US one.
+    for (option_key, makes_characters) in [(OptionKey::On, false), (OptionKey::Off, true), (OptionKey::Auto, true)] {
+        let look = Look {
+            option_key,
+            ..Look::default()
+        };
+        cx.update(|_, cx| look::set(look, cx));
+        assert_eq!(left_to_macos(&pi, false, cx), makes_characters, "{option_key:?}");
+        if !makes_characters {
+            assert_eq!(next(&core, hc::DATA), b"\x1bp");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_shown_terminal_takes_a_new_font_size_at_once(cx: &mut TestAppContext) {
+    let (core, _pane, cx) = attached(cx);
+    let grid = |core: &FakeCore| {
+        let grid = next(core, hc::RESIZE);
+        (
+            u16::from_le_bytes([grid[0], grid[1]]),
+            u16::from_le_bytes([grid[2], grid[3]]),
+        )
+    };
+    cx.simulate_resize(size(px(960.), px(640.)));
+    cx.run_until_parked();
+    let normal = grid(&core);
+    let large = Look {
+        font_size: 2. * Look::default().font_size,
+        ..Look::default()
+    };
+    cx.update(|_, cx| look::set(large, cx));
+    cx.run_until_parked();
+    let large = grid(&core);
+    assert!(
+        large.0 <= normal.0 / 2 + 1 && large.1 <= normal.1 / 2 + 1,
+        "{normal:?} {large:?}"
+    );
 }
 
 #[gpui_kit::test]

@@ -1,6 +1,6 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/terminal.rs), Apache-2.0.
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
-//! over its own connection, Option is always Alt, macOS makes the characters of typed keys, a file can be dropped right
+//! over its own connection, `keys` says when Option is Alt, macOS makes the characters of typed keys, a file can be dropped right
 //! after typing, a view attaches, also again, only once its pane is laid out, dropping it detaches it even while it
 //! attaches, its last screen stays until a new attach has succeeded, a right click is left to the element around it, and
 //! Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
@@ -1176,7 +1176,7 @@ impl TerminalView {
             // leak its keystrokes into the shell running in this terminal.
             return;
         }
-        if self.leave_to_system(ev) {
+        if self.leave_to_system(ev, cx) {
             self.clear_selection(cx);
             if ev.is_held {
                 self.send(self.typed.as_deref().unwrap_or_default().as_bytes());
@@ -1192,9 +1192,13 @@ impl TerminalView {
     /// Whether the key only types a character. macOS makes that character from the key itself, with Caps Lock, dead keys
     /// and the input method, and hands it to `replace_text_in_range`; GPUI's own guess (`key_char`) knows none of them.
     /// A held key would open the accent menu there, so it types again what it typed first.
-    fn leave_to_system(&self, ev: &KeyDownEvent) -> bool {
-        let text = ev.keystroke.key_char.as_ref().filter(|text| !text.contains(char::is_control));
-        text.is_some_and(|text| key_bytes(&mut self.grid.borrow_mut().vt, ev).as_deref() == Some(text.as_bytes()))
+    fn leave_to_system(&self, ev: &KeyDownEvent, cx: &App) -> bool {
+        let modifiers = ev.keystroke.modifiers;
+        let Some(text) = ev.keystroke.key_char.as_ref().filter(|text| !text.contains(char::is_control)) else { return false };
+        if modifiers.alt && !modifiers.control && !modifiers.platform {
+            return !keys::option_is_alt(cx);
+        }
+        key_bytes(&mut self.grid.borrow_mut().vt, ev).as_deref() == Some(text.as_bytes())
     }
 
     fn send_key_event(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
@@ -1921,7 +1925,7 @@ fn key_bytes(vt: &mut vt::Vt, ev: &KeyDownEvent) -> Option<Vec<u8>> {
     }
     let text = match k.key.as_str() {
         "space" => Some(" ".to_owned()),
-        // Option is Alt: the program gets the key, not the character Option makes of it.
+        // Here Option is Alt: the program gets the key, not the character Option makes of it.
         _ if m.alt && !m.control && !m.platform => unshifted.map(|base| typed(base, shifted || m.shift).to_string()),
         _ => k.key_char.clone(),
     };
@@ -3039,9 +3043,9 @@ fn paint_grid(bounds: Bounds<Pixels>, grid: &Rc<RefCell<Grid>>, focused: bool, f
 /// Native composition previews reach this handler; other keys go through
 /// `key_bytes`. The program gets the finished text as it is.
 impl EntityInputHandler for TerminalView {
-    /// Option is Alt: its keys come as key presses, not as the characters macOS makes of them.
-    fn accepts_text_input(&self, window: &mut Window, _cx: &mut Context<Self>) -> bool {
-        !window.modifiers().alt
+    /// While Option is Alt its keys come as key presses, not as the characters macOS makes of them.
+    fn accepts_text_input(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        !window.modifiers().alt || !keys::option_is_alt(cx)
     }
 
     fn text_for_range(&mut self, range: std::ops::Range<usize>, adjusted: &mut Option<std::ops::Range<usize>>, _w: &mut Window, _cx: &mut Context<Self>) -> Option<String> {
