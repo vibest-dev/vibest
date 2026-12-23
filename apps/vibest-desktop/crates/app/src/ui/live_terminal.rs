@@ -9,7 +9,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::motion::{Transition, transition};
@@ -27,9 +26,9 @@ use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
 use crate::keys::ClosePane;
 use crate::live::RETRY;
+use crate::motion;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
 
-const REVEAL: Duration = Duration::from_millis(140);
 /// The grid a view is made with; it attaches with the one its pane has room for.
 const SIZE: (u16, u16) = (80, 24);
 
@@ -354,7 +353,7 @@ impl Render for LiveTerminal {
             return div().track_focus(&self.focus).into_any_element();
         };
         let opacity = if self.live { 1_f32 } else { 0. };
-        let opacity = transition("reveal", opacity, Transition::new(REVEAL), window, cx);
+        let opacity = transition("reveal", opacity, Transition::new(motion::FAST), window, cx);
         TerminalView::set_padding_extension(&view, true, cx);
         view.read(cx).mark_shown();
         let (focus, plain) = (view.read(cx).focus_handle().clone(), self.plain);

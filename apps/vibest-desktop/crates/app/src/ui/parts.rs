@@ -6,28 +6,31 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::base::motion::transition;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, BoxShadow, Context, Div, ElementId, Empty, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, ScrollHandle, SharedString, Size, Stateful,
-    StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, px, white,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, ScrollHandle, SharedString, Size,
+    Stateful, StatefulInteractiveElement, Styled, Window, WindowControlArea, div, img, percentage, px, white,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{AgentStatus, Watched, machine_kind, status_label_of, status_tone};
-use vibest_state::panel_tabs::{PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
+use vibest_state::panel_tabs::{PANEL_TAB_GAP, PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
 
 use crate::assets;
 use crate::icons::{self, Face, Tile, row_of};
+use crate::motion;
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE, hex, palette, scaled, themed,
+    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE, hex, palette,
+    scaled, themed,
 };
 use crate::theme::Palette;
 
@@ -85,18 +88,55 @@ pub fn divider<T: 'static>(name: &'static str, edge: T) -> impl IntoElement {
 
 /// A tab's look (tokens.ts cardTab): a card while it is selected.
 pub fn card_tab<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, p: &Palette) -> E {
+    tab_text(tab, on, p).when(on, |tab| tab_card(tab, p))
+}
+
+/// The card behind the selected tab of a row, which slides there from the one before.
+#[derive(IntoElement)]
+pub struct TabMark {
+    pub name: &'static str,
+    /// The row of another project shows its own tab at once.
+    pub project: String,
+    pub at: Option<usize>,
+    pub width: f32,
+}
+
+impl RenderOnce for TabMark {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mark = div().absolute();
+        let Some(at) = self.at else {
+            return mark.into_any_element();
+        };
+        let name = format!("{}-{}", self.name, self.project);
+        let at = transition(name, at as f32, motion::glide(motion::MEDIUM), window, cx);
+        tab_card(mark, palette(cx))
+            .id(self.name)
+            .top_0()
+            .left(scaled(at * (self.width + PANEL_TAB_GAP)))
+            .w(scaled(self.width))
+            .h(scaled(TAB_HEIGHT))
+            .test_support()
+            .into_any_element()
+    }
+}
+
+/// The card behind the selected tab.
+fn tab_card<E: Styled>(el: E, p: &Palette) -> E {
+    el.rounded(scaled(RADIUS))
+        .bg(color(p.selected))
+        .border_1()
+        .border_color(color(p.border))
+}
+
+/// A tab without its card, which a row draws itself when it moves from tab to tab.
+pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, p: &Palette) -> E {
     let (hover, foreground) = (color(p.hover), color(p.foreground));
     let ring = BoxShadow::new(px(0.), px(0.), color(p.accent))
         .spread_radius(px(2.))
         .inset();
     tab.rounded(scaled(RADIUS))
         .focus_visible(move |s| s.shadow(vec![ring]))
-        .when(on, |el| {
-            el.bg(color(p.selected))
-                .border_1()
-                .border_color(color(p.border))
-                .text_color(foreground)
-        })
+        .when(on, |el| el.text_color(foreground))
         .when(!on, |el| {
             el.text_color(color(p.muted))
                 .hover(move |s| s.bg(hover).text_color(foreground))
@@ -246,10 +286,28 @@ pub fn harness_label(harness: &str) -> &str {
     }
 }
 
+/// The chevron of a fold, which turns as the fold opens.
+#[derive(IntoElement)]
+pub struct Chevron {
+    pub open: bool,
+}
+
+impl RenderOnce for Chevron {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let turn = if self.open { 0.25 } else { 0. };
+        let turn = transition("chevron", turn, motion::glide(motion::BASE), window, cx);
+        icon("chevron-right", INLINE_ICON)
+            .rotate(percentage(turn))
+            .text_color(color(palette(cx).dim))
+    }
+}
+
 /// A list or a row of tabs that keeps one item in view: it scrolls there when the item changes, and when its own room
 /// does.
 pub struct Reveal {
     pub scroll: ScrollHandle,
+    /// How many elements stand before the first item.
+    lead: usize,
     /// Its height, or a row's width, as the last frame drew it; endless before the first.
     room: Rc<Cell<f32>>,
     shown: Option<(String, f32)>,
@@ -261,6 +319,7 @@ impl Default for Reveal {
     fn default() -> Self {
         Self {
             scroll: ScrollHandle::new(),
+            lead: 0,
             room: Rc::new(Cell::new(f32::INFINITY)),
             shown: None,
             to: None,
@@ -269,6 +328,14 @@ impl Default for Reveal {
 }
 
 impl Reveal {
+    /// One for a list that draws this many elements before its first item.
+    pub fn after(lead: usize) -> Self {
+        Self {
+            lead,
+            ..Self::default()
+        }
+    }
+
     /// How a row of the panel's tabs scrolls in this frame, in points at this zoom.
     pub fn strip(&self, count: usize, zoom: f32) -> (PanelTabSize, PanelTabStrip) {
         let room = self.room.get() / zoom;
@@ -290,7 +357,7 @@ impl Reveal {
         if self.shown != now {
             self.shown = now;
             self.to = Some(at);
-            self.scroll.scroll_to_item(at);
+            self.scroll.scroll_to_item(self.lead + at);
         }
     }
 

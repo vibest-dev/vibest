@@ -65,6 +65,25 @@ fn every_icon_is_the_layouts() {
 }
 
 #[test]
+fn what_moves_takes_its_time_from_motion() {
+    let mut files = vec![];
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ui"), &mut files);
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap();
+        for new in ["Transition::new(", "Animation::new("] {
+            for (at, _) in text.match_indices(new) {
+                let time = text[at + new.len()..].trim_start();
+                assert!(
+                    time.starts_with("motion::"),
+                    "{} times a {new}..) by hand; use a duration of motion.rs",
+                    path.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn no_font_is_named_by_hand() {
     written_by_hand(
         &[
