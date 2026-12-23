@@ -165,7 +165,7 @@ impl LiveTerminal {
         self.shown.as_ref().map(|shown| &shown.view)
     }
 
-    pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
+    fn has_focus(&self, window: &Window, cx: &App) -> bool {
         self.view()
             .is_some_and(|view| view.read(cx).owns_keyboard_focus(window, cx))
     }

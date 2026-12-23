@@ -159,13 +159,9 @@ fn terminal(desktop: &Desktop, group: &ProjectGroup, window: &Window, cx: &mut C
             )
             .into_any_element(),
     };
-    let focused = selected
-        .and_then(|session| desktop.terminal_of(session))
-        .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx));
     pane(cx)
         .flex_1()
         .min_w(px(320.))
-        .when(focused, |el| el.border_color(color(p.dim)))
         .child(
             bar(cx)
                 .child(
