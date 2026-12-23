@@ -1,6 +1,9 @@
 import type { Chat } from "@vibest/schema/chat"
+import type { Schema } from "effect"
 
 import { expect, until, type World } from "./world.ts"
+
+type Seen = Chat.Asked | Schema.JsonObject | undefined
 
 export const sessionChat = (
   w: World,
@@ -30,6 +33,17 @@ export const sessionChat = (
   }
 
   return {
+    recorder: (file: string) => {
+      const seen: Record<string, Seen> = {}
+
+      return async <A extends Seen>(name: string, value: Promise<A>) => {
+        const known = await value
+        seen[name] = known
+        await w.writeEvidence(file, JSON.stringify(seen, null, 2))
+
+        return known
+      }
+    },
     until: reaches,
     outcome: async (control: Chat.Control) => became((await change(control)).controlId),
     afterTurn: async (control: Chat.Control, end: () => Promise<void>) => {

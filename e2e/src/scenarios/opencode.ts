@@ -30,6 +30,8 @@ const fakeOpenCodeModel = (ran: string) => {
     const task = lastUser(messages)
     const toolDone = messages.at(-1)?.role === "tool"
 
+    if (task.includes("<template>")) return reply("## Objective\n- Go on")
+
     if (task.includes("background-result")) return reply("OC-BACKGROUND")
 
     if (task.includes("oc-first")) return reply("OC-FIRST-DONE")
@@ -658,7 +660,9 @@ const controls: Check = {
       await w.writeEvidence(path.join(evidence, "S98-opencode-chat.json"), JSON.stringify(first, null, 2))
       expect(first.changes === "session", `a change reaches: ${first.changes}`)
       const other = first.model?.model === "a" ? "b" : "a"
-      const changed = await controlled.outcome({ type: "model", provider: "fake", model: other })
+      const record = controlled.recorder(path.join(evidence, "S98-opencode-changes.json"))
+      const changed = await record("changed", controlled.outcome({ type: "model", provider: "fake", model: other }))
+
       await controlled.until("the new model", ({ model }) => model?.model === other)
       await o.send(id, "oc-a-again")
       await until("the second execution", () => o.ended(id, 2), 60_000)
@@ -669,16 +673,15 @@ const controls: Check = {
       await o.send(id, "ocwriteone")
       await until("OpenCode at work", () => o.model.models.some(({ task }) => task.includes("ocwriteone")), 60_000)
 
-      const compacted = await controlled.afterTurn(compact(""), async () => {
-        o.model.finish()
-        await until("the third execution", () => o.ended(id, 3), 60_000)
-      })
-
-      const refused = await controlled.outcome(compact("the plan"))
-      await w.writeEvidence(
-        path.join(evidence, "S98-opencode-changes.json"),
-        JSON.stringify({ changed, compacted, refused }, null, 2),
+      const compacted = await record(
+        "compacted",
+        controlled.afterTurn(compact(""), async () => {
+          o.model.finish()
+          await until("the third execution", () => o.ended(id, 3), 60_000)
+        }),
       )
+
+      const refused = await record("refused", controlled.outcome(compact("the plan")))
       expect(changed?.status === "done", `the model: ${JSON.stringify(changed)}`)
       expect(compacted?.status === "done", `compacting: ${JSON.stringify(compacted)}`)
       expect(

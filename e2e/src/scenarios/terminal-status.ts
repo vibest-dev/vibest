@@ -661,27 +661,25 @@ const checks: ReadonlyArray<Check> = [
             model: listed.data.find(({ modelId }) => modelId.includes(name))?.modelId ?? name,
           })
 
-        const effort = await chat.outcome({ type: "effort", effort: "low" })
-        const known = await chat.until("the new effort", (now) => now.effort === "low")
-        const haiku = await pick("haiku")
+        const record = chat.recorder(path.join(evidence, "S98-changes.json"))
+        const effort = await record("effort", chat.outcome({ type: "effort", effort: "low" }))
+        await chat.until("the new effort", (now) => now.effort === "low")
+        const haiku = await record("haiku", pick("haiku"))
         await chat.until("the new model", (now) => now.model?.model.includes("haiku") === true)
-        const sonnet = await pick("sonnet")
+        const sonnet = await record("sonnet", pick("sonnet"))
         const after = await chat.until("the model Claude stays on", (now) => now.model !== null)
-        const saved = await kept()
+        const saved = await record("saved", kept())
 
         await w.ok(["send", claude, "--", "Go on."], at)
         await until("Claude at work", () => model.waiting.length > 0, 30_000)
         const asked = model.stages.at(-1)?.event
 
-        const command = await chat.afterTurn({ type: "command", name: "again", args: "" }, () =>
-          model.next("on the new model"),
+        const command = await record(
+          "command",
+          chat.afterTurn({ type: "command", name: "again", args: "" }, () => model.next("on the new model")),
         )
 
         await model.next("the command ran")
-        await w.writeEvidence(
-          path.join(evidence, "S98-changes.json"),
-          JSON.stringify({ effort, known, haiku, sonnet, after, saved, asked, command }, null, 2),
-        )
         expect(effort?.status === "done" && haiku?.status === "done", "the changes are done")
         expect(
           sonnet?.status === "failed" && sonnet.text?.includes("not on this machine") === true,
@@ -713,21 +711,23 @@ const checks: ReadonlyArray<Check> = [
         await w.writeEvidence(path.join(evidence, "S98-pi-chat.json"), JSON.stringify(first, null, 2))
         expect(first.changes === "session", `a change reaches: ${first.changes}`)
 
-        const compact = await chat.outcome({ type: "command", name: "compact", args: "" })
-        const changed = await chat.outcome({ type: "model", provider: "fake", model: "m2" })
+        const record = chat.recorder(path.join(evidence, "S98-pi-changes.json"))
+        const compact = await record("compact", chat.outcome({ type: "command", name: "compact", args: "" }))
+        const changed = await record("changed", chat.outcome({ type: "model", provider: "fake", model: "m2" }))
         await chat.until("the new model", (known) => known.model?.model === "m2")
 
         await w.ok(["send", pi, "--", "Go on."], at)
         await until("Pi at work", () => model.waiting.length > 0, 30_000)
         const name = first.commands.find((command) => command.name.startsWith("skill:"))!.name
-        const skill = await chat.afterTurn({ type: "command", name, args: "" }, () => model.next("on the new model"))
+
+        const skill = await record(
+          "skill",
+          chat.afterTurn({ type: "command", name, args: "" }, () => model.next("on the new model")),
+        )
+
         await model.next("the skill is read")
 
         const asked = model.stages.filter(({ event }) => event.startsWith("model waiting")).map(({ event }) => event)
-        await w.writeEvidence(
-          path.join(evidence, "S98-pi-changes.json"),
-          JSON.stringify({ compact, changed, skill, asked }, null, 2),
-        )
         expect(
           compact?.status === "failed" && compact.text?.includes("compact") === true,
           `compacting a short conversation: ${JSON.stringify(compact)}`,
