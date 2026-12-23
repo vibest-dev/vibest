@@ -62,9 +62,9 @@ vibest handoff ses_7f3a --harness claude   # same session, same worktree, anothe
 
 ## Status
 
-Vibest is a public beta. Until 1.0, the commands, the HTTP API and the plugin API may still change incompatibly; the [release notes](https://github.com/vibest-dev/vibest/releases) list every breaking change.
+Vibest is in public beta.
 
-- **Update:** `vibest upgrade`.
+- **Update:** `vibest upgrade`. The [release notes](https://github.com/vibest-dev/vibest/releases) say what changed.
 - **Change your defaults:** `vibest config` prints them; `vibest config set defaultVibestHarness <harness>` changes the coding agent; `vibest config set defaultVibestAgent coordinator` stops the question about which agent to start.
 - **Remove:** see [Uninstall](docs/getting-started.md#uninstall).
 - **Report a problem:** open an [issue](https://github.com/vibest-dev/vibest/issues) with what you did, what happened and the output of `vibest doctor`.
