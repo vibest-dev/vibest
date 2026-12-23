@@ -54,6 +54,12 @@ impl TabEntry {
         }
     }
 
+    pub fn environment_id(&self) -> &str {
+        match self {
+            TabEntry::Session { environment_id, .. } | TabEntry::Terminal { environment_id, .. } => environment_id,
+        }
+    }
+
     pub fn label(&self) -> &str {
         match self {
             TabEntry::Session { title, .. } => title,
@@ -281,7 +287,7 @@ impl ProjectTabList {
 }
 
 impl LiveTerminal {
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         terminal_tab_key(&self.environment_id, &self.terminal_id)
     }
 }
