@@ -6,8 +6,9 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{Icon, h_flex, v_flex};
+use gpui_kit::component::{Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Empty, FontWeight, Hsla, InteractiveElement,
@@ -26,8 +27,7 @@ use crate::icons::{self, Face, Tile, row_of};
 pub use crate::style::color;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, GAP, HIT_BOX,
-    INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE, hex,
-    palette, scaled, themed,
+    INLINE_GAP, INLINE_ICON, META, PANEL_INSET, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE, hex, palette, scaled, themed,
 };
 use crate::theme::Palette;
 
@@ -154,6 +154,15 @@ pub fn icon_button(name: impl Into<String>, glyph: &str, label: &str, on: bool, 
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon(glyph, CHROME_ICON));
     tip(button, label.to_string())
+}
+
+/// An icon button that opens a menu, with Kit's `dropdown_menu`.
+pub fn menu_button(name: impl Into<String>, glyph: &str, label: &'static str) -> Button {
+    Button::new(id(name))
+        .ghost()
+        .small()
+        .icon(icon(glyph, CHROME_ICON))
+        .tooltip(label)
 }
 
 /// A small outlined button (card.ts actionPill); a primary one is solid ink on paper.
@@ -411,10 +420,10 @@ pub fn file_glyph(path: &str, p: &Palette) -> AnyElement {
         None => "▧",
     };
     h_flex()
-        .w(px(INLINE_ICON))
+        .w(scaled(INLINE_ICON))
         .flex_none()
         .justify_center()
-        .text_size(px(META))
+        .text_size(scaled(META))
         .font_weight(FontWeight::MEDIUM)
         .text_color(themed(visual.color, p))
         .child(mark)
@@ -426,19 +435,19 @@ pub fn file_badge(path: &str, compact: bool, p: &Palette) -> AnyElement {
     let visual = file_visual(path);
     let tone = themed(visual.color, p);
     let (width, height) = if compact { (26., 18.) } else { (28., 20.) };
-    let badge = h_flex().h(px(height)).flex_none().justify_center();
+    let badge = h_flex().h(scaled(height)).flex_none().justify_center();
     if visual.kind == FileVisualKind::File {
         return badge
-            .w(px(width))
+            .w(scaled(width))
             .child(icon(FILE_ICON, INLINE_ICON).text_color(tone))
             .into_any_element();
     }
     badge
-        .min_w(px(width))
-        .px(px(3.))
-        .rounded(px(RADIUS_SMALL))
+        .min_w(scaled(width))
+        .px(scaled(3.))
+        .rounded(scaled(RADIUS_SMALL))
         .bg(tone.alpha(31. / 255.))
-        .text_size(px(META))
+        .text_size(scaled(META))
         .font_weight(FontWeight::BOLD)
         .text_color(tone)
         .child(visual.badge.unwrap_or("IMG"))
