@@ -8,6 +8,7 @@ use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
 use gpui_kit::{App, Hsla, Window, rgba};
 use serde_json::json;
 
+use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
 pub const TITLE: f32 = 18.;
@@ -114,6 +115,7 @@ pub fn apply(window: &mut Window, cx: &mut App) {
     window
         .observe_window_appearance(|window, cx| Kit::sync_system_appearance(Some(window), cx))
         .detach();
+    glass::install(window, cx);
 }
 
 /// Switches between light and dark (the settings button).
