@@ -498,6 +498,40 @@ const checks: ReadonlyArray<Check> = [
         await model.next("done")
       }),
   },
+  {
+    id: "S97",
+    title:
+      "a client that follows a real Claude (fake model) gets the answer while it is written and then the sign that the transcript has it, and the transcript does",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S97", "claude", async ({ env, model, worker }) => {
+        const claude = await worker("claude")
+        const written = path.join(w.root, "written")
+
+        const following = Bun.spawn([binary, "api", "experimental.session.transcript.live", "--session-id", claude], {
+          cwd: w.repository,
+          env: w.env(env),
+          stdin: "ignore",
+          stdout: Bun.file(written),
+          stderr: "inherit",
+        })
+
+        try {
+          const lines = async () => (await Bun.file(written).text()).split("\n").filter(Boolean)
+          await model.next("LIVE-ANSWER")
+          await until(
+            "the answer written live",
+            async () => (await lines()).some((l) => l.includes("LIVE-ANSWER")),
+            30_000,
+          )
+          await until("the answer recorded", async () => /"parts":\s*\[\]/.test((await lines()).at(-1) ?? ""), 30_000)
+          const read = ["api", "experimental.session.transcript", "--session-id", claude]
+          expect((await w.ok(read, { env })).includes("LIVE-ANSWER"), "the transcript has the answer")
+        } finally {
+          following.kill()
+          await following.exited
+        }
+      }),
+  },
 ]
 
 export default { source: import.meta.filename, checks }
