@@ -1,6 +1,6 @@
 //! project-focus.ts: agent cards and the Overview focus of one project.
 
-use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus};
+use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus, SessionNeeds};
 
 use crate::groups::{ProjectGroup, ProjectMember};
 use crate::model::{AgentStatus, Session, is_busy, millis, project_status, shown_status};
@@ -251,6 +251,48 @@ pub fn open_attention<'g, 'a>(
         }
     }
     open
+}
+
+/// What a session needs from the person, as vibestd says. One that does not keep it leaves it to the terminal's status.
+pub fn needs(session: &Session) -> Option<SessionNeeds> {
+    session.session.needs.unwrap_or_else(|| match shown_status(session) {
+        AgentStatus::Done => Some(SessionNeeds::Look),
+        status => waits_for_you(status).then_some(SessionNeeds::Answer),
+    })
+}
+
+/// What needs the person: a session, or an attention item for which no session waits.
+#[derive(Clone, Copy, Debug)]
+pub enum Needed<'a> {
+    Session(&'a Session),
+    Ask(Attention<'a>),
+}
+
+/// Everything that needs the person, over all projects: first what needs an answer, then what is done and not looked at,
+/// each with the longest waiting first.
+pub fn needed<'a>(groups: &'a [ProjectGroup], asks: &[OpenAsk<'_, 'a>]) -> Vec<Needed<'a>> {
+    let sessions = groups.iter().flat_map(|group| &group.sessions);
+    let sessions = sessions.filter_map(|session| Some((needs(session)?, session)));
+    let waiting: Vec<&Session> = sessions
+        .clone()
+        .filter(|(needs, _)| *needs == SessionNeeds::Answer)
+        .map(|(_, session)| session)
+        .collect();
+    let asks = asks.iter().map(|ask| ask.ask).filter(|ask| {
+        let id = ask.info.session_id.as_ref();
+        !id.is_some_and(|id| waiting.iter().any(|session| session.is(ask.environment_id, id)))
+    });
+    let asks = asks.map(|ask| (false, millis(&ask.info.created_at), Needed::Ask(ask)));
+    let sessions = sessions.map(|(needs, session)| {
+        (
+            needs == SessionNeeds::Look,
+            session.active_at(),
+            Needed::Session(session),
+        )
+    });
+    let mut all: Vec<(bool, f64, Needed)> = sessions.chain(asks).collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    all.into_iter().map(|(_, _, needed)| needed).collect()
 }
 
 pub const ISSUE_ORDER: [IssueStatus; 7] = [
