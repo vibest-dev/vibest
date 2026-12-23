@@ -208,14 +208,14 @@ const checks: ReadonlyArray<Check> = [
       const pid = (await running(w)).pid!
       const stopped = await w.vibest(["server", "stop"])
       expect(
-        stopped.code === 0 && stopped.stdout.includes("vibestd stopped"),
+        stopped.code === 0 && stopped.stdout.includes("Stopped vibestd on "),
         `server stop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`,
       )
       await until("the stopped vibestd exited", () => !alive(pid), 20_000)
       expect((await running(w)).status === "stopped", "server status still says running")
       const again = await w.vibest(["server", "stop"])
       expect(
-        again.code === 0 && again.stdout.includes("not running"),
+        again.code === 0 && again.stdout.includes("No vibestd is running on "),
         `second server stop: ${again.code} ${again.stdout}${again.stderr}`,
       )
     },

@@ -320,7 +320,9 @@ const checks: ReadonlyArray<Check> = [
         expect(
           refused.status === 409 &&
             (answer.action ?? "").includes("`vibest server restart --agents`") &&
-            (answer.message ?? "").includes("run vibest server restart --agents to restart this agent"),
+            (answer.message ?? "").includes(
+              "run vibest server restart --agents in a new terminal to restart the agents on it",
+            ),
           `an old protocol's call got ${refused.status} ${JSON.stringify(answer)}`,
         )
 

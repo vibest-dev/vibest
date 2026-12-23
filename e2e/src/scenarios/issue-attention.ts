@@ -220,8 +220,9 @@ const checks: ReadonlyArray<Check> = [
           async () => (await issue("1")).issue.status === "done",
           180_000,
         )
+        const answered = `Re: ${asked!.attentionId} "${asked!.summary}"\n${ANSWER}`
         expect(
-          model.prompts.some((p) => p.includes(`Re: ${asked!.attentionId} "${asked!.summary}"\n${ANSWER}`)),
+          model.prompts.some((p) => p.includes(JSON.stringify(answered).slice(1, -1))),
           `the worker's prompts: ${model.prompts}`,
         )
         await until("the worker asked two more questions", async () => (await open()).length === 2, 60_000)
