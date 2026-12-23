@@ -10,6 +10,7 @@ import {
   PEER,
   peer,
   PROJECT,
+  queueChanged,
   recorded,
   RUNNER,
   runningTool,
@@ -282,6 +283,25 @@ describe("Agent view", () => {
     await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
     expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "And tag it", delivery: "steer" })
     expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe("Then push")
+  })
+
+  it("does not show a message sent here again once another client took it back", async () => {
+    const map = answers([])
+    const app = await open([], undefined, map)
+
+    await screen.findByText("Rebase onto main")
+    await userEvent.type(screen.getByLabelText("Message"), "Then push")
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    await screen.findByText("Sent")
+
+    map.set(QUEUE, { data: [{ messageId: 7, text: "Then push", files: [], delivery: "queue" }], cursor: {} })
+    app.push(queueChanged(2, RUNNER))
+    await screen.findByText("Waiting")
+    expect(screen.queryByText("Sent")).toBeNull()
+
+    map.set(QUEUE, { data: [], cursor: {} })
+    app.push(queueChanged(3, RUNNER))
+    await waitFor(() => expect(screen.queryByText("Then push")).toBeNull())
   })
 
   it("reads a tool's content again once the tool finishes", async () => {
