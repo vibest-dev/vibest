@@ -138,10 +138,11 @@ pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, 
         .inset();
     tab.rounded(scaled(RADIUS))
         .focus_visible(move |s| s.shadow(vec![ring]))
-        .when(on, |el| el.text_color(foreground))
-        .when(!on, |el| {
-            el.text_color(color(p.muted))
-                .hover(move |s| s.bg(hover).text_color(foreground))
+        .text_color(if on { foreground } else { color(p.muted) })
+        // GPUI only notices that the pointer leaves an element with a hover style, so the selected tab has one too.
+        .hover(move |s| match on {
+            true => s,
+            false => s.bg(hover).text_color(foreground),
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
