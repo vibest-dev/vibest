@@ -308,7 +308,7 @@ describe("Session graph links RPC", () => {
 
       const remoteRow = (yield* sessionStore.getSession(remoteSessionId))!
       const remotePrompt = yield* launcher.systemPromptOf(remoteRow)
-      assert.include(remotePrompt, `vibest send --environment-id ${remoteId} ${remoteCreatorId}`)
+      assert.include(remotePrompt, `vibest send --environment ${remoteId} ${remoteCreatorId}`)
       assert.notInclude(remotePrompt, "You are not linked to it; leave your report in your last reply.")
 
       yield* sessionStore.unlinkSessions([
@@ -318,7 +318,7 @@ describe("Session graph links RPC", () => {
         },
       ])
       const remotePromptUnlinked = yield* launcher.systemPromptOf(remoteRow)
-      assert.notInclude(remotePromptUnlinked, `vibest send --environment-id ${remoteId} ${remoteCreatorId}`)
+      assert.notInclude(remotePromptUnlinked, `vibest send --environment ${remoteId} ${remoteCreatorId}`)
       assert.include(remotePromptUnlinked, "You are not linked to it; leave your report in your last reply.")
     }),
   )

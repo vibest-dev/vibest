@@ -42,10 +42,10 @@ const refusedOnAnotherEnvironment = (input: Session.RunInput) =>
   [
     input.env !== undefined ? "--env is not sent to another environment" : undefined,
     input.worktreeSessionId !== undefined
-      ? "--worktree does not go with --environment-id: the directory is on this environment"
+      ? "--worktree does not go with --environment: the directory is on this environment"
       : undefined,
     input.splitSessionId !== undefined
-      ? "--split does not go with --environment-id: its pane is on this environment"
+      ? "--split does not go with --environment: its pane is on this environment"
       : undefined,
     input.runtimeSessionId !== undefined ? "--runtime-session is not sent to another environment" : undefined,
   ].filter((line) => line !== undefined)

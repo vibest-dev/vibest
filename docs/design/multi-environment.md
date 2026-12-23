@@ -250,7 +250,7 @@ otherwise the command fails naming `--install`, and nothing is recorded.
 
 ## Starting a session on B
 
-A session on A requests `vibest run --environment-id <uuid> -- <prompt>`. A resolves the chosen agent, optional
+A session on A requests `vibest run --environment <environment> -- <prompt>`. A resolves the chosen agent, optional
 issue and any `--from`, `--to` and `--with` references. A sends B the task, agent, carrier choices, files, runtime
 kind, request ID and pinned repository details. Remote runs reject `--env`, `--runtime-session`, `--worktree` and
 `--split`. The caller's terminal environment stays on A. The runtime is explicit or detected from the caller; B
@@ -289,7 +289,7 @@ A local run does not accept `--project`.
 
 ### Cloning a project
 
-`vibest project clone <url> --environment-id <uuid>` explicitly clones and registers a checkout on B. No run
+`vibest project clone <url> --environment <environment>` explicitly clones and registers a checkout on B. No run
 clones, fetches or pulls. The default is the repository name under `~/code` on the owner. A relative
 `--directory` sent to B is relative to B's clone base; without a target the CLI resolves a relative directory
 against its working directory. A nonempty destination is refused. Git checks out the default branch, not A's
@@ -361,7 +361,7 @@ does not promise a terminal can be focused, or that another runtime's connection
 
 - The session keeps B's `environmentId`. A visible terminal uses `{ runtime, target }` in A's runtime. Otherwise
   the terminal retains B's target and carries B's `environmentId`. A session without a terminal has `null`.
-  `vibest read <id> --environment-id <uuid>` asks B for the screen even without a local mirror.
+  `vibest read <id> --environment <environment>` asks B for the screen even without a local mirror.
 - herdr-app uses environment UUIDs for Vibest requests, not the app's native machine labels. Its machine and
   workspace choices for files and terminals belong to the runtime. Terminal input travels through that runtime;
   the harness on B reports the execution to B's vibestd.

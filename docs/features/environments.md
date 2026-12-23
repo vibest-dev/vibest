@@ -8,10 +8,10 @@ are environments, not necessarily separate hosts. See [Multiple environments](..
 `vibest environment add <name> --ssh <address>` connects A to B over SSH; `vibest environment add <name> <address>` means
 the same. B records A as a remote. Two environments may
 share a display name; adding B twice fails with `EnvironmentAlreadyAdded`. `vibest environment ls` returns A's
-`environmentId` at the top level and only its peers in `data`. The four commands `upgrade`, `login`, `remove` and `revoke` take B's name or its UUID from that list. When
+`environmentId` at the top level and only its peers in `data`. Commands take B's name or its UUID from that list, never its SSH target. When
 several environments have the name, the command asks which one in a terminal, and otherwise fails and lists them with their UUIDs.
 
-From a session on A, `vibest run --environment-id <uuid> -- 'Check the build'` starts a session on B. The result
+From a session on A, `vibest run --environment <environment> -- 'Check the build'` starts a session on B. The result
 identifies it by B's `environmentId` and its bare `sessionId`. A's project list of sessions includes it once. A message
 back carries separate `<session-id>` and `<environment-id>` tags.
 
@@ -38,7 +38,7 @@ address is refused, and so are an address and a code together.
 - `vibest environment upgrade <environment>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
   SSH only and say what to do instead.
 - vibest adds a machine to A's hc or herdr over SSH only. B's hc terminals show on A once A's hc has that machine; herdr
-  cannot show them. `vibest read --environment-id <uuid>` shows a session's screen either way.
+  cannot show them. `vibest read --environment <environment>` shows a session's screen either way.
 - vibest must already run on B: after B reboots, start it there first.
 
 `"relays": ["https://relay.example.com"]` in `vibest.json` limits this environment to the listed iroh relays. Vibest
@@ -53,7 +53,7 @@ repository contacts a relay.
 
 ## M8. A remote execution end sends nothing
 
-An execution ending on B queues no message for A. `vibest result <id> --environment-id <uuid>` reads the reply from B.
+An execution ending on B queues no message for A. `vibest result <id> --environment <environment>` reads the reply from B.
 
 ## M2. Messages survive a lost connection
 
@@ -93,7 +93,7 @@ for 10 minutes of disuse and requests an immediate reconnect.
 
 ## M11. A project of several repositories in another environment
 
-`vibest run --environment-id <uuid> -- <prompt>` from a project of several repositories (a folder of git repositories) starts the session in B's
+`vibest run --environment <environment> -- <prompt>` from a project of several repositories (a folder of git repositories) starts the session in B's
 one project that holds exactly those repositories, in one worktree with A's folder names, each repository detached at
 A's commit. B lacking one of the repositories refuses naming it and `vibest project add`; B lacking a commit
 refuses naming the checkout and the commit; several such projects on B are listed and refused; nothing is started on
@@ -110,7 +110,7 @@ newer, or install one release on both environments when the versions match. A mi
 only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible. An event
 A does not know yet is skipped on A's own stream, and the web UI, the phone app and the desktop app skip an event or a
 transcript part they do not know; everything else keeps arriving, a known one with new fields included. A direct read of a
-named environment (`--environment-id`) keeps unknown events and transcript parts. The CLI prints what A returns.
+named environment (`--environment`) keeps unknown events and transcript parts. The CLI prints what A returns.
 Checked by `packages/cli/test/integration/server/environment-releases.test.ts` against a fake B that answers `server.ping` with
 another generation and version; no E2E check builds a second release for it.
 
@@ -176,22 +176,22 @@ E2E check runs hc's own install over ssh.
 
 ## M13. Choosing B's project
 
-When B has several projects holding A's repositories, B refuses `vibest run --environment-id <uuid> -- <prompt>` listing each with its id and
-folder and saying to pass `--project`. `vibest run --environment-id <uuid> --project <project> -- <prompt>` runs in
+When B has several projects holding A's repositories, B refuses `vibest run --environment <environment> -- <prompt>` listing each with its id and
+folder and saying to pass `--project`. `vibest run --environment <environment> --project <project> -- <prompt>` runs in
 that project (ID, unique ID prefix of at least eight characters or folder name), which must still hold exactly A's repositories at A's commits; another project's URL spelling does not
 affect it.
 
 ## M14. Cloning a project
 
-`vibest project clone <url> --environment-id <uuid>` clones the repository on B into `~/code` of B under the repository name, or into
+`vibest project clone <url> --environment <environment>` clones the repository on B into `~/code` of B under the repository name, or into
 `--directory`, shows git's progress, and prints the new project of B.
-Without `--environment-id` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
+Without `--environment` it clones here. The user or an agent may run it; vibest never clones by itself. A folder that is
 not empty is refused. It clones the default branch: a run on B still needs A's commit there.
 
 ## M9. Listing another environment's harnesses and models
 
-`vibest harness ls --environment-id <uuid>` asks B each time, including plugins available only there, and
-`vibest harness models <harness> --environment-id <uuid>` lists B's models for that harness, so a run on B can name
+`vibest harness ls --environment <environment>` asks B each time, including plugins available only there, and
+`vibest harness models <harness> --environment <environment>` lists B's models for that harness, so a run on B can name
 `--model`. An unknown or disconnected peer gives an error, not a local or empty list.
 
 ## M6. B's herdr-core terminals on A
@@ -220,7 +220,7 @@ fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/
 
 ## M10. Environment load
 
-`vibest status` reports local load. `vibest api experimental.environment.load --environment-id <uuid>` asks B for
+`vibest status` reports local load. `vibest api experimental.environment.load --environment <environment>` asks B for
 its usable cores, CPU utilization over 200 ms, total and available memory, and working executions. Agent sessions
 can read both. B has 3 s to answer; an unavailable or incompatible peer is not reported as idle. Local status returns
 `load: null` on failure or after one second. Readings are reused for 5 s, not stored or polled. On macOS available memory
@@ -229,9 +229,9 @@ limits up to the root, counting reclaimable page cache as available.
 
 ## M7. B's herdr sessions on A
 
-For herdr, a remote run opens in B's `default` session. A's plugin saves a herdr machine for it on the first `vibest run --environment-id` (or a connect), not on a listing. The profile
+For herdr, a remote run opens in B's `default` session. A's plugin saves a herdr machine for it on the first `vibest run --environment` (or a connect), not on a listing. The profile
 survives B's detached server restarting; a server that is not its own session leader gets a restart note instead.
-Typing there runs the agent on B. `vibest run --environment-id` repairs a missing profile, `vibest ls` only notes it; removing B removes the matching profile.
+Typing there runs the agent on B. `vibest run --environment` repairs a missing profile, `vibest ls` only notes it; removing B removes the matching profile.
 
 ## M15. Host kind
 
@@ -247,7 +247,7 @@ reference on A's issue. B does not receive that issue. `vibest issue get <n>` ca
 B's session. A project-scoped `vibest ls` gives each peer 3 s to supply its rows and reports connection states
 separately. Equal session IDs in different environments stay distinct across pages.
 
-Use a bare ID or unique prefix within the chosen environment: `vibest send --environment-id <uuid> <id> -- 'Hi'`,
+Use a bare ID or unique prefix within the chosen environment: `vibest send --environment <environment> <id> -- 'Hi'`,
 `result`, `read`, `interrupt`, `stop` and `archive`. Without a target, lookup is local. Links and issue membership
 instead require both full IDs, even for local endpoints (S67, P10):
 
@@ -270,7 +270,7 @@ Its message reaches A once.
 
 ## M19. Archiving a session on B
 
-`vibest archive <id> --environment-id <uuid>` archives the session on B. If B is disconnected, A cannot archive it
+`vibest archive <id> --environment <environment>` archives the session on B. If B is disconnected, A cannot archive it
 locally or schedule the archive. A user can also route `project.archive` to B by UUID; a session on A cannot
 archive a project outside its own environment.
 
@@ -284,7 +284,7 @@ including each `server.connected`. Read that source's lists again on reconnect, 
 read of one environment is slow or fails retries that read alone and keeps following the events of the others.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
-the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
+the body. The CLI's `--environment` sets that field for `run`. Process-local calls (including `server.ping`,
 `server.stop`, `server.upgrade`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`,
 `experimental.agent.restart` and `experimental.codemode.execute`)
 and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
@@ -292,5 +292,5 @@ and link management (`environment.add`, `environment.invite`, `environment.revok
 
 ## M20. A handoff stays in the owning environment
 
-`vibest handoff <id> --environment-id <uuid> --harness <h>` asks B to change the carrier of a session on B.
+`vibest handoff <id> --environment <environment> --harness <h>` asks B to change the carrier of a session on B.
 It does not move a session from A to B. Without a target the command looks up the session locally.

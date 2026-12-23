@@ -54,7 +54,7 @@ func callEndpoint(t *testing.T, args []string, stdin []byte, steps ...*mockStep)
 func TestSendRoutesTheBareSelectorAndKeepsTheCallingSession(t *testing.T) {
 	h := newHarness(t, false)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), ok200(sessionAckBody))
-	out := h.run(t, []string{"send", "--environment-id", peerEnvironmentID, "ses_0123", "hi"}, "VIBEST_SESSION_ID="+firstSessionID)
+	out := h.run(t, []string{"send", "--environment", peerEnvironmentID, "ses_0123", "hi"}, "VIBEST_SESSION_ID="+firstSessionID)
 	requests := server.wait(t)
 	if out.Code != 0 || len(requests) != 2 || requests[0].Route != "/api/server/ping" || requests[0].Headers[sock.HeaderEnvironmentID] != "" {
 		t.Fatalf("%+v %+v", out, requests)
@@ -68,7 +68,7 @@ func TestSendRoutesTheBareSelectorAndKeepsTheCallingSession(t *testing.T) {
 const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{},"guests":[]}`
 
 func TestIssueGetInThisEnvironmentKeepsTheCallerProject(t *testing.T) {
-	got := callEndpoint(t, []string{"issue", "get", "1", "--environment-id", localEnvironmentID}, nil,
+	got := callEndpoint(t, []string{"issue", "get", "1", "--environment", localEnvironmentID}, nil,
 		ok200(localEnvironments), ok200(`{"issue":`+contractJSON(issue())+`,"sessions":[]}`))
 	if got.out.Code != 0 || len(got.requests) != 2 {
 		t.Fatalf("%+v", got)
@@ -81,7 +81,7 @@ func TestIssueGetInThisEnvironmentKeepsTheCallerProject(t *testing.T) {
 }
 
 func TestIssueListDoesNotWidenScopeWhenLocalIdentityIsInvalid(t *testing.T) {
-	got := callEndpoint(t, []string{"issue", "ls", "--environment-id", localEnvironmentID}, nil,
+	got := callEndpoint(t, []string{"issue", "ls", "--environment", localEnvironmentID}, nil,
 		malformed("200 OK", `{"environmentId":"invalid","data":[],"cursor":{}}`))
 	if got.out.Code != 1 || !strings.HasPrefix(got.out.Stderr, "InvalidResponse:") || len(got.requests) != 1 || got.requests[0].Route != "/api/environment" {
 		t.Errorf("%+v", got)
@@ -191,7 +191,7 @@ func TestReadHandlesQueryParamsAndStderrTerminalAndViewNotices(t *testing.T) {
 	if out.Code != 0 || req.Route != "/api/session/ses_9/read?lines=40" || out.Stdout != "line 1\nline 2\n" || out.Stderr != "terminal here: pane=%9 workspace=ws1\nnot shown here: open herdr\n" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
-	out, req = h.mockOne(t, []string{"read", "ses_9", "--environment-id", peerEnvironmentID}, "200 OK", `{"text":"remote ok","terminal":{"runtime":"hc","environmentId":"`+peerEnvironmentID+`","target":{"pane":"p1"}}}`)
+	out, req = h.mockOne(t, []string{"read", "ses_9", "--environment", peerEnvironmentID}, "200 OK", `{"text":"remote ok","terminal":{"runtime":"hc","environmentId":"`+peerEnvironmentID+`","target":{"pane":"p1"}}}`)
 	if out.Code != 0 || h.sentinelRan() || req.Route != "/api/session/ses_9/read" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != "remote ok\n" || out.Stderr != "" {
 		t.Errorf("%+v %s", out, req.Route)
 	}
@@ -258,17 +258,17 @@ func checkErr(t *testing.T, h *harness, args []string, status, body, want string
 func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	h := newHarness(t, false)
 	data := `[{"harnessId":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
-	out, req := h.mockOne(t, []string{"harness", "ls", "--environment-id", peerEnvironmentID}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
+	out, req := h.mockOne(t, []string{"harness", "ls", "--environment", peerEnvironmentID}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
 	if out.Code != 0 || req.Route != "/api/harness" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
 	models := `{"data":[{"modelId":"m","name":"M","default":true,"provider":"p"}],"cursor":{}}`
-	out, reqs := h.mockScript(t, []string{"harness", "models", "pi", "--environment-id", peerEnvironmentID}, ok200(pingReply(true)), ok200(models))
+	out, reqs := h.mockScript(t, []string{"harness", "models", "pi", "--environment", peerEnvironmentID}, ok200(pingReply(true)), ok200(models))
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Route != "/api/harness/pi/model" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != models+"\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
 	agents := `{"data":[{"agentId":"general","description":"Worker","plugin":"builtin"}],"invalid":[{"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}],"cursor":{}}`
-	if got := checkOK(t, h, "agent ls --environment-id="+peerEnvironmentID, "GET", "/api/agent", "", agents); got != agents+"\n" {
+	if got := checkOK(t, h, "agent ls --environment="+peerEnvironmentID, "GET", "/api/agent", "", agents); got != agents+"\n" {
 		t.Error(got)
 	}
 }
@@ -327,7 +327,7 @@ func TestResourceUsageErrorsAreHandledNatively(t *testing.T) {
 
 func TestSendRecoversOnDropWithSameUUID(t *testing.T) {
 	h := newHarness(t, false)
-	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi", "--environment-id", peerEnvironmentID}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
+	out, reqs := h.mockScript(t, []string{"send", "ses_1", "hi", "--environment", peerEnvironmentID}, ok200(pingReply(true)), nil, ok200(pingReply(true)), ok200(`{"sessionId":"ses_1"}`))
 	if out.Code != 0 || h.sentinelRan() || len(reqs) != 4 {
 		t.Fatalf("%+v %d", out, len(reqs))
 	}

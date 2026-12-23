@@ -94,6 +94,9 @@ func searchOperations(words string) []*Operation {
 }
 
 func flagName(field string) string {
+	if field == "environmentId" {
+		return "environment"
+	}
 	var out strings.Builder
 	for _, r := range field {
 		if unicode.IsUpper(r) {
@@ -154,6 +157,13 @@ func operationCommand(op *Operation) *Command {
 		case KindBool:
 			if field.List {
 				arg.Validate = booleanValue
+			}
+		}
+		if field.Name == "environmentId" {
+			arg.ValueName, arg.Help = "environment", "The environment's name or UUID (vibest environment ls)"
+			arg.Validate, arg.Environments = environmentValue, savedEnvironments
+			if op.ID == api.EndpointEnvironmentRevoke.ID {
+				arg.Environments = guestEnvironments
 			}
 		}
 		cmd.Args = append(cmd.Args, arg)
@@ -333,7 +343,7 @@ func operationInput(op *Operation, m *Matches, caller CallerContext) (*sock.Obje
 		if field.Name == "environmentId" {
 			id, _ := value.(string)
 			if err := environmentIDValue(id); err != nil {
-				return nil, usageError("InvalidInput: --environment-id: " + err.Error())
+				return nil, usageError("InvalidInput: environmentId: " + err.Error())
 			}
 		}
 		if field.LocalPath {

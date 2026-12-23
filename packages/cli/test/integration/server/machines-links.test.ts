@@ -217,7 +217,7 @@ describe("cross-environment directed session graph", () => {
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("vibest run --environment-id with --with links the remote session with local siblings immediately", () =>
+  it.effect("vibest run --environment with --with links the remote session with local siblings immediately", () =>
     Effect.gen(function* () {
       const { a, b, asEntry } = yield* twoMachines()
 
@@ -264,7 +264,7 @@ describe("cross-environment directed session graph", () => {
   )
 
   it.effect(
-    "invalid run --environment-id --with leaks no remote session; short prefixes and archived remote targets are refused",
+    "invalid run --environment --with leaks no remote session; short prefixes and archived remote targets are refused",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()

@@ -46,7 +46,7 @@ describe("vibest CLI without vibestd", () => {
 
       const send = vibest(home, { HOME: home, VIBEST_HOME: home }, [
         "send",
-        "--environment-id",
+        "--environment",
         environmentId,
         sessionId,
         "--",

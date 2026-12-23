@@ -218,7 +218,7 @@ describe("environment add, ls and rm", () => {
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("harness ls --environment-id asks B; a peer cannot forward again; an unknown UUID is refused", () =>
+  it.effect("harness ls --environment asks B; a peer cannot forward again; an unknown UUID is refused", () =>
     Effect.gen(function* () {
       const { a, b } = yield* routedPair
       yield* a.add(MB, "b-host")

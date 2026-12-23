@@ -33,7 +33,7 @@ func environmentValue(text string) error {
 }
 
 func environmentFlag() *Arg {
-	return &Arg{ID: "routeEnvironmentId", Long: "environment-id", ValueName: "uuid", Help: "Send the call to another environment by UUID (vibest environment ls); its paths stay as given", Validate: environmentIDValue}
+	return &Arg{ID: "routeEnvironmentId", Long: "environment", ValueName: "environment", Help: "Send the call to another environment, by its name or UUID (vibest environment ls); its paths stay as given", Validate: environmentValue, Environments: savedEnvironments}
 }
 
 func environmentArg(among func(api.EnvironmentListResponse) []namedEnvironment) *Arg {
@@ -128,7 +128,7 @@ func environmentCommand() *Command {
 	return &Command{
 		Name:      "environment",
 		About:     "Environments vibestd reaches over ssh or by an invite code",
-		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment-id <uuid> can run agents there",
+		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment <environment> can run agents there",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
@@ -181,7 +181,7 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and guests, the ones an invite code lets connect to it. Use vibest api experimental.environment.load --environment-id <uuid> to read one environment's load",
+				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and guests, the ones an invite code lets connect to it. Use vibest api experimental.environment.load --environment <environment> to read one environment's load",
 				Run:     environmentLs,
 				Returns: []string{"environment.list"},
 			},

@@ -233,7 +233,7 @@ const issueLine = (issues: SystemPromptInput["issues"]) =>
     : [`Issue: ${issues.map((issue) => `I-${issue.number} (${clip(issue.title)})`).join(", ")}`]
 
 const sendCommand = (to: { readonly id: string; readonly environmentId?: string | undefined }) =>
-  `vibest send ${to.environmentId === undefined ? "" : `--environment-id ${to.environmentId} `}${to.id} -- '<message>'`
+  `vibest send ${to.environmentId === undefined ? "" : `--environment ${to.environmentId} `}${to.id} -- '<message>'`
 
 const creatorLine = (creator: SystemPromptInput["creator"]) =>
   creator === undefined
@@ -261,7 +261,7 @@ const session = (r: SystemPromptInput) =>
       ...(r.linkedTo === undefined || r.linkedTo.length === 0
         ? []
         : [
-            `Linked sessions, which you may message directly with \`vibest send [--environment-id <environment-id>] <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}`,
+            `Linked sessions, which you may message directly with \`vibest send [--environment <environment-id>] <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}`,
           ]),
     ]),
     subsection("Where you work", [

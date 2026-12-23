@@ -117,10 +117,10 @@ func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 	for _, args := range [][]string{
 		{"environment", "upgrade", strings.Replace(peerEnvironmentID, "4000", "7000", 1)},
 		{"environment", "login", "A" + peerEnvironmentID[1:]},
-		{"run", "--environment-id", "mini", "task"},
-		{"read", "ses_1", "--environment-id", "mini"},
-		{"api", "session.read", "--session-id", "ses_1", "--environment-id", "mini"},
-		{"api", "session.run", "--prompt", "task", "--environment-id", "mini"},
+		{"run", "--environment", "A" + peerEnvironmentID[1:], "task"},
+		{"read", "ses_1", "--environment", "A" + peerEnvironmentID[1:]},
+		{"api", "session.run", "--prompt", "task", "--environment", "A" + peerEnvironmentID[1:]},
+		{"api", "session.run", "--data", `{"prompt":"task","environmentId":"mini"}`},
 		{"api", "environment.remove", "--data", `{"environmentId":"mini"}`},
 	} {
 		out := h.run(t, args)
@@ -182,12 +182,26 @@ func TestCommandsSendTheUUIDOfANamedEnvironment(t *testing.T) {
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+otherEnvironmentID {
 		t.Errorf("revoke: %+v %+v", out, reqs)
 	}
-	for args, failure := range map[string]string{"environment remove box": ambiguousBox, "environment remove boxx": unknownBoxx} {
+	out, reqs = h.mockScript(t, []string{"read", "ses_1", "--environment", "mini"}, ok200(namedPage), ok200(`{"text":"hi"}`))
+	if out.Code != 0 || len(reqs) != 2 || reqs[0].Headers[sock.HeaderEnvironmentID] != "" || reqs[1].Route != "/api/session/ses_1/read" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
+		t.Errorf("read: %+v %+v", out, reqs)
+	}
+	for args, failure := range map[string]string{"environment remove box": ambiguousBox, "environment remove boxx": unknownBoxx, "read ses_1 --environment box": ambiguousBox} {
 		out, reqs = h.mockScript(t, strings.Fields(args), ok200(namedPage))
 		if len(reqs) != 1 {
 			t.Errorf("%s: requests %+v", args, reqs)
 		}
 		configWant(t, out, 1, "", failure)
+	}
+}
+
+func TestRunSendsTheUUIDOfANamedEnvironmentInItsBody(t *testing.T) {
+	h := newHarness(t, false)
+	server := spawnScriptedServer(t, h.sock, ok200(namedPage), ok200(fullPing()), ok200(sessionAckBody))
+	out := h.run(t, []string{"run", "--environment", "mini", "--harness", "pi", "task"}, "VIBEST_SESSION_ID="+firstSessionID)
+	reqs := server.wait(t)
+	if out.Code != 0 || len(reqs) != 3 || reqs[2].Route != "/api/session/run" || decoded(t, reqs[2].Body).(map[string]any)["environmentId"] != peerEnvironmentID {
+		t.Fatalf("%+v %+v", out, reqs)
 	}
 }
 

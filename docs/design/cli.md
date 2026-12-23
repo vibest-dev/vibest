@@ -51,11 +51,11 @@ commands are declared by hand in `go/cli` and joined in `go/cli/root.go`.
 
 `vibest api <operationId>` calls a public vibestd operation and prints its answer unchanged, as JSON (a stream as one
 JSON line per event). It is generated from `packages/protocol/openapi.json` into `Groups` and `Operations` in
-`go/cli/endpoints.gen.go`: path and scalar fields are flags in kebab case, an array is a repeated flag, nested values go
+`go/cli/endpoints.gen.go`: path and scalar fields are flags in kebab case (`environmentId` is `--environment`), an array is a repeated flag, nested values go
 in `--data '<json object>'`, which the flags override; flags take their value literally, and only `--data` takes `@path` (a file)
 or `-` (stdin). `hook.*`, `inbox.*`, `session.attach` and `session.claim` stay on the HTTP API for the built-in
 integrations and are omitted from discovery, search and invocation; their output metadata stays for commands that print
-those answers. The generated operation's `Environment` flag enables `--environment-id <uuid>` for routing when
+those answers. The generated operation's `Environment` flag enables `--environment <environment>` for routing when
 it declares the header, has no `environmentId` field and does not require a local project. A routed path stays as
 given; a local path is resolved from the caller's directory. An HTTP client can route `session.launch` with the
 destination project ID. `session.launch` and `session.claim` take an optional `prompt`, the new root session's first
@@ -95,8 +95,8 @@ vibest never hands a session over on its own, and a root session is switched wit
 
 ## Other environments
 
-`vibest run --environment <environment> -- <prompt>` starts work there. To reach a session, pass the owner's UUID
-separately from the bare session ID, for example `vibest result <id> --environment-id <uuid>`. This also applies
+`vibest run --environment <environment> -- <prompt>` starts work there. To reach a session, pass its environment
+separately from the bare session ID, for example `vibest result <id> --environment <environment>`. This also applies
 to `send`, `read`, `interrupt`, `stop`, `handoff` and `archive`. Without a target, lookup is local. A project-scoped
 `vibest ls` can include rows from multiple owners.
 

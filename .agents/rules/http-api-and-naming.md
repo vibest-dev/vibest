@@ -67,7 +67,7 @@
    - **R12 Create verbs.** `create` when vibest makes the thing, `add` when it registers something that exists elsewhere
      (environment, MCP server, project folder), `set` for PUT by name, `open` and `resolve` only for attention items (and `web.open`, which opens the web UI); a
      read of the caller's own resource is `current`, never `info`.
-   - **R13 CLI follows the contract.** A flag is the kebab-case of the contract field it fills; a CLI command name that
+   - **R13 CLI follows the contract.** A flag is the kebab-case of the contract field it fills (`environmentId` is `--environment`); a CLI command name that
      differs from its operation says why in its help; positionals are lowercase; every list prints `{ data, cursor }`;
      JSON keeps contract objects whole.
    - **R14 Plugin hooks** are named `<subject>.<phase>` (`start.before`, `environment.connect.after`).

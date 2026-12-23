@@ -86,7 +86,7 @@ export const creatorIn = (system: string) =>
   /(?:Started by:|You were started by) (ses_[0-9A-Za-z]{26})/.exec(system)?.[1]
 
 const sendToCreatorIn = (system: string) =>
-  /`(vibest send (?:--environment-id [0-9a-f-]{36} )?ses_[0-9A-Za-z]{26}) -- '<message>'`/.exec(system)?.[1]
+  /`(vibest send (?:--environment [0-9a-f-]{36} )?ses_[0-9A-Za-z]{26}) -- '<message>'`/.exec(system)?.[1]
 
 export const sendOrReply = (messages: ReadonlyArray<Message>, done: string) => {
   const send = sendToCreatorIn(text(messages.find((m) => m.role === "system" || m.role === "developer")))
