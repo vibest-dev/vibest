@@ -44,13 +44,17 @@ export interface Server {
   readonly token: string
 }
 
+export interface FeedLists extends Lists, HubLists {
+  readonly vibestdVersion?: string
+}
+
 export interface FeedHost {
   readonly server: () => Promise<Server | null>
   readonly connect: (port: number) => Promise<Socket>
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
   readonly inventory: () => Promise<Success<"environment.list">>
-  readonly lists: (environmentId: string, local: boolean) => Promise<Lists & HubLists>
+  readonly lists: (environmentId: string, local: boolean) => Promise<FeedLists>
 }
 
 export const auth = (d: Server) => ({
@@ -155,11 +159,14 @@ export class VibestFeed {
 
       const held = order.settle(read)
 
-      if (held !== null)
-        this.set(
-          listsRead(this.state, read, lists, held, Date.now()),
-          held.reduce(hubEvent, hubListed(this.hub, id, lists)),
-        )
+      if (held === null) return
+
+      if (lists.vibestdVersion !== undefined) this.host.write(VIEW.vibestdVersion.key, lists.vibestdVersion)
+
+      this.set(
+        listsRead(this.state, read, lists, held, Date.now()),
+        held.reduce(hubEvent, hubListed(this.hub, id, lists)),
+      )
     })
   }
 
@@ -192,7 +199,7 @@ export class VibestFeed {
 
           const { tag, version } = sse.refusal()
 
-          this.host.write(VIEW.refusingVersion.key, version)
+          this.host.write(VIEW.vibestdVersion.key, version)
 
           return this.set({ ...this.state, note: refusalNote(tag) })
         }

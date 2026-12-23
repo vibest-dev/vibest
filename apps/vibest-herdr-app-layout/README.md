@@ -213,12 +213,13 @@ pnpm --filter vibest-herdr-app-layout check   # herdr-app check on every dist/mo
 Each vibest release carries these mods as `vibest-herdr-app-layout-<version>.tar.gz`, built from the same commit as its
 vibestd and listed in the release's `SHA256SUMS`. vibest's installers never touch the herdr-app home.
 
-Updating: when vibestd refuses the mods' protocol, the sidebar footer shows an Update layout button next to Settings.
-It downloads the archive and `SHA256SUMS` of the release vibestd named in its refusal, checks the checksum, replaces
-every `vibest-*` mod, `vibest.*` layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no
-longer has and merges the archive's `keys.json` keeping your bindings; herdr-app reloads the mods. It never touches
-`settings.json` or anything not named vibest. So copy a vibest mod under a name that does not start with `vibest`
-before customising it.
+Updating: the sidebar footer shows an Update layout button next to Settings when the running vibestd is newer than the
+installed layout or refuses its protocol. `pack.ts` puts the version in the archive's mods (`layout-version.ts`); a plain
+`build` has none, so it shows the button only when it is refused. The button downloads the archive and `SHA256SUMS` of
+the running vibestd's release, checks the checksum, replaces every `vibest-*` mod, `vibest.*` layout and `vibest-*` theme
+in the herdr-app home whole, deletes the ones the archive no longer has and merges the archive's `keys.json` keeping
+your bindings; herdr-app reloads the mods. It never touches `settings.json` or anything not named vibest. So copy a
+vibest mod under a name that does not start with `vibest` before customising it.
 
 First install: ask your coding agent in herdr-app to add `herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout`. That
 listing is the repository [vibest-dev/vibest-herdr-app-layout](https://github.com/vibest-dev/vibest-herdr-app-layout):

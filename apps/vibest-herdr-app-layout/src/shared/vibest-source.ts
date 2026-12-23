@@ -11,19 +11,19 @@ import {
   type SessionReply,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { harnessListsOf, issuesOf, type Lists, placed, repliesOf, viewOf } from "@vibest/state/watch-state"
+import { harnessListsOf, issuesOf, placed, repliesOf, viewOf } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
 import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
-import type { HubLists } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
   auth,
   CONNECTING,
   type FeedHost,
+  type FeedLists,
   HARNESSES,
   ISSUES,
   REPLIES,
@@ -190,7 +190,7 @@ export const stepAutomation = async (step: AutomationStep, { automationId, envir
   else await call("automation.runNow", request)
 }
 
-const lists = async (environmentId: string, local: boolean): Promise<Lists & HubLists> => {
+const lists = async (environmentId: string, local: boolean): Promise<FeedLists> => {
   const [projects, sessions, statuses, harnesses, ping, attention, automations] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
     everyPage((cursor) =>
@@ -208,7 +208,7 @@ const lists = async (environmentId: string, local: boolean): Promise<Lists & Hub
     sessions,
     statuses: Object.values(statuses ?? {}),
     harnesses: harnesses?.data ?? [],
-    ...(ping !== undefined && { localKind: ping?.kind ?? null }),
+    ...(ping !== undefined && { localKind: ping?.kind ?? null, vibestdVersion: ping?.version }),
     attention,
     automations,
   }

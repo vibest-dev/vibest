@@ -9,7 +9,8 @@ import { META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { type ModsUpdate, updateMods } from "./update-mods.ts"
+import { LAYOUT_VERSION } from "./layout-version.ts"
+import { type ModsUpdate, updateMods, updateOffer } from "./update-mods.ts"
 
 const MODS_BUTTON = new Map<ModsUpdate["step"], string>([
   ["idle", "Update layout"],
@@ -33,10 +34,7 @@ export default class SidebarFooter extends View {
     this.modsUpdate = { step: "running", error: "" }
     cx.notify()
     this.cx.spawn(async (task) => {
-      this.modsUpdate = await updateMods(
-        { exec, readTextFile, writeTextFile, appHome },
-        viewState.refusingVersion.get(),
-      )
+      this.modsUpdate = await updateMods({ exec, readTextFile, writeTextFile, appHome }, viewState.vibestdVersion.get())
       task.notify()
     })
   }
@@ -44,7 +42,8 @@ export default class SidebarFooter extends View {
   render(): Element {
     const t = themeColors()
     const { step, error } = this.modsUpdate
-    const outdated = this.feed.state.note === MODS_OUTDATED
+    const refused = this.feed.state.note === MODS_OUTDATED
+    const { shown, versions } = updateOffer(refused, LAYOUT_VERSION, viewState.vibestdVersion.get())
 
     return h_flex()
       .size_full()
@@ -70,9 +69,9 @@ export default class SidebarFooter extends View {
           .text_right()
           .text_size(META)
           .text_color(t.blocked)
-          .when(outdated && step === "failed", (el) => el.tooltip(error).child(error)),
+          .when(shown && step === "failed", (el) => el.tooltip(error).child(error)),
       )
-      .when(outdated, (el) =>
+      .when(shown, (el) =>
         el.child(
           actionPill(
             t,
@@ -82,7 +81,7 @@ export default class SidebarFooter extends View {
             true,
             step === "running" || step === "done",
             (cx) => this.updateMods(cx),
-          ),
+          ).when(versions !== null, (pill) => pill.tooltip(versions!)),
         ),
       )
   }

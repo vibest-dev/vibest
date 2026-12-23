@@ -163,9 +163,21 @@ later `vibest server restart --yes` restarts that agent if it is eligible (U23).
 Each release carries `vibest-herdr-app-layout-<version>.tar.gz`, listed in its `SHA256SUMS`: vibest's herdr-app mods
 (`mods/vibest-*`), layout (`layouts/vibest.*`), themes (`themes/vibest-*`) and `keys.json`, built from the same
 commit as that release's vibestd, so they send the protocol it accepts. Neither `install.sh`, npm nor `vibest upgrade`
-touches the herdr-app home. When vibestd refuses the mods' protocol, the sidebar notes "The vibest layout needs updating
-to match vibest" and shows an Update layout button in its footer, next to Settings. Clicking it
-downloads the archive and `SHA256SUMS` of the release vibestd named in its refusal, checks the checksum, replaces
-every `vibest-*` mod, `vibest.*` layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no longer has and merges the
-archive's `keys.json` keeping the person's bindings; herdr-app reloads the mods. It never touches `settings.json` or
-anything not named vibest. While it runs the button shows progress; a failure shows one short line under it. A first install comes from herdr.dev (`herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout`, the repository vibest-dev/vibest-herdr-app-layout, which each release updates); a copy older than the installed vibest shows the same note and button.
+touches the herdr-app home. The archive's mods carry that release's version; mods built from the repository carry none.
+
+The sidebar shows an Update layout button in its footer, next to Settings, when the running vibestd is newer than the
+installed layout or refuses its protocol. The first is the ordinary case after `vibest upgrade`: the button appears once
+the new vibestd answers, without a restart of herdr-app, and its tooltip names both versions ("Layout 0.0.5, vibest
+0.0.6"). For a refusal the sidebar also notes "The vibest layout needs updating to match vibest". An accepted layout as
+new as vibestd or newer, or one without a version, shows no button. vibestd's version is the one it says itself, in
+`server.ping` or in its refusal; no `vibest` has to be on `PATH`.
+
+Clicking the button downloads the archive and `SHA256SUMS` of the running vibestd's release, checks the checksum,
+replaces every `vibest-*` mod, `vibest.*` layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the
+archive no longer has and merges the archive's `keys.json` keeping the person's bindings; herdr-app reloads the mods. It
+never touches `settings.json` or anything not named vibest. While it runs the button shows progress; a failure shows one
+short line beside it.
+
+A first install comes from herdr.dev (`herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout`, the repository
+vibest-dev/vibest-herdr-app-layout, which each release updates); a copy older than the running vibestd shows the same
+button.

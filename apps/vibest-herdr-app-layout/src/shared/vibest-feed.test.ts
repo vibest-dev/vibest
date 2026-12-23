@@ -85,7 +85,7 @@ it("shares the version of the vibestd that refuses the layout's protocol", async
   feed.start(cx as never)
   await expect.poll(() => feed.state.note).toBe(MODS_OUTDATED)
   feed.stop()
-  expect(VIEW.refusingVersion.parse(host.read(VIEW.refusingVersion.key))).toBe("1.2.3")
+  expect(VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))).toBe("1.2.3")
 })
 
 const SESSION = (title: string) => sessionOf({ title, sessionId: "s1" }).session
@@ -193,6 +193,47 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
   expect(VIEW.projectTabs.parse(host.read(VIEW.projectTabs.key))).toEqual({ byProject: {} })
 
   for (const [key, value] of legacy) expect(stored.get(key)).toBe(value)
+})
+
+it("shares the new version of a vibestd that restarted", async () => {
+  const stored = new Map<string, string>()
+  const retries: Array<(cx: FakeContext) => void> = []
+  const drops: Array<() => void> = []
+  const versions = ["0.0.5", "0.0.6"]
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => {
+      const frames = [stream(connected(LOCAL))]
+
+      return {
+        write: async () => undefined,
+        read: async () => frames.shift() ?? new Promise<null>((resolve) => void drops.push(() => resolve(null))),
+        close: () => undefined,
+      }
+    },
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: (key) => stored.get(key) ?? "",
+    write: (key, value) => void stored.set(key, value),
+    lists: async () => ({ ...NO_LISTS, vibestdVersion: versions.shift() }),
+  }
+
+  const cx: FakeContext = {
+    spawn: (task) => void task(cx),
+    timer: { after: (_ms, again) => void retries.push(again) },
+  }
+
+  const version = () => VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))
+  const feed = new VibestFeed(host)
+
+  feed.start(cx as never)
+  await expect.poll(version).toBe("0.0.5")
+  await expect.poll(() => drops.length).toBe(1)
+  drops.shift()!()
+  await expect.poll(() => retries.length).toBe(1)
+  retries.shift()!(cx)
+  await expect.poll(version).toBe("0.0.6")
+  feed.stop()
 })
 
 it("does not apply the lists a read of a dropped connection answers after the next connection read its own", async () => {

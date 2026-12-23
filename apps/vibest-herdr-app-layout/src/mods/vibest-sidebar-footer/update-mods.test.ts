@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { RELEASES, type UpdateHost, updateMods } from "./update-mods.ts"
+import { RELEASES, type UpdateHost, updateMods, updateOffer } from "./update-mods.ts"
 
 interface Call {
   readonly command: string
@@ -38,8 +38,31 @@ const fakeHost = (answers: {
 
 const shipped = JSON.stringify({ app: { "cmd-b": "vibest-sidebar.toggle" } })
 
+describe("updateOffer", () => {
+  it("offers an accepted layout older than vibestd its update and names both versions", () => {
+    expect(updateOffer(false, "0.0.5", "0.0.6")).toEqual({ shown: true, versions: "Layout 0.0.5, vibest 0.0.6" })
+    expect(updateOffer(false, "0.0.6-beta.2", "0.0.6").shown).toBe(true)
+  })
+
+  it("offers nothing to an accepted layout as new as vibestd or newer, or when a version is not known", () => {
+    const nothing = { shown: false, versions: null }
+
+    expect(updateOffer(false, "0.0.6", "0.0.6")).toEqual(nothing)
+    expect(updateOffer(false, "0.0.6", "0.0.6-beta.2")).toEqual(nothing)
+    expect(updateOffer(false, "0.0.7", "0.0.6")).toEqual(nothing)
+    expect(updateOffer(false, undefined, "0.0.6")).toEqual(nothing)
+    expect(updateOffer(false, "0.0.6", "")).toEqual(nothing)
+  })
+
+  it("offers a refused layout the update whatever its version", () => {
+    expect(updateOffer(true, undefined, "0.0.6")).toEqual({ shown: true, versions: null })
+    expect(updateOffer(true, "0.0.7", "0.0.6")).toEqual({ shown: true, versions: null })
+    expect(updateOffer(true, "0.0.5", "0.0.6").shown).toBe(true)
+  })
+})
+
 describe("updateMods", () => {
-  it("installs the release asset of the vibestd that refused the layout into the app home and merges keys.json keeping the person's bindings", async () => {
+  it("installs the release asset of the running vibestd into the app home and merges keys.json keeping the person's bindings", async () => {
     const mine = JSON.stringify({ app: { "cmd-b": "my-mod.toggle", "cmd-k": "other.thing" } })
 
     const { host, calls, written } = fakeHost({
@@ -64,7 +87,7 @@ describe("updateMods", () => {
     expect(JSON.parse(written["/home/app/keys.json"]!)).toEqual({ app: { "cmd-b": "vibest-sidebar.toggle" } })
   })
 
-  it("fails with one short line and runs nothing when the refusal carried no version", async () => {
+  it("fails with one short line and runs nothing when vibestd's version is not known", async () => {
     const { host, calls } = fakeHost({})
 
     expect(await updateMods(host, "")).toEqual({ step: "failed", error: "vibest did not report its version" })

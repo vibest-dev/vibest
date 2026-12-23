@@ -1,3 +1,4 @@
+import { isOutdated } from "@vibest/schema/semver"
 import { Text } from "@vibest/schema/text"
 
 import { type Keys, mergeKeys } from "./merge-keys.ts"
@@ -16,6 +17,17 @@ export interface UpdateHost {
 export interface ModsUpdate {
   readonly step: "idle" | "running" | "done" | "failed"
   readonly error: string
+}
+
+export interface UpdateOffer {
+  readonly shown: boolean
+  readonly versions: string | null
+}
+
+export const updateOffer = (refused: boolean, layout: string | undefined, vibestd: string): UpdateOffer => {
+  const older = isOutdated(layout, vibestd)
+
+  return { shown: refused || older, versions: older ? `Layout ${layout}, vibest ${vibestd}` : null }
 }
 
 const failed = (error: string): ModsUpdate => ({ step: "failed", error })
