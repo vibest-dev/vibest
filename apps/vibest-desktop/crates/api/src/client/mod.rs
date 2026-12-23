@@ -5,6 +5,7 @@ mod attention;
 mod automation;
 mod environment;
 mod event;
+mod files;
 mod issue;
 mod project;
 mod session;
@@ -20,6 +21,7 @@ use crate::transport::{Body, Request, Response, Transport};
 use crate::types::PageCursor;
 
 pub use event::Events;
+pub use files::Location;
 pub use session::TranscriptQuery;
 
 /// Where a call goes: another environment through the local vibestd, and the project it is about.
