@@ -7,7 +7,7 @@ use std::time::Duration;
 use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{TestAppContext, WindowHandle};
+use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
 use vibest_desktop::live::Snapshot;

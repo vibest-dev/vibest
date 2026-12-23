@@ -1,8 +1,8 @@
 //! The machines: added, connected, removed, and their icons.
 
-use gpui_kit::TestAppContext;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AppContext as _, TestAppContext};
 use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
 use vibest_desktop::live::Snapshot;
