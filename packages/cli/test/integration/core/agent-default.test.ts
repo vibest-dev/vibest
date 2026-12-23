@@ -104,6 +104,15 @@ describe("session.agent.choose", () => {
     }),
   )
 
+  it.effect("a defaultVibestAgent that names no registered agent fails the start and names it", () =>
+    Effect.gen(function* () {
+      const failed = yield* Effect.flip(started(facts(), { defaultVibestAgent: "gone" }))
+
+      assert.strictEqual(failed._tag, "AgentNotFound")
+      assert.strictEqual("agent" in failed && failed.agent, "gone")
+    }),
+  )
+
   it.effect("a session dispatched from another environment has no local parent and still takes no defaults", () =>
     Effect.gen(function* () {
       const remote = yield* started(facts(), { dispatched: true, defaultVibestAgent: "coordinator" })

@@ -74,35 +74,6 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	return picked, nil
 }
 
-func willSaveHarness(client *api.Client, home string) (bool, error) {
-	if _, saved := setting(savedDefaults(home).DefaultVibestHarness); saved {
-		return false, nil
-	}
-	if _, plain := readPlainSettings(pathJoin(home, "vibest.json")); !plain {
-		return false, nil
-	}
-	var plugins api.PluginListResponse
-	if err := client.GetJSON(api.EndpointPluginList.Path, &plugins); err != nil {
-		return false, err
-	}
-	for _, plugin := range plugins.Data {
-		if plugin.Status == api.PluginPageDataItemStatusActive && !strings.HasPrefix(plugin.Source, "builtin:") {
-			return false, nil
-		}
-	}
-	var agents api.AgentListResponse
-	if err := client.GetJSON(api.EndpointAgentList.Path, &agents); err != nil {
-		return false, err
-	}
-	preferred := preferredAgent(home)
-	for _, agent := range agents.Data {
-		if agent.AgentId == preferred && agent.Harness != nil {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
 func chooseHarness(client *api.Client, ui Ui, home string) (string, error) {
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
@@ -159,12 +130,12 @@ func setUpChosen(client *api.Client, ui Ui, harness string) error {
 	return nil
 }
 
-func chooseAgent(client *api.Client, ui Ui, prompt, preferred string) (api.AgentPageDataItem, error) {
+func chooseAgent(client *api.Client, ui Ui, prompt string) (api.AgentPageDataItem, error) {
 	var page api.AgentListResponse
 	if err := client.GetJSON(api.EndpointAgentList.Path, &page); err != nil {
 		return api.AgentPageDataItem{}, err
 	}
-	order := []string{"general", "coordinator"}
+	order := []string{"coordinator", "general"}
 	for _, row := range page.Data {
 		order = append(order, row.AgentId)
 	}
@@ -183,27 +154,13 @@ func chooseAgent(client *api.Client, ui Ui, prompt, preferred string) (api.Agent
 	if len(rows) == 0 {
 		return api.AgentPageDataItem{}, nil
 	}
-	preselected := indexOf(ids, preferred)
-	if preselected < 0 {
-		preselected = max(indexOf(ids, "general"), 0)
-	}
 	labels := make([]string, len(rows))
 	for i, row := range rows {
 		labels[i] = row.AgentId + strings.Repeat(" ", width+3-utf8.RuneCountInString(row.AgentId)) + row.Description
-		if i == preselected {
-			labels[i] += "   (default)"
-		}
 	}
-	index, ok := ui.AskDefault(prompt, labels, preselected)
+	index, ok := ui.AskDefault(prompt, labels, 0)
 	if !ok {
 		return api.AgentPageDataItem{}, errors.New(launchFailed("no agent chosen; pass --agent"))
 	}
 	return rows[index], nil
-}
-
-func preferredAgent(home string) string {
-	if saved, ok := setting(savedDefaults(home).DefaultVibestAgent); ok {
-		return saved
-	}
-	return "general"
 }

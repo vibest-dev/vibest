@@ -222,7 +222,7 @@ func TestDefaultNoRuntimeDetectedFallsBackToChooseRuntimeAndSendsNoHarnessOfItsO
 	}
 }
 
-func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(t *testing.T) {
+func TestDefaultAgentIsAskedForOnATerminalOnlyWhileNoDefaultIsSet(t *testing.T) {
 	dir := testkit.TempDir(t)
 	var mu sync.Mutex
 	var launches []string
@@ -256,16 +256,16 @@ func TestDefaultAgentPickerOnATerminalPreselectsTheDefaultAndIsSkippedOtherwise(
 	start(entryArgs{Detach: true}, newScriptedUI(false, ""))
 	start(entryArgs{Detach: true}, newScriptedUI(true, "\n"))
 	start(entryArgs{Detach: true, Agent: new("reviewer")}, newScriptedUI(true, ""))
-	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestAgent: new("coordinator")}, newScriptedUI(false, "")); err != nil {
+	if err := saveDefaults(env.Home, api.ConfigDefaults{DefaultVibestAgent: new("reviewer")}, newScriptedUI(false, "")); err != nil {
 		t.Fatal(err)
 	}
-	start(entryArgs{Detach: true}, newScriptedUI(true, "\n"))
-	start(entryArgs{Detach: true}, newScriptedUI(true, "3\n"))
+	start(entryArgs{Detach: true}, newScriptedUI(true, ""))
+	start(entryArgs{Detach: true, Agent: new("general")}, newScriptedUI(true, ""))
 	start(entryArgs{Detach: true}, newScriptedUI(false, ""))
-	if agentLists != 3 || len(launches) != 6 {
+	if agentLists != 1 || len(launches) != 6 {
 		t.Fatalf("listed %d times, launches %q", agentLists, launches)
 	}
-	for i, want := range []string{"", "general", "reviewer", "coordinator", "reviewer", ""} {
+	for i, want := range []string{"", "coordinator", "reviewer", "", "general", ""} {
 		agent, ok := parsedBody(t, launches[i]).Get("agent")
 		if (want == "" && ok) || (want != "" && agent != want) {
 			t.Fatalf("launch %d agent %v", i, agent)

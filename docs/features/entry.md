@@ -67,15 +67,14 @@ again with it. A harness that needs a change outside vibest first is listed as `
 asks that change as `vibest harness setup <harness>` does, for that harness only, and declining it starts and saves nothing.
 When none can start it fails naming what to install.
 
-**Agent.** Every bare `vibest` that starts a new session on an interactive terminal without
-`--agent` shows the agent definitions (`vibest agent ls`, with descriptions) as a picker with `defaultVibestAgent`, else `general`,
-preselected, so Enter starts it; the pick is not saved. The run that chooses and saves the default harness shows no picker.
-The picker comes before the start, so the CLI leaves it out only when it knows nothing will name a harness: no `--harness`, no
-`defaultVibestHarness`, no harness in the definition of the agent it would start, no user plugin loaded, and a `vibest.json` it can save to; with a
-user plugin, or a file with comments, it shows the picker, and asks for the harness after it when nothing names one. With `--agent`, on a reopen (`--resume`,
-`--continue`), without a terminal or in that first run the session runs as `--agent`, its own agent, or `defaultVibestAgent`, else `general`.
+**Agent.** A new session without `--agent` runs as `defaultVibestAgent` without asking. While that is not set, every bare
+`vibest` that starts a new session on an interactive terminal asks `Agent for this session:`, in the first run too. The list shows the agent
+definitions (`vibest agent ls`, with descriptions): `coordinator` first and preselected, so Enter starts it, then `general`, then the
+others. The pick is not saved. The question comes after the runtime and before the harness, because an agent's definition can name its
+harness. A `defaultVibestAgent` that names no agent fails the start with the known agents listed. Without a terminal and with nothing set the session
+runs as `general`; a reopened one (`--resume`, `--continue`) keeps its own agent.
 
 Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set defaultVibestRuntime <runtime>`,
 and one without a harness fails naming `--harness` and `vibest config set defaultVibestHarness <harness>` (CFG3). It counts as working
-when a first run with one usable harness and one runtime asks nothing, `vibest.json` keeps its other keys, and the
-second bare `vibest` asks only the agent picker.
+when a first run with one usable harness and one runtime asks only for the agent, `vibest.json` keeps its other keys, the second bare
+`vibest` asks only for the agent again, and with `defaultVibestAgent` set it asks nothing.

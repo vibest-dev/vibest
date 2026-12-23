@@ -13,7 +13,7 @@ ignored. Each capability below says what it is and when it counts as working.
 | `concurrency`          | Limits on how many sessions run at once, such as `[{ "max": 4 }]`                                                                         |
 | `defaultVibestHarness` | The harness a new root session (bare `vibest`) uses when none is given; a child keeps its parent's                                        |
 | `defaultVibestRuntime` | The terminal runtime bare `vibest` uses when none is given and none is detected                                                           |
-| `defaultVibestAgent`   | The agent a new root session (bare `vibest`) runs as, preselected in its picker (default `general`); `vibest run` starts `general`        |
+| `defaultVibestAgent`   | The agent a new root session (bare `vibest`) runs as; unset, an interactive terminal asks each time (S69). `vibest run` starts `general`  |
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                      |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                            |
 | `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                   |
@@ -41,12 +41,11 @@ without a restart, archive removes that worktree, and an unmounted volume path r
 
 `vibest config` prints the three defaults of a bare `vibest`, one per line by their `vibest.json` keys: `defaultVibestAgent`, `defaultVibestHarness` and `defaultVibestRuntime`, each with its value,
 under a line naming the file they are kept in.
-An unset agent shows `general (default)`, which is what a new session then runs as; an unset harness or runtime shows `not set`. The last
-line says how to change one. It reads the file and does not start vibestd.
+An unset one shows `not set`. The last line says how to change one. It reads the file and does not start vibestd.
 
 ```text
 Defaults (~/.vibest/vibest.json):
-defaultVibestAgent    general (default)
+defaultVibestAgent    not set
 defaultVibestHarness  claude
 defaultVibestRuntime  not set
 Set one: vibest config set <key> <value>
