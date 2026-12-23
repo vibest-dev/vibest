@@ -12,10 +12,18 @@ import { useAt, useGroups } from "./project-data.ts"
 
 const SPEAKER = { user: "You", agent: "Agent", session: "Another session", vibest: "Vibest" } as const
 
-function Found({ hit, query }: { hit: SessionSearch["data"][number]; query: string }) {
+function Found({
+  hit,
+  groups,
+  query,
+}: {
+  hit: SessionSearch["data"][number]
+  groups: ReturnType<typeof useGroups>
+  query: string
+}) {
   const at = useAt()(hit.projectId, hit.environmentId)
 
-  const group = useGroups().find((g) =>
+  const group = groups.find((g) =>
     g.members.some((m) => m.project.project.projectId === hit.projectId && m.environmentId === hit.environmentId),
   )
 
@@ -47,6 +55,8 @@ function Found({ hit, query }: { hit: SessionSearch["data"][number]; query: stri
 }
 
 function Answer({ answer, query }: { answer: SessionSearch; query: string }) {
+  const groups = useGroups()
+
   return (
     <Stack gap="sm">
       {answer.unanswered.map((machine) => (
@@ -61,9 +71,15 @@ function Answer({ answer, query }: { answer: SessionSearch; query: string }) {
         </Text>
       )}
       {answer.data.length === 0 ? (
-        <EmptyState description="It looks for the exact text, in any case." icon={SearchIcon} title="Nothing found" />
+        <EmptyState
+          description="It looks for the exact text, with English letters in any case."
+          icon={SearchIcon}
+          title="Nothing found"
+        />
       ) : (
-        answer.data.map((hit) => <Found hit={hit} key={`${hit.environmentId}/${hit.sessionId}`} query={query} />)
+        answer.data.map((hit) => (
+          <Found groups={groups} hit={hit} key={`${hit.environmentId}/${hit.sessionId}`} query={query} />
+        ))
       )}
     </Stack>
   )
