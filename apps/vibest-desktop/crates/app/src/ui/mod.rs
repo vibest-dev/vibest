@@ -2,6 +2,7 @@
 //! [`shell::Shell`] puts them together.
 
 pub mod chat;
+pub mod feedback;
 pub mod hub;
 pub mod live_terminal;
 pub mod overlay;

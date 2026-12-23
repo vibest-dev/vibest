@@ -10,9 +10,10 @@ use vibest_desktop::assets::{self, AppAssets};
 use vibest_desktop::conversation;
 use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
-use vibest_desktop::keys::{self, Keys};
+use vibest_desktop::keys;
 use vibest_desktop::live::{Live, RETRY, Snapshot};
 use vibest_desktop::saved::{self, Saved};
+use vibest_desktop::settings;
 use vibest_desktop::store::Store;
 use vibest_desktop::style;
 use vibest_desktop::terminal;
@@ -96,15 +97,14 @@ fn main() {
             .add_fonts(assets::fonts())
             .expect("the bundled fonts load");
         terminal::init(cx);
-        keys::install(&Keys::new(), cx);
+        // A fixture leaves the person's own files alone.
+        let folder = saved::folder().filter(|_| !played);
+        settings::files::start(folder.clone(), cx);
         cx.on_action(|_: &keys::Hide, cx| cx.hide());
         cx.on_action(|_: &keys::HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &keys::ShowAll, cx| cx.unhide_other_apps());
         cx.on_action(|_: &keys::Quit, cx| cx.quit());
-        // A fixture leaves the person's own window alone.
-        let file = saved::folder()
-            .filter(|_| !played)
-            .map(|folder| folder.join("state.json"));
+        let file = folder.map(|folder| folder.join("state.json"));
         let mut state = file.as_deref().map_or_else(Saved::new, saved::read);
         let (bounds, display_id) = saved::window_bounds(&mut state, cx);
         let options = WindowOptions {

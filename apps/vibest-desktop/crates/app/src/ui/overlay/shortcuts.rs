@@ -1,6 +1,7 @@
 //! The list of the keyboard shortcuts, with the keys the person gave them.
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::{
@@ -99,6 +100,7 @@ fn open(window: &mut Window, cx: &mut App) {
             std::iter::once(section_label(title, color(p.muted)).into_any_element()).chain(rows)
         });
         glass::surface(dialog, cx)
+            .entrance(DialogEntrance::FadeSlide)
             .w(px(WIDTH))
             .title("Keyboard shortcuts")
             .children(rows)

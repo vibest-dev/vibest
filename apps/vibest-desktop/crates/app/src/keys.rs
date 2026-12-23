@@ -181,6 +181,26 @@ struct Others(Vec<KeyBinding>);
 
 impl Global for Others {}
 
+struct Bound(Keys);
+
+impl Global for Bound {}
+
+/// The command each key has now, by key as GPUI writes it.
+pub fn bound(cx: &App) -> &Keys {
+    static NONE: Keys = Keys::new();
+    cx.try_global::<Bound>().map_or(&NONE, |bound| &bound.0)
+}
+
+/// A key as GPUI writes it: one key can be written in several ways. None when it is no key.
+pub fn written(key: &str, cx: &App) -> Option<String> {
+    let os = cx.platform_info().os;
+    let strokes = key
+        .split_whitespace()
+        .map(|stroke| Some(Keystroke::parse_with_os(stroke, os).ok()?.unparse(os)));
+    let strokes = strokes.collect::<Option<Vec<_>>>()?;
+    (!strokes.is_empty()).then(|| strokes.join(" "))
+}
+
 /// Gives the commands their keys, with the changes in the person's keys.json, in place of the ones they had. It is
 /// called the first time after Kit and the terminal bound theirs. Answers the entries it cannot read, by key.
 pub fn install(person: &Keys, cx: &mut App) -> Vec<String> {
@@ -194,24 +214,13 @@ pub fn install(person: &Keys, cx: &mut App) -> Vec<String> {
     };
     let commands = commands();
     let named = |name: &str| commands.iter().find(|command| command.name == name);
-    let os = cx.platform_info().os;
-    // One key can be written in several ways, so they are compared as GPUI writes them.
-    let written = |key: &str| {
-        let strokes = key
-            .split_whitespace()
-            .map(|stroke| Keystroke::parse_with_os(stroke, os));
-        let strokes: Vec<String> = strokes
-            .map(|stroke| Some(stroke.ok()?.unparse(os)))
-            .collect::<Option<_>>()?;
-        (!strokes.is_empty()).then(|| strokes.join(" "))
-    };
     let usual = commands
         .iter()
         .flat_map(|command| command.keys.iter().map(|key| (key, &command.name)));
     let mut keys = Keys::new();
     let mut unreadable = vec![];
     for (key, name) in usual.chain(person) {
-        match written(key) {
+        match written(key, cx) {
             Some(written) if name == TERMINAL || named(name).is_some() => {
                 keys.insert(written, name.clone());
             }
@@ -230,5 +239,6 @@ pub fn install(person: &Keys, cx: &mut App) -> Vec<String> {
     cx.bind_keys(ours);
     // The menu bar shows the keys that are bound when it is made.
     cx.set_menus(menu_bar::menus(&commands));
+    cx.set_global(Bound(keys));
     unreadable
 }

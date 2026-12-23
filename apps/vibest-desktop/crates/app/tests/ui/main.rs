@@ -3,10 +3,12 @@
 
 mod changes;
 mod chat;
+mod feedback;
 mod files;
 mod hub;
 mod keys;
 mod library;
+mod machines;
 mod motion;
 mod overlay;
 mod palette;
@@ -14,6 +16,7 @@ mod panel;
 mod peek;
 mod pulls;
 mod saved;
+mod settings;
 mod shell;
 mod sidebar;
 mod start;
