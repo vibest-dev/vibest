@@ -1,19 +1,5 @@
 import { Text } from "@vibest/schema/text"
 
-export const listLibrary = `set -e
-[ -e "$1" ] || exit 0
-cd "$1"
-shift
-for path do
-  if [ -e "$path" ]; then
-    if [ "$(uname)" = Darwin ]; then
-      find "$path" -type d -exec stat -f 'd %z %m %N' {} + -o -type f -exec stat -f 'f %z %m %N' {} +
-    else
-      find "$path" -type d -exec stat -c 'd %s %Y %n' {} + -o -type f -exec stat -c 'f %s %Y %n' {} +
-    fi
-  fi
-done`
-
 export interface LibraryEntry {
   readonly path: string
   readonly dir: boolean

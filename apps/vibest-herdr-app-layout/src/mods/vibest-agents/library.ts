@@ -8,7 +8,6 @@ import {
   type LibraryEntry,
   libraryRows,
   type LibrarySort,
-  listLibrary,
   modifiedDate,
   recentFiles,
   sortBy,
@@ -30,6 +29,20 @@ import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { noProject, paneText } from "./panel-parts.ts"
+
+const listLibrary = `set -e
+[ -e "$1" ] || exit 0
+cd "$1"
+shift
+for path do
+  if [ -e "$path" ]; then
+    if [ "$(uname)" = Darwin ]; then
+      find "$path" -type d -exec stat -f 'd %z %m %N' {} + -o -type f -exec stat -f 'f %z %m %N' {} +
+    else
+      find "$path" -type d -exec stat -c 'd %s %Y %n' {} + -o -type f -exec stat -c 'f %s %Y %n' {} +
+    fi
+  fi
+done`
 
 interface Location {
   readonly directory: string
