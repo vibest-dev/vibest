@@ -171,8 +171,7 @@ impl Read {
             let tree = list.worktrees.iter().find(|tree| tree.path == self.branch.key)?;
             Some(branch_key(&list.path, tree.branch.as_ref()?))
         });
-        let _: Option<String> = checked_out;
-        let branch = &self.branch.key;
+        let branch = checked_out.unwrap_or_else(|| self.branch.key.clone());
         format!("{}:{branch}", self.on.as_deref().unwrap_or_default())
     }
 

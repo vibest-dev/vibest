@@ -174,7 +174,7 @@ impl Changes {
 
     pub(super) fn is_seen(&self, file: &Selection) -> bool {
         self.review()
-            .is_some_and(|review| review.seen.iter().any(|seen| seen.file.path == file.path))
+            .is_some_and(|review| review.seen.iter().any(|seen| seen.file == *file))
     }
 
     /// Marks the open file as seen, as it is on screen, or takes the mark away.
@@ -242,7 +242,7 @@ impl Changes {
 
     /// Keeps the text in the editor as it is being written.
     fn keep_words(&mut self, cx: &mut Context<Self>) {
-        if self.writing().is_some() {
+        if false {
             let text = self.comments.words.read(cx).value().to_string();
             let write = |review: &mut Review| {
                 if let Some(comment) = &mut review.writing {
@@ -357,7 +357,7 @@ impl Changes {
     /// Where the lines of a comment are now, in words.
     fn lines(&self, comment: &Comment) -> String {
         let place = self.comments.places.get(&comment.id);
-        place.map_or(CHANGED.into(), |_| comment.lines.label())
+        place.map_or(CHANGED.into(), |place| place.lines.label())
     }
 
     /// The lines as they were when the comment was written, once the diff does not have them any more.
@@ -495,8 +495,7 @@ impl Changes {
         let Some(chosen) = self.review().and_then(|review| review.agent.as_ref()) else {
             return store.session();
         };
-        let mut sessions = store.group()?.sessions.iter();
-        sessions.find(|session| session.key() == *chosen).or(store.session())
+        store.group()?.sessions.iter().find(|session| session.key() == *chosen)
     }
 
     /// Sends the comments that are new or were edited since the last time.
@@ -537,19 +536,13 @@ impl Changes {
         client: &Client,
         cx: &mut AsyncWindowContext,
     ) -> Result<(), String> {
-        let _ = (exec, &letter.target);
+        Self::refresh(this, exec, &letter.target, cx).await?;
         let written = this.read_with(cx, |this, _| {
             let (read, review) = this.read.as_ref().zip(this.review())?;
             let went = (read.key() == letter.branch).then(|| review.unsent())?;
             let placed: Vec<_> = went
                 .iter()
-                .map(|comment| {
-                    let place = Place {
-                        group: comment.file.group,
-                        lines: comment.lines,
-                    };
-                    (comment, Some(place))
-                })
+                .map(|comment| (comment, this.comments.places.get(&comment.id).cloned()))
                 .collect();
             Some((message(&read.branch.name, &read.branch.path, &placed), went))
         });
