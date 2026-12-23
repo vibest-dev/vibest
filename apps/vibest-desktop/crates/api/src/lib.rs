@@ -7,7 +7,7 @@ pub mod sse;
 pub mod transport;
 
 pub use client::{Client, Error, Events, Location, Target, TranscriptQuery};
-pub use transport::{Body, Request, Response, Sending, Socket, Transport};
+pub use transport::{Body, Request, Response, Sending, Socket, Transport, home};
 
 /// Every schema of openapi.json's components.schemas, plus `Event` (an event stream item) and `SessionArchiveAnswer`.
 #[allow(clippy::all, clippy::pedantic, dead_code, unused_imports, irrefutable_let_patterns)]

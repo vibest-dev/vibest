@@ -52,13 +52,18 @@ fn normal(value: Value) -> Value {
     }
 }
 
+/// What only the layout does: Kit's menus move their own selection, and the store decides when a start page closes.
+const ONLY_LAYOUT: [&str; 4] = ["agentRows", "nextMenuHover", "closeStartPage", "projectAfterLastTab"];
+
 fn check(module: &str, answer: fn(&str, &Value) -> Value) {
     let path = input::fixtures().join(format!("logic/{}.json", module.replace('_', "-")));
     let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let mut wrong = vec![];
     for case in cases {
         // Only the layout has spaces.
-        if case.input.get("space").is_some() || case.input["spaces"].as_array().is_some_and(|spaces| !spaces.is_empty())
+        if ONLY_LAYOUT.contains(&case.call.as_str())
+            || case.input.get("space").is_some()
+            || case.input["spaces"].as_array().is_some_and(|spaces| !spaces.is_empty())
         {
             continue;
         }

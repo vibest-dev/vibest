@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 use gpui_kit::{Action, App, Global, KeyBinding, Keystroke, actions};
 
+use crate::menu_bar;
+
 actions!(
     vibest,
     [
@@ -40,6 +42,7 @@ actions!(
         Minimize,
         Hide,
         HideOthers,
+        ShowAll,
         Quit,
     ]
 );
@@ -147,6 +150,7 @@ pub fn commands() -> Vec<Command> {
         command("window.minimize", "Minimize", &["cmd-m"], Minimize),
         command("app.hide", "Hide Vibest", &["cmd-h"], Hide),
         command("app.hide-others", "Hide others", &["cmd-alt-h"], HideOthers),
+        command("app.show-all", "Show all", &[], ShowAll),
         command("app.quit", "Quit Vibest", &["cmd-q"], Quit),
     ];
     for at in 1..=9 {
@@ -222,5 +226,7 @@ pub fn install(person: &Keys, cx: &mut App) -> Vec<String> {
     cx.clear_key_bindings();
     cx.bind_keys(others);
     cx.bind_keys(ours);
+    // The menu bar shows the keys that are bound when it is made.
+    cx.set_menus(menu_bar::menus(&commands));
     unreadable
 }

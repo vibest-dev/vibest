@@ -16,6 +16,7 @@ use vibest_state::focus::{
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
+use vibest_state::model::hidden_terminal_note;
 use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
 
 #[derive(Deserialize)]
@@ -216,4 +217,18 @@ fn rust_port_computes_what_the_typescript_code_computed() {
             );
         }
     }
+}
+
+#[test]
+fn a_terminal_this_machine_does_not_show_has_vibestds_reason() {
+    let machines = include_str!("../../../../../packages/state/fixtures/machines.json");
+    let mut fixture: Fixture = serde_json::from_str(machines).unwrap();
+    let note = "mac-mini is not a machine of this herdr-core";
+    let mini = &mut fixture.steps[0]["inventory"]["data"][0];
+    mini["here"] = json!([{ "runtime": "hc", "visible": false, "note": note }]);
+    let there = mini["environmentId"].clone();
+    let state = run(&fixture.steps);
+    let mut sessions = state.sessions.iter().filter(|s| there == s.environment_id());
+    let runs = sessions.find(|s| s.session.terminal.is_some()).unwrap();
+    assert_eq!(hidden_terminal_note(&state, &runs.session).as_deref(), Some(note));
 }

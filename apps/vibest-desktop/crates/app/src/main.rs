@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{AppContext, TitlebarOptions, WindowOptions};
 use tokio::sync::{Notify, watch};
 use vibest_api::{Client, Socket};
 use vibest_desktop::assets::{self, AppAssets};
@@ -11,6 +11,7 @@ use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::live::{Live, RETRY, Snapshot};
+use vibest_desktop::saved::{self, Saved};
 use vibest_desktop::store::Store;
 use vibest_desktop::style;
 use vibest_desktop::terminal;
@@ -96,13 +97,17 @@ fn main() {
         keys::install(&Keys::new(), cx);
         cx.on_action(|_: &keys::Hide, cx| cx.hide());
         cx.on_action(|_: &keys::HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &keys::ShowAll, cx| cx.unhide_other_apps());
         cx.on_action(|_: &keys::Quit, cx| cx.quit());
+        // A fixture leaves the person's own window alone.
+        let file = saved::folder()
+            .filter(|_| !played)
+            .map(|folder| folder.join("state.json"));
+        let mut state = file.as_deref().map_or_else(Saved::new, saved::read);
+        let (bounds, display_id) = saved::window_bounds(&mut state, cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(1200.), px(760.)),
-                cx,
-            ))),
+            window_bounds: Some(bounds),
+            display_id,
             // The content runs under a transparent title bar, the traffic lights level with the panes' header rows.
             titlebar: Some(TitlebarOptions {
                 title: Some("vibest".into()),
@@ -115,10 +120,21 @@ fn main() {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             style::apply(window, cx);
-            let store = cx.new(|cx| Store::watch(snapshots, client, cores, exec, cx));
+            let store = cx.new(|cx| {
+                let mut store = Store::watch(snapshots, client, cores, exec, cx);
+                store.restore(state);
+                store
+            });
+            if let Some(file) = file {
+                saved::keep(&store, file, window, cx);
+            }
+            // Closing the window hides the app; what runs in it goes on. Cmd-Q quits.
+            window.on_window_should_close(cx, |_, cx| {
+                cx.hide();
+                false
+            });
             cx.new(|cx| Shell::new(store, start, window, cx))
         })
         .detach();
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
     });
 }

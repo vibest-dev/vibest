@@ -4,6 +4,7 @@
 //! A view reads the store in `render` and observes it; it changes the store only through these methods. What belongs to
 //! one view alone, such as a search or a fold, stays in that view.
 
+mod launch;
 mod project;
 
 use std::collections::{HashMap, HashSet};
@@ -11,6 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use gpui_kit::{App, Context, Entity, EventEmitter, Window};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
 use vibest_state::focus::OpenAsk;
@@ -18,19 +22,22 @@ use vibest_state::groups::{ProjectGroup, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::project_page::StartPlace;
-use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
+use vibest_state::split_layout::Splits;
+use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
 
 use crate::exec::Exec;
 use crate::live::Snapshot;
+use crate::saved::{self, Saved};
 use crate::style::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 use crate::ui::live_terminal::Cores;
 
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Page {
     /// The first project.
     Home,
@@ -42,7 +49,8 @@ pub enum Page {
 }
 
 /// How a project page shares its room (layout-tree.ts panelMode).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PanelMode {
     /// The conversation beside the panel.
     Split,
@@ -60,7 +68,7 @@ impl PanelMode {
     }
 }
 
-/// The person chose the tab on screen: its terminal takes the keyboard.
+/// The person chose the tab or the start page on screen: its terminal, or its box, takes the keyboard.
 pub struct TerminalChosen;
 
 pub struct Store {
@@ -81,10 +89,11 @@ pub struct Store {
     /// Looked up once for each project.
     favicons: HashMap<String, Option<PathBuf>>,
     tabs: ProjectTabs,
-    /// The terminals without a session; None until they were read.
-    terminals: Option<Vec<LiveTerminal>>,
-    /// The project whose start page is open, and where it starts a session.
-    start: Option<(String, StartPlace)>,
+    /// The tabs with more than one terminal.
+    splits: Splits,
+    /// What herdr-core says about its terminals; None until it did.
+    terminals: Option<CoreTerminals>,
+    start: Option<launch::Start>,
     panels: Panels,
     panel_mode: PanelMode,
     /// The issue the Issues page is to show.
@@ -93,6 +102,8 @@ pub struct Store {
     main_share: f32,
     sidebar_open: bool,
     sidebar_width: f32,
+    /// What the views keep in state.json, by name.
+    kept: Saved,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -113,6 +124,7 @@ impl Store {
             answered: HashSet::new(),
             favicons: HashMap::new(),
             tabs: ProjectTabs::default(),
+            splits: Splits::default(),
             terminals: None,
             start: None,
             panels: Panels::new(),
@@ -121,6 +133,7 @@ impl Store {
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
+            kept: Saved::new(),
         };
         store.derive();
         store
@@ -147,6 +160,61 @@ impl Store {
         Self::new(first, client, cores, exec)
     }
 
+    /// Shows the window as it was when `saved` was written.
+    pub fn restore(&mut self, mut saved: Saved) {
+        fn read<T: DeserializeOwned>(saved: &mut Saved, name: &str, into: &mut T) {
+            if let Some(value) = saved::take(saved, name) {
+                *into = value;
+            }
+        }
+        read(&mut saved, "page", &mut self.page);
+        read(&mut saved, "panels", &mut self.panels);
+        read(&mut saved, "panelMode", &mut self.panel_mode);
+        read(&mut saved, "mainShare", &mut self.main_share);
+        read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
+        read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
+        read(&mut saved, "splits", &mut self.splits);
+        if let Some(tabs) = saved.remove("tabs") {
+            self.tabs = ProjectTabs::parse(&tabs.to_string());
+        }
+        self.kept = saved;
+        self.start = None;
+        self.derive();
+    }
+
+    /// What `restore` needs to show the window as it is now.
+    pub fn saved(&self) -> Saved {
+        let mut saved = self.kept.clone();
+        let own = json!({
+            "page": self.page,
+            "tabs": self.tabs,
+            "splits": self.splits,
+            "panels": self.panels,
+            "panelMode": self.panel_mode,
+            "mainShare": self.main_share,
+            "sidebarOpen": self.sidebar_open,
+            "sidebarWidth": self.sidebar_width,
+        });
+        if let Value::Object(own) = own {
+            saved.extend(own);
+        }
+        saved
+    }
+
+    /// What a view kept under this name, also before the last restart.
+    pub fn kept<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        T::deserialize(self.kept.get(name)?).ok()
+    }
+
+    /// Keeps a value of a view over a restart, under a name of its own.
+    pub fn keep(&mut self, name: &str, value: impl Serialize, cx: &mut Context<Self>) {
+        let value = json!(value);
+        if self.kept.get(name) != Some(&value) {
+            self.kept.insert(name.into(), value);
+            cx.notify();
+        }
+    }
+
     /// An event listener that changes the store.
     pub fn on<E, F>(store: &Entity<Self>, change: F) -> impl Fn(&E, &mut Window, &mut App) + 'static + use<E, F>
     where
@@ -160,6 +228,7 @@ impl Store {
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         self.snapshot = snapshot;
         self.derive();
+        self.follow(cx);
         cx.notify();
     }
 
@@ -182,8 +251,10 @@ impl Store {
             .flatten()
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
-        let live = self.live_sessions();
+        let mut live = self.live_sessions();
+        self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
+        self.offer_start();
         self.derive_project();
     }
 
@@ -215,7 +286,7 @@ impl Store {
         }
         LiveSessions {
             sessions,
-            terminals: self.terminals.clone(),
+            terminals: self.terminals.as_ref().map(|core| core.in_projects(&self.groups)),
             pending_environments: pending_environments(state)
                 .map(|pending| pending.into_iter().map(String::from).collect()),
             down_environments: state
@@ -308,15 +379,17 @@ impl Store {
         self.tabs.last_active(&group.key)
     }
 
+    pub fn terminals(&self) -> Option<&CoreTerminals> {
+        self.terminals.as_ref()
+    }
+
+    pub fn splits(&self) -> &Splits {
+        &self.splits
+    }
+
     /// The conversation on screen.
     pub fn session(&self) -> Option<&Session> {
         session_of(self.group()?, self.tab()?)
-    }
-
-    /// Where the start page on screen starts a session.
-    pub fn start(&self) -> Option<&StartPlace> {
-        let (project, place) = self.start.as_ref()?;
-        (self.group()?.key == *project).then_some(place)
     }
 
     /// The folders the project on screen works in: those of its conversation, else of its start page.
@@ -363,6 +436,8 @@ impl Store {
             self.recent.insert(0, key.clone());
         }
         self.page = page;
+        self.start = None;
+        self.offer_start();
         self.derive_project();
         cx.notify();
     }
@@ -384,54 +459,33 @@ impl Store {
         self.activate(group.key.clone(), entry, cx);
     }
 
-    /// Opens the start page of a project, on this machine or its first one.
-    pub fn open_start(&mut self, project: &str, environment_id: Option<&str>, cx: &mut Context<Self>) {
-        let Some(group) = self.group_of(project) else { return };
-        let mut members = group.members.iter();
-        let on = members.find(|m| Some(m.place.environment_id.as_str()) == environment_id);
-        let Some(member) = on.or(group.members.first()) else {
-            return;
-        };
-        let place = StartPlace {
-            environment_id: member.place.environment_id.clone(),
-            project_id: member.project.id().into(),
-        };
-        self.start = Some((project.into(), place));
-        self.open(Page::Project(project.into()), cx);
-    }
-
-    /// Shows a terminal that has no session in a tab of its project.
-    pub fn open_terminal(&mut self, terminal: LiveTerminal, cx: &mut Context<Self>) {
-        let entry = TabEntry::Terminal {
-            environment_id: terminal.environment_id.clone(),
-            terminal_id: terminal.terminal_id.clone(),
-            title: terminal.title.clone(),
-            name: None,
-        };
-        let project = terminal.project_key.clone();
-        if let Some(terminals) = &mut self.terminals
-            && !terminals.iter().any(|listed| listed.key() == terminal.key())
-        {
-            terminals.push(terminal);
+    /// Takes what herdr-core says now. `change` tells whether the window shows something of it.
+    pub fn change_terminals(&mut self, change: impl FnOnce(&mut CoreTerminals) -> bool, cx: &mut Context<Self>) {
+        if change(self.terminals.get_or_insert_default()) {
+            self.derive();
+            cx.notify();
         }
-        self.activate(project, entry, cx);
     }
 
-    /// Takes the terminals without a session that the cores list now.
-    pub fn set_terminals(&mut self, terminals: Vec<LiveTerminal>, cx: &mut Context<Self>) {
-        self.terminals = Some(terminals);
+    /// Rearranges the terminals of a tab.
+    pub fn change_splits(&mut self, change: impl FnOnce(&mut Splits), cx: &mut Context<Self>) {
+        change(&mut self.splits);
         self.derive();
         cx.notify();
     }
 
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
-        self.start = None;
+        self.show_conversation();
+        cx.emit(TerminalChosen);
+        self.open(Page::Project(project), cx);
+    }
+
+    /// Makes room for the conversation beside a panel in full screen.
+    fn show_conversation(&mut self) {
         if self.panel_mode == PanelMode::Panel {
             self.panel_mode = PanelMode::Split;
         }
-        cx.emit(TerminalChosen);
-        self.open(Page::Project(project), cx);
     }
 
     /// Shows an open tab, by its key.
@@ -441,14 +495,28 @@ impl Store {
         }
     }
 
-    /// Closes a tab, not what runs in it. The tab of a running main session stays.
+    /// Shows the tab that is `by` places further in the row, and goes on at its other end.
+    pub fn step_tab(&mut self, by: isize, cx: &mut Context<Self>) {
+        let Some(project) = self.group().map(|group| group.key.clone()) else {
+            return;
+        };
+        let keys: Vec<String> = self.tabs(&project).iter().map(TabEntry::key).collect();
+        let shown = self.tab().map(TabEntry::key);
+        let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
+            Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
+            None => 0,
+        };
+        if let Some(key) = keys.get(next) {
+            self.select_tab(&project, key, cx);
+        }
+    }
+
+    /// Closes the tab of a session, which runs on. The tab of a running main session stays.
     pub fn close_tab(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
         if self.tabs.close(project, key).is_some() {
             cx.emit(TerminalChosen);
         }
-        if let Some(terminals) = &mut self.terminals {
-            terminals.retain(|terminal| terminal.key() != key);
-        }
+        self.offer_start();
         self.derive_project();
         cx.notify();
     }
@@ -470,7 +538,8 @@ impl Store {
             PanelMode::Hidden => PanelMode::Split,
             mode => mode,
         };
-        self.open(Page::Project(project), cx);
+        self.page = Page::Project(project);
+        cx.notify();
     }
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
