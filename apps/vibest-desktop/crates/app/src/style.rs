@@ -8,8 +8,8 @@ use gpui_kit::{App, FontWeight, Global, Hsla, Rems, SharedString, Window, rems, 
 use serde_json::json;
 use vibest_state::model::ThemeColor;
 
-use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
+use crate::{glass, motion};
 
 include!(concat!(env!("OUT_DIR"), "/numbers.rs"));
 
@@ -165,6 +165,7 @@ pub fn set(look: Look, cx: &mut App) {
     Kit::update(cx, |kit| {
         kit.light_theme = Rc::new(light);
         kit.dark_theme = Rc::new(dark);
+        kit.motion.duration_normal = motion::BASE;
     });
     load(cx);
 }
