@@ -183,7 +183,7 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
       - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --keep-going -- -D warnings
       - run: cargo deny --locked check
       - run: cargo test --locked --no-fail-fast
       - if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
