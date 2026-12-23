@@ -48,6 +48,11 @@ const frame = ({ event, body }: Block): WatchFrame => {
   return { error: { ...error, _tag: error?._tag ?? event } }
 }
 
+export interface Refusal {
+  readonly tag: string
+  readonly version: string
+}
+
 export class SseResponse {
   status = 0
   private pending = new Uint8Array(0)
@@ -91,11 +96,13 @@ export class SseResponse {
     return this.blocks(bytes).flatMap((block) => (block.event === "message" ? [block.body] : []))
   }
 
-  refusalTag(): string {
+  refusal(): Refusal {
     try {
-      return String(JSON.parse(text(this.pending))._tag ?? "")
+      const { _tag, version } = JSON.parse(text(this.pending))
+
+      return { tag: String(_tag ?? ""), version: String(version ?? "") }
     } catch {
-      return ""
+      return { tag: "", version: "" }
     }
   }
 }

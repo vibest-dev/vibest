@@ -2,6 +2,7 @@ import type { Socket } from "net"
 
 import type { Attention } from "@vibest/schema/attention"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
+import { MODS_OUTDATED } from "@vibest/state/vibest-model"
 import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
@@ -58,6 +59,33 @@ it("reads vibestd's address again after the connection drops and reconnects to i
   feed.stop()
 
   expect(connected).toEqual([1000, 2000])
+})
+
+it("shares the version of the vibestd that refuses the layout's protocol", async () => {
+  const stored = new Map<string, string>()
+  const refusal = 'HTTP/1.0 409 Conflict\r\n\r\n{"_tag":"ProtocolRejected","version":"1.2.3"}'
+  const frames = [new TextEncoder().encode(refusal)]
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? null,
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: (key) => stored.get(key) ?? "",
+    write: (key, value) => void stored.set(key, value),
+    lists: async () => NO_LISTS,
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe(MODS_OUTDATED)
+  feed.stop()
+  expect(VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))).toBe("1.2.3")
 })
 
 const SESSION = (title: string) => sessionOf({ title, sessionId: "s1" }).session
@@ -165,6 +193,47 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
   expect(VIEW.projectTabs.parse(host.read(VIEW.projectTabs.key))).toEqual({ byProject: {} })
 
   for (const [key, value] of legacy) expect(stored.get(key)).toBe(value)
+})
+
+it("shares the new version of a vibestd that restarted", async () => {
+  const stored = new Map<string, string>()
+  const retries: Array<(cx: FakeContext) => void> = []
+  const drops: Array<() => void> = []
+  const versions = ["0.0.5", "0.0.6"]
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => {
+      const frames = [stream(connected(LOCAL))]
+
+      return {
+        write: async () => undefined,
+        read: async () => frames.shift() ?? new Promise<null>((resolve) => void drops.push(() => resolve(null))),
+        close: () => undefined,
+      }
+    },
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: (key) => stored.get(key) ?? "",
+    write: (key, value) => void stored.set(key, value),
+    lists: async () => ({ ...NO_LISTS, vibestdVersion: versions.shift() }),
+  }
+
+  const cx: FakeContext = {
+    spawn: (task) => void task(cx),
+    timer: { after: (_ms, again) => void retries.push(again) },
+  }
+
+  const version = () => VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))
+  const feed = new VibestFeed(host)
+
+  feed.start(cx as never)
+  await expect.poll(version).toBe("0.0.5")
+  await expect.poll(() => drops.length).toBe(1)
+  drops.shift()!()
+  await expect.poll(() => retries.length).toBe(1)
+  retries.shift()!(cx)
+  await expect.poll(version).toBe("0.0.6")
+  feed.stop()
 })
 
 it("does not apply the lists a read of a dropped connection answers after the next connection read its own", async () => {
