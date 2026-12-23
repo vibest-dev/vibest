@@ -91,7 +91,7 @@ impl Library {
         if self.entries.is_empty() {
             self.message = "Loading…".into();
         }
-        let client = self.store.read(cx).client(&folder.environment_id);
+        let client = self.store.read(cx).client().clone();
         self.reading = Some(cx.spawn(async move |this, cx| {
             let at = Target::project(&folder.environment_id, &folder.project_id);
             let place = Location::Folder(folder.project_id);
