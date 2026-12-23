@@ -1,0 +1,415 @@
+[
+  {
+    "rule": "the picked harness, while it can start",
+    "call": "chosenHarness",
+    "input": {
+      "harnesses": [
+        {
+          "id": "codex",
+          "availability": "setup"
+        },
+        {
+          "id": "claude",
+          "availability": "available"
+        },
+        {
+          "id": "opencode",
+          "availability": "missing"
+        },
+        {
+          "id": "pi",
+          "availability": "available"
+        },
+        {
+          "id": "grok",
+          "availability": "outdated"
+        }
+      ],
+      "picked": "pi"
+    },
+    "answer": {
+      "id": "pi",
+      "availability": "available"
+    }
+  },
+  {
+    "rule": "a picked one that cannot start gives way to the first that can",
+    "call": "chosenHarness",
+    "input": {
+      "harnesses": [
+        {
+          "id": "codex",
+          "availability": "setup"
+        },
+        {
+          "id": "claude",
+          "availability": "available"
+        },
+        {
+          "id": "opencode",
+          "availability": "missing"
+        },
+        {
+          "id": "pi",
+          "availability": "available"
+        },
+        {
+          "id": "grok",
+          "availability": "outdated"
+        }
+      ],
+      "picked": "codex"
+    },
+    "answer": {
+      "id": "claude",
+      "availability": "available"
+    }
+  },
+  {
+    "rule": "nothing is chosen while none can start",
+    "call": "chosenHarness",
+    "input": {
+      "harnesses": [
+        {
+          "id": "codex",
+          "availability": "missing"
+        }
+      ],
+      "picked": null
+    },
+    "answer": null
+  },
+  {
+    "rule": "a folder under home starts with ~",
+    "call": "shortPath",
+    "input": {
+      "directory": "/Users/me/code/demo",
+      "home": "/Users/me"
+    },
+    "answer": "~/code/demo"
+  },
+  {
+    "rule": "another folder is written in full",
+    "call": "shortPath",
+    "input": {
+      "directory": "/Users/meet/demo",
+      "home": "/Users/me"
+    },
+    "answer": "/Users/meet/demo"
+  },
+  {
+    "rule": "the task goes out without the blank lines around it",
+    "call": "firstPrompt",
+    "input": {
+      "text": "\n  fix the tests \n"
+    },
+    "answer": "fix the tests"
+  },
+  {
+    "rule": "1 to 9 start the harnesses that can start; each of the others says why it cannot",
+    "call": "harnessRows",
+    "input": {
+      "harnesses": [
+        {
+          "id": "codex",
+          "availability": "setup"
+        },
+        {
+          "id": "claude",
+          "availability": "available"
+        },
+        {
+          "id": "opencode",
+          "availability": "missing"
+        },
+        {
+          "id": "pi",
+          "availability": "available"
+        },
+        {
+          "id": "grok",
+          "availability": "outdated"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "harness": "codex",
+        "enabled": false,
+        "hint": "Needs setup"
+      },
+      {
+        "harness": "claude",
+        "enabled": true,
+        "hint": "1"
+      },
+      {
+        "harness": "opencode",
+        "enabled": false,
+        "hint": "Not installed"
+      },
+      {
+        "harness": "pi",
+        "enabled": true,
+        "hint": "2"
+      },
+      {
+        "harness": "grok",
+        "enabled": false,
+        "hint": "Needs an update"
+      }
+    ]
+  },
+  {
+    "rule": "after nine there is no number",
+    "call": "harnessRows",
+    "input": {
+      "harnesses": [
+        {
+          "id": "harness-1",
+          "availability": "available"
+        },
+        {
+          "id": "harness-2",
+          "availability": "available"
+        },
+        {
+          "id": "harness-3",
+          "availability": "available"
+        },
+        {
+          "id": "harness-4",
+          "availability": "available"
+        },
+        {
+          "id": "harness-5",
+          "availability": "available"
+        },
+        {
+          "id": "harness-6",
+          "availability": "available"
+        },
+        {
+          "id": "harness-7",
+          "availability": "available"
+        },
+        {
+          "id": "harness-8",
+          "availability": "available"
+        },
+        {
+          "id": "harness-9",
+          "availability": "available"
+        },
+        {
+          "id": "harness-10",
+          "availability": "available"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "harness": "harness-1",
+        "enabled": true,
+        "hint": "1"
+      },
+      {
+        "harness": "harness-2",
+        "enabled": true,
+        "hint": "2"
+      },
+      {
+        "harness": "harness-3",
+        "enabled": true,
+        "hint": "3"
+      },
+      {
+        "harness": "harness-4",
+        "enabled": true,
+        "hint": "4"
+      },
+      {
+        "harness": "harness-5",
+        "enabled": true,
+        "hint": "5"
+      },
+      {
+        "harness": "harness-6",
+        "enabled": true,
+        "hint": "6"
+      },
+      {
+        "harness": "harness-7",
+        "enabled": true,
+        "hint": "7"
+      },
+      {
+        "harness": "harness-8",
+        "enabled": true,
+        "hint": "8"
+      },
+      {
+        "harness": "harness-9",
+        "enabled": true,
+        "hint": "9"
+      },
+      {
+        "harness": "harness-10",
+        "enabled": true,
+        "hint": ""
+      }
+    ]
+  },
+  {
+    "rule": "in a space the installed agents come first, then two that are not installed",
+    "call": "agentRows",
+    "input": {
+      "known": [
+        {
+          "key": "codex",
+          "installed": false
+        },
+        {
+          "key": "claude",
+          "installed": true
+        },
+        {
+          "key": "opencode",
+          "installed": false
+        },
+        {
+          "key": "pi",
+          "installed": true
+        },
+        {
+          "key": "grok",
+          "installed": false
+        }
+      ],
+      "failed": false
+    },
+    "answer": [
+      {
+        "agent": {
+          "key": "claude",
+          "installed": true
+        },
+        "enabled": true,
+        "hint": "1"
+      },
+      {
+        "agent": {
+          "key": "pi",
+          "installed": true
+        },
+        "enabled": true,
+        "hint": "2"
+      },
+      {
+        "agent": {
+          "key": "codex",
+          "installed": false
+        },
+        "enabled": false,
+        "hint": "not installed"
+      },
+      {
+        "agent": {
+          "key": "opencode",
+          "installed": false
+        },
+        "enabled": false,
+        "hint": "not installed"
+      }
+    ]
+  },
+  {
+    "rule": "when the check failed only the installed agents of last time are offered",
+    "call": "agentRows",
+    "input": {
+      "known": [
+        {
+          "key": "codex",
+          "installed": false
+        },
+        {
+          "key": "claude",
+          "installed": true
+        },
+        {
+          "key": "opencode",
+          "installed": false
+        },
+        {
+          "key": "pi",
+          "installed": true
+        },
+        {
+          "key": "grok",
+          "installed": false
+        }
+      ],
+      "failed": true
+    },
+    "answer": [
+      {
+        "agent": {
+          "key": "claude",
+          "installed": true
+        },
+        "enabled": true,
+        "hint": "1"
+      },
+      {
+        "agent": {
+          "key": "pi",
+          "installed": true
+        },
+        "enabled": true,
+        "hint": "2"
+      }
+    ]
+  },
+  {
+    "rule": "the first press of down selects the first row",
+    "call": "nextMenuHover",
+    "input": {
+      "ids": [
+        "claude",
+        "pi",
+        "grok"
+      ],
+      "current": null,
+      "key": "down"
+    },
+    "answer": "claude"
+  },
+  {
+    "rule": "the first press of up selects the last row",
+    "call": "nextMenuHover",
+    "input": {
+      "ids": [
+        "claude",
+        "pi",
+        "grok"
+      ],
+      "current": null,
+      "key": "up"
+    },
+    "answer": "grok"
+  },
+  {
+    "rule": "after the last row comes the first",
+    "call": "nextMenuHover",
+    "input": {
+      "ids": [
+        "claude",
+        "pi",
+        "grok"
+      ],
+      "current": "grok",
+      "key": "down"
+    },
+    "answer": "claude"
+  }
+]

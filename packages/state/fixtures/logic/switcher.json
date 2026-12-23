@@ -1,0 +1,310 @@
+[
+  {
+    "rule": "projects in the order of the sidebar, then spaces, while nothing was opened yet",
+    "call": "switcherCards",
+    "input": {
+      "scenario": "machines",
+      "spaces": [
+        {
+          "id": "mini-hc/sp1",
+          "name": "memory",
+          "machine": "mini-hc",
+          "branch": "main",
+          "tabs": [
+            {
+              "status": "working"
+            },
+            {
+              "status": "done"
+            },
+            {
+              "status": null
+            }
+          ]
+        }
+      ],
+      "recent": []
+    },
+    "answer": [
+      "github.com/acme/vibest",
+      "github.com/me/vibest",
+      "git.example.com/shop/api+git.example.com/shop/web",
+      "environment:00000000-0000-4000-8000-000000000001:/Users/me/notes",
+      "h/tool",
+      "mini-hc/sp1"
+    ]
+  },
+  {
+    "rule": "what was opened last comes first; a project that is gone is skipped",
+    "call": "switcherCards",
+    "input": {
+      "scenario": "machines",
+      "spaces": [
+        {
+          "id": "mini-hc/sp1",
+          "name": "memory",
+          "machine": "mini-hc",
+          "branch": "main",
+          "tabs": [
+            {
+              "status": "working"
+            },
+            {
+              "status": "done"
+            },
+            {
+              "status": null
+            }
+          ]
+        }
+      ],
+      "recent": [
+        "mini-hc/sp1",
+        "gone",
+        "github.com/me/vibest"
+      ]
+    },
+    "answer": [
+      "mini-hc/sp1",
+      "github.com/me/vibest",
+      "github.com/acme/vibest",
+      "git.example.com/shop/api+git.example.com/shop/web",
+      "environment:00000000-0000-4000-8000-000000000001:/Users/me/notes",
+      "h/tool"
+    ]
+  },
+  {
+    "rule": "a project says where it is, how many agents work, wait or rest, its newest session and its newest answer",
+    "call": "switcherCard",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "replies": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000001FixtureFixture",
+          "reply": {
+            "id": "a",
+            "created": 1,
+            "reply": "old"
+          }
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000002FixtureFixture",
+          "reply": {
+            "id": "b",
+            "created": 2,
+            "reply": "\n one\ntwo\n\nthree\nfour"
+          }
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000006FixtureFixture",
+          "reply": {
+            "id": "c",
+            "created": 3,
+            "reply": "another project"
+          }
+        }
+      ]
+    },
+    "answer": {
+      "kind": "Project",
+      "key": "github.com/acme/vibest",
+      "label": "acme/vibest",
+      "machine": "This computer, mac-mini",
+      "working": 3,
+      "blocked": 0,
+      "idle": 2,
+      "latest": "entry",
+      "reply": "one\ntwo\nthree…"
+    }
+  },
+  {
+    "rule": "a project without sessions",
+    "call": "switcherCard",
+    "input": {
+      "scenario": "machines",
+      "project": "h/tool",
+      "replies": []
+    },
+    "answer": {
+      "kind": "Project",
+      "key": "h/tool",
+      "label": "tool",
+      "machine": "mac-mini",
+      "working": 0,
+      "blocked": 0,
+      "idle": 0,
+      "latest": null,
+      "reply": null
+    }
+  },
+  {
+    "rule": "a space says where it is, its agents and its branch",
+    "call": "spaceCard",
+    "input": {
+      "space": {
+        "id": "mini-hc/sp1",
+        "name": "memory",
+        "machine": "mini-hc",
+        "branch": "main",
+        "tabs": [
+          {
+            "status": "working"
+          },
+          {
+            "status": "done"
+          },
+          {
+            "status": null
+          }
+        ]
+      }
+    },
+    "answer": {
+      "kind": "Space",
+      "key": "mini-hc/sp1",
+      "label": "memory",
+      "machine": "mini-hc",
+      "working": 1,
+      "blocked": 0,
+      "idle": 1,
+      "latest": "main",
+      "reply": null
+    }
+  },
+  {
+    "rule": "a space of this machine",
+    "call": "spaceCard",
+    "input": {
+      "space": {
+        "id": "sp1",
+        "name": "memory",
+        "machine": null,
+        "branch": "main",
+        "tabs": [
+          {
+            "status": "working"
+          },
+          {
+            "status": "done"
+          },
+          {
+            "status": null
+          }
+        ]
+      }
+    },
+    "answer": {
+      "kind": "Space",
+      "key": "sp1",
+      "label": "memory",
+      "machine": "This computer",
+      "working": 1,
+      "blocked": 0,
+      "idle": 1,
+      "latest": "main",
+      "reply": null
+    }
+  },
+  {
+    "rule": "a quick Ctrl+Tab goes back to the place before this one",
+    "call": "firstPick",
+    "input": {
+      "keys": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "current": "a",
+      "back": false
+    },
+    "answer": 1
+  },
+  {
+    "rule": "from a place that is not in the list to the one used last",
+    "call": "firstPick",
+    "input": {
+      "keys": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "current": "elsewhere",
+      "back": false
+    },
+    "answer": 0
+  },
+  {
+    "rule": "Ctrl+Shift+Tab starts at the end",
+    "call": "firstPick",
+    "input": {
+      "keys": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "current": "a",
+      "back": true
+    },
+    "answer": 3
+  },
+  {
+    "rule": "after the last card comes the first",
+    "call": "stepPick",
+    "input": {
+      "pick": 3,
+      "count": 4,
+      "by": 1
+    },
+    "answer": 0
+  },
+  {
+    "rule": "before the first card comes the last",
+    "call": "stepPick",
+    "input": {
+      "pick": 0,
+      "count": 4,
+      "by": -1
+    },
+    "answer": 3
+  },
+  {
+    "rule": "letting go of Ctrl opens the card",
+    "call": "releaseAction",
+    "input": {
+      "control": false,
+      "windowActive": true,
+      "seenActive": true,
+      "leftWindow": false
+    },
+    "answer": "commit"
+  },
+  {
+    "rule": "while Ctrl is down the switcher stays",
+    "call": "releaseAction",
+    "input": {
+      "control": true,
+      "windowActive": true,
+      "seenActive": true,
+      "leftWindow": false
+    },
+    "answer": "hold"
+  },
+  {
+    "rule": "leaving the window closes it without opening anything",
+    "call": "releaseAction",
+    "input": {
+      "control": true,
+      "windowActive": false,
+      "seenActive": true,
+      "leftWindow": false
+    },
+    "answer": "dismiss"
+  }
+]

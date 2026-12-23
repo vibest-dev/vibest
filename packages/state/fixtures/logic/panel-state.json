@@ -1,0 +1,1082 @@
+[
+  {
+    "rule": "a project the panel never showed starts on Overview",
+    "call": "projectPanel",
+    "input": {
+      "panels": {},
+      "project": "a"
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues"
+      ],
+      "files": [],
+      "preview": null,
+      "active": "overview",
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "a project shows its own tabs and files again",
+    "call": "projectPanel",
+    "input": {
+      "panels": {
+        "a": {
+          "badges": {
+            "agents": 0,
+            "issues": 0
+          },
+          "open": [
+            "overview",
+            "agents",
+            "issues",
+            "files"
+          ],
+          "files": [
+            {
+              "path": "/repo/a.md",
+              "on": null
+            },
+            {
+              "path": "/repo/b.md",
+              "on": null
+            }
+          ],
+          "preview": {
+            "path": "/repo/b.md",
+            "on": null
+          },
+          "active": {
+            "path": "/repo/b.md",
+            "on": null
+          },
+          "issuesView": "board",
+          "flipped": [],
+          "filesTreeOpen": true,
+          "mdSource": false
+        },
+        "b": {
+          "badges": {
+            "agents": 0,
+            "issues": 0
+          },
+          "open": [
+            "overview",
+            "agents",
+            "issues",
+            "prs"
+          ],
+          "files": [
+            {
+              "path": "https://github.com/shop/web/pull/25",
+              "on": null,
+              "pull": {
+                "number": 25,
+                "state": "open"
+              }
+            }
+          ],
+          "preview": {
+            "path": "https://github.com/shop/web/pull/25",
+            "on": null,
+            "pull": {
+              "number": 25,
+              "state": "open"
+            }
+          },
+          "active": {
+            "path": "https://github.com/shop/web/pull/25",
+            "on": null,
+            "pull": {
+              "number": 25,
+              "state": "open"
+            }
+          },
+          "issuesView": "board",
+          "flipped": [],
+          "filesTreeOpen": true,
+          "mdSource": false
+        }
+      },
+      "project": "a"
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        {
+          "path": "/repo/b.md",
+          "on": null
+        }
+      ],
+      "preview": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "active": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "Issues is a page of the project",
+    "call": "panelChild",
+    "input": {
+      "item": "issues"
+    },
+    "answer": "agents"
+  },
+  {
+    "rule": "a file is shown by Files",
+    "call": "panelChild",
+    "input": {
+      "item": {
+        "path": "/repo/a.md",
+        "on": null
+      }
+    },
+    "answer": "files"
+  },
+  {
+    "rule": "a pull request is shown by PRs",
+    "call": "panelChild",
+    "input": {
+      "item": {
+        "path": "https://github.com/shop/web/pull/25",
+        "on": null,
+        "pull": {
+          "number": 25,
+          "state": "open"
+        }
+      }
+    },
+    "answer": "prs"
+  },
+  {
+    "rule": "selecting a tab that is not open opens it",
+    "call": "openItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues"
+        ],
+        "files": [],
+        "preview": null,
+        "active": "overview",
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": "changes",
+      "keep": false
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "changes"
+      ],
+      "files": [],
+      "preview": null,
+      "active": "changes",
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "one click on a file shows it as a preview",
+    "call": "openItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [],
+        "preview": null,
+        "active": "files",
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "keep": false
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        }
+      ],
+      "preview": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "active": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "the next file takes the place of the preview",
+    "call": "openItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          }
+        ],
+        "preview": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "active": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "keep": false
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/b.md",
+          "on": null
+        }
+      ],
+      "preview": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "active": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "a double click keeps the preview",
+    "call": "openItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          }
+        ],
+        "preview": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "active": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "keep": true
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        }
+      ],
+      "preview": null,
+      "active": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "a kept file stays when another is opened",
+    "call": "openItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          }
+        ],
+        "preview": null,
+        "active": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "keep": false
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        {
+          "path": "/repo/b.md",
+          "on": null
+        }
+      ],
+      "preview": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "active": {
+        "path": "/repo/b.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "a document opened again from the library points at the place that was asked for",
+    "call": "openItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          }
+        ],
+        "preview": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "active": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/a.md",
+        "on": null,
+        "project": {
+          "directory": "/repo",
+          "label": "Demo"
+        },
+        "shownAt": 100
+      },
+      "keep": true
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null,
+          "project": {
+            "directory": "/repo",
+            "label": "Demo"
+          },
+          "shownAt": 100
+        }
+      ],
+      "preview": null,
+      "active": {
+        "path": "/repo/a.md",
+        "on": null,
+        "project": {
+          "directory": "/repo",
+          "label": "Demo"
+        },
+        "shownAt": 100
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "closing a file shows the file that takes its place",
+    "call": "closeItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          },
+          {
+            "path": "/repo/b.md",
+            "on": null
+          }
+        ],
+        "preview": {
+          "path": "/repo/b.md",
+          "on": null
+        },
+        "active": {
+          "path": "/repo/b.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/b.md",
+        "on": null
+      }
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        }
+      ],
+      "preview": null,
+      "active": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "closing the last file goes back to Files",
+    "call": "closeItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          }
+        ],
+        "preview": null,
+        "active": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/a.md",
+        "on": null
+      }
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "files"
+      ],
+      "files": [],
+      "preview": null,
+      "active": "files",
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "closing the last document of the library goes back to Library",
+    "call": "closeItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "library"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null,
+            "project": {
+              "directory": "/repo",
+              "label": "Demo"
+            },
+            "shownAt": 100
+          }
+        ],
+        "preview": {
+          "path": "/repo/a.md",
+          "on": null,
+          "project": {
+            "directory": "/repo",
+            "label": "Demo"
+          },
+          "shownAt": 100
+        },
+        "active": {
+          "path": "/repo/a.md",
+          "on": null,
+          "project": {
+            "directory": "/repo",
+            "label": "Demo"
+          },
+          "shownAt": 100
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/a.md",
+        "on": null,
+        "project": {
+          "directory": "/repo",
+          "label": "Demo"
+        },
+        "shownAt": 100
+      }
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "library"
+      ],
+      "files": [],
+      "preview": null,
+      "active": "library",
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "closing the last pull request goes back to PRs",
+    "call": "closeItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "prs"
+        ],
+        "files": [
+          {
+            "path": "https://github.com/shop/web/pull/25",
+            "on": null,
+            "pull": {
+              "number": 25,
+              "state": "open"
+            }
+          }
+        ],
+        "preview": {
+          "path": "https://github.com/shop/web/pull/25",
+          "on": null,
+          "pull": {
+            "number": 25,
+            "state": "open"
+          }
+        },
+        "active": {
+          "path": "https://github.com/shop/web/pull/25",
+          "on": null,
+          "pull": {
+            "number": 25,
+            "state": "open"
+          }
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "https://github.com/shop/web/pull/25",
+        "on": null,
+        "pull": {
+          "number": 25,
+          "state": "open"
+        }
+      }
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "prs"
+      ],
+      "files": [],
+      "preview": null,
+      "active": "prs",
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "closing a tab that is not shown keeps what is shown",
+    "call": "closeItem",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          }
+        ],
+        "preview": null,
+        "active": {
+          "path": "/repo/a.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": "issues"
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "files"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        }
+      ],
+      "preview": null,
+      "active": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "Close others keeps Overview and this one",
+    "call": "keepOnly",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "files"
+        ],
+        "files": [
+          {
+            "path": "/repo/a.md",
+            "on": null
+          },
+          {
+            "path": "/repo/b.md",
+            "on": null
+          }
+        ],
+        "preview": {
+          "path": "/repo/b.md",
+          "on": null
+        },
+        "active": {
+          "path": "/repo/b.md",
+          "on": null
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "item": {
+        "path": "/repo/a.md",
+        "on": null
+      }
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview"
+      ],
+      "files": [
+        {
+          "path": "/repo/a.md",
+          "on": null
+        }
+      ],
+      "preview": null,
+      "active": {
+        "path": "/repo/a.md",
+        "on": null
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  },
+  {
+    "rule": "an open pull request follows its state on GitHub",
+    "call": "withPullStates",
+    "input": {
+      "panel": {
+        "badges": {
+          "agents": 0,
+          "issues": 0
+        },
+        "open": [
+          "overview",
+          "agents",
+          "issues",
+          "prs"
+        ],
+        "files": [
+          {
+            "path": "https://github.com/shop/web/pull/25",
+            "on": null,
+            "pull": {
+              "number": 25,
+              "state": "open"
+            }
+          }
+        ],
+        "preview": {
+          "path": "https://github.com/shop/web/pull/25",
+          "on": null,
+          "pull": {
+            "number": 25,
+            "state": "open"
+          }
+        },
+        "active": {
+          "path": "https://github.com/shop/web/pull/25",
+          "on": null,
+          "pull": {
+            "number": 25,
+            "state": "open"
+          }
+        },
+        "issuesView": "board",
+        "flipped": [],
+        "filesTreeOpen": true,
+        "mdSource": false
+      },
+      "states": {
+        "https://github.com/shop/web/pull/25": "merged"
+      }
+    },
+    "answer": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "open": [
+        "overview",
+        "agents",
+        "issues",
+        "prs"
+      ],
+      "files": [
+        {
+          "path": "https://github.com/shop/web/pull/25",
+          "on": null,
+          "pull": {
+            "number": 25,
+            "state": "merged"
+          }
+        }
+      ],
+      "preview": {
+        "path": "https://github.com/shop/web/pull/25",
+        "on": null,
+        "pull": {
+          "number": 25,
+          "state": "merged"
+        }
+      },
+      "active": {
+        "path": "https://github.com/shop/web/pull/25",
+        "on": null,
+        "pull": {
+          "number": 25,
+          "state": "merged"
+        }
+      },
+      "issuesView": "board",
+      "flipped": [],
+      "filesTreeOpen": true,
+      "mdSource": false
+    }
+  }
+]

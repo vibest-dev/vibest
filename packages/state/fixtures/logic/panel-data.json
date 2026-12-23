@@ -1,0 +1,409 @@
+[
+  {
+    "rule": "a project is read once its machine has answered",
+    "call": "mayRead",
+    "input": {
+      "scenario": "machines",
+      "note": "",
+      "project": "github.com/acme/vibest",
+      "environmentId": "00000000-0000-4000-8000-000000000002"
+    },
+    "answer": true
+  },
+  {
+    "rule": "nothing is read while the client is not connected",
+    "call": "mayRead",
+    "input": {
+      "scenario": "machines",
+      "note": "Connecting…",
+      "project": "github.com/acme/vibest",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    },
+    "answer": false
+  },
+  {
+    "rule": "without a project the panel says so",
+    "call": "overviewUnknown",
+    "input": {
+      "scenario": "machines",
+      "project": null,
+      "bundle": null
+    },
+    "answer": "No vibest project selected."
+  },
+  {
+    "rule": "until the project is read the overview says it is loading",
+    "call": "overviewUnknown",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "bundle": {
+        "memberKey": "00000000-0000-4000-8000-000000000001:prj_000000000001FixtureFixture",
+        "directory": "/Users/me/code/vibest",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": true,
+        "issues": [],
+        "loadFailed": false,
+        "info": null,
+        "notes": null,
+        "loadedAt": 0
+      }
+    },
+    "answer": "Loading…"
+  },
+  {
+    "rule": "a project that was read is shown while it is read again",
+    "call": "overviewUnknown",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "bundle": {
+        "memberKey": "00000000-0000-4000-8000-000000000001:prj_000000000001FixtureFixture",
+        "directory": "/Users/me/code/vibest",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": true,
+        "issues": [
+          {
+            "issueId": "iss_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "number": 1,
+            "title": "Issue 1",
+            "status": "todo",
+            "sessions": [],
+            "artifacts": [],
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ],
+        "loadFailed": false,
+        "info": null,
+        "notes": "# Notes",
+        "loadedAt": 5
+      }
+    },
+    "answer": ""
+  },
+  {
+    "rule": "a project that could not be read shows what is known",
+    "call": "overviewUnknown",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "bundle": {
+        "memberKey": "00000000-0000-4000-8000-000000000001:prj_000000000001FixtureFixture",
+        "directory": "/Users/me/code/vibest",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "issues": [],
+        "loadFailed": true,
+        "info": null,
+        "notes": null,
+        "loadedAt": 0
+      }
+    },
+    "answer": ""
+  },
+  {
+    "rule": "an issue that changed is replaced",
+    "call": "withFeedIssues",
+    "input": {
+      "bundle": {
+        "memberKey": "00000000-0000-4000-8000-000000000001:prj_000000000001FixtureFixture",
+        "directory": "/Users/me/code/vibest",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "issues": [
+          {
+            "issueId": "iss_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "number": 1,
+            "title": "Issue 1",
+            "status": "todo",
+            "sessions": [],
+            "artifacts": [],
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ],
+        "loadFailed": false,
+        "info": null,
+        "notes": "# Notes",
+        "loadedAt": 5
+      },
+      "projectId": "prj_000000000001FixtureFixture",
+      "updates": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 2,
+          "environmentId": "00000000-0000-4000-8000-000000000001"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "issueId": "iss_000000000001FixtureFixture",
+        "projectId": "prj_000000000001FixtureFixture",
+        "number": 1,
+        "title": "Issue 1",
+        "status": "done",
+        "sessions": [],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 2,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  {
+    "rule": "an issue of the project on another machine is not taken",
+    "call": "withFeedIssues",
+    "input": {
+      "bundle": {
+        "memberKey": "00000000-0000-4000-8000-000000000001:prj_000000000001FixtureFixture",
+        "directory": "/Users/me/code/vibest",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "issues": [
+          {
+            "issueId": "iss_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "number": 1,
+            "title": "Issue 1",
+            "status": "todo",
+            "sessions": [],
+            "artifacts": [],
+            "createdAt": 1,
+            "updatedAt": 1
+          }
+        ],
+        "loadFailed": false,
+        "info": null,
+        "notes": "# Notes",
+        "loadedAt": 5
+      },
+      "projectId": "prj_000000000001FixtureFixture",
+      "updates": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 2,
+          "environmentId": "00000000-0000-4000-8000-000000000002"
+        }
+      ]
+    },
+    "answer": [
+      {
+        "issueId": "iss_000000000001FixtureFixture",
+        "projectId": "prj_000000000001FixtureFixture",
+        "number": 1,
+        "title": "Issue 1",
+        "status": "todo",
+        "sessions": [],
+        "artifacts": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      }
+    ]
+  },
+  {
+    "rule": "Agents lists the newest first, whatever they are doing, so a row stays in its place",
+    "call": "steadyAgents",
+    "input": {
+      "scenario": "focus",
+      "project": "h/cards"
+    },
+    "answer": [
+      "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture",
+      "00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+    ]
+  },
+  {
+    "rule": "a card of a running session opens its terminal",
+    "call": "focusCardTarget",
+    "input": {
+      "scenario": "focus",
+      "kind": "session",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000020FixtureFixture"
+      }
+    },
+    "answer": null
+  },
+  {
+    "rule": "a card of an issue without a running session opens Issues",
+    "call": "focusCardTarget",
+    "input": {
+      "scenario": "focus",
+      "kind": "issue",
+      "session": null
+    },
+    "answer": "issues"
+  },
+  {
+    "rule": "a question without a session opens nothing",
+    "call": "focusCardTarget",
+    "input": {
+      "scenario": "focus",
+      "kind": "attention",
+      "session": null
+    },
+    "answer": null
+  },
+  {
+    "rule": "a file under artifacts opens in the panel",
+    "call": "artifactRelPath",
+    "input": {
+      "ref": "./artifacts/reports/summary.md"
+    },
+    "answer": "reports/summary.md"
+  },
+  {
+    "rule": "a link is not such a file",
+    "call": "artifactRelPath",
+    "input": {
+      "ref": "https://github.com/acme/vibest/pull/1"
+    },
+    "answer": null
+  },
+  {
+    "rule": "another path is not either",
+    "call": "artifactRelPath",
+    "input": {
+      "ref": "README.md"
+    },
+    "answer": null
+  },
+  {
+    "rule": "an artifact is read on the machine of its project and named after the project",
+    "call": "artifactFile",
+    "input": {
+      "folder": {
+        "directory": "/store/prj_1",
+        "preferences": "/store/preferences.md",
+        "notes": "/store/prj_1/notes.md",
+        "memory": "/store/prj_1/memory",
+        "artifacts": "/store/prj_1/artifacts"
+      },
+      "rel": "reports/summary.md",
+      "machine": "mini-hc",
+      "label": "vibest"
+    },
+    "answer": {
+      "project": {
+        "directory": "/store/prj_1",
+        "label": "vibest"
+      },
+      "path": "/store/prj_1/artifacts/reports/summary.md",
+      "on": "mini-hc"
+    }
+  },
+  {
+    "rule": "a machine that does not answer: its state and why",
+    "call": "environmentNote",
+    "input": {
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "unreachable",
+          "why": "ssh timed out"
+        }
+      ],
+      "name": "mac-mini"
+    },
+    "answer": "mac-mini · unreachable · ssh timed out"
+  },
+  {
+    "rule": "a machine that needs a login: the command to run",
+    "call": "environmentNote",
+    "input": {
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "unreachable",
+          "why": "ssh timed out"
+        },
+        {
+          "name": "vps",
+          "environmentId": "vps",
+          "target": {
+            "type": "ssh",
+            "destination": "vps"
+          },
+          "status": "needs_login",
+          "why": "ssh refused the key"
+        }
+      ],
+      "name": "vps"
+    },
+    "answer": "vps needs a login: run vibest environment login vps"
+  },
+  {
+    "rule": "only the machines of the project are named",
+    "call": "projectOfflineEnvironments",
+    "input": {
+      "scenario": "machines",
+      "project": "github.com/acme/vibest",
+      "environments": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "unreachable",
+          "why": "ssh timed out"
+        },
+        {
+          "name": "vps",
+          "environmentId": "vps",
+          "target": {
+            "type": "ssh",
+            "destination": "vps"
+          },
+          "status": "needs_login",
+          "why": "ssh refused the key"
+        },
+        {
+          "name": "devbox",
+          "environmentId": "00000000-0000-4000-8000-000000000003",
+          "target": {
+            "type": "ssh",
+            "destination": "devbox"
+          },
+          "status": "unreachable",
+          "why": "devbox runs an older vibest"
+        }
+      ]
+    },
+    "answer": [
+      "mac-mini"
+    ]
+  }
+]

@@ -1,0 +1,200 @@
+[
+  {
+    "rule": "the tabs of the open space, each with its title and state",
+    "call": "spaceTabsState",
+    "input": {
+      "spaces": [
+        {
+          "id": "mini-hc/vibest-prj_1",
+          "active": false,
+          "tabs": [
+            {
+              "id": "tb9",
+              "index": 1,
+              "name": "entry",
+              "named": true,
+              "active": true,
+              "status": "working"
+            }
+          ]
+        },
+        {
+          "id": "sp1",
+          "active": true,
+          "tabs": [
+            {
+              "id": "tb1",
+              "index": 1,
+              "name": "server",
+              "named": true,
+              "active": false,
+              "status": "done"
+            },
+            {
+              "id": "tb2",
+              "index": 2,
+              "name": "2",
+              "named": false,
+              "active": true,
+              "status": "working"
+            },
+            {
+              "id": "tb3",
+              "index": 3,
+              "name": "3",
+              "named": false,
+              "active": false,
+              "status": null
+            }
+          ]
+        }
+      ],
+      "panes": [
+        {
+          "tab": "tb1",
+          "terminal": "t1",
+          "title": "bun dev",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        },
+        {
+          "tab": "tb2",
+          "terminal": "t2",
+          "title": "✳ Refactor auth",
+          "program": {
+            "key": "claude",
+            "name": "Claude Code",
+            "agent": true
+          }
+        },
+        {
+          "tab": "tb3",
+          "terminal": "t3",
+          "title": "~/src/app",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        }
+      ]
+    },
+    "answer": {
+      "spaceId": "sp1",
+      "tabs": [
+        {
+          "key": "space-tab:tb1",
+          "tabId": "tb1",
+          "title": "server",
+          "status": "done",
+          "active": false
+        },
+        {
+          "key": "space-tab:tb2",
+          "tabId": "tb2",
+          "title": "Refactor auth",
+          "status": "working",
+          "active": true
+        },
+        {
+          "key": "space-tab:tb3",
+          "tabId": "tb3",
+          "title": "Terminal 3",
+          "status": null,
+          "active": false
+        }
+      ]
+    }
+  },
+  {
+    "rule": "a space that holds the sessions of a project shows the tabs of the project instead",
+    "call": "spaceTabsState",
+    "input": {
+      "spaces": [
+        {
+          "id": "mini-hc/vibest-prj_1",
+          "active": true,
+          "tabs": [
+            {
+              "id": "tb9",
+              "index": 1,
+              "name": "entry",
+              "named": true,
+              "active": true,
+              "status": "working"
+            }
+          ]
+        },
+        {
+          "id": "sp1",
+          "active": false,
+          "tabs": [
+            {
+              "id": "tb1",
+              "index": 1,
+              "name": "server",
+              "named": true,
+              "active": false,
+              "status": "done"
+            },
+            {
+              "id": "tb2",
+              "index": 2,
+              "name": "2",
+              "named": false,
+              "active": true,
+              "status": "working"
+            },
+            {
+              "id": "tb3",
+              "index": 3,
+              "name": "3",
+              "named": false,
+              "active": false,
+              "status": null
+            }
+          ]
+        }
+      ],
+      "panes": [
+        {
+          "tab": "tb1",
+          "terminal": "t1",
+          "title": "bun dev",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        },
+        {
+          "tab": "tb2",
+          "terminal": "t2",
+          "title": "✳ Refactor auth",
+          "program": {
+            "key": "claude",
+            "name": "Claude Code",
+            "agent": true
+          }
+        },
+        {
+          "tab": "tb3",
+          "terminal": "t3",
+          "title": "~/src/app",
+          "program": {
+            "key": "shell",
+            "name": "zsh",
+            "agent": false
+          }
+        }
+      ]
+    },
+    "answer": {
+      "spaceId": null,
+      "tabs": []
+    }
+  }
+]
