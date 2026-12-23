@@ -501,7 +501,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("experimental.session.turnRestore", "/api/experimental/session/:sessionId/restore", {
     params: Schema.Struct({ sessionId: sessionParamHelp }),
     payload: Turn.RestoreInput,
-    success: Turn.Restored,
+    success: Turn.Restore,
     error: [
       Forbidden,
       SessionNotFound,
@@ -516,12 +516,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
     .pipe(
       described("Put the files of a session's folder back to before a turn", "user", {
         description:
-          "Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, when another session worked in the folder since, and, without yes, when it would undo changes made outside the session's turns since.",
+          "Without yes no file is changed: the answer lists the files that going back would write or remove, and marks those changed outside the session's turns. With yes it goes back. Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, and when another session worked in the folder since.",
         cli: {
           command: "turn restore",
           brief: "Put a session's files back to before a turn",
           about:
-            "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
+            "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. It lists the files it would write or remove and asks first; outside a terminal it changes nothing without --yes. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
           args: ["sessionId", "executionId"],
           fields: {
             sessionId: SESSION_ID,
@@ -531,7 +531,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
               integer: true,
             },
             yes: {
-              help: "Go back even when it undoes changes made outside the session's turns",
+              help: "Go back without asking",
               default: false,
             },
           },

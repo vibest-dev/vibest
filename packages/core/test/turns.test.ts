@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { goalOf, outsideTurns, savedOf } from "@vibest/core/session/turns"
+import { blockedBy, goalOf, outsideTurns, recordOf, savedOf } from "@vibest/core/session/turns"
 
 const ref = (executionId: number, moment: string, tree: string) =>
   `refs/vibest/turns/ses_a/${executionId}/${moment} ${tree}`
@@ -54,8 +54,54 @@ describe("Turns", () => {
       ].join("\n"),
     )
 
-    assert.deepStrictEqual(goalOf(saved, null), { turn: 2, tree: "b2", from: { executionId: 3, before: "a0" } })
-    assert.deepStrictEqual(goalOf(saved, 2), { turn: 2, tree: "b0", from: { executionId: 2, before: "b0" } })
+    assert.deepStrictEqual(goalOf(saved, null), {
+      turn: 2,
+      tree: "b2",
+      returning: true,
+      from: { executionId: 3, before: "a0" },
+    })
+    assert.deepStrictEqual(goalOf(saved, 2), {
+      turn: 2,
+      tree: "b0",
+      returning: false,
+      from: { executionId: 2, before: "b0" },
+    })
     assert.isUndefined(goalOf(savedOf(ref(1, "before", "a0")), null))
+  })
+
+  it("leaves a file alone when something unsaved stands in its place or above it", () => {
+    const loose = new Set(["data/cache.db", "logs", "node_modules/a/b.js", "nested/"])
+    const files = ["a.txt", "data", "logs/old.txt", "logs2/old.txt", "nested", "node_modules/a/b.js"]
+    assert.deepStrictEqual(blockedBy(loose, files), ["data", "logs/old.txt", "nested"])
+  })
+
+  it("keeps the files from before the last going back, and those from before an earlier one it replaces", () => {
+    const turn = [ref(1, "before", "a0"), ref(1, "after", "a1"), ref(2, "before", "a1"), ref(2, "after", "a2")]
+    const wentBack = [...turn, ref(2, "back", "b1"), ref(2, "undone", "c1")]
+    const from = { executionId: 1, before: "a0" }
+    const before = { turn: 1, tree: "a0", returning: false, from }
+    const returning = { turn: 2, tree: "c1", returning: true, from }
+
+    const recorded = (refs: ReadonlyArray<string>, goal: typeof before, now: string) => {
+      const { older, returned, before, after } = recordOf(savedOf(refs.join("\n")), goal, now)
+
+      return [older, returned, before, after("b2")]
+    }
+
+    assert.deepStrictEqual(recorded(turn, before, "c1"), [undefined, false, { undone: "c1" }, { back: "b2" }])
+    assert.deepStrictEqual(recorded(wentBack, before, "b1"), [undefined, false, { undone: "c1" }, { back: "b2" }])
+    assert.deepStrictEqual(recorded(wentBack, before, "c2"), [
+      "c1",
+      false,
+      { undone: "c2", "undone-c1": "c1" },
+      { back: "b2" },
+    ])
+    assert.deepStrictEqual(recorded(wentBack, returning, "b1"), [
+      undefined,
+      true,
+      { undone: "c1" },
+      { back: null, undone: null },
+    ])
+    assert.deepStrictEqual(recorded(wentBack, returning, "c2"), [undefined, false, { undone: "c2" }, { back: null }])
   })
 })

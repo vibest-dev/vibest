@@ -23,19 +23,20 @@ type Moment = "before" | "after" | "back" | "undone"
 
 type Saved = Partial<Record<Moment, string>>
 
+type Refs = Readonly<Record<string, string | null>>
+
+type FileChange = Omit<Turn.RestoreFile, "outside">
+
 interface Place {
   readonly directory: string
   readonly index: string
 }
 
 const SAVE_WAIT = "1500 millis"
-const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
+const ALONE = ["-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false"]
 const DIFFS_AT_ONCE = 4
 
 const refsOf = (sessionId: string) => `refs/vibest/turns/${sessionId}`
-
-const refOf = (sessionId: string, executionId: number, moment: Moment) =>
-  `${refsOf(sessionId)}/${executionId}/${moment}`
 
 const LINE = /\/(\d+)\/(before|after|back|undone) ([0-9a-f]+)$/
 
@@ -72,12 +73,22 @@ export const outsideTurns = (
   return [...gaps, [at, now] as const].filter(([a, b]) => a !== b)
 }
 
-const undoOf = (sessionId: string, undone: string | undefined, now: string) =>
-  undone === undefined || undone === now ? null : `vibest turn restore ${sessionId}`
+const parentsOf = (file: string) =>
+  file
+    .split("/")
+    .slice(0, -1)
+    .map((_, i, names) => names.slice(0, i + 1).join("/"))
+
+export const blockedBy = (loose: ReadonlySet<string>, files: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const folders = new Set([...loose].flatMap(parentsOf))
+
+  return files.filter((file) => folders.has(file) || parentsOf(file).some((parent) => loose.has(parent)))
+}
 
 export interface Goal {
   readonly turn: number
   readonly tree: string
+  readonly returning: boolean
   readonly from: { readonly executionId: number; readonly before: string }
 }
 
@@ -85,7 +96,9 @@ export const goalOf = (saved: ReadonlyMap<number, Saved>, executionId: number | 
   if (executionId !== null) {
     const before = saved.get(executionId)?.before
 
-    return before === undefined ? undefined : { turn: executionId, tree: before, from: { executionId, before } }
+    return before === undefined
+      ? undefined
+      : { turn: executionId, tree: before, returning: false, from: { executionId, before } }
   }
 
   const turn = Math.max(...[...saved].flatMap(([id, { undone }]) => (undone === undefined ? [] : [id])))
@@ -93,7 +106,30 @@ export const goalOf = (saved: ReadonlyMap<number, Saved>, executionId: number | 
 
   return undone === undefined
     ? undefined
-    : { turn, tree: undone, from: { executionId: turn + 1, before: back ?? after ?? before ?? undone } }
+    : {
+        turn,
+        tree: undone,
+        returning: true,
+        from: { executionId: turn + 1, before: back ?? after ?? before ?? undone },
+      }
+}
+
+export const recordOf = (saved: ReadonlyMap<number, Saved>, goal: Goal, now: string) => {
+  const last = Math.max(...saved.keys())
+  const { back, undone: earlier } = saved.get(last) ?? {}
+  const undone = back === now && earlier !== undefined ? earlier : now
+  const older = earlier === undone || earlier === goal.tree ? undefined : earlier
+  const returned = goal.returning && undone === goal.tree
+
+  const before = { undone, ...(older !== undefined && { [`undone-${older}`]: older }) }
+
+  const after = (tree: string) => ({
+    ...(!goal.returning && { back: tree }),
+    ...(goal.returning && back !== undefined && { back: null }),
+    ...(returned && { undone: null }),
+  })
+
+  return { last, older, returned, before, after }
 }
 
 const make = Effect.gen(function* () {
@@ -104,7 +140,7 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const reactor = yield* Reactor.make
-  const { git, repository, countsOf, changes } = yield* Vcs.makeGit
+  const { git, repository, countsOf, statuses, changes } = yield* Vcs.makeGit
   const folders = yield* KeyedMutex.make<string>()
   const starting = yield* FiberMap.make<string>()
 
@@ -116,8 +152,18 @@ const make = Effect.gen(function* () {
       : { directory: row.directory, index: layout.turnIndex(row.projectId, row.id) }
   })
 
-  const onIndex = (at: Place, args: ReadonlyArray<string>) =>
-    git(at.directory, [...NO_HOOKS, ...args], { env: { GIT_INDEX_FILE: at.index } })
+  const onIndex = (at: Place, args: ReadonlyArray<string>, stdin?: string) =>
+    git(at.directory, [...ALONE, ...args], {
+      env: { GIT_INDEX_FILE: at.index },
+      ...(stdin !== undefined && { stdin: Stream.encodeText(Stream.make(stdin)) }),
+    })
+
+  const onFiles = (at: Place, args: ReadonlyArray<string>, files: ReadonlyArray<string>) =>
+    files.length === 0
+      ? Effect.void
+      : onIndex(at, [...args, "-z", "--stdin"], files.map((file) => `${file}\0`).join(""))
+
+  const treeOf = (at: Place) => Effect.map(onIndex(at, ["write-tree"]), (tree) => tree.trim())
 
   const copyIndex = Effect.fnUntraced(function* (at: Place) {
     if (yield* fs.exists(at.index)) return
@@ -132,18 +178,31 @@ const make = Effect.gen(function* () {
     yield* copyIndex(at)
     yield* onIndex(at, ["add", "--all"])
 
-    return (yield* onIndex(at, ["write-tree"])).trim()
+    return yield* treeOf(at)
   })
 
-  const keep = (at: Place, ref: string, tree: string) => git(at.directory, [...NO_HOOKS, "update-ref", ref, tree])
+  const updateRefs = (directory: string, lines: string) =>
+    lines === ""
+      ? Effect.void
+      : git(directory, [...ALONE, "update-ref", "--stdin"], { stdin: Stream.encodeText(Stream.make(lines)) })
 
-  const drop = (at: Place, ref: string) => git(at.directory, [...NO_HOOKS, "update-ref", "-d", ref])
+  const record = (at: Place, sessionId: string, turn: number, refs: Refs) =>
+    updateRefs(
+      at.directory,
+      Object.entries(refs)
+        .map(([name, tree]) => {
+          const ref = `${refsOf(sessionId)}/${turn}/${name}`
+
+          return tree === null ? `delete ${ref}\n` : `update ${ref} ${tree}\n`
+        })
+        .join(""),
+    )
 
   const note = (sessionId: string, executionId: number, moment: "before" | "after") =>
     Effect.gen(function* () {
       const at = yield* placeOf(sessionId)
 
-      if (at !== undefined) yield* keep(at, refOf(sessionId, executionId, moment), yield* save(at))
+      if (at !== undefined) yield* record(at, sessionId, executionId, { [moment]: yield* save(at) })
     }).pipe(
       Effect.catchTag("NotInRepository", () => Effect.void),
       folders.withLock(sessionId),
@@ -161,8 +220,7 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => ""),
       )
 
-      if (refs !== "")
-        yield* git(directory, [...NO_HOOKS, "update-ref", "--stdin"], { stdin: Stream.encodeText(Stream.make(refs)) })
+      yield* updateRefs(directory, refs)
     }).pipe(folders.withLock(sessionId))
 
   yield* reactor.on(
@@ -202,42 +260,54 @@ const make = Effect.gen(function* () {
     return turn?.executionId === executionId ? turn : yield* new TurnNotFound({ sessionId, executionId })
   })
 
-  const changed = (
-    at: Place,
-    from: string,
-    to: string,
-    only: "ADMT" | "A" | "D" = "ADMT",
-  ): Effect.Effect<ReadonlyArray<string>> =>
-    from === to
-      ? Effect.succeed([])
-      : git(at.directory, [...Vcs.DIFF, "--name-only", "-z", `--diff-filter=${only}`, from, to]).pipe(
-          Effect.map(Vcs.nul),
-          Effect.orDie,
-        )
+  const changed = (at: Place, from: string, to: string): Effect.Effect<ReadonlyArray<FileChange>> =>
+    from === to ? Effect.succeed([]) : statuses(at.directory, ["--ignore-submodules=all", from, to]).pipe(Effect.orDie)
 
-  const track = (at: Place, files: ReadonlyArray<string>) =>
-    git(at.directory, ["update-index", "--add", "-z", "--stdin"], {
-      env: { GIT_INDEX_FILE: at.index },
-      stdin: Stream.encodeText(Stream.make(files.map((file) => `${file}\0`).join(""))),
-    })
+  const others = (at: Place, ...only: ReadonlyArray<string>) =>
+    Effect.map(onIndex(at, ["ls-files", "--others", "-z", ...only]), (text) => new Set(Vcs.nul(text)))
 
-  const isFile = (file: string) =>
-    fs.stat(file).pipe(
-      Effect.map(({ type }) => type === "File"),
-      Effect.orElseSucceed(() => false),
+  const compare = Effect.fnUntraced(function* (at: Place, tree: string) {
+    const saved = yield* save(at)
+    const files = yield* changed(at, saved, tree)
+    const missing = files.flatMap(({ file, status }) => (status === "added" ? [file] : []))
+
+    if (missing.length === 0) return { now: saved, to: tree, files }
+    const loose = yield* others(at)
+    const blocked = blockedBy(loose, missing)
+
+    yield* onFiles(
+      at,
+      ["update-index", "--add"],
+      missing.filter((file) => loose.has(file)),
     )
 
-  const saveOver = Effect.fnUntraced(function* (at: Place, tree: string) {
-    const now = yield* save(at)
+    const now = yield* treeOf(at)
 
-    const ignored = yield* Effect.filter(yield* changed(at, now, tree, "A"), (file) =>
-      isFile(path.join(at.directory, file)),
+    if (blocked.length === 0) return { now, to: tree, files: yield* changed(at, now, tree) }
+    yield* onIndex(at, ["read-tree", "-m", tree])
+    yield* onFiles(at, ["update-index", "--force-remove"], blocked)
+    const to = yield* treeOf(at)
+    yield* onIndex(at, ["read-tree", "-m", now])
+
+    return { now, to, files: yield* changed(at, now, to) }
+  })
+
+  const heldOnlyBy = Effect.fnUntraced(function* (at: Place, tree: string, now: string, saved: Iterable<Saved>) {
+    const trees = new Set([now, ...[...saved].flatMap((moments) => Object.values(moments))])
+    trees.delete(tree)
+
+    const [first = [], ...rest] = yield* Effect.forEach(
+      trees,
+      (other) =>
+        Effect.map(changed(at, other, tree), (files) =>
+          files.flatMap(({ file, status }) => (status === "deleted" ? [] : [file])),
+        ),
+      { concurrency: DIFFS_AT_ONCE },
     )
 
-    if (ignored.length === 0) return now
-    yield* track(at, ignored)
+    const sets = rest.map((files) => new Set(files))
 
-    return (yield* onIndex(at, ["write-tree"])).trim()
+    return first.filter((file) => sets.every((files) => files.has(file)))
   })
 
   const changesOf = Effect.fnUntraced(function* (at: Place | undefined, saved: Saved | undefined) {
@@ -251,72 +321,66 @@ const make = Effect.gen(function* () {
     }
   })
 
-  const putBack = Effect.fnUntraced(function* (at: Place, now: string, tree: string) {
-    const added = new Set(yield* changed(at, now, tree, "D"))
+  const putBack = Effect.fnUntraced(function* (at: Place, tree: string, files: ReadonlyArray<FileChange>) {
+    const gone = files.flatMap(({ file, status }) => (status === "deleted" ? [file] : []))
     yield* onIndex(at, ["read-tree", "-m", tree])
-    yield* onIndex(at, ["checkout-index", "--all", "--force", "--index", "--quiet"])
-    const loose = Vcs.nul(yield* onIndex(at, ["ls-files", "--others", "--exclude-standard", "-z"]))
-    const removed = loose.filter((file) => added.has(file))
+
+    yield* onFiles(
+      at,
+      ["checkout-index", "--force", "--index", "--quiet"],
+      files.flatMap(({ file, status }) => (status === "deleted" ? [] : [file])),
+    )
+
+    const loose = yield* others(at, "--exclude-standard")
+    const removed = gone.filter((file) => loose.has(file))
 
     if (removed.length > 0) {
-      yield* track(at, removed)
-      yield* onIndex(at, ["read-tree", "-m", "-u", tree])
+      yield* onFiles(at, ["update-index", "--add"], removed)
+      yield* onIndex(at, ["read-tree", "-m", "-u", "--no-sparse-checkout", tree])
     }
 
-    for (const file of removed) added.delete(file)
-
-    return added
+    return removed.length === gone.length ? new Set<string>() : yield* others(at)
   })
 
   const restoreIdle = Effect.fnUntraced(function* (sessionId: Session.Id, executionId: number | null, yes: boolean) {
     const at = yield* placeOf(sessionId)
     const saved = yield* savedAt(at, sessionId)
     const goal = goalOf(saved, executionId)
+    const turnId = executionId ?? goal?.turn
+    const turn = turnId === undefined ? undefined : yield* find(sessionId, turnId)
 
-    if (executionId !== null) yield* find(sessionId, executionId)
-
-    if (at === undefined || goal === undefined) return yield* new TurnUnavailable({ sessionId, executionId })
-    const turn = yield* find(sessionId, goal.turn)
+    if (at === undefined || goal === undefined || turn === undefined)
+      return yield* new TurnUnavailable({ sessionId, executionId })
 
     if ((yield* sessionStore.openExecution(sessionId)) !== undefined)
       return yield* new SessionBusy({ sessionId, message: `${sessionId} is in a turn; no file was changed` })
 
     const sessionIds = yield* sessionStore.otherWorkInDirectory(sessionId, turn.allocatedAt)
 
-    if (sessionIds.length > 0)
-      return yield* new TurnRestoreRefused({ sessionId, executionId, reason: "shared", sessionIds, files: [] })
+    if (sessionIds.length > 0) return yield* new TurnRestoreRefused({ sessionId, executionId, sessionIds })
 
-    const now = yield* saveOver(at, goal.tree).pipe(Effect.orDie)
-    const files = yield* changed(at, now, goal.tree)
-    const gaps = yield* Effect.forEach(outsideTurns(saved, goal.from, now), ([from, to]) => changed(at, from, to))
+    const { now, to, files } = yield* compare(at, goal.tree).pipe(Effect.orDie)
+    const { last, older, returned, before, after } = recordOf(saved, { ...goal, tree: to }, now)
+    const gaps = yield* Effect.forEach(outsideTurns(saved, goal.from, now), ([a, b]) => changed(at, a, b))
+    const outside = new Set(gaps.flatMap((changes) => changes.map(({ file }) => file)))
 
-    const outside = new Set(gaps.flat())
-    const lost = files.filter((file) => outside.has(file))
-
-    if (lost.length > 0 && !yes)
-      return yield* new TurnRestoreRefused({ sessionId, executionId, reason: "changed", sessionIds: [], files: lost })
-
-    if (files.length === 0)
-      return { sessionId, executionId, files, undo: undoOf(sessionId, goalOf(saved, null)?.tree, now) }
-
-    const last = Math.max(...saved.keys())
-    const { back, undone: earlier } = saved.get(last) ?? {}
-    const undone = back === now && earlier !== undefined ? earlier : now
-    const returned = executionId === null && undone === goal.tree
-    yield* keep(at, refOf(sessionId, last, "undone"), undone).pipe(Effect.orDie)
-    const left = yield* putBack(at, now, goal.tree).pipe(Effect.orDie)
-    const after = yield* save(at).pipe(Effect.orDie)
-
-    if (executionId !== null) yield* keep(at, refOf(sessionId, last, "back"), after).pipe(Effect.orDie)
-    else if (back !== undefined) yield* drop(at, refOf(sessionId, last, "back")).pipe(Effect.orDie)
-
-    if (returned) yield* drop(at, refOf(sessionId, last, "undone")).pipe(Effect.orDie)
-
-    return {
+    const answer: Turn.Restore = {
       sessionId,
       executionId,
-      files: files.filter((file) => !left.has(file)),
-      undo: returned ? null : undoOf(sessionId, undone, after),
+      files: files.map(({ file, status }) => ({ file, status, outside: outside.has(file) })),
+      older: older === undefined ? [] : yield* heldOnlyBy(at, older, now, saved.values()),
+      undo: null,
+    }
+
+    if (!yes || files.length === 0) return answer
+    yield* record(at, sessionId, last, before).pipe(Effect.orDie)
+    const left = yield* putBack(at, to, files).pipe(Effect.orDie)
+    yield* record(at, sessionId, last, after(yield* save(at).pipe(Effect.orDie))).pipe(Effect.orDie)
+
+    return {
+      ...answer,
+      files: answer.files.filter(({ file, status }) => status !== "deleted" || !left.has(file)),
+      undo: returned ? null : `vibest turn restore ${sessionId}`,
     }
   })
 

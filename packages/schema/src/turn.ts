@@ -3,6 +3,7 @@ import { Schema } from "effect"
 import { GuidedError } from "./error.ts"
 import { Execution, Id } from "./session.ts"
 import { Text } from "./text.ts"
+import { Vcs } from "./vcs.ts"
 
 export * as Turn from "./turn.ts"
 
@@ -28,19 +29,38 @@ export type Info = typeof Info.Type
 
 export const RestoreInput = Schema.Struct({
   executionId: Schema.optional(Schema.Number),
-  yes: Schema.optional(Schema.Boolean),
+  yes: Schema.optional(Schema.Boolean).annotateKey({
+    description: "Change the files. Without it no file is changed, and the answer lists those that would be",
+  }),
 }).annotate({ identifier: "TurnRestoreInput" })
 
-export const Restored = Schema.Struct({
+export const RestoreFile = Schema.Struct({
+  file: Schema.String,
+  status: Vcs.ChangeStatus.annotateKey({
+    description: "What going back does: added and modified write the file, deleted removes it",
+  }),
+  outside: Schema.Boolean.annotateKey({ description: "Whether it was changed outside the session's turns" }),
+}).annotate({ identifier: "TurnRestoreFile" })
+
+export type RestoreFile = typeof RestoreFile.Type
+
+export const Restore = Schema.Struct({
   sessionId: Id,
   executionId: Schema.NullOr(Schema.Number),
-  files: Schema.Array(Schema.String),
-  undo: Schema.NullOr(Schema.String).annotateKey({
-    description: "The command that returns the files to what they were before going back; null when they are that",
+  files: Schema.Array(RestoreFile).annotateKey({
+    description: "With yes the files that were written or removed, without it those that would be",
   }),
-}).annotate({ identifier: "TurnRestored" })
+  older: Schema.Array(Schema.String).annotateKey({
+    description:
+      "Files as only the state from before an earlier going back holds them. The command in undo does not return to that state; Git keeps it as the ref undone-<tree> of the last turn",
+  }),
+  undo: Schema.NullOr(Schema.String).annotateKey({
+    description:
+      "The command that returns the files to what they were before going back; null when no file was changed and when this returned to them",
+  }),
+}).annotate({ identifier: "TurnRestore" })
 
-export type Restored = typeof Restored.Type
+export type Restore = typeof Restore.Type
 
 export class TurnNotFound extends GuidedError<TurnNotFound>()(
   "TurnNotFound",
@@ -82,21 +102,12 @@ export class TurnRestoreRefused extends GuidedError<TurnRestoreRefused>()(
   {
     sessionId: Schema.String,
     executionId: Schema.NullOr(Schema.Number),
-    reason: Schema.Literals(["shared", "changed"]),
     sessionIds: Schema.Array(Schema.String),
-    files: Schema.Array(Schema.String),
   },
   409,
-  (e) =>
-    e.reason === "shared"
-      ? {
-          message: `another session worked in the folder of ${e.sessionId} since ${sinceOf(e.executionId)}, and going back would undo its work too:\n\n${listed(e.sessionIds)}`,
-          action: "Undo the changes by hand; no file was changed.",
-          actionBy: "user",
-        }
-      : {
-          message: `files changed outside the turns of ${e.sessionId} since ${sinceOf(e.executionId)}, and going back would undo those changes:\n\n${listed(e.files)}`,
-          action: `Pass --yes to go back all the same (\`vibest turn restore ${e.sessionId}${e.executionId === null ? "" : ` ${e.executionId}`} --yes\`); no file was changed.`,
-          actionBy: "user",
-        },
+  (e) => ({
+    message: `another session worked in the folder of ${e.sessionId} since ${sinceOf(e.executionId)}, and going back would undo its work too:\n\n${listed(e.sessionIds)}`,
+    action: "Undo the changes by hand; no file was changed.",
+    actionBy: "user",
+  }),
 ) {}

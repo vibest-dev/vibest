@@ -30,7 +30,7 @@ const CONFIG = ["--no-optional-locks", "-c", "core.quotepath=false"]
 const CREATED_FROM = "branch: Created from "
 const DEFAULT_CONTEXT = 3
 const DIFFERS = [0, 1]
-export const DIFF = ["diff", "--no-ext-diff", "--no-renames"]
+const DIFF = ["diff", "--no-ext-diff", "--no-renames"]
 
 interface Item {
   readonly file: string
@@ -118,14 +118,19 @@ export const makeGit = Effect.gen(function* () {
   const countsOf = (directory: string, range: ReadonlyArray<string>) =>
     Effect.map(git(directory, [...DIFF, "--numstat", "-z", ...range]), numstat)
 
+  const statuses = (directory: string, range: ReadonlyArray<string>) =>
+    Effect.map(git(directory, [...DIFF, "--name-status", "-z", ...range]), (text) =>
+      nul(text).flatMap((entry, index, all) =>
+        index % 2 === 0 && all[index + 1] !== undefined ? [{ file: all[index + 1]!, status: statusOf(entry) }] : [],
+      ),
+    )
+
   const changes = Effect.fn("Vcs.changes")(function* (
     directory: string,
     range: ReadonlyArray<string>,
     context = DEFAULT_CONTEXT,
   ) {
-    const items = nul(yield* git(directory, [...DIFF, "--name-status", "-z", ...range])).flatMap((entry, index, all) =>
-      index % 2 === 0 && all[index + 1] !== undefined ? [{ code: entry, file: all[index + 1]! }] : [],
-    )
+    const items = yield* statuses(directory, range)
 
     if (items.length === 0) return []
     const counts = yield* countsOf(directory, range)
@@ -136,12 +141,12 @@ export const makeGit = Effect.gen(function* () {
         file: item.file,
         patch: patches.get(item.file) ?? "",
         ...(counts.get(item.file) ?? { additions: 0, deletions: 0 }),
-        status: statusOf(item.code),
+        status: item.status,
       })),
     )
   })
 
-  return { git, repository, countsOf, changes }
+  return { git, repository, countsOf, statuses, changes }
 })
 
 export const layer = Layer.effect(
