@@ -329,7 +329,7 @@ permissions granted, so it asks for none.
 
 ## S97. Text while it is written
 
-`experimental.session.transcript.live` (the user only) follows one session: a stream of the text and reasoning its agent
+`experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent
 is writing and the transcript does not have yet. An item holds all of it and takes the place of the last one, about five
 times a second; a client that opens the session midway gets what is there. An item without parts says that the transcript
 has the text now: the client reads on and drops what it showed. The views show it under the conversation, reasoning as

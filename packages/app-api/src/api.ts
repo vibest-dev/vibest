@@ -404,7 +404,7 @@ export const promiseApi = (
     ): Promise<void> =>
       runtime.runPromise(
         Effect.flatMap(VibestClient, (client) =>
-          client["server.session"]["experimental.session.transcript.live"]({ params: { sessionId } }),
+          client["server.session"]["experimental.session.live"]({ params: { sessionId } }),
         ).pipe(
           Effect.flatMap((stream) => Stream.runForEach(stream, (live) => Effect.sync(() => each(live)))),
           on(target(environmentId)),

@@ -584,8 +584,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             : yield* transcript.part(resolved, query.part)
         }),
       )
-      .handle("experimental.session.transcript.live", ({ params: { sessionId: id } }) =>
-        Effect.map(personSession("experimental.session.transcript.live", id), writing.watch),
+      .handle("experimental.session.live", ({ params: { sessionId: id } }) =>
+        Effect.map(personSession("experimental.session.live", id), writing.watch),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {

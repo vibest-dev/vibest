@@ -507,7 +507,7 @@ const checks: ReadonlyArray<Check> = [
         const claude = await worker("claude")
         const written = path.join(w.root, "written")
 
-        const following = Bun.spawn([binary, "api", "experimental.session.transcript.live", "--session-id", claude], {
+        const following = Bun.spawn([binary, "api", "experimental.session.live", "--session-id", claude], {
           cwd: w.repository,
           env: w.env(env),
           stdin: "ignore",
