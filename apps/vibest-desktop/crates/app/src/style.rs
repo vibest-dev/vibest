@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::component::highlighter::HighlightTheme;
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
 use gpui_kit::{App, Global, Hsla, Rems, SharedString, Window, rems, rgba};
 use serde_json::json;
@@ -144,7 +145,7 @@ fn config(p: &Palette, mode: ThemeMode, look: &Look) -> ThemeConfig {
         "warning.background": h(p.blocked),
         "info.background": h(p.working),
     });
-    serde_json::from_value(json!({
+    let mut config: ThemeConfig = serde_json::from_value(json!({
         "name": format!("vibest {}", if mode.is_dark() { "dark" } else { "light" }),
         "mode": mode,
         "font.family": look.sans,
@@ -155,7 +156,17 @@ fn config(p: &Palette, mode: ThemeMode, look: &Look) -> ThemeConfig {
         "radius.lg": RADIUS as usize,
         "colors": colors,
     }))
-    .expect("a Kit theme config")
+    .expect("a Kit theme config");
+    // A theme without colours for code leaves the ones of the theme before.
+    let mut code = match mode.is_dark() {
+        true => HighlightTheme::default_dark(),
+        false => HighlightTheme::default_light(),
+    }
+    .style
+    .clone();
+    code.editor_background = Some(color(p.background));
+    config.highlight = Some(code);
+    config
 }
 
 /// Draws the interface with this look from now on.

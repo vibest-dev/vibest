@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Action, AnyElement, App, AppContext as _, Bounds, Context, CursorStyle, Div, DragMoveEvent, Empty, Entity,
@@ -15,7 +15,7 @@ use gpui_kit::{
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
 
-use super::terminal::TerminalPane;
+use super::terminal::{TerminalPane, place_of};
 use crate::store::{PanelMode, Store, TerminalChosen};
 use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled};
 use crate::ui::chat::ChatView;
@@ -28,6 +28,9 @@ pub struct TabPanes {
     panes: HashMap<String, Entity<TerminalPane>>,
     /// The conversations shown so far, by the same key.
     chats: HashMap<String, Entity<ChatView>>,
+    /// The keyboard is for the next pane that can take it: after a start, when the person chose one, and when the one
+    /// that had it is gone. It is not once the person is in a field or a dialog.
+    wants_keyboard: bool,
     dragged: Option<Dragged>,
     _following: Task<()>,
 }
@@ -40,10 +43,14 @@ struct Dragged {
 
 impl TabPanes {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe_in(&store, window, |this, _, window, cx| this.follow(false, window, cx))
-            .detach();
+        cx.observe_in(&store, window, |this, _, window, cx| {
+            let typing = window.has_focused_input(cx) || window.has_active_dialog(cx);
+            this.wants_keyboard &= !typing;
+            this.follow(window, cx);
+        })
+        .detach();
         cx.subscribe_in(&store, window, |this, _, _: &TerminalChosen, window, cx| {
-            this.follow(true, window, cx);
+            this.choose(window, cx);
         })
         .detach();
         let mut panes = Self {
@@ -51,10 +58,17 @@ impl TabPanes {
             store,
             panes: HashMap::new(),
             chats: HashMap::new(),
+            wants_keyboard: true,
             dragged: None,
         };
-        panes.follow(false, window, cx);
+        panes.follow(window, cx);
         panes
+    }
+
+    /// Gives the keyboard to the pane of the tab on screen that had it last.
+    fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.wants_keyboard = true;
+        self.follow(window, cx);
     }
 
     fn has_focus(&self, window: &Window, cx: &App) -> bool {
@@ -62,8 +76,9 @@ impl TabPanes {
             || self.chats.values().any(|chat| chat.read(cx).has_focus(window, cx))
     }
 
-    /// Lets go of the panes that are gone. Whether one of them had the keyboard.
-    fn close_gone(&mut self, window: &Window, cx: &App) -> bool {
+    /// Lets go of the panes that are gone. Whether one of them had the keyboard. A pane in whose terminal a session was
+    /// started goes on as the session's.
+    fn close_gone(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
         let store = self.store.read(cx);
         let tabs = store.groups().iter().flat_map(|group| store.tabs(&group.key));
         let open: HashSet<String> = tabs
@@ -73,15 +88,24 @@ impl TabPanes {
             })
             .collect();
         let had_keyboard = self.has_focus(window, cx);
-        self.panes.retain(|key, _| open.contains(key));
         self.chats.retain(|key, _| open.contains(key));
+        let gone: Vec<_> = self.panes.extract_if(|key, _| !open.contains(key)).collect();
+        for (_, pane) in gone {
+            let place = pane.read(cx).place(cx);
+            let new = |key: &&String| !self.panes.contains_key(*key) && place_of(key, store).as_ref() == place;
+            if let Some(key) = open.iter().filter(|_| place.is_some()).find(new).cloned() {
+                self.panes.insert(key, pane);
+            }
+        }
+        for (key, pane) in &self.panes {
+            pane.update(cx, |pane, _| pane.rename(key));
+        }
         had_keyboard && !self.has_focus(window, cx)
     }
 
     /// Shows the panes of the tab on screen, which are made the first time, and tells the others that they are not.
-    /// `chosen` gives one the keyboard, as the end of the one that had it does.
-    fn follow(&mut self, chosen: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let chosen = self.close_gone(window, cx) || chosen;
+    fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.wants_keyboard |= self.close_gone(window, cx);
         cx.notify();
         let store = self.store.read(cx);
         let tab = store.tab().filter(|_| store.panel_mode() != PanelMode::Panel);
@@ -103,8 +127,9 @@ impl TabPanes {
                 .chats
                 .entry(key.into())
                 .or_insert_with(|| cx.new(|cx| ChatView::new(store, key.into(), conversation, window, cx)));
-            if chosen && layout.as_ref().is_some_and(|layout| layout.focused() == key) {
+            if self.wants_keyboard && layout.as_ref().is_some_and(|layout| layout.focused() == key) {
                 chat.update(cx, |chat, cx| chat.focus(window, cx));
+                self.wants_keyboard = false;
             }
         }
         for key in shown {
@@ -113,11 +138,11 @@ impl TabPanes {
                 .panes
                 .entry(key.into())
                 .or_insert_with(|| cx.new(|cx| TerminalPane::new(store, key.into(), window, cx)));
-            let has_keyboard = layout.as_ref().is_some_and(|layout| layout.focused() == key);
+            let gets_keyboard = self.wants_keyboard && layout.as_ref().is_some_and(|layout| layout.focused() == key);
             pane.update(cx, |pane, cx| {
                 pane.show(window, cx);
-                if chosen && has_keyboard {
-                    pane.focus(window, cx);
+                if gets_keyboard {
+                    self.wants_keyboard = !pane.focus(window, cx);
                 }
             });
         }
@@ -126,7 +151,7 @@ impl TabPanes {
     /// Rearranges the tab on screen, and gives the keyboard to the pane that has it then.
     fn arrange(&mut self, change: impl FnOnce(&mut SplitLayout), window: &mut Window, cx: &mut Context<Self>) {
         self.change(change, cx);
-        self.follow(true, window, cx);
+        self.choose(window, cx);
     }
 
     fn change(&self, change: impl FnOnce(&mut SplitLayout), cx: &mut Context<Self>) {

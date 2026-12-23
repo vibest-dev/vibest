@@ -5,6 +5,7 @@ mod changes;
 mod chat;
 mod feedback;
 mod files;
+mod hidden;
 mod hub;
 mod keys;
 mod library;
@@ -24,6 +25,7 @@ mod tabs;
 mod terminals;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui_kit::base::Root;
@@ -31,7 +33,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, ElementId, Entity, TestAppContext, Window, WindowHandle, px, size};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
-use vibest_desktop::exec::{Exec, Output};
+use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::keys::Keys;
 use vibest_desktop::live::{Live, Snapshot};
@@ -162,6 +164,22 @@ fn open(
         Root::new(shell, window, cx)
     });
     (window, shown.unwrap())
+}
+
+/// Machines whose programs answer with `answer`, and how many of the commands that ran were `such` ones.
+pub fn counted(
+    answer: impl Fn(&Command) -> Output + Send + Sync + 'static,
+    such: impl Fn(&Command) -> bool + Send + Sync + 'static,
+) -> (Exec, Arc<AtomicUsize>) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let counted = count.clone();
+    let exec = Exec::fake(move |command| {
+        if such(command) {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        answer(command)
+    });
+    (exec, counted)
 }
 
 #[track_caller]
