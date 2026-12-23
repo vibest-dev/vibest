@@ -75,12 +75,12 @@ impl ChatView {
                 result,
                 answer,
             } => ended(key, *milliseconds, *outcome, result, answer.as_deref(), p),
-            Line::Working { started_at, doing } => h_flex()
+            Line::Working { started_at } => h_flex()
                 .h(scaled(STRIP))
                 .px(scaled(CONTROL_INSET_X))
                 .gap(scaled(INLINE_GAP_TIGHT))
                 .text_color(color(p.muted))
-                .child(ShimmerText::new(doing.clone().unwrap_or_else(|| "Working".into())).id("chat-working"))
+                .child(ShimmerText::new("Working").id("chat-working"))
                 .child(format!("· {}", duration(now() - started_at)))
                 .into_any_element(),
         };
@@ -100,9 +100,8 @@ impl ChatView {
                 Sender::Session {
                     environment_id,
                     session_id,
-                    harness,
                     title,
-                } => self.agents_message(at, key, message, [environment_id, session_id, harness, title], cx),
+                } => self.agents_message(at, key, message, [environment_id, session_id, title], cx),
                 Sender::System { name } => self.system_message(at, key, message, name, cx),
             },
             Item::Text { text, .. } => {
@@ -113,14 +112,14 @@ impl ChatView {
                     .py(scaled(INLINE_GAP_TIGHT + 2.))
                     .into_any_element()
             }
-            Item::Reasoning { text, seconds, .. } => {
-                let words = match seconds {
-                    Some(seconds) => format!("Thought for {}", duration(seconds * 1000)),
-                    None => "Thinking…".into(),
-                };
+            Item::Reasoning { text, .. } => {
+                let chat = self.conversation.read(cx).chat();
+                let turn = &chat.turns[self.rows.turn_of(at)];
+                let thinking = turn.ended_at.is_none() && turn.items.last().is_some_and(|last| last.id() == key);
+                let words = if thinking { "Thinking…" } else { "Thought" };
                 let strip = Strip {
                     glyph: sign("mods/chat/lightbulb.svg", p),
-                    words: says(key, &words, seconds.is_none()),
+                    words: says(key, words, thinking),
                     end: None,
                     opens: text.is_some(),
                 };
@@ -243,10 +242,13 @@ impl ChatView {
         at: usize,
         key: &str,
         message: &Message,
-        [environment_id, session_id, harness, title]: [&String; 4],
+        [environment_id, session_id, title]: [&String; 3],
         cx: &Context<Self>,
     ) -> AnyElement {
         let p = palette(cx);
+        let mut sessions = self.store.read(cx).snapshot().state.sessions.iter();
+        let session = sessions.find(|session| session.is(environment_id, session_id));
+        let harness = session.map_or("", |session| session.session.harness.as_str());
         let (environment_id, session_id) = (environment_id.clone(), session_id.clone());
         let open = Store::on(&self.store, move |store, cx| {
             store.open_session(&environment_id, &session_id, cx)

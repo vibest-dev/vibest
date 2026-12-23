@@ -95,8 +95,8 @@ fn a_message_waits_while_the_agent_works_and_goes_in_at_once_with_cmd(cx: &mut T
 #[gpui_kit::test]
 fn a_waiting_message_is_sent_now_or_taken_back_into_the_field(cx: &mut TestAppContext) {
     let (window, _, conversation) = open(cx, "Drag the split");
-    click(cx, window, "waiting-send-w1");
-    click(cx, window, "waiting-back-w3");
+    click(cx, window, "waiting-send-1");
+    click(cx, window, "waiting-back-3");
     assert_eq!(waiting(cx, &conversation).len(), 1);
     frame(cx, window);
     write(cx, window, " And the one about tabs.");

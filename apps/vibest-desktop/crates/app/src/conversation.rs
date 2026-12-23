@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::{Context, EventEmitter};
-use serde::Deserialize as _;
+use serde::Deserialize;
 use serde_json::Value;
 use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult, Waiting};
 use vibest_state::project_tabs::session_tab_key;
+use vibest_state::transcript::{Queued, Transcript, chat};
 
 use crate::live::now;
 
@@ -56,7 +57,6 @@ impl Conversation {
                 ended_at: None,
                 outcome: Outcome::Done,
                 error: None,
-                doing: None,
                 result: TurnResult::default(),
                 items: vec![],
             });
@@ -97,14 +97,25 @@ impl Conversation {
     }
 }
 
+/// A session's conversation in a fixture, as vibestd answers it.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Fixture {
+    transcript: Transcript,
+    queue: Vec<Queued>,
+}
+
 /// The conversations a fixture has, by the key of their session's tab.
 pub fn in_fixture(fixture: &Value) -> HashMap<String, Chat> {
     let chats = fixture["chats"].as_object().into_iter().flatten();
     let of_environment = chats.flat_map(|(environment_id, chats)| {
         let chats = chats.as_object().into_iter().flatten();
-        chats.map(move |(session_id, chat)| {
-            let chat = Chat::deserialize(chat).unwrap_or_else(|e| panic!("the chat of {session_id}: {e}"));
-            (session_tab_key(environment_id, session_id), chat)
+        chats.map(move |(session_id, value)| {
+            let read = Fixture::deserialize(value).unwrap_or_else(|e| panic!("the chat of {session_id}: {e}"));
+            (
+                session_tab_key(environment_id, session_id),
+                chat(&read.transcript, &read.queue),
+            )
         })
     });
     of_environment.collect()

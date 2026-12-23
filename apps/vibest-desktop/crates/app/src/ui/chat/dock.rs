@@ -334,7 +334,14 @@ impl Dock {
         };
         let from = match &waiting.from {
             Sender::Person => None,
-            Sender::Session { harness, title, .. } => {
+            Sender::Session {
+                environment_id,
+                session_id,
+                title,
+            } => {
+                let mut sessions = self.store.read(cx).snapshot().state.sessions.iter();
+                let session = sessions.find(|session| session.is(environment_id, session_id));
+                let harness = session.map_or("", |session| session.session.harness.as_str());
                 let tile = harness_tile(harness, HARNESS_TILE, None, color(p.background)).into_any_element();
                 Some((Some(tile), title))
             }

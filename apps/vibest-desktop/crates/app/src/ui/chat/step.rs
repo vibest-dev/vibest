@@ -51,19 +51,15 @@ fn words(kind: &StepKind) -> Words {
         code,
         place,
     };
-    let file = |glyph, verb, path: &str, lines: Option<&String>| {
+    let file = |glyph, verb, path: &str| {
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let place = lines.map(|lines| format!("lines {lines}"));
-        words(glyph, verb, name, true, Some(place.unwrap_or_else(|| folder.into())))
+        words(glyph, verb, name, true, Some(folder.into()))
     };
     match kind {
         StepKind::Command { command, .. } => words("terminal", "", command, true, None),
-        StepKind::Edit { path, .. } => file("square-pen", "", path, None),
-        StepKind::Read { path, lines } => file("file-text", "Read", path, lines.as_ref()),
-        StepKind::Search { pattern, folder, .. } => {
-            let place = folder.as_ref().map(|folder| format!("in {folder}"));
-            words("search", "Searched", pattern, true, place)
-        }
+        StepKind::Edit { path, .. } => file("square-pen", "", path),
+        StepKind::Read { path } => file("file-text", "Read", path),
+        StepKind::Search { pattern } => words("search", "Searched", pattern, true, None),
         StepKind::Web { target } => words("mods/chat/globe.svg", "Looked up", target, false, None),
         StepKind::Tasks { .. } => words("mods/chat/list-checks.svg", "", "Tasks", false, None),
         StepKind::Agent { title, .. } | StepKind::Other { title } => {
@@ -247,12 +243,6 @@ fn end(step: &Step, p: &Palette) -> Option<AnyElement> {
             let counts = h_flex().gap(scaled(INLINE_GAP_TIGHT));
             Some(counts.children(line_counts(*added, *removed, p)).into_any_element())
         }
-        (
-            _,
-            StepKind::Search {
-                matches: Some(matches), ..
-            },
-        ) => plain(count(*matches, "match", "matches")),
         (_, StepKind::Tasks { tasks }) => plain(tasks_done(tasks)),
         (_, StepKind::Command { .. }) => took.and_then(plain),
         _ => None,

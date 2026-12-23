@@ -4,10 +4,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use serde::Deserialize;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chat {
     /// The first one first; the last one may still go on.
     pub turns: Vec<Turn>,
@@ -16,26 +13,19 @@ pub struct Chat {
 }
 
 /// What follows from one message, or from several that went in together.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Turn {
     pub id: String,
     pub started_at: i64,
     pub ended_at: Option<i64>,
-    #[serde(default)]
     pub outcome: Outcome,
     /// Why it failed.
     pub error: Option<String>,
-    /// What the agent does now.
-    pub doing: Option<String>,
-    #[serde(default)]
     pub result: TurnResult,
-    #[serde(default)]
     pub items: Vec<Arc<Item>>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Outcome {
     #[default]
     Done,
@@ -43,8 +33,7 @@ pub enum Outcome {
     Stopped,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TurnResult {
     pub files: usize,
     pub added: usize,
@@ -53,8 +42,7 @@ pub struct TurnResult {
     pub failed: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
     Message(Message),
     /// The agent's words, as Markdown.
@@ -64,10 +52,8 @@ pub enum Item {
     },
     Reasoning {
         id: String,
-        /// None when the harness does not give it away.
+        /// None when the page does not have it.
         text: Option<Arc<str>>,
-        /// None while it goes on.
-        seconds: Option<i64>,
     },
     Step(Step),
     /// Something that happened to the conversation, such as a compaction.
@@ -77,18 +63,15 @@ pub enum Item {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Message {
     pub id: String,
-    #[serde(default)]
     pub from: Sender,
     pub text: Arc<str>,
     pub sent_at: i64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Sender {
     #[default]
     Person,
@@ -96,7 +79,6 @@ pub enum Sender {
     Session {
         environment_id: String,
         session_id: String,
-        harness: String,
         title: String,
     },
     /// Vibest itself or a plugin, by name.
@@ -104,22 +86,18 @@ pub enum Sender {
 }
 
 /// One tool call.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub id: String,
-    #[serde(default)]
     pub state: StepState,
     pub started_at: Option<i64>,
     pub ended_at: Option<i64>,
     /// What opens below it: a command's output, an edit's patch, the text that was read.
     pub detail: Option<Arc<str>>,
-    #[serde(flatten)]
     pub kind: StepKind,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StepState {
     /// For the person's permission.
     Waiting,
@@ -130,8 +108,7 @@ pub enum StepState {
     Stopped,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StepKind {
     Command {
         command: String,
@@ -140,20 +117,14 @@ pub enum StepKind {
     },
     Edit {
         path: String,
-        #[serde(default)]
         added: usize,
-        #[serde(default)]
         removed: usize,
     },
     Read {
         path: String,
-        /// Such as "1–120".
-        lines: Option<String>,
     },
     Search {
         pattern: String,
-        folder: Option<String>,
-        matches: Option<usize>,
     },
     Web {
         /// The address, or what was searched for.
@@ -173,16 +144,13 @@ pub enum StepKind {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatTask {
     pub text: String,
-    #[serde(default)]
     pub state: TaskState,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TaskState {
     #[default]
     Open,
@@ -190,11 +158,9 @@ pub enum TaskState {
     Done,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Waiting {
     pub id: String,
-    #[serde(default)]
     pub from: Sender,
     pub text: String,
 }
@@ -285,7 +251,6 @@ pub enum Line {
     },
     Working {
         started_at: i64,
-        doing: Option<String>,
     },
 }
 
@@ -372,7 +337,6 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             format!("{}/working", turn.id),
             Line::Working {
                 started_at: turn.started_at,
-                doing: turn.doing.clone(),
             },
         )),
         None => {}
@@ -522,22 +486,30 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::transcript::{Transcript, chat};
 
-    fn turn(ended: bool, items: Value) -> Turn {
-        let ended_at = ended.then_some(252_000);
-        serde_json::from_value(json!({ "id": "t1", "startedAt": 0, "endedAt": ended_at, "items": items })).unwrap()
-    }
-
-    fn items() -> Value {
-        json!([
-            { "type": "message", "id": "m1", "text": "Split the tab", "sentAt": 0 },
-            { "type": "text", "id": "x1", "text": "I'll look." },
-            { "type": "step", "id": "s1", "kind": "read", "path": "a.rs" },
-            { "type": "reasoning", "id": "r1", "seconds": 3 },
-            { "type": "step", "id": "s2", "kind": "search", "pattern": "Pane" },
-            { "type": "step", "id": "s3", "kind": "edit", "path": "a.rs", "added": 3 },
-            { "type": "text", "id": "x2", "text": "Done." },
-        ])
+    fn turn(ended: bool) -> Turn {
+        let tool = |id: &str, kind: &str, title: &str| -> Value {
+            json!({ "type": "dynamic-tool", "toolCallId": id, "state": "output-available", "output": "",
+                "callProviderMetadata": { "vibest": { "title": title, "kind": kind } } })
+        };
+        let transcript = json!({
+            "messages": [
+                { "id": "m1", "role": "user", "metadata": { "executionId": 1 },
+                  "parts": [{ "type": "text", "text": "Split the tab" }] },
+                { "id": "a", "role": "assistant", "metadata": { "executionId": 1 }, "parts": [
+                    { "type": "text", "text": "I'll look." },
+                    tool("s1", "read", "a.rs"),
+                    { "type": "reasoning", "text": "" },
+                    tool("s2", "search", "Pane"),
+                    tool("s3", "edit", "a.rs"),
+                    { "type": "text", "text": "Done." },
+                ] },
+            ],
+            "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": ended.then_some(252_000) }],
+        });
+        let transcript: Transcript = serde_json::from_value(transcript).unwrap();
+        chat(&transcript, &[]).turns.remove(0)
     }
 
     fn keys(rows: &[Row]) -> Vec<&str> {
@@ -546,34 +518,37 @@ mod tests {
 
     #[test]
     fn a_turn_that_goes_on_shows_its_steps_and_puts_looks_in_one_line() {
-        let rows = turn_rows(&turn(false, items()), |_| false);
-        assert_eq!(keys(&rows), ["m1", "x1", "s1/group", "s3", "x2", "t1/working"]);
+        let rows = turn_rows(&turn(false), |_| false);
+        assert_eq!(keys(&rows), ["m1", "a/0", "s1/group", "s3", "a/5", "turn-1/working"]);
         let Line::Group { title, .. } = &rows[2].line else {
             panic!("{:?}", rows[2])
         };
         assert_eq!(title, "Read 1 file, searched 1 time");
-        let rows = turn_rows(&turn(false, items()), |key| key == "s1/group");
-        assert_eq!(keys(&rows)[2..6], ["s1/group", "s1", "r1", "s2"]);
+        let rows = turn_rows(&turn(false), |key| key == "s1/group");
+        assert_eq!(keys(&rows)[2..6], ["s1/group", "s1", "a/2", "s2"]);
         assert!(rows[3].inside && !rows[6].inside);
     }
 
     #[test]
     fn a_turn_that_is_over_shows_its_answer_and_folds_the_rest() {
-        let rows = turn_rows(&turn(true, items()), |_| false);
-        assert_eq!(keys(&rows), ["m1", "t1/worked", "x2", "t1/end"]);
+        let rows = turn_rows(&turn(true), |_| false);
+        assert_eq!(keys(&rows), ["m1", "turn-1/worked", "a/5", "turn-1/end"]);
         let Line::Worked { title, .. } = &rows[1].line else {
             panic!("{:?}", rows[1])
         };
         assert_eq!(title, "Worked for 4m 12s · 3 steps");
-        let rows = turn_rows(&turn(true, items()), |key| key == "t1/worked");
-        assert_eq!(keys(&rows), ["m1", "t1/worked", "x1", "s1/group", "s3", "x2", "t1/end"]);
+        let rows = turn_rows(&turn(true), |key| key == "turn-1/worked");
+        assert_eq!(
+            keys(&rows),
+            ["m1", "turn-1/worked", "a/0", "s1/group", "s3", "a/5", "turn-1/end"]
+        );
     }
 
     #[test]
     fn a_change_touches_only_the_lines_that_differ() {
         let mut rows = Rows::default();
-        rows.set(0, turn_rows(&turn(true, items()), |_| false));
-        let mut live = turn(false, items());
+        rows.set(0, turn_rows(&turn(true), |_| false));
+        let mut live = turn(false);
         live.id = "t2".into();
         assert_eq!(
             rows.set(1, turn_rows(&live, |_| false)),
@@ -584,7 +559,7 @@ mod tests {
             }
         );
         live.items[6] = Arc::new(Item::Text {
-            id: "x2".into(),
+            id: "a/5".into(),
             text: "Done. The tab".into(),
         });
         assert_eq!(
@@ -604,6 +579,6 @@ mod tests {
                 changed: vec![]
             }
         );
-        assert_eq!(keys(&rows.all()[4..]), ["m1", "t2/worked", "x2", "t2/end"]);
+        assert_eq!(keys(&rows.all()[4..]), ["m1", "t2/worked", "a/5", "t2/end"]);
     }
 }
