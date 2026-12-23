@@ -11,12 +11,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use gpui_kit::{App, Context, Entity, EventEmitter, Window};
+use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Window};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
+use vibest_state::chat::Chat;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{ProjectGroup, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
@@ -28,6 +29,7 @@ use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
 
+use crate::conversation::Conversation;
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
@@ -68,8 +70,12 @@ impl PanelMode {
     }
 }
 
-/// The person chose the tab or the start page on screen: its terminal, or its box, takes the keyboard.
+/// The person chose the tab or the start page on screen: its terminal, its conversation's field, or its box, takes the
+/// keyboard.
 pub struct TerminalChosen;
+
+/// The name of the tabs kept in state.json whose session shows its terminal and not its conversation.
+const IN_TERMINAL: &str = "inTerminal";
 
 pub struct Store {
     snapshot: Arc<Snapshot>,
@@ -104,6 +110,8 @@ pub struct Store {
     sidebar_width: f32,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    /// The conversations that can be shown, by the key of their session's tab.
+    conversations: HashMap<String, Entity<Conversation>>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -134,6 +142,7 @@ impl Store {
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             kept: Saved::new(),
+            conversations: HashMap::new(),
         };
         store.derive();
         store
@@ -390,6 +399,44 @@ impl Store {
     /// The conversation on screen.
     pub fn session(&self) -> Option<&Session> {
         session_of(self.group()?, self.tab()?)
+    }
+
+    pub fn set_chats(&mut self, chats: HashMap<String, Chat>, cx: &mut Context<Self>) {
+        let chats = chats.into_iter();
+        self.conversations = chats
+            .map(|(tab, chat)| (tab, cx.new(|_| Conversation::new(chat))))
+            .collect();
+        cx.notify();
+    }
+
+    pub fn conversation(&self, tab: &str) -> Option<&Entity<Conversation>> {
+        self.conversations.get(tab)
+    }
+
+    /// Whether the session of a tab shows its conversation, as it does until the person chose its terminal.
+    pub fn shows_chat(&self, tab: &str) -> bool {
+        let in_terminal = || self.kept::<Vec<String>>(IN_TERMINAL).unwrap_or_default();
+        self.conversations.contains_key(tab) && !in_terminal().iter().any(|key| key == tab)
+    }
+
+    /// Changes the session on screen between its conversation and its terminal.
+    pub fn show_chat(&mut self, chat: bool, cx: &mut Context<Self>) {
+        let tab = self.tab().map(TabEntry::key);
+        let Some(tab) = tab.filter(|tab| self.conversations.contains_key(tab)) else {
+            return;
+        };
+        let mut in_terminal: Vec<String> = self.kept(IN_TERMINAL).unwrap_or_default();
+        in_terminal.retain(|key| *key != tab);
+        if !chat {
+            in_terminal.push(tab);
+        }
+        self.keep(IN_TERMINAL, in_terminal, cx);
+        cx.emit(TerminalChosen);
+    }
+
+    pub fn toggle_chat(&mut self, cx: &mut Context<Self>) {
+        let shown = self.tab().is_some_and(|tab| self.shows_chat(&tab.key()));
+        self.show_chat(!shown, cx);
     }
 
     /// The folders the project on screen works in: those of its conversation, else of its start page.

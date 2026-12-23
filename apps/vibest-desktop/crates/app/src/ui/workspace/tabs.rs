@@ -15,7 +15,7 @@ use vibest_state::split_layout::terminal_of;
 
 use crate::icons::{Card, Stack, program, row_of};
 use crate::store::{PanelMode, Store, session_of};
-use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
+use crate::style::{CONTROL_INSET_X, INLINE_ICON, META, RADIUS, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
 use crate::terminals;
 use crate::ui::parts::{
     Reveal, bar, card_tab, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tip, tone,
@@ -66,6 +66,35 @@ impl Tabs {
             terminals::close(&store, &project, std::slice::from_ref(&tab), window, cx);
         };
         close_button(key, close, cx)
+    }
+
+    /// Changes the session on screen between its conversation and its terminal, when it has a conversation.
+    fn views(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let store = self.store.read(cx);
+        let tab = store.tab()?.key();
+        store.conversation(&tab)?;
+        let (p, chat) = (palette(cx), store.shows_chat(&tab));
+        let view = |name: &str, label: &'static str, shows: bool| {
+            card_tab(Tab::new(id(name)), chat == shows, p)
+                .selected(chat == shows)
+                .accessibility_label(label)
+                .h(scaled(TAB_HEIGHT - 4.))
+                .px(scaled(CONTROL_INSET_X))
+                .text_size(scaled(META))
+                .child(label)
+                .on_click(Store::on(&self.store, move |store, cx| store.show_chat(shows, cx)))
+        };
+        Some(
+            base::Tabs::new("chat-or-terminal")
+                .flex()
+                .flex_none()
+                .items_center()
+                .p(scaled(2.))
+                .rounded(scaled(RADIUS))
+                .bg(color(p.hover))
+                .child(view("show-chat", "Chat", true))
+                .child(view("show-terminal", "Terminal", false)),
+        )
     }
 
     /// The tab of the start page, while that is on screen.
@@ -262,6 +291,7 @@ impl Render for Tabs {
         )
         .children(add)
         .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
+        .children(self.views(cx))
         .children(show_panel)
     }
 }

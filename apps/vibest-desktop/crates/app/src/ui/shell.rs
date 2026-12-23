@@ -15,6 +15,8 @@ use gpui_kit::{
     StatefulInteractiveElement, Styled, Window, div, point, px,
 };
 
+use vibest_state::project_tabs::TabEntry;
+
 use super::hub::attention::Attention;
 use super::hub::automation::Automation;
 use super::overlay::{Opens, go_to, palette, shortcuts, switcher};
@@ -208,6 +210,16 @@ impl Shell {
                 };
                 store.set_panel_mode(mode, cx);
             }))
+            .on_action({
+                let store = store.clone();
+                move |_: &keys::ToggleChat, _, cx| {
+                    let chat = |tab: &TabEntry| store.read(cx).conversation(&tab.key()).is_some();
+                    match store.read(cx).tab().is_some_and(chat) {
+                        true => store.update(cx, Store::toggle_chat),
+                        false => cx.propagate(),
+                    }
+                }
+            })
             .on_action(Store::on::<keys::NewSession, _>(store, |store, cx| {
                 if let Some(project) = store.group().map(|group| group.key.clone()) {
                     store.open_start(&project, None, cx);
