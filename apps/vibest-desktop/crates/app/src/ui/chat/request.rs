@@ -1,5 +1,6 @@
 //! What the agent asks and waits for, on top of the dock: whether a tool may run, questions, or a plan. The answers are
-//! the ones the harness offers, in its words and order.
+//! the ones the harness offers, in its words and order. A yes is always meant: the card has the keyboard only when the
+//! person goes there, with Tab from the field or a click.
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -281,15 +282,19 @@ impl RequestCard {
 }
 
 impl Render for RequestCard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
         let open = self.conversation.read(cx).chat().requests.len();
-        let count = (open > 1).then(|| {
-            div()
-                .text_size(scaled(META))
-                .text_color(color(p.muted))
-                .child(format!("1 of {open}"))
-        });
+        let hint = match self.has_focus(window, cx) {
+            true => "Escape to write",
+            false => "Tab to answer",
+        };
+        let top = h_flex()
+            .justify_between()
+            .text_size(scaled(META))
+            .text_color(color(p.muted))
+            .child(div().children((open > 1).then(|| format!("1 of {open}"))))
+            .child(div().id("request-hint").child(hint).test_support());
         let body = match &self.request.asked {
             Asked::Permission {
                 kind,
@@ -308,7 +313,7 @@ impl Render for RequestCard {
             .px(scaled(CARD_INSET_X))
             .py(scaled(INLINE_GAP))
             .gap(scaled(INLINE_GAP))
-            .children(count)
+            .child(top)
             .child(body)
             .test_support()
     }

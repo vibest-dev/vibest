@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Escape, InputEvent, MoveDown, MoveUp, Textarea, TextareaState};
+use gpui_kit::component::input::{Escape, IndentInline, InputEvent, MoveDown, MoveUp, Textarea, TextareaState};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, EventEmitter, Focusable as _, FontWeight,
-    InteractiveElement, IntoElement, ModifiersChangedEvent, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Task, Window, div,
+    InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Task, Window, div,
 };
 use vibest_api::types::SessionState;
 use vibest_state::chat::{ChatTask, Sender, TaskState, Waiting};
@@ -114,17 +114,19 @@ impl Dock {
         dock
     }
 
-    /// The keyboard goes to what the agent asks, unless the person has begun to write.
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        let empty = self.field.read(cx).value().trim().is_empty();
-        match self.request.as_ref().filter(|_| empty) {
-            Some(card) => card.update(cx, |card, cx| card.focus(window, cx)),
-            None => self.field.update(cx, |field, cx| field.focus(window, cx)),
-        }
+        self.field.update(cx, |field, cx| field.focus(window, cx));
     }
 
-    /// Shows the first of what the agent asks. It takes the keyboard from an empty field, and passes it on when it
-    /// is answered.
+    /// Whether the person is in what the agent asks.
+    fn answering(&self, window: &Window, cx: &App) -> bool {
+        self.request
+            .as_ref()
+            .is_some_and(|card| card.read(cx).has_focus(window, cx))
+    }
+
+    /// Shows the first of what the agent asks. It never takes the keyboard, so that a yes is always meant; once it is
+    /// answered the keyboard is back in the field.
     fn follow_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         let first = self.conversation.read(cx).chat().requests.first().cloned();
@@ -132,17 +134,22 @@ impl Dock {
         if shown.as_deref() == first.as_ref().map(|request| request.request_id.as_str()) {
             return;
         }
-        let empty = self.field.read(cx).value().trim().is_empty();
-        let had_keyboard = empty && self.field.focus_handle(cx).is_focused(window)
-            || self
-                .request
-                .as_ref()
-                .is_some_and(|card| card.read(cx).has_focus(window, cx));
+        let answered = self.answering(window, cx);
         let conversation = self.conversation.clone();
         self.request = first.map(|request| cx.new(|cx| RequestCard::new(conversation, request, window, cx)));
-        if had_keyboard {
+        if answered {
             self.focus(window, cx);
         }
+    }
+
+    /// Tab in the field goes to what the agent asks.
+    fn to_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let writing = self.field.focus_handle(cx).is_focused(window);
+        let Some(card) = self.request.clone().filter(|_| writing) else {
+            return;
+        };
+        cx.stop_propagation();
+        card.update(cx, |card, cx| card.focus(window, cx));
     }
 
     fn session<'a>(&self, store: &'a Store) -> Option<&'a Session> {
@@ -234,10 +241,13 @@ impl Dock {
         self.put(text.unwrap_or_default(), window, cx);
     }
 
-    /// Escape closes the task list, and otherwise stops the agent while the field has the keyboard.
+    /// Escape goes from what the agent asks back to the field, closes the task list, and otherwise stops the agent while
+    /// the field has the keyboard.
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let writing = self.field.focus_handle(cx).is_focused(window);
-        if self.tasks_open {
+        if self.answering(window, cx) {
+            self.focus(window, cx);
+        } else if self.tasks_open {
             self.tasks_open = false;
             cx.notify();
         } else if writing && self.conversation.read(cx).chat().working() {
@@ -518,6 +528,12 @@ impl Render for Dock {
             .capture_action(cx.listener(|this, _: &MoveUp, window, cx| this.look_back(true, window, cx)))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| this.look_back(false, window, cx)))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| this.escape(window, cx)))
+            .capture_action(cx.listener(|this, _: &IndentInline, window, cx| this.to_request(window, cx)))
+            .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" && this.answering(window, cx) {
+                    this.escape(window, cx);
+                }
+            }))
             .on_modifiers_changed(cx.listener(|this, event: &ModifiersChangedEvent, _, cx| {
                 this.at_once = event.modifiers.secondary(cx);
                 cx.notify();

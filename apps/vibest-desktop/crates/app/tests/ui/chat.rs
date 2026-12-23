@@ -132,11 +132,32 @@ fn a_draft_stays_with_its_session_and_up_brings_back_what_was_sent(cx: &mut Test
 }
 
 #[gpui_kit::test]
-fn what_the_agent_asks_has_the_keyboard_and_is_answered_with_its_own_choices(cx: &mut TestAppContext) {
+fn a_request_does_not_take_what_is_typed(cx: &mut TestAppContext) {
     let (window, _, conversation) = open(cx, "Rename the setting");
     assert!(shows(cx, window, "chat-asks"), "the turn says that the agent waits");
+    write(cx, window, "Also the docs");
+    press(cx, window, "enter");
+    assert_eq!(waiting(cx, &conversation), ["Also the docs"]);
+    assert_eq!(requests(cx, &conversation), ["r1", "r2", "r3"]);
+}
+
+#[gpui_kit::test]
+fn a_request_is_answered_after_tab_and_the_keyboard_goes_back_to_the_field(cx: &mut TestAppContext) {
+    let (window, _, conversation) = open(cx, "Rename the setting");
+    press(cx, window, "tab");
     press(cx, window, "enter");
     assert_eq!(requests(cx, &conversation), ["r2", "r3"]);
+    press(cx, window, "enter");
+    assert_eq!(
+        requests(cx, &conversation),
+        ["r2", "r3"],
+        "a second Enter answers nothing unseen"
+    );
+    press(cx, window, "tab");
+    press(cx, window, "escape");
+    write(cx, window, "Wait");
+    press(cx, window, "enter");
+    assert_eq!(waiting(cx, &conversation), ["Wait"]);
     click(cx, window, "request-option-deny");
     assert_eq!(requests(cx, &conversation), ["r3"]);
 }
