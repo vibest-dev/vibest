@@ -30,6 +30,9 @@ exceptions = [
 
 [advisories]
 yanked = "deny"
+ignore = [
+  { id = "RUSTSEC-2026-0192", reason = "Unmaintained, not vulnerable. The terminal view shares ttf-parser with GPUI. Remove when GPUI drops it." },
+]
 
 [bans]
 multiple-versions = "allow"
