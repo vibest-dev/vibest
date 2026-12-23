@@ -1,3 +1,4 @@
+import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
@@ -18,7 +19,6 @@ import { openProject, openProjectNewMenu, type Selected, showHub, statusText } f
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS } from "../../shared/tokens.ts"
-import type { MachineLinkRow } from "./machine-links.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null

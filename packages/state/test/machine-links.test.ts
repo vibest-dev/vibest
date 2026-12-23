@@ -1,7 +1,7 @@
-import { environmentOf } from "@vibest/state/fakes/vibest-mock"
 import { describe, expect, it } from "vitest"
 
-import { machineLinkRows, upgradeCommand } from "./machine-links.ts"
+import { environmentOf } from "../fakes/vibest-mock.ts"
+import { machineLinkRows, upgradeCommand } from "../src/machine-links.ts"
 
 describe("machineLinkRows", () => {
   it("shows no row for a connected or an offline environment", () => {

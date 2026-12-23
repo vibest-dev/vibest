@@ -5,6 +5,7 @@ import { fileMeta } from "./file-meta.ts"
 import { gitRefs } from "./git-refs.ts"
 import { issues } from "./issues.ts"
 import { library } from "./library.ts"
+import { machineLinks } from "./machine-links.ts"
 import { panelData } from "./panel-data.ts"
 import { panelState } from "./panel-state.ts"
 import { panelTabs } from "./panel-tabs.ts"
@@ -27,6 +28,7 @@ export const logic = () => ({
   "git-refs": gitRefs(),
   issues: issues(),
   library: library(),
+  "machine-links": machineLinks(),
   "panel-data": panelData(),
   "panel-state": panelState(),
   "panel-tabs": panelTabs(),
