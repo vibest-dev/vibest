@@ -1,10 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
+import type { Chat } from "@vibest/schema/chat"
 
 import { type Answer, type HookEvent, host, type Request, SESSION, settle } from "./plugin-host.ts"
-
-type Outcome = { readonly id: string; readonly state: string; readonly text: string | null }
-
-type Reported = { readonly effort: string | null; readonly outcome?: Outcome }
 
 describe("Claude plugin chat", () => {
   const chatting = async (run: (command: string, args: string) => Promise<{ readonly text?: string }>) => {
@@ -35,7 +32,7 @@ describe("Claude plugin chat", () => {
     await h.start()
 
     const reported = () =>
-      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/chat")).map((r) => r.body as Reported)
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/chat")).map((r) => r.body as Chat.Report)
 
     return {
       h,
