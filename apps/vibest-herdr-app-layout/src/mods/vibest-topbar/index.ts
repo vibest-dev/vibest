@@ -1,4 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { downEnvironments, environmentDown, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { ScrollHandle } from "gpui-base"
@@ -19,7 +20,6 @@ import {
   type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
-import { findProjectForSession, lastActiveProjectTab } from "../../shared/project-tabs.ts"
 import {
   closeActiveTab,
   closeCurrentProjectTab,

@@ -1,5 +1,13 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
+  entryTabKey,
+  isClosableEntry,
+  projectTabList,
+  type ProjectTabsState,
+  type SessionTabEntry,
+  sessionTabKey,
+} from "@vibest/state/project-tabs"
+import {
   environmentDown,
   environmentPlace,
   sameSession,
@@ -12,14 +20,6 @@ import type { SpaceInfo } from "herdr"
 import { sessionName, withControlNames } from "../../shared/control-name.ts"
 import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
 import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
-import {
-  entryTabKey,
-  sessionTabKey,
-  isClosableEntry,
-  projectTabList,
-  type ProjectTabsState,
-  type SessionTabEntry,
-} from "../../shared/project-tabs.ts"
 
 export interface ShownConversation {
   readonly projectKey: string

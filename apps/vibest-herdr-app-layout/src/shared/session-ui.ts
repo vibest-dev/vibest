@@ -1,5 +1,14 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import {
+  entryTabKey,
+  findProjectForSession,
+  lastActiveProjectTab,
+  previousProjectTab,
+  projectTabAtIndex,
+  type ProjectTabEntry,
+  projectTabList,
+} from "@vibest/state/project-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
@@ -50,15 +59,6 @@ import {
   removeProjectTab,
   sessionTabEntryFrom,
 } from "./project-tabs-store.ts"
-import {
-  entryTabKey,
-  findProjectForSession,
-  lastActiveProjectTab,
-  previousProjectTab,
-  projectTabAtIndex,
-  type ProjectTabEntry,
-  projectTabList,
-} from "./project-tabs.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { launch } from "./vibest-source.ts"

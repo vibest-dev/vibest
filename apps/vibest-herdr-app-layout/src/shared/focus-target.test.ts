@@ -1,11 +1,11 @@
 import { type SessionFields, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { EMPTY_PROJECT_TABS, type ProjectTabsState, sessionTabKey } from "@vibest/state/project-tabs"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
 import { type FocusInfo, lastSelection, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
-import { EMPTY_PROJECT_TABS, type ProjectTabsState, sessionTabKey } from "./project-tabs.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
