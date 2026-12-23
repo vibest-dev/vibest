@@ -143,6 +143,12 @@
 {"test":"parse_session_link_and_unlink_variants","argv":["session","link","ses_1","--unknown"],"code":2,"stdout":{"usage":"vibest session link"},"stderr":true,"requests":[]}
 {"test":"parse_session_link_and_unlink_variants","argv":["session","link","--environment","mini","ses_1"],"code":2,"stdout":{"usage":"vibest session link"},"stderr":true,"requests":[]}
 {"test":"parse_session_link_and_unlink_variants","argv":["session","unlink","--to","ses_2","--to-environment-id=box","ses_1"],"code":2,"stdout":{"usage":"vibest session unlink"},"stderr":true,"requests":[]}
+{"test":"parse_turn_subcommands","argv":["turn","ls","ses_1"],"code":0,"stdout":"{\"data\":[{\"executionId\":2,\"outcome\":\"completed\",\"summary\":\"Done\",\"endedAt\":2,\"allocatedAt\":1,\"changes\":{\"fileCount\":1,\"additions\":3,\"deletions\":1}}],\"cursor\":{}}\n","stderr":"","requests":[["GET","/api/experimental/session/ses_1/execution",""]]}
+{"test":"parse_turn_subcommands","argv":["turn","ls"],"code":2,"stdout":{"usage":"vibest turn ls"},"stderr":true,"requests":[]}
+{"test":"parse_turn_subcommands","argv":["turn","diff","ses_1","2"],"code":0,"stdout":"{\"data\":[{\"file\":\"a.ts\",\"patch\":\"p\",\"additions\":3,\"deletions\":1,\"status\":\"modified\"}],\"cursor\":{}}\n","stderr":"","requests":[["GET","/api/experimental/session/ses_1/execution/2/diff",""]]}
+{"test":"parse_turn_subcommands","argv":["turn","diff","ses_1"],"code":2,"stdout":{"usage":"vibest turn diff"},"stderr":true,"requests":[]}
+{"test":"parse_turn_subcommands","argv":["turn","restore","ses_1","2"],"code":0,"stdout":"{\"sessionId\":\"ses_1\",\"executionId\":2,\"files\":[\"a.ts\"]}\n","stderr":"","requests":[["POST","/api/experimental/session/ses_1/execution/2/restore","{\"yes\":false}"]]}
+{"test":"parse_turn_subcommands","argv":["turn","restore","ses_1","2","--yes"],"code":0,"stdout":"{\"sessionId\":\"ses_1\",\"executionId\":2,\"files\":[\"a.ts\"]}\n","stderr":"","requests":[["POST","/api/experimental/session/ses_1/execution/2/restore","{\"yes\":true}"]]}
 {"test":"renders_root_and_subcommand_help_with_and_without_color","argv":["ls","--help"],"code":0,"stdout":{"usage":"vibest ls"},"stderr":"","requests":[]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["--version"],"code":0,"stdout":"vibest v$VERSION\n","stderr":"","requests":[]}
 {"test":"classify_dispatches_fast_paths_and_guardrails","argv":["-v"],"code":0,"stdout":"vibest v$VERSION\n","stderr":"","requests":[]}
@@ -383,6 +389,14 @@
 {"test":"builtin_help_and_version_on_every_command","argv":["session","link","-h"],"code":0,"stdout":{"usage":"vibest session link"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["session","unlink","--help"],"code":0,"stdout":{"usage":"vibest session unlink"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["session","unlink","-h"],"code":0,"stdout":{"usage":"vibest session unlink"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","--help"],"code":0,"stdout":{"usage":"vibest turn"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","-h"],"code":0,"stdout":{"usage":"vibest turn"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","ls","--help"],"code":0,"stdout":{"usage":"vibest turn ls"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","ls","-h"],"code":0,"stdout":{"usage":"vibest turn ls"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","diff","--help"],"code":0,"stdout":{"usage":"vibest turn diff"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","diff","-h"],"code":0,"stdout":{"usage":"vibest turn diff"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","restore","--help"],"code":0,"stdout":{"usage":"vibest turn restore"},"stderr":"","requests":[]}
+{"test":"builtin_help_and_version_on_every_command","argv":["turn","restore","-h"],"code":0,"stdout":{"usage":"vibest turn restore"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["project","create","--help"],"code":0,"stdout":{"usage":"vibest project create"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["project","create","-h"],"code":0,"stdout":{"usage":"vibest project create"},"stderr":"","requests":[]}
 {"test":"builtin_help_and_version_on_every_command","argv":["project","clone","--help"],"code":0,"stdout":{"usage":"vibest project clone"},"stderr":"","requests":[]}

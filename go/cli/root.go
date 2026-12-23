@@ -6,7 +6,7 @@ var commandGroups = []struct {
 	title    string
 	commands []string
 }{
-	{"Session:", []string{"run", "send", "ls", "result", "read", "interrupt", "stop", "handoff", "archive", "session"}},
+	{"Session:", []string{"run", "send", "ls", "result", "read", "interrupt", "stop", "handoff", "archive", "turn", "session"}},
 	{"Project:", []string{"project", "issue", "attention", "automation"}},
 	{"Tools:", []string{"mcp", "skill"}},
 	{"Others:", []string{"api", "config", "agent", "harness", "auth", "secret", "status", "doctor", "server", "environment", "upgrade", "web", "completion"}},
