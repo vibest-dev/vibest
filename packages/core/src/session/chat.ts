@@ -63,7 +63,7 @@ export const layer = Layer.effect(
       })
 
     const ended = (known: Known, outcome: Chat.Report["outcome"]) =>
-      known.controls.map((asked) => (asked.id === outcome?.id ? { ...asked, ...outcome } : asked))
+      known.controls.map((asked) => (asked.controlId === outcome?.controlId ? { ...asked, ...outcome } : asked))
 
     const chatOf = Effect.fn("SessionChat.chatOf")(function* (session: SessionRow) {
       const known = knownOf(session)
@@ -132,19 +132,19 @@ export const layer = Layer.effect(
         const known = knownOf(session)
 
         if (known === undefined || !offered) return yield* new Chat.ControlNotOffered({ sessionId: id })
-        const order: Chat.Order = { id: `ctl_${yield* nextId(yield* Clock.currentTimeMillis)}`, control }
-        const asked: Chat.Asked = { ...order, state: "waiting", text: null }
+        const order: Chat.Order = { controlId: `ctl_${yield* nextId(yield* Clock.currentTimeMillis)}`, control }
+        const asked: Chat.Asked = { ...order, status: "waiting", text: null }
 
         yield* keep(id, {
           ...known,
-          controls: [...known.controls.filter(({ state }) => state === "waiting"), asked],
+          controls: [...known.controls.filter(({ status }) => status === "waiting"), asked],
         })
         yield* inbox.hand(id, known.process, order).pipe(
           Effect.flatMap((taken) => {
             const now = reported.get(id)
 
             if (taken || now?.process !== known.process) return Effect.void
-            const outcome = { id: order.id, state: "failed", text: "The agent did not take it" } as const
+            const outcome = { controlId: order.controlId, status: "failed", text: "The agent did not take it" } as const
 
             return keep(id, { ...now, controls: ended(now, outcome) })
           }),

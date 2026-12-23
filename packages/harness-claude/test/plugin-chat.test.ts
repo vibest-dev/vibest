@@ -6,7 +6,7 @@ import { type Answer, type HookEvent, host, type Request, SESSION, settle } from
 describe("Claude plugin chat", () => {
   const chatting = async (run: (command: string, args: string) => Promise<{ readonly text?: string }>) => {
     const h = host()
-    const orders: Array<{ readonly id: string; readonly control: object }> = []
+    const orders: Array<{ readonly controlId: string; readonly control: object }> = []
     let model = "claude-opus-5-6"
 
     Object.assign(h.$.session, {
@@ -39,7 +39,7 @@ describe("Claude plugin chat", () => {
       reported,
       switchTo: (next: string) => void (model = next),
       ask: async (...given: ReadonlyArray<object>) => {
-        orders.push(...given.map((control, i) => ({ id: `c${i + 1}`, control })))
+        orders.push(...given.map((control, i) => ({ controlId: `c${i + 1}`, control })))
         await h.tick()
 
         for (let i = 0; i < given.length; i++) await h.draw()
@@ -105,12 +105,16 @@ describe("Claude plugin chat", () => {
       "/review gone",
     ])
     assert.deepStrictEqual(outcomes(), [
-      { id: "c1", state: "done", text: null },
-      { id: "c2", state: "done", text: null },
-      { id: "c3", state: "done", text: "Compacted" },
-      { id: "c4", state: "failed", text: "Model 'nope' not found" },
-      { id: "c5", state: "failed", text: "Not applied: CLAUDE_CODE_EFFORT_LEVEL=high overrides effort this session" },
-      { id: "c6", state: "failed", text: "no such command" },
+      { controlId: "c1", status: "done", text: null },
+      { controlId: "c2", status: "done", text: null },
+      { controlId: "c3", status: "done", text: "Compacted" },
+      { controlId: "c4", status: "failed", text: "Model 'nope' not found" },
+      {
+        controlId: "c5",
+        status: "failed",
+        text: "Not applied: CLAUDE_CODE_EFFORT_LEVEL=high overrides effort this session",
+      },
+      { controlId: "c6", status: "failed", text: "no such command" },
     ])
     assert.deepInclude(reported().at(-1), { model: { provider: null, model: "claude-sonnet-5-6" }, effort: "high" })
   })
@@ -123,7 +127,7 @@ describe("Claude plugin chat", () => {
     const submitted = { text: "/review", origin: { kind: "plugin", name: "vibest" }, command: "review" }
     await h.hooks["prompt.submit"]!(h.$, submitted, async (e: HookEvent) => e)
     await settle()
-    assert.deepStrictEqual(outcomes(), [{ id: "c1", state: "done", text: null }])
+    assert.deepStrictEqual(outcomes(), [{ controlId: "c1", status: "done", text: null }])
     assert.isTrue(h.requests.some((r) => r.url.endsWith("/prompt") && (r.body as { text?: string }).text === "/review"))
   })
 

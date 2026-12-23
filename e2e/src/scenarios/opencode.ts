@@ -679,9 +679,12 @@ const controls: Check = {
         path.join(evidence, "S98-opencode-changes.json"),
         JSON.stringify({ changed, compacted, refused }, null, 2),
       )
-      expect(changed?.state === "done", `the model: ${JSON.stringify(changed)}`)
-      expect(compacted?.state === "done", `compacting: ${JSON.stringify(compacted)}`)
-      expect(refused?.state === "failed" && refused.text !== null, `compacting with a text: ${JSON.stringify(refused)}`)
+      expect(changed?.status === "done", `the model: ${JSON.stringify(changed)}`)
+      expect(compacted?.status === "done", `compacting: ${JSON.stringify(compacted)}`)
+      expect(
+        refused?.status === "failed" && refused.text !== null,
+        `compacting with a text: ${JSON.stringify(refused)}`,
+      )
     } finally {
       await o.close(ids)
     }

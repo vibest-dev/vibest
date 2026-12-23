@@ -39,7 +39,7 @@ export const Control = Schema.Union([
 
 export type Control = typeof Control.Type
 
-export const Order = Schema.Struct({ id: Schema.String, control: Control }).annotate({
+export const Order = Schema.Struct({ controlId: Schema.String, control: Control }).annotate({
   identifier: "SessionChatOrder",
 })
 
@@ -52,7 +52,7 @@ const text = Schema.NullOr(Schema.String).annotate({
 export const Report = Schema.Struct({
   ...Facts.fields,
   outcome: Schema.optionalKey(
-    Schema.Struct({ id: Schema.String, state: Schema.Literals(["done", "failed"]), text }).annotate({
+    Schema.Struct({ controlId: Schema.String, status: Schema.Literals(["done", "failed"]), text }).annotate({
       identifier: "SessionChatOutcome",
       description: "What became of a change that inbox.wait or inbox.subscribe handed over",
     }),
@@ -63,7 +63,7 @@ export type Report = typeof Report.Type
 
 export const Asked = Schema.Struct({
   ...Order.fields,
-  state: Schema.Literals(["waiting", "done", "failed"]),
+  status: Schema.Literals(["waiting", "done", "failed"]),
   text,
 }).annotate({ identifier: "SessionChatAsked" })
 

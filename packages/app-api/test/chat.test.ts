@@ -29,8 +29,8 @@ describe("the field of the chat", () => {
     const control = { type: "model", provider: null, model: "opus" } as const
     const models = [{ modelId: "opus", name: "Opus", default: false }]
 
-    const said = (state: "waiting" | "done" | "failed", text: string | null) =>
-      saidOf({ id: "ctl_1", control, state, text }, models)
+    const said = (status: "waiting" | "done" | "failed", text: string | null) =>
+      saidOf({ controlId: "ctl_1", control, status, text }, models)
 
     expect(said("waiting", null)).toBe("Model Opus: waiting for the agent")
     expect(said("failed", "Not signed in")).toBe("Model Opus failed: Not signed in")

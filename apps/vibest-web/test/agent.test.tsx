@@ -420,13 +420,17 @@ describe("Agent view", () => {
     cursor: {},
   }
 
-  const compact = { id: "ctl_1", control: { type: "command", name: "compact", args: "keep the plan" }, text: null }
+  const compact = {
+    controlId: "ctl_1",
+    control: { type: "command", name: "compact", args: "keep the plan" },
+    text: null,
+  }
 
   const chatting = async (more: Answers = []) => {
     const map = answers([
       [CHAT, chat],
       ["GET /api/harness/pi/model", models],
-      [CONTROL, { ...compact, state: "waiting" }],
+      [CONTROL, { ...compact, status: "waiting" }],
       ...more,
     ])
 
@@ -466,11 +470,11 @@ describe("Agent view", () => {
     await waitFor(() => expect(changed()).toHaveLength(1))
     expect(field.value).toBe("")
 
-    map.set(CHAT, { ...chat, controls: [{ ...compact, state: "waiting" }] })
+    map.set(CHAT, { ...chat, controls: [{ ...compact, status: "waiting" }] })
     app.push(chatChanged(2, RUNNER))
     await screen.findByText("/compact keep the plan: waiting for the agent")
 
-    map.set(CHAT, { ...chat, controls: [{ ...compact, state: "failed", text: "Nothing to compact" }] })
+    map.set(CHAT, { ...chat, controls: [{ ...compact, status: "failed", text: "Nothing to compact" }] })
     app.push(chatChanged(3, RUNNER))
     await screen.findByText("/compact keep the plan failed: Nothing to compact")
     await waitFor(() => expect(field.value).toBe("/compact keep the plan"))

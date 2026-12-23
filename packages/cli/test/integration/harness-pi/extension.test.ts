@@ -749,7 +749,7 @@ describe("pi-vibest", () => {
         facts: yield* until(read, (chat) => chat.context !== null),
         change: (payload: Chat.Control) => user["experimental.session.control"]({ params, payload }),
         ended: (n: number) =>
-          until(read, ({ controls }) => controls.filter(({ state }) => state !== "waiting").length === n),
+          until(read, ({ controls }) => controls.filter(({ status }) => status !== "waiting").length === n),
       }
     })
 

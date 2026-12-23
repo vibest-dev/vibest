@@ -505,7 +505,7 @@ export const makeDemo = () => {
   const chats = new Map<string, Chat.Info>()
 
   const control = (sessionId: string, given: Chat.Control): Chat.Asked => {
-    const asked: Chat.Asked = { id: `ctl_${Date.now()}`, control: given, state: "done", text: null }
+    const asked: Chat.Asked = { controlId: `ctl_${Date.now()}`, control: given, status: "done", text: null }
     const chat = { ...(chats.get(sessionId) ?? CHAT), controls: [asked] }
 
     switch (given.type) {

@@ -20,6 +20,7 @@ export type FakeContext = {
   readonly abort?: () => void
   readonly sessionManager?: { readonly getSessionId: () => string }
   readonly ui?: { readonly notify: (message: string) => void }
+  readonly getContextUsage?: () => { readonly tokens: number | null; readonly contextWindow: number } | undefined
 }
 
 export type FakeAnswer = Schema.Json | undefined | void

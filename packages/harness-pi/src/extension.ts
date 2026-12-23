@@ -285,11 +285,11 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: 
       }
     })
 
-  const ordered = ({ id, control }: Chat.Order, ctx: ExtensionContext) =>
+  const ordered = ({ controlId, control }: Chat.Order, ctx: ExtensionContext) =>
     obey(control, ctx).pipe(
       Effect.matchCauseEffect({
-        onSuccess: () => report(ctx, { id, state: "done", text: null }),
-        onFailure: (cause) => report(ctx, { id, state: "failed", text: messageOf(Cause.squash(cause)) }),
+        onSuccess: () => report(ctx, { controlId, status: "done", text: null }),
+        onFailure: (cause) => report(ctx, { controlId, status: "failed", text: messageOf(Cause.squash(cause)) }),
       }),
       Effect.andThen(control.type === "command" ? Effect.sleep(TURN_BEGINS) : Effect.void),
     )

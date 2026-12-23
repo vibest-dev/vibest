@@ -682,15 +682,15 @@ const checks: ReadonlyArray<Check> = [
           path.join(evidence, "S98-changes.json"),
           JSON.stringify({ effort, known, haiku, sonnet, after, saved, asked, command }, null, 2),
         )
-        expect(effort?.state === "done" && haiku?.state === "done", "the changes are done")
+        expect(effort?.status === "done" && haiku?.status === "done", "the changes are done")
         expect(
-          sonnet?.state === "failed" && sonnet.text?.includes("not on this machine") === true,
+          sonnet?.status === "failed" && sonnet.text?.includes("not on this machine") === true,
           `the refused model: ${JSON.stringify(sonnet)}`,
         )
         expect(after.model?.model.includes("haiku") === true, `Claude left its model: ${JSON.stringify(after.model)}`)
         expect(JSON.stringify(saved.model).includes("haiku"), "Claude did not keep the model as the default")
         expect(asked?.includes("haiku") === true, `the next turn: ${asked}`)
-        expect(command?.state === "done", `the command after the turn: ${JSON.stringify(command)}`)
+        expect(command?.status === "done", `the command after the turn: ${JSON.stringify(command)}`)
       }),
   },
   {
@@ -729,10 +729,10 @@ const checks: ReadonlyArray<Check> = [
           JSON.stringify({ compact, changed, skill, asked }, null, 2),
         )
         expect(
-          compact?.state === "failed" && compact.text?.includes("compact") === true,
+          compact?.status === "failed" && compact.text?.includes("compact") === true,
           `compacting a short conversation: ${JSON.stringify(compact)}`,
         )
-        expect(changed?.state === "done" && skill?.state === "done", "the model and the skill are done")
+        expect(changed?.status === "done" && skill?.status === "done", "the model and the skill are done")
         expect(asked.slice(-2).join() === "model waiting m2,model waiting m2", `the turns: ${asked.join()}`)
       }),
   },

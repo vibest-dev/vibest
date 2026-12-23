@@ -89,12 +89,12 @@ const askedFor = (control: Chat.Control, models: readonly HarnessModel[]) => {
   }
 }
 
-export const saidOf = ({ control, state, text }: Chat.Asked, models: readonly HarnessModel[]) => {
+export const saidOf = ({ control, status, text }: Chat.Asked, models: readonly HarnessModel[]) => {
   const asked = askedFor(control, models)
 
-  if (state === "waiting") return `${asked}: waiting for the agent`
+  if (status === "waiting") return `${asked}: waiting for the agent`
 
-  if (state === "failed") return `${asked} failed${text === null ? "" : `: ${text}`}`
+  if (status === "failed") return `${asked} failed${text === null ? "" : `: ${text}`}`
 
   return text === null ? null : `${asked}: ${text}`
 }
@@ -132,7 +132,7 @@ export const useChat = ({
   const [text, setText] = useState("")
   const [files, setFiles] = useState<Draft["files"]>([])
   const [problem, setProblem] = useState<string | null>(null)
-  const [typed, setTyped] = useState<ReadonlyArray<{ readonly id: string; readonly text: string }>>([])
+  const [typed, setTyped] = useState<ReadonlyArray<{ readonly controlId: string; readonly text: string }>>([])
   const [read, setRead] = useState<readonly string[]>([])
 
   const { data: chat = NOTHING } = useQuery({
@@ -166,7 +166,7 @@ export const useChat = ({
   const change = useMutation({
     mutationFn: ({ control }: { readonly control: Chat.Control; readonly text: string }) =>
       api.control({ sessionId, environmentId, control }),
-    onSuccess: ({ id }, asked) => setTyped((before) => [...before, { id, text: asked.text }]),
+    onSuccess: ({ controlId }, asked) => setTyped((before) => [...before, { controlId, text: asked.text }]),
     onError: (error, asked) => {
       putBack({ text: asked.text, files: [] })
       setProblem(`Couldn't change the agent: ${error.message}`)
@@ -174,7 +174,9 @@ export const useChat = ({
   })
 
   useEffect(() => {
-    const failed = typed.filter(({ id }) => chat.controls.some((asked) => asked.id === id && asked.state === "failed"))
+    const failed = typed.filter(({ controlId }) =>
+      chat.controls.some((asked) => asked.controlId === controlId && asked.status === "failed"),
+    )
 
     if (failed.length === 0) return
     setTyped((before) => before.filter((each) => !failed.includes(each)))
@@ -183,10 +185,10 @@ export const useChat = ({
 
   const clear = () => {
     setProblem(null)
-    setRead(chat.controls.flatMap(({ id, state }) => (state === "waiting" ? [] : [id])))
+    setRead(chat.controls.flatMap(({ controlId, status }) => (status === "waiting" ? [] : [controlId])))
   }
 
-  const said = chat.controls.flatMap((asked) => (read.includes(asked.id) ? [] : [saidOf(asked, models)]))
+  const said = chat.controls.flatMap((asked) => (read.includes(asked.controlId) ? [] : [saidOf(asked, models)]))
 
   return {
     settings: settingsOf(chat, models),

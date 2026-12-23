@@ -21,25 +21,25 @@ export const sessionChat = (
       at,
     )
 
-  const stateOf = async (id: string) => (await read()).controls.find((asked) => asked.id === id)
+  const askedOf = async (controlId: string) => (await read()).controls.find((asked) => asked.controlId === controlId)
 
-  const became = async (id: string) => {
-    await until("what became of a change", async () => (await stateOf(id))?.state !== "waiting", 60_000)
+  const became = async (controlId: string) => {
+    await until("what became of a change", async () => (await askedOf(controlId))?.status !== "waiting", 60_000)
 
-    return stateOf(id)
+    return askedOf(controlId)
   }
 
   return {
     until: reaches,
-    outcome: async (control: Chat.Control) => became((await change(control)).id),
+    outcome: async (control: Chat.Control) => became((await change(control)).controlId),
     afterTurn: async (control: Chat.Control, end: () => Promise<void>) => {
-      const { id } = await change(control)
+      const { controlId } = await change(control)
       await Bun.sleep(12_000)
-      const asked = await stateOf(id)
-      expect(asked?.state === "waiting", `a command given while the agent works: ${JSON.stringify(asked)}`)
+      const asked = await askedOf(controlId)
+      expect(asked?.status === "waiting", `a command given while the agent works: ${JSON.stringify(asked)}`)
       await end()
 
-      return became(id)
+      return became(controlId)
     },
   }
 }

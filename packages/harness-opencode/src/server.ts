@@ -336,20 +336,23 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const compacting = yield* Ref.make<string | undefined>(undefined)
 
-      const ordered = ({ id, control }: Chat.Order) =>
+      const ordered = ({ controlId, control }: Chat.Order) =>
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
 
           if (session === undefined) return
 
-          if (compacts(control)) yield* Ref.set(compacting, id)
+          if (compacts(control)) yield* Ref.set(compacting, controlId)
 
           yield* Effect.tryPromise({ try: () => obey(ctx, session, control), catch: messageOf }).pipe(
             Effect.matchEffect({
               onSuccess: () =>
-                compacts(control) ? Effect.void : reportChat({ outcome: { id, state: "done", text: null } }),
+                compacts(control) ? Effect.void : reportChat({ outcome: { controlId, status: "done", text: null } }),
               onFailure: (text) =>
-                Effect.andThen(Ref.set(compacting, undefined), reportChat({ outcome: { id, state: "failed", text } })),
+                Effect.andThen(
+                  Ref.set(compacting, undefined),
+                  reportChat({ outcome: { controlId, status: "failed", text } }),
+                ),
             }),
           )
         })
@@ -357,12 +360,14 @@ const integration = (ctx: Context, sessionId: string) =>
       const compacted = ({ data: { sessionID, error } }: CompactionEvent) =>
         Effect.gen(function* () {
           if (sessionID !== (yield* Ref.get(current))) return
-          const id = yield* Ref.getAndSet(compacting, undefined)
+          const controlId = yield* Ref.getAndSet(compacting, undefined)
 
-          if (id === undefined) return yield* reportChat({})
+          if (controlId === undefined) return yield* reportChat({})
           yield* reportChat({
             outcome:
-              error === undefined ? { id, state: "done", text: null } : { id, state: "failed", text: error.message },
+              error === undefined
+                ? { controlId, status: "done", text: null }
+                : { controlId, status: "failed", text: error.message },
           })
         })
 

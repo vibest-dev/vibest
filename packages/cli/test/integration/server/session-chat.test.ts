@@ -84,19 +84,23 @@ test(
 
     const effort = yield* change(LOW)
     const model = yield* change({ type: "model", provider: null, model: "fake-strong" })
-    assert.deepStrictEqual([effort.state, model.state], ["waiting", "waiting"])
+    assert.deepStrictEqual([effort.status, model.status], ["waiting", "waiting"])
     assert.deepStrictEqual(yield* inbox.wait(id, process), {
-      controls: [effort, model].map((asked) => ({ id: asked.id, control: asked.control })),
+      controls: [effort, model].map((asked) => ({ controlId: asked.controlId, control: asked.control })),
     })
 
-    yield* report({ ...FACTS, effort: "low", outcome: { id: effort.id, state: "done", text: null } })
-    yield* report({ ...FACTS, effort: "low", outcome: { id: model.id, state: "failed", text: "No key" } })
+    yield* report({ ...FACTS, effort: "low", outcome: { controlId: effort.controlId, status: "done", text: null } })
+    yield* report({
+      ...FACTS,
+      effort: "low",
+      outcome: { controlId: model.controlId, status: "failed", text: "No key" },
+    })
     assert.deepInclude(yield* read, {
       model: FACTS.model,
       effort: "low",
       controls: [
-        { ...effort, state: "done" },
-        { ...model, state: "failed", text: "No key" },
+        { ...effort, status: "done" },
+        { ...model, status: "failed", text: "No key" },
       ],
     })
 
@@ -142,13 +146,13 @@ test(
     assert.isUndefined(held.pollUnsafe())
     assert.deepInclude(yield* read, { controls: [review] })
     yield* endTurn
-    assert.deepStrictEqual(yield* Fiber.join(held), { controls: [{ id: review.id, control: REVIEW }] })
+    assert.deepStrictEqual(yield* Fiber.join(held), { controls: [{ controlId: review.controlId, control: REVIEW }] })
 
     const low = yield* change(LOW)
     yield* TestClock.adjust("11 seconds")
 
-    const { controls } = yield* until(read, (chat) => chat.controls.some(({ state }) => state === "failed"))
-    assert.deepStrictEqual(controls, [review, { ...low, state: "failed", text: "The agent did not take it" }])
+    const { controls } = yield* until(read, (chat) => chat.controls.some(({ status }) => status === "failed"))
+    assert.deepStrictEqual(controls, [review, { ...low, status: "failed", text: "The agent did not take it" }])
   }),
   options,
 )

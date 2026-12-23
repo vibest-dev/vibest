@@ -37,7 +37,7 @@ const effortAfter = (text: string | undefined, before: string | null) =>
   text !== undefined && EFFORT_KEPT.test(text) ? before : (EFFORT_SET.exec(text ?? "")?.[1] ?? null)
 
 interface Outcome {
-  readonly state: "done" | "failed"
+  readonly status: "done" | "failed"
   readonly text: string | null
 }
 
@@ -287,7 +287,7 @@ export function register(on: On) {
     await attempt(0)
   }
 
-  const reportChat = async (host: Host, outcome?: Outcome & { readonly id: Json | undefined }) => {
+  const reportChat = async (host: Host, outcome?: Outcome & { readonly controlId: Json | undefined }) => {
     if (!(await identity(host).catch(() => undefined))) return
     const chat = await host.chat().catch(() => undefined)
 
@@ -304,7 +304,7 @@ export function register(on: On) {
       const run = host.run(String(member(control, "name")), String(member(control, "args")))
       const began = new Promise<{ readonly text?: string }>((resolve) => (commandBegan = () => resolve({})))
 
-      return { state: "done", text: (await Promise.race([began, run])).text ?? null }
+      return { status: "done", text: (await Promise.race([began, run])).text ?? null }
     }
 
     const before = model
@@ -317,7 +317,7 @@ export function register(on: On) {
         ? EFFORT_SET.test(text ?? "")
         : text?.startsWith("Set model to") === true || (await host.model()) !== before
 
-    return done ? { state: "done", text: null } : { state: "failed", text: text ?? "Claude did not change it" }
+    return done ? { status: "done", text: null } : { status: "failed", text: text ?? "Claude did not change it" }
   }
 
   const obey = async (host: Host) => {
@@ -328,7 +328,7 @@ export function register(on: On) {
     switching = member(control, "type") === "model"
 
     const outcome = await ran(host, control).catch((cause: unknown): Outcome => ({
-      state: "failed",
+      status: "failed",
       text: cause instanceof Error ? cause.message : String(cause),
     }))
 
@@ -336,7 +336,7 @@ export function register(on: On) {
     ordering = false
 
     if (orders.length > 0) host.redraw()
-    await reportChat(host, { id: member(order, "id"), ...outcome })
+    await reportChat(host, { controlId: member(order, "controlId"), ...outcome })
   }
 
   const inOrder = (send: () => Promise<void>) => {
