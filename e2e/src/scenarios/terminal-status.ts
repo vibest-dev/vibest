@@ -457,6 +457,8 @@ const checks: ReadonlyArray<Check> = [
             )
           ).data
 
+        const questionShown = async () => (await hc("read", terminal())).includes("Do you want to proceed?")
+
         const asks = async (name: string) => {
           const made = path.join(w.root, name)
           await model.next({ tool: "Bash", input: { command: `touch ${made}`, description: name } })
@@ -465,11 +467,7 @@ const checks: ReadonlyArray<Check> = [
             async () => (await open()).some(({ asked }) => asked.type === "permission" && asked.detail.includes(made)),
             60_000,
           )
-          await until(
-            `${name} asked in the terminal`,
-            async () => (await hc("read", terminal())).includes("Do you want to proceed?"),
-            30_000,
-          )
+          await until(`${name} asked in the terminal`, questionShown, 30_000)
 
           return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
         }
@@ -492,7 +490,17 @@ const checks: ReadonlyArray<Check> = [
         await inChat.ran()
 
         const inTerminal = await asks("answered-in-terminal")
-        await hc("keys", terminal(), "enter")
+        await until(
+          "the terminal took the answer",
+          async () => {
+            if (!(await questionShown())) return true
+            await hc("keys", terminal(), "enter")
+            await Bun.sleep(1_000)
+
+            return false
+          },
+          30_000,
+        )
         await inTerminal.ran()
         await until("no request left", async () => (await open()).length === 0, 30_000)
         await model.next("done")
