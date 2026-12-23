@@ -237,12 +237,16 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "run --split is refused when the runtime has no split",
+    "run --split is refused when the runtime has no split, naming what works instead",
     Effect.gen(function* () {
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
       const refused = yield* Effect.flip(owner.sessions.run({ ...(yield* runInput(repo)), split: owner.id }))
-      assert.include(refused.message, `--split ${owner.id}: herdr has no split`)
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.strictEqual(
+        refused.message,
+        `--split ${owner.id}: herdr has no split; leave --split out, or use --worktree ${owner.id} to share its directory`,
+      )
     }),
     { splits: false },
   )

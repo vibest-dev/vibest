@@ -441,7 +441,7 @@ describe("environment add, ls and rm", () => {
         )
         assert.include(
           missing.message,
-          "vibest is not installed on mb; vibest environment add --install installs this version there",
+          "vibest is not installed on mb; vibest environment add mb --ssh bare-host --install installs this version there",
         )
 
         net.route("b-host", b.layout.socket)
@@ -960,18 +960,23 @@ describe("another environment's vibestd runs agents here", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
-  it.effect("archive drops the session's rows; a peer cannot remove an environment", () =>
+  it.effect("archive cancels the session's sends and keeps its notices; a peer cannot remove an environment", () =>
     Effect.gen(function* () {
       const b = yield* peerB
-      const call = yield* b.as(newUuid(), "aproj")
+      const remote = Environment.Id.make(newUuid())
+      const call = yield* b.as(remote, "aproj")
       const kept = yield* b.start(call)
       const archived = yield* b.start(call)
-      yield* finish(b.db, kept.sessionId, "waiting")
-      yield* finish(b.db, archived.sessionId, "archived")
+
+      for (const { sessionId } of [kept, archived]) {
+        yield* finish(b.db, sessionId, "a notice")
+        yield* b.db.remote.sendToRemote(sessionId, remote, A_ENTRY, "a send")
+      }
+
       yield* b.db.session.archive(archived.sessionId)
       assert.deepStrictEqual(
-        (yield* b.run(outboxRows)).map((r) => r.sessionId),
-        [kept.sessionId],
+        (yield* b.db.remote.outboxOf(remote)).map((row) => `${row.type} ${row.sessionId}`),
+        [`notice ${kept.sessionId}`, `send ${kept.sessionId}`, `notice ${archived.sessionId}`],
       )
       assert.strictEqual(
         failureTag(

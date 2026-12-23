@@ -6,11 +6,11 @@ import { SqlClient, type SqlError } from "effect/sql"
 
 import { environmentMigration } from "./migration/20261213000000-environment.ts"
 import { executionCompletedMigration } from "./migration/20261214000000-execution-completed.ts"
+import { guestMigration } from "./migration/20261222000000-guest.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
   DatabaseOpenFailed,
-  ENVIRONMENT_MIGRATION_ID,
   inspectSchema,
   LOG_SCHEMA,
   PROJECTION_SCHEMA,
@@ -24,7 +24,7 @@ export type Migration = {
   ) => Effect.Effect<void, SqlError.SqlError | DatabaseOpenFailed>
 }
 
-export const migrations: ReadonlyArray<Migration> = [environmentMigration, executionCompletedMigration]
+export const migrations: ReadonlyArray<Migration> = [environmentMigration, executionCompletedMigration, guestMigration]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>
   new Set([...BASELINE_MIGRATIONS, ...input.map((migration) => migration.id)])
@@ -52,14 +52,13 @@ const identityMismatch = () =>
 export const open = Effect.fn("Migration.open")(function* (
   environmentId: Environment.Id,
   input: ReadonlyArray<Migration> = migrations,
-  schema?: ReadonlyArray<string>,
 ) {
   if (!ID.test(environmentId)) return yield* identityMismatch()
   const sql = yield* SqlClient.SqlClient
   const known = knownMigrations(input)
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      if ((yield* inspectSchema(known, schema)) === "empty") {
+      if ((yield* inspectSchema(known)) === "empty") {
         yield* installBaseline
         yield* sql`INSERT INTO kv (key, value) VALUES ('environment_id', ${environmentId})`
 
@@ -68,7 +67,7 @@ export const open = Effect.fn("Migration.open")(function* (
         const applied = new Set((yield* sql<{ id: string }>`SELECT id FROM migration`).map((row) => row.id))
         const [owner] = yield* sql<{ value: string }>`SELECT value FROM kv WHERE key = 'environment_id'`
 
-        if (applied.has(ENVIRONMENT_MIGRATION_ID) ? owner?.value !== environmentId : owner !== undefined)
+        if (applied.has(environmentMigration.id) ? owner?.value !== environmentId : owner !== undefined)
           return yield* identityMismatch()
 
         const pending = input.filter((migration) => !applied.has(migration.id))
@@ -81,7 +80,7 @@ export const open = Effect.fn("Migration.open")(function* (
         }
       }
 
-      yield* inspectSchema(known, schema)
+      yield* inspectSchema(known)
     }),
   )
 })

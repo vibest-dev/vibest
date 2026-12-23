@@ -5,7 +5,8 @@ are environments, not necessarily separate hosts. See [Multiple environments](..
 
 ## M1. Adding an environment and running there
 
-`vibest environment add <name> <target>` connects A to B over SSH. B records A as a remote. Two environments may
+`vibest environment add <name> --ssh <address>` connects A to B over SSH; `vibest environment add <name> <address>` means
+the same. B records A as a remote. Two environments may
 share a display name; adding B twice fails with `EnvironmentAlreadyAdded`. `vibest environment ls` returns A's
 `environmentId` at the top level and only its peers in `data`. Use B's UUID from that list, never its name or SSH target.
 
@@ -16,6 +17,38 @@ back carries separate `<session-id>` and `<environment-id>` tags.
 Both sides pick a network fetch URL (GitHub CLI default, then `upstream`, then `origin`, then the others by name).
 Matching handles different URL forms, case, ports, `www.`, SSH aliases and the SSH-over-443 hosts for GitHub,
 GitLab and Bitbucket. A checkout with no network remote cannot be used for a remote run.
+
+## M25. Adding an environment with an invite code
+
+For two machines with no SSH between them. The user runs `vibest environment invite` on B. It prints one command,
+`vibest environment add <B's name> --invite <code>`, and a line saying the code gives control of B. The user runs that command on
+A and B is added as in M1, connected, over an encrypted peer-to-peer connection ([iroh](https://www.iroh.computer/)):
+direct when the networks allow it, through a relay server otherwise. `vibest environment add <name>` alone asks
+for the code in the terminal, so it stays out of the shell's history; without a terminal it fails. A code given as an SSH
+address is refused, and so are an address and a code together.
+
+- A code works once, within 10 minutes, and only while B's vibestd keeps running. A used, expired or wrong code is refused.
+- It pairs one direction: A reaches B. For the other direction, invite from A as well.
+- Only the user can invite or revoke. An agent's session, a CodeMode script and another environment are refused.
+- `vibest environment ls` on B lists A under `guests`. `vibest environment revoke <uuid>` there forgets A, closes its
+  connection at once and refuses the next one; A then shows B as `unreachable` and stops trying.
+  `vibest environment remove <uuid>` on A forgets B only on A.
+- After either side restarts, A reconnects by itself and queued messages arrive as in M2.
+- `vibest environment upgrade <uuid>` works while B's vibestd runs (M21). `vibest environment login` and `--install` work over
+  SSH only and say what to do instead.
+- vibest adds a machine to A's hc or herdr over SSH only. B's hc terminals show on A once A's hc has that machine; herdr
+  cannot show them. `vibest read --environment-id <uuid>` shows a session's screen either way.
+- vibest must already run on B: after B reboots, start it there first.
+
+`"relays": ["https://relay.example.com"]` in `vibest.json` lists the only iroh relay servers this environment may use;
+vibestd reads it when it starts. An environment whose own relay is not in the list is not dialed, and the error names that
+relay: add it to the list, or set the same relays on both machines and pair again. Without `relays` this side dials any
+relay, and iroh's public relays and lookup service see both machines' public keys and network addresses, never the
+content.
+
+vibestd loads iroh and opens its network socket only when it has a guest, a live invite or an environment added by code.
+Checked by `packages/cli/test/integration/server/environment-invite.test.ts` over a fake iroh network; no test in the
+repository contacts a relay.
 
 ## M8. A remote execution end sends nothing
 
@@ -73,11 +106,32 @@ A connects to a different release if B speaks the same generation and offers the
 Otherwise a saved B is `needs_upgrade` in `vibest environment ls`. For a generation mismatch, `why` names B's
 release and the next step: `vibest environment upgrade <uuid>` when B is older, `vibest upgrade` here when B is
 newer, or install one release on both environments when the versions match. A missing optional operation fails
-only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible.
+only that call. An incompatible run starts nothing. A keeps trying and reconnects when B becomes compatible. An event
+A does not know yet is skipped on A's own stream, and the web UI, the phone app and the desktop app skip an event or a
+transcript part they do not know; everything else keeps arriving, a known one with new fields included. A direct read of a
+named environment (`--environment-id`) keeps unknown events and transcript parts. The CLI prints what A returns.
 Checked by `packages/cli/test/integration/server/environment-releases.test.ts` against a fake B that answers `server.ping` with
 another generation and version; no E2E check builds a second release for it.
 
 ## M21. Updating B from A
+
+### B added with an invite code
+
+`vibest environment upgrade <uuid>`, run by the user (an agent session is refused), asks B's vibestd to upgrade itself
+to A's exact version, also when B speaks another generation. The command and A's vibestd must be the same version;
+otherwise nothing is sent and the command says what to run first. In a terminal it asks first whether to restart the
+agents running on B, where Enter means yes. B downloads that version from where its own vibest was installed (GitHub
+releases, or its npm registry) and replaces its vibestd as `vibest upgrade` there does; the connection drops, and A
+waits up to 90 seconds for B to answer with this version, then up to 30 seconds for the connection; the command fails
+and says which of the two is not confirmed. On success it prints the environment, connected, as one line of JSON. When B
+cannot upgrade (no published release, a development checkout, no free space), nothing else changes and the command shows
+what B said; `upgrade.log` in B's vibest home (`~/.vibest` by default) keeps the whole output. A B on a newer vibest is
+refused with `vibest upgrade` here as the next step. B must be online with its vibestd running: only a B added over SSH
+can be upgraded without that. Only an environment B accepted can ask, and only for a newer release from B's own source.
+Checked by `environment-releases.test.ts` and `environment-invite.test.ts` in `packages/cli/test/integration/server/`,
+and `go/cli/upgrade_test.go` for the install on B.
+
+### B added over SSH
 
 `vibest environment upgrade <uuid>`, run by the user, brings B to A's exact version over B's saved ssh target, also
 when B speaks another generation or B's vibestd does not answer: A sends B the published release archive for B's
@@ -95,7 +149,7 @@ script or a copy, is named as managed by another tool instead), and so is a B wh
 kinds, which includes one reached through a wrapper script (pnpm's, a version manager's shim): nothing is changed
 there, vibest does not choose which install to keep, and the message says to upgrade that vibest there the way it was
 installed or remove it and run again.
-`vibest environment add <name> <target> --install`, when B has no vibest or an older one, installs this version on B the same
+`vibest environment add <name> --ssh <address> --install`, when B has no vibest or an older one, installs this version on B the same
 way and adds B, connected, also when B already speaks this generation and a plain add would connect on the older
 release. Without `--install`, an add that cannot connect because B has no vibest or an older one fails without a
 terminal naming `--install` and records nothing; in a terminal it asks first. A B with a newer incompatible vibest
@@ -106,12 +160,12 @@ started by hand, not on a pull request.
 
 ## M24. hc for a B with no terminal runtime
 
-After `vibest environment add <name> <target>` connects, a B that reports no terminal runtime online (hc, herdr or Rex)
-can get hc from A: in a terminal the add asks `<name> has no terminal runtime. Install hc there? [y/N]`, and
-`--install` answers yes without asking, as it does for vibest itself. Yes runs `hc machine add --name <name> --install
-<target>` on A, which copies A's hc there and starts it, so B's hc comes online and A shows B's terminals as in M6.
+After `vibest environment add <name> --ssh <address>` connects, a B that reports no terminal runtime online (hc, herdr or Rex)
+can get hc from A: in a terminal the add asks `<name> has no terminal runtime. Install hc there? [Y/n]`, where
+Enter means yes, and `--install` answers yes without asking, as it does for vibest itself. Yes runs `hc machine add --name <name> --install
+<address>` on A, which copies A's hc there and starts it, so B's hc comes online and A shows B's terminals as in M6.
 A B with a runtime online gets nothing installed, and nothing is ever installed on A. Without a terminal and without
-`--install`, or on a no, the add still succeeds and a note names `hc machine add --name <name> --install <target>`. When
+`--install`, or on a no, the add still succeeds and a note names `hc machine add --name <name> --install <address>`. When
 A has no hc to copy, nothing is installed and the note says to install herdr-core on A first. A note on either side
 suggests `hc server start` only where hc is installed; where it is not, it names hc's installer.
 Checked by `go/cli/environment_test.go` and `packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts`; no
@@ -150,6 +204,16 @@ Removing B drops a mirror no other environment needs. The hc name and address ne
 opened shows on A without reconnecting. When B's hc comes online, A mirrors B's core and a session's row gets A's hc
 address; when it goes offline, A lists it offline and the row keeps B's address. A lost link leaves B's last reported
 statuses; the environment's own status shows the link.
+
+## M26. What the apps show of a disconnected environment
+
+While B is not `connected`, whatever the reason, herdr-app's vibest layout, the web UI, the phone app and the desktop app
+keep the attention items and automations they last read from B, also on a project's Overview. Each is grey and says
+`disconnected`, still counts as waiting for the person, and cannot be answered, dismissed, paused, resumed, run or
+removed until B is back. Removing B takes its items and automations away. herdr-app offers Open session only for a
+terminal it can still show. In the web UI and the phone app a session of B stays readable; sending to it, Stop and
+Archive are off until B is back, and what was typed stays. The rule is `isDisconnected` in `packages/state`; the `live`
+fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
 
 ## M10. Environment load
 
@@ -213,12 +277,15 @@ On Unix and authenticated TCP, `vibest-environment-id` selects the destination b
 local; unknown, malformed or conflicting targets never fall back to local execution. A peer applies its own access
 checks to the forwarded caller. The header selects B for operations such as `issue.list`, `attention.resolve`
 and `experimental.environment.load`. HTTP event envelopes identify their source with `environmentId`,
-including each `server.connected`. Read that source's lists again on reconnect.
+including each `server.connected`. Read that source's lists again on reconnect, and only that source's: a client whose
+read of one environment is slow or fails retries that read alone and keeps following the events of the others.
 
 `session.run` rejects the routing header, even for self. It runs on A and takes placement from `environmentId` in
 the body. The CLI's `--environment-id` sets that field for `run`. Process-local calls (including `server.ping`,
-`server.stop`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump` and `experimental.agent.restart`)
-and link management (`environment.add`, `environment.connect`, `environment.remove`, `remote.*`) are not forwarded.
+`server.stop`, `server.upgrade`, `hook.*`, `inbox.*`, `session.attach`, `session.claim`, `debug.heapDump`,
+`experimental.agent.restart` and `experimental.codemode.execute`)
+and link management (`environment.add`, `environment.invite`, `environment.revoke`, `environment.connect`,
+`environment.upgrade`, `environment.remove`, `remote.*`) are not forwarded.
 
 ## M20. A handoff stays in the owning environment
 

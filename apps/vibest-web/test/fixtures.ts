@@ -136,7 +136,7 @@ export const automation = {
 export const recorded = () =>
   new Map<string, object>(
     Object.entries({
-      "GET /api/environment": { environmentId: LOCAL, ...page([]) },
+      "GET /api/environment": { environmentId: LOCAL, guests: [], ...page([]) },
       "GET /api/project": page([project]),
       "GET /api/session": { ...page(sessions), environments: [] },
       "GET /api/session/status": statuses,
@@ -237,6 +237,15 @@ export const issueUpdated = (n: number, next: typeof Issue.Info.Encoded) =>
     data: { issue: next },
   })
 
+export const environmentUpdated = (n: number, environment: typeof peer) =>
+  decode({
+    eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
+    createdAt: n,
+    environmentId: LOCAL,
+    type: "environment.updated",
+    data: { environment },
+  })
+
 export const attentionUpdated = (n: number, next: typeof Attention.Info.Encoded) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
@@ -299,7 +308,7 @@ export const turnEnded = (n: number, sessionId: string, reply: string) =>
 export const withPeer = () => {
   const answers = recorded()
 
-  answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], cursor: {} })
+  answers.set("GET /api/environment", { environmentId: LOCAL, data: [peer], guests: [], cursor: {} })
 
   return answers
 }

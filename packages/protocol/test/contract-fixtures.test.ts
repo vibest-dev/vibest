@@ -49,7 +49,7 @@ describe("contract", () => {
     )
   })
 
-  it("go/cli/testdata/output_schemas.json is the JSON Schema of every stated output", () => {
+  it("go/cli/testdata/output_schemas.json is the JSON Schema of every shape the CLI prints of its own", () => {
     assert.strictEqual(
       fs.readFileSync(GO_OUTPUT_SCHEMAS, "utf8"),
       renderGo().outputSchemas,

@@ -83,8 +83,8 @@
      Nothing is added for an extension nobody has asked for; the shape only must not have to break when one comes.
      No tool can judge a name's plainness or foresee a second kind, so R17 is a review rule.
 
-   Preserve the [frozen contracts](protocol-versioning.md) of `server.ping` and `server.stop`. Only `server.stop`
-   keeps `NoSuchSession` (`{ id, message }`) through `StableCallerMiddleware`.
+   Preserve the [frozen contracts](protocol-versioning.md) of `server.ping`, `server.stop` and `server.upgrade`. Only `server.stop` and
+   `server.upgrade` keep `NoSuchSession` (`{ id, message }`) through `StableCallerMiddleware`.
 
    Exceptions, following OpenCode: the bodies of `@opencode/schema` (`Model`, `Credential`, `Connection`, `Integration`,
    `Form`, `Generate`) are OpenCode's own and keep its names, `id` and `ID` casing included: `Model.Ref` (`providerID`),
@@ -94,8 +94,8 @@
 5. **Errors and Middleware**:
    - An error's guide (`GuidedError` in `packages/schema/src/guided-error.ts`) says what happened and what is known
      about its side effects (nothing was done, it may have run, unknown); its action names the next safe step, and
-     `actionBy` is `user` when only a person can take it (a sign-in in a browser, a typed password); no operation is
-     reserved to the person, so an action that names a vibest command is the caller's. Never advise a workaround of a guard (clearing the caller's
+     `actionBy` is `user` when only a person can take it (a sign-in in a browser, a typed password, inviting or revoking an environment, which
+     decide who controls the machine); any other action that names a vibest command is the caller's. Never advise a workaround of a guard (clearing the caller's
      identity, retrying a write whose outcome is unknown).
    - A definite cause is a typed field the guide branches on, not a sentence written at the failure site.
 6. **CLI Verb and Identifier Convention**:

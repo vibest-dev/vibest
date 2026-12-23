@@ -5,7 +5,6 @@ import { Effect, Predicate, type Schema, type Types } from "effect"
 import type { Transform } from "./registration.ts"
 
 export interface LaunchInput {
-  readonly worktreeDir: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPrompt: string
@@ -14,7 +13,6 @@ export interface LaunchInput {
   readonly harnessSessionId: string | null
   readonly resume: boolean
   readonly pluginDir: string
-  readonly vibestArgv: ReadonlyArray<string>
   readonly env: Readonly<Record<string, string>>
 }
 
@@ -115,7 +113,7 @@ export interface HarnessDefinition {
     event: HarnessEvent,
   ) =>
     | { readonly executionId: number }
-    | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true }
+    | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
@@ -157,7 +155,12 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
   if (event.type === "accepted") {
     const messageIds = Array.isArray(event.messageIds) ? event.messageIds.filter(Predicate.isNumber) : []
 
-    if (messageIds.length > 0) return { messageIds, ...(event.refused === true && { refused: true as const }) }
+    if (messageIds.length > 0)
+      return {
+        messageIds,
+        ...(event.refused === true && { refused: true as const }),
+        ...(event.draft === true && { draft: true as const }),
+      }
 
     return Predicate.isNumber(event.executionId) ? { executionId: event.executionId } : undefined
   }

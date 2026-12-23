@@ -26,6 +26,8 @@ Pi's `trust.json`. Any other folder is left to Pi.
 
 A real Claude session started by vibest runs vibest's plugin beside plugins installed in its configuration: an
 installed plugin's session-start hook runs too, and the reply is the execution's reply.
+Every Claude start, resume and restart sets `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`, so a `cd` in one command does not
+carry over to the next.
 
 ## I6. The user's harness configuration is untouched
 
@@ -38,7 +40,7 @@ Every end of a Claude main-loop execution reaches vibest: an answer is a complet
 pane gives exactly one interrupted execution and no notice, and so does `vibest interrupt`, also while a background shell keeps
 the terminal busy. `vibest interrupt` presses no key: the plugin's held inbox wait answers interrupt and the plugin ends the
 running turn itself. The next message after it is submitted by the plugin as usual (after an Esc, Claude refuses a plugin's submit until real
-terminal input; vibestd then returns the message to the queue and types only `vibest: you have new messages [<id>]`, and the turn
+terminal input; vibestd then returns the message to the queue and, unless the box holds a draft, types only `vibest: you have new messages [<id>]`, and the turn
 that line starts takes the message by that id as context (S86)). Either way the interrupted prompt stays in
 the conversation. An Esc also adds Claude's "[Request interrupted by user]" marker as a further user message; the plugin's
 abort writes no interruption marker, so the model is not told that the previous prompt was interrupted.

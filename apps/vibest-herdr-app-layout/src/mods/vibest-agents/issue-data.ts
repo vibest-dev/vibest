@@ -43,6 +43,7 @@ export interface IssueGroup {
   readonly status: VibestIssueStatus
   readonly key: string
   readonly folded: boolean
+  readonly count: number
   readonly rows: readonly IssueRow[]
 }
 
@@ -219,10 +220,18 @@ export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, 
 
   for (const status of ISSUE_ORDER) {
     if (filter.statuses.size && !filter.statuses.has(status)) continue
+    const inGroup = issues.filter((item) => item.status === status)
+    const unsearched = issueFold(status, inGroup.length === 0, filter)
+
+    if (!needle && inGroup.length > 0 && unsearched.folded) {
+      groups.push({ status, rows: [], count: inGroup.length, ...unsearched })
+      continue
+    }
+
     const rows: IssueRow[] = []
     const startOfGroup = hits.length
 
-    for (const issue of issues.filter((item) => item.status === status).sort((a, b) => a.number - b.number)) {
+    for (const issue of inGroup.sort((a, b) => a.number - b.number)) {
       const before = hits.length
 
       const row = issueRow(issue, links, (value) => {
@@ -247,7 +256,7 @@ export const issueResults = (issues: readonly VibestIssue[], links: IssueLinks, 
     const fold = issueFold(status, rows.length === 0, filter)
 
     if (fold.folded) hits.length = startOfGroup
-    groups.push({ status, rows, ...fold })
+    groups.push({ status, rows, count: rows.length, ...fold })
   }
 
   return { groups, hits }

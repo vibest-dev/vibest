@@ -18,12 +18,7 @@ it.effect("a session row's open execution is the newest one and its last executi
     })
     yield* sessionStore.placeProcess(child, { id: "t1" }, 42)
     const first = (yield* sessionStore.startExecution(child, 5)).execution
-    yield* sessionStore.endExecution(
-      child,
-      { outcome: "failed", failure: { message: "rate_limit", kind: "limit" } },
-      undefined,
-      9,
-    )
+    yield* sessionStore.closeExecution(child, first, "failed", { failure: { message: "rate_limit", kind: "limit" } })
     const second = (yield* sessionStore.startExecution(child, 12)).execution
     const row = (yield* sessionStore.getSession(child))!
     assert.strictEqual(row.openExecution!.id, second)

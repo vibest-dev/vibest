@@ -22,7 +22,7 @@ import {
 import { projectGroups } from "../src/project-groups.ts"
 import { projectMark } from "../src/project-mark.ts"
 import { projectStatus } from "../src/project-status.ts"
-import { sessionKey, STATUS_LABEL, type WatchedState } from "../src/vibest-model.ts"
+import { isDisconnected, sessionKey, STATUS_LABEL, type WatchedState } from "../src/vibest-model.ts"
 import {
   applyEvent,
   emptyState,
@@ -31,7 +31,6 @@ import {
   type ListRead,
   type Lists,
   listsRead,
-  watchState,
   withInventory,
 } from "../src/watch-state.ts"
 
@@ -100,7 +99,7 @@ const itemOut = (item: FocusItem) => ({
 })
 
 export const projections = (fixture: Fixture, state: WatchedState) => {
-  const groups = projectGroups(watchState(state))
+  const groups = projectGroups(state)
 
   return {
     note: state.note,
@@ -174,6 +173,7 @@ export const projections = (fixture: Fixture, state: WatchedState) => {
       environmentId: ask.environmentId,
       projectId: ask.projectId,
       attentionId: ask.attentionId,
+      disconnected: isDisconnected(state, ask.environmentId),
     })),
     harnesses: [
       ...(state.localEnvironmentId === null ? [] : [state.localEnvironmentId]),
@@ -483,7 +483,7 @@ const live = (): Fixture => {
 
   return {
     description:
-      "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
+      "Events that arrive while a list read is out are held and applied after it in order, so an older listed row never replaces a newer event; an environment going unreachable drops its harness list and keeps its asks, marked disconnected, and its reconnect reads again; a stopped session and a removed project leave the state; turn replies, issue updates and harness updates are kept.",
     steps: [
       {
         inventory: {
@@ -523,7 +523,11 @@ const live = (): Fixture => {
       },
       { event: event({ type: "project.removed", data: { projectId: id("prj", 8) } }), now: NOW + 4 },
       connected(event, MINI, NOW + 5),
-      lists(MINI, { harnesses: [harness("pi", AVAILABLE)] }, NOW + 5),
+      lists(
+        MINI,
+        { projects: [project(9, "/srv/asleep", ["h/asleep"])], harnesses: [harness("pi", AVAILABLE)] },
+        NOW + 5,
+      ),
       {
         event: event({
           type: "environment.updated",
@@ -546,7 +550,7 @@ const live = (): Fixture => {
       ),
     ],
     issues: {},
-    attention: {},
+    attention: { [MINI]: [ask(37, 9, null, "Restart the build?")] },
   }
 }
 

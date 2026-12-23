@@ -1,3 +1,4 @@
+import type { VibestAttention } from "@vibest/state/project-focus"
 import type { Context, FocusHandle, KeyEvent } from "gpui-kit"
 
 import type { WorkContextState } from "./context.ts"
@@ -10,6 +11,7 @@ export interface InspectorUi {
   readonly tab: InspectorTab
   readonly library: Library
   readonly work: WorkContextState
+  readonly attention: readonly VibestAttention[]
   readonly now: number
   readonly issueFilter: IssueFilter
   readonly issues: IssueState

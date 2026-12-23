@@ -37,6 +37,7 @@ export class Layout extends Context.Service<
     readonly socket: string
     readonly serverInfo: string
     readonly log: string
+    readonly upgradeLog: string
     readonly identity: string
     readonly worktrees: string
     readonly projects: string
@@ -45,6 +46,7 @@ export class Layout extends Context.Service<
     readonly mcpConfig: string
     readonly secrets: string
     readonly secretKey: string
+    readonly irohKey: string
     readonly harnesses: string
     readonly cache: string
     readonly toolOutput: string
@@ -78,6 +80,7 @@ export class Layout extends Context.Service<
         socket: path.join(home, "vibest.sock"),
         serverInfo: path.join(home, "vibestd.json"),
         log: path.join(home, "vibestd.log"),
+        upgradeLog: path.join(home, "upgrade.log"),
         identity: path.join(home, "identity.json"),
         worktrees,
         projects,
@@ -86,6 +89,7 @@ export class Layout extends Context.Service<
         mcpConfig: path.join(home, "mcp.json"),
         secrets: path.join(home, "secrets.enc"),
         secretKey: path.join(home, "secrets.key"),
+        irohKey: path.join(home, "iroh.key"),
         harnesses: path.join(home, "harnesses"),
         cache: path.join(home, "cache"),
         toolOutput: path.join(home, "tool-output"),

@@ -227,8 +227,6 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 		{"409 Conflict", `{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"],"message":"ses_a matches ses_a1, ses_a2","action":"Retry with more characters of the session id.","actionBy":"caller"}`},
 		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`},
 		{"409 Conflict", `{"_tag":"ServerBusy","blockers":[{"id":"ses_1","reason":"running"}],"message":"vibestd was not stopped; still in use by:\n  ses_1: running","action":"Let the listed work finish or stop it, then stop vibestd again.","actionBy":"user"}`},
-		{"426 Upgrade Required", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`},
-		{"503 Service Unavailable", `{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"not an upgrade refusal","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`},
 		{"500 Internal Server Error", `{"message":"boom"}`},
 	}
 	next := 0
@@ -238,17 +236,14 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 	})
 	client := Unix(path)
 	cases := []struct {
-		status   int
-		text     string
-		rejected bool
+		status int
+		text   string
 	}{
-		{404, "SessionNotFound: no session ses_missing", false},
-		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2\nNext: Retry with more characters of the session id.", false},
-		{409, "ProtocolRejected: mismatch\nNext: vibest upgrade", true},
-		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again.", false},
-		{426, "ProtocolRejected: upgrade required\nNext: vibest upgrade", true},
-		{503, "ProtocolRejected: not an upgrade refusal\nNext: vibest upgrade", false},
-		{500, "HttpError: HTTP 500: boom", false},
+		{404, "SessionNotFound: no session ses_missing"},
+		{409, "AmbiguousSession: ses_a matches ses_a1, ses_a2\nNext: Retry with more characters of the session id."},
+		{409, "ProtocolRejected: mismatch\nNext: vibest upgrade"},
+		{409, "ServerBusy: vibestd was not stopped; still in use by:\n  ses_1: running\nNext (the user): Let the listed work finish or stop it, then stop vibestd again."},
+		{500, "HttpError: HTTP 500: boom"},
 	}
 	for i, c := range cases {
 		var out any
@@ -257,8 +252,8 @@ func TestStructuredAPIErrorsDecodeTaggedAndPlainResponses(t *testing.T) {
 			t.Fatalf("case %d: not an ApiError", i)
 		}
 		status, _ := err.StatusCode()
-		if status != c.status || err.Error() != c.text || err.IsProtocolRejected() != c.rejected {
-			t.Errorf("case %d: status %d text %q rejected %v", i, status, err.Error(), err.IsProtocolRejected())
+		if status != c.status || err.Error() != c.text {
+			t.Errorf("case %d: status %d text %q", i, status, err.Error())
 		}
 	}
 }

@@ -1,14 +1,13 @@
-import { type ProjectGroup, projectGroups } from "@vibest/state/project-groups"
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
 
 import { confirmTitle } from "../../shared/confirm-text.ts"
 import { confirmStop } from "../../shared/context-menu.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
-  followProjects,
-  followSpace,
   newTop,
   openProject,
   type Selected,
@@ -28,23 +27,23 @@ const HINT_MS = 2000
 
 export class Projects implements ProjectsUi {
   hovered: string | null
+  lastHovered: string | null
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
   feed: SharedVibestState
   cx: AsyncContext
   tiles: ProjectTiles
-  moving: Set<string>
   pendingArchiveKey: string | null = null
   addedProjectId: string | null = null
   copiedLogin: string | null = null
 
   init(cx: AsyncContext): void {
     this.hovered = null
+    this.lastHovered = null
     this.hints = false
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
-    this.moving = new Set()
     this.pendingArchiveKey = null
     this.addedProjectId = null
     this.copiedLogin = null
@@ -194,8 +193,10 @@ export class Projects implements ProjectsUi {
 
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
-      if (on) this.hovered = id
-      else if (this.hovered === id) this.hovered = null
+      if (on) {
+        this.hovered = id
+        this.lastHovered = id
+      } else if (this.hovered === id) this.hovered = null
 
       cx.notify()
     }
@@ -234,8 +235,6 @@ export class Projects implements ProjectsUi {
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
-      followProjects(groups, this.moving, this.cx)
-      followSpace()
       this.tiles.find(groups)
 
       if (this.addedProjectId !== null) this.startAdded(groups)

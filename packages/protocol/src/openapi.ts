@@ -22,6 +22,7 @@ import { GENERATION } from "./protocol.ts"
 
 const CALLER_HEADERS = [SESSION_HEADER, HARNESS_HEADER, APP_HEADER, DIRECTORY_HEADER]
 const PEER_HEADERS = [GENERATION_HEADER, VIA_HEADER]
+const STABLE = new Set(["server.ping", "server.stop", "server.upgrade"])
 const METHODS: ReadonlyArray<OpenApi.OpenAPISpecMethodName> = ["get", "post", "put", "patch", "delete"]
 
 const described = (name: string) => HEADERS.find((header) => header.name === name)?.description ?? name
@@ -66,7 +67,9 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
           ...(protocol ? [parameter(PROTOCOL_HEADER, !either)] : []),
           ...(ping ? [] : CALLER_HEADERS.map((name) => parameter(name, agent && name === SESSION_HEADER))),
           ...(here === undefined ? [parameter(ENVIRONMENT_ID_HEADER, false)] : []),
-          ...(remote && !ping ? PEER_HEADERS.map((name) => parameter(name, peer)) : []),
+          ...(remote && !ping
+            ? PEER_HEADERS.map((name) => parameter(name, peer && !STABLE.has(endpoint.identifier)))
+            : []),
         ],
         extensions: {
           "x-vibest-access": access,
@@ -79,8 +82,6 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
 
   return operations
 }
-
-const STABLE = new Set(["server.ping", "server.stop"])
 
 const spilled = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(Spilled, { onExcessProperty: "error" }).schema))
 

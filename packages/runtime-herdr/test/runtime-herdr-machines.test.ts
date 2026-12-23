@@ -67,7 +67,7 @@ const profile = (extra: Partial<Profile> = {}): Profile => ({
   ...extra,
 })
 
-type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
+type Noted = Parameters<typeof Mirror.connect>[1] & { readonly noted: Array<EnvironmentNote> }
 
 const noting = (hook: typeof Mirror.connect) => (cli: Cli, event: Noted) =>
   hook(cli, event).pipe(Effect.map((notes) => void event.noted.push(...notes)))
@@ -296,6 +296,16 @@ describe("runtime-herdr machines: locate", () => {
       }),
   )
 
+  it.effect("an environment added by code gets a note and herdr is not asked", () =>
+    Effect.gen(function* () {
+      const herdr = fake({}, [profile()])
+      const found = yield* locate(herdr.cli, { ...peer, target: undefined }, new Map([[SESSION, there]]))
+      assert.isFalse(found.missing)
+      assert.include(found.note!, "herdr shows only machines added over SSH")
+      assert.lengthOf(herdr.calls, 0)
+    }),
+  )
+
   it.effect("a disabled profile and a failing herdr give a note, not missing", () =>
     Effect.gen(function* () {
       const asked = new Map<string, HerdrTerminal>([[SESSION, there]])
@@ -334,7 +344,6 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         runtime.read(terminal, 10),
         runtime.process(terminal),
         runtime.close(terminal),
-        runtime.focus!(terminal),
         runtime.run!(terminal, { argv: ["pi"], env: {} }),
         runtime.agentStatus!(terminal),
         runtime.harnessSessionId!(terminal),

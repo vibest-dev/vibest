@@ -82,5 +82,4 @@ export const pi: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  guardAnswer: (reason) => (reason ? { deny: reason } : {}),
 }

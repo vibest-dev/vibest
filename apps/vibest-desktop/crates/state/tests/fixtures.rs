@@ -13,10 +13,8 @@ use vibest_state::focus::{
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
-use vibest_state::watch::{
-    ListOrder, ListRead, Lists, apply_event, empty_state, lists_read, watch_state, with_inventory,
-};
-use vibest_state::{Watched, project_status, session_key, status_label_of};
+use vibest_state::watch::{ListOrder, ListRead, Lists, apply_event, empty_state, lists_read, with_inventory};
+use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
 
 const CONNECTING: &str = "Connecting…";
 
@@ -103,7 +101,7 @@ fn item_out(item: &FocusItem) -> Value {
 }
 
 fn projections(fixture: &Fixture, state: &Watched) -> Value {
-    let groups = project_groups(&watch_state(state));
+    let groups = project_groups(state);
     let sidebar: Vec<Value> = groups
         .iter()
         .map(|group| {
@@ -214,6 +212,7 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
             "environmentId": open.ask.environment_id,
             "projectId": open.ask.info.project_id,
             "attentionId": open.ask.info.attention_id,
+            "disconnected": is_disconnected(state, open.ask.environment_id),
         })
     })
     .collect();

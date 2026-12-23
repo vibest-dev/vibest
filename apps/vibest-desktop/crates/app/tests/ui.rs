@@ -9,6 +9,7 @@ use gpui_kit::base::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, WindowHandle, px, size};
 use tokio::sync::{Notify, mpsc};
+use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::api::Call;
 use vibest_desktop::fake::FakeApi;
 use vibest_desktop::live::{Live, Problem, Snapshot};
@@ -153,6 +154,36 @@ fn the_check_resolves_the_selected_request_from_the_list(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_disconnected_machines_request_stays_and_offers_no_answer(cx: &mut TestAppContext) {
+    let mut snapshot = Arc::unwrap_or_clone(snapshot_of("attention"));
+    for environment in &mut snapshot.state.environments {
+        environment.status = EnvironmentInfoStatus::Unreachable;
+    }
+    let snapshot = Arc::new(snapshot);
+    let groups = model::groups(&snapshot);
+    let asks = model::open_asks(&snapshot, &groups);
+    let ask_on = |local: bool| {
+        asks.iter()
+            .find(|a| (Some(a.ask.environment_id) == snapshot.state.local_environment_id.as_deref()) == local)
+            .map(|a| a.ask.info.attention_id.to_string())
+            .expect("a request on each machine")
+    };
+    let (here, there) = (ask_on(true), ask_on(false));
+    let (window, _) = open_window(cx, snapshot.clone());
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("attention", cx);
+        for (id, answerable) in [(here, true), (there, false)] {
+            window.render_frame(cx);
+            window.click(format!("ask-{id}"), cx);
+            window.render_frame(cx);
+            assert_eq!(window.try_find(format!("resolve-{id}")).is_some(), answerable);
+        }
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 fn the_issues_tab_shows_the_board_and_switches_to_the_list(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("focus");
     let key = model::groups(&snapshot)[0].key.clone();
@@ -260,6 +291,38 @@ fn the_first_snapshot_reads_the_selected_session_screen(cx: &mut TestAppContext)
         screen,
         "the home page reads its first session's screen without another event"
     );
+}
+
+#[gpui_kit::test]
+fn a_disconnected_machines_screen_is_read_once_it_is_back(cx: &mut TestAppContext) {
+    let back = snapshot_of("machines");
+    let mut gone = Snapshot::clone(&back);
+    for environment in &mut gone.state.environments {
+        environment.status = EnvironmentInfoStatus::Unreachable;
+    }
+    let groups = model::groups(&back);
+    let (group, there) = groups
+        .iter()
+        .find_map(|g| g.tops.iter().find(|s| !s.local).map(|s| (g, s)))
+        .expect("a session on another machine");
+    let (window, desktop, mut calls) = open_with_calls(cx, Arc::new(gone), no_start());
+    let mut asked = || {
+        std::iter::from_fn(|| calls.try_recv().ok())
+            .any(|call| matches!(call, Call::Screen { session_id, .. } if session_id == there.id()))
+    };
+    cx.update_window(window.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click(format!("project-{}", group.key), cx);
+        window.render_frame(cx);
+        window.click(format!("session-tab-{}", there.key()), cx);
+    })
+    .unwrap();
+    assert!(!asked(), "nothing is read from a disconnected machine");
+    cx.update_window(window.into(), |_, _, cx| {
+        desktop.update(cx, |desktop, cx| desktop.set(back.clone(), cx));
+    })
+    .unwrap();
+    assert!(asked(), "the screen is read after the reconnect");
 }
 
 #[gpui_kit::test]

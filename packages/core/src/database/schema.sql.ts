@@ -2,10 +2,6 @@ import { shellQuote } from "@vibest/schema/layout"
 import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { BASELINE_ENVIRONMENT_SCHEMA } from "./migration/baseline.ts"
-
-export const ENVIRONMENT_MIGRATION_ID = "20261213000000_environment"
-
 export const APPLICATION_ID = 0x76696265
 
 export const MIGRATION_TABLE = "migration"
@@ -31,9 +27,6 @@ export const BASELINE_MIGRATIONS = [
   "20261210000004_attention_ui",
 ] as const
 
-export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
-    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
-
 export const LOG_SCHEMA = [
   `PRAGMA application_id = ${APPLICATION_ID}`,
   `CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT`,
@@ -50,7 +43,8 @@ export const LOG_SCHEMA = [
     UNIQUE (aggregate_id, seq)
   ) STRICT`,
   `CREATE INDEX event_aggregate_type_seq ON event (aggregate_id, type, seq)`,
-  APPEND_ONLY_TRIGGER,
+  `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
+    BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`,
   `CREATE TRIGGER event_no_delete BEFORE DELETE ON event
     BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`,
 ]
@@ -101,14 +95,7 @@ export const mismatch = (version: number, applicationId: number, detail?: string
 const canonical = (statement: string) =>
   statement.replace(/'[^']*'|[\s"]/gu, (part) => (part.startsWith("'") ? part : ""))
 
-export const inspectSchema = (
-  knownMigrations: ReadonlySet<string> = new Set([
-    ...BASELINE_MIGRATIONS,
-    ENVIRONMENT_MIGRATION_ID,
-    EXECUTION_COMPLETED_MIGRATION_ID,
-  ]),
-  schema?: ReadonlyArray<string>,
-) =>
+export const inspectSchema = (knownMigrations: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
 
@@ -147,37 +134,16 @@ export const inspectSchema = (
 
     if (userVersion !== 0) return yield* mismatch(userVersion, applicationId)
 
-    const baseline = !applied.has(ENVIRONMENT_MIGRATION_ID)
     const pending = [...knownMigrations].some((id) => !applied.has(id))
-
-    const projections = baseline
-      ? BASELINE_PROJECTION_SCHEMA
-      : applied.has(EXECUTION_COMPLETED_MIGRATION_ID)
-        ? PROJECTION_SCHEMA
-        : PROJECTION_SCHEMA.map((statement) => (statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement))
-
-    const expected = objectsOf(schema && !pending ? schema : [...LOG_SCHEMA, ...projections, ...AUTOMATION_SCHEMA])
+    const expected = pending ? [] : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA])
 
     for (const { type, name, statement } of expected) {
       const found = rows.find((row) => row.type === type && row.name === name)
 
       if (!found?.sql) return yield* mismatch(userVersion, applicationId, `missing ${name}`)
 
-      const stored =
-        baseline && name === "session"
-          ? found.sql.replace(/(harness|runtime)\s+TEXT NOT NULL DEFAULT ''/gu, "$1 TEXT NOT NULL")
-          : found.sql
-
-      if (canonical(stored) !== canonical(statement))
+      if (canonical(found.sql) !== canonical(statement))
         return yield* mismatch(userVersion, applicationId, `unexpected definition of ${name}`)
-    }
-
-    if (baseline) {
-      const extra = rows.find(
-        (row) => !row.name?.startsWith("sqlite_") && !expected.some((object) => object.name === row.name),
-      )
-
-      if (extra) return yield* mismatch(userVersion, applicationId, `unexpected ${extra.name}`)
     }
 
     if (!(yield* sql`SELECT 1 FROM kv WHERE key = 'event_log' AND value <> ''`).length)
@@ -191,29 +157,7 @@ const hex = (length: number) => "[0-9a-f]".repeat(length)
 const uuid = (column: string) =>
   `instr(${column}, char(0)) = 0 AND ${column} GLOB '${hex(8)}-${hex(4)}-4${hex(3)}-[89ab]${hex(3)}-${hex(12)}'`
 
-export const EXECUTION_COMPLETED_MIGRATION_ID = "20261214000000_execution_completed"
-
-const executionTable = (outcomes: string) => `CREATE TABLE execution (
-    session_id   TEXT NOT NULL,
-    id           INTEGER NOT NULL,
-    process_id   INTEGER,
-    typed        TEXT,
-    allocated_at INTEGER NOT NULL,
-    started_at   INTEGER,
-    outcome      TEXT CHECK (outcome IN (${outcomes})),
-    failure      TEXT,
-    failure_kind TEXT CHECK (failure_kind IN ('limit')),
-    reply        TEXT,
-    ended_at     INTEGER,
-    owner        INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (session_id, id)
-  ) STRICT`
-
-export const EXECUTION_TABLE = executionTable("'completed', 'failed', 'interrupted', 'lost', 'not_started'")
-
-export const SUCCEEDED_EXECUTION_TABLE = executionTable("'succeeded', 'failed', 'interrupted', 'lost', 'not_started'")
-
-export const ENVIRONMENT_SCHEMA = [
+export const PROJECTION_SCHEMA = [
   `CREATE TABLE session (
     id                    TEXT PRIMARY KEY,
     project_id            TEXT NOT NULL,
@@ -294,6 +238,12 @@ export const ENVIRONMENT_SCHEMA = [
     target       TEXT NOT NULL,
     connected_at INTEGER NOT NULL,
     created_at   INTEGER NOT NULL
+  , public_key TEXT) STRICT`,
+  `CREATE TABLE guest (
+    environment_id TEXT PRIMARY KEY,
+    public_key     TEXT NOT NULL UNIQUE,
+    name           TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
   ) STRICT`,
   `CREATE TABLE remote (
     id           TEXT PRIMARY KEY CHECK (${uuid("id")}),
@@ -321,9 +271,6 @@ export const ENVIRONMENT_SCHEMA = [
   `CREATE INDEX outbox_environment ON outbox (environment_id, seq) WHERE acked_at IS NULL`,
   `CREATE INDEX outbox_session ON outbox (session_id)`,
   `CREATE UNIQUE INDEX outbox_request ON outbox (session_id, request_id) WHERE request_id IS NOT NULL AND type = 'send'`,
-]
-
-const sharedProjections = [
   `CREATE TABLE project (
     id          TEXT PRIMARY KEY,
     directory   TEXT UNIQUE,
@@ -357,7 +304,21 @@ const sharedProjections = [
   ) STRICT`,
   `CREATE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`,
   `CREATE INDEX process_terminal ON process (runtime, terminal) WHERE ended_at IS NULL AND terminal IS NOT NULL`,
-  EXECUTION_TABLE,
+  `CREATE TABLE execution (
+    session_id   TEXT NOT NULL,
+    id           INTEGER NOT NULL,
+    process_id   INTEGER,
+    typed        TEXT,
+    allocated_at INTEGER NOT NULL,
+    started_at   INTEGER,
+    outcome      TEXT CHECK (outcome IN ('completed', 'failed', 'interrupted', 'lost', 'not_started')),
+    failure      TEXT,
+    failure_kind TEXT CHECK (failure_kind IN ('limit')),
+    reply        TEXT,
+    ended_at     INTEGER,
+    owner        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (session_id, id)
+  ) STRICT`,
   `CREATE UNIQUE INDEX execution_open ON execution (session_id) WHERE owner = 1`,
   `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
@@ -389,13 +350,6 @@ const sharedProjections = [
   `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
   `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
   `CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL`,
-]
-
-export const PROJECTION_SCHEMA = [...sharedProjections, ...ENVIRONMENT_SCHEMA]
-
-export const BASELINE_PROJECTION_SCHEMA = [
-  ...sharedProjections.map((statement) => (statement === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : statement)),
-  ...BASELINE_ENVIRONMENT_SCHEMA,
 ]
 
 export const AUTOMATION_SCHEMA = [
@@ -439,6 +393,7 @@ export const PROJECTION_TABLES = {
   execution: "session_id, id",
   inbox: "recipient_session_id, id",
   environment: "environment_id",
+  guest: "environment_id",
   remote: "id",
   outbox: "id",
   issue: "id",

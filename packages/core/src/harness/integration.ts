@@ -84,7 +84,7 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const written = yield* sessionStore.endObserved(who.id, end, who.process)
 
-          if (written?.closed && end.status === "failed" && !(yield* sessionStore.isRoot(who.id)))
+          if (written?.closed && end.status === "failed")
             yield* inboxStore.insertInbox({ sessionId: who.id, text: yield* failedNotice(who.id, end) }, end.at)
 
           return written
@@ -122,7 +122,7 @@ const make = Effect.gen(function* () {
     if (prompt === undefined) return
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds)
+      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds, prompt.draft)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       return execution === undefined ? undefined : { executionId: execution }

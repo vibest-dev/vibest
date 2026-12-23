@@ -1,4 +1,4 @@
-import { messageOf } from "@vibest/schema/error"
+import { Forbidden, messageOf } from "@vibest/schema/error"
 import { sessionLabel } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { Project } from "@vibest/schema/project"
@@ -159,10 +159,9 @@ export const make = Effect.gen(function* () {
 
       if ((yield* inboxStore.untakenTask(id)) !== undefined) yield* sessionStore.endUnstarted(id, text)
       else {
-        const pending = yield* inboxStore.pendingInbox(id)
-
-        if (pending.length > 0) yield* inbox.undelivered(session, pending, error)
-        yield* launcher.notice(session, text)
+        const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
+        const rows = handed.length > 0 ? handed : yield* inboxStore.pendingInbox(id)
+        yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}`)
       }
 
       if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)
@@ -366,7 +365,11 @@ export const make = Effect.gen(function* () {
         if (runtimeOf(splitFrom) !== runtimeKind)
           return yield* refuseSplit(`it runs in ${runtimeOf(splitFrom)}, not ${runtimeKind}`)
 
-        if (rt.splits !== true) return yield* refuseSplit(`${rt.id} has no split`)
+        if (rt.splits !== true)
+          return yield* new Forbidden({
+            method: "session.run",
+            message: `--split ${splitId}: ${rt.id} has no split; leave --split out, or use --worktree ${splitId} to share its directory`,
+          })
       }
 
       const inheritedFrom = decision.decisions.harness === "parent" ? parent?.id : undefined

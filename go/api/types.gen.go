@@ -28,8 +28,11 @@ var EndpointCredentialActivate = Endpoint{ID: "credential.activate", Method: "PO
 var EndpointDebugHeapDump = Endpoint{ID: "debug.heapDump", Method: "POST", Path: "/api/debug/heap-dump", SSE: false, JSON: true}
 var EndpointEnvironmentList = Endpoint{ID: "environment.list", Method: "GET", Path: "/api/environment", SSE: false, JSON: true}
 var EndpointEnvironmentAdd = Endpoint{ID: "environment.add", Method: "POST", Path: "/api/environment", SSE: false, JSON: true}
+var EndpointEnvironmentRevoke = Endpoint{ID: "environment.revoke", Method: "DELETE", Path: "/api/environment/guest/{environmentId}", SSE: false, JSON: true}
+var EndpointEnvironmentInvite = Endpoint{ID: "environment.invite", Method: "POST", Path: "/api/environment/invite", SSE: false, JSON: true}
 var EndpointEnvironmentRemove = Endpoint{ID: "environment.remove", Method: "DELETE", Path: "/api/environment/{environmentId}", SSE: false, JSON: true}
 var EndpointEnvironmentConnect = Endpoint{ID: "environment.connect", Method: "POST", Path: "/api/environment/{environmentId}/connect", SSE: false, JSON: true}
+var EndpointEnvironmentUpgrade = Endpoint{ID: "environment.upgrade", Method: "POST", Path: "/api/environment/{environmentId}/upgrade", SSE: false, JSON: true}
 var EndpointEventSubscribe = Endpoint{ID: "event.subscribe", Method: "GET", Path: "/api/event", SSE: true, JSON: false}
 var EndpointExperimentalAgentOutdated = Endpoint{ID: "experimental.agent.outdated", Method: "GET", Path: "/api/experimental/agent/outdated", SSE: false, JSON: true}
 var EndpointExperimentalAgentRestart = Endpoint{ID: "experimental.agent.restart", Method: "POST", Path: "/api/experimental/agent/restart", SSE: false, JSON: false}
@@ -104,6 +107,7 @@ var EndpointSecretSet = Endpoint{ID: "secret.set", Method: "PUT", Path: "/api/se
 var EndpointSecretRemove = Endpoint{ID: "secret.remove", Method: "DELETE", Path: "/api/secret/{secret}", SSE: false, JSON: false}
 var EndpointServerPing = Endpoint{ID: "server.ping", Method: "GET", Path: "/api/server/ping", SSE: false, JSON: true}
 var EndpointServerStop = Endpoint{ID: "server.stop", Method: "POST", Path: "/api/server/stop", SSE: false, JSON: true}
+var EndpointServerUpgrade = Endpoint{ID: "server.upgrade", Method: "POST", Path: "/api/server/upgrade", SSE: false, JSON: true}
 var EndpointSessionList = Endpoint{ID: "session.list", Method: "GET", Path: "/api/session", SSE: false, JSON: true}
 var EndpointSessionAttach = Endpoint{ID: "session.attach", Method: "POST", Path: "/api/session/attach", SSE: false, JSON: true}
 var EndpointSessionClaim = Endpoint{ID: "session.claim", Method: "POST", Path: "/api/session/claim", SSE: false, JSON: true}
@@ -145,8 +149,11 @@ var AllEndpoints = []Endpoint{
 	EndpointDebugHeapDump,
 	EndpointEnvironmentList,
 	EndpointEnvironmentAdd,
+	EndpointEnvironmentRevoke,
+	EndpointEnvironmentInvite,
 	EndpointEnvironmentRemove,
 	EndpointEnvironmentConnect,
+	EndpointEnvironmentUpgrade,
 	EndpointEventSubscribe,
 	EndpointExperimentalAgentOutdated,
 	EndpointExperimentalAgentRestart,
@@ -221,6 +228,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSecretRemove,
 	EndpointServerPing,
 	EndpointServerStop,
+	EndpointServerUpgrade,
 	EndpointSessionList,
 	EndpointSessionAttach,
 	EndpointSessionClaim,
@@ -261,8 +269,11 @@ var RouteCredentialList = Route[CredentialListResponse]{EndpointCredentialList}
 var RouteDebugHeapDump = Route[DebugHeapDumpResponse]{EndpointDebugHeapDump}
 var RouteEnvironmentList = Route[EnvironmentListResponse]{EndpointEnvironmentList}
 var RouteEnvironmentAdd = Route[EnvironmentAddResponse]{EndpointEnvironmentAdd}
+var RouteEnvironmentRevoke = Route[EnvironmentRevokeResponse]{EndpointEnvironmentRevoke}
+var RouteEnvironmentInvite = Route[EnvironmentInviteResponse]{EndpointEnvironmentInvite}
 var RouteEnvironmentRemove = Route[EnvironmentRemoveResponse]{EndpointEnvironmentRemove}
 var RouteEnvironmentConnect = Route[EnvironmentConnectResponse]{EndpointEnvironmentConnect}
+var RouteEnvironmentUpgrade = Route[EnvironmentUpgradeResponse]{EndpointEnvironmentUpgrade}
 var RouteExperimentalAgentOutdated = Route[ExperimentalAgentOutdatedResponse]{EndpointExperimentalAgentOutdated}
 var RouteExperimentalAttentionUi = Route[ExperimentalAttentionUiResponse]{EndpointExperimentalAttentionUi}
 var RouteExperimentalCodemodeDeclarations = Route[ExperimentalCodemodeDeclarationsResponse]{EndpointExperimentalCodemodeDeclarations}
@@ -321,6 +332,7 @@ var RouteSecretWriteFile = Route[SecretWriteFileResponse]{EndpointSecretWriteFil
 var RouteSecretGet = Route[SecretGetResponse]{EndpointSecretGet}
 var RouteServerPing = Route[ServerPingResponse]{EndpointServerPing}
 var RouteServerStop = Route[ServerStopResponse]{EndpointServerStop}
+var RouteServerUpgrade = Route[ServerUpgradeResponse]{EndpointServerUpgrade}
 var RouteSessionList = Route[SessionListResponse]{EndpointSessionList}
 var RouteSessionAttach = Route[SessionAttachResponse]{EndpointSessionAttach}
 var RouteSessionClaim = Route[SessionClaimResponse]{EndpointSessionClaim}
@@ -380,10 +392,16 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteEnvironmentList.Decode(data)
 	case "environment.add":
 		return true, RouteEnvironmentAdd.Decode(data)
+	case "environment.revoke":
+		return true, RouteEnvironmentRevoke.Decode(data)
+	case "environment.invite":
+		return true, RouteEnvironmentInvite.Decode(data)
 	case "environment.remove":
 		return true, RouteEnvironmentRemove.Decode(data)
 	case "environment.connect":
 		return true, RouteEnvironmentConnect.Decode(data)
+	case "environment.upgrade":
+		return true, RouteEnvironmentUpgrade.Decode(data)
 	case "experimental.agent.outdated":
 		return true, RouteExperimentalAgentOutdated.Decode(data)
 	case "experimental.attention.ui":
@@ -500,6 +518,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteServerPing.Decode(data)
 	case "server.stop":
 		return true, RouteServerStop.Decode(data)
+	case "server.upgrade":
+		return true, RouteServerUpgrade.Decode(data)
 	case "session.list":
 		return true, RouteSessionList.Decode(data)
 	case "session.attach":
@@ -2065,8 +2085,8 @@ func (v *EntryLaunched) UnmarshalJSON(data []byte) error {
 }
 
 type EnvironmentAddInput struct {
-	Name   string            `json:"name"`
-	Target EnvironmentTarget `json:"target"`
+	Name   string                 `json:"name"`
+	Target EnvironmentDestination `json:"target"`
 }
 
 func (v EnvironmentAddInput) MarshalJSON() ([]byte, error) {
@@ -2121,6 +2141,53 @@ func (v *EnvironmentAlreadyAddedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EnvironmentDestinationSsh struct {
+	Destination string `json:"destination"`
+}
+
+func (v EnvironmentDestinationSsh) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentDestinationSsh) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentDestinationIroh struct {
+	Code string `json:"code"`
+}
+
+func (v EnvironmentDestinationIroh) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentDestinationIroh) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentDestination struct {
+	Ssh  *EnvironmentDestinationSsh
+	Iroh *EnvironmentDestinationIroh
+}
+
+func (v EnvironmentDestination) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Ssh != nil:
+		return marshalTagged("type", "ssh", v.Ssh)
+	case v.Iroh != nil:
+		return marshalTagged("type", "iroh", v.Iroh)
+	}
+	return nil, emptyEnum("EnvironmentDestination")
+}
+
+func (v EnvironmentDestination) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EnvironmentDestination", tag: "type", variants: []string{"ssh", "iroh"}}
+}
+
+func (v *EnvironmentDestination) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2133,6 +2200,21 @@ func (v EnvironmentFailedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *EnvironmentFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentGuest struct {
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	Name          string        `json:"name"`
+	Connected     bool          `json:"connected"`
+	CreatedAt     Float         `json:"createdAt"`
+}
+
+func (v EnvironmentGuest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentGuest) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -2152,12 +2234,26 @@ func (v *EnvironmentHelloInput) UnmarshalJSON(data []byte) error {
 
 type EnvironmentID = string
 
+type EnvironmentIncompatibleEncodedTargetType string
+
+const EnvironmentIncompatibleEncodedTargetTypeSsh EnvironmentIncompatibleEncodedTargetType = "ssh"
+const EnvironmentIncompatibleEncodedTargetTypeIroh EnvironmentIncompatibleEncodedTargetType = "iroh"
+
+func (v EnvironmentIncompatibleEncodedTargetType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EnvironmentIncompatibleEncodedTargetType", variants: []string{"ssh", "iroh"}}
+}
+
+func (v *EnvironmentIncompatibleEncodedTargetType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentIncompatibleEncoded struct {
-	Tag           string         `json:"_tag"`
-	Message       string         `json:"message"`
-	Action        *string        `json:"action,omitzero"`
-	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
-	EnvironmentID *EnvironmentID `json:"environmentId,omitzero"`
+	Tag           string                                    `json:"_tag"`
+	Message       string                                    `json:"message"`
+	Action        *string                                   `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy                            `json:"actionBy,omitzero"`
+	EnvironmentID *EnvironmentID                            `json:"environmentId,omitzero"`
+	TargetType    *EnvironmentIncompatibleEncodedTargetType `json:"targetType,omitzero"`
 }
 
 func (v EnvironmentIncompatibleEncoded) MarshalJSON() ([]byte, error) {
@@ -2238,6 +2334,60 @@ func (v *EnvironmentInfo) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EnvironmentInviteFailedEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v EnvironmentInviteFailedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentInviteFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentInviteTarget struct {
+	Type string `json:"type"`
+	Code string `json:"code"`
+}
+
+func (v EnvironmentInviteTarget) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentInviteTarget) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentInvited struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	ExpiresAt Float  `json:"expiresAt"`
+}
+
+func (v EnvironmentInvited) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentInvited) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentIrohTarget struct {
+	Type string `json:"type"`
+}
+
+func (v EnvironmentIrohTarget) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentIrohTarget) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentNotFoundEncoded struct {
 	Tag           string          `json:"_tag"`
 	Message       string          `json:"message"`
@@ -2256,9 +2406,10 @@ func (v *EnvironmentNotFoundEncoded) UnmarshalJSON(data []byte) error {
 }
 
 type EnvironmentPage struct {
-	Data          []EnvironmentInfo `json:"data"`
-	Cursor        PageCursor        `json:"cursor"`
-	EnvironmentID EnvironmentID     `json:"environmentId"`
+	Data          []EnvironmentInfo  `json:"data"`
+	Cursor        PageCursor         `json:"cursor"`
+	EnvironmentID EnvironmentID      `json:"environmentId"`
+	Guests        []EnvironmentGuest `json:"guests"`
 }
 
 func (v EnvironmentPage) MarshalJSON() ([]byte, error) {
@@ -2331,6 +2482,19 @@ func (v *EnvironmentReport) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EnvironmentRevoked struct {
+	EnvironmentID EnvironmentID `json:"environmentId"`
+	Name          string        `json:"name"`
+}
+
+func (v EnvironmentRevoked) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentRevoked) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentShown struct {
 	Runtime string  `json:"runtime"`
 	Visible bool    `json:"visible"`
@@ -2346,13 +2510,58 @@ func (v *EnvironmentShown) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type EnvironmentTarget struct {
+type EnvironmentSshTarget struct {
 	Type        string `json:"type"`
 	Destination string `json:"destination"`
 }
 
-func (v EnvironmentTarget) MarshalJSON() ([]byte, error) {
+func (v EnvironmentSshTarget) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
+}
+
+func (v *EnvironmentSshTarget) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentTargetSsh struct {
+	Destination string `json:"destination"`
+}
+
+func (v EnvironmentTargetSsh) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentTargetSsh) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentTargetIroh struct{}
+
+func (v EnvironmentTargetIroh) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentTargetIroh) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentTarget struct {
+	Ssh  *EnvironmentTargetSsh
+	Iroh *EnvironmentTargetIroh
+}
+
+func (v EnvironmentTarget) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Ssh != nil:
+		return marshalTagged("type", "ssh", v.Ssh)
+	case v.Iroh != nil:
+		return marshalTagged("type", "iroh", v.Iroh)
+	}
+	return nil, emptyEnum("EnvironmentTarget")
+}
+
+func (v EnvironmentTarget) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EnvironmentTarget", tag: "type", variants: []string{"ssh", "iroh"}}
 }
 
 func (v *EnvironmentTarget) UnmarshalJSON(data []byte) error {
@@ -2375,13 +2584,27 @@ func (v *EnvironmentUnavailableEncodedStatus) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type EnvironmentUnavailableEncodedTargetType string
+
+const EnvironmentUnavailableEncodedTargetTypeSsh EnvironmentUnavailableEncodedTargetType = "ssh"
+const EnvironmentUnavailableEncodedTargetTypeIroh EnvironmentUnavailableEncodedTargetType = "iroh"
+
+func (v EnvironmentUnavailableEncodedTargetType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "EnvironmentUnavailableEncodedTargetType", variants: []string{"ssh", "iroh"}}
+}
+
+func (v *EnvironmentUnavailableEncodedTargetType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EnvironmentUnavailableEncoded struct {
-	Tag           string                              `json:"_tag"`
-	Message       string                              `json:"message"`
-	Action        *string                             `json:"action,omitzero"`
-	ActionBy      *ErrorActionBy                      `json:"actionBy,omitzero"`
-	EnvironmentID *EnvironmentID                      `json:"environmentId,omitzero"`
-	Status        EnvironmentUnavailableEncodedStatus `json:"status"`
+	Tag           string                                   `json:"_tag"`
+	Message       string                                   `json:"message"`
+	Action        *string                                  `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy                           `json:"actionBy,omitzero"`
+	EnvironmentID *EnvironmentID                           `json:"environmentId,omitzero"`
+	Status        EnvironmentUnavailableEncodedStatus      `json:"status"`
+	TargetType    *EnvironmentUnavailableEncodedTargetType `json:"targetType,omitzero"`
 }
 
 func (v EnvironmentUnavailableEncoded) MarshalJSON() ([]byte, error) {
@@ -2389,6 +2612,33 @@ func (v EnvironmentUnavailableEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *EnvironmentUnavailableEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentUpgradeFailedEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+}
+
+func (v EnvironmentUpgradeFailedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentUpgradeFailedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EnvironmentUpgradeInput struct {
+	RestartAgents bool `json:"restartAgents"`
+}
+
+func (v EnvironmentUpgradeInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EnvironmentUpgradeInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -3481,6 +3731,23 @@ func (v GenerateUsage) MarshalJSON() ([]byte, error) {
 }
 
 func (v *GenerateUsage) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type GuestNotFoundEncoded struct {
+	Tag           string          `json:"_tag"`
+	Message       string          `json:"message"`
+	Action        *string         `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy  `json:"actionBy,omitzero"`
+	EnvironmentID EnvironmentID   `json:"environmentId"`
+	Known         []EnvironmentID `json:"known"`
+}
+
+func (v GuestNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *GuestNotFoundEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -5936,11 +6203,25 @@ func (v *ProjectArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectArchivedKeptWorktreesItem struct {
+	SessionId string   `json:"sessionId"`
+	Path      string   `json:"path"`
+	Reasons   []string `json:"reasons"`
+}
+
+func (v ProjectArchivedKeptWorktreesItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectArchivedKeptWorktreesItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectArchived struct {
-	ProjectId           string   `json:"projectId"`
-	ArchivedSessionIds  []string `json:"archivedSessionIds"`
-	KeptWorktrees       []string `json:"keptWorktrees"`
-	PausedAutomationIds []string `json:"pausedAutomationIds"`
+	ProjectId           string                             `json:"projectId"`
+	ArchivedSessionIds  []string                           `json:"archivedSessionIds"`
+	KeptWorktrees       []ProjectArchivedKeptWorktreesItem `json:"keptWorktrees"`
+	PausedAutomationIds []string                           `json:"pausedAutomationIds"`
 }
 
 func (v ProjectArchived) MarshalJSON() ([]byte, error) {
@@ -6664,6 +6945,31 @@ func (v ServerUpdate) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ServerUpdate) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerUpgradeInput struct {
+	Version       string `json:"version"`
+	RestartAgents bool   `json:"restartAgents"`
+}
+
+func (v ServerUpgradeInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerUpgradeInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ServerUpgraded struct {
+	Version string `json:"version"`
+}
+
+func (v ServerUpgraded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ServerUpgraded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8429,9 +8735,17 @@ type EnvironmentAddRequest = EnvironmentAddInput
 
 type EnvironmentAddResponse = EnvironmentAdded
 
+type EnvironmentRevokeResponse = EnvironmentRevoked
+
+type EnvironmentInviteResponse = EnvironmentInvited
+
 type EnvironmentRemoveResponse = EnvironmentRemoved
 
 type EnvironmentConnectResponse = EnvironmentInfo
+
+type EnvironmentUpgradeRequest = EnvironmentUpgradeInput
+
+type EnvironmentUpgradeResponse = EnvironmentInfo
 
 type EventSubscribeQueryTypesString string
 
@@ -11388,6 +11702,10 @@ type ServerPingResponse = ServerInfo
 type ServerStopRequest = ServerStopInput
 
 type ServerStopResponse = ServerStopped
+
+type ServerUpgradeRequest = ServerUpgradeInput
+
+type ServerUpgradeResponse = ServerUpgraded
 
 type SessionListQueryStopped string
 

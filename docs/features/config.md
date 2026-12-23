@@ -1,7 +1,7 @@
 # vibest.json
 
 `~/.vibest/vibest.json` holds the user's settings. It is JSON with comments and trailing commas allowed. vibestd reads it
-when a setting is used and watches it, so an edit applies without a restart. A bad key is one problem shown by
+when a setting is used and watches it, so an edit applies without a restart, except for `relays`. A bad key is one problem shown by
 `vibest doctor`; that key is not applied and its last valid value stays in effect, and an unknown key is named and
 ignored. Each capability below says what it is and when it counts as working.
 
@@ -17,6 +17,7 @@ ignored. Each capability below says what it is and when it counts as working.
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                      |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                            |
 | `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                   |
+| `relays`               | The only iroh relay servers for environments added by code; an edit needs `vibest server restart` ([environments.md](environments.md))    |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
 and a wrong value is reported by `vibest doctor` without stopping the other keys.

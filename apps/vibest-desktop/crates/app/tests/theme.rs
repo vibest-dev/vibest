@@ -5,7 +5,7 @@ use vibest_desktop::theme::{DARK, LIGHT, Rgba};
 #[test]
 fn palettes_come_from_the_herdr_app_themes() {
     assert_eq!(LIGHT.background, Rgba(0xffffffff));
-    assert_eq!(LIGHT.chrome, Rgba(0xf9f9f9ff));
+    assert_eq!(LIGHT.chrome, Rgba(0xf7f7f7ff));
     assert_eq!(LIGHT.solid, Rgba(0x18181bff));
     assert_eq!(DARK.background, Rgba(0x0d1117ff));
     assert_eq!(DARK.issue_in_review, Rgba(0x4cb782ff));

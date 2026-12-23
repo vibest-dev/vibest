@@ -3,9 +3,12 @@ import {
   EnvironmentAlreadyAdded,
   EnvironmentFailed,
   EnvironmentIncompatible,
+  EnvironmentInviteFailed,
   EnvironmentLoad,
   EnvironmentUnavailable,
   EnvironmentNotFound,
+  EnvironmentUpgradeFailed,
+  GuestNotFound,
 } from "@vibest/schema/environment"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
@@ -17,12 +20,16 @@ import { Page } from "../page.ts"
 
 const endpoints = HttpApiGroup.make("server.environment").add(
   HttpApiEndpoint.get("environment.list", "/api/environment", {
-    success: Page("EnvironmentPage", Environment.Info, { environmentId: Environment.Id }),
+    success: Page("EnvironmentPage", Environment.Info, {
+      environmentId: Environment.Id,
+      guests: Schema.Array(Environment.Guest),
+    }),
     error: [Forbidden],
   }).pipe(
     described("List environments", "open", {
       codemode: "offered",
-      description: "environmentId identifies the serving environment. The data array lists only its peers.",
+      description:
+        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, those added by code that may connect to it.",
     }),
   ),
   HttpApiEndpoint.post("environment.add", "/api/environment", {
@@ -30,6 +37,17 @@ const endpoints = HttpApiGroup.make("server.environment").add(
     success: Environment.Added,
     error: [Forbidden, EnvironmentFailed, EnvironmentUnavailable, EnvironmentIncompatible, EnvironmentAlreadyAdded],
   }).pipe(described("Add environment", "agent", { here: "link" })),
+  HttpApiEndpoint.post("environment.invite", "/api/environment/invite", {
+    success: Environment.Invited,
+    error: [Forbidden, EnvironmentInviteFailed],
+  }).pipe(
+    described("Make a one-time code that lets another environment connect to this one", "user", { here: "link" }),
+  ),
+  HttpApiEndpoint.delete("environment.revoke", "/api/environment/guest/:environmentId", {
+    params: Schema.Struct({ environmentId: Environment.Id }),
+    success: Environment.Revoked,
+    error: [Forbidden, GuestNotFound],
+  }).pipe(described("Stop an environment added by code from connecting to this one", "user", { here: "link" })),
   HttpApiEndpoint.get("experimental.environment.load", "/api/experimental/environment/load", {
     success: EnvironmentLoad,
     error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
@@ -39,6 +57,18 @@ const endpoints = HttpApiGroup.make("server.environment").add(
     success: Environment.Info,
     error: [Forbidden, EnvironmentNotFound],
   }).pipe(described("Connect to an environment now", "agent", { here: "link" })),
+  HttpApiEndpoint.post("environment.upgrade", "/api/environment/:environmentId/upgrade", {
+    params: Schema.Struct({ environmentId: Environment.Id }),
+    payload: Environment.UpgradeInput,
+    success: Environment.Info,
+    error: [Forbidden, EnvironmentNotFound, EnvironmentUpgradeFailed],
+  }).pipe(
+    described("Upgrade an environment added by invite code to this vibest's version and reconnect", "user", {
+      here: "link",
+      description:
+        "Answers once that environment is back on this version, which can take minutes. An environment added over SSH is refused: vibest environment upgrade upgrades it over SSH.",
+    }),
+  ),
   HttpApiEndpoint.delete("environment.remove", "/api/environment/:environmentId", {
     params: Schema.Struct({ environmentId: Environment.Id }),
     success: Environment.Removed,
@@ -54,6 +84,7 @@ export const EnvironmentGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "environment",
-      description: "Other environments this vibestd reaches over ssh: list, add, load, connect, remove",
+      description:
+        "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, upgrade, remove",
     }),
   )

@@ -1,7 +1,6 @@
 import os from "node:os"
 
 import { BunHttpServer, BunRuntime } from "@effect/platform-bun"
-import { Logging } from "@vibest/client/logging"
 import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
 import { AttentionUi } from "@vibest/core/attention/ui"
@@ -21,30 +20,36 @@ import { pre } from "@vibest/plugin-builtins"
 import { Rendered, renderError } from "@vibest/schema/guided-error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
+import { Iroh } from "@vibest/server/environment/iroh"
 import { Kind } from "@vibest/server/environment/kind"
 import { Line } from "@vibest/server/environment/line"
 import { Load } from "@vibest/server/environment/load"
+import { Ssh } from "@vibest/server/environment/ssh"
 import { HeapDump } from "@vibest/server/heap-dump"
+import { Logging } from "@vibest/server/logging"
 import * as Serve from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as TcpListener from "@vibest/server/tcp-listener"
 import { UpdateCheck } from "@vibest/server/update-check"
+import { Upgrade } from "@vibest/server/upgrade"
 import { WebAssets } from "@vibest/server/web-assets"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Console, Duration, Effect, Exit, Layer, Option, type Runtime, Schema } from "effect"
 
 import { updater } from "../update-check.ts"
+import { upgrader } from "../upgrade.ts"
 import { VERSION } from "../version.ts"
 import * as AttentionUiWorker from "./attention-ui.bun.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
-import { transport } from "./environment-transport.bun.ts"
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
 import { hostId, selfCommand, server } from "./host.bun.ts"
+import { bind } from "./iroh.bun.ts"
 import { httpServer, services } from "./platform.bun.ts"
 import * as PluginLoaderBun from "./plugin-loader.bun.ts"
 import { processes } from "./processes.bun.ts"
 import { sqlite } from "./sqlite.bun.ts"
+import { spawn } from "./ssh-spawn.bun.ts"
 import { webFiles } from "./web-files.ts"
 
 const dropEnv = (names: ReadonlyArray<string>) => {
@@ -69,7 +74,8 @@ export const replacements: LayerNode.Replacements = [
       deps: [PlatformNode.layout],
     }),
   ),
-  Line.environmentTransportNode.replace(Layer.succeed(Line.EnvironmentTransport, transport)),
+  Ssh.spawnNode.replace(Layer.succeed(Ssh.Spawn, spawn)),
+  Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, bind)),
   Link.node.replace(Line.node),
   pluginLoaderNode.replace(PluginLoaderBun.layer),
   builtinsNode.replace(
@@ -151,6 +157,13 @@ const root = [
       service: UpdateCheck.Service,
       layer: Layer.effect(UpdateCheck.Service, updater),
       deps: [PlatformNode.childProcessSpawner],
+    }),
+  ),
+  Upgrade.node.replace(
+    LayerNode.make({
+      service: Upgrade.Service,
+      layer: Layer.effect(Upgrade.Service, upgrader),
+      deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.layout],
     }),
   ),
 ]

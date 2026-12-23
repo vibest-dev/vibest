@@ -1,6 +1,8 @@
 //! project-groups.ts: projects merged by repository across machines, as the sidebar lists them.
 
-use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, running_in_hc};
+use std::collections::HashSet;
+
+use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, session_key};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectMember {
@@ -13,6 +15,7 @@ pub struct ProjectGroup {
     pub key: String,
     pub label: String,
     pub members: Vec<ProjectMember>,
+    /// The sessions no listed session started.
     pub tops: Vec<Session>,
     pub sessions: Vec<Session>,
 }
@@ -76,6 +79,12 @@ fn steady(a: &Session, b: &Session) -> std::cmp::Ordering {
 
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
     let local = state.local_environment_id.as_deref();
+    let listed: HashSet<String> = state.sessions.iter().map(Session::key).collect();
+    let started_by_listed = |s: &&Session| {
+        s.parent
+            .as_ref()
+            .is_some_and(|parent| listed.contains(&session_key(s.environment_id(), parent)))
+    };
     let mut gathered: Vec<(String, Vec<ProjectMember>, Vec<Session>)> = vec![];
     for project in &state.projects {
         let key = group_key(project);
@@ -107,11 +116,7 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                     .cmp(&here(a))
                     .then_with(|| locale_compare(&a.place.environment_id, &b.place.environment_id))
             });
-            let mut tops: Vec<Session> = sessions
-                .iter()
-                .filter(|s| s.parent.is_none() && running_in_hc(s))
-                .cloned()
-                .collect();
+            let mut tops: Vec<Session> = sessions.iter().filter(|s| !started_by_listed(s)).cloned().collect();
             tops.sort_by(steady);
             sessions.sort_by(by_recent);
             ProjectGroup {

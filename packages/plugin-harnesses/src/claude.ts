@@ -112,6 +112,7 @@ export const claude: Harness.HarnessDefinition = {
       ...opt("--model", i.model),
     ]
   },
+  launchEnv: () => ({ CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" }),
   models: {
     args: () => [
       "-p",
@@ -131,6 +132,5 @@ export const claude: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
-  guardAnswer: (reason) => (reason ? { deny: reason } : {}),
   transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
 }

@@ -50,14 +50,13 @@ Tool results are unwrapped cleanly (returning `structured` content or parsed JSO
 chain `Promise.all` and filter results directly. `server.ping` keeps the frozen `capabilities.codemode: true` of
 0.0.2-beta.17, `vibestd` serves `POST /api/experimental/codemode/execute` and `GET /api/experimental/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
 `--file`, `--input`, `--server`, `--timeout-ms`) and `vibest mcp types [server]`. A script's MCP servers are those of
-`~/.vibest/mcp.json`, run as in MCP1; no request names a folder.
+`~/.vibest/mcp.json`, run as in MCP1; no request names a folder. A script runs only on the vibestd of its caller:
+`experimental.codemode.execute` is not forwarded to another environment, and a call from one is refused.
 
-## CM6. Zero-WASM single binary and durable suspend/resume snapshots
+## CM6. Zero-WASM single binary
 
 Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or WebAssembly blobs, `vibest mcp exec`
-runs directly out of the compiled single binary with no asset extraction. `@vibest/codemode` re-exports `Runtime`,
-`Host`, `parseProgram`, `toBytes`, `fromBytes`, `SnapshotError`, and `SuspendError` so workflows can suspend a running
-program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (`runtime.resume(fromBytes(bytes)).run()`).
+runs directly out of the compiled single binary with no asset extraction.
 
 ## CM7. `tools.vibest.experimental_generate_decisions`, off by default
 

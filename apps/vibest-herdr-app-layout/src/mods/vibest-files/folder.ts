@@ -1,8 +1,8 @@
-import { projectGroups } from "@vibest/state/project-groups"
 import type { Context } from "gpui-kit"
 import { exec, focused, panes, spaces, watchFolder } from "herdr"
 
 import { libraryRoots, treeRoot, type TreeRoot } from "../../shared/file-meta.ts"
+import { projectGroups } from "../../shared/hc-tabs.ts"
 import type { PanelFile } from "../../shared/panel-file.ts"
 import { visibleFile } from "../../shared/panel-state.ts"
 import { FILE_CHILD, panelShows, readPanel } from "../../shared/panel-tabs.ts"
@@ -13,6 +13,7 @@ import { directory, type Entry, gitMarks, PER_FOLDER, TOTAL } from "./tree.ts"
 
 type Where = TreeRoot
 
+export const REFRESH_MS = 10_000
 const WATCH_MS = 2000
 
 export class Folder {
@@ -34,6 +35,7 @@ export class Folder {
   limited = false
   error: string | null = null
   at = 0
+  touched = false
 
   locate(): Where {
     return treeRoot(visibleFile(readPanel()), () => this.locateRepo())
@@ -73,8 +75,8 @@ export class Folder {
     return fileIndex(exec, where.cwd, where.on, where.project ? libraryRoots : undefined)
   }
 
-  stale(ms: number): boolean {
-    return Date.now() - this.at > ms
+  due(): boolean {
+    return Date.now() - this.at > (this.touched ? WATCH_MS : REFRESH_MS)
   }
 
   moved(): boolean {
@@ -108,8 +110,9 @@ export class Folder {
       try {
         while (this.where === where) {
           await watchFolder(where.cwd)
+          this.touched = true
 
-          if (this.current(where) && this.stale(WATCH_MS) && panelShows(FILE_CHILD)) this.refresh(spawned)
+          if (this.current(where) && this.due() && panelShows(FILE_CHILD)) this.refresh(spawned)
         }
       } catch {
         if (this.where === where) this.watched = null
@@ -144,6 +147,7 @@ export class Folder {
 
     if (!where.cwd || this.loading) return
     this.at = Date.now()
+    this.touched = false
     this.loading = true
     this.limited = false
     const reloadIndex = this.allFilesLoaded

@@ -8,10 +8,12 @@ import {
   type EnvironmentKind,
   type EnvironmentStatus,
   EnvironmentUnavailable,
+  EnvironmentUpgradeFailed,
   type OutboxItem,
   EnvironmentNotFound,
 } from "@vibest/schema/environment"
 import type { Status as RuntimeStatus } from "@vibest/schema/runtime"
+import { compareVersions } from "@vibest/schema/semver"
 import type { Session } from "@vibest/schema/session"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -30,6 +32,7 @@ import {
   Match,
   Predicate,
   PubSub,
+  Schedule,
   Scope,
   Stream,
 } from "effect"
@@ -44,11 +47,13 @@ import type { EnvironmentRow } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { SessionStore } from "../session/store.ts"
+import { InviteCode } from "./invite-code.ts"
 import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected } from "./link.ts"
 
 export * as Environments from "./environments.ts"
 
 const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
+const RESTARTED_TIMEOUT = Duration.seconds(90)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
@@ -131,7 +136,8 @@ const make = Effect.gen(function* () {
   const self = yield* Identity.Service
 
   const scope = yield* Effect.scope
-  const { open } = yield* Link.Service
+  const { open, version, upgrade } = yield* Link.Service
+  const { version: ours } = yield* App.Service
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
   const entries = new Map<Environment.Id, Entry>()
@@ -221,7 +227,14 @@ const make = Effect.gen(function* () {
               : `${kind} on ${name} is ${status.status}${status.reason ? ` (${status.reason})` : ""}`,
       }
 
-    const found = yield* locate({ environmentName: row.name, target: row.target, link: status.link }, sessions).pipe(
+    const found = yield* locate(
+      {
+        environmentName: row.name,
+        target: row.address.type === "ssh" ? row.address.destination : undefined,
+        link: status.link,
+      },
+      sessions,
+    ).pipe(
       Effect.catchCause((cause) =>
         Effect.succeed({
           missing: false,
@@ -369,7 +382,8 @@ const make = Effect.gen(function* () {
   const connection = (row: EnvironmentRow, first: First | undefined) =>
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
-      const opened = first?.opened ?? (yield* open(row.name, row.target, row.environmentId))
+
+      const opened = first?.opened ?? (yield* open(row.name, row.address, row.environmentId))
 
       if (opened.hello.environmentId !== row.environmentId)
         return yield* new EnvironmentDown({
@@ -407,9 +421,12 @@ const make = Effect.gen(function* () {
           onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
         Effect.andThen(Effect.sleep(EXIT_WAIT)),
+        Effect.as(undefined),
       )
 
-      yield* link.exited.pipe(Effect.raceFirst(outbox))
+      const ended = yield* link.exited.pipe(Effect.raceFirst(outbox))
+
+      if (ended?.stop === "refused") return yield* ended
 
       return yield* new EnvironmentDown({ message: `${row.name} dropped the line`, held: true })
     }).pipe(Effect.scoped)
@@ -451,6 +468,8 @@ const make = Effect.gen(function* () {
           why: down.message,
           kind: down.stop === "different" ? undefined : kind,
         })
+
+        if (down.stop === "refused") return
         yield* Effect.sleep(backoff)
         backoff = Duration.min(Duration.times(backoff, 2), RETRY_MAX)
       }
@@ -502,6 +521,7 @@ const make = Effect.gen(function* () {
     entry?.status === "needs_upgrade"
       ? new EnvironmentIncompatible({
           environmentId,
+          targetType: entry.row.address.type,
           message: entry.why ?? `${environmentId} runs another vibest generation`,
         })
       : new EnvironmentUnavailable({
@@ -606,6 +626,7 @@ const make = Effect.gen(function* () {
       : Effect.fail(
           new EnvironmentIncompatible({
             environmentId: link.environmentId,
+            targetType: link.targetType,
             message: `${link.name} runs vibest ${link.version}, which has no ${op}; ${link.advice}`,
           }),
         )
@@ -646,6 +667,12 @@ const make = Effect.gen(function* () {
       Effect.timeoutOption(ENVIRONMENT_TIMEOUT),
     )
 
+  const reconnect = Effect.fn("Environments.reconnect")(function* (environmentId: Environment.Id) {
+    const changed = yield* PubSub.subscribe(changes)
+    yield* lock.withLock(environmentId)(start(environmentId))
+    yield* settled(environmentId, changed)
+  }, Effect.scoped)
+
   const dialing = (environmentId: Environment.Id) => {
     const entry = entries.get(environmentId)
 
@@ -678,14 +705,34 @@ const make = Effect.gen(function* () {
   ) => Effect.flatMap(link(environmentId), (found) => askLink(found, op, f))
 
   return {
-    add: Effect.fn("Environments.add")(function* (name: Environment.Name, target: Environment.Target) {
-      const problem = nameProblem(name) ?? targetProblem(target.destination)
+    add: Effect.fn("Environments.add")(function* (name: Environment.Name, target: Environment.Destination) {
+      const invite = target.type === "iroh" ? InviteCode.decode(target.code) : undefined
+
+      const problem =
+        nameProblem(name) ??
+        (target.type === "ssh"
+          ? targetProblem(target.destination)
+          : invite === undefined
+            ? "the invite code is damaged; copy the whole command that vibest environment invite printed"
+            : invite.environmentId === self.id
+              ? `${name} is this vibestd`
+              : undefined)
 
       if (problem !== undefined) return yield* failed(problem)
+      const saved = invite === undefined ? undefined : yield* remoteStore.environment(invite.environmentId)
 
+      if (saved !== undefined)
+        return yield* new EnvironmentAlreadyAdded({ name: saved.name, environmentId: saved.environmentId })
+
+      if (invite !== undefined && !(yield* remoteStore.keyFits(invite)))
+        return yield* failed(
+          `the code gives ${invite.environmentId} another key than the one known here, or its key belongs to another environment here; remove the old one (vibest environment ls, then vibest environment remove or vibest environment revoke), then use the code again`,
+        )
+
+      const route: Link.Route = target.type === "ssh" ? target : { type: "invite", invite: invite! }
       const pipe = yield* Scope.make()
 
-      const opened = yield* open(name, target.destination).pipe(
+      const opened = yield* open(name, route).pipe(
         Scope.provide(pipe),
         Effect.timeoutOrElse({
           duration: ENVIRONMENT_TIMEOUT,
@@ -693,23 +740,36 @@ const make = Effect.gen(function* () {
         }),
         Effect.mapError((e) =>
           Match.value(e.stop).pipe(
-            Match.when("mismatch", () => new EnvironmentIncompatible({ message: e.message })),
+            Match.when("mismatch", () => new EnvironmentIncompatible({ targetType: target.type, message: e.message })),
             Match.when(
               "login",
               () =>
                 new EnvironmentUnavailable({
                   status: "needs_login",
-                  message: `${e.message}; set up a key or an agent so that ssh ${target.destination} logs in without a prompt, then add it again`,
+                  targetType: target.type,
+                  message: `${e.message}; set up a key or an agent so that ssh${target.type === "ssh" ? ` ${target.destination}` : ""} logs in without a prompt, then add it again`,
                 }),
             ),
-            Match.orElse(() => new EnvironmentUnavailable({ status: "unreachable", message: e.message })),
+            Match.orElse(
+              () => new EnvironmentUnavailable({ status: "unreachable", targetType: target.type, message: e.message }),
+            ),
           ),
         ),
         Effect.onError(() => Scope.close(pipe, Exit.void)),
       )
 
       const id = opened.hello.environmentId
-      const added = id === self.id ? undefined : yield* remoteStore.addEnvironment({ name, target, environmentId: id })
+
+      if (invite !== undefined && id !== invite.environmentId) {
+        yield* Scope.close(pipe, Exit.void)
+
+        return yield* failed(`${name} answers as ${id}, not as ${invite.environmentId}, which the code names`)
+      }
+
+      const added =
+        id === self.id
+          ? undefined
+          : yield* remoteStore.addEnvironment({ name, target: opened.address, environmentId: id })
 
       if (added === undefined) {
         yield* Scope.close(pipe, Exit.void)
@@ -748,14 +808,54 @@ const make = Effect.gen(function* () {
     connect: Effect.fn("Environments.connect")(function* (environmentId: Environment.Id) {
       yield* known(environmentId)
 
-      if (entries.get(environmentId)?.status !== "connected") {
-        const changed = yield* PubSub.subscribe(changes)
-        yield* lock.withLock(environmentId)(start(environmentId))
-        yield* settled(environmentId, changed)
-      }
+      if (entries.get(environmentId)?.status !== "connected") yield* reconnect(environmentId)
 
       return (yield* listing).find((info) => info.environmentId === environmentId)!
-    }, Effect.scoped),
+    }),
+
+    upgrade: Effect.fn("Environments.upgrade")(function* (environmentId: Environment.Id, restartAgents: boolean) {
+      const { name, address } = yield* known(environmentId)
+      const failed = (message: string) => Effect.fail(new EnvironmentUpgradeFailed({ message }))
+
+      if (address.type === "ssh")
+        return yield* failed(
+          `${name} was added over SSH; the command vibest environment upgrade ${environmentId} upgrades it over SSH`,
+        )
+
+      const unreached = (e: EnvironmentDown) => failed(e.message)
+      const log = `upgrade.log in the vibest home of ${name} (~/.vibest by default) says what happened there`
+
+      const theirs = yield* version(name, address).pipe(Effect.catchTag("EnvironmentDown", unreached))
+
+      if (compareVersions(theirs, ours) > 0)
+        return yield* failed(`${name} runs vibest ${theirs}, newer than ${ours} here; run vibest upgrade here`)
+
+      if (theirs !== ours) {
+        yield* upgrade(name, address, { version: ours, restartAgents }).pipe(
+          Effect.catchTag("EnvironmentDown", unreached),
+        )
+        yield* version(name, address).pipe(
+          Effect.orElseSucceed(() => undefined),
+          Effect.repeat({ until: (now) => now === ours, schedule: Schedule.spaced("1 second") }),
+          Effect.timeoutOrElse({
+            duration: RESTARTED_TIMEOUT,
+            orElse: () =>
+              failed(
+                `the upgrade of ${name} is not confirmed: it did not answer as vibest ${ours} within 90 seconds; ${log}`,
+              ),
+          }),
+        )
+      }
+
+      yield* reconnect(environmentId)
+      const now = (yield* listing).find((info) => info.environmentId === environmentId)!
+
+      return now.status === "connected"
+        ? now
+        : yield* failed(
+            `${name} runs vibest ${ours}, but the connection to it is not confirmed: it is ${now.status}${now.why === undefined ? "" : ` (${now.why})`}; ${log}`,
+          )
+    }),
 
     watchStates: Effect.gen(function* () {
       const subscription = yield* PubSub.subscribe(changes)

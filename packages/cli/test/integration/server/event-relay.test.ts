@@ -106,6 +106,7 @@ describe("the event stream with remote environments", () => {
         assert.deepStrictEqual(yield* a.cli(a.raw["server.environment"]["environment.list"]({})), {
           environmentId: a.id,
           data: [],
+          guests: [],
           cursor: {},
         })
 
@@ -581,7 +582,7 @@ describe("the event stream with remote environments", () => {
   )
 
   it.effect(
-    "an environment's harness rows arrive as harness.updated tagged with its owner UUID, after its server.connected each time it connects",
+    "an environment's harness rows arrive as harness.updated tagged with its owner UUID, after its server.connected each time it connects; an event this release does not know is skipped",
     () =>
       Effect.gen(function* () {
         const net = new Net()
@@ -597,7 +598,11 @@ describe("the event stream with remote environments", () => {
             const rows = subscribes === 1 ? [remoteHarness(1), remoteHarness(100)] : [remoteHarness(2)]
 
             return Stream.concat(
-              Stream.make(remoteConnected(id), ...rows.map((harness) => item(id, "harness.updated", { harness }))),
+              Stream.make<ReadonlyArray<unknown>>(
+                remoteConnected(id),
+                { ...remoteConnected(id), type: "harness.invented", data: { new: true } },
+                ...rows.map((harness) => item(id, "harness.updated", { harness })),
+              ),
               Stream.never,
             )
           },

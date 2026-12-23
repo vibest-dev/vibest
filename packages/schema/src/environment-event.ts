@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation } from "effect"
 
-import { Id, Name, Target } from "./environment.ts"
+import { Address, Id, Name, SshTarget } from "./environment.ts"
 import { HistoricalSessionActor, SessionActor, Event, PositiveInt, StoredUntaggedSessionActor } from "./event.ts"
 import { ID, RequestId } from "./id.ts"
 import { Id as SessionId } from "./session-id.ts"
@@ -12,7 +12,7 @@ const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
 const remoteOptions = { durable: { aggregate: "machineId", version: 2 } } as const
 
-const added = { name: Text, target: Target, machineId: Text }
+const added = { name: Text, target: SshTarget, machineId: Text }
 
 const storedAdded = Schema.Struct({ name: Text, target: Text, machineId: Text })
 
@@ -139,7 +139,7 @@ const owner = { environmentId: Id }
 export const Added = Event.durable({
   type: "environment.added",
   ...current,
-  schema: { ...owner, name: Name, target: Target },
+  schema: { ...owner, name: Name, target: Address },
 })
 
 export type Added = Event.Payload<typeof Added>
@@ -151,6 +151,18 @@ export type Removed = Event.Payload<typeof Removed>
 export const Connected = Event.durable({ type: "environment.connected", ...current, schema: owner })
 
 export type Connected = Event.Payload<typeof Connected>
+
+export const GuestAdded = Event.durable({
+  type: "guest.added",
+  ...current,
+  schema: { ...owner, publicKey: Text, name: Text },
+})
+
+export type GuestAdded = Event.Payload<typeof GuestAdded>
+
+export const GuestRemoved = Event.durable({ type: "guest.removed", ...current, schema: owner })
+
+export type GuestRemoved = Event.Payload<typeof GuestRemoved>
 
 export const RemoteSeen = Event.durable({
   type: "remote.seen",
@@ -190,4 +202,4 @@ export const Durable = Event.inventory(Added, Removed)
 
 export const Public = Event.inventory(Event.omit(Added, ["target"]), Removed)
 
-export const Internal = Event.inventory(Connected, RemoteSeen, OutboxQueued, OutboxAcked)
+export const Internal = Event.inventory(Connected, GuestAdded, GuestRemoved, RemoteSeen, OutboxQueued, OutboxAcked)

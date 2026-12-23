@@ -29,7 +29,6 @@ const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (ev
 const ADAPTERS = { pi, claude }
 
 const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
-  worktreeDir: "/h/.vibest/worktrees/abcd1234-abcd-4abc-8abc-abcd1234abcd",
   projectDir: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
   systemPrompt: "You are a vibest agent.\nFollow the rules.",
   provider: null,
@@ -37,7 +36,6 @@ const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
   harnessSessionId: "uuid-1",
   resume: false,
   pluginDir: "/opt/vibest/harnesses/x",
-  vibestArgv: ["/usr/bin/bun", "/src/main.ts"],
   env: {
     VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
   },
@@ -65,6 +63,13 @@ describe("HarnessAdapter", () => {
     })
 
     assert.strictEqual(run.stdout.toString().trim(), "/opt/vibest/bin:/usr/bin:/bin")
+  })
+
+  it("claude starts with the variable that returns it to its start directory after each command, new or resumed", () => {
+    for (const resume of [false, true])
+      assert.deepStrictEqual(Harness.harnessEnv(claude, { ...input, resume }).launchEnv, {
+        CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1",
+      })
   })
 
   it("claude gets its project folder through --settings additionalDirectories and Read/Edit rules, never --add-dir", () => {
@@ -383,6 +388,11 @@ describe("HarnessAdapter", () => {
       assert.deepStrictEqual(prompt({ type: "accepted", messageIds: [3, 4], refused: true }), {
         messageIds: [3, 4],
         refused: true,
+      })
+      assert.deepStrictEqual(prompt({ type: "accepted", messageIds: [3], refused: true, draft: true }), {
+        messageIds: [3],
+        refused: true,
+        draft: true,
       })
       assert.isUndefined(prompt({ type: "accepted" }))
     }

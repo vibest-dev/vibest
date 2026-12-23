@@ -2,7 +2,7 @@
 //! (packages/state/fixtures/*.json) through it with no vibestd.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use serde_json::Value;
@@ -31,8 +31,11 @@ pub struct FakeData {
     pub streams: VecDeque<Stream>,
     pub inventory: Option<Inventory>,
     pub lists: HashMap<String, Lists>,
+    /// Environments whose lists cannot be read.
+    pub failing: HashSet<String>,
     pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
-    pub attention: HashMap<ProjectKey, Vec<AttentionInfo>>,
+    /// By environment id.
+    pub attention: HashMap<String, Vec<AttentionInfo>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     /// Screen text by session id.
@@ -41,7 +44,7 @@ pub struct FakeData {
     pub replies: HashMap<String, String>,
     /// A2UI messages by attention id.
     pub uis: HashMap<String, Vec<Value>>,
-    /// Every call, as `"lists <environment>"`, `"attention <environment> <project>"` and so on.
+    /// Every call, as `"lists <environment>"`, `"issues <environment> <project>"` and so on.
     pub calls: Vec<String>,
 }
 
@@ -91,24 +94,18 @@ impl FakeApi {
                     .insert(environment_id, serde_json::from_value(lists.clone())?);
             }
         }
-        for (key, into) in [("issues", true), ("attention", false)] {
-            for (environment_id, list) in fixture[key].as_object().into_iter().flatten() {
-                for item in list.as_array().into_iter().flatten() {
-                    let project_id: String = serde_json::from_value(item["projectId"].clone())?;
-                    let at = (environment_id.clone(), project_id);
-                    if into {
-                        data.issues
-                            .entry(at)
-                            .or_default()
-                            .push(serde_json::from_value(item.clone())?);
-                    } else {
-                        data.attention
-                            .entry(at)
-                            .or_default()
-                            .push(serde_json::from_value(item.clone())?);
-                    }
-                }
+        for (environment_id, list) in fixture["issues"].as_object().into_iter().flatten() {
+            for item in list.as_array().into_iter().flatten() {
+                let project_id: String = serde_json::from_value(item["projectId"].clone())?;
+                data.issues
+                    .entry((environment_id.clone(), project_id))
+                    .or_default()
+                    .push(serde_json::from_value(item.clone())?);
             }
+        }
+        for (environment_id, list) in fixture["attention"].as_object().into_iter().flatten() {
+            data.attention
+                .insert(environment_id.clone(), serde_json::from_value(list.clone())?);
         }
         for (environment_id, list) in fixture["automations"].as_object().into_iter().flatten() {
             data.automations
@@ -181,6 +178,9 @@ impl Api for FakeApi {
 
     async fn lists(&self, environment_id: &str, _local: bool) -> Result<Lists, Error> {
         self.call(format!("lists {environment_id}"));
+        if self.0.borrow().failing.contains(environment_id) {
+            return Err(not_running());
+        }
         Ok(self.0.borrow().lists.get(environment_id).cloned().unwrap_or_default())
     }
 
@@ -190,10 +190,15 @@ impl Api for FakeApi {
         Ok(self.0.borrow().issues.get(&key).cloned().unwrap_or_default())
     }
 
-    async fn attention(&self, environment_id: &str, project_id: &str) -> Result<Vec<AttentionInfo>, Error> {
-        self.call(format!("attention {environment_id} {project_id}"));
-        let key = (environment_id.to_string(), project_id.to_string());
-        Ok(self.0.borrow().attention.get(&key).cloned().unwrap_or_default())
+    async fn attention(&self, environment_id: &str) -> Result<Vec<AttentionInfo>, Error> {
+        self.call(format!("attention {environment_id}"));
+        Ok(self
+            .0
+            .borrow()
+            .attention
+            .get(environment_id)
+            .cloned()
+            .unwrap_or_default())
     }
 
     async fn automations(&self, environment_id: &str) -> Result<Vec<AutomationInfo>, Error> {
@@ -230,14 +235,13 @@ impl Api for FakeApi {
     async fn resolve(
         &self,
         environment_id: &str,
-        project_id: &str,
+        _project_id: &str,
         attention_id: &str,
         message: Option<String>,
     ) -> Result<(), Error> {
         let answer = message.map(|m| format!(" {m}")).unwrap_or_default();
         self.call(format!("resolve {environment_id} {attention_id}{answer}"));
-        let key = (environment_id.to_string(), project_id.to_string());
-        if let Some(list) = self.0.borrow_mut().attention.get_mut(&key) {
+        if let Some(list) = self.0.borrow_mut().attention.get_mut(environment_id) {
             list.retain(|a| a.attention_id.as_str() != attention_id);
         }
         Ok(())

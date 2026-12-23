@@ -115,7 +115,7 @@ the session goes on. Ceiling: agy runs the tool when the hook cannot start or pa
 
 An agy session vibest starts loads vibest's hooks and skills from `~/.vibest/harnesses/agy`, a versionless link to the
 install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest harness setup agy` (or choosing agy on the first run, S69)
-has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering `y`; until
+has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering yes or pressing Enter; until
 then `vibest harness ls` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
 (`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not
 changed, the hooks act only inside vibest sessions (vibest's skills are listed in every agy session), and vibest sets no status line and no title.

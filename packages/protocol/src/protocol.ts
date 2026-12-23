@@ -22,7 +22,7 @@ export const MISMATCH_ACTION = "vibest upgrade"
 export const RESTART_AGENTS_ACTION = "vibest server restart --agents"
 
 export const mismatchAction = (caller: number | undefined, server: number) =>
-  caller !== undefined && caller > server ? MISMATCH_ACTION : RESTART_AGENTS_ACTION
+  caller !== undefined && caller > server ? `\`${MISMATCH_ACTION}\`` : `\`${RESTART_AGENTS_ACTION}\` in a new terminal`
 
 export type ProtocolMismatch = {
   readonly protocol: number
@@ -41,10 +41,10 @@ export const protocolMismatch = (
   message:
     caller !== undefined && caller > server
       ? `vibestd is older (${version}); run ${MISMATCH_ACTION}`
-      : `this agent runs ${callerVersion ? `vibest ${callerVersion}` : "an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${RESTART_AGENTS_ACTION} to restart this agent on it`,
+      : `${callerVersion ? `this agent runs vibest ${callerVersion}` : "the caller runs an older vibest"} (protocol ${caller ?? "none"}), vibestd runs ${version} (protocol ${server}); run ${RESTART_AGENTS_ACTION} in a new terminal to restart the agents on it`,
 })
 
-export const GENERATION = 41
+export const GENERATION = 44
 
 export const ProjectHeaders = Schema.Struct({ [PROJECT_HEADER]: Schema.optional(Schema.String) }).annotate({
   identifier: "ProjectHeaders",

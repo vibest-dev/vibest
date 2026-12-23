@@ -40,10 +40,6 @@ func TaggedErrorFromObject(status int, object *sock.Object) (*TaggedError, bool)
 	return &TaggedError{Status: status, Tag: tag, Message: message, Action: action, ActionBy: actionBy, Body: object}, true
 }
 
-func (t *TaggedError) IsProtocolRejected() bool {
-	return t.Status == 426 || (t.Status == 409 && t.Tag == "ProtocolRejected")
-}
-
 func (t *TaggedError) Error() string {
 	line := t.Tag
 	if t.Message != "" && t.Message != t.Tag {
@@ -151,16 +147,6 @@ func (e *ApiError) StatusCode() (int, bool) {
 		return e.Status, true
 	}
 	return 0, false
-}
-
-func (e *ApiError) IsProtocolRejected() bool {
-	switch e.Kind {
-	case ErrTagged:
-		return e.Tagged.IsProtocolRejected()
-	case ErrStatus:
-		return e.Status == 426
-	}
-	return false
 }
 
 func (e *ApiError) IsConnectError() bool {

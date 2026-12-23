@@ -7,7 +7,6 @@ import { environmentPlace, type WatchedState } from "../src/vibest-model.ts"
 import {
   applyEvent,
   emptyState,
-  firstDelivery,
   harnessListsOf,
   issuesOf,
   type Item,
@@ -16,13 +15,11 @@ import {
   type ListRead,
   type Lists,
   listsRead,
-  leading,
   placed,
   published,
   repliesOf,
   RECENT_REPLIES,
   viewOf,
-  watchState,
   withInventory,
 } from "../src/watch-state.ts"
 
@@ -215,6 +212,16 @@ describe("events after the lists", () => {
     ).toBe("fix/a, main")
   })
 
+  it("leaves the projects as they are when a session changes or goes", () => {
+    const client = ready()
+    const { projects } = client.state
+
+    client.deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
+    expect(client.state.projects).toBe(projects)
+    client.deliver(event("session.removed", '{"sessionId":"s1","projectId":"p1"}'))
+    expect(client.state.projects).toBe(projects)
+  })
+
   it("keeps a session's observed status when its row updates, and drops removed ones by id and machine", () => {
     const client = ready().deliver(event("session.updated", `{"session":${JSON.stringify(SESSION("renamed"))}}`))
 
@@ -304,13 +311,13 @@ describe("events after the lists", () => {
     expect(client.state.harnesses).toHaveLength(1)
   })
 
-  it("keeps the latest of each issue and the recent turn replies, ignoring facts it does not fold", () => {
+  it("keeps the latest of each issue and of each session's replies, ignoring facts it does not fold", () => {
     const ISSUE = (title: string) =>
       `{"issue":{"issueId":"iss_1","projectId":"p1","number":1,"title":"${title}","status":"todo","sessions":[],"artifacts":[]}}`
 
-    const ended = (id: string, reply: string, environmentId = LOCAL): Item =>
+    const ended = (id: string, reply: string, environmentId = LOCAL, sessionId = "s1"): Item =>
       JSON.parse(
-        `{"type":"session.execution.completed","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"s1","seq":1,"version":1},"data":{"sessionId":"s1","executionId":1,"reply":"${reply}"}}`,
+        `{"type":"session.execution.completed","environmentId":"${environmentId}","eventId":"${id}","createdAt":3,"durable":{"aggregateId":"${sessionId}","seq":1,"version":1},"data":{"sessionId":"${sessionId}","executionId":1,"reply":"${reply}"}}`,
       )
 
     const client = ready()
@@ -320,7 +327,8 @@ describe("events after the lists", () => {
       event("issue.updated", ISSUE("one")),
       event("issue.updated", ISSUE("two")),
       event("issue.updated", ISSUE("remote"), MINI),
-      ended("evt_a", "Done."),
+      ended("evt_a", "Working on it."),
+      ended("evt_b", "Done."),
       ended("evt_a", "Remote.", MINI),
       JSON.parse(
         `{"type":"session.renamed",${envelope()},"durable":{"aggregateId":"s1","seq":2,"version":1},"data":{"sessionId":"s1","title":"x"}}`,
@@ -332,12 +340,13 @@ describe("events after the lists", () => {
       [MINI, "remote"],
     ])
     expect(client.state.replies).toEqual([
-      { environmentId: LOCAL, sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Done." } },
+      { environmentId: LOCAL, sessionId: "s1", reply: { id: "evt_b", created: 3, reply: "Done." } },
       { environmentId: MINI, sessionId: "s1", reply: { id: "evt_a", created: 3, reply: "Remote." } },
     ])
     expect(client.state.sessions).toEqual(sessions)
     expect(
-      client.deliver(...Array.from({ length: RECENT_REPLIES + 5 }, (_, i) => ended(`evt_${i}`, "r"))).state.replies,
+      client.deliver(...Array.from({ length: RECENT_REPLIES + 5 }, (_, i) => ended(`evt_${i}`, "r", LOCAL, `s${i}`)))
+        .state.replies,
     ).toHaveLength(RECENT_REPLIES)
   })
 
@@ -356,59 +365,12 @@ describe("events after the lists", () => {
 
     expect({
       ...viewOf(view, "x"),
-      harnesses: harnessListsOf(harnesses),
-      issues: issuesOf(issues),
-      replies: repliesOf(replies),
+      harnesses: harnessListsOf(JSON.stringify(harnesses)),
+      issues: issuesOf(JSON.stringify(issues)),
+      replies: repliesOf(JSON.stringify(replies)),
     }).toEqual(ready().state)
     expect(viewOf("", "Connecting…")).toMatchObject({ projects: [], note: "Connecting…" })
     expect(harnessListsOf("")).toEqual([])
-  })
-
-  it("knows the first answered read of a connection from every later change", () => {
-    const connecting = emptyState("Connecting…")
-    const snap = ready().state
-
-    expect(firstDelivery(connecting, snap)).toBe(true)
-    expect(firstDelivery(snap, snap)).toBe(false)
-    expect(firstDelivery(connecting, connecting)).toBe(false)
-    expect(firstDelivery(snap, { ...snap, note: "Reconnecting to vibest…" })).toBe(false)
-  })
-})
-
-describe("leading", () => {
-  it("lets a session whose parent exited or was archived lead its own tree", () => {
-    const root = sessionOf({ sessionId: "root", address: "t1r" })
-    const child = sessionOf({ sessionId: "child", parentSessionId: "root", address: "t1r" })
-    const orphan = sessionOf({ sessionId: "orphan", parentSessionId: "root", environmentId: MINI, address: "mini/t1r" })
-
-    expect(leading([root, child, orphan]).map((s) => [s.session.sessionId, s.parent])).toEqual([
-      ["root", null],
-      ["child", "root"],
-      ["orphan", null],
-    ])
-  })
-
-  it("lets a running session lead when its parent is still listed but has exited", () => {
-    const base = ready().state
-
-    const sessions = [
-      sessionOf({ sessionId: "root", projectId: "p1", address: null }),
-      sessionOf({ sessionId: "child", projectId: "p1", parentSessionId: "root", address: "t1r" }),
-      sessionOf({ sessionId: "kept", projectId: "p1", parentSessionId: "archived", address: "t1r" }),
-    ]
-
-    const shown = watchState({ ...base, sessions })
-
-    expect(shown.sessions.map((s) => [s.session.sessionId, s.parent])).toEqual([
-      ["root", null],
-      ["child", null],
-      ["kept", null],
-    ])
-    expect(watchState(shown).sessions.map((s) => s.parent)).toEqual(shown.sessions.map((s) => s.parent))
-    expect(
-      viewOf(published({ ...base, sessions }).view, "").sessions.map((s) => [s.session.sessionId, s.parent]),
-    ).toEqual(shown.sessions.map((s) => [s.session.sessionId, s.parent]))
-    expect(projectGroups(shown).flatMap((g) => g.tops.map((s) => s.session.sessionId))).toEqual(["child", "kept"])
   })
 })
 

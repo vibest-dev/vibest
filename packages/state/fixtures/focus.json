@@ -891,7 +891,8 @@
         "group": "h/focus",
         "environmentId": "00000000-0000-4000-8000-000000000001",
         "projectId": "prj_00000000000cFixtureFixture",
-        "attentionId": "att_000000000002FixtureFixture"
+        "attentionId": "att_000000000002FixtureFixture",
+        "disconnected": false
       }
     ],
     "harnesses": [

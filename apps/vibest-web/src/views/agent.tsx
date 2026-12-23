@@ -55,7 +55,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type * as React from "react"
 
 import { NotFound, StatusWord } from "./common.tsx"
-import { cardOf, issueOwner, ownerOf, projectLink, rememberProject, useGroup, useProjectData } from "./project-data.ts"
+import {
+  cardOf,
+  issueOwner,
+  ownerOf,
+  projectLink,
+  rememberProject,
+  useDisconnected,
+  useGroup,
+  useProjectData,
+} from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
@@ -93,6 +102,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
   const status = shownStatus(s)
   const word = stateWord(s.session.state)
   const archived = s.session.state === "archived"
+  const disconnected = useDisconnected(ids.environmentId)
 
   const stop = useMutation({
     mutationFn: () => api.stopSession(ids),
@@ -155,7 +165,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
             <>
               <Button
                 aria-label="Stop"
-                disabled={stop.isPending || status !== "working"}
+                disabled={disconnected || stop.isPending || status !== "working"}
                 onClick={() => stop.mutate()}
                 size="icon-sm"
                 title="Stop"
@@ -165,6 +175,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
               </Button>
               <AlertDialog>
                 <AlertDialogTrigger
+                  disabled={disconnected}
                   render={<Button aria-label="Archive" size="icon-sm" title="Archive" variant="ghost" />}
                 >
                   <ArchiveIcon />
@@ -179,7 +190,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
                   <AlertDialogFooter>
                     <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Cancel</AlertDialogClose>
                     <Button
-                      disabled={archive.isPending}
+                      disabled={disconnected || archive.isPending}
                       onClick={() => archive.mutate()}
                       size="sm"
                       variant="destructive"
@@ -528,6 +539,7 @@ function useConversation(
   delegation: Delegation,
 ) {
   const { api } = useApp()
+  const disconnected = useDisconnected(where.environmentId)
   const { transcript, failed: unread, loadOlder, echo, unecho } = useTranscript(where.sessionId, where.environmentId)
   const [text, setText] = useState("")
   const [delivery, setDelivery] = useState<Delivery>("queue")
@@ -589,7 +601,7 @@ function useConversation(
     footer: readOnly ? null : (
       <Composer
         delivery={delivery}
-        disabled={send.isPending}
+        disabled={send.isPending || disconnected}
         onDeliveryChange={setDelivery}
         onSend={() => send.mutate(text.trim())}
         onValueChange={setText}

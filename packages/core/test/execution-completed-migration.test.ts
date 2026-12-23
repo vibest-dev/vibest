@@ -1,15 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { open } from "@vibest/core/database/migration"
-import {
-  AUTOMATION_SCHEMA,
-  BASELINE_MIGRATIONS,
-  ENVIRONMENT_MIGRATION_ID,
-  EXECUTION_COMPLETED_MIGRATION_ID,
-  EXECUTION_TABLE,
-  LOG_SCHEMA,
-  PROJECTION_SCHEMA,
-  SUCCEEDED_EXECUTION_TABLE,
-} from "@vibest/core/database/schema.sql"
+import { installReleased } from "@vibest/core/fakes/released-schemas"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { Environment } from "@vibest/schema/environment"
 import { Effect, Exit } from "effect"
@@ -20,14 +11,7 @@ const S = "ses_aaaaaaaaaaaa0000000000000A"
 const OUTCOMES = ["succeeded", "failed", "interrupted", "lost", "not_started", null] as const
 
 const beforeMigration = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
-  const projections = PROJECTION_SCHEMA.map((ddl) => (ddl === EXECUTION_TABLE ? SUCCEEDED_EXECUTION_TABLE : ddl))
-
-  for (const ddl of [...LOG_SCHEMA, ...projections, ...AUTOMATION_SCHEMA]) yield* sql.unsafe(ddl)
-
-  for (const id of [...BASELINE_MIGRATIONS, ENVIRONMENT_MIGRATION_ID])
-    yield* sql`INSERT INTO migration VALUES (${id}, 1)`
-  yield* sql`INSERT INTO kv VALUES ('event_log', 'log'), ('environment_id', ${L})`
+  const sql = yield* installReleased("0.0.4-beta.1", L)
 
   for (const [i, outcome] of OUTCOMES.entries())
     yield* sql`INSERT INTO execution (session_id, id, allocated_at, outcome, reply, ended_at, owner)
@@ -71,7 +55,10 @@ describe("execution completed migration", () => {
           event.type === "session.execution.succeeded.1" ? { ...event, type: "session.execution.completed.1" } : event,
         ),
       )
-      assert.strictEqual((yield* sql`SELECT 1 FROM migration WHERE id = ${EXECUTION_COMPLETED_MIGRATION_ID}`).length, 1)
+      assert.strictEqual(
+        (yield* sql`SELECT 1 FROM migration WHERE id = '20261214000000_execution_completed'`).length,
+        1,
+      )
       assert.isTrue(
         Exit.isFailure(
           yield* Effect.exit(
@@ -93,7 +80,10 @@ describe("execution completed migration", () => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       yield* open(L)
-      assert.strictEqual((yield* sql`SELECT 1 FROM migration WHERE id = ${EXECUTION_COMPLETED_MIGRATION_ID}`).length, 1)
+      assert.strictEqual(
+        (yield* sql`SELECT 1 FROM migration WHERE id = '20261214000000_execution_completed'`).length,
+        1,
+      )
       yield* sql`INSERT INTO execution (session_id, id, allocated_at, outcome) VALUES (${S}, 1, 0, 'completed')`
     }).pipe(Effect.provide(memorySqlite)),
   )

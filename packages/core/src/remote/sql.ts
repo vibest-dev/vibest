@@ -14,9 +14,16 @@ export type RemoteScope = { readonly remote: string; readonly project: string; r
 
 export type EnvironmentRow = {
   readonly name: Environment.Name
-  readonly target: string
+  readonly address: Environment.Address
   readonly environmentId: Environment.Id
   readonly connectedAt: number
+  readonly createdAt: number
+}
+
+export type GuestRow = {
+  readonly environmentId: Environment.Id
+  readonly publicKey: string
+  readonly name: string
   readonly createdAt: number
 }
 
@@ -158,5 +165,18 @@ export const remoteTransfer = (sql: SqlClient.SqlClient, source: Environment.Id,
     ),
   )
 
-export const listEnvironments = (sql: SqlClient.SqlClient) =>
-  sql<EnvironmentRow>`SELECT name, target, environment_id, connected_at, created_at FROM environment ORDER BY name,environment_id`
+export const readEnvironments = (sql: SqlClient.SqlClient, id?: Environment.Id) =>
+  sql<
+    Omit<EnvironmentRow, "address"> & { readonly target: string; readonly publicKey: string | null }
+  >`SELECT name, target, public_key, environment_id, connected_at, created_at FROM environment
+    WHERE ${id === undefined ? sql`1` : sql`environment_id = ${id}`} ORDER BY name,environment_id`.pipe(
+    Effect.map((rows) =>
+      rows.map(({ target, publicKey, ...row }): EnvironmentRow => ({
+        ...row,
+        address: publicKey === null ? { type: "ssh", destination: target } : { type: "iroh", publicKey, relay: target },
+      })),
+    ),
+  )
+
+export const readGuests = (sql: SqlClient.SqlClient) =>
+  sql<GuestRow>`SELECT environment_id, public_key, name, created_at FROM guest ORDER BY name, environment_id`

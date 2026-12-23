@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { VibestAutomation } from "@vibest/app-api/api"
 import { useApp } from "@vibest/app-api/context"
-import { useAutomations, useGroups, usePause } from "@vibest/app-api/project-data"
+import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
 import { relativeTime } from "@vibest/state/vibest-model"
@@ -44,11 +44,13 @@ function AutomationCard({
   now: number
   onOpen: () => void
 }) {
+  const disconnected = useDisconnected(item.environmentId)
+
   const facts = [
     triggerText(item.trigger),
     runs(item.runCount),
     ...(item.lastOutcome === undefined ? [] : [`last ${item.lastOutcome}`]),
-    ...(item.nextDueAt === undefined || item.status !== "active"
+    ...(item.nextDueAt === undefined || item.status !== "active" || disconnected
       ? []
       : [`next ${until(relativeTime(now, item.nextDueAt))}`]),
   ]
@@ -59,7 +61,12 @@ function AutomationCard({
       onPress={onOpen}
       subtitle={[...(project === null ? [] : [project]), facts.join(" · ")].join("\n")}
       title={item.name}
-      trailing={<Status tone={AUTOMATION_TONE[item.status]}>{item.status}</Status>}
+      tone={disconnected ? "idle" : undefined}
+      trailing={
+        <Status tone={disconnected ? undefined : AUTOMATION_TONE[item.status]}>
+          {disconnected ? "disconnected" : item.status}
+        </Status>
+      }
     />
   )
 }
@@ -104,6 +111,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const queryClient = useQueryClient()
   const groups = useGroups()
   const pause = usePause()
+  const disconnected = useDisconnected(environmentId)
   const { loading, automations } = useAutomations()
   const item = automations.find((a) => a.automationId === automationId && a.environmentId === environmentId)
   const name = item?.name
@@ -161,7 +169,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
     <Screen>
       <StaleBanner />
       <Section footer={project}>
-        <ListRow detail={item.status} title="Status" />
+        <ListRow detail={disconnected ? "disconnected" : item.status} title="Status" />
         <ListRow detail={triggerText(item.trigger)} title="Trigger" />
         <ListRow subtitle={target} title="Target" />
         <ListRow detail={`${item.runCount}${item.failures > 0 ? `, ${item.failures} failed` : ""}`} title="Runs" />
@@ -171,11 +179,11 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
             title="Last run"
           />
         )}
-        {item.nextDueAt === undefined || item.status !== "active" ? null : (
+        {item.nextDueAt === undefined || item.status !== "active" || disconnected ? null : (
           <ListRow detail={until(relativeTime(now, item.nextDueAt))} title="Next run" />
         )}
       </Section>
-      {item.status === "done" ? null : (
+      {item.status === "done" || disconnected ? null : (
         <Section>
           <ListRow disabled={runNow.isPending} onPress={() => runNow.mutate()} title="Run now" tone="tint" />
           <ListRow

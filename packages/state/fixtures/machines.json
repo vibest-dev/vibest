@@ -526,7 +526,10 @@
             "statusLabel": "Working"
           }
         ],
-        "tops": [],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+          "00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture"
+        ],
         "sessions": [
           "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
           "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
@@ -551,7 +554,9 @@
             "statusLabel": null
           }
         ],
-        "tops": [],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture"
+        ],
         "sessions": [
           "00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture"
         ]
@@ -572,7 +577,9 @@
             "statusLabel": "Needs you"
           }
         ],
-        "tops": [],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture"
+        ],
         "sessions": [
           "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture",
           "00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture"
@@ -594,7 +601,9 @@
             "statusLabel": null
           }
         ],
-        "tops": [],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_000000000009FixtureFixture"
+        ],
         "sessions": [
           "00000000-0000-4000-8000-000000000001:ses_000000000009FixtureFixture"
         ]
@@ -634,14 +643,14 @@
               "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             },
             {
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             }
           ],
@@ -650,7 +659,7 @@
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
               "status": "idle",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             },
             {
@@ -699,14 +708,14 @@
               "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             },
             {
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             }
           ],
@@ -715,7 +724,7 @@
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
               "status": "idle",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             },
             {
@@ -771,7 +780,7 @@
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture",
               "status": "blocked",
               "role": "general",
-              "startedBy": null,
+              "startedBy": "entry",
               "issues": []
             }
           ],
@@ -849,7 +858,8 @@
         "group": "environment:00000000-0000-4000-8000-000000000001:/Users/me/notes",
         "environmentId": "00000000-0000-4000-8000-000000000001",
         "projectId": "prj_000000000005FixtureFixture",
-        "attentionId": "att_000000000001FixtureFixture"
+        "attentionId": "att_000000000001FixtureFixture",
+        "disconnected": false
       }
     ],
     "harnesses": [

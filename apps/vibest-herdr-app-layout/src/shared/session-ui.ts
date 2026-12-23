@@ -92,7 +92,6 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
 
   if (terminal === null) return false
 
-  clearPanelFocus()
   showStart(null)
 
   if (project?.key) {
@@ -179,6 +178,7 @@ export const followMain = (child: MainChild): void => {
 const setStart = (request: StartRequest | null): void => setShared(START, request ? JSON.stringify(request) : null)
 
 const showStart = (request: StartRequest | null): void => {
+  clearPanelFocus()
   leaveHub()
   setStart(request)
   run("layout.select", { stack: MAIN, child: request ? "start" : "terminals" })
@@ -189,10 +189,7 @@ export const showHub = (page: HubPage): void => {
   followView()
 }
 
-export const showTabs = (): void => {
-  clearPanelFocus()
-  showStart(null)
-}
+export const showTabs = (): void => showStart(null)
 
 export const selectSpace = (id: string): void => {
   showTabs()

@@ -65,7 +65,7 @@ func TestSendRoutesTheBareSelectorAndKeepsTheCallingSession(t *testing.T) {
 	}
 }
 
-const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{}}`
+const localEnvironments = `{"environmentId":"` + localEnvironmentID + `","data":[],"cursor":{},"guests":[]}`
 
 func TestIssueGetInThisEnvironmentKeepsTheCallerProject(t *testing.T) {
 	got := callEndpoint(t, []string{"issue", "get", "1", "--environment-id", localEnvironmentID}, nil,
@@ -142,13 +142,18 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 	}
 }
 
+const (
+	protocolRejected     = `{"_tag":"ProtocolRejected","protocol":999,"version":"9.0.0","message":"mismatch","action":"Upgrade it.","method":"session.send","callerProtocol":"20"}`
+	protocolRejectedText = "ProtocolRejected: mismatch\nNext: Upgrade it.\n"
+)
+
 func TestServerErrorsAndProtocolMismatchesReachStderr(t *testing.T) {
 	missing := callEndpoint(t, []string{"result", "ses_x"}, nil, reply("404 Not Found", `{"_tag":"SessionNotFound","sessionId":"ses_x"}`))
 	if missing.out.Code != 1 || !strings.HasPrefix(missing.out.Stderr, "SessionNotFound") {
 		t.Errorf("%+v", missing.out)
 	}
-	newer := callEndpoint(t, []string{"send", "ses_1", "hi"}, nil, ok200(`{"protocol":999,"version":"9.0.0"}`))
-	if newer.out.Code != 1 || !strings.HasPrefix(newer.out.Stderr, "IncompatibleServer: ") || !strings.Contains(newer.out.Stderr, "vibest upgrade") {
+	newer := callEndpoint(t, []string{"send", "ses_1", "hi"}, nil, ok200(`{"protocol":999,"version":"9.0.0"}`), reply("409 Conflict", protocolRejected))
+	if newer.out.Code != 1 || newer.out.Stderr != protocolRejectedText {
 		t.Errorf("%+v", newer.out)
 	}
 }
@@ -202,16 +207,11 @@ func TestFailedAutostartReportsServerUnavailable(t *testing.T) {
 	}
 }
 
-func TestProtocolMismatch426And409ReportIncompatibleServerNatively(t *testing.T) {
-	for _, c := range []struct{ status, body, version string }{
-		{"426 Upgrade Required", `{"message":"upgrade"}`, "unknown"},
-		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest upgrade","method":"session.list","callerProtocol":"20"}`, "9.0.0"},
-	} {
-		h := newHarness(t, true)
-		out, _ := h.mockOne(t, []string{"ls", "-a"}, c.status, c.body)
-		if out.Code != 1 || out.Stdout != "" || !strings.HasPrefix(out.Stderr, "IncompatibleServer: ") || !strings.Contains(out.Stderr, c.version) || !strings.Contains(out.Stderr, "vibest upgrade") {
-			t.Errorf("%s: %+v", c.status, out)
-		}
+func TestAProtocolRefusalIsPrintedAsVibestdWroteIt(t *testing.T) {
+	h := newHarness(t, true)
+	out, _ := h.mockOne(t, []string{"ls", "-a"}, "409 Conflict", protocolRejected)
+	if out.Code != 1 || out.Stdout != "" || out.Stderr != protocolRejectedText {
+		t.Errorf("%+v", out)
 	}
 }
 
@@ -311,14 +311,9 @@ func TestMutatingCommandsFormat4xx5xxDisconnectAndProtocolMismatchNatively(t *te
 		t.Errorf("dropped: %+v", dropped)
 	}
 
-	for _, c := range []struct{ status, body, version string }{
-		{"426 Upgrade Required", `{"message":"upgrade"}`, "unknown"},
-		{"409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest upgrade","method":"issue.create","callerProtocol":"20"}`, "9.0.0"},
-	} {
-		out, _ := h.mockOne(t, []string{"issue", "create", "hello"}, c.status, c.body)
-		if out.Code != 1 || out.Stdout != "" || !strings.HasPrefix(out.Stderr, "IncompatibleServer: ") || !strings.Contains(out.Stderr, c.version) || h.sentinelRan() {
-			t.Errorf("%s: %+v", c.status, out)
-		}
+	out, _ := h.mockOne(t, []string{"issue", "create", "hello"}, "409 Conflict", protocolRejected)
+	if out.Code != 1 || out.Stdout != "" || out.Stderr != protocolRejectedText || h.sentinelRan() {
+		t.Errorf("%+v", out)
 	}
 }
 
@@ -361,10 +356,10 @@ func TestSendStdinReadsMessageRejectsEmptyAndHandlesLargeAndEarlyExitFallbacks(t
 		t.Errorf("%+v", empty)
 	}
 	_ = os.Remove(h.sock)
-	server = spawnScriptedServer(t, h.sock, ok200(`{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}`))
+	server = spawnScriptedServer(t, h.sock, ok200(`{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}`), reply("409 Conflict", protocolRejected))
 	mismatch := h.cmd("send", "ses_1", "-").input(bytes.Repeat([]byte("x"), 192*1024)).run(t)
 	server.wait(t)
-	if mismatch.Code != 1 || mismatch.Stdout != "" || !strings.HasPrefix(mismatch.Stderr, "IncompatibleServer: ") || !strings.Contains(mismatch.Stderr, "protocol 999") || h.sentinelRan() {
+	if mismatch.Code != 1 || mismatch.Stdout != "" || mismatch.Stderr != protocolRejectedText || h.sentinelRan() {
 		t.Errorf("%+v", mismatch)
 	}
 }
@@ -409,16 +404,15 @@ func TestProtocolMismatchAndInvalidFlagsAreHandledNativelyBeforeMutation(t *test
 		expectUsageError(t, h.run(t, args), args)
 	}
 	for _, c := range []struct {
-		args []string
-		step *mockStep
+		args  []string
+		steps []*mockStep
 	}{
-		{[]string{"stop", "ses_1"}, reply("426 Upgrade Required", `{"message":"upgrade"}`)},
-		{[]string{"stop", "ses_1"}, reply("409 Conflict", `{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest upgrade","method":"session.stop","callerProtocol":"20"}`)},
-		{[]string{"send", "ses_1", "hello"}, ok200(`{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}`)},
+		{[]string{"stop", "ses_1"}, []*mockStep{reply("409 Conflict", protocolRejected)}},
+		{[]string{"send", "ses_1", "hello"}, []*mockStep{ok200(`{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}`), reply("409 Conflict", protocolRejected)}},
 	} {
 		mismatch := newHarness(t, false)
-		out, _ := mismatch.mockScript(t, c.args, c.step)
-		if out.Code != 1 || out.Stdout != "" || !strings.HasPrefix(out.Stderr, "IncompatibleServer: ") || mismatch.sentinelRan() {
+		out, _ := mismatch.mockScript(t, c.args, c.steps...)
+		if out.Code != 1 || out.Stdout != "" || out.Stderr != protocolRejectedText || mismatch.sentinelRan() {
 			t.Errorf("%q: %+v", c.args, out)
 		}
 	}
