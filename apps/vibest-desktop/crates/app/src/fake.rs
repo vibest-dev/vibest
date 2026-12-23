@@ -23,8 +23,9 @@ pub struct FakeData {
     /// One per subscription; none left means vibest is not running.
     pub streams: VecDeque<Stream>,
     /// By method and path, then the call's environment and project where the answer depends on them: `GET
-    /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`. An answer with a
-    /// `_tag` refuses the call.
+    /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`; or by method and
+    /// path with its query: `GET /api/fs/read?location%5Bfolder%5D=prj_1&path=notes.md`. An answer with a `_tag`
+    /// refuses the call, and a text is answered as it is, for a file.
     pub answers: HashMap<String, Value>,
     /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
     /// fails the test.
@@ -69,7 +70,8 @@ fn response(status: u16, text: String, open: bool) -> Response {
 
 fn answer(value: &Value) -> Response {
     let status = if value["_tag"].is_string() { 409 } else { 200 };
-    response(status, value.to_string(), false)
+    let text = value.as_str().map_or_else(|| value.to_string(), String::from);
+    response(status, text, false)
 }
 
 impl FakeData {
@@ -94,7 +96,8 @@ impl FakeData {
                 None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
             };
         }
-        let known = [&project, &environment, &route]
+        let asked = format!("{} {}", request.method, request.path);
+        let known = [&asked, &project, &environment, &route]
             .into_iter()
             .find_map(|key| self.answers.get(key));
         match known.or(self.otherwise.as_ref()) {

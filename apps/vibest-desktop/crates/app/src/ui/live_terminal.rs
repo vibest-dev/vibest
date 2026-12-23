@@ -21,7 +21,7 @@ use gpui_kit::{
 };
 use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
-use vibest_terminal::place::{Place, Unreachable, place};
+use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
 use crate::live::RETRY;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
@@ -59,6 +59,11 @@ impl Cores {
             .collect();
         let found = place(&terminal.runtime, terminal.environment_id.is_some(), &target, self.env);
         Some(found.map_err(out_of_reach))
+    }
+
+    /// The core of this computer. Blocks, as `open` does.
+    pub fn local(&self) -> Result<Arc<Core>, String> {
+        self.open(&default_socket(self.env))
     }
 
     /// The core at `socket`, connecting when there is no connection yet. Blocks, so not on the window's thread.
@@ -160,7 +165,7 @@ impl LiveTerminal {
         self.shown.as_ref().map(|shown| &shown.view)
     }
 
-    pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
+    fn has_focus(&self, window: &Window, cx: &App) -> bool {
         self.view()
             .is_some_and(|view| view.read(cx).owns_keyboard_focus(window, cx))
     }
@@ -270,7 +275,7 @@ impl Render for LiveTerminal {
         // The text below stays within reach while the terminal is out of it.
         let reached = |view: &&Entity<TerminalView>| self.live || !view.read(cx).lost;
         let Some(view) = self.view().filter(reached).cloned() else {
-            return div().into_any_element();
+            return div().track_focus(&self.focus).into_any_element();
         };
         let opacity = if self.live { 1_f32 } else { 0. };
         let opacity = transition("reveal", opacity, Transition::new(REVEAL), window, cx);

@@ -36,7 +36,7 @@ fn written_by_hand(patterns: &[&str], but: Option<&str>, instead: &str) {
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
     for path in files.iter().filter(|path| !but.is_some_and(|but| path.ends_with(but))) {
         let text = std::fs::read_to_string(path).unwrap();
-        // herdr-app's files turn the terminal's own colours into GPUI's.
+        // herdr-app's files turn the terminal's own colours and fonts into GPUI's.
         if text.starts_with("//! From https://github.com/herdrdev/herdr-app") {
             continue;
         }

@@ -1,10 +1,10 @@
-//! What herdr-app's GPUI fork gives its terminal and stock GPUI does not: a font's raw tables, and glyphs placed by cell.
+//! What herdr-app's GPUI fork gives its terminal and stock GPUI does not: the font's raw tables, and glyphs placed by cell.
 
 use std::sync::Arc;
 
 use gpui_kit::{FontId, LineLayout, Pixels, ShapedGlyphs, ShapedLine, ShapedRun, WindowTextSystem, px};
-use objc2_core_foundation::CFString;
-use objc2_core_text::{CTFont, CTFontTableOptions};
+
+use crate::style::MONO_FILE;
 
 /// A font's metrics in font units.
 pub struct FontUnits {
@@ -24,14 +24,11 @@ pub fn font_units(text: &WindowTextSystem, id: FontId) -> FontUnits {
     }
 }
 
-/// An OpenType table of a font, by its tag.
-pub fn font_table(text: &WindowTextSystem, id: FontId, tag: [u8; 4]) -> Option<Vec<u8>> {
-    let family = CFString::from_str(&text.get_font_for_id(id)?.family);
-    // SAFETY: a null matrix is the identity.
-    let font = unsafe { CTFont::with_name(&family, 12., std::ptr::null()) };
-    // SAFETY: no options are set, and an absent table is None.
-    let table = unsafe { font.table(u32::from_be_bytes(tag), CTFontTableOptions(0)) }?;
-    Some(table.to_vec())
+/// An OpenType table of the terminal's font, by its tag.
+pub fn font_table(tag: &[u8; 4]) -> Option<&'static [u8]> {
+    ttf_parser::RawFace::parse(MONO_FILE, 0)
+        .ok()?
+        .table(ttf_parser::Tag::from_bytes(tag))
 }
 
 pub trait CellPositions {

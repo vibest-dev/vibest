@@ -2035,12 +2035,9 @@ fn font_cell_metrics(ts: &WindowTextSystem, id: FontId, fs: f32, scale: f32, lin
     let em = if cfg!(target_os = "macos") { fs * scale } else { (fs * scale).round().max(1.0) };
     let metrics = metrics::font_units(ts, id);
     let unit = em / metrics.units_per_em.max(1.0);
-    let hhea_data = metrics::font_table(ts, id, *b"hhea");
-    let os2_data = metrics::font_table(ts, id, *b"OS/2");
-    let post_data = metrics::font_table(ts, id, *b"post");
-    let hhea = hhea_data.as_deref().and_then(ttf_parser::hhea::Table::parse);
-    let os2 = os2_data.as_deref().and_then(ttf_parser::os2::Table::parse);
-    let post = post_data.as_deref().and_then(ttf_parser::post::Table::parse);
+    let hhea = metrics::font_table(b"hhea").and_then(ttf_parser::hhea::Table::parse);
+    let os2 = metrics::font_table(b"OS/2").and_then(ttf_parser::os2::Table::parse);
+    let post = metrics::font_table(b"post").and_then(ttf_parser::post::Table::parse);
     // Match Ghostty's hhea / USE_TYPO_METRICS / typo / Windows fallback order.
     let (ascent, descent, gap) = if let Some(hhea) = hhea {
         if let Some(os2) = os2 {
@@ -3952,7 +3949,9 @@ mod tests {
         cx.update(|window, app| terminal.update(app, |terminal, cx| {
             terminal.open_search(window, cx);
             terminal.search_query = "needle".into();
-            terminal.reattach(offline(), cx);
+            let (_tx, stream) = async_channel::unbounded();
+            let attached = super::hc::Attached { channel: 7, stream, terminal: Value::Null, size_control: false };
+            assert!(terminal.attached(Ok(attached), (40, 6), cx).is_some());
             let mut grid = terminal.grid.borrow_mut();
             grid.vt.write(b"replayed needle\r\n");
             for _ in 0..1000 {
@@ -4725,6 +4724,26 @@ mod tests {
         let mut scrolled = point(0.0, 0.0);
         assert_eq!(super::scroll_delta_steps(&mut scrolled, ScrollDelta::Lines(point(1.0, 0.0)), TouchPhase::Moved, cell, 80, 24, 0.5), point(1, 0));
         assert_eq!(super::scroll_delta_steps(&mut scrolled, ScrollDelta::Pixels(point(px(10.0), px(-40.0))), TouchPhase::Moved, cell, 80, 24, 0.5), point(1, -1));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_bundled_font_has_ghosttys_cell_at_each_scale() {
+        use std::sync::Arc;
+        let ts = gpui::TextSystem::new(Arc::new(gpui_platform_apple::AppleTextSystem::new()));
+        ts.add_fonts(crate::assets::fonts()).unwrap();
+        let ts = gpui::WindowTextSystem::new(Arc::new(ts));
+        let id = ts.resolve_font(&super::cell_font(false, false));
+        for (font_size, scale, expected) in [
+            (14.0, 1.0, (8.0, 18.0, 14.0)),
+            (14.0, 1.5, (13.0, 27.0, 21.0)),
+            (14.0, 2.0, (17.0, 36.0, 28.0)),
+            (16.0, 1.0, (10.0, 21.0, 16.0)),
+        ] {
+            let cell = super::font_cell_metrics(&ts, id, font_size, scale, 1.0, 1.0);
+            let device = |length: gpui::Pixels| (f32::from(length) * scale).round();
+            assert_eq!((device(cell.size.width), device(cell.size.height), device(cell.baseline)), expected, "{font_size} px at {scale}");
+        }
     }
 
     #[test]

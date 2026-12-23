@@ -10,16 +10,17 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 use serde_json::Value;
 use vibest_api::Target;
 
-use super::parts::{color, id, pill};
-use super::{AskKey, Desktop};
+use super::attention::Attention;
 use crate::a2ui::{Choice, Data, Drawn, Surface, chosen, fields_of, layout, set_at, surface_of};
-use crate::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, RADIUS_SMALL, palette};
+use crate::store::AskKey;
+use crate::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, RADIUS_SMALL, palette, scaled};
 use crate::theme::Palette;
+use crate::ui::parts::{color, id, pill};
 
 pub enum Field {
     Line(Entity<InputState>),
@@ -44,21 +45,21 @@ const MARK: f32 = 16.;
 const LONG_FIELD: f32 = 112.;
 
 /// Reads the item's form the first time it is shown, and mounts its fields once it is read.
-pub fn follow(desktop: &mut Desktop, key: &AskKey, project_id: &str, window: &mut Window, cx: &mut Context<Desktop>) {
-    match desktop.forms.remove(key) {
+pub fn follow(page: &mut Attention, key: &AskKey, project_id: &str, window: &mut Window, cx: &mut Context<Attention>) {
+    match page.forms.remove(key) {
         None => {
-            desktop.forms.insert(key.clone(), Form::Loading);
-            let client = desktop.client.clone();
+            page.forms.insert(key.clone(), Form::Loading);
+            let client = page.store.read(cx).client().clone();
             let to = Target::project(&key.0, project_id);
             let key = key.clone();
             cx.spawn(async move |this, cx| {
                 let ui = client.attention_ui(&to, &key.1).await;
-                let _ = this.update(cx, |desktop, cx| {
+                let _ = this.update(cx, |page, cx| {
                     let form = match ui.ok().and_then(|ui| surface_of(&ui.messages)) {
                         Some(surface) => Form::Read(surface),
                         None => Form::Summary,
                     };
-                    desktop.forms.insert(key, form);
+                    page.forms.insert(key, form);
                     cx.notify();
                 });
             })
@@ -66,15 +67,15 @@ pub fn follow(desktop: &mut Desktop, key: &AskKey, project_id: &str, window: &mu
         }
         Some(Form::Read(surface)) => {
             let form = mount(surface, key, window, cx);
-            desktop.forms.insert(key.clone(), form);
+            page.forms.insert(key.clone(), form);
         }
         Some(form) => {
-            desktop.forms.insert(key.clone(), form);
+            page.forms.insert(key.clone(), form);
         }
     }
 }
 
-fn mount(surface: Surface, key: &AskKey, window: &mut Window, cx: &mut Context<Desktop>) -> Form {
+fn mount(surface: Surface, key: &AskKey, window: &mut Window, cx: &mut Context<Attention>) -> Form {
     let data = surface.data.clone();
     let mut fields = HashMap::new();
     let mut changes = vec![];
@@ -94,7 +95,7 @@ fn mount(surface: Surface, key: &AskKey, window: &mut Window, cx: &mut Context<D
             continue;
         };
         let (key, path) = (key.clone(), path.clone());
-        let follow = move |this: &mut Desktop, text: String, cx: &mut Context<Desktop>| {
+        let follow = move |this: &mut Attention, text: String, cx: &mut Context<Attention>| {
             if let (Some(Form::Drawn { data, .. }), Some(path)) = (this.forms.get_mut(&key), &path) {
                 set_at(data, path, Value::String(text));
             }
@@ -138,10 +139,10 @@ fn mount(surface: Surface, key: &AskKey, window: &mut Window, cx: &mut Context<D
 }
 
 /// The drawn form, or None when there is none to draw (still loading, or the summary stands).
-pub fn answer(desktop: &Desktop, key: &AskKey, project_id: &str, cx: &mut Context<Desktop>) -> Option<AnyElement> {
+pub fn answer(page: &Attention, key: &AskKey, project_id: &str, cx: &Context<Attention>) -> Option<AnyElement> {
     let Some(Form::Drawn {
         surface, data, fields, ..
-    }) = desktop.forms.get(key)
+    }) = page.forms.get(key)
     else {
         return None;
     };
@@ -150,13 +151,13 @@ pub fn answer(desktop: &Desktop, key: &AskKey, project_id: &str, cx: &mut Contex
         key,
         project_id,
         fields,
-        sending: desktop.busy.contains(key),
+        sending: page.busy.contains(key),
     };
     Some(ui.node(&tree, cx))
 }
 
-pub fn loading(desktop: &Desktop, key: &AskKey) -> bool {
-    matches!(desktop.forms.get(key), Some(Form::Loading | Form::Read(_)))
+pub fn loading(page: &Attention, key: &AskKey) -> bool {
+    matches!(page.forms.get(key), Some(Form::Loading | Form::Read(_)))
 }
 
 struct Ui<'a> {
@@ -176,7 +177,10 @@ impl Ui<'_> {
     }
 
     fn small(text: impl Into<String>, p: &Palette) -> Div {
-        div().text_size(px(META)).text_color(color(p.muted)).child(text.into())
+        div()
+            .text_size(scaled(META))
+            .text_color(color(p.muted))
+            .child(text.into())
     }
 
     /// Sets a value of the form's data.
@@ -184,7 +188,7 @@ impl Ui<'_> {
         &self,
         path: Option<String>,
         value: Value,
-        cx: &Context<Desktop>,
+        cx: &Context<Attention>,
     ) -> impl Fn(&gpui_kit::ClickEvent, &mut Window, &mut gpui_kit::App) + 'static {
         let key = self.key.clone();
         cx.listener(move |this, _, _, cx| {
@@ -197,15 +201,15 @@ impl Ui<'_> {
 
     fn mark(round: bool, on: bool, p: &Palette) -> Div {
         h_flex()
-            .size(px(MARK))
+            .size(scaled(MARK))
             .flex_none()
             .items_center()
             .justify_center()
-            .rounded(px(if round { MARK / 2. } else { RADIUS_SMALL }))
+            .rounded(scaled(if round { MARK / 2. } else { RADIUS_SMALL }))
             .border_1()
             .border_color(color(if on { p.solid } else { p.input }))
             .bg(color(if on { p.solid } else { p.background }))
-            .text_size(px(META))
+            .text_size(scaled(META))
             .text_color(color(p.solid_foreground))
             .child(match (on, round) {
                 (false, _) => "",
@@ -214,7 +218,7 @@ impl Ui<'_> {
             })
     }
 
-    fn node(&self, node: &Drawn, cx: &mut Context<Desktop>) -> AnyElement {
+    fn node(&self, node: &Drawn, cx: &Context<Attention>) -> AnyElement {
         let p = palette(cx);
         match node {
             Drawn::Stack {
@@ -230,7 +234,7 @@ impl Ui<'_> {
                 };
                 let children: Vec<AnyElement> = children.iter().map(|child| self.node(child, cx)).collect();
                 grown(stack, *grow)
-                    .gap(px(INLINE_GAP))
+                    .gap(scaled(INLINE_GAP))
                     .when(align.as_deref() == Some("start"), |el| el.items_start())
                     .when(align.as_deref() == Some("center"), |el| el.items_center())
                     .when(align.as_deref() == Some("end"), |el| el.items_end())
@@ -241,14 +245,14 @@ impl Ui<'_> {
                     .into_any_element()
             }
             Drawn::Card { grow, child } => grown(v_flex(), *grow)
-                .p(px(12.))
-                .rounded(px(RADIUS))
+                .p(scaled(12.))
+                .rounded(scaled(RADIUS))
                 .border_1()
                 .border_color(color(p.border))
                 .bg(color(p.background))
                 .child(self.node(child, cx))
                 .into_any_element(),
-            Drawn::Divider => div().h(px(1.)).flex_none().bg(color(p.border)).into_any_element(),
+            Drawn::Divider => div().h(scaled(1.)).flex_none().bg(color(p.border)).into_any_element(),
             Drawn::Text {
                 id: name,
                 grow,
@@ -257,7 +261,7 @@ impl Ui<'_> {
             } => match caption {
                 true => grown(Self::small(text.clone(), p), *grow).into_any_element(),
                 false => grown(div(), *grow)
-                    .text_size(px(BODY))
+                    .text_size(scaled(BODY))
                     .text_color(color(p.foreground))
                     .child(TextView::markdown(id(self.name(name)), text.clone()).selectable(true))
                     .into_any_element(),
@@ -272,7 +276,7 @@ impl Ui<'_> {
                 let disabled = blocked.is_some() || reply.is_none() || self.sending;
                 let (key, project_id, reply) = (self.key.clone(), self.project_id.to_string(), reply.clone());
                 h_flex()
-                    .gap(px(INLINE_GAP))
+                    .gap(scaled(INLINE_GAP))
                     .items_center()
                     .child(
                         pill(self.name(name), label.clone(), *primary, disabled, cx)
@@ -297,16 +301,16 @@ impl Ui<'_> {
                 ..
             } => {
                 let frame = div()
-                    .rounded(px(RADIUS))
-                    .text_size(px(BODY))
+                    .rounded(scaled(RADIUS))
+                    .text_size(scaled(BODY))
                     .text_color(color(p.foreground));
                 let field = match self.fields.get(name) {
-                    Some(Field::Area(state)) => frame.h(px(LONG_FIELD)).child(Textarea::new(state).size_full()),
+                    Some(Field::Area(state)) => frame.h(scaled(LONG_FIELD)).child(Textarea::new(state).size_full()),
                     Some(Field::Line(state)) => frame.child(Input::new(state)),
-                    None => frame.h(px(if *long { LONG_FIELD } else { 32. })),
+                    None => frame.h(scaled(if *long { LONG_FIELD } else { 32. })),
                 };
                 grown(v_flex(), *grow)
-                    .gap(px(INLINE_GAP_TIGHT))
+                    .gap(scaled(INLINE_GAP_TIGHT))
                     .when(!label.is_empty(), |el| el.child(Self::small(label.clone(), p)))
                     .child(field)
                     .when_some(error.clone().filter(|e| !e.is_empty()), |el, e| {
@@ -321,16 +325,16 @@ impl Ui<'_> {
                 path,
                 error,
             } => v_flex()
-                .gap(px(INLINE_GAP_TIGHT))
+                .gap(scaled(INLINE_GAP_TIGHT))
                 .child(
                     h_flex()
                         .id(id(self.name(name)))
-                        .gap(px(INLINE_GAP))
+                        .gap(scaled(INLINE_GAP))
                         .items_center()
                         .cursor_pointer()
                         .on_click(self.put(path.clone(), Value::Bool(!on), cx))
                         .child(Self::mark(false, *on, p))
-                        .child(div().text_size(px(BODY)).child(label.clone())),
+                        .child(div().text_size(scaled(BODY)).child(label.clone())),
                 )
                 .when_some(error.clone().filter(|e| !e.is_empty()), |el, e| {
                     el.child(Self::small(e, p))
@@ -346,7 +350,7 @@ impl Ui<'_> {
                 options,
                 error,
             } => {
-                let option = |(i, each): (usize, &Choice), cx: &mut Context<Desktop>| -> AnyElement {
+                let option = |(i, each): (usize, &Choice), cx: &Context<Attention>| -> AnyElement {
                     let value = chosen(*many, options, &each.value);
                     let name = self.name(&format!("{name}-{i}"));
                     match chips {
@@ -355,12 +359,18 @@ impl Ui<'_> {
                             .into_any_element(),
                         false => h_flex()
                             .id(id(name))
-                            .gap(px(INLINE_GAP))
+                            .gap(scaled(INLINE_GAP))
                             .items_center()
                             .cursor_pointer()
                             .on_click(self.put(path.clone(), value, cx))
                             .child(Self::mark(!many, each.on, p))
-                            .child(div().flex_1().min_w_0().text_size(px(BODY)).child(each.label.clone()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(scaled(BODY))
+                                    .child(each.label.clone()),
+                            )
                             .into_any_element(),
                     }
                 };
@@ -370,9 +380,9 @@ impl Ui<'_> {
                     false => v_flex(),
                 };
                 grown(v_flex(), *grow)
-                    .gap(px(INLINE_GAP))
+                    .gap(scaled(INLINE_GAP))
                     .when(!label.is_empty(), |el| el.child(Self::small(label.clone(), p)))
-                    .child(list.gap(px(INLINE_GAP)).children(options))
+                    .child(list.gap(scaled(INLINE_GAP)).children(options))
                     .when_some(error.clone().filter(|e| !e.is_empty()), |el, e| {
                         el.child(Self::small(e, p))
                     })
