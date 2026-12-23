@@ -320,7 +320,7 @@ event stream says when to read it again, and `experimental.session.answer` answe
   an option vibest does not know shows its whole input. Claude's choices are "Yes", "No" and, when Claude suggests a
   rule, a yes that says which rule it adds and where.
 - a question: its choices, one or several, and the person's own words instead of or beside them.
-- a plan: its text, "Yes" and "No".
+- a plan: its text, each permission it asks for along with it, "Yes" and "No".
 
 A "No" takes the person's words with it, and the agent goes on with them; without words the agent stops, as in its
 terminal. An answer that the request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest

@@ -28,11 +28,11 @@ function Choice({ asked, disabled, onAnswer }: AskedProps<Choosable>) {
         <>
           <Muted>{asked.title === asked.detail ? asked.toolName : `${asked.toolName} ${asked.title}`}</Muted>
           <Body>{asked.detail}</Body>
-          {asked.facts.map((fact) => (
-            <Body key={fact}>{fact}</Body>
-          ))}
         </>
       )}
+      {asked.facts.map((fact) => (
+        <Body key={fact}>{fact}</Body>
+      ))}
       <Field label="What to do instead" onChange={setText} placeholder="With a no: what to do instead" value={text} />
       {asked.options.map(({ optionId, label, effect }) => {
         const Press = effect === "allow" ? Button : Ghost

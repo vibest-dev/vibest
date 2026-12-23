@@ -88,8 +88,26 @@ describe("Claude's requests", () => {
     ] as const)
       assert.deepStrictEqual(shown(toolName, input), { detail: JSON.stringify(input, null, 2), facts: [] })
 
-    const plan = claudeAsks("ExitPlanMode", { plan: "## Steps", also_allows: "Bash" })?.asked
-    assert.include(plan?.type === "plan" ? plan.plan : "", '"also_allows": "Bash"')
+    const plan = (more: Schema.JsonObject) => {
+      const asked = claudeAsks("ExitPlanMode", { plan: "## Steps", planFilePath: "/plans/a.md", ...more })?.asked
+
+      return asked?.type === "plan" ? { plan: asked.plan, facts: asked.facts } : undefined
+    }
+
+    assert.include(plan({ also_allows: "Bash" })?.plan, '"also_allows": "Bash"')
+    assert.include(plan({ allowedPrompts: [{ tool: "Bash", prefix: "npm" }] })?.plan, '"prefix": "npm"')
+    assert.deepStrictEqual(
+      plan({
+        allowedPrompts: [
+          { tool: "Bash", prompt: "run any test command" },
+          { tool: "Bash", prompt: "install packages" },
+        ],
+      }),
+      {
+        plan: "## Steps",
+        facts: ["Also asks to allow Bash: run any test command", "Also asks to allow Bash: install packages"],
+      },
+    )
   })
 
   it("a question and a plan are answered with the call's own input", () => {

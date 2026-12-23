@@ -379,6 +379,20 @@ describe("Agent view", () => {
     await waitFor(() => expect(answered()[1]).toEqual({ type: "choices", choices: [["Blue"], ["XL"]] }))
   })
 
+  it("shows a plan with the permissions it asks for along with it", async () => {
+    const asked = {
+      type: "plan",
+      plan: "Run the tests first",
+      facts: ["Also asks to allow Bash: run any test command"],
+      options: [{ optionId: "allow", label: "Yes", effect: "allow" }],
+    }
+
+    await open([[REQUESTS, { data: [{ requestId: "req_1", asked }], cursor: {} }]])
+
+    await screen.findByText("Run the tests first")
+    screen.getByText("Also asks to allow Bash: run any test command")
+  })
+
   it("does not show a message sent here again once another client took it back", async () => {
     const map = answers([])
     const app = await open([], undefined, map)

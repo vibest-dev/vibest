@@ -7225,6 +7225,7 @@ func (v *SessionAskedQuestion) UnmarshalJSON(data []byte) error {
 
 type SessionAskedPlan struct {
 	Plan    string                 `json:"plan"`
+	Facts   []string               `json:"facts"`
 	Options []SessionRequestOption `json:"options"`
 }
 
@@ -7675,6 +7676,7 @@ func (v *SessionPermissionRequest) UnmarshalJSON(data []byte) error {
 type SessionPlanRequest struct {
 	Type    string                 `json:"type"`
 	Plan    string                 `json:"plan"`
+	Facts   []string               `json:"facts"`
 	Options []SessionRequestOption `json:"options"`
 }
 

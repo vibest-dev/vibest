@@ -48,6 +48,11 @@ const decodeQuestions = Schema.decodeUnknownOption(
   ),
 )
 
+const decodePrompts = Schema.decodeUnknownOption(
+  Schema.Array(Schema.Struct({ tool: Schema.String, prompt: Schema.String })),
+  { onExcessProperty: "error" },
+)
+
 const PLACES = new Map([
   ["session", " in this session"],
   ["localSettings", " in this folder"],
@@ -89,7 +94,7 @@ const FORMS = new Map<string, Form>([
     { told: ["file_path", "old_string", "new_string"], facts: { replace_all: "Replaces every match in the file" } },
   ],
   ["Write", { told: ["file_path", "content"], facts: {} }],
-  ["ExitPlanMode", { told: ["plan", "planFilePath", "allowedPrompts"], facts: {} }],
+  ["ExitPlanMode", { told: ["plan", "planFilePath"], facts: {} }],
 ])
 
 const reachOf = (toolName: string, input: Schema.JsonObject) => {
@@ -147,13 +152,16 @@ const questions = (input: Schema.JsonObject): Asks | undefined => {
 }
 
 const plan = (input: Schema.JsonObject): Asks => {
-  const { input: whole } = reachOf("ExitPlanMode", input)
+  const { allowedPrompts = [], ...rest } = input
+  const prompts = Option.getOrUndefined(decodePrompts(allowedPrompts))
+  const { input: whole } = reachOf("ExitPlanMode", prompts === undefined ? input : rest)
   const text = T.field(input, ["plan"]) ?? ""
 
   return {
     asked: {
       type: "plan",
       plan: whole === undefined ? text : `${text}\n\n\`\`\`json\n${whole}\n\`\`\``,
+      facts: (prompts ?? []).map(({ tool, prompt }) => `Also asks to allow ${tool}: ${prompt}`),
       options: [YES, NO],
     },
     answer: (answer) =>

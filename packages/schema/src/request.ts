@@ -15,6 +15,10 @@ export const Option = Schema.Struct({
 
 export type Option = typeof Option.Type
 
+const Facts = Schema.Array(Schema.String).annotate({
+  description: "What a yes allows beyond the text shown, one plain line each: a client shows them all",
+})
+
 export const Permission = Schema.Struct({
   type: Schema.Literal("permission"),
   toolName: Schema.String,
@@ -24,9 +28,7 @@ export const Permission = Schema.Struct({
     description:
       "What would run: the command or the patch of an edit, or the tool's whole input as JSON when they would not say all of it",
   }),
-  facts: Schema.Array(Schema.String).annotate({
-    description: "What a yes allows beyond the detail, one plain line each: a client shows them all",
-  }),
+  facts: Facts,
   options: Schema.Array(Option),
 }).annotate({ identifier: "SessionPermissionRequest" })
 
@@ -47,6 +49,7 @@ export const Questions = Schema.Struct({
 export const Plan = Schema.Struct({
   type: Schema.Literal("plan"),
   plan: Schema.String.annotate({ description: "Markdown" }),
+  facts: Facts,
   options: Schema.Array(Option),
 }).annotate({ identifier: "SessionPlanRequest" })
 
