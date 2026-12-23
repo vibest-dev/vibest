@@ -2,9 +2,9 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Config, Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { creating } from "./patch.ts"
+import { type FileChange, overwriting } from "./patch.ts"
 import { fileTranscript } from "./transcript-file.ts"
-import { activeBranch, type Attached, type FileChange, type Step, transcriptBuilder } from "./transcript.ts"
+import { activeBranch, type Attached, type Step, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -61,15 +61,13 @@ const KINDS = {
 
 const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<FileChange> => {
   const path = T.field(input, ["path"])
+  const patch = T.field(detail, ["patch"])
 
-  const patch =
-    toolName === "write" && path !== undefined
-      ? creating(path, T.field(input, ["content"]) ?? "")
-      : toolName === "edit"
-        ? T.field(detail, ["patch"])
-        : undefined
+  if (path === undefined) return []
 
-  return path === undefined || patch === undefined ? [] : [{ path, patch }]
+  if (toolName === "write") return [overwriting(path, T.field(input, ["content"]) ?? "")]
+
+  return toolName === "edit" && patch !== undefined ? [{ path, patch }] : []
 }
 
 const EXIT_CODE = /Command exited with code (\d+)$/

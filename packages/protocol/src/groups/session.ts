@@ -423,7 +423,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   ),
   HttpApiEndpoint.get("experimental.session.queue", "/api/experimental/session/:sessionId/queue", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Session.Queue,
+    success: Page("SessionQueue", Session.QueuedMessage),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
     described("List the messages that wait for a session", "user", {
@@ -431,7 +431,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "The messages not yet handed to the session, in the order it gets them. session.inbox events on event.subscribe say when to read again. To send one now, take it back and send it with delivery steer.",
     }),
   ),
-  HttpApiEndpoint.delete("experimental.session.queue.remove", "/api/experimental/session/:sessionId/queue/:messageId", {
+  HttpApiEndpoint.delete("experimental.session.takeBack", "/api/experimental/session/:sessionId/queue/:messageId", {
     params: Schema.Struct({ sessionId: sessionParam, messageId: IntFromQuery }),
     success: Session.TakenBack,
     error: [Forbidden, SessionNotFound, Session.MessageNotQueued, ...LINE_ERRORS],
@@ -441,9 +441,9 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Only a message the person sent. Answers its text and files, in the form session.send takes, to change and send again.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.request.list", "/api/experimental/session/:sessionId/request", {
+  HttpApiEndpoint.get("experimental.session.requests", "/api/experimental/session/:sessionId/request", {
     params: Schema.Struct({ sessionId: sessionParam }),
-    success: Request.List,
+    success: Page("SessionRequests", Request.Info),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
   }).pipe(
     described("List what a session's harness asks the person", "user", {
@@ -451,16 +451,12 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Open permission requests, questions and plans to approve, with the harness's own choices. session.request.changed on event.subscribe says when to read again. The harness's terminal shows the same, and the first answer counts.",
     }),
   ),
-  HttpApiEndpoint.post(
-    "experimental.session.request.answer",
-    "/api/experimental/session/:sessionId/request/:requestId",
-    {
-      params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
-      payload: Request.Answer,
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
-    },
-  ).pipe(
+  HttpApiEndpoint.post("experimental.session.answer", "/api/experimental/session/:sessionId/request/:requestId", {
+    params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
+    payload: Request.Answer,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
+  }).pipe(
     described("Answer what a session's harness asks the person", "user", {
       description: "Gives the person's answer to the harness, which applies its own rules to it.",
     }),

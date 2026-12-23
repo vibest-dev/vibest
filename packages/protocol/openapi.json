@@ -6912,7 +6912,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.queue.remove",
+        "operationId": "experimental.session.takeBack",
         "parameters": [
           {
             "name": "sessionId",
@@ -7062,16 +7062,13 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | MessageNotQueued | EnvironmentNotFound | EndpointNotFound",
+            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MessageNotQueuedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
@@ -7085,11 +7082,14 @@
             }
           },
           "409": {
-            "description": "EnvironmentIncompatible | ProtocolRejected",
+            "description": "MessageNotQueued | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageNotQueuedEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
                     },
@@ -7151,7 +7151,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.request.list",
+        "operationId": "experimental.session.requests",
         "parameters": [
           {
             "name": "sessionId",
@@ -7379,7 +7379,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.request.answer",
+        "operationId": "experimental.session.answer",
         "parameters": [
           {
             "name": "sessionId",
@@ -7513,16 +7513,13 @@
             }
           },
           "404": {
-            "description": "SessionNotFound | RequestNotOpen | EnvironmentNotFound | EndpointNotFound",
+            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestNotOpenEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
@@ -7536,11 +7533,14 @@
             }
           },
           "409": {
-            "description": "EnvironmentIncompatible | ProtocolRejected",
+            "description": "RequestNotOpen | EnvironmentIncompatible | ProtocolRejected",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RequestNotOpenEncoded"
+                    },
                     {
                       "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
                     },
@@ -43468,6 +43468,13 @@
                     "type": "integer",
                     "minimum": -9007199254740991,
                     "maximum": 9007199254740991
+                  },
+                  "removedUnknown": {
+                    "type": "boolean",
+                    "enum": [
+                      true
+                    ],
+                    "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                   }
                 },
                 "required": [
@@ -43855,6 +43862,13 @@
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
+                },
+                "removedUnknown": {
+                  "type": "boolean",
+                  "enum": [
+                    true
+                  ],
+                  "description": "The harness overwrote the file without saying what was in it: show no count of removed lines"
                 }
               },
               "required": [
@@ -44194,10 +44208,14 @@
             "items": {
               "$ref": "#/components/schemas/SessionRequest"
             }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
           }
         },
         "required": [
-          "data"
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },
@@ -44478,10 +44496,14 @@
             "items": {
               "$ref": "#/components/schemas/SessionQueuedMessage"
             }
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/PageCursor"
           }
         },
         "required": [
-          "data"
+          "data",
+          "cursor"
         ],
         "additionalProperties": false
       },

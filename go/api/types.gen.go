@@ -51,9 +51,9 @@ var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.co
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalSessionQueue = Endpoint{ID: "experimental.session.queue", Method: "GET", Path: "/api/experimental/session/{sessionId}/queue", SSE: false, JSON: true}
-var EndpointExperimentalSessionQueueRemove = Endpoint{ID: "experimental.session.queue.remove", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/queue/{messageId}", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.request.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestAnswer = Endpoint{ID: "experimental.session.request.answer", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}", SSE: false, JSON: false}
+var EndpointExperimentalSessionTakeBack = Endpoint{ID: "experimental.session.takeBack", Method: "DELETE", Path: "/api/experimental/session/{sessionId}/queue/{messageId}", SSE: false, JSON: true}
+var EndpointExperimentalSessionRequests = Endpoint{ID: "experimental.session.requests", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
+var EndpointExperimentalSessionAnswer = Endpoint{ID: "experimental.session.answer", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalSessionTranscriptLive = Endpoint{ID: "experimental.session.transcript.live", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript/live", SSE: true, JSON: false}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
@@ -179,9 +179,9 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalServerRequests,
 	EndpointExperimentalSessionLog,
 	EndpointExperimentalSessionQueue,
-	EndpointExperimentalSessionQueueRemove,
-	EndpointExperimentalSessionRequestList,
-	EndpointExperimentalSessionRequestAnswer,
+	EndpointExperimentalSessionTakeBack,
+	EndpointExperimentalSessionRequests,
+	EndpointExperimentalSessionAnswer,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalSessionTranscriptLive,
 	EndpointExperimentalUsageList,
@@ -303,8 +303,8 @@ var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResp
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
 var RouteExperimentalSessionQueue = Route[ExperimentalSessionQueueResponse]{EndpointExperimentalSessionQueue}
-var RouteExperimentalSessionQueueRemove = Route[ExperimentalSessionQueueRemoveResponse]{EndpointExperimentalSessionQueueRemove}
-var RouteExperimentalSessionRequestList = Route[ExperimentalSessionRequestListResponse]{EndpointExperimentalSessionRequestList}
+var RouteExperimentalSessionTakeBack = Route[ExperimentalSessionTakeBackResponse]{EndpointExperimentalSessionTakeBack}
+var RouteExperimentalSessionRequests = Route[ExperimentalSessionRequestsResponse]{EndpointExperimentalSessionRequests}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
 var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
@@ -451,10 +451,10 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionLog.Decode(data)
 	case "experimental.session.queue":
 		return true, RouteExperimentalSessionQueue.Decode(data)
-	case "experimental.session.queue.remove":
-		return true, RouteExperimentalSessionQueueRemove.Decode(data)
-	case "experimental.session.request.list":
-		return true, RouteExperimentalSessionRequestList.Decode(data)
+	case "experimental.session.takeBack":
+		return true, RouteExperimentalSessionTakeBack.Decode(data)
+	case "experimental.session.requests":
+		return true, RouteExperimentalSessionRequests.Decode(data)
 	case "experimental.session.transcript":
 		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
@@ -7698,7 +7698,8 @@ func (v *SessionQuestionRequest) UnmarshalJSON(data []byte) error {
 }
 
 type SessionQueue struct {
-	Data []SessionQueuedMessage `json:"data"`
+	Data   []SessionQueuedMessage `json:"data"`
+	Cursor PageCursor             `json:"cursor"`
 }
 
 func (v SessionQueue) MarshalJSON() ([]byte, error) {
@@ -8082,7 +8083,8 @@ func (v *SessionRequestQuestion) UnmarshalJSON(data []byte) error {
 }
 
 type SessionRequests struct {
-	Data []SessionRequest `json:"data"`
+	Data   []SessionRequest `json:"data"`
+	Cursor PageCursor       `json:"cursor"`
 }
 
 func (v SessionRequests) MarshalJSON() ([]byte, error) {
@@ -8653,10 +8655,11 @@ func (v *SessionTranscriptPartType5) UnmarshalJSON(data []byte) error {
 }
 
 type SessionTranscriptPartType6Data struct {
-	ToolCallId *string `json:"toolCallId,omitzero"`
-	Path       string  `json:"path"`
-	Added      int64   `json:"added"`
-	Removed    int64   `json:"removed"`
+	ToolCallId     *string `json:"toolCallId,omitzero"`
+	Path           string  `json:"path"`
+	Added          int64   `json:"added"`
+	Removed        int64   `json:"removed"`
+	RemovedUnknown *bool   `json:"removedUnknown,omitzero"`
 }
 
 func (v SessionTranscriptPartType6Data) MarshalJSON() ([]byte, error) {
@@ -8947,9 +8950,10 @@ func (v *SessionTranscriptTurnOutcome) UnmarshalJSON(data []byte) error {
 }
 
 type SessionTranscriptTurnFilesItem struct {
-	Path    string `json:"path"`
-	Added   int64  `json:"added"`
-	Removed int64  `json:"removed"`
+	Path           string `json:"path"`
+	Added          int64  `json:"added"`
+	Removed        int64  `json:"removed"`
+	RemovedUnknown *bool  `json:"removedUnknown,omitzero"`
 }
 
 func (v SessionTranscriptTurnFilesItem) MarshalJSON() ([]byte, error) {
@@ -12150,11 +12154,11 @@ type ExperimentalSessionLogResponse = SessionLog
 
 type ExperimentalSessionQueueResponse = SessionQueue
 
-type ExperimentalSessionQueueRemoveResponse = SessionTakenBack
+type ExperimentalSessionTakeBackResponse = SessionTakenBack
 
-type ExperimentalSessionRequestListResponse = SessionRequests
+type ExperimentalSessionRequestsResponse = SessionRequests
 
-type ExperimentalSessionRequestAnswerRequest = SessionRequestAnswer
+type ExperimentalSessionAnswerRequest = SessionRequestAnswer
 
 type ExperimentalSessionTranscriptQuery struct {
 	Before *string `json:"before,omitzero"`

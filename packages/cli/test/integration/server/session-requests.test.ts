@@ -23,7 +23,10 @@ const asking: HarnessDefinition = {
     if (type !== "ask") return call
     const asked = { type: "permission", kind: "command", title: call.detail, ...call, options: OPTIONS } as const
 
-    return { ...call, asks: { asked, answer: (answer) => ({ answered: answer }) } }
+    return {
+      ...call,
+      asks: { asked, answer: (answer) => (answer.type === "option" ? { [answer.optionId]: answer.text ?? "" } : null) },
+    }
   },
 }
 
@@ -44,7 +47,7 @@ test(
         sessionHeaders({ sessionId: id }),
       )
 
-    const listed = user["experimental.session.request.list"]({ params: { sessionId: id } }).pipe(
+    const listed = user["experimental.session.requests"]({ params: { sessionId: id } }).pipe(
       Effect.map(({ data }) => data),
     )
 
@@ -62,16 +65,14 @@ test(
     })
 
     const answer = (optionId: string) =>
-      user["experimental.session.request.answer"]({
+      user["experimental.session.answer"]({
         params: { sessionId: id, requestId: open[0]!.requestId },
         payload: { type: "option", optionId, text: "Use bun" },
       })
 
     assert.strictEqual(failureTag(yield* Effect.exit(answer("always"))), "RequestNotOpen")
     yield* answer("deny")
-    assert.deepStrictEqual(yield* Fiber.join(first), {
-      answered: { type: "option", optionId: "deny", text: "Use bun" },
-    })
+    assert.deepStrictEqual(yield* Fiber.join(first), { deny: "Use bun" })
     assert.strictEqual(failureTag(yield* Effect.exit(answer("deny"))), "RequestNotOpen")
 
     yield* report("settled", "npm run build")
@@ -81,7 +82,7 @@ test(
 
     const agent = (yield* asSession(api, id))["server.session"]
     assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.request.list"]({ params: { sessionId: id } }))),
+      failureTag(yield* Effect.exit(agent["experimental.session.requests"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
   }),

@@ -23,15 +23,22 @@ export const fileTranscript =
     fs: FileSystem.FileSystem,
     path: (source: Harness.TranscriptSource) => string,
     decode: T.Decode,
+    remembered?: RegExp,
   ): Harness.TranscriptReader =>
-  (source, from) =>
-    fs.stream(path(source), { offset: from }).pipe(
+  (source, from) => {
+    const start = remembered === undefined ? from : 0
+    const key = source.harnessSessionId
+
+    return fs.stream(path(source), { offset: start }).pipe(
       Stream.runCollect,
       Effect.map((chunks) => {
         const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
         chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
 
-        return decode(linesOf(bytes, source.harnessSessionId, from))
+        const earlier = linesOf(bytes.subarray(0, from - start), key).filter(({ text }) => remembered?.test(text))
+
+        return decode(linesOf(bytes.subarray(from - start), key, from), earlier)
       }),
       Effect.orElseSucceed(() => []),
     )
+  }
