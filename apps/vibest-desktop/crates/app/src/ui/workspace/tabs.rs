@@ -10,20 +10,21 @@ use gpui_kit::{
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{environment_down, environment_place, shown_status, status_label_of};
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::split_layout::terminal_of;
 
+use crate::icons::{Card, Stack, program, row_of};
 use crate::store::{PanelMode, Store, session_of};
 use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
 use crate::terminals;
 use crate::ui::parts::{
-    Reveal, bar, card_tab, color, harness_label, harness_tile, icon, icon_button, id, machine_icon, menu_button, tip,
-    tone,
+    Reveal, bar, card_tab, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tip, tone,
 };
 use crate::ui::shell::first_bar;
 use crate::ui::workspace::{new_menu, tab_menu};
 
 const TAB_WIDTH: f32 = 152.;
-const HARNESS_TILE: f32 = 18.;
+const PROGRAM_TILE: f32 = 18.;
 const CLOSE_BOX: f32 = 18.;
 const CLOSE_ICON: f32 = 12.;
 const DRAG_MIN_W: f32 = 24.;
@@ -101,18 +102,14 @@ impl Tabs {
             Some(why) => format!("{name}: {why}"),
             None => name,
         };
-        let program = match session {
-            Some(session) => {
-                let status = shown_status(session);
-                harness_tile(
-                    &session.session.harness,
-                    HARNESS_TILE,
-                    status_label_of(status).map(|_| tone(status, cx)),
-                    color(if active { p.selected } else { p.background }),
-                )
-                .into_any_element()
-            }
-            None => icon("terminal", INLINE_ICON).into_any_element(),
+        let status = session.map(shown_status);
+        let programs = Stack {
+            cards: cards(self.store.read(cx), group, tab),
+            size: PROGRAM_TILE,
+            badge: status
+                .filter(|status| status_label_of(*status).is_some())
+                .map(|status| tone(status, cx)),
+            ring: color(if active { p.selected } else { p.background }),
         };
         let menu = tab_menu::fill(&self.store, &group.key, tab);
         let (project, key) = (group.key.clone(), tab.key());
@@ -128,7 +125,7 @@ impl Tabs {
         let el = tab_card(&key, &about, active, cx)
             .cursor_pointer()
             .when(down.is_some(), |tab| tab.opacity(0.6))
-            .child(program)
+            .child(programs)
             .child(
                 div()
                     .flex_1()
@@ -158,6 +155,24 @@ impl Tabs {
             }));
         tip(el, about).context_menu(menu).into_any_element()
     }
+}
+
+/// What runs in the panes of a tab, the one with the keyboard in front.
+pub fn cards(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Card> {
+    let row = |pane: &str| {
+        if let Some(address) = terminal_of(pane) {
+            let argv = store.terminals().and_then(|terminals| terminals.argv(address));
+            return program(argv.unwrap_or_default());
+        }
+        let mut sessions = group.sessions.iter();
+        let session = sessions.find(|session| session_tab_key(session.environment_id(), session.id()) == pane);
+        row_of(session.map_or("", |session| session.session.harness.as_str()))
+    };
+    let layout = store.splits().of(&tab.key());
+    layout
+        .recent()
+        .map(|pane| (pane.to_owned().into(), row(pane)))
+        .collect()
 }
 
 /// The shape of a tab. Kit's Tabs lets the keyboard reach it: the arrows go along the row, Enter opens.
