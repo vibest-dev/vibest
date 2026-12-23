@@ -111,7 +111,8 @@ mod apple_build {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let output = std::process::Command::new(cargo)
             .args(["metadata", "--format-version", "1"])
-            .current_dir(&manifest_dir)
+            // vibest: from the workspace this copy is excluded from, whose Cargo.lock names gpui.
+            .current_dir(manifest_dir.join("../.."))
             .output()
             .expect("failed to run cargo metadata to locate gpui");
         assert!(

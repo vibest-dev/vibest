@@ -7,6 +7,7 @@
 
 mod dispatcher;
 pub mod display_link;
+pub mod glass; // vibest: backdrop blur
 pub mod keychain;
 mod metal_atlas;
 pub mod metal_renderer;

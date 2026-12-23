@@ -1352,3 +1352,78 @@ bool has_border(Edges_ScaledPixels border_widths) {
 bool is_shaped(Quad quad) {
   return has_rounded_corners(quad.corner_radii) || has_border(quad.border_widths);
 }
+
+// vibest: everything below is the backdrop blur of glass.rs. Upstream has none of it.
+
+// One pixel of the texture between the two passes covers this many of the target's, both ways.
+constant float GLASS_SCALE = 4.;
+constexpr sampler glass_sampler(filter::linear, address::clamp_to_edge);
+
+// `Uniforms` in glass.rs.
+struct GlassUniforms {
+  Bounds_ScaledPixels bounds;
+  Corners_ScaledPixels corner_radii;
+  float target_width;
+  float target_height;
+  // The Gaussian's, in pixels of the texture between the passes.
+  float deviation;
+  // How far the surface has faded in.
+  float coverage;
+};
+
+struct GlassFragmentOutput {
+  float4 color [[color(0), index(0)]];
+  float4 coverage [[color(0), index(1)]];
+};
+
+// One triangle over the whole target; the scissor rectangle leaves the part to draw.
+vertex float4 glass_vertex(uint vertex_id [[vertex_id]]) {
+  return float4(vertex_id == 1u ? 3. : -1., vertex_id == 2u ? 3. : -1., 0., 1.);
+}
+
+float glass_weight(int distance, float deviation) {
+  return exp(-0.5 * float(distance * distance) / (deviation * deviation));
+}
+
+// Shrinks the target and blurs it from left to right.
+fragment float4 glass_across_fragment(float4 position [[position]],
+                                      constant GlassUniforms &glass [[buffer(0)]],
+                                      texture2d<float> target [[texture(0)]]) {
+  float2 pixel = 1. / float2(glass.target_width, glass.target_height);
+  float2 center = position.xy * GLASS_SCALE * pixel;
+  int reach = int(ceil(3. * glass.deviation));
+  float4 color = float4(0.);
+  float total = 0.;
+  for (int distance = -reach; distance <= reach; ++distance) {
+    float2 at = center + float2(float(distance) * GLASS_SCALE * pixel.x, 0.);
+    // Each tap is the average of four pixels, so the four are that of all sixteen.
+    float4 block = target.sample(glass_sampler, at + pixel * float2(-1., -1.)) +
+                   target.sample(glass_sampler, at + pixel * float2(1., -1.)) +
+                   target.sample(glass_sampler, at + pixel * float2(-1., 1.)) +
+                   target.sample(glass_sampler, at + pixel * float2(1., 1.));
+    float weight = glass_weight(distance, glass.deviation);
+    color += weight * 0.25 * block;
+    total += weight;
+  }
+  return color / total;
+}
+
+// Blurs the result from top to bottom, back into the target inside the surface's corners.
+fragment GlassFragmentOutput glass_down_fragment(
+    float4 position [[position]], constant GlassUniforms &glass [[buffer(0)]],
+    texture2d<float> blurred [[texture(0)]]) {
+  float2 pixel = 1. / float2(blurred.get_width(), blurred.get_height());
+  float2 center = position.xy / GLASS_SCALE * pixel;
+  int reach = int(ceil(3. * glass.deviation));
+  float4 color = float4(0.);
+  float total = 0.;
+  for (int distance = -reach; distance <= reach; ++distance) {
+    float weight = glass_weight(distance, glass.deviation);
+    color += weight *
+             blurred.sample(glass_sampler, center + float2(0., float(distance) * pixel.y));
+    total += weight;
+  }
+  float inside = saturate(0.5 - quad_sdf(position.xy, glass.bounds, glass.corner_radii));
+  float coverage = glass.coverage * inside;
+  return GlassFragmentOutput{color / total * coverage, float4(coverage)};
+}
