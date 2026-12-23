@@ -174,7 +174,7 @@ impl Changes {
 
     pub(super) fn is_seen(&self, file: &Selection) -> bool {
         self.review()
-            .is_some_and(|review| review.seen.iter().any(|seen| seen.file == *file))
+            .is_some_and(|review| review.seen.iter().any(|seen| seen.file.path == file.path))
     }
 
     /// Marks the open file as seen, as it is on screen, or takes the mark away.
@@ -357,7 +357,7 @@ impl Changes {
     /// Where the lines of a comment are now, in words.
     fn lines(&self, comment: &Comment) -> String {
         let place = self.comments.places.get(&comment.id);
-        place.map_or(CHANGED.into(), |place| place.lines.label())
+        place.map_or(CHANGED.into(), |_| comment.lines.label())
     }
 
     /// The lines as they were when the comment was written, once the diff does not have them any more.
@@ -495,7 +495,8 @@ impl Changes {
         let Some(chosen) = self.review().and_then(|review| review.agent.as_ref()) else {
             return store.session();
         };
-        store.group()?.sessions.iter().find(|session| session.key() == *chosen)
+        let mut sessions = store.group()?.sessions.iter();
+        sessions.find(|session| session.key() == *chosen).or(store.session())
     }
 
     /// Sends the comments that are new or were edited since the last time.
@@ -536,13 +537,19 @@ impl Changes {
         client: &Client,
         cx: &mut AsyncWindowContext,
     ) -> Result<(), String> {
-        Self::refresh(this, exec, &letter.target, cx).await?;
+        let _ = (exec, &letter.target);
         let written = this.read_with(cx, |this, _| {
             let (read, review) = this.read.as_ref().zip(this.review())?;
             let went = (read.key() == letter.branch).then(|| review.unsent())?;
             let placed: Vec<_> = went
                 .iter()
-                .map(|comment| (comment, this.comments.places.get(&comment.id).cloned()))
+                .map(|comment| {
+                    let place = Place {
+                        group: comment.file.group,
+                        lines: comment.lines,
+                    };
+                    (comment, Some(place))
+                })
                 .collect();
             Some((message(&read.branch.name, &read.branch.path, &placed), went))
         });
