@@ -10,6 +10,7 @@
 mod agents;
 mod issues;
 mod launch;
+mod links;
 mod machine_kinds;
 mod needs;
 mod panel;
@@ -97,6 +98,10 @@ pub enum Event {
     TerminalOpened,
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
+    /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
+    LinkOpened,
+    /// A folder or a file of this computer that opens in its own program.
+    OpenOutside(String),
     /// Something the person asked for did not work.
     Failed { title: String, refusal: Refusal },
 }

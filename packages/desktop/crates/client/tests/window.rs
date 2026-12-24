@@ -51,17 +51,18 @@ async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
 }
 
 async fn store() -> Store {
-    store_over(&FakeVibestd::from_state_fixture(&fixture("focus"))).await.0
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    store_over(&vibestd, &json!([])).await.0
 }
 
-/// The store over a played vibestd, once its projects are there, and what wakes it.
-async fn store_over(vibestd: &FakeVibestd) -> (Store, Arc<Notify>) {
+/// The store over a played vibestd and these programs, once its projects are there, and what wakes it.
+async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Notify>) {
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
     let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
     tokio::spawn(live.run());
     let cores = Cores::new(|_| None);
-    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(&json!([])), work);
+    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(programs), work);
     until(&woken, || {
         if store.has_news() {
             store.poll();
@@ -75,7 +76,7 @@ async fn store_over(vibestd: &FakeVibestd) -> (Store, Arc<Notify>) {
 #[tokio::test]
 async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_over(&vibestd).await;
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project("h/cards".into()));
     let issue = store.project().unwrap().issues[0].clone();
     let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
@@ -101,6 +102,25 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
         bodies,
         [json!({ "status": "in_review" }), json!({ "title": "Cut the film" })]
     );
+}
+
+#[tokio::test]
+async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let found = json!([{ "words": ["README.md"], "in": "/work", "stdout": "2\0text\0/work/README.md" }]);
+    let (mut store, woken) = store_over(&vibestd, &found).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_link(None, Some("/work".into()), "README.md:3".into());
+    until(&woken, || {
+        store.poll();
+        store.panel().visible_file().is_some()
+    })
+    .await;
+    let file = store.panel().visible_file().unwrap().clone();
+    assert_eq!(file.path, "/work/README.md");
+    // The source has the line, the document does not.
+    assert!(store.panel().md_source);
+    assert_eq!(store.take_lines(&file), Some(3..=3));
 }
 
 #[tokio::test]
