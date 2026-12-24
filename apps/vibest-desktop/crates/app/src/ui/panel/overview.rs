@@ -14,6 +14,7 @@ use vibest_state::branch::{
     WorkContext, branch_label, change_totals, changes_label, parse_status, short_folder, sync_label,
 };
 use vibest_state::focus::{FocusItem, FocusKind, waits_for_you};
+use vibest_state::groups::ProjectMember;
 use vibest_state::model::is_disconnected;
 use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
@@ -173,18 +174,22 @@ fn detail_row(name: &str, glyph: &str, value: String, detail: impl IntoElement, 
         )
 }
 
-/// Where the open conversation works: its machine, its folder and its branch, and what is changed there.
+/// Where the open conversation or terminal works: its machine, its folder and its branch, and what is changed there.
 fn context_section(
     data: &ProjectData,
+    member: &ProjectMember,
+    directory: &str,
     work: Option<&WorkContext>,
     pending: &str,
     store: &Entity<Store>,
     p: &Palette,
 ) -> impl IntoElement + use<> {
-    let machine = data.member.place.label.clone();
-    let root = data.member.project.project.directory.as_str();
+    let machine = member.place.label.clone();
+    let root = member.project.project.directory.as_str();
     let glyph = if machine.is_some() { "server" } else { "monitor" };
-    let worktree = if data.directory == root { "" } else { "worktree" };
+    // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
+    let own = directory == data.directory && directory != root;
+    let worktree = if own { "worktree" } else { "" };
     raised(v_flex(), p)
         .flex_none()
         .p(scaled(CARD_PART_GAP))
@@ -198,7 +203,7 @@ fn context_section(
         .child(detail_row(
             "folder",
             "folder",
-            short_folder(&data.directory, root),
+            short_folder(directory, root),
             worktree,
             p,
         ))
@@ -221,7 +226,7 @@ fn context_section(
             detail_row("changes", "git-compare", changes_label(work.totals.files), counts, p)
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
-                .on_click(Store::on(store, |store, cx| store.show_tab(PanelTab::Changes, cx)))
+                .on_click(Store::on(store, Store::show_changes))
                 .test_support()
         }))
 }
@@ -271,11 +276,11 @@ impl Overview {
         overview
     }
 
-    /// Asks git about the folder of the open conversation, every few seconds while the page is shown.
+    /// Asks git about the folder the panel works in, every few seconds while the page is shown.
     fn follow(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let store = self.store.read(cx);
-        let folder = store.project_place().map(|found| (found.place.wanted, found.place.on));
+        let folder = store.work_place().map(|place| (place.wanted, place.on));
         if self.folder != folder {
             self.folder = folder;
             self.work = None;
@@ -326,6 +331,21 @@ impl Render for Overview {
             Some(Err(_)) => "Not a git checkout".into(),
             _ => LOADING.into(),
         };
+        let place = store.work_place();
+        let member = place.as_ref().zip(store.group()).and_then(|(place, group)| {
+            let there = |member: &&ProjectMember| member.place.environment_id == place.environment_id;
+            group.members.iter().find(there)
+        });
+        let directory = place.as_ref().map_or(&data.directory, |place| &place.wanted);
+        let context = context_section(
+            data,
+            member.unwrap_or(&data.member),
+            directory,
+            work,
+            &pending,
+            &self.store,
+            p,
+        );
         let focus = &data.focus;
         let list = store
             .group()
@@ -353,7 +373,7 @@ impl Render for Overview {
             .p(scaled(PANEL_INSET))
             .gap(scaled(SECTION_GAP))
             .overflow_y_scroll()
-            .child(context_section(data, work, &pending, &self.store, p))
+            .child(context)
             .when(data.load_failed, |page| page.child(small(ISSUES_NOT_LOADED, p)))
             .when(waits_for_you(focus.status), |page| {
                 page.child(

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
+use vibest_state::changes::{Target, target_of};
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
@@ -99,6 +100,8 @@ pub struct Store {
     panels: Panels,
     /// The lines to show of a file that was just opened.
     lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    /// The branch picked on the Changes page of each project, by `Place.project`.
+    picks: HashMap<String, String>,
     panel_mode: PanelMode,
     /// The conversation's share of the room it has beside the panel.
     main_share: f32,
@@ -133,6 +136,7 @@ impl Store {
             start: None,
             panels: Panels::new(),
             lines: None,
+            picks: HashMap::new(),
             panel_mode: PanelMode::Split,
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
@@ -434,6 +438,11 @@ impl Store {
         self.terminal_place().or_else(|| Some(self.project_place()?.place))
     }
 
+    /// What the Changes page is about: that folder, or the branch that was picked for its project.
+    pub fn changes_target(&self) -> Option<Target> {
+        Some(target_of(self.work_place()?, &self.picks))
+    }
+
     fn terminal_place(&self) -> Option<Place> {
         let group = self.group()?;
         let layout = self.splits.of(&self.tab()?.key());
@@ -645,6 +654,20 @@ impl Store {
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
         self.open_item(PanelItem::Tab(tab), true, cx);
+    }
+
+    /// Shows the changes of the folder the panel works in, also when a branch was picked before.
+    pub fn show_changes(&mut self, cx: &mut Context<Self>) {
+        if let Some(place) = self.work_place() {
+            self.picks.remove(&place.project);
+        }
+        self.show_tab(PanelTab::Changes, cx);
+        cx.notify();
+    }
+
+    pub fn pick_branch(&mut self, project: String, key: String, cx: &mut Context<Self>) {
+        self.picks.insert(project, key);
+        cx.notify();
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

@@ -145,9 +145,7 @@ impl Files {
                     .into_any_element()
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
-                .on_click(Store::on(&self.store, |store, cx| {
-                    store.show_tab(PanelTab::Changes, cx)
-                }))
+                .on_click(Store::on(&self.store, Store::show_changes))
                 .test_support()
                 .into_any_element(),
         };

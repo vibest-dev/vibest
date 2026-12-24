@@ -21,7 +21,7 @@ use gpui_kit::{
 use vibest_api::Target as At;
 use vibest_state::changes::{
     BranchOption, ChangedFile, FileGroup, FileStatus, GroupKind, Selection, Target, kept_selection, repository_options,
-    shown_patch, target_of,
+    shown_patch,
 };
 use vibest_state::comments::{Line, shown_lines};
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
@@ -65,8 +65,6 @@ pub struct Changes {
     store: Entity<Store>,
     exec: Exec,
     target: Option<Target>,
-    /// The branch picked for each project.
-    picks: HashMap<String, String>,
     picker_open: bool,
     /// The sessions that worked in the worktrees of a project, by `Place.project`; read for the picker.
     past: HashMap<String, Vec<OwnerSession>>,
@@ -99,7 +97,6 @@ impl Changes {
         let mut changes = Changes {
             exec: store.read(cx).exec().clone(),
             target: None,
-            picks: HashMap::new(),
             picker_open: false,
             past: HashMap::new(),
             read: None,
@@ -130,7 +127,7 @@ impl Changes {
             self.loading = None;
             return;
         }
-        let mut target = store.work_place().map(|place| target_of(place, &self.picks));
+        let mut target = store.changes_target();
         if let Some(target) = &mut target
             && let Some(shown) = self.target.as_ref().filter(|shown| self.in_one_worktree(shown, target))
         {
@@ -302,12 +299,13 @@ impl Changes {
         cx.notify();
     }
 
-    fn pick(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn pick(&mut self, key: String, cx: &mut Context<Self>) {
         self.picker_open = false;
         if let Some(target) = &self.target {
-            self.picks.insert(target.place.project.clone(), key);
+            let project = target.place.project.clone();
+            self.store.update(cx, |store, cx| store.pick_branch(project, key, cx));
         }
-        self.locate(window, cx);
+        cx.notify();
     }
 
     fn set_picker(&mut self, open: bool, cx: &mut Context<Self>) {
@@ -445,7 +443,7 @@ impl Changes {
                 .cursor_pointer()
                 .when(Some(&option.key) == key.as_ref(), |row| row.bg(color(p.selected)))
                 .hover(move |row| row.bg(hover))
-                .on_click(cx.listener(move |this, _, window, cx| this.pick(picked.clone(), window, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| this.pick(picked.clone(), cx)))
                 .child(
                     div()
                         .truncate()

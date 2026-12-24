@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use vibest_state::model::locale_compare;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelTab, file_name};
+use vibest_state::panel_tabs::file_name;
 
 use super::drag::draggable;
 use super::folder::Folder;
@@ -43,7 +43,7 @@ pub fn view(store: &Entity<Store>, folder: &Entity<Folder>, cx: &App) -> AnyElem
     let shown = changed.len().min(CHANGED);
     let open_changes = {
         let store = store.clone();
-        move |cx: &mut App| store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx))
+        move |cx: &mut App| store.update(cx, Store::show_changes)
     };
     let (accent, foreground, hover) = (color(p.accent), color(p.foreground), color(p.hover));
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {

@@ -231,6 +231,9 @@ fn a_branch_that_is_not_checked_out_shows_its_commits(cx: &mut TestAppContext) {
     until(cx, window, |window| {
         shows(window, "change-Commits-README.md") && !shows(window, "change-Staged-src/staged.rs")
     });
+    // Overview and Files lead to the changes of the folder they show.
+    store.update(cx, |store, cx| store.show_changes(cx));
+    until(cx, window, |window| shows(window, "change-Staged-src/staged.rs"));
 }
 
 #[gpui_kit::test]

@@ -6,7 +6,7 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::{App, ClipboardItem, Entity};
 use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::PanelFile;
 
 use super::change_panel;
 use super::preview::Preview;
@@ -51,7 +51,7 @@ pub fn file_actions(
     let store = store.clone();
     let menu = menu
         .item(item("Show changes", "git-compare", move |cx| {
-            store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx));
+            store.update(cx, Store::show_changes);
         }))
         .separator();
     path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
