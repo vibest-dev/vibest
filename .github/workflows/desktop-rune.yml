@@ -103,9 +103,7 @@ jobs:
   # Vibest.app for Apple silicon, from every push to desktop/rune; the run keeps it as "Vibest.app". The runner has an Intel
   # processor: GitHub often has no other macOS runner to give.
   mac:
-    if: >-
-      github.event_name == 'push' ||
-      (github.head_ref == 'desktop/rune-bundle' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'push'
     runs-on: macos-26-intel
     timeout-minutes: 60
     defaults:
@@ -139,7 +137,7 @@ jobs:
           path: packages/desktop/target/bundle/*.zip
           if-no-files-found: error
           retention-days: 30
-      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         timeout-minutes: 10
         continue-on-error: true
