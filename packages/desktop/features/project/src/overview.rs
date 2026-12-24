@@ -16,9 +16,7 @@ use vibest_state::model::is_disconnected;
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
-use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT,
-};
+use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 

@@ -74,14 +74,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
+    let mode = store.panel_mode();
+    let is_full = store.project().is_some() && mode.is_full();
+    let first = first_bar(app, cx);
+    let first = match is_full {
+        true => vibest_feature_project::tabs(app, cx, first),
+        false => first,
+    };
+    let full_panel = is_full && mode == PanelMode::Panel;
     let main = pane(&p)
         .key("main")
         .grow(1.0)
         .shrink()
         .hold_landing_width()
-        .child(first_bar(app, cx));
+        .child(first)
+        .children(full_panel.then(|| vibest_feature_project::page(app, cx)).flatten());
     let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
-    if store.project().is_none() || store.panel_mode().is_full() {
+    if store.project().is_none() || is_full {
         return page;
     }
     let sidebar = store.sidebar_open().then(|| store.sidebar_width());
@@ -96,13 +105,13 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             }),
         )
-        .child(pane(&p).w(wide).child(bar()));
-    page.child(sliding(
-        "panel",
-        store.panel_mode() == PanelMode::Split,
-        GAP + wide,
-        panel,
-    ))
+        .child(
+            pane(&p)
+                .w(wide)
+                .child(vibest_feature_project::tabs(app, cx, bar()))
+                .children(vibest_feature_project::page(app, cx)),
+        );
+    page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
 }
 
 /// What opens beside a page and goes again. Its room moves the page, while what is in it keeps its width, pinned to the

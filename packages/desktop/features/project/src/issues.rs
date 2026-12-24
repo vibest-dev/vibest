@@ -433,7 +433,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let entries = statuses(issue, &p).into_iter().map(MenuEntry::item).collect();
             let status = MenuItem::new("Status").lead(status_icon(issue.status, INLINE_ICON, &p));
             let renamed = issue_id.clone();
-            let rename = MenuItem::new("Rename").icon(&icons::SQUARE_PEN);
+            let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
             Menu::new("issue-menu")
                 .at(*x, *y)
                 .item(status.key("status").submenu_entries(entries))
