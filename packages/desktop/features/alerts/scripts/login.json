@@ -1,0 +1,58 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "POST /api/environment/00000000-0000-4000-8000-000000000003/connect": {
+      "name": "devbox",
+      "environmentId": "00000000-0000-4000-8000-000000000003",
+      "target": {
+        "type": "ssh",
+        "destination": "devbox"
+      },
+      "status": "needs_login"
+    }
+  },
+  "after": {
+    "POST /api/environment/00000000-0000-4000-8000-000000000003/connect": [
+      {
+        "type": "environment.updated",
+        "data": {
+          "environment": {
+            "name": "devbox",
+            "environmentId": "00000000-0000-4000-8000-000000000003",
+            "target": {
+              "type": "ssh",
+              "destination": "devbox"
+            },
+            "status": "needs_login"
+          }
+        },
+        "eventId": "evt_0000000000f4FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "connect-00000000-0000-4000-8000-000000000003"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"devbox needs a login\")",
+    "any(.elements[]; .text == \"vibest environment login devbox\")",
+    "any(.elements[]; .key == \"log-in\")",
+    "any(.elements[]; .key == \"copy-login\")"
+  ]
+}

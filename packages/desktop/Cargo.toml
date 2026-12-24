@@ -34,7 +34,8 @@ anyhow = "1"
 base64 = "0.22"
 bytes = "1"
 fancy-regex = "0.20"
-http-body-util = "0.1"
+http-body = "1"
+http-body-util = { version = "0.1", features = ["channel"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 notify = "9"
 serde = { version = "1", features = ["derive"] }
