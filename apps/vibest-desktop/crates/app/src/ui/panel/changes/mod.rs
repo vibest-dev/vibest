@@ -15,7 +15,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, WeakEntity, Window, div, uniform_list,
+    Task, WeakEntity, Window, div, px, uniform_list,
 };
 use vibest_api::Target as At;
 use vibest_state::changes::{
@@ -33,9 +33,9 @@ use super::no_folder;
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{
-    BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO, RADIUS, TERMINAL, color,
-    palette, scaled,
+    BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, color, palette, scaled,
 };
+use crate::terminal::look;
 use crate::ui::Slot;
 use crate::ui::parts::{icon, icon_button, id, tip};
 use crate::watch_files::{Watch, due};
@@ -624,8 +624,8 @@ impl Changes {
                 div().flex_1().min_h_0().child(
                     Diff::new(&self.diff)
                         .header_visible(false)
-                        .font_family(MONO)
-                        .text_size(scaled(TERMINAL))
+                        .font_family(look::terminal_font())
+                        .text_size(px(look::font_size()))
                         .size_full()
                         .on_add_annotation(
                             cx.listener(|this, range: &DiffLineRange, window, cx| this.comment_on(range, window, cx)),

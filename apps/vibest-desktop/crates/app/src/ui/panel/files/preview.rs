@@ -9,13 +9,14 @@ use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AppContext as _, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task,
-    Window, div, img,
+    Window, div, img, px,
 };
 use vibest_state::file_meta::markdown_document;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use crate::exec::{Command, Exec, Output};
-use crate::style::{BODY, MONO, TERMINAL, color, palette, scaled};
+use crate::style::{BODY, TERMINAL, color, palette, scaled};
+use crate::terminal::look;
 use crate::ui::overlay::image;
 use crate::ui::parts::id;
 
@@ -150,7 +151,6 @@ impl Preview {
                         EditorState::new(window, cx)
                             .language(language(path))
                             .line_number(true)
-                            .folding(false)
                             .soft_wrap(self.wrap)
                             .default_value(text)
                     }),
@@ -248,8 +248,8 @@ impl Render for Preview {
                     .readonly(true)
                     .appearance(false)
                     .bordered(false)
-                    .font_family(MONO)
-                    .text_size(scaled(TERMINAL))
+                    .font_family(look::terminal_font())
+                    .text_size(px(look::font_size()))
                     .size_full(),
             ),
         };

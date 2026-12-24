@@ -28,9 +28,10 @@ use crate::exec::Exec;
 use crate::live::now;
 use crate::store::Store;
 use crate::style::{
-    BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, MONO,
-    RADIUS, color, palette, scaled,
+    BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS,
+    color, palette, scaled,
 };
+use crate::terminal::look;
 use crate::ui::overlay::toast;
 use crate::ui::parts::{harness_tile, icon_button, id, pill};
 use crate::ui::workspace::new_menu;
@@ -375,7 +376,7 @@ impl Changes {
             .lines()
             .map(|line| div().truncate().child(line.to_string()));
         let old = v_flex()
-            .font_family(MONO)
+            .font_family(look::terminal_font())
             .text_size(scaled(META))
             .text_color(color(palette(cx).muted))
             .children(lines);
