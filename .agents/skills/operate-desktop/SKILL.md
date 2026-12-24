@@ -33,13 +33,9 @@ A call of `on` takes one to two seconds, whatever it does: put the click, the wa
 
 The machine comes from the Daytona snapshot `vibest-desktop`, in which everything is compiled; `up` compiles only what this
 checkout has changed. Build the snapshot again when `up` needs more than three minutes, or when one of these changes: Rust,
-Zig, the revision of Rune or of `vendor/ghostty`, herdr-core, Pi, `mise.toml`. It takes a quarter of an hour, in
-`artifacts/daytona` of the project folder of vibest:
-
-```sh
-daytona-v0 snapshot delete vibest-desktop
-daytona-v0 snapshot create vibest-desktop --dockerfile Dockerfile.desktop --context translate-c-4e879eb8.tar.gz --cpu 4 --memory 8 --disk 10
-```
+Zig, the revision of Rune or of `vendor/ghostty`, herdr-core, Pi, `mise.toml`. Delete the old one with
+`daytona-v0 snapshot delete vibest-desktop`; `packages/desktop/scripts/Dockerfile.desktop` begins with the commands that build
+the new one, a quarter of an hour.
 
 On a Mac the same commands work on the real window: start the client with `--inspect-socket <path>`, without
 `--realtime`, and leave out `on`.
