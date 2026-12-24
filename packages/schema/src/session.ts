@@ -646,6 +646,7 @@ export const RunInput = Schema.Struct({
   agent: Schema.optional(Schema.String),
   callerEnv: Schema.Record(Schema.String, Schema.String),
   runtimeSessionId: Schema.optional(Schema.String),
+  worktreeBase: Schema.optional(Schema.NonEmptyString),
   worktreeSessionId: Schema.optional(Schema.String),
   splitSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),

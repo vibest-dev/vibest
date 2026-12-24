@@ -45,6 +45,9 @@ export interface VibestSession {
   readonly branch: string
 }
 
+export const failureOf = ({ execution }: VibestSession["session"]): string | null =>
+  execution?.outcome === "failed" || execution?.outcome === "not_started" ? execution.summary : null
+
 export const shownStatus = ({ session, status }: VibestSession): AgentStatus => {
   const live = status === "unknown" && session.state === "running" ? "working" : status
 
@@ -54,7 +57,7 @@ export const shownStatus = ({ session, status }: VibestSession): AgentStatus => 
 
   if (live === "working" || live === "blocked" || live === "error") return live
 
-  if (session.needs === "look") return "done"
+  if (session.needs === "look") return failureOf(session) === null ? "done" : "error"
 
   return live === "done" ? "idle" : live
 }

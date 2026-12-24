@@ -82,7 +82,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(h.dir, "spec.bin"), []byte("\x00abc\xff"), 0o644)
 	_ = os.WriteFile(filepath.Join(h.dir, "b.txt"), []byte("second"), 0o644)
 	server := spawnScriptedServer(t, h.sock, ok200(fullPing()), nil, ok200(fullPing()), ok200(`{"sessionId":"ses_child","environmentId":"`+peerEnvironmentID+`","harness":"claude","routing":{"decisions":{},"trace":[]}}`))
-	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --environment "+peerEnvironmentID+" --project prj_remote --agent reviewer --file spec.bin --file=b.txt --issue I-43 --runtime-session rt_1", " ")
+	args := strings.Split("run --harness claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree-base origin/main --worktree ses_dir --split ses_pane --runtime hc --environment "+peerEnvironmentID+" --project prj_remote --agent reviewer --file spec.bin --file=b.txt --issue I-43 --runtime-session rt_1", " ")
 	args = append(args, "--from", firstRef, "--from", secondRef, "--to", secondRef, "--with", firstRef)
 	out := h.cmd(args...).with("VIBEST_SESSION_ID=ses_parent", "HC_TERMINAL_ID=t1", "AWS_SECRET_ACCESS_KEY=secret").input([]byte("prompt from stdin\n")).run(t)
 	reqs := server.wait(t)
@@ -99,7 +99,7 @@ func TestRunPostsFullPayloadBase64AttachmentsUUIDAndDropRetry(t *testing.T) {
 	if !isUUIDv4(id) || second["requestId"] != id {
 		t.Errorf("%v %v", first["requestId"], second["requestId"])
 	}
-	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktreeSessionId": "ses_dir", "splitSessionId": "ses_pane", "runtime": "hc", "environmentId": peerEnvironmentID, "projectId": "prj_remote", "agent": "reviewer", "issueId": "I-43", "runtimeSessionId": "rt_1"} {
+	for key, want := range map[string]string{"harness": "claude", "prompt": "prompt from stdin\n", "title": "Fix", "provider": "anthropic", "model": "opus", "worktreeBase": "origin/main", "worktreeSessionId": "ses_dir", "splitSessionId": "ses_pane", "runtime": "hc", "environmentId": peerEnvironmentID, "projectId": "prj_remote", "agent": "reviewer", "issueId": "I-43", "runtimeSessionId": "rt_1"} {
 		if first[key] != want {
 			t.Errorf("%s: %v", key, first[key])
 		}

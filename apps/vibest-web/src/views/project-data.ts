@@ -16,6 +16,7 @@ export {
   useGroups,
   useOpenAttention,
   useResolve,
+  useUsage,
 } from "@vibest/app-api/project-data"
 
 export const projectSearch = Schema.toStandardSchemaV1(Schema.Struct({ env: Schema.optional(Schema.String) }))
