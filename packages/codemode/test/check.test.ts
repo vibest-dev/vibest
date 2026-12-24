@@ -67,7 +67,10 @@ describe("checkToolCalls", () => {
     assert.deepStrictEqual(checkToolCalls(code, tools, ["vibest"]), [])
   })
 
-  it("reports a syntax error", () => {
-    assert.strictEqual(checkToolCalls("return (", tools, ["vibest"]).length, 1)
+  it("reports a syntax error with the source line it is on", () => {
+    const [problem] = checkToolCalls("const a = 1\nreturn (", tools, ["vibest"])
+
+    assert.include(problem, "SyntaxError: Unexpected end of input.")
+    assert.include(problem, "> 2 | return (")
   })
 })
