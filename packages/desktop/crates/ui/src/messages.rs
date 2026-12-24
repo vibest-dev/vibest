@@ -295,7 +295,7 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
         .padding(PADDING)
         .child(said);
     match message.press.clone() {
-        Some(press) => card.on_press(move |app: &mut App, tx: &mut Tx| {
+        Some(press) => card.focusable(true).on_press(move |app: &mut App, tx: &mut Tx| {
             dismiss(app, id, tx);
             press(app, tx);
         }),
