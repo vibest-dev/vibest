@@ -1,8 +1,8 @@
 //! From apps/vibest-desktop/crates/app/src/main.rs; changed: without the window, and what cannot start says why.
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
-//! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, and
-//! its `terminals` are what the programs in them wrote, by address.
+//! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, its
+//! `terminals` are what the programs in them wrote, by address, and its `settings` stand for settings.json.
 
 use std::fs::File;
 use std::path::Path;
@@ -18,6 +18,7 @@ use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
 use crate::live::{Live, RETRY, now};
 use crate::saved::{self, Saved};
+use crate::settings::Settings;
 use crate::settings::files::Files;
 use crate::store::Store;
 use crate::work::{Wake, Work};
@@ -53,6 +54,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let recorded = fixture
         .as_ref()
         .map(|fixture| serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
+    let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
+    let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
+    let settings = settings.transpose()?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = runtime.map_err(|error| error.to_string())?;
     let client = match fixture {
@@ -77,7 +81,10 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let state = folder.as_ref().map(|folder| folder.join("state.json"));
     let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
     let place = saved::take_place(&mut saved);
-    let files = Files::new(folder, &work);
+    let mut files = Files::new(folder, &work);
+    if let Some(settings) = settings {
+        files.change(|usual| *usual = settings);
+    }
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.recorded = recorded;
     store.restore(saved);

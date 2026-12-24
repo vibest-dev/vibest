@@ -156,6 +156,7 @@ shortest.
   other programs write, and what vibestd answers to a call.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
+- `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
   substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
 
