@@ -4,14 +4,16 @@
 //! The menu of the button that adds a tab: a terminal and the agents a project can start, on each of its machines. The
 //! start page picks from the same list of harnesses, and a pane opens the same beside it.
 
+use rune::icon;
 use rune_kit::{Kit, MenuEntry, MenuItem};
 use vibest_client::store::{Beside, STORE};
 use vibest_kernel::App;
 use vibest_state::harness::harness_view;
 use vibest_state::model::EnvironmentPlace;
-use vibest_state::split_layout::environment_of;
+use vibest_state::split_layout::{Side, environment_of};
 use vibest_state::start::harness_rows;
 use vibest_ui::apps::{harness_label, row_of, tile};
+use vibest_ui::choose::{Choice, choose};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
 use vibest_ui::style::CHROME_ICON;
@@ -128,13 +130,46 @@ fn on_machine(app: &App, project: &str, place: &EnvironmentPlace, to: Option<&Be
         None => "Start an agent".into(),
     });
     let to = to.cloned();
-    let start = move |app: &mut App, harness: &str| {
-        let failed = format!("Couldn't start {}", harness_label(harness));
-        app[&STORE].launch_from_menu(&project, &on, harness, to.clone(), failed);
-    };
+    let start = move |app: &mut App, harness: &str| launch(app, &project, &on, harness, to.clone());
     let harnesses = harnesses(app, &place.environment_id, None, start, k);
     [MenuEntry::item(terminal), agents]
         .into_iter()
         .chain(harnesses)
         .collect()
+}
+
+/// Starts an agent in a tab of its own, or beside a pane.
+fn launch(app: &mut App, project: &str, environment_id: &str, harness: &str, to: Option<Beside>) {
+    let failed = format!("Couldn't start {}", harness_label(harness));
+    app[&STORE].launch_from_menu(project, environment_id, harness, to, failed);
+}
+
+/// Lets the person choose by typing what opens beside the pane with the keyboard: a terminal or an agent, on each machine
+/// of the project.
+pub fn split_with(app: &mut App, side: Side) {
+    let store = &app[&STORE];
+    let Some((group, to)) = store.group().zip(store.beside(side)) else {
+        return;
+    };
+    let own = environment_of(&to.pane);
+    let mut places: Vec<&EnvironmentPlace> = group.members.iter().map(|member| &member.place).collect();
+    places.sort_by_key(|place| own != Some(place.environment_id.as_str()));
+    let groups = places.into_iter().map(|place| {
+        let view = harness_view(&store.snapshot().state, &place.environment_id);
+        let ready = harness_rows(&view.harnesses).into_iter().filter(|row| row.enabled);
+        let agents = ready.map(|row| {
+            let (harness, on, to) = (row.harness.clone(), place.environment_id.clone(), to.clone());
+            let choice = Choice::new(harness_label(&row.harness), move |app, _| {
+                let project = to.project.clone();
+                launch(app, &project, &on, &harness, Some(to));
+            });
+            choice.lead(move |k| tile(row_of(&row.harness), CHROME_ICON, None, k))
+        });
+        let (on, to) = (place.environment_id.clone(), to.clone());
+        let terminal = Choice::new("Terminal", move |app, _| app[&STORE].new_terminal_beside(to, &on));
+        let terminal = terminal.lead(|_| icon(&icons::TERMINAL, CHROME_ICON));
+        (machine_label(place), [terminal].into_iter().chain(agents).collect())
+    });
+    let groups = groups.collect();
+    choose(app, "Open a terminal or an agent beside this pane", groups);
 }

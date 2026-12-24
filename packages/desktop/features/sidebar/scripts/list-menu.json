@@ -1,0 +1,15 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "secondary-click",
+      "key": "sidebar-lists"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar-menu-project.add\")",
+    "any(.elements[]; .key == \"sidebar-menu-shortcuts.open\")",
+    "any(.elements[]; .key == \"sidebar-menu-settings.open\")"
+  ]
+}

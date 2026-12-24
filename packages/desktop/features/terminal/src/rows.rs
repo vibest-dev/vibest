@@ -12,18 +12,18 @@ use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
 use vibest_terminal::vt::{Cell, Rgb};
 
 use crate::draw::{draw_cell_art, underline};
-use crate::metrics::Metrics;
+use crate::metrics::{Loaded, Metrics};
 
 /// The rows of the last frame, and what they were drawn with.
 #[derive(Default)]
 pub(crate) struct Rows {
-    with: Option<(Metrics, bool, u64)>,
+    with: Option<(Metrics, bool, Loaded)>,
     rows: Vec<(Arc<Vec<Cell>>, Rc<GridRow>)>,
 }
 
 impl Rows {
     pub fn draw(&mut self, rows: &[Arc<Vec<Cell>>], metrics: &Metrics, right_to_left: bool) -> Vec<Rc<GridRow>> {
-        let with = Some((*metrics, right_to_left, rune::text::font_epoch()));
+        let with = Some((*metrics, right_to_left, rune::text::metrics_stamp()));
         let last = std::mem::take(&mut self.rows);
         let last = if self.with == with { last } else { vec![] };
         self.with = with;

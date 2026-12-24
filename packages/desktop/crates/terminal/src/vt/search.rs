@@ -125,6 +125,7 @@ impl Vt {
 
     /// Navigate only after incremental indexing is complete; the Ghostty
     /// select API catches up synchronously, so calling it early could stall UI.
+    /// Ghostty counts from the newest match: the next one is older, the previous one newer.
     pub fn search_navigate(&mut self, previous: bool) -> bool {
         let Some(search) = self
             .search

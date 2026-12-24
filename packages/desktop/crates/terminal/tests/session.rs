@@ -19,7 +19,6 @@ use serde_json::{Value, json};
 use vibest_terminal::cores::Cores;
 use vibest_terminal::hc;
 use vibest_terminal::keys::{Key, Mods};
-use vibest_terminal::links::Target;
 use vibest_terminal::place::Place;
 use vibest_terminal::pointer::{At, Button};
 use vibest_terminal::session::{Command, Event, Fit, Look, Screen, Status, Terminal};
@@ -258,10 +257,7 @@ fn command_click_follows_the_link_under_the_pointer() {
     });
     assert_eq!(pane.until(|screen| !screen.link.is_empty()).link, [(0, 4, 22)]);
     pane.press(65.0, cmd);
-    let Event::Open(link) = pane.heard() else {
-        panic!("not a link");
-    };
-    assert_eq!(link.native, Some(Target::Url("https://example.com".into())));
+    assert_eq!(pane.heard(), Event::Url("https://example.com".into()));
 }
 
 #[test]
@@ -303,14 +299,13 @@ fn the_last_screen_stays_until_the_core_is_back() {
 }
 
 #[test]
-fn a_program_that_ends_is_told_and_its_screen_stays() {
+fn the_screen_of_a_program_that_ended_stays() {
     let host = host("end", &[], || Ok(json!({"channel": 5})));
     let pane = pane(&host);
     let core = host.core();
     core.send(5, hc::DATA, b"bye");
     pane.shows("bye");
     core.send(5, hc::CLOSE, br#"{"reason":"exited"}"#);
-    assert_eq!(pane.heard(), Event::Ended);
     let screen = pane.until(|screen| screen.status == Status::Ended("exited".into()));
     assert_eq!(first_row(&screen), "bye");
 }
