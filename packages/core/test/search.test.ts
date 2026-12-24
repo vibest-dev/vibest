@@ -14,6 +14,7 @@ import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Environment } from "@vibest/schema/environment"
+import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
@@ -21,11 +22,11 @@ import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 
 const HERE = Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
 
-const OLD = "ses_000000000001TestTestTestTe"
+const OLD = SessionId.make("ses_000000000001TestTestTestTe")
 
-const NEW = "ses_000000000002TestTestTestTe"
+const NEW = SessionId.make("ses_000000000002TestTestTestTe")
 
-const conversations = new Map([
+const conversations = new Map<string, string>([
   [OLD, "old"],
   [NEW, "new"],
 ])
@@ -53,6 +54,7 @@ const SWITCH = T.toolCall({
   ref: "new:1",
   toolCallId: "t1",
   toolName: "bash",
+  kind: "command",
   title: "",
   input: { command: "git switch feat/disk" },
 })
