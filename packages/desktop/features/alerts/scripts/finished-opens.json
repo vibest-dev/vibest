@@ -27,11 +27,11 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "message-00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture"
+      "key": "message-1"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")",
-    "all(.elements[]; .key != \"message-00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")"
+    "all(.elements[]; .key != \"message-1\")"
   ]
 }

@@ -25,8 +25,5 @@
       "key": "attention"
     }
   ],
-  "expect": [
-    "any(.elements[]; .key == \"message-00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")",
-    "any(.elements[]; .text == \"Runner needs you\")"
-  ]
+  "expect": ["any(.elements[]; .key == \"message-1\")", "any(.elements[]; .text == \"Runner needs you\")"]
 }
