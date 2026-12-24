@@ -1,3 +1,4 @@
+import { isJsonObject } from "@vibest/schema/json"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
@@ -39,9 +40,9 @@ export const saidLine =
 
       if (key === "thinking" && Predicate.isString(value)) return value && "…"
 
-      if (!Predicate.isObject(value)) return value
+      if (!isJsonObject(value)) return value
 
-      if (key === "attachment" && !(Predicate.hasProperty(value, "type") && value.type === STEERED)) return undefined
+      if (key === "attachment" && value.type !== STEERED) return undefined
 
       return unsaid(value) ? { ...value, content: "", output: "" } : value
     }
