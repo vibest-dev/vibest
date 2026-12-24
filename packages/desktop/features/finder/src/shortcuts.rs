@@ -10,7 +10,7 @@ use vibest_ui::parts::section_label;
 use vibest_ui::style::{BODY, CARD_INSET_X, HEADING, INLINE_GAP};
 use vibest_ui::theme::Palette;
 
-use crate::{OPEN, Shows, caps};
+use crate::{OPEN, caps};
 
 pub const TITLE: &str = "Keyboard shortcuts";
 const WIDTH: f32 = 460.0;
@@ -57,7 +57,7 @@ fn is_usual(app: &App, family: &str) -> bool {
 
 /// The commands with a key that the window can run now, and the person's own entries. Of numbered ones with their usual
 /// keys the first stands for all nine.
-pub fn all(app: &App) -> Shows {
+pub fn all(app: &App) -> Vec<Shortcut> {
     let commands = app.commands().iter().filter(|command| command.can_run(app));
     let listed = commands.filter_map(|command| {
         let number = command.name.split_once(':').and_then(|(family, at)| {
@@ -83,7 +83,7 @@ pub fn all(app: &App) -> Shows {
     let mut all: Vec<Shortcut> = listed.chain(own).collect();
     let order: Vec<&str> = all.iter().map(|shortcut| shortcut.group).collect();
     all.sort_by_key(|shortcut| order.iter().position(|group| *group == shortcut.group));
-    Shows::Shortcuts(all)
+    all
 }
 
 pub fn view(all: &[Shortcut], typed: &TextEdit, k: &Kit) -> El {
