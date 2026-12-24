@@ -46,6 +46,20 @@ Agents run shell commands without asking you first, and there is no sandbox: pic
 Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.
 ```
 
+### In the Herdr app
+
+If you use the [Herdr app](https://herdr.dev), open a project there and paste the same line into your coding agent:
+
+```text
+Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.
+```
+
+It also adds the Vibest layout to the app and shows it: your projects on the left, the conversation with your agent in the middle, and the agents it started and the project's issues on the right.
+
+![Vibest in the Herdr app: in the middle an agent has summed up the reports of the two agents it started; on the right are the project's two issues, with those agents beside the first one](docs/images/herdr-app.png)
+
+Your own layout stays as it is. To go back to it, open Settings, the gear at the bottom of the sidebar, and click it under **Look**.
+
 ## How it works
 
 Agents direct each other with the same `vibest` command you use:

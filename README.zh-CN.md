@@ -46,6 +46,20 @@ Agent 执行 shell 命令前不会先询问你，也没有沙箱：请选一个�
 阅读 https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md 并按里面的步骤在这台机器上安装 Vibest，然后告诉我怎么开始用。
 ```
 
+### 在 Herdr 应用里使用
+
+如果你在用 [Herdr 应用](https://herdr.dev)，在里面打开一个项目，把同一行话粘贴给你的 Coding Agent：
+
+```text
+阅读 https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md 并按里面的步骤在这台机器上安装 Vibest，然后告诉我怎么开始用。
+```
+
+它会顺便把 Vibest 布局加进应用并切换过去：左边是你的项目，中间是你和 Agent 的对话，右边是它启动的 Agent 和项目的 issue。
+
+![Herdr 应用里的 Vibest：中间的 Agent 总结了它启动的两个 Agent 的汇报；右边是项目的两个 issue，第一个旁边标着这两个 Agent](docs/images/herdr-app.png)
+
+你自己的布局不会变。想换回去，打开侧边栏底部齿轮里的设置，在 **Look** 里点它就行。
+
 ## 工作方式
 
 Agent 之间用和你一样的 `vibest` 命令互相指挥：
