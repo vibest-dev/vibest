@@ -2210,6 +2210,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "vibest-api",
+ "vibest-kernel",
  "vibest-state",
  "vibest-terminal",
 ]
@@ -2363,6 +2364,8 @@ name = "vibest-kernel"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 [package]
 name = "vibest-kernel"
 version = "0.0.0"
-description = "What every feature registers with: slots, overlays, commands and the scheduler"
+description = "What every part of the app shares: state by slot, commands with their keys, and layers over the page"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -9,6 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 rune.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
