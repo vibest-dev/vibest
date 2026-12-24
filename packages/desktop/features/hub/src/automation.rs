@@ -161,6 +161,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             .radius(RADIUS)
             .hover_fill(p.hover)
             .child(text(words).font(META).color(p.muted))
+            .focusable(true)
             .on_press(move |app: &mut App| {
                 let unfolded = &mut app[&AUTOMATION].unfolded;
                 if !unfolded.remove(title) {
@@ -229,7 +230,8 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         true => raised(row, &p),
         false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
     };
-    row.on_press(move |app: &mut App| app[&AUTOMATION].selected = (!is_on).then(|| key.clone()))
+    row.focusable(true)
+        .on_press(move |app: &mut App| app[&AUTOMATION].selected = (!is_on).then(|| key.clone()))
 }
 
 fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit) -> El {
