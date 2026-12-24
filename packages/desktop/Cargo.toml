@@ -30,8 +30,15 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c1
 ] }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+anyhow = "1"
+base64 = "0.22"
+fancy-regex = "0.20"
+image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json = "1"
-# The rules both clients share. They stay in the present client's folder until it goes.
+ttf-parser = "0.25"
+unicode-bidi = "0.3"
+# What both clients share. It stays in the present client's folder until that goes.
+ghostty-sys = { path = "../../apps/vibest-desktop/crates/ghostty-sys" }
 vibest-api = { path = "../../apps/vibest-desktop/crates/api" }
 vibest-state = { path = "../../apps/vibest-desktop/crates/state" }
 vibest-client = { path = "crates/client" }
