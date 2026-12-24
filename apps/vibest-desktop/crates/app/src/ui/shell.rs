@@ -10,7 +10,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, AnyElement, AnyView, App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle,
+    Action, AnyElement, AnyView, App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle, Global,
     InteractiveElement, IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render,
     StatefulInteractiveElement, Styled, Window, div, point, px,
 };
@@ -27,7 +27,7 @@ use super::widths::{Widths, share_out};
 use super::workspace::Workspace;
 use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
-use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
+use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, HIT_BOX, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
 use crate::{alerts, glass, keys, motion, terminals};
 
@@ -43,6 +43,28 @@ struct SidebarEdge;
 
 /// What a drag on the room between the conversation and the panel carries.
 struct PanelEdge;
+
+/// What the traffic lights and the button beside them need of the page in this frame: nothing while they stand over the
+/// sidebar.
+struct BesideLights {
+    /// The lights' room, in pixels.
+    lights: f32,
+    /// How much of the button the page has: it covers the sidebar's as far.
+    button: f32,
+}
+
+impl BesideLights {
+    /// With the sidebar reaching so many pixels into the window.
+    fn new(sidebar: f32, zoom: f32) -> Self {
+        let lights = LIGHTS_INSET - sidebar;
+        BesideLights {
+            lights: lights.max(0.),
+            button: (1. + lights / (HIT_BOX * zoom)).clamp(0., 1.),
+        }
+    }
+}
+
+impl Global for BesideLights {}
 
 pub struct Shell {
     store: Entity<Store>,
@@ -129,7 +151,7 @@ impl Shell {
         // With the sidebar hidden the traffic lights stand over the banner.
         let banner = div()
             .pb(scaled(EDGE))
-            .when(!store.sidebar_open(), |banner| banner.pl(px(LIGHTS_INSET)))
+            .pl(px(cx.global::<BesideLights>().lights))
             .child(element);
         Some(banner.into_any_element())
     }
@@ -141,7 +163,14 @@ impl Shell {
         split.then(|| store.main_share())
     }
 
-    fn page(&self, widths: Widths, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// How the window's width is shared out in this frame, with so much of the sidebar open.
+    fn widths(&self, sidebar: f32, share: Option<f32>, window: &Window, cx: &App) -> Widths {
+        let at = |sidebar| share_out(width(window), sidebar, share);
+        at(None).toward(&at(Some(self.store.read(cx).sidebar_width())), sidebar)
+    }
+
+    /// The page, which is `across` wide, with so much of the sidebar open.
+    fn page(&self, across: f32, sidebar: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let store = self.store.read(cx);
         let hub = match store.page() {
             Page::Attention => Some(self.attention.clone().into_any_element()),
@@ -153,7 +182,7 @@ impl Shell {
             return hub;
         }
         if store.project().is_some() {
-            return self.project(store.panel_mode(), widths, window, cx);
+            return self.project(store.panel_mode(), across, sidebar, window, cx);
         }
         let empty = if !store.snapshot().state.note.is_empty() {
             div().into_any_element()
@@ -177,28 +206,43 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The conversation takes its new width at once, so that its terminal is resized once; the panel slides over what
-    /// it leaves, or uncovers what it gets.
-    fn project(&self, mode: PanelMode, widths: Widths, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let page = widths.page();
+    /// While a pane beside it moves, the conversation keeps the wider of its two widths: its terminal is resized once,
+    /// and the pane covers what it takes, or uncovers what it gives back.
+    fn project(
+        &self,
+        mode: PanelMode,
+        across: f32,
+        sidebar: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let store = self.store.read(cx);
+        let (chosen, share) = (store.sidebar_width(), store.main_share());
+        let name = format!("panel-{}", store.group().map_or("", |group| group.key.as_str()));
+        let whole = width(window);
+        let conversation = |shown: f32, panel: f32| {
+            let stands = (sidebar >= 1.).then_some(chosen);
+            let own = share_out(whole, stands, (panel >= 1.).then_some(share)).main;
+            uncovered(
+                shown,
+                moving(sidebar) || moving(panel),
+                room(own, self.workspace.clone()),
+            )
+        };
         let panes = match mode {
-            PanelMode::Panel => vec![room(page, self.panel.clone())],
-            PanelMode::Chat => vec![room(page, self.workspace.clone())],
+            PanelMode::Panel => vec![room(across, self.panel.clone())],
+            PanelMode::Chat => vec![conversation(across, 0.)],
             PanelMode::Split | PanelMode::Hidden => {
-                let store = self.store.read(cx);
-                let name = format!("panel-{}", store.group().map_or("", |group| group.key.as_str()));
-                let sidebar = store.sidebar_open().then(|| store.sidebar_width());
-                let beside = share_out(width(window), sidebar, Some(store.main_share())).panel;
                 let open = motion::opened(name, mode == PanelMode::Split, window, cx);
+                let beside = self.widths(sidebar, Some(share), window, cx).panel;
                 let shown = open * (GAP + beside);
-                let panel = h_flex()
-                    .h_full()
-                    .child(divider("panel-edge", PanelEdge))
-                    .child(room(beside, self.panel.clone()));
-                let conversation = room(widths.main, self.workspace.clone());
-                let mut panes = vec![uncovered(page - shown, open, conversation)];
+                let mut panes = vec![conversation(across - shown, open)];
                 if open > 0. {
-                    panes.push(uncovered(shown, open, panel));
+                    let panel = h_flex()
+                        .h_full()
+                        .child(divider("panel-edge", PanelEdge))
+                        .child(room(beside, self.panel.clone()));
+                    panes.push(uncovered(shown, moving(open), panel));
                 }
                 panes
             }
@@ -310,12 +354,12 @@ fn room(width: f32, pane: impl IntoElement) -> Div {
     div().flex().flex_none().h_full().w(scaled(width)).child(pane)
 }
 
-/// So much of a pane as shows while it, or the one beside it, is on its way.
-fn uncovered(width: f32, open: f32, pane: impl IntoElement) -> Div {
-    room(width, pane).when(moving(open), |room| room.overflow_hidden())
+/// So much of a pane as shows. One that stands is not cut at its edges.
+fn uncovered(width: f32, moves: bool, pane: impl IntoElement) -> Div {
+    room(width, pane).when(moves, |room| room.overflow_hidden())
 }
 
-/// A pane that stands is not cut at its edges.
+/// Whether a pane that is open so far is on its way.
 fn moving(open: f32) -> bool {
     open > 0. && open < 1.
 }
@@ -333,17 +377,20 @@ impl Render for Shell {
         next_frame();
         let store = self.store.read(cx);
         let (shown, chosen) = (store.sidebar_open(), store.sidebar_width());
-        let widths = share_out(width(window), shown.then_some(chosen), self.share(cx));
         let open = motion::opened("sidebar", shown, window, cx);
+        let wide = share_out(width(window), Some(chosen), self.share(cx)).sidebar;
+        let reach = open * (wide + GAP);
+        cx.set_global(BesideLights::new(reach * zoom(window), zoom(window)));
+        // It stands still, as the traffic lights over it do, and the page covers and uncovers it.
         let sidebar = (open > 0.).then(|| {
-            let wide = share_out(width(window), Some(chosen), self.share(cx)).sidebar;
             let sidebar = h_flex()
                 .h_full()
                 .child(room(wide, self.sidebar.clone()))
                 .child(divider("sidebar-edge", SidebarEdge));
-            uncovered(open * (wide + GAP), open, sidebar).justify_end()
+            uncovered(reach, moving(open), sidebar)
         });
-        let page = room(widths.page(), self.page(widths, window, cx));
+        let across = self.widths(open, self.share(cx), window, cx).page();
+        let page = room(across, self.page(across, open, window, cx));
         let banner = self.banner(cx);
         let window = h_flex()
             .relative()
@@ -372,16 +419,7 @@ impl Render for Shell {
                 .h_full()
                 .py(scaled(EDGE))
                 .children(banner)
-                .child(
-                    h_flex()
-                        .id("page")
-                        .flex_1()
-                        .min_h_0()
-                        .justify_end()
-                        .when(moving(open), |page| page.overflow_hidden())
-                        .child(page)
-                        .test_support(),
-                ),
+                .child(h_flex().id("page").flex_1().min_h_0().child(page).test_support()),
         );
         #[cfg(feature = "driver")]
         let window = window.child(traffic_lights());
@@ -399,13 +437,20 @@ pub fn sidebar_toggle(store: &Entity<Store>, glyph: &str, label: &str, cx: &App)
 /// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
 /// lights, unless they stand over the banner above it.
 pub fn bar_beside_lights(store: &Entity<Store>, inset: f32, glyph: &str, cx: &App) -> Div {
-    let shown = store.read(cx);
-    match shown.sidebar_open() {
-        true => bar(),
-        false => bar()
-            .when(shown.snapshot().problem.is_none(), |bar| bar.pl(px(inset)))
-            .child(sidebar_toggle(store, glyph, "Show sidebar", cx)),
+    let &BesideLights { lights, button } = cx.global();
+    if button <= 0. {
+        return bar();
     }
+    let toggle = sidebar_toggle(store, glyph, "Show sidebar", cx);
+    bar()
+        .when(store.read(cx).snapshot().problem.is_none(), |bar| {
+            bar.pl(px((lights + inset - LIGHTS_INSET).max(EDGE)))
+        })
+        .child(
+            uncovered(button * HIT_BOX, moving(button), toggle)
+                .h_auto()
+                .justify_end(),
+        )
 }
 
 /// The first bar of the conversation, a hub page and an empty page (sidebar-toggle.ts).

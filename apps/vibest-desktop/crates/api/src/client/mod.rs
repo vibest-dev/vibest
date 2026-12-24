@@ -69,7 +69,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Connect(e) => write!(f, "vibest is not running: {e}"),
+            Error::Connect(_) => f.write_str("vibest is not running"),
             Error::Http(e) => write!(f, "HTTP: {e}"),
             Error::Api {
                 status, tag, message, ..
