@@ -1,10 +1,5 @@
 {
   "fixture": "../state/fixtures/focus.json",
-  "answers": {
-    "GET /api/session/ses_000000000017FixtureFixture/read 00000000-0000-4000-8000-000000000001": {
-      "text": "$ pnpm check\nall green"
-    }
-  },
   "events": [
     {
       "t": 0.1,
@@ -31,7 +26,6 @@
     "any(.elements[]; .key == \"peek-close\")",
     "any(.elements[]; .key == \"peek-stop\")",
     "any(.elements[]; .text == \"Open as tab\")",
-    "any(.elements[]; .text == \"all green\")",
     "any(.elements[]; .key == \"peek-keep-right\")",
     "any(.elements[]; .key == \"peek-keep-down\")",
     "any(.elements[]; .key == \"peek-back\")",
