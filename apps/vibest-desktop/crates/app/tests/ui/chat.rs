@@ -312,6 +312,27 @@ fn a_waiting_message_is_sent_now_or_taken_back_into_the_field(cx: &mut TestAppCo
 }
 
 #[gpui_kit::test]
+fn a_message_sent_now_that_vibestd_does_not_take_comes_back_before_the_draft(cx: &mut TestAppContext) {
+    let back = format!("DELETE /api/experimental/session/{DRAG}/queue/1");
+    let taken = json!({ "text": "Then run the tests on the other Mac and send me the video.", "files": [] });
+    let refusal = json!({ "_tag": "SessionNotFound", "message": "it ended by itself" });
+    let answers = vec![(back, taken), (send_to(DRAG), refusal)];
+    let (window, store, _, vibestd) = open_played(cx, "Drag the split", answers);
+    write(cx, window, "And the tabs.");
+    click(cx, window, "waiting-send-1");
+    frame(cx, window);
+    assert_eq!(
+        sent(&vibestd, DRAG)[0]["delivery"],
+        "steer",
+        "it went to the agent, which vibestd refused"
+    );
+    assert!(shows(cx, window, "chat-problem"), "the field says why");
+    let drafts = store.read_with(cx, |store, _| store.saved())["chatDrafts"].to_string();
+    let taken = drafts.find("Then run the tests").expect("the message is in the field");
+    assert!(taken < drafts.find("And the tabs.").unwrap(), "before what was written");
+}
+
+#[gpui_kit::test]
 fn a_pasted_picture_goes_with_the_message(cx: &mut TestAppContext) {
     let (window, _, _, vibestd) = open_played(cx, "New session", vec![takes(NEW)]);
     cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(

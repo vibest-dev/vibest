@@ -556,18 +556,20 @@ impl Conversation {
         })
     }
 
-    /// Gives the agent a waiting message at once.
-    pub fn send_now(&mut self, id: &str, cx: &mut Context<Self>) {
+    /// Gives the agent a waiting message at once. One that vibestd took back but does not take again is handed back,
+    /// with why.
+    pub fn send_now(&mut self, id: &str, cx: &mut Context<Self>) -> Task<Result<(), (Draft, Error)>> {
         let taking = self.take_back(id, cx);
         cx.spawn(async move |this, cx| {
             let Ok((text, files)) = taking.await else {
-                return;
+                return Ok(());
             };
-            if let Ok(sending) = this.update(cx, |this, cx| this.send(text, files, true, cx)) {
-                let _ = sending.await;
+            let sending = this.update(cx, |this, cx| this.send(text.clone(), files.clone(), true, cx));
+            match sending {
+                Ok(sending) => sending.await.map(|_| ()).map_err(|error| ((text, files), error)),
+                Err(_) => Ok(()),
             }
         })
-        .detach();
     }
 
     /// Changes the agent's model or effort, or gives it a command of the chat. It waits until the agent says what became

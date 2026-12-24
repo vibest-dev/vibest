@@ -18,6 +18,7 @@ use gpui_kit::{
     Focusable as _, FontWeight, Image, InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent,
     ParentElement, PathPromptOptions, Render, StatefulInteractiveElement, Styled, Task, Window, div,
 };
+use vibest_api::Error;
 use vibest_api::types::{
     SessionChatAskedStatus, SessionChatCommand, SessionChatControl, SessionSendInputFilesItem, SessionState,
 };
@@ -226,11 +227,31 @@ impl Dock {
         self.save_draft(cx);
         cx.emit(Sent);
         cx.spawn_in(window, async move |this, cx| {
-            if sending.await.is_err() {
-                let _ = this.update_in(cx, |this, window, cx| this.put_back((text, files), window, cx));
+            if let Err(error) = sending.await {
+                let _ = this.update_in(cx, |this, window, cx| this.unsent((text, files), &error, window, cx));
             }
         })
         .detach();
+    }
+
+    /// Gives the agent a waiting message at once; one vibestd does not take comes back to the field.
+    fn send_now(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let sending = self
+            .conversation
+            .update(cx, |conversation, cx| conversation.send_now(id, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            if let Err((draft, error)) = sending.await {
+                let _ = this.update_in(cx, |this, window, cx| this.unsent(draft, &error, window, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// A message vibestd did not take comes back to the field, which says why.
+    fn unsent(&mut self, draft: Draft, error: &Error, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_back(draft, window, cx);
+        self.problem = Some(format!("Couldn't send: {error}"));
+        cx.notify();
     }
 
     /// Says no more of what was said under the field, except the changes that wait.
@@ -617,11 +638,8 @@ impl Dock {
                 let now = button("send", "mods/vibest-start/arrow-up.svg", "Send now");
                 let back = button("back", "square-pen", "Take back and change");
                 el.child(
-                    now.on_click(cx.listener(move |this, _, _, cx| {
-                        this.conversation
-                            .update(cx, |conversation, cx| conversation.send_now(&sent, cx));
-                    }))
-                    .test_support(),
+                    now.on_click(cx.listener(move |this, _, window, cx| this.send_now(&sent, window, cx)))
+                        .test_support(),
                 )
                 .child(
                     back.on_click(cx.listener(move |this, _, window, cx| this.take_back(&taken, window, cx)))
