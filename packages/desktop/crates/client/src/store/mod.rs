@@ -161,6 +161,8 @@ pub struct Store {
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
     panel_mode: PanelMode,
+    /// The person's last click was in the panel.
+    in_panel: bool,
     /// The conversation's share of the room it has beside the panel.
     main_share: f32,
     sidebar_open: bool,
@@ -224,6 +226,7 @@ impl Store {
             lines: None,
             picks: HashMap::new(),
             panel_mode: PanelMode::Split,
+            in_panel: false,
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
@@ -557,6 +560,7 @@ impl Store {
         self.page = page;
         self.start = None;
         self.opening = false;
+        self.in_panel = false;
         self.offer_start();
         self.derive_project();
         if self.group().is_some() {

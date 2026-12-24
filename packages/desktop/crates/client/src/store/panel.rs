@@ -158,6 +158,26 @@ impl Store {
 
     pub fn set_panel_mode(&mut self, mode: PanelMode) {
         self.panel_mode = mode;
+        self.in_panel &= matches!(mode, PanelMode::Split | PanelMode::Panel);
+    }
+
+    /// Whether the person's last click was in the panel. It is over when the conversation takes the keyboard.
+    pub fn in_panel(&self) -> bool {
+        self.in_panel
+    }
+
+    pub fn set_in_panel(&mut self, is_inside: bool) {
+        self.in_panel = is_inside;
+    }
+
+    /// Closes the panel's tab when the last click was there. Overview stays open. False when it was elsewhere.
+    pub fn close_panel_tab(&mut self) -> bool {
+        let project = self.group().map(|group| group.key.clone());
+        let Some(project) = project.filter(|_| self.in_panel) else {
+            return false;
+        };
+        self.update_panel(&project, |panel| panel.close_item(&panel.active.clone()));
+        true
     }
 
     pub fn set_main_share(&mut self, share: f32) {

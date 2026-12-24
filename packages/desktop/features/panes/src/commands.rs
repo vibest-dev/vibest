@@ -34,8 +34,11 @@ pub fn register(app: &mut Builder) {
         })
         .when(has_project),
         Command::new("tab.close", "Close tab", |app, _| {
-            let closing = app[&STORE].close_shown();
-            close(app, closing);
+            // After a click in the panel it is the panel's tab.
+            if !app[&STORE].close_panel_tab() {
+                let closing = app[&STORE].close_shown();
+                close(app, closing);
+            }
         })
         .keys(&["cmd-w"])
         .when(has_project),
