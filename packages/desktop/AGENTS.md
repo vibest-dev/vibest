@@ -27,7 +27,8 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 
 Most of this package is copied from OpenCode's desktop app, herdr-app and the present client.
 
-- Copy a file whole in a commit of its own that names the source and its commit, and change it in the next.
+- Copy a file when the first feature uses it, and only if `rune_kit` has nothing that does the same.
+- Copy it whole in a commit of its own that names the source and its commit, and change it in the next.
 - Its first lines say where it is from: `//! From OpenCode, packages/desktop/crates/opencode-ui/src/toast.rs at
   43d7c61db (MIT); changed: ...`.
 - What the client does not have goes out of a copied file, with everything that served only that.
@@ -89,7 +90,7 @@ shortest.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
-  substitute, and is tried on the cloud Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
+  substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
 
 ## Before a pull request
 
