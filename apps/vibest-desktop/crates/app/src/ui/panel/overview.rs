@@ -15,7 +15,7 @@ use vibest_state::branch::{
 };
 use vibest_state::focus::{FocusItem, FocusKind, waits_for_you};
 use vibest_state::model::is_disconnected;
-use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_card_target, folder_unavailable};
+use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 
 use super::changes::read::Git;
@@ -354,7 +354,7 @@ impl Render for Overview {
             .gap(scaled(SECTION_GAP))
             .overflow_y_scroll()
             .child(context_section(data, work, &pending, &self.store, p))
-            .when(data.load_failed, |page| page.child(small(ISSUES_NOT_LOADED, p)))
+            .children(data.problem.clone().map(|problem| small(problem, p)))
             .when(waits_for_you(focus.status), |page| {
                 page.child(
                     div()

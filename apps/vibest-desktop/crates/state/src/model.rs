@@ -1,5 +1,7 @@
 //! vibest-model.ts and project-status.ts.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
     EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionInfo, SessionNeeds,
@@ -10,6 +12,7 @@ pub use vibest_api::types::SessionStatusStatus as AgentStatus;
 
 use crate::harness::HarnessList;
 use crate::machine_links::away;
+use crate::watch::List;
 
 pub const NOT_CONNECTED: &str = "Not connected to vibest";
 pub const MODS_OUTDATED: &str = "The vibest mods need updating to match vibest";
@@ -129,6 +132,9 @@ pub struct Watched {
     pub harnesses: Vec<HarnessList>,
     pub issues: Vec<IssueUpdate>,
     pub replies: Vec<SessionReply>,
+    /// How the last read of each list of a machine ended, with why it failed. The one of a machine that is being read
+    /// for the first time, or is away, is not here.
+    pub lists: HashMap<(String, List), Result<(), String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

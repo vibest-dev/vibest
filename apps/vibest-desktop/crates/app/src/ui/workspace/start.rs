@@ -230,7 +230,7 @@ impl Render for StartPage {
         let folder = here.map(|member| short_path(&member.project.project.directory, &home));
         let view = harness_view(&store.snapshot().state, &at.environment_id);
         let chosen = self.chosen(cx);
-        let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
+        let failed = view.failed.then(|| new_menu::not_loaded(&view));
         let status = match store.starting() {
             Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
             None if view.loading => Some("Loading harnesses…".into()),

@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
 use vibest_desktop::fake::{FakeVibestd, Stream, page};
 use vibest_desktop::live::{Live, Problem, Snapshot};
-use vibest_state::watch::RECONNECTING;
+use vibest_state::harness::harness_view;
+use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
 
 const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
 const MINI: &str = "00000000-0000-4000-8000-000000000002";
@@ -76,8 +77,10 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
     let (mut snapshots, _) = follow(&vibestd, SOON);
     until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
     vibestd.data().requests.clear();
-    let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.attention.len() == 2).await;
+    // Five lists of each of the two machines, and the issues of the four projects.
+    let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.state.lists.len() == 14).await;
     assert_eq!(snapshot.state.projects.len(), 4);
+    assert_eq!(snapshot.attention.len(), 2);
     assert_eq!(snapshot.problem, None);
     assert_eq!(vibestd.asked("GET /api/event").len(), 1);
     for listing in ["project", "session", "attention", "automation"] {
@@ -99,22 +102,45 @@ async fn a_session_is_known_by_the_address_of_its_terminal() {
 }
 
 #[tokio::test]
-async fn a_machine_that_fails_is_read_again_alone_while_the_others_stay_live() {
+async fn a_list_that_fails_says_why_and_is_read_again_alone() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
     let projects = format!("GET /api/project {MINI}");
     let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mac-mini does not answer" });
     let answer = vibestd.data().answers.insert(projects.clone(), refusal).unwrap();
     let (mut snapshots, _) = follow(&vibestd, SOON);
-    let local = until(&mut snapshots, |s| s.state.note.is_empty()).await;
-    assert_eq!(local.attention.keys().collect::<Vec<_>>(), [LOCAL]);
+    let of_mini = |s: &Snapshot| s.state.projects.iter().any(|p| p.environment_id == MINI);
+    let why = |s: &Snapshot| why_unread(&s.state, MINI, List::Projects).map(String::from);
+    let failed = until(&mut snapshots, |s| why(s).is_some() && s.attention.len() == 2).await;
+    assert_eq!(why(&failed).as_deref(), Some("mac-mini does not answer"));
+    assert!(!of_mini(&failed) && !failed.state.projects.is_empty());
     vibestd.data().answers.insert(projects, answer);
-    until(&mut snapshots, |s| s.attention.contains_key(MINI)).await;
+    let again = until(&mut snapshots, of_mini).await;
+    assert_eq!(why(&again), None);
     assert_eq!(vibestd.asked("GET /api/event").len(), 1);
+    assert_eq!(vibestd.asked("GET /api/attention").len(), 2);
     let asked = vibestd.asked("GET /api/project");
     let local = asked
         .iter()
         .filter(|r| r.target.environment_id.as_deref() == Some(LOCAL));
     assert_eq!(local.count(), 1);
+}
+
+#[tokio::test]
+async fn a_machine_that_cannot_list_its_harnesses_shows_the_rest() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "no such operation" });
+    vibestd
+        .data()
+        .answers
+        .insert(format!("GET /api/harness {MINI}"), refusal);
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| s.state.lists.len() == 14).await;
+    assert_eq!((snapshot.state.projects.len(), snapshot.attention.len()), (4, 2));
+    let view = harness_view(&snapshot.state, MINI);
+    assert!(view.failed && !view.loading);
+    assert_eq!(view.why.as_deref(), Some("no such operation"));
+    let said = unread_lines(&snapshot.state, &List::Harnesses);
+    assert_eq!(said, ["Couldn't load harnesses from mac-mini: no such operation"]);
 }
 
 #[tokio::test]

@@ -1,28 +1,32 @@
-//! The connection to vibestd, as herdr-app's VibestFeed keeps it: subscribe to the event stream, read the inventory,
-//! read a machine's lists and rows on its `server.connected`, apply events in `ListOrder` order (a machine's events wait
-//! for its read), and on stream end show "Reconnecting to vibest…", wait and start again. Every read runs in its own
-//! task, so a machine that is slow or fails is read again alone while the events of the others go on. Each change is
-//! published as a shared [`Snapshot`]; an event that changes nothing publishes nothing.
+//! The connection to vibestd: subscribe to the event stream, read the inventory, read a machine's lists on its
+//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…", wait and start again. Each list
+//! is read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in
+//! `Watched::lists` and is read again by itself, while the others and the events go on. Each change is published as a
+//! shared [`Snapshot`]; an event that changes nothing publishes nothing.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo, UsagePageDataItem,
 };
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
+use vibest_state::harness::harnesses_connected;
 use vibest_state::watch::{
-    ListOrder, ListRead, Lists, RECONNECTING, apply_event, empty_state, lists_read, with_inventory,
+    List, RECONNECTING, Reads, apply_event, empty_state, environment_of, projects_read, read_ended, sessions_read,
+    with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
 /// The used limits are read this long after a turn, once for the turns that end together.
 const USAGE_WAIT: Duration = Duration::from_secs(1);
+/// So many lists of issues are read at a time: a person can have many projects.
+const ISSUE_READS: usize = 8;
 
 /// A project on one environment: (environment id, project id).
 pub type ProjectKey = (String, String);
@@ -87,61 +91,95 @@ fn terminal_address(session: &SessionInfo) -> Option<String> {
     Some(address.to_string())
 }
 
-/// What one machine answers on its `server.connected`.
-struct Machine {
-    lists: Lists,
-    attention: Vec<AttentionInfo>,
-    automations: Vec<AutomationInfo>,
-    issues: Vec<(ProjectKey, Vec<IssueInfo>)>,
-}
+/// Puts what was read in its place.
+type Put = Box<dyn FnOnce(&mut Snapshot) + Send>;
 
 /// A read that ended.
 enum Done {
-    Machine(ListRead, Result<Box<Machine>, Error>),
-    Issues(ProjectKey, Result<Vec<IssueInfo>, Error>),
+    List {
+        environment_id: String,
+        list: List,
+        read: u64,
+        rows: Result<Put, Error>,
+    },
     Usage(String, Result<Vec<UsagePageDataItem>, Error>),
 }
 
 /// The reads of one event stream; they end with it.
-type Reads = JoinSet<Done>;
+type Tasks = JoinSet<Done>;
 
-/// `reread` takes the machine's place in this one's runtimes from a new inventory.
-async fn read_machine(client: &Client, environment_id: &str, local: bool, reread: bool) -> Result<Box<Machine>, Error> {
+/// What is asked with the sessions of a machine: the kind of this computer, or the machine's place in the runtimes here.
+#[derive(Clone, Copy)]
+enum Beside {
+    Kind,
+    Place,
+    Nothing,
+}
+
+async fn read_list(client: &Client, environment_id: &str, list: &List, beside: Beside) -> Result<Put, Error> {
     let to = &Target::environment(environment_id);
-    let mut lists = Lists {
-        projects: client.project_list(to).await?,
-        sessions: client.session_list(to).await?,
-        statuses: client.session_status(to).await?.0.into_values().collect(),
-        harnesses: client.harness_list(to).await?.data,
-        local_kind: None,
-        peer: None,
+    let at = environment_id.to_string();
+    let put: Put = match list {
+        List::Projects => {
+            let projects = client.project_list(to).await?;
+            Box::new(move |s: &mut Snapshot| projects_read(&mut s.state, &at, &projects, now()))
+        }
+        List::Sessions => {
+            // A vibestd that cannot say these keeps the sessions no less.
+            let kind = async {
+                match beside {
+                    Beside::Kind => client.server_ping().await.ok()?.kind,
+                    _ => None,
+                }
+            };
+            let place = async {
+                match beside {
+                    Beside::Place => client.environment_list().await.ok(),
+                    _ => None,
+                }
+            };
+            let sessions = async { tokio::try_join!(client.session_list(to), client.session_status(to)) };
+            let (sessions, kind, machines) = tokio::join!(sessions, kind, place);
+            let (sessions, statuses) = sessions?;
+            let statuses: Vec<_> = statuses.0.into_values().collect();
+            let kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
+            let mut machines = machines.into_iter().flat_map(|page| page.data);
+            let machine = machines.find(|e| e.environment_id.as_str() == at);
+            Box::new(move |s: &mut Snapshot| {
+                let state = &mut s.state;
+                state.local_kind = kind.or(state.local_kind);
+                let known = state.environments.iter_mut().find(|e| e.environment_id.as_str() == at);
+                if let Some((machine, known)) = machine.zip(known) {
+                    known.here = machine.here;
+                }
+                sessions_read(state, &at, &sessions, &statuses);
+            })
+        }
+        List::Harnesses => {
+            let harnesses = client.harness_list(to).await?.data;
+            Box::new(move |s: &mut Snapshot| harnesses_connected(&mut s.state, &at, &harnesses))
+        }
+        List::Attention => {
+            let attention = client.attention_list(to).await?;
+            Box::new(move |s: &mut Snapshot| {
+                s.attention.insert(at, attention);
+            })
+        }
+        List::Automations => {
+            let automations = client.automation_list(to).await?;
+            Box::new(move |s: &mut Snapshot| {
+                s.automations.insert(at, automations);
+            })
+        }
+        List::Issues(project_id) => {
+            let issues = client.issue_list(&Target::project(environment_id, project_id)).await?;
+            let key = (at, project_id.clone());
+            Box::new(move |s: &mut Snapshot| {
+                s.issues.insert(key, issues);
+            })
+        }
     };
-    if local {
-        let kind = client.server_ping().await?.kind;
-        lists.local_kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
-    }
-    if reread {
-        lists.peer = client
-            .environment_list()
-            .await?
-            .data
-            .into_iter()
-            .find(|e| e.environment_id.as_str() == environment_id);
-    }
-    let attention = client.attention_list(to).await?;
-    let automations = client.automation_list(to).await?;
-    let mut issues = vec![];
-    for project in &lists.projects {
-        let project_id = project.project_id.to_string();
-        let listed = client.issue_list(&Target::project(environment_id, &project_id)).await?;
-        issues.push(((environment_id.to_string(), project_id), listed));
-    }
-    Ok(Box::new(Machine {
-        lists,
-        attention,
-        automations,
-        issues,
-    }))
+    Ok(put)
 }
 
 pub struct Live {
@@ -149,6 +187,8 @@ pub struct Live {
     retry: Duration,
     wake: Arc<Notify>,
     snapshot: Snapshot,
+    reads: Reads,
+    issue_reads: Arc<Semaphore>,
     /// The machines whose used limits are being read.
     usage_reads: HashSet<String>,
     publish: watch::Sender<Arc<Snapshot>>,
@@ -163,6 +203,8 @@ impl Live {
             retry,
             wake,
             snapshot: Snapshot::default(),
+            reads: Reads::default(),
+            issue_reads: Arc::new(Semaphore::new(ISSUE_READS)),
             usage_reads: HashSet::new(),
             publish,
         };
@@ -191,8 +233,8 @@ impl Live {
     }
 
     async fn follow(&mut self, mut events: Events) {
-        let mut order = ListOrder::default();
-        let mut reads = Reads::new();
+        let mut tasks = Tasks::new();
+        self.reads = Reads::default();
         self.usage_reads.clear();
         let mut ready = false;
         loop {
@@ -214,18 +256,19 @@ impl Live {
                             }
                         }
                     }
-                    let arrival = order.arrive(event);
-                    for event in &arrival.apply {
-                        changed |= self.apply_rows(event, &mut reads);
-                        changed |= apply_event(&mut self.snapshot.state, event, now());
-                    }
-                    if let Some(read) = arrival.read {
-                        self.read(read, &mut reads);
-                    }
+                    self.reads.arrive(&event);
+                    changed |= self.apply(&event, &mut tasks);
                     changed
                 }
-                Some(done) = reads.join_next() => {
-                    self.settle(done.expect("a read does not panic"), &mut order, &mut reads)
+                Some(done) = tasks.join_next() => {
+                    let mut changed = false;
+                    let mut done = Some(done);
+                    // The lists that are there by now show together.
+                    while let Some(ended) = done {
+                        changed |= self.settle(ended.expect("a read does not panic"), &mut tasks);
+                        done = tasks.try_join_next();
+                    }
+                    changed
                 }
             };
             if changed {
@@ -234,33 +277,47 @@ impl Live {
         }
     }
 
-    /// Reads one machine; a failed read ends after the wait before the next one.
-    fn read(&self, read: ListRead, reads: &mut Reads) {
+    fn start(&mut self, environment_id: &str, list: List, tasks: &mut Tasks) {
+        let read = self.reads.start(environment_id, list.clone());
+        self.read(environment_id, list, read, Duration::ZERO, tasks);
+    }
+
+    fn read(&self, environment_id: &str, list: List, read: u64, wait: Duration, tasks: &mut Tasks) {
         let state = &self.snapshot.state;
-        let local = state.local_environment_id.as_ref() == Some(&read.environment_id);
-        let peer = state
-            .environments
-            .iter()
-            .find(|e| e.environment_id.as_str() == read.environment_id);
-        let reread = !local && peer.is_none_or(|p| p.here.is_none() || !vibest_state::is_connected(p));
-        let (client, retry) = (self.client.clone(), self.retry);
-        reads.spawn(async move {
-            let machine = read_machine(&client, &read.environment_id, local, reread).await;
-            if machine.is_err() {
-                tokio::time::sleep(retry).await;
+        let mut machines = state.environments.iter();
+        let machine = machines.find(|e| e.environment_id.as_str() == environment_id);
+        let placed = machine.is_some_and(|e| e.here.is_some() && vibest_state::is_connected(e));
+        let beside = match state.local_environment_id.as_deref() == Some(environment_id) {
+            true => Beside::Kind,
+            false if placed => Beside::Nothing,
+            false => Beside::Place,
+        };
+        let (client, turns) = (self.client.clone(), self.issue_reads.clone());
+        let environment_id = environment_id.to_string();
+        tasks.spawn(async move {
+            tokio::time::sleep(wait).await;
+            let _turn = match list {
+                List::Issues(_) => turns.acquire().await.ok(),
+                _ => None,
+            };
+            let rows = read_list(&client, &environment_id, &list, beside).await;
+            Done::List {
+                environment_id,
+                list,
+                read,
+                rows,
             }
-            Done::Machine(read, machine)
         });
     }
 
     /// Reads what is used of a machine's limits, beside its lists: a vibestd that cannot say it shows the rest. False,
     /// as nothing has changed yet.
-    fn read_usage(&mut self, environment_id: &str, reads: &mut Reads) -> bool {
+    fn read_usage(&mut self, environment_id: &str, tasks: &mut Tasks) -> bool {
         if !self.usage_reads.insert(environment_id.into()) {
             return false;
         }
         let (client, environment_id) = (self.client.clone(), environment_id.to_string());
-        reads.spawn(async move {
+        tasks.spawn(async move {
             tokio::time::sleep(USAGE_WAIT).await;
             let usage = client.usage_list(&Target::environment(&environment_id)).await;
             Done::Usage(environment_id, usage)
@@ -268,38 +325,54 @@ impl Live {
         false
     }
 
-    /// Applies a read that ended, then the events that waited for it: whether it changed the snapshot.
-    fn settle(&mut self, done: Done, order: &mut ListOrder, reads: &mut Reads) -> bool {
+    /// Applies a read that ended, then what happened while it was under way: whether it changed the snapshot.
+    fn settle(&mut self, done: Done, tasks: &mut Tasks) -> bool {
         match done {
-            Done::Machine(read, Ok(machine)) => {
-                let Some(held) = order.settle(&read) else { return false };
-                let Machine {
-                    lists,
-                    attention,
-                    automations,
-                    issues,
-                } = *machine;
-                lists_read(&mut self.snapshot.state, &read, &lists, &held, now());
-                self.snapshot.issues.extend(issues);
-                self.read_usage(&read.environment_id, reads);
-                self.snapshot.attention.insert(read.environment_id.clone(), attention);
-                self.snapshot.automations.insert(read.environment_id, automations);
-                for event in &held {
-                    self.apply_rows(event, reads);
+            Done::List {
+                environment_id,
+                list,
+                read,
+                rows: Ok(put),
+            } => {
+                let Some(since) = self.reads.settle(&environment_id, list.clone(), read) else {
+                    return false;
+                };
+                put(&mut self.snapshot);
+                for event in &since {
+                    self.apply(event, tasks);
+                }
+                read_ended(&mut self.snapshot.state, &environment_id, list.clone(), Ok(()));
+                match list {
+                    List::Projects => {
+                        let projects = self.snapshot.state.projects.iter();
+                        let here = projects.filter(|project| project.environment_id == environment_id);
+                        let ids: Vec<String> = here.map(|project| project.id().to_string()).collect();
+                        for id in ids {
+                            if !self.reads.is_under_way(&environment_id, List::Issues(id.clone())) {
+                                self.start(&environment_id, List::Issues(id), tasks);
+                            }
+                        }
+                    }
+                    List::Sessions => {
+                        self.read_usage(&environment_id, tasks);
+                    }
+                    _ => {}
                 }
                 true
             }
-            Done::Machine(read, Err(_)) => {
-                if order.current(&read) {
-                    self.read(read, reads);
+            Done::List {
+                environment_id,
+                list,
+                read,
+                rows: Err(error),
+            } => {
+                if !self.reads.is_current(&environment_id, list.clone(), read) {
+                    return false;
                 }
-                false
-            }
-            Done::Issues(key, Ok(issues)) => {
-                self.snapshot.issues.insert(key, issues);
+                self.read(&environment_id, list.clone(), read, self.retry, tasks);
+                read_ended(&mut self.snapshot.state, &environment_id, list, Err(error.message()));
                 true
             }
-            Done::Issues(_, Err(_)) => false,
             Done::Usage(environment_id, usage) => {
                 self.usage_reads.remove(&environment_id);
                 let Ok(usage) = usage else { return false };
@@ -312,28 +385,46 @@ impl Live {
         }
     }
 
+    /// Applies an event: whether it changed the snapshot.
+    fn apply(&mut self, event: &Event, tasks: &mut Tasks) -> bool {
+        let changed = self.apply_rows(event, tasks);
+        apply_event(&mut self.snapshot.state, event, now()) || changed
+    }
+
     /// Applies an event to the rows read beside the state: whether it changed them.
-    fn apply_rows(&mut self, event: &Event, reads: &mut Reads) -> bool {
+    fn apply_rows(&mut self, event: &Event, tasks: &mut Tasks) -> bool {
         match event {
-            Event::ProjectUpdated(e) => {
-                // A project added after its environment's lists were read (`vibest project add`).
-                let key = (e.environment_id.to_string(), e.data.project.project_id.to_string());
-                if !self.snapshot.issues.contains_key(&key) {
-                    let client = self.client.clone();
-                    reads.spawn(async move {
-                        let issues = client.issue_list(&Target::project(&key.0, &key.1)).await;
-                        Done::Issues(key, issues)
-                    });
+            Event::ServerConnected(_) => {
+                let at = environment_of(event);
+                for list in [
+                    List::Projects,
+                    List::Sessions,
+                    List::Harnesses,
+                    List::Attention,
+                    List::Automations,
+                ] {
+                    self.start(at, list, tasks);
                 }
                 false
             }
-            Event::SessionExecutionCompleted(e) => self.read_usage(&e.environment_id, reads),
-            Event::SessionExecutionFailed(e) => self.read_usage(&e.environment_id, reads),
-            Event::SessionExecutionInterrupted(e) => self.read_usage(&e.environment_id, reads),
-            Event::SessionExecutionUnresolved(e) => self.read_usage(&e.environment_id, reads),
+            Event::ProjectUpdated(e) => {
+                // A project added after its environment's lists were read (`vibest project add`).
+                let key = (e.environment_id.to_string(), e.data.project.project_id.to_string());
+                let issues = List::Issues(key.1.clone());
+                if !self.snapshot.issues.contains_key(&key) && !self.reads.is_under_way(&key.0, issues.clone()) {
+                    self.start(&key.0, issues, tasks);
+                }
+                false
+            }
+            Event::SessionExecutionCompleted(e) => self.read_usage(&e.environment_id, tasks),
+            Event::SessionExecutionFailed(e) => self.read_usage(&e.environment_id, tasks),
+            Event::SessionExecutionInterrupted(e) => self.read_usage(&e.environment_id, tasks),
+            Event::SessionExecutionUnresolved(e) => self.read_usage(&e.environment_id, tasks),
             Event::AttentionUpdated(e) => {
                 let item = &e.data.attention;
-                let list = self.snapshot.attention.entry(e.environment_id.to_string()).or_default();
+                let Some(list) = self.snapshot.attention.get_mut(e.environment_id.as_str()) else {
+                    return false;
+                };
                 list.retain(|each| each.attention_id != item.attention_id);
                 if matches!(item.resolved_at, AttentionInfoResolvedAt::Null) {
                     list.insert(0, item.clone());
@@ -342,11 +433,9 @@ impl Live {
             }
             Event::AutomationUpdated(e) => {
                 let item = &e.data.automation;
-                let list = self
-                    .snapshot
-                    .automations
-                    .entry(e.environment_id.to_string())
-                    .or_default();
+                let Some(list) = self.snapshot.automations.get_mut(e.environment_id.as_str()) else {
+                    return false;
+                };
                 match list.iter_mut().find(|each| each.automation_id == item.automation_id) {
                     Some(each) => *each = item.clone(),
                     None => list.push(item.clone()),

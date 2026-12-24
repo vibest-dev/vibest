@@ -70,7 +70,9 @@ pub fn snapshot_from(fixture: &Value) -> Arc<Snapshot> {
         loop {
             snapshots.changed().await.unwrap();
             if snapshots.borrow().state.note.is_empty() {
-                tokio::time::sleep(Duration::from_millis(20)).await;
+                // The other lists come right after.
+                let more = Duration::from_millis(20);
+                while let Ok(Ok(())) = tokio::time::timeout(more, snapshots.changed()).await {}
                 return snapshots.borrow().clone();
             }
         }

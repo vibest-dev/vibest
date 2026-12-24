@@ -16,6 +16,7 @@ use gpui_kit::{
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::machine_link_rows;
+use vibest_state::watch::{List, is_reading, unread_lines};
 
 use super::feedback::connection_note;
 use super::parts::{Reveal, color, drag_area, icon, icon_button, id};
@@ -27,7 +28,7 @@ use crate::style::{
     BAR_TOP, BODY, CHROME_ICON, HIT_BOX, LIGHTS_INSET, META, RADIUS, SECTION, SIDEBAR_FOOTER, SIDEBAR_HEADER, palette,
     scaled,
 };
-use machines::machine_row;
+use machines::{machine_row, unread_row};
 use projects::project_row;
 
 /// projects-view.ts and sidebar.ts.
@@ -234,7 +235,14 @@ impl Render for Sidebar {
                 cx,
             ),
         ];
-        let empty = store.groups().is_empty().then(|| {
+        let connected = state.note.is_empty();
+        let unread: Vec<String> = [List::Projects, List::Sessions]
+            .iter()
+            .filter(|_| connected)
+            .flat_map(|list| unread_lines(state, list))
+            .collect();
+        let none = store.groups().is_empty() && unread.is_empty() && !is_reading(state, &List::Projects);
+        let empty = none.then(|| {
             div()
                 .mx(scaled(4.))
                 .px(scaled(8.))
@@ -250,7 +258,7 @@ impl Render for Sidebar {
             row.draw(ROW_GAP, project_row(self, group, at, on, cx), window, cx)
         });
         let projects: Vec<Div> = projects.collect();
-        let links = match state.note.is_empty() {
+        let links = match connected {
             true => machine_link_rows(&state.environments),
             false => vec![],
         };
@@ -280,6 +288,7 @@ impl Render for Sidebar {
                             .children(empty)
                             .children(projects)
                             .children(links)
+                            .children(unread.into_iter().map(|line| unread_row(line, cx)))
                             .child(div().flex_none().h(scaled(BOTTOM)))
                             .context_menu(|menu, _, _| {
                                 menu.menu("Add project…", Box::new(AddProject))

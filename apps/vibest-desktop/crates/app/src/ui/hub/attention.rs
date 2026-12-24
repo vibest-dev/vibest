@@ -16,8 +16,9 @@ use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk};
 use vibest_state::model::{Session, environment_place, is_disconnected, millis};
+use vibest_state::watch::{List, is_reading};
 
-use super::{form, heading, line, list_and_detail, page, part, prose, quiet, scrolled, sheet};
+use super::{empty, form, heading, line, list_and_detail, page, part, prose, scrolled, sheet};
 use crate::live::now;
 use crate::model::{ask_sections, asker, issue_line};
 use crate::motion::Rows;
@@ -298,7 +299,8 @@ impl Attention {
             Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
             None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
         };
-        let answer = match form::answer(self, &key, info.project_id.as_str(), cx) {
+        let form = form::answer(self, &key, info.project_id.as_str(), cx);
+        let answer = match form.or_else(|| form::failure(self, &key, cx)) {
             Some(form) if !disconnected => form,
             None if !disconnected && form::loading(self, &key) => div()
                 .text_size(scaled(META))
@@ -385,10 +387,16 @@ impl Render for Attention {
             };
             (row_key(ask), listed)
         });
-        let connected = store.snapshot().state.note.is_empty();
-        self.rows.follow(connected.then_some(()), asks, cx);
+        let state = &store.snapshot().state;
+        let is_there = state.note.is_empty() && !is_reading(state, &List::Attention);
+        self.rows.follow(is_there.then_some(()), asks, cx);
         let body = match &chosen {
-            None => quiet("Nothing needs you right now.", p),
+            None => empty(
+                &store.snapshot().state,
+                &List::Attention,
+                "Nothing needs you right now.",
+                p,
+            ),
             Some(selected) => {
                 let listed = self.rows.rows().iter().filter_map(|row| {
                     let ask = focus::Attention {
@@ -450,6 +458,7 @@ impl Render for Attention {
             &self.store,
             "Attention",
             "Decisions, reviews and blockers your agents are waiting on, in every project.",
+            &List::Attention,
             body,
             cx,
         )

@@ -9,8 +9,9 @@ use vibest_state::focus::{
 };
 use vibest_state::groups::{ProjectGroup, ProjectMember, group_agents};
 use vibest_state::model::Session;
-use vibest_state::panel_data::steady_agents;
+use vibest_state::panel_data::{ISSUES_NOT_LOADED, steady_agents};
 use vibest_state::project_tabs::session_tab_key;
+use vibest_state::watch::{List, why_unread};
 
 use crate::live::Snapshot;
 
@@ -36,8 +37,8 @@ pub struct ProjectData {
     pub directory: String,
     /// Its issues are not read yet.
     pub loading: bool,
-    /// Its machine does not answer; what was read before stays.
-    pub load_failed: bool,
+    /// Why its issues cannot be read now; what was read before stays.
+    pub problem: Option<String>,
     pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
     /// The agents under the open conversation, the newest first.
@@ -75,13 +76,16 @@ pub fn project_data(
         .map(|u| u.issue.clone())
         .collect();
     let issues = merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates);
-    let load_failed = snapshot.state.environments.iter().any(|e| {
+    let away = snapshot.state.environments.iter().any(|e| {
         e.environment_id.as_str() == at.0
             && !matches!(
                 e.status,
                 EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Connecting
             )
     });
+    let why = why_unread(&snapshot.state, &at.0, List::Issues(at.1.clone()));
+    let why = why.map(|why| format!("{ISSUES_NOT_LOADED}: {why}"));
+    let problem = why.or(away.then(|| ISSUES_NOT_LOADED.into()));
     let cards = agent_cards(&group.sessions, &issues);
     let under = session.map(|s| group_agents(group, s)).unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
@@ -89,8 +93,8 @@ pub fn project_data(
         directory: here
             .map_or(&member.project.project.directory, |s| &s.session.directory)
             .to_string(),
-        loading: listed.is_none() && !load_failed,
-        load_failed,
+        loading: listed.is_none() && problem.is_none(),
+        problem,
         open_issues: open_issue_count(&issues),
         focus: focus_of(&cards, &issues, &attention_of(snapshot, member)),
         agents: steady_agents(&under, &issues),

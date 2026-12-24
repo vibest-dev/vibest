@@ -8,6 +8,7 @@ use vibest_state::groups::ProjectMember;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::watch::{List, reading};
 
 use super::{Page, Store};
 
@@ -105,7 +106,11 @@ impl Store {
             return;
         };
         let known = self.start.as_ref().is_some_and(|start| start.request.key == project);
-        if !known && self.tabs(&project).is_empty() {
+        let may_have_some = self.group().is_some_and(|group| {
+            let is_on = |at: &str| group.members.iter().any(|member| member.place.environment_id == at);
+            reading(&self.snapshot.state, &List::Sessions).any(is_on)
+        });
+        if !known && !may_have_some && self.tabs(&project).is_empty() {
             let place = self.start_place(&project, None);
             self.start = place.map(|place| Start::new(&project, place, false));
         }

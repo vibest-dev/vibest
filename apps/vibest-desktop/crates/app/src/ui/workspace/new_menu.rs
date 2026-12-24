@@ -11,7 +11,7 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, Focusable as _, InteractiveElement, IntoElement, ParentElement, Styled, Window,
     div,
 };
-use vibest_state::harness::harness_view;
+use vibest_state::harness::{HarnessView, harness_view};
 use vibest_state::model::EnvironmentPlace;
 use vibest_state::start::harness_rows;
 
@@ -25,6 +25,11 @@ use crate::ui::parts::{color, harness_label, harness_tile, icon, id, machine_ico
 /// A machine's name in a menu.
 pub fn machine_label(place: &EnvironmentPlace) -> String {
     place.label.clone().unwrap_or_else(|| "This machine".into())
+}
+
+pub fn not_loaded(view: &HarnessView) -> String {
+    let why = view.why.as_ref().map(|why| format!(": {why}"));
+    format!("Couldn't load harnesses{}", why.unwrap_or_default())
 }
 
 /// Adds the harnesses of a machine. A click or its number picks one. One that cannot start says why, and runs the command
@@ -42,9 +47,9 @@ pub fn harnesses(
     let view = harness_view(state, environment_id);
     if view.harnesses.is_empty() {
         return menu.label(match (view.loading, view.failed) {
-            (true, _) => "Checking harnesses…",
-            (_, true) => "Couldn't load harnesses",
-            _ => "No harnesses found",
+            (true, _) => "Checking harnesses…".into(),
+            (_, true) => not_loaded(&view),
+            _ => "No harnesses found".into(),
         });
     }
     let pick = Rc::new(pick);

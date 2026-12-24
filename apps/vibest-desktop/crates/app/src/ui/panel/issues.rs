@@ -23,7 +23,7 @@ use vibest_state::issues::{
     IssueChip, IssueFilter, IssueGroup, IssueLinks, IssueRow, IssueTarget, IssueText, PastSession, issue_results,
 };
 use vibest_state::model::{Session, millis, relative_time, session_key, shown_status};
-use vibest_state::panel_data::{ISSUES_NOT_LOADED, NO_PROJECT, artifact_file, artifact_rel_path};
+use vibest_state::panel_data::{NO_PROJECT, artifact_file, artifact_rel_path};
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::PanelTab;
 
@@ -861,9 +861,9 @@ impl Render for Issues {
             .text_size(scaled(BODY))
             .text_color(color(p.muted))
             .on_action(cx.listener(|this, _: &Escape, _, cx| this.stop_rename(cx)))
-            .when(data.load_failed, |body| body.child(small(ISSUES_NOT_LOADED, p)));
+            .children(data.problem.clone().map(|problem| small(problem, p)));
         if data.issues.is_empty() {
-            return match (data.load_failed, data.loading) {
+            return match (data.problem.is_some(), data.loading) {
                 (true, _) => body,
                 (false, true) => body.child("Loading issues…"),
                 (false, false) => body

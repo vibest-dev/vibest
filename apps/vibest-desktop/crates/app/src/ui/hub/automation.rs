@@ -18,8 +18,9 @@ use vibest_state::automations::{
     has_failed, next_run, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
 use vibest_state::model::{environment_place, is_disconnected, millis};
+use vibest_state::watch::List;
 
-use super::{heading, line, list_and_detail, note, page, part, prose, quiet, scrolled, sheet};
+use super::{empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet};
 use crate::live::now;
 use crate::store::Store;
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, SECTION, palette, scaled};
@@ -439,7 +440,12 @@ impl Render for Automation {
             all.find(|(at, info)| at == environment_id && info.automation_id.as_str() == automation_id)
         });
         let body = match all.is_empty() {
-            true => quiet("No automations yet. Agents create them with vibest automation.", p),
+            true => empty(
+                &snapshot.state,
+                &List::Automations,
+                "No automations yet. Agents create them with vibest automation.",
+                p,
+            ),
             false => {
                 let sections = automation_sections(all.iter().copied(), now);
                 let list = sections.into_iter().map(|section| self.section(section, now, cx));
@@ -451,6 +457,7 @@ impl Render for Automation {
             &self.store,
             "Automation",
             "Scheduled and event-driven runs your agents set up, in every project.",
+            &List::Automations,
             body,
             cx,
         )

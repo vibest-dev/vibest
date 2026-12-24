@@ -3,18 +3,32 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
+    div,
 };
 use vibest_state::machine_links::MachineLinkRow;
 
 use super::Sidebar;
 use crate::style::{META, palette, scaled};
-use crate::terminals;
-use crate::ui::parts::{color, id, machine_icon, pill, tip};
+use crate::ui::overlay::machine::command;
+use crate::ui::parts::{color, id, machine_icon, tip};
 
 const LINK_ROW: f32 = 44.;
 
-/// A machine that is not connected: what it needs, and a button that runs the command for that in a terminal.
+/// Which list a machine could not say, and why.
+pub fn unread_row(line: String, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .mx(scaled(4.))
+        .px(scaled(8.))
+        .py(scaled(4.))
+        .text_size(scaled(META))
+        .text_color(color(palette(cx).dim))
+        .child(line)
+}
+
+/// A machine that is not connected: what it needs, and a button that runs the command for that in a terminal, beside
+/// one that copies it.
 pub fn machine_row(sidebar: &Sidebar, link: MachineLinkRow, cx: &Context<Sidebar>) -> AnyElement {
     let p = palette(cx);
     let help = link.help();
@@ -24,16 +38,10 @@ pub fn machine_row(sidebar: &Sidebar, link: MachineLinkRow, cx: &Context<Sidebar
         None => format!("{} · {}", link.name, link.why),
     };
     let button = help.map(|help| {
-        let store = sidebar.store.clone();
-        let button = pill(
-            format!("machine-run-{}", link.environment_id),
-            help.label,
-            false,
-            false,
-            cx,
-        )
-        .on_click(move |_, window, cx| terminals::run(&store, help.line.clone(), window, cx));
-        h_flex().pt(scaled(4.)).child(button.test_support())
+        let name = format!("machine-run-{}", link.environment_id);
+        div()
+            .pt(scaled(4.))
+            .child(command(&name, help.label.into(), help.line, &sidebar.store, cx))
     });
     let row = h_flex()
         .id(id(format!("machine-link-{}", link.environment_id)))

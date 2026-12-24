@@ -11,7 +11,10 @@ use gpui_kit::{
     AnyElement, App, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div,
 };
+use vibest_state::Watched;
 use vibest_state::groups::ProjectGroup;
+use vibest_state::panel_data::LOADING;
+use vibest_state::watch::{List, is_reading, unread_lines};
 
 use super::parts::{color, id, pane, raised, tile};
 use super::shell::first_bar;
@@ -22,9 +25,18 @@ use crate::theme::Palette;
 const PAGE_X: f32 = 16.;
 const LIST_WIDTH: f32 = 320.;
 
-/// The page's pane: its title level with the traffic lights, its one-line description, then its body.
-fn page(store: &Entity<Store>, title: &'static str, description: &'static str, body: AnyElement, cx: &App) -> Div {
+/// The page's pane: its title level with the traffic lights, its one-line description, which machines could not say
+/// their part of its list, then its body.
+fn page(
+    store: &Entity<Store>,
+    title: &'static str,
+    description: &'static str,
+    list: &List,
+    body: AnyElement,
+    cx: &App,
+) -> Div {
     let p = palette(cx);
+    let unread = unread_lines(&store.read(cx).snapshot().state, list);
     pane(cx)
         .flex_1()
         .child(
@@ -56,8 +68,19 @@ fn page(store: &Entity<Store>, title: &'static str, description: &'static str, b
                         .text_color(color(p.dim))
                         .child(description),
                 )
+                .children(unread.into_iter().map(|line| note(line, p)))
                 .child(body),
         )
+}
+
+/// What stands in place of a list without items. The page says which machines could not say theirs.
+fn empty(state: &Watched, list: &List, nothing: &'static str, p: &Palette) -> AnyElement {
+    let text = match (is_reading(state, list), unread_lines(state, list).is_empty()) {
+        (true, _) => LOADING,
+        (false, true) => nothing,
+        (false, false) => "",
+    };
+    quiet(text, p)
 }
 
 fn quiet(text: &'static str, p: &Palette) -> AnyElement {
