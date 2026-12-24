@@ -1,241 +1,267 @@
-//! Shared Settings page row, section, card, switch, link, and lift builders.
+//! From OpenCode, packages/desktop/features/settings/src/rows.rs at 43d7c61db (MIT); changed: our colours and sizes, no
+//! narrow layout, and a row has its control, as in the present client's ui/settings/mod.rs at aa0908a79.
+//!
+//! The rows of a page: a name with a line about it, and beside them the control that changes the setting. A setting that is
+//! not at its usual value has a button that brings it back.
 
-use opencode_i18n::t;
-use opencode_ui::focus::FocusExt;
-use opencode_ui::palette::{Pal, kit};
-use opencode_ui::popup::PopupHost;
-use opencode_ui::virtual_key::{with_prefixed_key, with_stack_key_parts};
-use opencode_ui::widgets;
-use rune::{Color, Direction, El, Shadow, TextStyle, Tx, col, el, icon, row, rule, text};
-use rune_kit::Switch;
-use rune_theme_opencode::icons as ic;
+use std::rc::Rc;
 
-use crate::host::SettingsHost;
-use crate::shell;
-/// `.settings-section-title`: 13 on 16 at 530.
-const SECTION: TextStyle = opencode_ui::style::UI_MED;
-/// `settings-row-description`: 13 on 18 at 440 so multi-line descriptions wrap cleanly without negative margin pull.
-const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(18.0).tracking(-0.04);
-/// `settings-row-title`: 13 on 16 at 530, -0.04 tracking.
-const ROW_TITLE: TextStyle = opencode_ui::style::UI_MED;
+use rune::{El, TextStyle, col, row, rule, text};
+use rune_kit::{Kit, NumberField, NumberFieldState, Select, SelectAppearance, Switch};
+use vibest_client::settings::files::FILES;
+use vibest_client::settings::{Range, Settings};
+use vibest_kernel::App;
+use vibest_ui::icons;
+use vibest_ui::parts::icon_button;
+use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION};
+use vibest_ui::theme::Palette;
 
-/// The Settings screen in a panel `size` points large (0 when not measured yet).
-pub fn page<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, size: (f32, f32)) -> El {
-    shell::view(s, p, size)
+use crate::{Group, OPEN};
+
+const TITLE: TextStyle = BODY;
+const ABOUT: TextStyle = META;
+const SECTION_GAP: f32 = 10.0;
+const ROW_GAP: f32 = 16.0;
+const ROW_PAD: f32 = 10.0;
+const ABOUT_GAP: f32 = 2.0;
+const RULE: f32 = 0.5;
+const LIST_WIDTH: f32 = 200.0;
+
+/// Something a control does to the app.
+type Change = Rc<dyn Fn(&mut App)>;
+type Names = Rc<dyn Fn(&App) -> Vec<String>>;
+type Choose = Rc<dyn Fn(&mut Settings, &str)>;
+
+pub struct Row {
+    /// What tells it from the others of its page.
+    pub key: String,
+    title: String,
+    about: &'static str,
+    control: Control,
+    /// Brings the usual value back. None while it has that.
+    reset: Option<Change>,
 }
 
-/// `.settings-section`: its title, 16 above its list.
-pub fn section(p: &Pal, title: &str, list: El) -> El {
-    col().w_full().gap(16.0).child(text(title).font(SECTION).color(p.text)).child(list)
+enum Control {
+    Number {
+        value: f64,
+        range: Range,
+        set: fn(&mut Settings, f64),
+    },
+    Switch {
+        is_on: bool,
+        set: fn(&mut Settings, bool),
+    },
+    List {
+        chosen: String,
+        names: Names,
+        set: Choose,
+    },
+    Own(El),
 }
 
-pub fn settings_card<'a, K: AsRef<str>, D: AsRef<str>>(p: &Pal, key: &str, items: impl IntoIterator<Item = (K, &'a str, D, El)>) -> El {
-    list(p, key, items.into_iter().map(|(k, title, description, control)| setting(p, k.as_ref(), title, description.as_ref(), control)).collect())
+impl Row {
+    fn new(title: &str, control: Control) -> Self {
+        Self {
+            key: title.to_lowercase().replace(' ', "-"),
+            title: title.into(),
+            about: "",
+            control,
+            reset: None,
+        }
+    }
+
+    /// A row with a control that is not one of a setting.
+    pub fn own(key: impl Into<String>, title: &str, control: El) -> Self {
+        Self {
+            key: key.into(),
+            ..Self::new(title, Control::Own(control))
+        }
+    }
+
+    pub fn about(mut self, words: &'static str) -> Self {
+        self.about = words;
+        self
+    }
+
+    /// Says how the usual value comes back, unless it is there.
+    pub fn usual(mut self, is_usual: bool, back: impl Fn(&mut App) + 'static) -> Self {
+        self.reset = (!is_usual).then(|| Rc::new(back) as Change);
+        self
+    }
+
+    /// The open list of its values, over the window.
+    pub fn open_list(self, app: &App, k: &Kit, over: &mut Vec<El>) {
+        if let Control::List { chosen, names, set } = self.control {
+            list(app, (&self.key, &self.title), &chosen, &names(app), set).build_overlay(k, over);
+        }
+    }
 }
 
-/// `[data-component="settings-list"]`: a `layer-01` card with 8 pt corners, 20 pt in from each
-/// side and a 0.5 pt `border-muted` ring inside; its rows split by `settings-row`'s 0.5 px
-/// `border-base` bottom border, which takes a device pixel.
-#[inline(never)]
-pub fn list(p: &Pal, key: &str, rows: Vec<El>) -> El {
-    let n = rows.len();
-    rows.into_iter().enumerate().fold(
-        col().key(key).w_full().px(20.0).radius(8.0).fill(p.layer1).box_shadow(Pal::ring_in(p.border_muted)),
-        |l, (i, r)| l.child(r).children((i + 1 < n).then(|| rule(0.5, p.border))),
-    )
+pub fn number(app: &App, title: &str, range: Range, get: fn(&Settings) -> f64, set: fn(&mut Settings, f64)) -> Row {
+    let value = get(app[&FILES].settings());
+    let usual = get(&Settings::default());
+    Row::new(title, Control::Number { value, range, set }).usual(value == usual, move |app| {
+        app[&FILES].change(|settings| set(settings, usual));
+    })
 }
 
-/// `SettingsRow`: its title and description beside its control, the control centred on them.
-pub fn setting(p: &Pal, key: &str, title: &str, description: &str, control: El) -> El {
-    setting_at(p, key, title, description, control, true)
+pub fn switch(app: &App, title: &str, get: fn(&Settings) -> bool, set: fn(&mut Settings, bool)) -> Row {
+    let is_on = get(app[&FILES].settings());
+    let usual = get(&Settings::default());
+    Row::new(title, Control::Switch { is_on, set }).usual(is_on == usual, move |app| {
+        app[&FILES].change(|settings| set(settings, usual));
+    })
 }
 
-/// Like [`setting`], enabling tabular numerals (`tnum`) on the description for live counters.
-pub fn setting_tabular(p: &Pal, key: &str, title: &str, description: &str, control: El) -> El {
-    let about = (!description.is_empty()).then(|| {
-        with_stack_key_parts(&["setting-", key, "-about"], |k| text(description).key(k))
-            .font(BODY.features("\"tnum\""))
-            .color(p.muted)
-            .wrap()
+/// One of a list of names.
+pub fn named(
+    app: &App,
+    title: &str,
+    names: impl Fn(&App) -> Vec<String> + 'static,
+    get: impl Fn(&Settings) -> String,
+    set: impl Fn(&mut Settings, &str) + 'static,
+) -> Row {
+    let chosen = get(app[&FILES].settings());
+    let usual = get(&Settings::default());
+    let (is_usual, set): (bool, Choose) = (chosen == usual, Rc::new(set));
+    let list = Control::List {
+        chosen,
+        names: Rc::new(names),
+        set: set.clone(),
+    };
+    Row::new(title, list).usual(is_usual, move |app| {
+        app[&FILES].change(|settings| set(settings, &usual));
+    })
+}
+
+/// One of a few values, each with its label.
+pub fn choice<T: Copy + PartialEq + 'static>(
+    app: &App,
+    title: &str,
+    choices: &'static [(T, &'static str)],
+    get: fn(&Settings) -> T,
+    set: fn(&mut Settings, T),
+) -> Row {
+    let label = move |settings: &Settings| {
+        let chosen = choices.iter().find(|(value, _)| *value == get(settings));
+        chosen.map_or("", |(_, label)| *label).to_string()
+    };
+    let names = move |_: &App| choices.iter().map(|(_, label)| label.to_string()).collect();
+    named(app, title, names, label, move |settings, chosen| {
+        if let Some((value, _)) = choices.iter().find(|(_, label)| *label == chosen) {
+            set(settings, *value);
+        }
+    })
+}
+
+/// A part of a page: its heading over the card with its rows.
+pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let count = rows.len();
+    let card = col()
+        .w_full()
+        .px(CARD_INSET_X)
+        .radius(RADIUS)
+        .border(1.0, p.border)
+        .fill(p.popover);
+    let card = rows.into_iter().enumerate().fold(card, |card, (at, row)| {
+        card.child(setting(app, row, k))
+            .children((at + 1 < count).then(|| rule(RULE, p.border)))
     });
-    setting_row(p, key, title, about, control, true)
+    let title = text(title).font(SECTION).color(p.foreground);
+    col().w_full().gap(SECTION_GAP).child(title).child(card)
 }
 
-/// A row; its control centred on the text, or at its top (`SettingsRow align="start"`). A row
-/// settings search can reveal carries its `data-action` as `setting-<key>`.
-pub fn setting_at(p: &Pal, key: &str, title: &str, description: &str, control: El, centred: bool) -> El {
-    let about = (!description.is_empty()).then(|| {
-        with_stack_key_parts(&["setting-", key, "-about"], |k| text(description).key(k))
-            .font(BODY)
-            .color(p.muted)
-            .wrap()
+fn setting(app: &App, item: Row, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let about = (!item.about.is_empty()).then(|| text(item.about).font(ABOUT).color(p.muted).wrap());
+    let words = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(ABOUT_GAP)
+        .child(text(item.title.as_str()).font(TITLE).color(p.foreground).wrap())
+        .children(about);
+    let reset = item.reset.clone().map(|back| {
+        icon_button(&icons::REFRESH_CW, "Back to the usual", false)
+            .on_press(move |app: &mut App| back(app))
+            .build(k)
+            .key(format!("reset-{}", item.key))
     });
-    setting_row(p, key, title, about, control, centred)
-}
-
-thread_local! {
-    /// The page is 520 pt or narrower (`@container settings-panel (max-width: 520px)`): each
-    /// row's control wraps under its words, at the row's end.
-    static ROWS_WRAP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// The screen is under 800 pt (`@container settings-screen (max-width: 799px)`).
-    static COMPACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Notes the page's width (`.settings-panel`'s, 0 at full size) for the rows this frame builds,
-/// and whether the window is at least 640 wide.
-pub fn note_panel_width(width: f32, sm: bool) {
-    ROWS_WRAP.set((width > 0.0 && width <= 520.0) || !sm);
-    COMPACT.set(width > 0.0);
-}
-
-/// The rows wrap their controls under their words (a page 520 wide or less, or a window under 640).
-pub fn rows_wrap() -> bool {
-    ROWS_WRAP.get()
-}
-
-/// The screen has the narrow layout: Back and the page menu over the page.
-pub fn compact() -> bool {
-    COMPACT.get()
-}
-
-/// A row whose description is built apart (a link after its words).
-pub fn setting_with(p: &Pal, key: &str, title: &str, about: El, control: El, centred: bool) -> El {
-    setting_row(p, key, title, Some(about), control, centred)
-}
-
-#[inline(never)]
-fn setting_row(p: &Pal, key: &str, title: &str, about: Option<El>, control: El, centred: bool) -> El {
-    let heading = text(title).key("title").font(ROW_TITLE).color(p.text).wrap();
-    let copy = col().grow(1.0).shrink().min_w(0.0).gap(4.0).child(heading).children(about.map(|a| a.key("about")));
-    if ROWS_WRAP.get() {
-        let control = row().key("control").w_full().justify_end().child(control);
-        return with_prefixed_key("setting-", key, |k| col().key(k)).w_full().gap(16.0).py(20.0).child(copy.w_full()).child(control);
-    }
-    let r = with_prefixed_key("setting-", key, |k| row().key(k)).w_full().gap(16.0).py(20.0);
-    // `data-align="start"` is `align-items: flex-start` (`settings.css:819`): the control keeps
-    // its own height beside a taller description rather than stretching to it.
-    let r = if centred { r.center_y() } else { r.items_start() };
-    r.child(copy).child(row().key("control").justify_end().child(control))
-}
-
-/// `settings-row-description` text, for a description built apart.
-pub fn about(p: &Pal, words: &str) -> El {
-    text(words).font(BODY).color(p.muted)
-}
-
-#[inline(never)]
-fn link_face(p: &Pal, key: &str, words: &str, url: &'static str) -> El {
-    text(words)
-        .key(key)
-        .font(BODY)
-        .color(p.accent)
-        .link(rune::Link::new(0..words.len(), url).role("link").label(words.to_owned()).hover(rune::LinkPaint::new().color(p.accent_hover)))
-}
-
-/// `a.settings-link`: accent, its hover ink under the pointer, opening `url`.
-pub fn link<H: SettingsHost + 'static>(p: &Pal, key: &str, words: &str, url: &'static str) -> El {
-    link_face(p, key, words, url).on_link(|s: &mut H, href: &str, tx: &mut Tx| open_external(s, href, tx))
-}
-
-pub(crate) fn open_external(host: &mut dyn SettingsHost, url: &str, tx: &mut Tx) {
-    host.open_external(url, tx);
-}
-
-/// Desktop's switch in a settings row (`switch.css`, compact, as the web draws it), with the 4 pt
-/// padding a row gives it, named by the row's `title` and described by `about`.
-pub fn switch(p: &Pal, key: &str, on: bool) -> El {
-    Switch::new(on).web().build(&kit(p)).key(key).padding(4.0).labelled_by("title").described_by("about")
-}
-
-/// `--v2-elevation-button-neutral`: a drop and the 0.5px ring outside the button, and in dark the
-/// 0.5px lit top edge (`theme.css`).
-pub(crate) fn neutral_lift(p: &Pal) -> [Shadow; 4] {
-    let (y, blur) = if p.dark { (1.0, 2.0) } else { (1.0, 1.5) };
-    let top = if p.dark { Shadow { y: -0.5, color: Color::WHITE.alpha(0.1), ..Shadow::default() } } else { Shadow::default() };
-    [Shadow { y, blur, color: p.q.neutral_shadow, ..Shadow::default() }, Pal::ring_out(p.q.neutral_ring), top, Shadow::default()]
-}
-
-/// `--v2-elevation-input` (`packages/ui/src/styles/tokens/theme.css:115-117, 235-238`): identical
-/// to `neutral_lift` in light; in dark, zero drop shadow, a 16% light 0.5px ring, and a 6% light top edge.
-pub(crate) fn input_lift(p: &Pal) -> [Shadow; 4] {
-    if !p.dark {
-        return neutral_lift(p);
-    }
-    [
-        Shadow::default(),
-        Pal::ring_out(Color::WHITE.alpha(0x29 as f32 / 255.0)),
-        Shadow { y: -0.5, color: Color::WHITE.alpha(0x0f as f32 / 255.0), ..Shadow::default() },
-        Shadow::default(),
-    ]
-}
-
-pub(crate) fn ui_direction() -> Direction {
-    match opencode_i18n::direction() {
-        opencode_i18n::Direction::Ltr => Direction::Ltr,
-        opencode_i18n::Direction::Rtl => Direction::Rtl,
-    }
-}
-
-#[inline(never)]
-fn dialog_close_button_face(p: &Pal, key: &'static str) -> El {
-    el().key(key)
-        .role("button")
-        .label_static(t!("common.close"))
-        .size(20.0, 20.0)
-        .mt(-2.0)
-        .mr(-2.0)
-        .radius(4.0)
-        .center()
-        .focus_default(p)
-        .hover(p.hover)
-        .press(p.pressed)
-        .child(icon(&widgets::DIALOG_CLOSE, 16.0).color(p.icon_muted))
-}
-
-/// Top-end 20×20 dialog close button shared by Settings modal dialogs.
-pub(crate) fn dialog_close_button<H: SettingsHost + 'static>(p: &Pal, key: &'static str, press: impl Fn(&mut H, &mut Tx) + 'static) -> El {
-    dialog_close_button_face(p, key).on_press(press)
-}
-
-#[inline(never)]
-fn count_fold_trigger_face(p: &Pal, key: &'static str, title: &'static str, count: usize, open: bool) -> El {
-    const COUNT: TextStyle = TextStyle::new(11.0, 530.0).lh(16.0);
-    let turn = if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 };
-    let triangle = el().size(20.0, 20.0).center().child(opencode_ui::style::turn_icon(icon(&ic::FILL_TRIANGLE_DOWN, 16.0).color(p.icon_muted), turn).mirror_in_rtl());
-    let pill = row().h(16.0).min_w(16.0).px(4.0).center().radius(3.0).fill(p.layer2).child(rune::el::text_fmt(format_args!("{count}")).font(COUNT).color(p.muted));
-    let name = row().gap(6.0).center_y().child(text(title).font(crate::pages::NAME).color(p.text)).child(pill);
     row()
-        .key(key)
-        .role("button")
-        .label_static(title)
-        .expanded(open)
-        .h(28.0)
-        .pl(4.0)
-        .pr(8.0)
-        .gap(4.0)
+        .key(format!("setting-{}", item.key))
+        .w_full()
+        .gap(ROW_GAP)
+        .py(ROW_PAD)
         .center_y()
-        .radius(4.0)
-        .self_start()
-        .focus_default(p)
-        .hover(p.layer2)
-        .child(triangle)
-        .child(name)
+        .child(words)
+        .child(
+            row()
+                .gap(INLINE_GAP)
+                .center_y()
+                .children(reset)
+                .child(control(app, item, k)),
+        )
 }
 
-/// Collapsible section trigger with leading filled triangle, title, and count pill
-/// (used by Projects' "Other projects" and Project Extensions' "Shared with all projects").
-pub(crate) fn count_fold_trigger<H: SettingsHost + 'static>(
-    p: &Pal, key: &'static str, title: &'static str, count: usize, open: bool, press: fn(&mut dyn SettingsHost, &mut Tx),
-) -> El {
-    count_fold_trigger_face(p, key, title, count, open).on_press(move |s: &mut H, tx: &mut Tx| press(s, tx))
+fn control(app: &App, item: Row, k: &Kit) -> El {
+    let Row { key, title, about, .. } = item;
+    match item.control {
+        Control::Number { value, range, set } => {
+            let fresh = NumberFieldState::default();
+            let typed = app[&OPEN].numbers.get(&key).unwrap_or(&fresh);
+            let of = key.clone();
+            NumberField::new(typed)
+                .label(title)
+                .description(about)
+                .range(range.min..=range.max)
+                .step(range.step)
+                .decimals(2)
+                .allow_empty(false)
+                .stepper(true)
+                .controlled_value(Some(value))
+                .on_edit(move |app: &mut App| app[&OPEN].numbers.entry(of.clone()).or_default())
+                .on_commit(move |app: &mut App, value| {
+                    if let Some(value) = value {
+                        app[&FILES].change(|settings| set(settings, value));
+                    }
+                })
+                .build(k)
+                .key(key)
+        }
+        Control::Switch { is_on, set } => Switch::new(is_on)
+            .key(key)
+            .label(title)
+            .hide_label()
+            .on_toggle(move |app: &mut App| app[&FILES].change(|settings| set(settings, !is_on)))
+            .build(k),
+        // Its values are read once it is open: there can be hundreds of fonts.
+        Control::List { chosen, set, .. } => list(app, (&key, &title), &chosen, &[], set).build_trigger(k),
+        Control::Own(control) => control,
+    }
 }
 
-#[inline(never)]
-fn dismiss_scrim_face(key: &'static str) -> El {
-    el().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).focusable(false).a11y_hidden()
-}
-
-/// Full-viewport invisible dismiss scrim portaled behind Settings floating popovers.
-pub(crate) fn dismiss_scrim<H: SettingsHost + 'static>(key: &'static str, on_press: impl Fn(&mut H, &mut Tx) + 'static) -> El {
-    dismiss_scrim_face(key).on_press(on_press)
+fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], set: Choose) -> Select {
+    let of = key.to_string();
+    Select::new(key, names)
+        .label(title)
+        .appearance(SelectAppearance::Field)
+        .width(LIST_WIDTH)
+        .match_trigger_width()
+        .current(Some(chosen))
+        .current_label(Some(chosen))
+        .open(app[&OPEN].list.as_deref() == Some(key))
+        .on_toggle(move |app: &mut App| {
+            let list = &mut app[&OPEN].list;
+            *list = match list.take() {
+                Some(open) if open == of => None,
+                _ => Some(of.clone()),
+            };
+        })
+        .on_close(|app: &mut App| app[&OPEN].list = None)
+        .on_choose(move |app: &mut App, name: &str, _| {
+            app[&OPEN].list = None;
+            app[&FILES].change(|settings| set(settings, name));
+        })
 }

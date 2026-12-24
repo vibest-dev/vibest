@@ -2390,9 +2390,10 @@ name = "vibest-feature-settings"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "tokio",
  "vibest-client",
  "vibest-kernel",
- "vibest-state",
  "vibest-ui",
 ]
 

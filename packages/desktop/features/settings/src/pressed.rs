@@ -1,3 +1,23 @@
+//! From OpenCode, packages/desktop/features/settings/src/pages/shortcuts.rs at 43d7c61db (MIT); changed: only its
+//! `chord_of`, and the answer is a key of keys.json.
+
+use rune::{Chord, ChordKey, ChordMod, Key, KeyEvent, KeyPlatform, Tx};
+use vibest_kernel::keys::written;
+
+/// The key that was pressed, as keys.json has it. None for one that types, which no command can have.
+pub fn pressed(event: &KeyEvent, tx: &Tx) -> Option<String> {
+    let chord = chord_of(event, tx)?;
+    let types = ![ChordMod::Super, ChordMod::Ctrl, ChordMod::Alt]
+        .into_iter()
+        .any(|held| chord.has(held));
+    if types && !matches!(chord.key(), ChordKey::Function(_)) {
+        return None;
+    }
+    // Rune puts a plus between them, keys.json a minus, which can be the key itself.
+    let text = chord.to_string();
+    written(&text).or_else(|| written(&text.replace('+', "-")))
+}
+
 fn chord_of(ev: &KeyEvent, tx: &Tx) -> Option<Chord> {
     let mac = KeyPlatform::current() == KeyPlatform::Mac;
     let key = match &ev.key {
@@ -32,24 +52,12 @@ fn chord_of(ev: &KeyEvent, tx: &Tx) -> Option<Chord> {
         _ => return None,
     };
     let m = ev.mods;
-    let mut chord = Chord::new(key);
-    if if mac { m.cmd || m.logo } else { m.cmd || m.ctrl } {
-        chord = chord.with(ChordMod::Primary);
-    }
-    if mac && m.ctrl {
-        chord = chord.with(ChordMod::Ctrl);
-    }
-    if !mac && m.logo {
-        chord = chord.with(ChordMod::Super);
-    }
-    if m.alt {
-        chord = chord.with(ChordMod::Alt);
-    }
-    if m.shift {
-        chord = chord.with(ChordMod::Shift);
-    }
-    if tx.key_modifier_state().hyper() {
-        chord = chord.with(ChordMod::Hyper);
-    }
-    Some(chord)
+    let held = [
+        (ChordMod::Super, m.logo || (mac && m.cmd)),
+        (ChordMod::Ctrl, m.ctrl || (!mac && m.cmd)),
+        (ChordMod::Alt, m.alt),
+        (ChordMod::Shift, m.shift),
+    ];
+    let held = held.into_iter().filter(|(_, is_held)| *is_held);
+    Some(held.fold(Chord::new(key), |chord, (held, _)| chord.with(held)))
 }

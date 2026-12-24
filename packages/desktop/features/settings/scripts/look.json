@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": ",",
+      "logo": true
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"settings-page-look\")",
+    "any(.elements[]; .text == \"Appearance\")",
+    "any(.elements[]; .key == \"settings-look\" and .itemSelected)",
+    "all(.elements[]; (.key // \"\") | startswith(\"reset-\") | not)"
+  ]
+}
