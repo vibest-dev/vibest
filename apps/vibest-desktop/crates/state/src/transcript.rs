@@ -120,7 +120,6 @@ pub fn chat(messages: &[VibestUiMessage], turns: &[SessionTranscriptTurn], queue
     Chat {
         turns,
         waiting: waiting.collect(),
-        ..Chat::default()
     }
 }
 
