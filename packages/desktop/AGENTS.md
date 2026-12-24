@@ -67,7 +67,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 ```
 
 - `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
-  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`.
+  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
+  and the cards of harnesses and programs in `apps`.
 - `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
   `danger` is a `Button` with our look.
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.

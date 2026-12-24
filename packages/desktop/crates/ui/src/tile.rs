@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs and icons.rs at 281337fb5; changed: Rune draws
-//! the card, in one colour.
+//! the card, in one colour that is lighter at its top.
 //!
-//! A project's app icon.
+//! The card of an app icon, and a project's.
 
 use std::path::Path;
 
@@ -17,21 +17,26 @@ const SCALE: f32 = 2.0;
 /// The pictures that were read. There are none before the window opens.
 pub(crate) static PICTURES: Slot<Option<ImageCache>> = Slot::new();
 
-/// A project's favicon on white, or its letters in white on its colour.
-pub fn project_tile(app: &App, letters: &str, fill: Color, favicon: Option<&Path>, size: f32) -> El {
-    let card = row()
+/// An app icon without what is on it.
+pub(crate) fn card(fill: Color, size: f32) -> El {
+    row()
         .size(size, size)
         .center()
         .radius(size * CORNER)
+        .gradient(fill.mix(Color::WHITE, 0.14), fill)
         .border(0.5, Color::BLACK.alpha(0.15))
-        .a11y_hidden();
+}
+
+/// A project's favicon on white, or its letters in white on its colour.
+pub fn project_tile(app: &App, letters: &str, fill: Color, favicon: Option<&Path>, size: f32) -> El {
     let Some((picture, pictures)) = favicon.zip(app[&PICTURES].as_ref()) else {
         let font = TextStyle::new(size * LETTERS, 600.0).lh(size);
-        return card.fill(fill).child(text(letters).font(font).color(Color::WHITE));
+        let letters = text(letters).font(font).color(Color::WHITE);
+        return card(fill, size).a11y_hidden().child(letters);
     };
     let room = size - 2.0;
     let picture = pictures.file_scaled(picture, room, SCALE);
-    card.fill(Color::WHITE).child(
+    card(Color::WHITE, size).a11y_hidden().child(
         el().size(room, room)
             .radius(size * CORNER - 1.0)
             .pixels_fit(picture.pixels(), SurfaceFit::Fit),
