@@ -218,6 +218,31 @@ fn a_tab_is_put_away_and_chosen_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_terminal_that_was_put_away_comes_back_once_it_needs_the_person(cx: &mut TestAppContext) {
+    let (_, group, _, store) = open(cx);
+    let home = &group.members[0];
+    let key = terminal_tab_key(&home.place.environment_id, "t90");
+    let says = |cx: &mut TestAppContext, status: Value| {
+        let record = json!({
+            "address": "t90", "state": "live", "created_ms": 1, "cwd": "/",
+            "labels": labels(home.project.id()), "status": status,
+        });
+        store.update(cx, |store, cx| {
+            let put = |terminals: &mut CoreTerminals| {
+                terminals.put(&record);
+                true
+            };
+            store.change_terminals(put, cx);
+        });
+    };
+    says(cx, Value::Null);
+    store.update(cx, |store, cx| store.put_away(&group.key, &key, cx));
+    assert!(!row(cx, &store, &group).contains(&key));
+    says(cx, json!({ "state": "blocked" }));
+    assert!(row(cx, &store, &group).contains(&key));
+}
+
+#[gpui_kit::test]
 fn the_tabs_that_do_not_fit_are_listed_at_their_end(cx: &mut TestAppContext) {
     let (_, group, window, store) = open(cx);
     let home = &group.members[0];

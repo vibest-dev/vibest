@@ -2,18 +2,12 @@
 //! that started it.
 
 use gpui_kit::Context;
-use vibest_state::groups::{ProjectGroup, group_agents};
-use vibest_state::model::{AgentStatus, Session, environment_down, loudest, shown_status};
-use vibest_state::project_tabs::session_tab_key;
-use vibest_state::split_layout::{Side, environment_of, terminal_of};
-use vibest_state::watch::pending_environments;
+use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
+use vibest_state::model::{AgentStatus, Session, loudest};
+use vibest_state::split_layout::Side;
 
 use super::{Store, session_of};
 use crate::ui::workspace::terminal::place_of;
-
-pub fn pane_of(session: &Session) -> String {
-    session_tab_key(session.environment_id(), session.id())
-}
 
 impl Store {
     /// The address of a pane's terminal in the herdr-core of this computer; None when it is in another one.
@@ -29,10 +23,7 @@ impl Store {
 
     /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
     pub fn status_of(&self, pane: &str) -> Option<AgentStatus> {
-        match terminal_of(pane) {
-            Some(address) => self.terminals.as_ref()?.status(address),
-            None => self.session_in(pane).map(shown_status),
-        }
+        pane_status(&self.groups, self.terminals.as_ref(), pane)
     }
 
     /// The status of a tab: the loudest of its panes.
@@ -40,15 +31,9 @@ impl Store {
         loudest(self.splits.of(tab).recent().filter_map(|pane| self.status_of(pane)))
     }
 
-    /// Whether the session in a pane has ended. A machine that is away or still being read may have it.
+    /// Whether the session in a pane has ended.
     pub fn has_ended(&self, pane: &str) -> bool {
-        let state = &self.snapshot.state;
-        let session = environment_of(pane).filter(|_| terminal_of(pane).is_none() && self.session_in(pane).is_none());
-        session.is_some_and(|environment_id| {
-            let pending = pending_environments(state);
-            environment_down(state, environment_id).is_none()
-                && pending.is_some_and(|pending| !pending.contains(environment_id))
-        })
+        has_ended(&self.snapshot.state, pane)
     }
 
     fn session_in(&self, pane: &str) -> Option<&Session> {
@@ -61,34 +46,14 @@ impl Store {
         self.splits.tab_of(pane).is_some() || lists.any(|list| list.entry(pane).is_some())
     }
 
-    /// The main sessions in the order of the sidebar, the pinned ones first. Those that were put away are left out.
     fn agents(&self) -> Vec<&Session> {
-        let shown = |group: &ProjectGroup, pane: &str| {
-            let tab = self.splits.tab_of(pane).unwrap_or(pane);
-            !self.away(&group.key).iter().any(|away| away.key() == tab)
-        };
-        let tops = self.groups.iter().flat_map(|group| {
-            let tops = group.tops.iter();
-            tops.filter(move |top| shown(group, &pane_of(top)))
-        });
-        let (pinned, others): (Vec<_>, Vec<_>) = tops.partition(|top| self.pinned(&pane_of(top)) == Some(true));
-        [pinned, others].concat()
+        let pinned = |pane: &str| self.pinned(pane) == Some(true);
+        agent_order(&self.groups, &self.tabs, &self.splits, pinned)
     }
 
-    /// Shows the agent `by` places after the one on screen, and goes on at the other end. A helper counts as the main
-    /// session it is under.
+    /// Shows the agent `by` places after the one on screen.
     pub fn step_agent(&mut self, by: isize, cx: &mut Context<Self>) {
-        let agents = self.agents();
-        let on_screen = self.group().zip(self.session()).and_then(|(group, session)| {
-            let is_it = |other: &Session| other.key() == session.key();
-            let mut agents = agents.iter().copied();
-            agents.position(|top| is_it(top) || group_agents(group, top).iter().any(is_it))
-        });
-        let next = match on_screen {
-            Some(at) => (at as isize + by).rem_euclid(agents.len() as isize) as usize,
-            None if by > 0 => 0,
-            None => agents.len().saturating_sub(1),
-        };
+        let next = agent_after(&self.agents(), self.group().zip(self.session()), by);
         self.show_agent(next, cx);
     }
 

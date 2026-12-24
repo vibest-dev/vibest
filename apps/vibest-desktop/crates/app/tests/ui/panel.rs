@@ -387,6 +387,19 @@ fn a_helper_is_kept_beside_the_conversation_and_sent_back(cx: &mut TestAppContex
         assert!(!store.has_place(&pane));
         assert_eq!(store.session().unwrap().id(), main.id());
     });
+
+    // The same from its card, when its own tab was put away.
+    let card = format!("agent-{}", helper.key());
+    choose(cx, card.clone(), "open");
+    choose(cx, format!("tab-{pane}"), "put-away");
+    // Beside the panel, not all tabs are in sight.
+    store.update(cx, |store, cx| store.select_tab(&group.key, &pane_of(main), cx));
+    store.read_with(cx, |store, _| assert!(store.has_place(&pane)));
+    choose(cx, card, "send-back");
+    store.read_with(cx, |store, _| {
+        assert!(!store.has_place(&pane));
+        assert_eq!(store.session().unwrap().id(), main.id());
+    });
 }
 
 /// A branch one commit ahead of main and two ahead of its upstream, with one file changed.

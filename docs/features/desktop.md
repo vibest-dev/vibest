@@ -32,8 +32,8 @@ order. Where tabs do not fit, a number at that end counts them and lists them.
 
 A right-click on a tab names it, splits it, copies the session's id or stops it, pins what runs there, or closes the
 tabs beside it. "Put away" takes a tab out of the row while everything in it runs on. The button after the plus lists
-the tabs put away and brings one back; one comes back by itself when an agent in it, or one that it started, needs you.
-Stopping a session stops the agents it started too: then it asks first and names them.
+the tabs put away and brings one back; one comes back by itself when what runs in it needs you or is through with its
+work. Stopping a session stops the agents it started too: then it asks first and names them.
 
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. Buttons
 there open it as a tab, keep it beside or below the pane that has the keyboard, pin it and stop it; another or `cmd-w`
