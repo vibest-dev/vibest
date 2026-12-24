@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, MoveDown, MoveUp};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState, tree};
@@ -12,7 +12,8 @@ use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    Render, ScrollHandle, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div,
 };
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{FolderEntry, dirty_folder_marks, filter_repo_files, is_muted_tree_entry};
@@ -20,6 +21,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use super::super::no_folder;
+use super::drag::draggable;
 use super::folder::{Folder, PER_FOLDER};
 use super::menu::tree_actions;
 use super::status::{status_color, status_letter};
@@ -38,6 +40,9 @@ pub struct FileTree {
     tree: Entity<TreeState>,
     query: Entity<InputState>,
     searching: bool,
+    /// The file that enter opens, among those the search found.
+    chosen: usize,
+    scroll: ScrollHandle,
     /// The open file.
     file: Option<PanelFile>,
     /// The most urgent state in each folder.
@@ -59,13 +64,15 @@ impl FileTree {
             }),
             cx.subscribe(&query, |this, _, event: &InputEvent, cx| match event {
                 InputEvent::Change => {
+                    this.chosen = 0;
+                    this.scroll.scroll_to_item(0);
                     let on = this.filter(cx).is_some();
                     this.folder.update(cx, |folder, cx| folder.search(on, cx));
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => {
-                    if let Some(first) = this.matches(1, cx).into_iter().next() {
-                        open(&this.store, &this.folder, &first, false, cx);
+                    if let Some(chosen) = this.matches(MATCHES, cx).get(this.chosen) {
+                        open(&this.store, &this.folder, chosen, false, cx);
                     }
                 }
                 InputEvent::Focus | InputEvent::Blur => {}
@@ -77,6 +84,8 @@ impl FileTree {
             tree,
             query,
             searching: false,
+            chosen: 0,
+            scroll: ScrollHandle::new(),
             file: None,
             dirty: Rc::default(),
             _changes: changes,
@@ -143,6 +152,15 @@ impl FileTree {
         (self.searching && !words.trim().is_empty()).then_some(words)
     }
 
+    /// The arrows go through the found files while the search has the keyboard.
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let last = self.matches(MATCHES, cx).len().saturating_sub(1);
+        self.chosen = self.chosen.saturating_add_signed(by).min(last);
+        self.scroll.scroll_to_item(self.chosen);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn matches(&self, limit: usize, cx: &App) -> Vec<String> {
         let (Some(words), Some(files)) = (self.filter(cx), self.folder.read(cx).files()) else {
             return vec![];
@@ -181,6 +199,8 @@ impl FileTree {
                         .h(scaled(28.))
                         .rounded(scaled(RADIUS))
                         .bg(color(p.hover))
+                        .capture_action(cx.listener(|this, _: &MoveUp, _, cx| this.step(-1, cx)))
+                        .capture_action(cx.listener(|this, _: &MoveDown, _, cx| this.step(1, cx)))
                         .child(
                             Input::new(&self.query)
                                 .aria_label("Search files")
@@ -215,13 +235,15 @@ impl FileTree {
         found.truncate(MATCHES);
         let open_path = self.open_path(cx);
         let none = found.is_empty();
-        let rows = found.into_iter().map(|path| {
+        let rows = found.into_iter().enumerate().map(|(at, path)| {
             let on = open_path.as_deref() == Some(path.as_str());
-            let menu = (self.store.clone(), folder.root().file(&path), path.clone());
+            let file = folder.root().file(&path);
+            let menu = (self.store.clone(), file.clone(), path.clone());
             let (store, folder, target) = (self.store.clone(), self.folder.clone(), path.clone());
             let (parent, _) = path.rsplit_once('/').unwrap_or_default();
-            ListItem::new(id(format!("filter-{path}")))
-                .selected(on)
+            draggable(ListItem::new(id(format!("filter-{path}"))), &file)
+                .selected(at == self.chosen)
+                .when(on, |row| row.bg(color(palette(cx).hover)))
                 .h(scaled(ROW))
                 .px(scaled(8.))
                 .rounded(scaled(RADIUS))
@@ -254,6 +276,7 @@ impl FileTree {
             .size_full()
             .p(scaled(4.))
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .children(rows)
             .when(none, |list| list.child(note("No matching files", cx)))
             .when(more, |list| {
@@ -378,7 +401,8 @@ fn row(
         ),
         (None, None) => None,
     };
-    ListItem::new(id(format!("file-{path}")))
+    let file = folder.read(cx).root().file(&path);
+    draggable(ListItem::new(id(format!("file-{path}"))), &file)
         .h(scaled(ROW))
         .pl(scaled(10. + entry.depth() as f32 * INDENT))
         .pr(scaled(8.))

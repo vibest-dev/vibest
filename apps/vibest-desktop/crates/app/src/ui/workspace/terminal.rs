@@ -21,8 +21,9 @@ use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
 };
 use crate::terminal::{look, view::cell_size};
-use crate::ui::live_terminal::{LiveTerminal, Named, Refusal};
+use crate::ui::live_terminal::{FileLink, LiveTerminal, Named, Refusal};
 use crate::ui::overlay::{peek, toast};
+use crate::ui::panel::files::link;
 use crate::ui::parts::{color, icon, pill};
 use crate::ui::session_text::SessionText;
 
@@ -114,6 +115,24 @@ impl TerminalPane {
         }
     }
 
+    /// The folder its terminal is in now, where relative paths in it start.
+    fn folder(&self, place: &Place, store: &Store) -> Option<String> {
+        let told = store
+            .terminals()
+            .filter(|_| *place == store.cores().at(&place.address))
+            .and_then(|terminals| terminals.folder(&place.address));
+        let folder = told.or_else(|| Some(self.session(store)?.session.directory.as_str()))?;
+        Some(folder.into())
+    }
+
+    /// Opens the file of a link in the text of its terminal.
+    fn open_file(&self, link: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.place(cx) else { return };
+        let folder = self.folder(place, self.store.read(cx));
+        let machine = place.address.rsplit_once('/').map(|(machine, _)| machine.into());
+        link::open(&self.store, machine, folder.as_deref(), link, window, cx);
+    }
+
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         let store = self.store.read(cx);
@@ -130,16 +149,11 @@ impl TerminalPane {
         let place = place_of(&self.key, store);
         let others = place.iter().flat_map(|place| neighbours(place, store));
         let others: Vec<String> = others.map(|(address, _)| address).collect();
-        // Relative paths in a terminal start in the folder it is in now; paths on another machine lead nowhere here.
-        let here = place
+        // It looks for the files of its text only on this computer.
+        let folder = place
             .as_ref()
-            .filter(|place| !place.address.contains('/') && **place == cores.at(&place.address));
-        let folder = here
-            .and_then(|place| store.terminals()?.folder(&place.address))
-            .or_else(|| {
-                let session = session.as_ref().filter(|session| session.local)?;
-                Some(session.session.directory.as_str())
-            })
+            .filter(|place| !place.address.contains('/'))
+            .and_then(|place| self.folder(place, store))
             .map(PathBuf::from);
         let had_keyboard = self.has_focus(window, cx);
         self.live = self
@@ -152,6 +166,10 @@ impl TerminalPane {
             let terminal = cx.new(|cx| LiveTerminal::new(place, cores, cx));
             cx.subscribe_in(&terminal, window, |this, _, Named(address): &Named, window, cx| {
                 this.peek(address, window, cx);
+            })
+            .detach();
+            cx.subscribe_in(&terminal, window, |this, _, FileLink(link): &FileLink, window, cx| {
+                this.open_file(link, window, cx);
             })
             .detach();
             self.live = Some(terminal);

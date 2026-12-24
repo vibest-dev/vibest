@@ -12,8 +12,8 @@ workspace and the panel, and every button stays inside; the widths you chose com
 stays on screen while lists are read again. Without a vibestd the window says so and offers to start it.
 
 Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `cmd-shift-]` and
-`cmd-shift-[` the next and the previous one, `ctrl-1` to `ctrl-9` a project, `cmd-b` hides the sidebar and
-`cmd-shift-b` the panel. The menu bar has the same commands with their keys. The project or the tab you choose has the
+`cmd-shift-[` the next and the previous one, `ctrl-1` to `ctrl-9` a project, `cmd-]` and `cmd-[` the next and the
+previous agent of all projects, the pinned ones first, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. The menu bar has the same commands with their keys. The project or the tab you choose has the
 keyboard: its terminal, or the task of its start page. A question that would lose something asks first.
 
 The plus button opens a terminal or an agent in the project, on this computer or on another of its machines; the letter
@@ -24,12 +24,21 @@ opens on its start page. An agent that cannot start says why, and offers the com
 run it.
 
 Left and right go along a row of tabs that has the keyboard, and enter opens one. A tab closes with its button or
-`cmd-w`; that of a running session stays. A tab shows a picture of each program in it, the one with the keyboard in
-front. `f2` names a terminal. A right-click on a tab copies the session's id or stops it, and names a terminal or
-closes the tabs beside it. Stopping a session stops the agents it started too: then it asks first and names them.
+`cmd-w`; that of a running session stays. A session that ended keeps its tab or its pane, with the last it showed, until
+you close it. A tab shows a picture of each program in it, the one with the keyboard in front, a dot when one of them
+works or needs you, and marks for one that is pinned and one whose pane fills it. `f2` or a double-click names a tab,
+and an empty name gives it its own back. A drag moves a tab, as Move tab left and right do, and the row keeps that
+order. Where tabs do not fit, a number at that end counts them and lists them.
 
-A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. One
-button opens it as a tab, another or `cmd-w` closes it.
+A right-click on a tab names it, splits it, copies the session's id or stops it, pins what runs there, or closes the
+tabs beside it. "Put away" takes a tab out of the row while everything in it runs on. The button after the plus lists
+the tabs put away and brings one back; one comes back by itself when an agent in it, or one that it started, needs you.
+Stopping a session stops the agents it started too: then it asks first and names them.
+
+A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. Buttons
+there open it as a tab, keep it beside or below the pane that has the keyboard, pin it and stop it; another or `cmd-w`
+closes the look. A right-click on an agent's card offers the same. The bar over the terminal of a helper, there and in
+its tab, has the name of the agent that started it; a click leads back to that one.
 
 Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The panel reads files and git only while
 the window can be seen. The next start shows the same page, tabs, panel, widths and window place, from
@@ -39,17 +48,24 @@ the window can be seen. The next start shows the same page, tabs, panel, widths 
 
 A project's sessions and terminals share one row of tabs. A session's tab shows the terminal it runs in. A terminal
 without a session is a shell that herdr-core runs in the project's folder, on this computer or on the project's other
-machine. Its tab has the title its program gives it, else its number, until a person names it.
+machine. It starts in the folder of the pane that had the keyboard when that is on the same machine. Its tab has the
+title its program gives it, else its number, until a person names it.
 
 Such a terminal belongs to the project, not to the window: it runs on when the app quits, and its tab is there again at
 the next start. `exit` closes the tab. Closing the tab ends the terminal, after a question that names what still runs in
 it. The next terminal then has the keyboard. A session that starts in a terminal takes over its tab.
 
-A tab can hold more than one terminal, a session's too. A split opens a shell beside the pane with the keyboard, on its
-machine and in its folder. The gap between two panes is dragged to give them other sizes, and the grip at the top of a
-pane to move it: near a side of another pane it goes there, in the middle the two change places. A pane can fill its tab
-for a while. A pane goes when its terminal ends, and the tab goes on with the ones that are left. The arrangement is there
-again at the next start.
+A tab can hold more than one terminal, a session's too. `cmd-d` and `cmd-shift-d` open a shell beside or below the pane
+with the keyboard, on its machine and in its folder. The split buttons of a pane, the menu of a tab and "Split right
+with…" open an agent there too, on any machine of the project; an agent starts in the project's folder.
+
+Each pane of a split tab has a line at its top: its program, its name, its folder and branch, and its status. The
+buttons on it split the pane, let it fill the tab and close it. A double-click names the pane, and a right-click has the
+rest, such as the way back for a helper under the session that started it. A drag on the line moves the pane: near a
+side of another pane it goes there, in the middle the two change places. The gap between two panes is dragged to give
+them other sizes, and `pane.resize` does it from the keyboard. The Look settings can make the panes without the keyboard
+paler. A pane goes when its terminal ends, and the tab goes on with the ones that are left. The arrangement and the
+names are there again at the next start.
 
 The open conversation, which the panel is about, is that of the pane with the keyboard. A shell counts to the session
 beside it. A session or a terminal that is opened by its name, from a card or a link gets the keyboard in its pane, and
@@ -93,28 +109,57 @@ tab slides along its row. An agent, an issue, a request or a project that comes 
 "Working" has a mark that moves. Dialogs fade in, a message about something that did not work shakes, and the tick of
 something done or copied pops in. With "Reduce motion" on in System Settings nothing moves.
 
-Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
-upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
-open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
-its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
-time the page is shown, or that there is none.
+Overview says where the open conversation works, or a terminal without one: its machine, folder and branch, how far the
+branch is from its upstream and from the main branch, and what is changed, read again every ten seconds while the page is
+shown. A click on what is changed leads to the changes of that folder. Its cards open the sessions that wait for you.
+Notes shows the project's `notes.md`, read again each time the page is shown, or that there is none.
+
+Agents shows the agents under the open conversation, each under the one that started it: the pinned ones first, then the
+newest. The chevron on a card folds those under it away; the card then says how many they are, and how many of them need
+you. A fold stays as you left it, after a restart too, and the settings say how the others start. A card opens its
+session, over the page, and an issue on it shows that issue in Issues.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
-matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the
-artifact, pull request, link or session it leads to. Its icon sets the status, and Rename in its menu changes the title.
+matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. Each project has a search
+and a filter of its own, here and in the list of pull requests. An issue opens the artifact, pull request, session or
+link it leads to. Its icon sets the status, and Rename in its menu changes the title.
 
 ## Files, Library and Changes
 
-Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
-tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
-editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
-search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
-changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+Files shows the folder the open conversation works in, or the one a terminal without a session is in, on its own machine:
+a tree with git's marks, where ignored tooling is dim, that follows the disk. A click previews a file, a second one keeps
+its tab. Code opens in a read-only editor, Markdown as a document or as its source, images as a picture, and a file that
+is gone or has no text says so. A search finds a file by its name; up and down choose among what it found, and enter
+opens it. Each part of the path lists its folder. Without an open file the page lists what is changed. The menus of a
+file copy its path, open it in its own program, show it in Finder and lead to the changes of the folder.
+
+Code and diffs have the font and the size of the terminal, and code folds. Of a long text the first 400,000 characters
+show. A click with `cmd` on a path in a terminal opens the file here with its lines marked: `src/a.rs:12`,
+`src/a.rs:5-12`, `src/a.rs#L5-L12`, also in a terminal on another machine. A folder and a file without text open in their
+own program. A file or folder dragged from a list into a terminal types its path there; for a terminal on another machine
+the file is copied first.
 
 Changes shows what differs in the worktree of the open conversation, or on a branch or another worktree picked there: the
 staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
-A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
-nothing is changed or git cannot be read.
+A click on a file shows its diff, and a click on the open file closes it. The page follows edits, staging and commits
+within seconds while it is on screen, less often where git is slow, and says so when nothing is changed or git cannot be
+read. When git stops answering, the files of the last time stay under a line that says why.
+
+Up and down go through the groups and files of Changes, through the pull requests, and through the lists that open from
+a button there or from the path of a file. Enter does what a click does.
+
+A message at the bottom and Commit make a commit: of the staged files, or of every change when nothing is staged. Enter
+does the same, shift-enter begins a new line. When git or a hook refuses, the page says why and keeps the message.
+
+The plus beside a line of the diff writes a comment on that line, or on all lines that are marked by a drag over their
+numbers. It stands below its lines and moves with them; when the lines change it says so, and keeps the old ones. The bar
+at the bottom counts the comments on the shown branch, over all its files, and unfolds them as a list: a click there
+leads to the lines, and each comment can be edited or removed. Send gives them in one message to the agent of the open
+conversation, or to another one of the project; the message names the file, the lines as they are when it goes, and
+their text. Agents of one name show their machine, when they were last active, and which one is open. What was sent goes
+out again only after it was edited. When a chosen agent is gone, Send waits for another choice. A file marked as seen
+has a tick in its group until it changes. All of this, also a comment that is still being written, belongs to the
+branch, wherever it is checked out, and is there again at the next start.
 
 Library shows what a person reads in the project's vibest folder: the five newest files as small pages, and all of them
 as a list with folders that open, sorted by name, size or date. A click opens the file in Files.
@@ -125,10 +170,11 @@ or the wheel with `cmd`, and moves by dragging. Close and Escape put it away.
 ## Pull requests
 
 The pull requests of the project's repositories on GitHub, read with `gh` on the project's machine: open, draft, merged
-and closed, in groups that fold. A row says what blocks it, which agent works on its branch, its lines and its age. A
-search finds words or a number, and filters keep a status, a blocker or an agent. One opens on a page with its
-description, changes, commits, checks and reviews, its link to copy and its page on GitHub. The page asks again every
-minute while it is on screen, and says what to do when `gh` is missing or not signed in.
+and closed, in groups that fold. A row says what blocks it, how far its checks and its review are, which agent works on
+its branch, its lines and its age. A search finds words or a number, and filters keep a status, a blocker or an agent.
+One opens on a page with its description, changes, commits, checks and reviews, which left and right go through, its link
+to copy and its page on GitHub. The page asks again every minute while it is on screen, or at once with Refresh, and says
+what to do when `gh` is missing or not signed in, or when no repository of the project has a GitHub remote.
 
 ## Attention and Automation
 
@@ -148,7 +194,11 @@ from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
 - `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
-  in the terminal.
+  in the terminal, also one of the terminal's own. `"send:make\r"` types a text. A command that takes a value has it
+  after a colon, `"tab.select:3"`, or as `{ "command": "pane.resize", "args": { "direction": "left", "px": 80 } }`:
+  `tab.select`, `project.select` and `agent.select` take `index`; `tab.move` takes `by`; `pane.resize` takes
+  `direction` and `px`; `terminal.scroll` takes one of `to`, `lines` and `pages`; `terminal.select` takes `mode`
+  (`cell`, `word` or `line`); `terminal.adjust-selection` takes `direction`; `terminal.send-key` takes `keys`.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
 A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.

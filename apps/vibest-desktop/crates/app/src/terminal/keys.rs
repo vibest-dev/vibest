@@ -1,39 +1,43 @@
-//! The terminal's own keys, as in herdr-app on a Mac. Every other key goes to the program.
+//! What the terminal can be told to do; crate::keys names it and gives it its keys. Every other key goes to the program.
 
 pub use gpui_kit::base::input::{Copy, Paste, SelectAll};
-use gpui_kit::{Action, App, KeyBinding, NoAction, actions};
+use gpui_kit::{Action, App, KeyBinding, NoAction, SharedString, actions};
 
 use super::look::{self, OptionKey};
+use super::view::ScrollTarget;
 
-actions!(terminal, [Find, PasteImage]);
+actions!(terminal, [ClearSelection, Find, PasteImage]);
 
-/// Types text into the terminal: a Mac editing key as the control characters shells read.
+/// Types text into the terminal.
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = terminal, no_json)]
-pub struct Send(pub &'static str);
+pub struct Send(pub SharedString);
+
+/// Presses a key in the terminal, written as in keys.json.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = terminal, no_json)]
+pub struct SendKey(pub SharedString);
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = terminal, no_json)]
+pub struct Scroll(pub ScrollTarget);
+
+/// Selects the "cell", the "word" or the "line" at the cursor.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = terminal, no_json)]
+pub struct Select(pub &'static str);
+
+/// Moves the end of the selection, by the names of [`super::vt::Vt::adjust_selection`].
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = terminal, no_json)]
+pub struct Extend(pub &'static str);
 
 pub const CONTEXT: &str = "Terminal";
 
+/// The window moves its focus with these keys, and a dialog confirms or closes; here they belong to the program.
 pub fn bind(cx: &mut App) {
-    let here = Some(CONTEXT);
-    cx.bind_keys([
-        KeyBinding::new("cmd-f", Find, here),
-        KeyBinding::new("cmd-a", SelectAll, here),
-        KeyBinding::new("cmd-c", Copy, here),
-        KeyBinding::new("cmd-v", Paste, here),
-        KeyBinding::new("ctrl-v", PasteImage, here),
-        KeyBinding::new("alt-left", Send("\x1bb"), here),
-        KeyBinding::new("alt-right", Send("\x1bf"), here),
-        KeyBinding::new("alt-backspace", Send("\x17"), here),
-        KeyBinding::new("cmd-left", Send("\x01"), here),
-        KeyBinding::new("cmd-right", Send("\x05"), here),
-        KeyBinding::new("cmd-backspace", Send("\x15"), here),
-        // The window moves its focus with these, and a dialog confirms or closes; here they belong to the program.
-        KeyBinding::new("tab", NoAction, here),
-        KeyBinding::new("shift-tab", NoAction, here),
-        KeyBinding::new("enter", NoAction, here),
-        KeyBinding::new("escape", NoAction, here),
-    ]);
+    let keys = ["tab", "shift-tab", "enter", "escape"];
+    cx.bind_keys(keys.map(|key| KeyBinding::new(key, NoAction, Some(CONTEXT))));
 }
 
 /// Whether the Option key that is held is Alt for the programs. Asked while a key press is handled.

@@ -24,7 +24,7 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
-use crate::keys::ClosePane;
+use crate::keys::{ClosePane, SendBack};
 use crate::live::RETRY;
 use crate::motion;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
@@ -165,6 +165,11 @@ struct Shown {
 pub struct Named(pub String);
 
 impl EventEmitter<Named> for LiveTerminal {}
+
+/// The person followed a path or a `file:` address in the text: the link as it is written, with its line.
+pub struct FileLink(pub String);
+
+impl EventEmitter<FileLink> for LiveTerminal {}
 
 pub struct LiveTerminal {
     place: Place,
@@ -317,6 +322,7 @@ impl LiveTerminal {
                 }
                 TerminalEvent::Ended => cx.notify(),
                 TerminalEvent::Peek(address) => cx.emit(Named(address.clone())),
+                TerminalEvent::File(link) => cx.emit(FileLink(link.clone())),
                 _ => {}
             }),
             _changes: cx.observe(&view, Self::settle),
@@ -364,7 +370,7 @@ impl Render for LiveTerminal {
             .opacity(opacity)
             .child(view)
             .test_support()
-            .context_menu(move |menu, _, cx| {
+            .context_menu(move |menu, window, cx| {
                 let to_program = shown.read(cx).right_click_to_program;
                 let label = match to_program {
                     true => "Use this menu again",
@@ -374,12 +380,14 @@ impl Render for LiveTerminal {
                 let to_other = PopupMenuItem::new(label).on_click(move |_, _, cx| {
                     view.update(cx, |view, _| view.right_click_to_program = !to_program);
                 });
+                let helper = window.is_action_available_in(&SendBack, &focus, cx);
                 menu.action_context(focus.clone())
                     .menu_with_enable("Copy", Box::new(keys::Copy), shown.read(cx).selection().is_some())
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
                     .separator()
                     .item(to_other)
+                    .when(helper, |menu| menu.menu("Send back", Box::new(SendBack)))
                     .when(plain, |menu| {
                         menu.separator().menu("Close terminal", Box::new(ClosePane))
                     })

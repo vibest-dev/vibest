@@ -8,6 +8,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::store::Store;
+use vibest_desktop::ui::panel::files::link;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{click, counted, frame, no_start, open_with, press, snapshot_of, until, with_screens};
@@ -105,6 +106,34 @@ fn the_tree_opens_folders_and_shows_each_kind_of_file(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_link_in_a_terminal_opens_its_file_at_the_line(cx: &mut TestAppContext) {
+    let (window, store) = open_files_on(
+        cx,
+        Exec::fake(|command| match command.argv.iter().any(|arg| arg == "README.md") {
+            true => {
+                assert_eq!(command.cwd.as_deref(), Some("/work"));
+                Output {
+                    code: Some(0),
+                    stdout: b"2\0text\0/work/README.md".into(),
+                    ..Output::default()
+                }
+            }
+            false => answer(command),
+        }),
+    );
+    cx.update_window(window.into(), |_, window, cx| {
+        link::open(&store, None, Some("/work"), "README.md:3", window, cx);
+    })
+    .unwrap();
+    // The source has the line, the document does not.
+    shows(cx, window, "file-code");
+    let path = store.read_with(cx, |store, _| {
+        store.panel().visible_file().map(|file| file.path.clone())
+    });
+    assert_eq!(path.as_deref(), Some("/work/README.md"));
+}
+
+#[gpui_kit::test]
 fn markdown_shows_its_source_and_the_tree_hides(cx: &mut TestAppContext) {
     let (window, _) = open_files(cx);
     click(cx, window, "file-README.md");
@@ -182,6 +211,45 @@ fn a_search_finds_a_file_by_its_name(cx: &mut TestAppContext) {
     until(cx, window, |window| window.try_find("filter-README.md").is_none());
     press(cx, window, "enter");
     shows(cx, window, "file-code");
+}
+
+#[gpui_kit::test]
+fn the_arrows_go_through_what_a_search_found(cx: &mut TestAppContext) {
+    let (window, store) = open_files(cx);
+    click(cx, window, "files-search");
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, cx| window.input("m", cx))
+        .unwrap();
+    // Under src/main.rs, whose name begins with it.
+    shows(cx, window, "filter-README.md");
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    let open = store.read_with(cx, |store, _| {
+        store.panel().visible_file().map(|file| file.path.clone())
+    });
+    assert_eq!(open.as_deref(), Some("/work/README.md"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_walks_the_folders_of_the_path(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    search(cx, window);
+    press(cx, window, "enter");
+    shows(cx, window, "file-code");
+    click(cx, window, ("file-path-part", 2_usize));
+    shows(cx, window, "file-path-/work/src/main.rs");
+    let keys = |cx: &mut TestAppContext, keys: &[&str]| {
+        for key in keys {
+            press(cx, window, key);
+        }
+    };
+    // The way up comes first, and the folders before the files.
+    keys(cx, &["down", "enter"]);
+    shows(cx, window, "file-path-/work/README.md");
+    keys(cx, &["down", "enter"]);
+    shows(cx, window, "file-path-/work/src/main.rs");
+    keys(cx, &["down", "down", "enter"]);
+    until(cx, window, |window| window.try_find("file-path-up").is_none());
 }
 
 #[gpui_kit::test]

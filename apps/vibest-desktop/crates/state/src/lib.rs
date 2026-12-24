@@ -7,12 +7,15 @@
 //! Not ported, as only herdr-app uses them: the published view strings (`published`, `viewOf`, `placed`, `kindsOf`),
 //! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
 
+pub mod agent_tree;
 pub mod attention;
 pub mod automations;
 pub mod branch;
 pub mod changes;
+pub mod comments;
 pub mod confirm_text;
 mod cron_text;
+pub mod file_links;
 pub mod file_meta;
 pub mod focus;
 pub mod git_refs;

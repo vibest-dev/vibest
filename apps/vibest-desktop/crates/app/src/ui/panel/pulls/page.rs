@@ -35,6 +35,15 @@ pub enum Section {
     Reviews,
 }
 
+/// In the order of their tabs.
+const SECTIONS: [Section; 5] = [
+    Section::Description,
+    Section::Changes,
+    Section::Commits,
+    Section::Checks,
+    Section::Reviews,
+];
+
 impl Pulls {
     pub(super) fn page(&mut self, pull: &Pull, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.pages.entry(pull.url.clone()).or_default();
@@ -142,8 +151,28 @@ impl Pulls {
                     false,
                     cx,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.ask(true, cx))),
+                .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
+                .test_support(),
             )
+    }
+
+    pub(super) fn step_section(&mut self, by: isize, cx: &mut Context<Self>) {
+        let url = self.pull.as_ref().map(|pull| &pull.url);
+        let Some(shown) = url.and_then(|url| Some(self.pages.get(url)?.section)) else {
+            return;
+        };
+        let at = SECTIONS.iter().position(|section| *section == shown).unwrap_or(0);
+        let next = at.saturating_add_signed(by).min(SECTIONS.len() - 1);
+        self.show_section(SECTIONS[next], cx);
+    }
+
+    fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        let url = self.pull.as_ref().map(|pull| pull.url.clone());
+        if let Some(page) = url.and_then(|url| self.pages.get_mut(&url)) {
+            page.section = section;
+            self.read_patch(cx);
+            cx.notify();
+        }
     }
 
     fn sections(&self, detail: &PullDetail, shown: Section, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -205,14 +234,7 @@ impl Pulls {
                 true => tab.bg(color(p.selected)),
                 false => tab.text_color(color(p.muted)).hover(move |tab| tab.bg(hover)),
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let url = this.pull.as_ref().map(|pull| pull.url.clone());
-                if let Some(page) = url.and_then(|url| this.pages.get_mut(&url)) {
-                    page.section = section;
-                    this.read_patch(cx);
-                    cx.notify();
-                }
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.show_section(section, cx)))
             .child(format!("{section:?}"))
             .children(extra)
             .test_support()
@@ -234,16 +256,17 @@ impl Pulls {
             let patch = github.diff(&exec, &pull.repository, pull.tab.number).await;
             let parse = async move {
                 let options = DiffParseOptions::new().truncated_hunks(true);
-                DiffFile::parse_with(&patch.ok()?, options)
-                    .ok()
-                    .filter(|files| !files.is_empty())
+                match DiffFile::parse_with(&patch?, options) {
+                    Ok(files) if !files.is_empty() => Ok(files),
+                    _ => Err("Cannot preview this diff".to_string()),
+                }
             };
             let files = cx.background_executor().spawn(parse).await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(page) = this.pages.get_mut(&pull.url) {
                     page.patch = match files {
-                        Some(files) => Patch::Read(cx.new(|cx| DiffState::new(files, cx))),
-                        None => Patch::Missing,
+                        Ok(files) => Patch::Read(cx.new(|cx| DiffState::new(files, cx))),
+                        Err(problem) => Patch::Missing(problem.into()),
                     };
                 }
                 cx.notify();
@@ -266,9 +289,14 @@ impl Pulls {
                 .into_any_element();
         }
         let p = palette(cx);
-        let empty = |text: &'static str| {
+        let line = |text: SharedString| {
             let row = div().px(scaled(CONTROL_INSET_X)).text_color(color(p.muted)).child(text);
-            vec![row.into_any_element()]
+            row.into_any_element()
+        };
+        let empty = |text: &'static str| vec![line(text.into())];
+        let missing = match patch {
+            Patch::Missing(why) => Some(line(why.clone())),
+            _ => None,
         };
         let (rows, more) = match shown {
             Section::Description if detail.body.trim().is_empty() => (empty("No description provided."), None),
@@ -278,10 +306,9 @@ impl Pulls {
             }
             Section::Changes if detail.files.is_empty() => (empty("No changed files."), None),
             Section::Changes => (
-                detail
-                    .files
-                    .iter()
-                    .map(|file| file_row("pull-file", file, cx))
+                missing
+                    .into_iter()
+                    .chain(detail.files.iter().map(|file| file_row("pull-file", file, cx)))
                     .collect(),
                 shown_of(detail.files.len(), detail.file_count, "files"),
             ),

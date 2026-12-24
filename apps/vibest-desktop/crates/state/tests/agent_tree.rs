@@ -1,0 +1,74 @@
+use serde_json::json;
+use vibest_state::agent_tree::agent_tree;
+use vibest_state::focus::AgentCard;
+use vibest_state::model::{AgentStatus, Session};
+
+const HERE: &str = "00000000-0000-4000-8000-000000000001";
+
+fn id(number: u8) -> String {
+    format!("ses_{number:012}FixtureFixture")
+}
+
+fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
+    let info = json!({
+        "environmentId": HERE, "sessionId": id(number), "projectId": "prj_000000000001FixtureFixture",
+        "parentSessionId": started_by.map(id), "title": "Agent", "agent": "general", "harness": "pi",
+        "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": null, "to": [],
+        "task": null, "execution": null, "state": "running", "createdAt": 0, "activeAt": 0
+    });
+    AgentCard {
+        session: Session {
+            session: serde_json::from_value(info).unwrap(),
+            local: true,
+            parent: started_by.map(id),
+            address: None,
+            status,
+            branch: String::new(),
+        },
+        role: None,
+        started_by: None,
+        issues: vec![],
+    }
+}
+
+/// 1 started 4 and 2, and 2 started 3, which waits for the person.
+fn agents() -> [AgentCard; 4] {
+    [
+        agent(1, None, AgentStatus::Working),
+        agent(4, Some(1), AgentStatus::Idle),
+        agent(3, Some(2), AgentStatus::Blocked),
+        agent(2, Some(1), AgentStatus::Idle),
+    ]
+}
+
+/// The rows, each as its agent, its depth, how many are under it and how many of those wait.
+fn shown(pinned: &[u8], folded: &[u8]) -> Vec<(u8, usize, usize, usize)> {
+    let is_in = |numbers: &[u8], session: &Session| numbers.iter().any(|number| id(*number) == session.id());
+    let rows = agent_tree(&agents(), |s| is_in(pinned, s), |s| is_in(folded, s));
+    let number = |session: &Session| (1..=4).find(|number| id(*number) == session.id()).unwrap();
+    rows.iter()
+        .map(|row| (number(&row.card.session), row.depth, row.under, row.waiting))
+        .collect()
+}
+
+#[test]
+fn an_agent_stands_under_the_one_that_started_it_in_the_order_of_the_list() {
+    assert_eq!(
+        shown(&[], &[]),
+        [(1, 0, 3, 1), (4, 1, 0, 0), (2, 1, 1, 1), (3, 2, 0, 0)]
+    );
+}
+
+#[test]
+fn a_pinned_agent_comes_first_in_its_level() {
+    assert_eq!(
+        shown(&[2], &[]),
+        [(1, 0, 3, 1), (2, 1, 1, 1), (3, 2, 0, 0), (4, 1, 0, 0)]
+    );
+}
+
+#[test]
+fn a_folded_agent_counts_those_under_it_and_the_ones_that_wait() {
+    assert_eq!(shown(&[], &[2]), [(1, 0, 3, 1), (4, 1, 0, 0), (2, 1, 1, 1)]);
+    assert_eq!(shown(&[], &[2, 1]), [(1, 0, 3, 1)]);
+}
