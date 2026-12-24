@@ -1,3 +1,5 @@
+// vibest: ticks go through the main queue.
+use dispatch2::{DispatchQueue, MainThreadBound};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::Retained,
@@ -7,6 +9,7 @@ use objc2::{
 use objc2_foundation::{NSObject, NSObjectProtocol, NSRunLoop, NSRunLoopCommonModes};
 pub use objc2_quartz_core::CADisplayLink;
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 struct DisplayLinkTargetIvars {
     callback: Box<dyn Fn()>,
@@ -205,7 +208,8 @@ impl FrameDemand {
 /// another frame, so an idle window receives no callbacks.
 pub struct DisplayLinkFrames {
     link: RefCell<DisplayLink>,
-    demand: FrameDemand,
+    // vibest: shared with the tick that waits in the main queue.
+    demand: Rc<FrameDemand>,
 }
 
 impl DisplayLinkFrames {
@@ -214,9 +218,30 @@ impl DisplayLinkFrames {
         create: impl FnOnce(&AnyObject, Sel) -> Retained<CADisplayLink>,
         callback: impl Fn() + 'static,
     ) -> Self {
+        let demand = Rc::new(FrameDemand::default());
+        // vibest: each tick draws from the main queue, behind the work already waiting there. When a frame takes as
+        // long as a refresh, drawing in the link's own call leaves that work, such as a program's output, undone.
+        let (callback, queued, wanted) = (Rc::new(callback), Rc::new(Cell::new(false)), demand.clone());
+        let tick = move || {
+            if queued.replace(true) {
+                return;
+            }
+            let job = (callback.clone(), queued.clone(), wanted.clone());
+            let job = MainThreadBound::new(job, main_thread);
+            DispatchQueue::main().exec_async(move || {
+                let Some(main_thread) = MainThreadMarker::new() else {
+                    return;
+                };
+                let (callback, queued, wanted) = job.into_inner(main_thread);
+                queued.set(false);
+                if wanted.active.get() {
+                    callback();
+                }
+            });
+        };
         Self {
-            link: RefCell::new(DisplayLink::new_paused(main_thread, create, callback)),
-            demand: FrameDemand::default(),
+            link: RefCell::new(DisplayLink::new_paused(main_thread, create, tick)),
+            demand,
         }
     }
 
