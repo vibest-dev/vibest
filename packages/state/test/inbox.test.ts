@@ -1,43 +1,28 @@
 import { describe, expect, it } from "vitest"
 
-import { LOCAL, sessionOf } from "../fakes/vibest-mock.ts"
-import { agentInbox, firstInbox, inboxGroup, inboxRank } from "../src/project-status.ts"
+import { type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
+import { agentInbox, firstInbox, inboxRank } from "../src/project-status.ts"
+
+const inbox = (fields: SessionFields) => agentInbox(sessionOf(fields))
 
 describe("inbox order", () => {
-  it("puts needs-you before unseen done, working and idle", () => {
+  it("puts needs-you before finished and not looked at, working and seen", () => {
     const groups = [
-      inboxGroup("idle", false),
-      inboxGroup("working", false),
-      inboxGroup("done", false),
-      inboxGroup("blocked", false),
+      inbox({ status: "idle", needs: null }),
+      inbox({ status: "working", needs: null }),
+      inbox({ status: "idle", needs: "look" }),
+      inbox({ status: "idle", needs: "answer" }),
     ]
 
-    expect([...groups].sort((a, b) => inboxRank(a) - inboxRank(b))).toEqual(["needs-you", "done", "working", "idle"])
+    expect(groups.toSorted((a, b) => inboxRank(a) - inboxRank(b))).toEqual(["needs-you", "done", "working", "idle"])
+    expect(firstInbox(groups)).toBe("needs-you")
   })
 
-  it("files a seen done agent as idle", () => {
-    expect(inboxGroup("done", true)).toBe("idle")
-    expect(firstInbox([inboxGroup("done", true), inboxGroup("working", false)])).toBe("working")
+  it("files a finished agent as idle once it was seen, whatever its terminal still says", () => {
+    expect(inbox({ status: "done", needs: null })).toBe("idle")
   })
 
-  it("files an idle agent with an open ask on its machine as needs-you", () => {
-    const asker = sessionOf({
-      sessionId: "ses_1",
-      projectId: "prj_1",
-      environmentId: LOCAL,
-      parentSessionId: null,
-      title: "Asker",
-      agent: "general",
-      harness: "pi",
-      status: "idle",
-      branch: "main",
-      address: "t1",
-      activeAt: 1000,
-      to: [],
-    })
-
-    expect(agentInbox(asker, false, [{ environmentId: LOCAL, sessionId: "ses_1" }])).toBe("needs-you")
-    expect(agentInbox(asker, false, [{ environmentId: "other", sessionId: "ses_1" }])).toBe("idle")
-    expect(agentInbox(asker, false, [])).toBe("idle")
+  it("goes by the terminal's status for a vibestd that does not say what a session needs", () => {
+    expect([inbox({ status: "done" }), inbox({ status: "blocked" })]).toEqual(["done", "needs-you"])
   })
 })

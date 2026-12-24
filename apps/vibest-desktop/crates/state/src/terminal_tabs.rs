@@ -205,9 +205,9 @@ impl CoreTerminals {
         self.records.get(address).map(Record::is_pinned)
     }
 
-    /// What the program in a terminal says it is doing; None for one that says nothing.
+    /// What the program in a terminal says it is doing: `Unknown` when it says nothing.
     pub fn status(&self, address: &str) -> Option<AgentStatus> {
-        self.records.get(address)?.status()
+        Some(self.records.get(address)?.status())
     }
 
     /// The folder that what runs in a terminal is in.
@@ -247,8 +247,8 @@ impl Record {
         self.label(PROJECT).filter(|_| self.label(RUNTIME.0) == Some(RUNTIME.1))
     }
 
-    fn status(&self) -> Option<AgentStatus> {
-        decode(&self.status["state"])
+    fn status(&self) -> AgentStatus {
+        decode(&self.status["state"]).unwrap_or(AgentStatus::Unknown)
     }
 
     fn is_pinned(&self) -> bool {

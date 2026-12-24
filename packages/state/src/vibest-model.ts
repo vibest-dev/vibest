@@ -45,8 +45,19 @@ export interface VibestSession {
   readonly branch: string
 }
 
-export const shownStatus = (s: VibestSession): AgentStatus =>
-  s.status === "unknown" && s.session.state === "running" ? "working" : s.status
+export const shownStatus = ({ session, status }: VibestSession): AgentStatus => {
+  const live = status === "unknown" && session.state === "running" ? "working" : status
+
+  if (session.needs === undefined) return live
+
+  if (session.needs === "answer") return "blocked"
+
+  if (live === "working" || live === "blocked" || live === "error") return live
+
+  if (session.needs === "look") return "done"
+
+  return live === "done" ? "idle" : live
+}
 
 export const runningInHc = (s: VibestSession): boolean => s.session.terminal?.runtime === "hc"
 

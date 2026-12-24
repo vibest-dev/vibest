@@ -57,6 +57,7 @@ impl FakeCore {
         FakeCore { socket, frames }
     }
 
+    #[allow(dead_code, reason = "not every test lets the program write")]
     pub fn send(&self, channel: u32, kind: u8, payload: &[u8]) {
         (&self.socket).write_all(&hc::encode(channel, kind, payload)).unwrap();
     }

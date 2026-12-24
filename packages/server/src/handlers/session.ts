@@ -38,6 +38,11 @@ import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
 
+const LOOKED = {
+  why: "says that the user looked at a session, so only the user may call it",
+  actionBy: "user",
+} as const
+
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
     const {
@@ -498,6 +503,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ),
           ),
         ),
+      )
+      .handle("session.markSeen", ({ params: { sessionId: id } }) =>
+        Effect.gen(function* () {
+          yield* userOnly("session.markSeen", LOOKED)
+          const resolved = yield* sessionStore.resolveSession(id)
+          yield* sessionStore.markSeen(resolved)
+
+          return { sessionId: resolved }
+        }),
       )
       .handle("session.link", ({ payload: { spec } }) =>
         linkProject("session.link", spec).pipe(

@@ -90,6 +90,11 @@ impl TabEntry {
         )
     }
 
+    /// Whether this pane of the tab can be closed: a running main session keeps its own.
+    pub fn closes(&self, pane: &str) -> bool {
+        self.closable() || pane != self.key()
+    }
+
     fn is_main(&self) -> bool {
         matches!(self, TabEntry::Session { top_level: true, .. })
     }
@@ -481,13 +486,17 @@ impl ProjectTabs {
         }
     }
 
-    /// Closes a tab. When it was the selected one, gives the tab that is selected now.
+    /// Closes a tab, one that was put away too. When it was the selected one, gives the tab that is selected now.
     pub fn close(&mut self, project_key: &str, key: &str) -> Option<TabEntry> {
         let list = self.by_project.get_mut(project_key)?;
-        let at = list
-            .entries
-            .iter()
-            .position(|entry| entry.key() == key && entry.closable())?;
+        let goes = |entry: &TabEntry| entry.key() == key && entry.closable();
+        list.away.retain(|entry| !goes(entry));
+        let Some(at) = list.entries.iter().position(goes) else {
+            if list.is_empty() {
+                self.by_project.remove(project_key);
+            }
+            return None;
+        };
         list.entries.remove(at);
         list.mru.retain(|used| used != key);
         let Some(next) = list.entries.get(at).or(list.entries.last()).cloned() else {
