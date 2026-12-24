@@ -25,32 +25,36 @@ enum Place {
     Terminal { project: String, tab: String },
 }
 
-/// A row that says which project it is of, and is found by that too.
+/// A row that says at its end which project it is of, or on which machine a project is, and is found by that too.
 fn row_in(
-    project: &str,
+    place: &str,
     name: &str,
     before: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
 ) -> CommandItem {
-    let project = SharedString::from(project.to_string());
-    let end = project.clone();
+    let place = SharedString::from(place.to_string());
+    let end = place.clone();
     row(name, before, move |_, cx| {
-        let project = div()
+        let place = div()
             .flex_none()
             .text_size(scaled(META))
             .text_color(color(palette(cx).dim))
             .child(end.clone());
-        Some(project.into_any_element())
+        Some(place.into_any_element())
     })
-    .keywords([project])
+    .keywords([place])
 }
 
 fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
     let (mut projects, mut sessions, mut terminals) = (vec![], vec![], vec![]);
     for group in shown.groups() {
-        let (label, favicon) = (group.label.clone(), shown.favicon(group).map(ToOwned::to_owned));
-        let mark = move |_: &mut Window, _: &mut App| Some(tile(&label, favicon.as_deref(), TILE).into_any_element());
-        projects.push((Place::Project(group.key.clone()), row(&group.label, mark, |_, _| None)));
+        let (name, favicon) = (group.name.clone(), shown.favicon(group).map(ToOwned::to_owned));
+        let mark = move |_: &mut Window, _: &mut App| Some(tile(&name, favicon.as_deref(), TILE).into_any_element());
+        let project = match &group.machine {
+            Some(machine) => row_in(machine, &group.label, mark),
+            None => row(&group.label, mark, |_, _| None),
+        };
+        projects.push((Place::Project(group.key.clone()), project));
         for session in &group.sessions {
             let (harness, status) = (session.session.harness.clone(), shown_status(session));
             let key = session.key();
@@ -67,7 +71,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
                 environment_id: session.environment_id().into(),
                 session_id: session.id().into(),
             };
-            sessions.push((place, row_in(&group.label, &session.session.title, mark)));
+            sessions.push((place, row_in(&group.full_name(), &session.session.title, mark)));
         }
         for tab in shown.tabs(&group.key) {
             if let TabEntry::Terminal { terminal_id, .. } = tab {
@@ -86,7 +90,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
                     project: group.key.clone(),
                     tab: tab.key(),
                 };
-                terminals.push((place, row_in(&group.label, tab.label(), mark)));
+                terminals.push((place, row_in(&group.full_name(), tab.label(), mark)));
             }
         }
     }

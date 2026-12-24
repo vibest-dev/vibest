@@ -26,12 +26,20 @@ pub struct ProjectCard {
 
 const FOLDER_MAX: usize = 32;
 
-/// A long folder shows its last two parts.
-pub fn tail_folder(folder: &str) -> String {
+/// The last two parts of a folder.
+pub fn folder_end(folder: &str) -> String {
     let parts: Vec<&str> = folder.split('/').filter(|part| !part.is_empty()).collect();
     match parts.as_slice() {
-        [_, .., parent, name] if folder.chars().count() > FOLDER_MAX => format!("…/{parent}/{name}"),
+        [_, .., parent, name] => format!("…/{parent}/{name}"),
         _ => folder.into(),
+    }
+}
+
+/// A long folder shows its end.
+pub fn tail_folder(folder: &str) -> String {
+    match folder.chars().count() > FOLDER_MAX {
+        true => folder_end(folder),
+        false => folder.into(),
     }
 }
 
