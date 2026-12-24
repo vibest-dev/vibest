@@ -74,6 +74,9 @@ pub fn rename(app: &mut App, pane: Option<&str>) {
 
 /// Closes a pane of the tab on screen, the one with the keyboard when none is given.
 pub fn close_pane(app: &mut App, pane: Option<&str>) {
+    if pane.is_none() && crate::close_awaited(app) {
+        return;
+    }
     let closing = app[&STORE].close_pane(pane);
     close(app, closing);
 }

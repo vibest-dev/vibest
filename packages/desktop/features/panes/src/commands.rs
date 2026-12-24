@@ -7,7 +7,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Builder, Command, Family};
 use vibest_state::split_layout::Side;
 
-use crate::{close, new_menu, split, tabs};
+use crate::{close, close_awaited, new_menu, split, tabs};
 
 /// The tabs a key shows: Command with their number.
 const NUMBERED: usize = 9;
@@ -35,7 +35,7 @@ pub fn register(app: &mut Builder) {
         .when(has_project),
         Command::new("tab.close", "Close tab", |app, _| {
             // After a click in the panel it is the panel's tab.
-            if !app[&STORE].close_panel_tab() {
+            if !app[&STORE].close_panel_tab() && !close_awaited(app) {
                 let closing = app[&STORE].close_shown();
                 close(app, closing);
             }

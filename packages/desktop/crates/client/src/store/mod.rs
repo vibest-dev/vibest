@@ -155,6 +155,8 @@ pub struct Store {
     start: Option<launch::Start>,
     /// A terminal or an agent that the person asked for is still to come.
     opening: bool,
+    /// The person closed what was still to come. Until they ask for the next one.
+    given_up: bool,
     /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
     seats: Vec<(String, Beside)>,
     panels: Panels,
@@ -224,6 +226,7 @@ impl Store {
             statuses: Statuses::default(),
             start: None,
             opening: false,
+            given_up: false,
             seats: vec![],
             panels: Panels::new(),
             lines: None,
