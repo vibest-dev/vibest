@@ -8,7 +8,7 @@ import { Effect, Exit, FileSystem, Layer } from "effect"
 
 const indexIn = (layout: Layout["Service"]) => Effect.provide(layer.pipe(Layer.provide(Layer.succeed(Layout, layout))))
 
-describe("S96 the search index of vibestd", () => {
+describe("S99 the search index of vibestd", () => {
   it.live(
     "a worker reads a conversation from the harness's record and finds a text in its private file, which keeps nothing of a conversation that is gone",
     () =>

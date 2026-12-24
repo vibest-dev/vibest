@@ -37,7 +37,7 @@ const archived = (stack: Stack, conversation: string, time: number, text: string
     return entryId
   })
 
-describe("S96 a search of what was said in sessions", () => {
+describe("S99 a search of what was said in sessions", () => {
   it.effect("finds an archived session on each machine, names a machine that is away, and refuses a session", () =>
     Effect.gen(function* () {
       const { net, a, b, asEntry } = yield* twoMachines({ a: reading, b: reading })

@@ -341,7 +341,7 @@ read along its active branch. OpenCode's is its database, `~/.local/share/openco
 `unsupported` notice. vibestd opens both databases read-only and only for the read. A harness definition's `transcript`
 reads the messages from a place on; core only pages them.
 
-## S96. Search what was said in sessions
+## S99. Search what was said in sessions
 
 `vibest search '<text>'` (`experimental.session.search`; the user only, as the transcript) finds the sessions in which a
 text was said: running, ended and archived ones, in every project and on every connected environment. It prints JSON, the

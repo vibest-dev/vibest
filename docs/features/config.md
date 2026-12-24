@@ -17,7 +17,7 @@ new iroh endpoint from opening, and an invalid `search` switches the search off.
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                          |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                |
 | `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                       |
-| `search`               | `false` switches the [search](sessions.md#s96-search-what-was-said-in-sessions) off and removes its copy, after `vibest server restart`       |
+| `search`               | `false` switches the [search](sessions.md#s99-search-what-was-said-in-sessions) off and removes its copy, after `vibest server restart`       |
 | `relays`               | Allowed iroh relays. Restart an active endpoint with `vibest server restart` after editing ([environments.md](environments.md)).              |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
