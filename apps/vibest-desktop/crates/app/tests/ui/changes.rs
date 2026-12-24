@@ -12,7 +12,7 @@ use vibest_desktop::live::{Snapshot, now};
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, frame, no_start, open_with, snapshot_of, until, with_screens};
+use crate::{click, frame, no_start, open_with, press, snapshot_of, until, with_screens};
 
 const PATCH: &str = "diff --git a/src/a.rs b/src/a.rs
 index 1111..2222 100644
@@ -197,6 +197,26 @@ fn each_group_lists_its_files_and_folds(cx: &mut TestAppContext) {
     until(cx, window, |window| !shows(window, "change-Staged-src/staged.rs"));
     click(cx, window, "change-Unstaged-src/a.rs");
     until(cx, window, |window| !window.find_all("source").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_commit_takes_what_is_staged(cx: &mut TestAppContext) {
+    let (repo, _) = repository();
+    let asked = Arc::new(Mutex::new(vec![]));
+    let ran = asked.clone();
+    let exec = Exec::fake(move |command| {
+        if ["add", "commit"].contains(&command.argv[1].as_str()) {
+            ran.lock().unwrap().push(command.argv.clone());
+        }
+        answer(&repo.lock().unwrap(), command)
+    });
+    let (window, ..) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
+    until(cx, window, |window| shows(window, "commit-message"));
+    click(cx, window, "commit-message");
+    input(cx, window, "Say hello");
+    press(cx, window, "enter");
+    until(cx, window, |_| !asked.lock().unwrap().is_empty());
+    assert_eq!(*asked.lock().unwrap(), [["git", "commit", "--message=Say hello"]]);
 }
 
 #[gpui_kit::test]

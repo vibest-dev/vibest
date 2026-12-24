@@ -1,6 +1,7 @@
 //! The Changes page: what is changed in a worktree or on a branch, and the diff of one file.
 
 mod comments;
+mod commit;
 pub(super) mod read;
 
 use std::collections::{HashMap, HashSet};
@@ -27,6 +28,7 @@ use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::worktrees::OwnerSession;
 
 use self::comments::Comments;
+use self::commit::Commit;
 use self::read::{Read, read};
 use super::files::drag::draggable;
 use super::files::{on_screen, status_color, status_letter};
@@ -75,6 +77,7 @@ pub struct Changes {
     shown: Shown,
     diff: Entity<DiffState>,
     comments: Comments,
+    commit: Commit,
     following: Option<Task<()>>,
     loading: Option<Task<()>>,
     asking: Option<Task<()>>,
@@ -104,6 +107,7 @@ impl Changes {
             shown: Shown::default(),
             diff: cx.new(|cx| DiffState::new([], cx)),
             comments: Comments::new(&store, window, cx),
+            commit: Commit::new(window, cx),
             following: None,
             loading: None,
             asking: None,
@@ -130,6 +134,7 @@ impl Changes {
         if !same {
             self.read = None;
             self.problem = None;
+            self.commit.moved();
             self.open = None;
             self.show_patch(String::new(), cx);
         }
@@ -706,6 +711,7 @@ impl Render for Changes {
         )
         .children(file.map(|file| self.open_file(&file, cx)))
         .children(self.comments_bar(cx))
+        .children(self.commit_bar(cx))
     }
 }
 
