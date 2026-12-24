@@ -1,0 +1,150 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/shell.rs at 1761c6f50; changed: Rune's elements. The
+//! sidebar and the panel slide as the sidebar of OpenCode's desktop app does (packages/desktop/apps/desktop/src/shell/
+//! view/sidebar.rs at 43d7c61db, MIT).
+//!
+//! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, or
+//! a project's conversation and its panel.
+
+use rune::{Cx, Drag, El, Phase, SystemMaterial, Tx, col, el, row};
+use rune_kit::KitCx as _;
+use vibest_client::store::{PanelMode, STORE, Store};
+use vibest_kernel::App;
+use vibest_ui::look::COVER;
+use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
+use vibest_ui::style::{EDGE, GAP};
+use vibest_ui::theme::Palette;
+use vibest_ui::{icons, motion};
+
+use super::banner;
+use super::widths::{Widths, share_out};
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let window = cx.window_size().0;
+    let is_open = store.sidebar_open();
+    // As wide as it is when it is open, also while it goes.
+    let Widths { sidebar: wide, .. } = share_out(window, Some(store.sidebar_width()), share(store));
+    let sidebar = row()
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .child(col().w(wide).h_full().child(vibest_feature_sidebar::view(app, cx)))
+        .child(
+            divider("sidebar-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+                if let Some(wanted) = dragged(drag, wide) {
+                    let store = &mut app[&STORE];
+                    let widths = share_out(window, Some(wanted), share(store));
+                    store.set_sidebar_width(widths.sidebar);
+                }
+            }),
+        );
+    let page = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .h_full()
+        .py(EDGE)
+        .hold_landing_width()
+        .children(banner::draw(app, cx))
+        .child(page(app, cx, window));
+    let chrome = match cx.system_reduced_transparency() {
+        true => p.chrome,
+        false => p.chrome.alpha(COVER),
+    };
+    row()
+        .w_full()
+        .h_full()
+        .px(EDGE)
+        .fill(chrome)
+        .system_material(SystemMaterial::Sidebar)
+        .motion(motion::PANEL)
+        .child(sliding("sidebar", is_open, wide + GAP, sidebar))
+        .child(page)
+}
+
+/// The conversation's part of its room beside the panel; None for a page of one pane.
+fn share(store: &Store) -> Option<f32> {
+    let is_split = store.project().is_some() && store.panel_mode() == PanelMode::Split;
+    is_split.then(|| store.main_share())
+}
+
+/// The conversation takes its new width at once, so that its terminal is resized once; the panel slides over what it
+/// leaves, or uncovers what it gets.
+fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let main = pane(&p)
+        .key("main")
+        .grow(1.0)
+        .shrink()
+        .hold_landing_width()
+        .child(first_bar(app, cx));
+    let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
+    if store.project().is_none() || store.panel_mode().is_full() {
+        return page;
+    }
+    let sidebar = store.sidebar_open().then(|| store.sidebar_width());
+    let Widths { main, panel: wide, .. } = share_out(window, sidebar, Some(store.main_share()));
+    let panel = row()
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
+        .child(
+            divider("panel-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+                if let Some(wanted) = dragged(drag, main) {
+                    let shown = share_out(window, sidebar, Some(wanted / (main + wide)));
+                    app[&STORE].set_main_share(shown.main / (shown.main + shown.panel));
+                }
+            }),
+        )
+        .child(pane(&p).w(wide).child(bar()));
+    page.child(sliding(
+        "panel",
+        store.panel_mode() == PanelMode::Split,
+        GAP + wide,
+        panel,
+    ))
+}
+
+/// What opens beside a page and goes again. Its room moves the page, while what is in it keeps its width, pinned to the
+/// edge it shares with the page.
+fn sliding(key: &'static str, is_open: bool, width: f32, contents: El) -> El {
+    let contents = contents.w(width);
+    el().key(key)
+        .h_full()
+        .w(if is_open { width } else { 0.0 })
+        .motion_snaps()
+        .clip_soft(0.0)
+        .child(match is_open {
+            true => contents,
+            false => contents.inert().a11y_hidden(),
+        })
+}
+
+/// How wide a drag wants something that was this wide when it began.
+fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
+    match drag.phase {
+        Phase::Down => {
+            drag.data = width;
+            None
+        }
+        Phase::Move => Some(drag.data + drag.dx),
+        Phase::Up => drag.cancelled().then_some(drag.data),
+    }
+}
+
+/// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
+/// lights, unless they stand over the banner above it.
+fn first_bar(app: &App, cx: &mut Cx<App>) -> El {
+    let store = &app[&STORE];
+    if store.sidebar_open() {
+        return bar();
+    }
+    let bar = match store.snapshot().problem {
+        None => bar().pl(beside_lights(app, cx)),
+        Some(_) => bar(),
+    };
+    let show = icon_button(&icons::PANEL_LEFT_OPEN, "Show sidebar", false).on_press(|app: &mut App, tx: &mut Tx| {
+        app.run("sidebar.toggle", tx);
+    });
+    bar.child(show.build(&cx.kit()).key("show-sidebar"))
+}

@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 rune.workspace = true
+rune-kit.workspace = true
 vibest-client.workspace = true
 vibest-kernel.workspace = true
 vibest-state.workspace = true
