@@ -15,7 +15,7 @@ vibest sets these variables in the agent's environment. A runtime may set its ow
 ## S1. Running a session
 
 `vibest run`, run by an agent in a session (a root session or another one), starts a session in a new worktree: a linked worktree of the
-repository, detached, at its HEAD. Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
+repository, detached, at the commit the project's checkout is on, or at the one `--worktree-base` names (S94). A setup command runs in it before the agent starts ([CFG4](config.md#cfg4-a-setup-command-for-new-worktrees)). Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
 for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
 restart after `vibest upgrade`) starts with what vibest resolves itself (the provider and model the session records,
@@ -24,6 +24,21 @@ it as its creator. `vibest run` in a terminal that is not a session is refused a
 `vibest`: no worktree or pane is made. The worktree is made when the run is accepted, before its harness starts, so a
 session that waits for a slot already has it; a launch that fails keeps the worktree, and the session's next input
 starts it there.
+
+## S94. Where a new worktree starts
+
+`vibest run --worktree-base <branch>` starts the new worktree at that branch, tag or commit instead of the commit the
+project's checkout is on. A branch of a remote is written with the remote (`origin/main`, `origin/feat/login`); vibest fetches that one branch first,
+so the session starts at what the remote has now, and git shows the same in the checkout. Any other name is read in the
+checkout as it is, and nothing is fetched. The checkout's own branch and files do not change, and the worktree is
+detached as always.
+
+With `--environment` the name is read, and fetched, where the command runs; the other environment starts at that
+commit and refuses the run when its checkout lacks it ([M11](environments.md#m11-a-project-of-several-repositories-in-another-environment)).
+
+An unknown name refuses the run and says how a remote's branch is written; a fetch that fails refuses it with git's message.
+`--worktree-base` is refused with `--worktree`, which uses a session's directory as it is and makes no new worktree, and in
+a project of several repositories. A refused run leaves no worktree and no session.
 
 ## S76. A new worktree and a new pane
 
@@ -67,6 +82,35 @@ On the event stream a change's stored facts, its `session.updated` row and its `
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
+
+## S92. What a session needs from you
+
+`SessionInfo` carries `needs`, which `vibest ls`, `session.get` and the `session.updated` event show, so every client says the same:
+
+| `needs`  | Meaning                                                                                                  | Shown as    |
+| -------- | -------------------------------------------------------------------------------------------------------- | ----------- |
+| `answer` | It waits for you: a permission prompt, or an open attention item ([P11](project.md#p11-attention-queue)) | `Needs you` |
+| `look`   | It finished and you have not looked at it yet                                                            | `Done`      |
+| `null`   | Nothing: it works, or it finished and you have seen it                                                   | its status  |
+
+vibestd stores on each session whether it finished unseen, so the web UI, the phone app and herdr-app agree. What makes a session need a look:
+
+- an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
+  interrupted or is lost leaves `needs` as it was;
+- in a root session, and in a subagent whose starter is archived. While its starter lives, a subagent's result is the
+  starter's to read, so it needs a look only after an execution that you alone wrote to.
+
+It is seen, on every client at once, when:
+
+- a client shows it: the web UI and the phone app while its page is open, herdr-app with vibest's layout while its
+  terminal is in front. They call `session.markSeen`, which only the user may call
+  (`vibest api session.markSeen --session-id <id>`);
+- you look at its pane in herdr after it finished: herdr then says `idle` instead of `done`;
+- you write to it: a prompt in its terminal, `vibest send` from your own shell, or a message from a client.
+
+Reading an agent in a terminal that tells vibest nothing does not count until you write. Sessions that finished before
+the upgrade that added this count as seen. An environment on an older vibest sends no `needs`, and clients then show
+its sessions by their observed status.
 
 ## S6. Archiving
 

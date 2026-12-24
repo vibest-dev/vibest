@@ -1,11 +1,4 @@
-import {
-  type ProjectPlace,
-  useDisconnected,
-  useGroup,
-  useOpenAttention,
-  useProjectData,
-} from "@vibest/app-api/project-data"
-import { useSeen } from "@vibest/app-api/seen"
+import { type ProjectPlace, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import {
   firstBranch,
   isClosedIssue,
@@ -99,12 +92,10 @@ function Overview({
 
 function Agents({ place, onAgent }: { place: ProjectPlace; onAgent: (session: VibestSession) => void }) {
   const { cards } = useProjectData(place)
-  const seen = useSeen()
-  const asks = useOpenAttention().open.map((item) => item.ask)
   const now = Date.now()
 
   const list = [...cards.active, ...cards.finished]
-    .map((card) => ({ card, inbox: agentInbox(card.session, seen(card.session.session), asks) }))
+    .map((card) => ({ card, inbox: agentInbox(card.session) }))
     .sort(
       (a, b) =>
         inboxRank(a.inbox) - inboxRank(b.inbox) ||

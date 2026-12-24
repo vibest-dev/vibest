@@ -14,9 +14,11 @@ export interface RepositoryFacts {
   readonly addFails?: string
   readonly head?: string
   readonly commits?: ReadonlyArray<string>
+  readonly bases?: Readonly<Record<string, string>>
 }
 
 export interface CheckoutFacts {
+  readonly head?: string
   readonly branch?: string
   readonly state?: GitState
   readonly stateError?: string
@@ -157,15 +159,25 @@ export class FakeGit extends Context.Service<
 
             if (taken) return yield* refused(args, `fatal: '${path}' already exists`)
             yield* fs.makeDirectory(path, { recursive: true }).pipe(Effect.mapError(platform(args)))
-            found.repository.checkouts.set(yield* real(path), { facts: {} })
+            found.repository.checkouts.set(yield* real(path), { facts: commit === undefined ? {} : { head: commit } })
             yield* checkOut(found.repository, path, args)
           }),
         head: (dir) =>
-          Effect.flatMap(inRepository(["rev-parse", "HEAD"], dir), (found) =>
-            found.repository.facts.head === undefined
+          Effect.flatMap(inRepository(["rev-parse", "HEAD"], dir), (found) => {
+            const head = found.checkout.facts.head ?? found.repository.facts.head
+
+            return head === undefined
               ? Effect.fail(refused(["rev-parse", "HEAD"], "fatal: ambiguous argument 'HEAD'"))
-              : Effect.succeed(found.repository.facts.head),
-          ),
+              : Effect.succeed(head)
+          }),
+        startCommit: (root, base) =>
+          Effect.flatMap(inRepository(["rev-parse", base], root), (found) => {
+            const commit = found.repository.facts.bases?.[base]
+
+            return commit === undefined
+              ? Effect.fail(refused(["rev-parse", base], `no branch or commit ${base}`))
+              : Effect.succeed(commit)
+          }),
         hasCommit: (dir, commit) =>
           Effect.map(locate(dir), (found) => found?.repository.facts.commits?.includes(commit) ?? false),
         removeWorktree: (root, path) =>

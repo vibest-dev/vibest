@@ -150,7 +150,9 @@ export const Info = Schema.Struct({
   codemode: Schema.optional(
     ConfigCodemode.Info.annotate({ description: "CodeMode settings: vibest lists the vibest operations it offers" }),
   ),
-  worktree: Schema.optional(ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees" })),
+  worktree: Schema.optional(
+    ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees and what it runs in them" }),
+  ),
   keepAwake: Schema.optional(
     Schema.Boolean.annotate({
       description: "Keep a Mac from going to sleep while an agent works (true unless set to false)",
@@ -414,12 +416,12 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       )
     } else {
       for (const key of Object.keys(raw.worktree)) {
-        if (key === "directory") continue
+        if (Object.hasOwn(ConfigWorktree.Info.fields, key)) continue
 
         problems.push(`vibest.json worktree key "${key}" is unknown and ignored`)
       }
 
-      const decoded = Schema.decodeUnknownResult(ConfigWorktree.Info)({ directory: raw.worktree.directory })
+      const decoded = Schema.decodeUnknownResult(ConfigWorktree.Info)(raw.worktree)
 
       if (Result.isFailure(decoded)) {
         worktreeInvalid = true

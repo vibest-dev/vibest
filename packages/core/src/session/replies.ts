@@ -1,6 +1,7 @@
 import type { Environment } from "@vibest/schema/environment"
 import type { Actor } from "@vibest/schema/event"
 import type { Detail, HarnessId } from "@vibest/schema/session"
+import type { SubscriptionLimit } from "@vibest/schema/subscription"
 import { Effect, Option, Schema } from "effect"
 
 import { sameEnvironment } from "../database/rows.ts"
@@ -113,6 +114,7 @@ export type ObservedEnd = {
   readonly conversation: string | undefined
   readonly needsReady: boolean
   readonly execution?: number | undefined
+  readonly limits?: ReadonlyArray<SubscriptionLimit> | undefined
 }
 
 export const executionEndOf = (
@@ -139,6 +141,7 @@ export const executionEndFrom = (
     readonly interrupted?: boolean
     readonly harnessSessionId?: string
     readonly executionId?: number
+    readonly limits?: ReadonlyArray<SubscriptionLimit>
   },
   at: number,
 ): ObservedEnd => {
@@ -155,5 +158,6 @@ export const executionEndFrom = (
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: pulls(adapter),
     ...(observed.executionId !== undefined && { execution: observed.executionId }),
+    ...(observed.limits !== undefined && { limits: observed.limits }),
   }
 }

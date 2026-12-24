@@ -9,7 +9,7 @@ import { Clock, Effect, Schema } from "effect"
 import type { SecureRandom } from "effect/crypto"
 import type { SqlClient, Statement } from "effect/sql"
 
-import type { Bus } from "../bus.ts"
+import { type Bus, SessionChanged } from "../bus.ts"
 import { pageAfter, pageLimit } from "../database/page.ts"
 
 type AttentionRow = {
@@ -109,6 +109,8 @@ export const openAttention = (
       { at },
     )
 
+    if (input.sessionId !== undefined) yield* publish(SessionChanged, { sessionId: input.sessionId })
+
     return attentionId
   })
 
@@ -123,13 +125,16 @@ export const resolveOpenAttention = (
     const rows = yield* sql<Ended>`SELECT id, project_id, session_id, summary FROM attention
       WHERE resolved_at IS NULL AND ${where} ORDER BY id`
 
-    for (const row of rows)
+    for (const row of rows) {
       yield* publish(ProjectEvent.AttentionResolved, {
         projectId: row.projectId,
         attentionId: Attention.ID.make(row.id),
         reason,
         actor,
       })
+
+      if (row.sessionId !== null) yield* publish(SessionChanged, { sessionId: row.sessionId })
+    }
 
     return rows
   })
