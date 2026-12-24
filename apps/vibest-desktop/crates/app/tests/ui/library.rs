@@ -70,8 +70,9 @@ fn the_library_sorts_its_files_and_opens_one(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_machine_whose_files_cannot_be_read_has_no_library(cx: &mut TestAppContext) {
     let mut state = fixture("machines");
-    // vibest reaches the machine, and herdr-core does not show it.
-    state["steps"][0]["inventory"]["data"][0]["here"] = json!([]);
+    let machine = &mut state["steps"][0]["inventory"]["data"][0];
+    machine["target"] = json!({ "type": "iroh" });
+    machine["here"] = json!([]);
     let snapshot = snapshot_from(&state);
     let groups = groups_of(&snapshot);
     let away = groups.iter().find(|group| group.label == "tool").unwrap();
@@ -81,7 +82,7 @@ fn a_machine_whose_files_cannot_be_read_has_no_library(cx: &mut TestAppContext) 
     store.update(cx, |store, cx| store.show_tab(PanelTab::Library, cx));
     until(cx, window, |window| {
         let message = window.try_find("library-message");
-        message.is_some_and(|message| message.label() == Some("Project folder unavailable"))
+        message.is_some_and(|message| message.label() == Some("Files are read over SSH; mac-mini has none"))
     });
     assert!(vibestd.asked("GET /api/fs/find").is_empty());
 }

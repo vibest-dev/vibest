@@ -13,6 +13,8 @@ use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::store::Store;
 use vibest_desktop::ui::overlay::peek;
 use vibest_state::groups::group_agents;
+use vibest_state::model::environment_place;
+use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{
@@ -246,6 +248,30 @@ fn an_artifact_on_a_machine_whose_files_cannot_be_read_does_not_open(cx: &mut Te
     until(cx, window, |window| window.try_find("failed").is_some());
     assert!(vibestd.asked("GET /api/project/current").is_empty());
     cx.read(|cx| assert!(store.read(cx).panel().files.is_empty()));
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_says_why() {
+    let why = |target: Value, status: &str| {
+        let mut state = fixture("machines");
+        let machine = &mut state["steps"][0]["inventory"]["data"][0];
+        machine["target"] = target;
+        machine["status"] = status.into();
+        machine["here"] = json!([]);
+        let id = machine["environmentId"].as_str().unwrap().to_string();
+        let state = snapshot_from(&state).state;
+        folder_unavailable(&state, &environment_place(&state, &id))
+    };
+    let (invited, by_ssh) = (
+        json!({ "type": "iroh" }),
+        json!({ "type": "ssh", "destination": "mac-mini" }),
+    );
+    assert_eq!(
+        why(invited.clone(), "connected"),
+        "Files are read over SSH; mac-mini has none"
+    );
+    assert_eq!(why(by_ssh, "connected"), "Folder unavailable");
+    assert!(!why(invited, "unreachable").contains("SSH"));
 }
 
 #[gpui_kit::test]
