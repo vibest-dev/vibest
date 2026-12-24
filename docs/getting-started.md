@@ -59,6 +59,6 @@ If Vibest installed herdr-core for you, it still runs, with the agents you left 
 ~/.local/bin/hc server stop
 ```
 
-`hc` and `herdr-core` stay in `~/.local/bin`, and their data in `~/.local/state/herdr-core`. Delete them if you do not use herdr-core for anything else.
+`hc` and `herdr-core` stay in `~/.local/bin`, their data in `~/.local/state/herdr-core`, and on macOS the app in `~/.local/share/herdr-core`. Delete them if you do not use herdr-core for anything else.
 
 Your sessions and projects stay in `~/.vibest`. If you delete that folder too, you also delete the agents' worktrees in it, with any changes they have not committed.
