@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use vibest_api::types::SessionInfo;
 pub use vibest_terminal::cores::Refusal;
-use vibest_terminal::cores::{Cores as Connections, Env};
+use vibest_terminal::cores::{Cores as Connections, Env, INSTALL, START, UPDATE};
 use vibest_terminal::hc::Core;
 use vibest_terminal::place::{Place, Unreachable, place};
 
@@ -34,9 +34,9 @@ impl Fix {
     /// The command that does it.
     pub fn line(self) -> &'static str {
         match self {
-            Self::Install => "curl -fsSL https://releases.herdr.dev/core/install.sh | sh",
-            Self::Start => "hc server start",
-            Self::Update => "hc update",
+            Self::Install => INSTALL,
+            Self::Start => START,
+            Self::Update => UPDATE,
         }
     }
 

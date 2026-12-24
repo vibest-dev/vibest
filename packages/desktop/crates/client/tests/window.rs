@@ -13,6 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
+use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
@@ -20,7 +21,9 @@ use vibest_client::folder::Folder;
 use vibest_client::live::Live;
 use vibest_client::store::{Page, Store};
 use vibest_client::work::Work;
+use vibest_state::changes::Target;
 use vibest_state::file_meta::TreeRoot;
+use vibest_state::worktrees::{Place, Repository};
 
 fn fixture(name: &str) -> Value {
     let path = format!(
@@ -49,20 +52,19 @@ async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
         .expect("it never came");
 }
 
-/// The store over a played vibestd, once its projects are there.
 async fn store() -> Store {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    store_over(&vibestd, &json!([])).await.0
+}
+
+/// The store over a played vibestd and these programs, once its projects are there, and what wakes it.
+async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Notify>) {
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
-    let (live, snapshots) = Live::new(
-        vibestd.client(),
-        Duration::from_secs(3600),
-        Duration::ZERO,
-        Arc::default(),
-    );
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
     tokio::spawn(live.run());
     let cores = Cores::new(|_| None);
-    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(&json!([])), work);
+    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(programs), work);
     until(&woken, || {
         if store.has_news() {
             store.poll();
@@ -70,7 +72,65 @@ async fn store() -> Store {
         !store.groups().is_empty()
     })
     .await;
-    store
+    (store, woken)
+}
+
+#[tokio::test]
+async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let found = json!([{ "words": ["README.md"], "in": "/work", "stdout": "2\0text\0/work/README.md" }]);
+    let (mut store, woken) = store_over(&vibestd, &found).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_link(None, Some("/work".into()), "README.md:3".into());
+    until(&woken, || {
+        store.poll();
+        store.panel().visible_file().is_some()
+    })
+    .await;
+    let file = store.panel().visible_file().unwrap().clone();
+    assert_eq!(file.path, "/work/README.md");
+    // The source has the line, the document does not.
+    assert!(store.panel().md_source);
+    assert_eq!(store.take_lines(&file), Some(3..=3));
+}
+
+#[tokio::test]
+async fn changes_are_those_of_the_repository_a_terminal_is_in() {
+    let tree = |folder: &str| format!("worktree {folder}\nHEAD aaa\nbranch refs/heads/main\n");
+    let exec = Exec::played(&json!([
+        { "words": ["--show-toplevel"], "in": "/beside/src", "stdout": "/beside\n" },
+        { "words": ["--show-toplevel"], "code": 128, "stderr": "fatal: not a git repository" },
+        { "words": ["worktree", "list"], "in": "/work", "stdout": tree("/work") },
+        { "words": ["worktree", "list"], "in": "/beside", "stdout": tree("/beside") },
+        { "words": ["refs/heads"], "stdout": "main\n" },
+        { "words": ["for-each-ref"] },
+        { "words": ["--cached"] },
+        { "words": ["--name-status"], "in": "/beside", "stdout": "M\0beside.rs\0" },
+        { "words": ["--numstat"], "in": "/beside", "stdout": "1\t1\tbeside.rs\0" },
+        { "words": ["sh"] },
+    ]));
+    let target = |folder: &str| Target {
+        key: folder.into(),
+        place: Place {
+            project_id: "prj".into(),
+            environment_id: "env".into(),
+            project: "h/work".into(),
+            key: folder.into(),
+            repositories: vec![Repository {
+                path: "/work".into(),
+                label: None,
+            }],
+            on: None,
+            wanted: folder.into(),
+            owners: vec![],
+        },
+        picked: None,
+        terminal: true,
+    };
+    let beside = read(&exec, &target("/beside/src")).await.unwrap();
+    assert_eq!(beside.branch.path, "/beside");
+    assert_eq!(beside.groups[0].files[0].path, "beside.rs");
+    assert_eq!(read(&exec, &target("/nowhere")).await.unwrap_err(), NO_REPOSITORY);
 }
 
 #[tokio::test]
