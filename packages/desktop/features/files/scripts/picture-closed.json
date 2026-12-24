@@ -55,23 +55,29 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-files",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "logo.svg",
+      "key": "panel-add-item2",
       "wait_s": 2
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "file-image",
+      "key": "logo.svg",
       "wait_s": 2
     },
     {
       "t": 2.1,
+      "type": "tap",
+      "key": "file-image",
+      "wait_s": 2
+    },
+    {
+      "t": 2.6,
       "type": "tap",
       "key": "image-preview-close",
       "wait_s": 2
