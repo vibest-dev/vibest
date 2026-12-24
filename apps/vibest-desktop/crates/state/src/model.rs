@@ -8,6 +8,7 @@ use vibest_api::types::{
 pub use vibest_api::types::SessionStatusStatus as AgentStatus;
 
 use crate::harness::HarnessList;
+use crate::machine_links::away;
 
 pub const NOT_CONNECTED: &str = "Not connected to vibest";
 pub const MODS_OUTDATED: &str = "The vibest mods need updating to match vibest";
@@ -204,18 +205,14 @@ pub fn is_connected(environment: &EnvironmentInfo) -> bool {
     environment.status == EnvironmentInfoStatus::Connected
 }
 
-/// Why another machine is not connected now, None while it is.
+/// That another machine is not connected now, in words for a person; None while it is.
 pub fn environment_down(state: &Watched, environment_id: &str) -> Option<String> {
-    let environment = state
-        .environments
-        .iter()
-        .find(|e| e.environment_id.as_str() == environment_id && !is_connected(e))?;
-    let status = || environment.status.to_string().replace('_', " ");
-    let why = environment.why.clone();
-    Some(why.unwrap_or_else(|| format!("{} is {}", environment.name.as_str(), status())))
+    let mut environments = state.environments.iter();
+    let environment = environments.find(|e| e.environment_id.as_str() == environment_id)?;
+    away(&state.environments, environment)
 }
 
-/// Why herdr-core does not show a session's terminal on this machine, as vibestd says it.
+/// Why herdr-core does not show a session's terminal on this machine.
 pub fn hidden_terminal_note(state: &Watched, session: &SessionInfo) -> Option<String> {
     let terminal = session.terminal.as_ref()?;
     let environment_id: &str = terminal.environment_id.as_deref().unwrap_or(&session.environment_id);
