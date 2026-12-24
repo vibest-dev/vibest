@@ -1,8 +1,6 @@
 //! The panel's Agents (herdr-app vibest-agents agents-panel.ts): those under the open conversation, each under the one
 //! that started it.
 
-use std::collections::HashMap;
-
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -11,7 +9,7 @@ use gpui_kit::{
     Render, StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_api::types::IssueInfo;
-use vibest_state::agent_tree::{AgentRow, agent_tree};
+use vibest_state::agent_tree::{AgentFolds, AgentRow, agent_tree};
 use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
@@ -40,9 +38,8 @@ const AGENT_TILE: f32 = 20.;
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.;
 const TAG_ICON: f32 = 12.;
-/// What the person folded (true) and opened, by session. Its name in state.json.
+/// The name of the folds in state.json.
 const FOLDS: &str = "agentFolds";
-type Folds = HashMap<String, bool>;
 
 pub const VIEW: Slot = Some(|store, _, cx| cx.new(|cx| Agents::new(store, cx)).into());
 
@@ -98,8 +95,8 @@ fn fold_button(row: &AgentRow, store: &Entity<Store>, cx: &App) -> AnyElement {
         .size(scaled(AGENT_TILE))
         .on_click(Store::on(store, move |store, cx| {
             cx.stop_propagation();
-            let mut folds: Folds = store.kept(FOLDS).unwrap_or_default();
-            folds.insert(key.clone(), !folded);
+            let mut folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();
+            folds.set(&key, !folded);
             store.keep(FOLDS, folds, cx);
         }))
         .test_support()
@@ -246,9 +243,9 @@ impl Render for Agents {
         let p = palette(cx);
         let store = self.store.read(cx);
         let state = &store.snapshot().state;
-        let folds: Folds = store.kept(FOLDS).unwrap_or_default();
+        let folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();
         let start_folded = settings::get(cx).helpers == Helpers::Folded;
-        let is_folded = |s: &Session| folds.get(&s.key()).copied().unwrap_or(start_folded);
+        let is_folded = |s: &Session| folds.is_folded(s, start_folded);
         let is_pinned = |s: &Session| store.terminals().is_some_and(|core| core.pinned(s.id()));
         let (cards, offline): (Vec<Div>, Vec<String>) = match store.group().zip(store.project()) {
             Some((group, data)) => (
