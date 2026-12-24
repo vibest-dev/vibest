@@ -193,6 +193,7 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
     col()
+        .key("empty-state")
         .w_full()
         .h_full()
         .center()
