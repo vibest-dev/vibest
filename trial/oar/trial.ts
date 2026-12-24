@@ -707,9 +707,9 @@ const point5 = async () => {
 
   await check("5", "SIGKILL of the host during a turn ends the agent too", async () => {
     const from = host.events().length
-    void host.say(`NAP ${script({ run: "sleep 300", then: "never" })}`).catch(() => undefined)
+    void host.say(`NAP ${script({ run: 'python3 -c "import time; time.sleep(300)"', then: "never" })}`).catch(() => undefined)
     await host.next("the tool call", from, (e) => e.kind === "tool_call_started")
-    await until("the command", () => table().some((r) => r.args === "sleep 300"))
+    await until("the command", () => table().some((r) => r.args.startsWith("python3 -c")))
     const before = below(host.pid)
     const at = Date.now()
     process.kill(host.pid, "SIGKILL")
@@ -801,6 +801,7 @@ const points: Record<string, () => Promise<void>> = {
 
 for (const [name, run] of Object.entries(points)) {
   if (agent === "grok" && !["1", "2", "6"].includes(name)) continue
+  if (process.env.TRIAL_POINTS && !process.env.TRIAL_POINTS.split(",").includes(name)) continue
 
   try {
     await run()
