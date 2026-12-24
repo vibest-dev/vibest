@@ -123,7 +123,7 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
         })
         .on_input_change(move |app: &mut App, _: &mut Tx| search(app, &changes))
         .on_input_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, &types, event, tx));
-    let count = (!find.field.text.is_empty()).then(|| text(count(progress)).font(META).color(p.muted));
+    let count = (!find.field.text.is_empty()).then(|| text(count(progress)).key("count").font(META).color(p.muted));
     let step = |older: bool| {
         let (label, turn, name) = match older {
             true => ("Older match", PI, "older"),
@@ -158,7 +158,14 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
         .preserve_focus_on_press(true)
         .child(field)
         .children(count)
-        .child(row().center_y().child(step(true)).child(step(false)).child(done));
+        .child(
+            row()
+                .key("steps")
+                .center_y()
+                .child(step(true))
+                .child(step(false))
+                .child(done),
+        );
     popover::raised(k, bar, RADIUS)
 }
 
