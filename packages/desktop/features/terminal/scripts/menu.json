@@ -1,0 +1,23 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "terminal-history",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "terminal-story",
+      "button": "secondary"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "terminal.find"
+    },
+    {
+      "t": 1,
+      "type": "type",
+      "text": "line 200"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"terminal-story-find\" and .focused)", "any(.elements[]; .text == \"1 match\")"]
+}

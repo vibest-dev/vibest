@@ -11,7 +11,7 @@ use crate::bidi::{bidi_row, bidi_shift_x};
 use crate::connection::Connection;
 use crate::files;
 use crate::keys::{Mods, mouse_mods};
-use crate::links::{self, Resolved, Target};
+use crate::links::{self, Target};
 use crate::session::{Event, Fit};
 use crate::vt::{LinkScan, Select, Spans, Vt};
 use crate::worker::Worker;
@@ -96,12 +96,6 @@ impl Pointer {
     }
 }
 
-/// Where a link leads.
-enum Link {
-    Place(Resolved),
-    Terminal(String),
-}
-
 impl Worker {
     pub(crate) fn pressed(&mut self, button: Button, clicks: u32, at: At, mods: Mods) {
         self.pointer.mods = mods;
@@ -113,10 +107,7 @@ impl Worker {
         if mods.follows_links()
             && let Some((link, _)) = self.link_at(at)
         {
-            self.shared.tell(match link {
-                Link::Place(place) => Event::Open(place),
-                Link::Terminal(address) => Event::Terminal(address),
-            });
+            self.shared.tell(link);
         } else if self.mouse(GHOSTTY_MOUSE_ACTION_PRESS, Some(button), at, mods) {
             // The program took the click: the old selection ends, so a copy can't repeat it.
             self.clear_selection();
@@ -256,7 +247,8 @@ impl Worker {
             .unwrap_or_default()
     }
 
-    fn link_at(&self, at: At) -> Option<(Link, Spans)> {
+    /// The link there, as what following it tells the window, and where it shows.
+    fn link_at(&self, at: At) -> Option<(Event, Spans)> {
         let (width, height) = self.fit?.cell;
         let (mut col, row) = ((at.x.max(0.0) / width) as u16, (at.y.max(0.0) / height) as u16);
         // The link is in logical columns, the pointer in visual ones.
@@ -269,16 +261,25 @@ impl Worker {
         }
         let remote = files::remote(&self.place.address);
         let resolve = |text: &str| links::resolve(text, self.folder.as_deref(), remote);
+        let leads = |text: &str, target| match target {
+            Target::Url => Event::Url(text.into()),
+            Target::File => Event::File(text.into()),
+        };
         let mut link = None;
         let hit = self.vt.link_at(col, row, |text, at, scan| {
+            // Nobody here can tell whether a file is on another machine: what reads like a path is a link there.
+            if scan == LinkScan::Unresolved && !remote {
+                return None;
+            }
             if let Some(range) = links::find(text, at) {
-                let place = resolve(&text[range.clone()]);
-                let leads = match scan {
-                    LinkScan::Plain => place.native.is_some(),
-                    LinkScan::Joined => matches!(place.native, Some(Target::File(_))),
+                let found = resolve(&text[range.clone()]);
+                let target = match scan {
+                    LinkScan::Plain => found,
+                    LinkScan::Joined => found.filter(|target| *target == Target::File),
+                    LinkScan::Unresolved => found.is_none().then_some(Target::File),
                 };
-                if leads {
-                    link = Some(Link::Place(place));
+                if let Some(target) = target {
+                    link = Some(leads(&text[range.clone()], target));
                     return Some(range);
                 }
             }
@@ -288,14 +289,11 @@ impl Worker {
             let range = links::word(text, at)?;
             let others = self.others.iter().map(String::as_str);
             let address = links::terminal_address(&text[range.clone()], &self.place.address, others)?;
-            link = Some(Link::Terminal(address));
+            link = Some(Event::Terminal(address));
             Some(range)
         })?;
         // OSC 8 bypasses text detection. The URI is already the full destination.
-        let link = link.or_else(|| {
-            let place = resolve(&hit.target);
-            place.native.is_some().then_some(Link::Place(place))
-        })?;
+        let link = link.or_else(|| Some(leads(&hit.target, resolve(&hit.target)?)))?;
         Some((link, hit.spans))
     }
 

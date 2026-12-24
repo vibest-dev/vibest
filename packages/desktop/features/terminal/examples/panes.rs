@@ -1,9 +1,10 @@
 //! Terminals of a herdr-core beside each other, in a window with nothing but them, until the app has tabs:
-//! `cargo run -p vibest-feature-terminal --example panes -- t1 t2`. HC_SOCKET says where the core listens.
+//! `target/debug/examples/panes t1 t2`, after `cargo build -p vibest-desktop -p vibest-feature-terminal --example panes`,
+//! which gives it the parts of Rune that the app has. HC_SOCKET says where the core listens.
 //!
 //! The first terminal has the left half. `--option none|left|right|both` says which Option key is Alt, which Cmd-1 to
 //! Cmd-4 change; `--contrast`, `--opacity` and `--window 1200x760` take numbers; `--rtl` draws Hebrew and Arabic from
-//! the right, `--ligatures` joins letters, and `--glass` shows what is behind the window at its edge. Cmd-D opens a question.
+//! the right, `--ligatures` joins letters if the `--font` can, and `--glass` shows what is behind the window at its edge. Cmd-D opens a question.
 
 #![allow(
     clippy::disallowed_methods,
@@ -13,7 +14,7 @@
 #[path = "../../../apps/desktop/src/fonts.rs"]
 mod fonts;
 
-use rune::{AppSpec, Cx, El, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
+use rune::{AppSpec, Cx, El, Family, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
 use rune_kit::KitCx as _;
 use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::{App, Builder, Command, Slot};
@@ -91,6 +92,7 @@ fn settings() -> Settings {
         right_to_left: has("--rtl"),
         font: Font {
             ligatures: has("--ligatures"),
+            family: after("--font").map_or(usual.font.family, Family::intern),
             ..usual.font
         },
         ..usual
@@ -156,7 +158,7 @@ fn main() {
         .keymap(keymap)
         .gpu_backend(GpuBackend::Metal)
         .lazy_pua_fonts(fonts::SYMBOLS)
-        .modifier_keys()
+        .standard_menus()
         .on_ime(on_ime)
         .on_focus(on_window_focus)
         .settle_ready(std::time::Duration::from_secs(5), ready)
