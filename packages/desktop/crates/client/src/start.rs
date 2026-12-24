@@ -2,7 +2,8 @@
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
 //! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, its
-//! `terminals` are what the programs in them wrote, by address, and its `settings` stand for settings.json.
+//! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, and
+//! its `settings` stand for settings.json.
 
 use std::fs::File;
 use std::path::Path;
@@ -54,6 +55,8 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let recorded = fixture
         .as_ref()
         .map(|fixture| serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
+    let listed = fixture.as_ref().and_then(|fixture| fixture.get("core"));
+    let listed = listed.filter(|listed| listed.is_array()).cloned();
     let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
     let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
     let settings = settings.transpose()?;
@@ -87,6 +90,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     }
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.recorded = recorded;
+    if let Some(listed) = listed {
+        store.play_terminals(&listed);
+    }
     store.restore(saved);
     Ok(Started {
         store,
