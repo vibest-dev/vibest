@@ -3,6 +3,7 @@ import { useLive } from "@vibest/app-api/context"
 import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
+import { limitText } from "@vibest/state/usage"
 import { STATUS_LABEL } from "@vibest/state/vibest-model"
 import {
   ColorDot,
@@ -27,6 +28,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  Stack,
   Text,
   ThemeToggle,
   ToastProvider,
@@ -39,7 +41,7 @@ import {
 import { FolderIcon, InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
 
 import { StatusWord } from "./common.tsx"
-import { projectLink, useGroups, useOpenAttention } from "./project-data.ts"
+import { projectLink, useGroups, useOpenAttention, useUsage } from "./project-data.ts"
 import { ProjectTabs } from "./project.tsx"
 
 function ProjectItem({ group, current }: { group: ProjectGroup; current: Current }) {
@@ -141,6 +143,23 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
   )
 }
 
+function Usage() {
+  return useUsage().map(({ environmentId, machine, harness, provider, limits }) => (
+    <Stack gap="xs" key={`${environmentId}:${harness}:${provider}`}>
+      <Text size="xs" weight="medium">
+        {[harness, provider, machine].filter(Boolean).join(" · ")}
+      </Text>
+      <Inline gap="sm" wrap>
+        {limits.map((limit) => (
+          <Text key={limit.window} size="xs" tone={limit.status === "limited" ? "warning" : "muted"}>
+            {limitText(limit)}
+          </Text>
+        ))}
+      </Inline>
+    </Stack>
+  ))
+}
+
 function Handle() {
   const { setOpenMobile } = useSidebar()
 
@@ -219,6 +238,7 @@ export function Shell() {
             <Projects current={{ project: current }} />
           </SidebarContent>
           <SidebarFooter>
+            <Usage />
             <ThemeToggle />
           </SidebarFooter>
         </Sidebar>
