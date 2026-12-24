@@ -3,7 +3,7 @@
 //! over its own connection, `keys` says when Option is Alt, macOS makes the characters of typed keys, a file can be dropped right
 //! after typing, a view attaches, also again, only once its pane is laid out, dropping it detaches it even while it
 //! attaches, its last screen stays until a new attach has succeeded, also after its core stopped, a right click is left to
-//! the element around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
+//! the element around it, and what only herdr-app's mods used, Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
 //!
 //! A pane showing one core terminal: bytes in from the core, frames drawn
 //! with GPUI, keys and mouse encoded by libghostty-vt and sent back.
@@ -16,7 +16,7 @@ use ghostty_sys::*;
 use gpui::prelude::FluentBuilder as _;
 use gpui::*;
 use gpui::base::input::{Input, InputEditorStyle, InputEvent, InputState};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -79,38 +79,10 @@ pub enum TerminalEvent {
     Peek(String),
     Link(links::Click),
     TitleChanged,
-    SelectionChanged,
-    /// History scroll position changed enough for mods that watch `panes().scroll`.
-    ScrollChanged,
     /// The program ended.
     Ended,
     /// Something the person asked for failed: an error toast.
     Notice { title: String, body: String },
-}
-
-/// Rows of scrollback history as Ghostty's scrollbar reports them. `from_bottom`
-/// is 0 when the viewport is at (or past) the end; absent on the alternate screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ScrollMetrics {
-    pub total: u64,
-    pub offset: u64,
-    pub len: u64,
-    pub from_bottom: u64,
-}
-
-impl ScrollMetrics {
-    pub fn json(self) -> Value {
-        json!({
-            "total": self.total,
-            "offset": self.offset,
-            "len": self.len,
-            "from_bottom": self.from_bottom,
-        })
-    }
-}
-
-fn scroll_state_changed(previous: Option<u64>, current: Option<u64>) -> bool {
-    previous.map(|n| n > 0) != current.map(|n| n > 0)
 }
 
 #[derive(Default)]
@@ -174,7 +146,6 @@ pub struct TerminalView {
     selecting: bool,
     /// That drag began with Shift+click on a selection: it moves the selection's end.
     extending: bool,
-    published_selection: Option<vt::SelectionPositions>,
     /// A scroll thumb drag is: the px into the thumb it was grabbed at.
     scrollbar_grab: Option<f32>,
     selection_pointer: Point<Pixels>,
@@ -215,8 +186,6 @@ pub struct TerminalView {
     search_task: Option<Task<()>>,
     /// Attached before, and attaching again.
     reattaching: bool,
-    /// Last observed distance; output only publishes transitions to/from the end.
-    published_from_bottom: Option<u64>,
     _render_hold: Option<(Instant, Task<()>)>,
     _reader: Option<Task<()>>,
 }
@@ -383,7 +352,6 @@ impl TerminalView {
             lost: false,
             selecting: false,
             extending: false,
-            published_selection: None,
             scrollbar_grab: None,
             selection_pointer: Point::default(),
             selection_scroll: None,
@@ -434,7 +402,6 @@ impl TerminalView {
             pending_search_nav: None,
             search_task: None,
             reattaching: false,
-            published_from_bottom: None,
             _render_hold: None,
             _reader: None,
         };
@@ -562,8 +529,6 @@ impl TerminalView {
                 if let Some(t) = attached.terminal.get("title").and_then(|t| t.as_str()).filter(|t| !t.is_empty()) {
                     self.set_title(t, cx);
                 }
-                self.published_selection = None;
-                cx.emit(TerminalEvent::SelectionChanged);
                 Some(attached.stream)
             }
             // Gone for good (removed, finished, unknown) versus a connection problem.
@@ -702,7 +667,6 @@ impl TerminalView {
             let title = if title.is_empty() { self.address.clone() } else { title };
             self.set_title(&title, cx);
         }
-        self.selection_changed(cx);
         if !open {
             cx.emit(TerminalEvent::Ended);
         }
@@ -719,7 +683,6 @@ impl TerminalView {
                 });
             })));
         }
-        self.publish_scroll_if_changed(cx);
         // Output in a terminal nobody sees doesn't redraw the window; it's
         // drawn fresh when shown again. Nor does output that changed nothing
         // on screen (an agent spinning its title).
@@ -757,25 +720,19 @@ impl TerminalView {
         }
     }
 
-    pub fn set_padding_extension(view: &Entity<Self>, extend: bool, cx: &mut App) -> Option<Rgb> {
-        let (background, redraw) = {
+    pub fn set_padding_extension(view: &Entity<Self>, extend: bool, cx: &mut App) {
+        let redraw = {
             let mut grid = view.read(cx).grid.borrow_mut();
             let changed = grid.padding.is_some() != extend;
             if changed {
                 grid.padding = extend.then(ProgramPadding::default);
             }
-            let redraw = changed && grid.vt.rendered_alt_screen();
-            (grid.padding.as_ref().and_then(|padding| padding.background), redraw)
+            changed && grid.vt.rendered_alt_screen()
         };
         if redraw {
             let id = view.entity_id();
             cx.defer(move |cx| cx.notify(id));
         }
-        background
-    }
-
-    pub fn program_background(&self) -> Option<Rgb> {
-        self.grid.borrow().padding.as_ref().and_then(|padding| padding.background)
     }
 
     /// The window puts this terminal on screen in the frame it's building.
@@ -842,7 +799,7 @@ impl TerminalView {
         cx.emit(TerminalEvent::Notice { title: "File drop unavailable".into(), body: body.into() });
     }
 
-    fn dropped_from_mod(&mut self, paths: &drag_paths::DraggedPaths, window: &mut Window, cx: &mut Context<Self>) {
+    fn dropped_inside(&mut self, paths: &drag_paths::DraggedPaths, window: &mut Window, cx: &mut Context<Self>) {
         match drag_paths::same_machine(paths, &self.address) {
             Ok(same) => {
                 self.focus.focus(window, cx);
@@ -994,44 +951,22 @@ impl TerminalView {
         self.grid.borrow().vt.selection_positions()
     }
 
-    fn selection_changed(&mut self, cx: &mut Context<Self>) {
-        let selection = self.selection();
-        if selection != self.published_selection {
-            self.published_selection = selection;
-            cx.emit(TerminalEvent::SelectionChanged);
-        }
+    /// Selects the cell, word or line the cursor is on.
+    pub fn select_at_cursor(&mut self, unit: &str, cx: &mut Context<Self>) -> Result<(), String> {
+        self.grid.borrow_mut().vt.select_at(None, unit)?;
+        self.copy_primary(cx);
+        cx.notify();
+        Ok(())
     }
 
-    pub fn selection_command(&mut self, name: &str, args: &serde_json::Value, cx: &mut Context<Self>) -> Result<(), String> {
+    /// Moves the end of the selection. Without one it starts at the cursor.
+    pub fn adjust_selection(&mut self, direction: &str, cx: &mut Context<Self>) -> Result<(), String> {
         let mut grid = self.grid.borrow_mut();
-        match name {
-            "terminal.select" => {
-                let at = match args.get("at") {
-                    None => None,
-                    Some(value) if value.as_str() == Some("cursor") => None,
-                    Some(value) => Some(serde_json::from_value::<vt::CellPosition>(value.clone())
-                        .map_err(|_| "terminal.select at is cursor or {row, col} with nonnegative whole numbers")?),
-                };
-                let mode = match args.get("mode") {
-                    None => "cell",
-                    Some(value) => value.as_str().ok_or("terminal.select mode is cell, word or line")?,
-                };
-                let to = args.get("to").map(|value| {
-                    serde_json::from_value::<vt::CellPosition>(value.clone())
-                        .map_err(|_| "terminal.select to is {row, col} with nonnegative whole numbers")
-                }).transpose()?;
-                grid.vt.select_at(at, to, mode)?;
-            }
-            "terminal.adjust_selection" => {
-                let direction = args.get("direction").and_then(serde_json::Value::as_str).ok_or("terminal.adjust_selection needs a direction")?;
-                grid.vt.adjust_selection(direction)?;
-            }
-            "terminal.clear_selection" => grid.vt.clear_selection(),
-            _ => unreachable!(),
+        if grid.vt.selection_positions().is_none() {
+            grid.vt.select_at(None, "cell")?;
         }
+        grid.vt.adjust_selection(direction)?;
         drop(grid);
-        self.selection_changed(cx);
-        self.publish_scroll_if_changed(cx);
         self.copy_primary(cx);
         cx.notify();
         Ok(())
@@ -1039,14 +974,12 @@ impl TerminalView {
 
     pub fn select_all(&mut self, cx: &mut Context<Self>) {
         self.grid.borrow_mut().vt.select_all();
-        self.selection_changed(cx);
         self.copy_primary(cx);
         cx.notify();
     }
 
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
         self.grid.borrow_mut().vt.clear_selection();
-        self.selection_changed(cx);
         cx.notify();
     }
 
@@ -1114,7 +1047,6 @@ impl TerminalView {
         if self.grid.borrow().vt.search_progress().complete {
             self.pending_search_nav = None;
             if self.grid.borrow_mut().vt.search_navigate(previous) {
-                self.publish_scroll_if_changed(cx);
                 cx.notify();
             }
         } else {
@@ -1149,7 +1081,6 @@ impl TerminalView {
                 let busy = !grid.vt.search_progress().complete || this.pending_search_nav.is_some();
                 drop(grid);
                 if changed {
-                    this.publish_scroll_if_changed(cx);
                     cx.notify();
                 }
                 Some(if busy { Duration::from_millis(33) } else { Duration::from_millis(200) })
@@ -1244,7 +1175,6 @@ impl TerminalView {
             g.vt.scroll_viewport(if up { -(n as isize) } else { n as isize });
         }
         drop(g);
-        self.publish_scroll_if_changed(cx);
         cx.notify();
     }
 
@@ -1259,32 +1189,7 @@ impl TerminalView {
             ScrollTarget::Bottom => g.vt.scroll_to_bottom(),
         }
         drop(g);
-        self.publish_scroll_if_changed(cx);
         cx.notify();
-    }
-
-    pub fn text_rows(&self, from: u64, count: u64) -> vt::TextRows {
-        self.grid.borrow().vt.text_rows(from, count)
-    }
-
-    /// History scroll metrics for mods (`panes().scroll`). None on the alternate screen.
-    pub fn scroll_metrics(&self) -> Option<ScrollMetrics> {
-        let g = self.grid.borrow();
-        if g.vt.alt_screen() {
-            return None;
-        }
-        let sb = g.vt.scrollbar();
-        let from_bottom = sb.total.saturating_sub(sb.offset.saturating_add(sb.len));
-        Some(ScrollMetrics { total: sb.total, offset: sb.offset, len: sb.len, from_bottom })
-    }
-
-    fn publish_scroll_if_changed(&mut self, cx: &mut Context<Self>) {
-        let from_bottom = self.scroll_metrics().map(|m| m.from_bottom);
-        let previous = self.published_from_bottom;
-        self.published_from_bottom = from_bottom;
-        if scroll_state_changed(previous, from_bottom) {
-            cx.emit(TerminalEvent::ScrollChanged);
-        }
     }
 
     /// The program tracks the mouse and Shift isn't held (Shift keeps the mouse Herdr's).
@@ -1425,7 +1330,6 @@ impl TerminalView {
                         g.vt.scroll_viewport(lines);
                         drop(g);
                         this.select(Select::Drag, this.selection_pointer, cx);
-                        this.publish_scroll_if_changed(cx);
                     }
                     true
                 }).unwrap_or(false);
@@ -1446,7 +1350,6 @@ impl TerminalView {
             self.extending = false;
             g.vt.clear_selection();
             drop(g);
-            self.selection_changed(cx);
             cx.notify();
         }
     }
@@ -1475,7 +1378,6 @@ impl TerminalView {
             g.vt.select(step, col, row, x, y, cw, height);
         }
         drop(g);
-        self.selection_changed(cx);
         if matches!(step, Select::Release) {
             if look::get().copy_on_select {
                 // Copy on select, as in Herdr.
@@ -1494,40 +1396,6 @@ pub enum ScrollTarget {
     Pages(f64),
     Top,
     Bottom,
-}
-
-pub fn scroll_target(args: &Value) -> Result<ScrollTarget, String> {
-    let given: Vec<&str> = ["lines", "pages", "to"].into_iter().filter(|key| is_given(args, key)).collect();
-    match given.as_slice() {
-        [] => Err("terminal.scroll needs one of lines, pages, to".into()),
-        ["lines"] => whole_lines_arg(args).map(ScrollTarget::Lines),
-        ["pages"] => pages_arg(args).map(ScrollTarget::Pages),
-        ["to"] => edge_arg(args),
-        _ => Err(format!("terminal.scroll takes one of lines, pages, to, not {}", given.join(" and "))),
-    }
-}
-
-fn is_given(args: &Value, key: &str) -> bool {
-    args.get(key).is_some_and(|value| !value.is_null())
-}
-
-fn whole_lines_arg(args: &Value) -> Result<isize, String> {
-    let value = &args["lines"];
-    value.as_i64().and_then(|lines| isize::try_from(lines).ok()).ok_or_else(|| format!("terminal.scroll lines is not a whole number: {value}"))
-}
-
-fn pages_arg(args: &Value) -> Result<f64, String> {
-    let value = &args["pages"];
-    value.as_f64().filter(|pages| pages.is_finite()).ok_or_else(|| format!("terminal.scroll pages is not a finite number: {value}"))
-}
-
-fn edge_arg(args: &Value) -> Result<ScrollTarget, String> {
-    let value = &args["to"];
-    match value.as_str() {
-        Some("top") => Ok(ScrollTarget::Top),
-        Some("bottom") => Ok(ScrollTarget::Bottom),
-        _ => Err(format!("terminal.scroll to is \"top\" or \"bottom\", not {value}")),
-    }
 }
 
 fn pages_to_lines(pages: f64, rows: u16) -> isize {
@@ -1580,7 +1448,7 @@ fn scrollbar_row_at(total: u64, len: u64, track: f32, min: f32, top: f32) -> usi
 /// A title as it's shown: an agent's spinner in front of it (`\u{2733} Fix the
 /// tests`, braille dots) is no part of it, nor braille dots after a short
 /// prefix (`\u{03c0} \u{2839} task`). Herdr draws its own, and a title that
-/// spins would redraw every mod that shows titles, 10 times a second.
+/// spins would redraw whatever shows titles, 10 times a second.
 pub(crate) fn shown_title(title: &str) -> std::borrow::Cow<'_, str> {
     use std::borrow::Cow;
     // Frames agents spin, not status icons (\u{2713} build stays): braille dots,
@@ -3137,7 +3005,6 @@ fn outside_find<A: Action>(
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.publish_scroll_if_changed(cx);
         let terminal_focused = self.focus.is_focused(window);
         if terminal_focused {
             self.search_keys = false;
@@ -3217,7 +3084,7 @@ impl Render for TerminalView {
                 }
             })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.dropped(paths.paths().to_vec(), cx)))
-            .on_drop(cx.listener(Self::dropped_from_mod))
+            .on_drop(cx.listener(Self::dropped_inside))
             .on_scroll(cx.listener(Self::scroll))
             .when(self.link.is_some(), |d| d.cursor_pointer())
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
@@ -3246,7 +3113,6 @@ impl Render for TerminalView {
                         g.vt.scroll_to_row(scrollbar_row_at(sb.total, sb.len, f32::from(track.size.height), min, top));
                     }
                     drop(g);
-                    this.publish_scroll_if_changed(cx);
                     cx.notify();
                     cx.stop_propagation();
                     return;
@@ -3337,7 +3203,6 @@ impl Render for TerminalView {
                                         let top = f32::from(ev.position.y - g.origin.y) - this.scrollbar_grab.unwrap_or(0.0);
                                         g.vt.scroll_to_row(scrollbar_row_at(sb.total, sb.len, track, min, top));
                                         drop(g);
-                                        this.publish_scroll_if_changed(cx);
                                         cx.notify();
                                         return;
                                     }
@@ -3577,7 +3442,7 @@ impl Focusable for TerminalView {
 
 #[cfg(test)]
 mod tests {
-    use super::{ScrollTarget, pages_to_lines, scroll_target, scroll_state_changed};
+    use super::pages_to_lines;
     use serde_json::{Value, json};
     use super::hc::Core;
 
@@ -3590,25 +3455,6 @@ mod tests {
             (&server).write_all(b"{\"result\":null}\n").unwrap();
         });
         Core::open(client).unwrap()
-    }
-
-    #[test]
-    fn scroll_refreshes_only_when_leaving_or_reaching_end_or_alternate_screen() {
-        for (previous, current, changed) in [
-            (Some(0), Some(10), true),
-            (Some(10), Some(0), true),
-            (Some(10), Some(20), false),
-            (Some(20), Some(10), false),
-            (Some(0), Some(0), false),
-            (Some(10), Some(10), false),
-            (Some(0), None, true),
-            (Some(10), None, true),
-            (None, Some(0), true),
-            (None, Some(10), true),
-            (None, None, false),
-        ] {
-            assert_eq!(scroll_state_changed(previous, current), changed, "{previous:?} -> {current:?}");
-        }
     }
 
     #[test]
@@ -3792,7 +3638,7 @@ mod tests {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
                 div().flex().flex_col().w(px(400.)).child(TextSelectionLayer)
                     .child(div().w_full().h(px(100.)).child(self.terminal.clone()))
-                    // Separate mod roots install layers on both sides of the terminal.
+                    // Separate roots install layers on both sides of the terminal.
                     .child(TextSelectionLayer)
                     .child(TextView::new(&self.text).scrollable(false).selectable(true))
                     .child(TextSelectionLayer)
@@ -4032,43 +3878,26 @@ mod tests {
     }
 
     #[gpui::test]
-    fn keyboard_selection_copies_through_the_existing_clipboard(cx: &mut gpui::TestAppContext) {
+    fn keyboard_selection_starts_at_the_cursor_and_copies(cx: &mut gpui::TestAppContext) {
         use gpui::*;
         let terminal = cx.new(|cx| super::TerminalView::attach(offline(), "t1".into(), (20, 3), cx));
         terminal.update(cx, |terminal, cx| {
             terminal.grid.borrow_mut().vt.write(b"hello world\r\nsecond line");
             cx.write_to_clipboard(ClipboardItem::new_string("untouched".into()));
-            terminal.selection_command("terminal.select", &serde_json::json!({"at": {"row": 0, "col": 1}, "mode": "line"}), cx).unwrap();
+            terminal.select_at_cursor("line", cx).unwrap();
             assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("untouched"));
-            #[cfg(target_os = "linux")]
-            assert_eq!(cx.read_from_primary().unwrap().text().as_deref(), Some("hello world"));
             assert!(terminal.copy(cx));
-            assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("hello world"));
-            terminal.selection_command("terminal.clear_selection", &serde_json::json!({}), cx).unwrap();
+            assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("second line"));
+
+            terminal.clear_selection(cx);
             assert!(!terminal.copy(cx));
-            assert!(terminal.selection_command("terminal.adjust_selection", &serde_json::json!({"direction": "left"}), cx).is_err());
-            for at in [serde_json::json!({"row": -1, "col": 0}), serde_json::json!({"row": 0.5, "col": 0}), serde_json::json!("viewport")] {
-                assert!(terminal.selection_command("terminal.select", &serde_json::json!({"at": at}), cx).is_err());
-            }
-            terminal.selection_command("terminal.select", &serde_json::json!({"at": "cursor"}), cx).unwrap();
+            terminal.adjust_selection("line_start", cx).unwrap();
+            terminal.adjust_selection("up", cx).unwrap();
             let selection = terminal.selection().unwrap();
             assert_eq!(selection.start, super::vt::CellPosition { row: 1, col: 11 });
-            assert_eq!(selection.end, selection.start);
-
-            let at = serde_json::json!({"row": 0, "col": 6});
-            let to = serde_json::json!({"row": 1, "col": 5});
-            terminal.selection_command("terminal.select", &serde_json::json!({"at": at, "to": to}), cx).unwrap();
-            let expected = super::vt::SelectionPositions {
-                start: super::vt::CellPosition { row: 0, col: 6 },
-                end: super::vt::CellPosition { row: 1, col: 5 },
-            };
-            assert_eq!(terminal.selection(), Some(expected));
-            for to in [serde_json::json!({"row": -1, "col": 0}), serde_json::json!({"row": 0.5, "col": 0}), serde_json::json!("cursor")] {
-                assert!(terminal.selection_command("terminal.select", &serde_json::json!({"to": to}), cx).is_err());
-                assert_eq!(terminal.selection(), Some(expected));
-            }
+            assert_eq!(selection.end, super::vt::CellPosition { row: 0, col: 0 });
             assert!(terminal.copy(cx));
-            assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("world\nsecond"));
+            assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some("hello world\nsecond line"));
         });
     }
 
@@ -4915,7 +4744,7 @@ mod tests {
         }
         vt.write(b"\x1b[1;5H\x1b[48;2;65;43;21m   \x1b[0m");
         assert_eq!(runs(&mut vt), full);
-        vt.select_at(Some(vt::CellPosition { row: 0, col: 0 }), None, "cell").unwrap();
+        vt.select_at(Some(vt::CellPosition { row: 0, col: 0 }), "cell").unwrap();
         assert!(vt.frame().rows[0][0].selection_bg.is_some());
         assert_eq!(runs(&mut vt), full);
 
@@ -5359,34 +5188,6 @@ mod tests {
         assert_eq!(super::display_update(&mut told, &theme, (17, 43)).unwrap()["cell"], serde_json::json!([17, 43]));
         theme.selection_bg = Rgb(7, 8, 9);
         assert!(super::display_update(&mut told, &theme, (17, 43)).is_none(), "local selection colors are not core display facts");
-    }
-
-    #[test]
-    fn scroll_takes_exactly_one_of_lines_pages_or_to() {
-        assert_eq!(scroll_target(&json!({ "lines": -5 })), Ok(ScrollTarget::Lines(-5)));
-        assert_eq!(scroll_target(&json!({ "pages": -0.5 })), Ok(ScrollTarget::Pages(-0.5)));
-        assert_eq!(scroll_target(&json!({ "to": "top" })), Ok(ScrollTarget::Top));
-        assert_eq!(scroll_target(&json!({ "to": "bottom", "terminal": "t1" })), Ok(ScrollTarget::Bottom));
-        assert_eq!(scroll_target(&json!({ "lines": null, "to": "top" })), Ok(ScrollTarget::Top), "null is omitted");
-    }
-
-    #[test]
-    fn scroll_names_missing_and_repeated_targets() {
-        let needs_one = "terminal.scroll needs one of lines, pages, to";
-        assert_eq!(scroll_target(&json!({})), Err(needs_one.into()));
-        assert_eq!(scroll_target(&json!({ "terminal": "t1", "lines": null })), Err(needs_one.into()));
-        assert_eq!(scroll_target(&json!({ "lines": 1, "to": "top" })), Err("terminal.scroll takes one of lines, pages, to, not lines and to".into()));
-        assert_eq!(scroll_target(&json!({ "lines": 1, "pages": 1, "to": "top" })), Err("terminal.scroll takes one of lines, pages, to, not lines and pages and to".into()));
-    }
-
-    #[test]
-    fn scroll_rejects_values_the_target_does_not_take() {
-        let error = |args: Value| scroll_target(&args).unwrap_err();
-        assert_eq!(error(json!({ "lines": 1.5 })), "terminal.scroll lines is not a whole number: 1.5");
-        assert_eq!(error(json!({ "lines": "5" })), "terminal.scroll lines is not a whole number: \"5\"");
-        assert_eq!(error(json!({ "pages": "half" })), "terminal.scroll pages is not a finite number: \"half\"");
-        assert_eq!(error(json!({ "to": "middle" })), "terminal.scroll to is \"top\" or \"bottom\", not \"middle\"");
-        assert_eq!(error(json!({ "to": 5 })), "terminal.scroll to is \"top\" or \"bottom\", not 5");
     }
 
     #[test]

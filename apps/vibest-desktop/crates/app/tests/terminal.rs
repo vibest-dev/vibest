@@ -52,12 +52,16 @@ fn next(core: &FakeCore, wanted: u8) -> Vec<u8> {
     }
 }
 
-fn first_row(view: &TerminalView) -> String {
-    let rows = view.text_rows(0, 1).rows;
-    rows.iter()
-        .flat_map(|row| &row.cells)
-        .map(|c| c.text.as_str())
-        .collect()
+/// Whether the terminal's text begins with `text`.
+fn shows(view: &Entity<TerminalView>, text: &str, cx: &mut VisualTestContext) -> bool {
+    let copied = view.update(cx, |view, cx| {
+        view.select_all(cx);
+        let copied = view.copy(cx).then(|| cx.read_from_clipboard()).flatten();
+        view.clear_selection(cx);
+        copied
+    });
+    let all = copied.and_then(|item| item.text());
+    all.is_some_and(|all| all.starts_with(text))
 }
 
 /// A window with an attached, focused terminal.
@@ -102,9 +106,7 @@ fn bytes_from_the_core_become_cells_and_keys_go_back(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
     let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
     core.send(CHANNEL, hc::DATA, "\x1b[31mhello\x1b[0m 世界".as_bytes());
-    until(cx, |cx| {
-        view.read_with(cx, |view, _| first_row(view).starts_with("hello 世界"))
-    });
+    until(cx, |cx| shows(&view, "hello 世界", cx));
     assert_eq!(next(&core, hc::CREDIT), 21u32.to_le_bytes());
 
     for (keys, bytes) in [
@@ -143,9 +145,7 @@ fn macos_makes_the_character_of_a_key_and_holding_it_repeats_that(cx: &mut TestA
 
     // A program that asks for every key as a report gets the key.
     core.send(CHANNEL, hc::DATA, b"\x1b[>9uready");
-    until(cx, |cx| {
-        view.read_with(cx, |view, _| first_row(view).starts_with("ready"))
-    });
+    until(cx, |cx| shows(&view, "ready", cx));
     assert!(!left_to_macos(&a, false, cx));
     assert_eq!(next(&core, hc::DATA), b"\x1b[97u");
 }
@@ -222,9 +222,7 @@ fn a_programs_question_is_answered_apart_from_typing(cx: &mut TestAppContext) {
         )
         .as_bytes(),
     );
-    until(cx, |cx| {
-        view.read_with(cx, |view, _| first_row(view).starts_with("ready"))
-    });
+    until(cx, |cx| shows(&view, "ready", cx));
     let answer = String::from_utf8(next(&core, hc::AUTOMATIC_INPUT)).unwrap();
     assert!(answer.contains("i=7") && answer.contains("OK"), "{answer:?}");
 }
@@ -288,11 +286,9 @@ fn a_pane_that_goes_while_its_terminal_attaches_leaves_no_viewer(cx: &mut TestAp
 fn the_last_screen_stays_until_the_terminal_is_back(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
     let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
-    let shows =
-        |cx: &mut VisualTestContext, text: &str| view.read_with(cx, |view, _| first_row(view).starts_with(text));
     let lost = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.lost);
     core.send(CHANNEL, hc::DATA, b"before");
-    until(cx, |cx| shows(cx, "before"));
+    until(cx, |cx| shows(&view, "before", cx));
     core.send(CHANNEL, hc::CLOSE, br#"{"reason":"server_stop"}"#);
     until(cx, lost);
     drop(core);
@@ -301,13 +297,13 @@ fn the_last_screen_stays_until_the_terminal_is_back(cx: &mut TestAppContext) {
     let (away, _fake) = FakeCore::open(&[], move |_| Err(refusal.clone()));
     view.update(cx, |view, cx| view.reattach(away, cx));
     until(cx, lost);
-    assert!(shows(cx, "before"));
+    assert!(shows(&view, "before", cx));
 
     let (back, fake) = FakeCore::open(&[], |_| Ok(json!({"channel": CHANNEL})));
     view.update(cx, |view, cx| view.reattach(back, cx));
     until(cx, |cx| view.read_with(cx, |view, _| view.is_attached()));
     fake.send(CHANNEL, hc::DATA, b"after");
-    until(cx, |cx| shows(cx, "after"));
+    until(cx, |cx| shows(&view, "after", cx));
 }
 
 #[gpui_kit::test]
@@ -315,9 +311,7 @@ fn copying_by_key_ends_the_selection(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
     let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
     core.send(CHANNEL, hc::DATA, b"hello");
-    until(cx, |cx| {
-        view.read_with(cx, |view, _| first_row(view).starts_with("hello"))
-    });
+    until(cx, |cx| shows(&view, "hello", cx));
     cx.simulate_keystrokes("cmd-a cmd-c");
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied.unwrap().trim_end(), "hello");

@@ -1,6 +1,6 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/vt.rs), Apache-2.0.
 //! Changed by vibest: the theme and settings come from `look`, the image crate decodes PNG, Option is always Alt, and
-//! Windows' key events and the Linux-only test are gone.
+//! Windows' key events, the Linux-only test and what only herdr-app's mods used are gone.
 //!
 //! The view's core terminal: libghostty-vt fed with the relayed bytes,
 //! read back as frames to draw, and asked to encode keys and mouse input.
@@ -14,33 +14,16 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellPosition {
     pub row: u32,
     pub col: u16,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SelectionPositions {
     pub start: CellPosition,
     pub end: CellPosition,
-}
-
-const MAX_TERMINAL_ROWS: u64 = 128;
-
-pub struct TextRows {
-    pub total: u64,
-    pub rows: Vec<TextRow>,
-}
-
-pub struct TextRow {
-    pub cells: Vec<TextCell>,
-    pub wrapped: bool,
-}
-
-pub struct TextCell {
-    pub text: String,
-    pub wide: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -1137,47 +1120,33 @@ impl Vt {
         Some(SelectionPositions { start: self.cell_position(&selection.start)?, end: self.cell_position(&selection.end)? })
     }
 
-    pub fn select_at(&mut self, at: Option<CellPosition>, to: Option<CellPosition>, mode: &str) -> Result<(), String> {
-        if !matches!(mode, "cell" | "word" | "line") {
-            return Err("terminal.select mode is cell, word or line".into());
-        }
+    /// Selects the cell, word or line at `at`, or at the cursor.
+    pub fn select_at(&mut self, at: Option<CellPosition>, mode: &str) -> Result<(), String> {
         let at = at.unwrap_or_else(|| self.cursor_position());
-        let reference = self.grid_ref(GHOSTTY_POINT_TAG_SCREEN, at.col, at.row).ok_or("terminal.select at is outside the screen and history")?;
+        let reference = self.grid_ref(GHOSTTY_POINT_TAG_SCREEN, at.col, at.row).ok_or("That cell is outside the screen and history")?;
         let mut selection = GhosttySelection {
             size: std::mem::size_of::<GhosttySelection>(), start: reference, end: reference, ..Default::default()
         };
-        let result = if let Some(to) = to {
-            selection.end = self.grid_ref(GHOSTTY_POINT_TAG_SCREEN, to.col, to.row)
-                .ok_or("terminal.select to is outside the screen and history")?;
-            if mode == "line" {
-                let last_col = self.cols.saturating_sub(1);
-                (selection.start.x, selection.end.x) = if at.row <= to.row { (0, last_col) } else { (last_col, 0) };
+        let result = match mode {
+            "cell" => GHOSTTY_SUCCESS,
+            "word" => {
+                let options = GhosttyTerminalSelectWordOptions { size: std::mem::size_of::<GhosttyTerminalSelectWordOptions>(), ref_: reference, ..Default::default() };
+                unsafe { ghostty_terminal_select_word(self.term, &options, &mut selection) }
             }
-            GHOSTTY_SUCCESS
-        } else {
-            match mode {
-                "word" => {
-                    let options = GhosttyTerminalSelectWordOptions { size: std::mem::size_of::<GhosttyTerminalSelectWordOptions>(), ref_: reference, ..Default::default() };
-                    unsafe { ghostty_terminal_select_word(self.term, &options, &mut selection) }
-                }
-                "line" => {
-                    let options = GhosttyTerminalSelectLineOptions { size: std::mem::size_of::<GhosttyTerminalSelectLineOptions>(), ref_: reference, semantic_prompt_boundary: true, ..Default::default() };
-                    unsafe { ghostty_terminal_select_line(self.term, &options, &mut selection) }
-                }
-                _ => GHOSTTY_SUCCESS,
+            "line" => {
+                let options = GhosttyTerminalSelectLineOptions { size: std::mem::size_of::<GhosttyTerminalSelectLineOptions>(), ref_: reference, semantic_prompt_boundary: true, ..Default::default() };
+                unsafe { ghostty_terminal_select_line(self.term, &options, &mut selection) }
             }
+            _ => return Err("The selection is a cell, word or line".into()),
         };
         if result == GHOSTTY_NO_VALUE {
             self.clear_selection();
             return Ok(());
         }
         if result != GHOSTTY_SUCCESS {
-            return Err("terminal.select could not select that cell".into());
+            return Err("That cell could not be selected".into());
         }
         unsafe { ghostty_terminal_set(self.term, GHOSTTY_TERMINAL_OPT_SELECTION, &selection as *const _ as *const c_void); }
-        if let Some(to) = to {
-            self.follow_selection_row(to.row);
-        }
         Ok(())
     }
 
@@ -1212,11 +1181,11 @@ impl Vt {
             "end" => GHOSTTY_SELECTION_ADJUST_END,
             "line_start" => GHOSTTY_SELECTION_ADJUST_BEGINNING_OF_LINE,
             "line_end" => GHOSTTY_SELECTION_ADJUST_END_OF_LINE,
-            _ => return Err("terminal.adjust_selection direction is left, right, up, down, page_up, page_down, home, end, line_start or line_end".into()),
+            _ => return Err("The selection moves left, right, up, down, page_up, page_down, home, end, line_start or line_end".into()),
         };
-        let mut selection = self.selection().ok_or("terminal.adjust_selection needs a selection")?;
+        let mut selection = self.selection().ok_or("Nothing is selected")?;
         if unsafe { ghostty_terminal_selection_adjust(self.term, &mut selection, adjustment) } != GHOSTTY_SUCCESS {
-            return Err("terminal.adjust_selection could not move the selection".into());
+            return Err("The selection could not move".into());
         }
         // Convert before installing the snapshot: any mutating call invalidates its refs.
         let end = self.cell_position(&selection.end).ok_or("selection end is outside the screen")?;
@@ -1413,36 +1382,6 @@ impl Vt {
     /// Whether the terminal wrapped screen row `y` onto the next.
     fn wraps(&self, y: u32) -> bool {
         self.grid_ref(GHOSTTY_POINT_TAG_SCREEN, 0, y).is_some_and(|r| row_wraps(&r))
-    }
-
-    pub fn text_rows(&self, from: u64, count: u64) -> TextRows {
-        let total = self.scrollbar().total;
-        let end = total.min(from.saturating_add(count.min(MAX_TERMINAL_ROWS)));
-        let rows = (from..end).map_while(|y| self.text_row(u32::try_from(y).ok()?)).collect();
-        TextRows { total, rows }
-    }
-
-    fn text_row(&self, y: u32) -> Option<TextRow> {
-        let mut reference = self.grid_ref(GHOSTTY_POINT_TAG_SCREEN, 0, y)?;
-        let wrapped = row_wraps(&reference);
-        let mut cells = Vec::with_capacity(self.cols as usize);
-        for x in 0..self.cols {
-            reference.x = x;
-            let mut cell: GhosttyCell = Default::default();
-            let mut width = GHOSTTY_CELL_WIDE_NARROW;
-            unsafe {
-                ghostty_grid_ref_cell(&reference, &mut cell);
-                ghostty_cell_get(cell, GHOSTTY_CELL_DATA_WIDE, &mut width as *mut _ as *mut c_void);
-            }
-            if matches!(width, GHOSTTY_CELL_WIDE_SPACER_HEAD | GHOSTTY_CELL_WIDE_SPACER_TAIL) {
-                continue;
-            }
-            cells.push(TextCell {
-                text: cell_grapheme(&reference),
-                wide: width == GHOSTTY_CELL_WIDE_WIDE,
-            });
-        }
-        Some(TextRow { cells, wrapped })
     }
 
     /// The text of screen row `y` and where each character shows.
@@ -2190,46 +2129,13 @@ mod tests {
     }
 
     #[test]
-    fn terminal_rows_read_history_graphemes_and_wrap_without_spacer_cells() {
-        let mut vt = Vt::new(5, 2);
-        vt.write("a\u{301}xyz界!\r\nlast".as_bytes());
-        let text = vt.text_rows(0, 2);
-        assert_eq!(text.total, 3);
-        let [head, tail] = text.rows.as_slice() else { panic!("expected two rows") };
-        assert!(head.wrapped);
-        assert!(!tail.wrapped);
-        let cells = |row: &TextRow| row.cells.iter().map(|c| (c.text.clone(), c.wide)).collect::<Vec<_>>();
-        assert_eq!(cells(head), [("a\u{301}".into(), false), ("x".into(), false), ("y".into(), false), ("z".into(), false)]);
-        assert_eq!(cells(tail), [("界".into(), true), ("!".into(), false), ("".into(), false), ("".into(), false)]);
-        assert!(vt.text_rows(3, 1).rows.is_empty());
-        assert!(vt.text_rows(0, 0).rows.is_empty());
-
-        vt.write(b"\x1b[?1049h\x1b[Halt");
-        let alt = vt.text_rows(0, 1);
-        assert_eq!(alt.total, 2);
-        assert_eq!(alt.rows[0].cells[0].text, "a");
-    }
-
-    #[test]
-    fn terminal_rows_cap_large_reads() {
-        let mut vt = Vt::new(10, 4);
-        for line in 0..200 {
-            vt.write(format!("{line:03}\r\n").as_bytes());
-        }
-        let result = vt.text_rows(20, u64::MAX);
-        assert_eq!(result.total, 201);
-        assert_eq!(result.rows.len(), MAX_TERMINAL_ROWS as usize);
-        assert_eq!(result.rows[0].cells[1].text, "2");
-    }
-
-    #[test]
     fn keyboard_selection_tracks_history_while_output_arrives() {
         let mut vt = Vt::new(20, 4);
         for line in 0..12 {
             vt.write(format!("line {line:02}\r\n").as_bytes());
         }
         assert_eq!(vt.cursor_position(), CellPosition { row: 12, col: 0 });
-        vt.select_at(None, None, "cell").unwrap();
+        vt.select_at(None, "cell").unwrap();
         vt.adjust_selection("left").unwrap();
         assert_eq!(vt.selection_positions().unwrap(), SelectionPositions {
             start: CellPosition { row: 12, col: 0 }, end: CellPosition { row: 11, col: 6 },
@@ -2255,44 +2161,7 @@ mod tests {
         assert_eq!(vt.selection_positions().unwrap().end, CellPosition { row: 12, col: 19 });
         vt.clear_selection();
         assert_eq!(vt.selection_positions(), None);
-        assert!(vt.adjust_selection("left").unwrap_err().contains("needs a selection"));
-    }
-
-    #[test]
-    fn exact_selection_reaches_into_history_and_follows_the_moving_end() {
-        let mut vt = Vt::new(20, 2);
-        vt.write(b"first\r\nsecond\r\nthird\r\nfourth");
-        let at = CellPosition { row: 3, col: 2 };
-        let to = CellPosition { row: 0, col: 2 };
-        vt.select_at(Some(at), Some(to), "word").unwrap();
-        assert_eq!(vt.selection_positions(), Some(SelectionPositions { start: at, end: to }));
-        assert_eq!(vt.selection_text().as_deref(), Some("rst\nsecond\nthird\nfou"));
-        assert_eq!(vt.scrollbar().offset, 0);
-        let invalid = CellPosition { row: 10, col: 0 };
-        assert!(vt.select_at(Some(at), Some(invalid), "cell").is_err());
-        assert_eq!(vt.selection_positions(), Some(SelectionPositions { start: at, end: to }));
-    }
-
-    #[test]
-    fn exact_line_selection_covers_physical_rows_in_either_direction() {
-        let mut vt = Vt::new(5, 4);
-        vt.write(b"abcdef\r\n\r\nlast");
-        let wrapped = CellPosition { row: 1, col: 0 };
-        let blank = CellPosition { row: 2, col: 1 };
-        vt.select_at(Some(wrapped), None, "line").unwrap();
-        assert_eq!(vt.selection_text().as_deref(), Some("abcdef"));
-        vt.select_at(Some(wrapped), Some(blank), "line").unwrap();
-        assert_eq!(vt.selection_positions(), Some(SelectionPositions {
-            start: wrapped, end: CellPosition { row: 2, col: 4 },
-        }));
-        vt.select_at(Some(blank), Some(wrapped), "line").unwrap();
-        assert_eq!(vt.selection_positions(), Some(SelectionPositions {
-            start: CellPosition { row: 2, col: 4 }, end: wrapped,
-        }));
-        vt.select_at(Some(blank), Some(blank), "line").unwrap();
-        assert_eq!(vt.selection_positions(), Some(SelectionPositions {
-            start: CellPosition { row: 2, col: 0 }, end: CellPosition { row: 2, col: 4 },
-        }));
+        assert!(vt.adjust_selection("left").unwrap_err().contains("Nothing is selected"));
     }
 
     #[test]
@@ -2300,7 +2169,7 @@ mod tests {
         let mut vt = Vt::new(20, 3);
         vt.write(b"first line\r\nsecond line\r\nthird");
         assert!(!vt.extend_selection(3, 1), "nothing to extend without a selection");
-        vt.select_at(Some(CellPosition { row: 0, col: 6 }), None, "cell").unwrap();
+        vt.select_at(Some(CellPosition { row: 0, col: 6 }), "cell").unwrap();
         assert!(vt.extend_selection(5, 1));
         assert_eq!(vt.selection_positions().unwrap(), SelectionPositions {
             start: CellPosition { row: 0, col: 6 }, end: CellPosition { row: 1, col: 5 },
@@ -2319,7 +2188,7 @@ mod tests {
         let mut vt = Vt::new(30, 3);
         vt.write("hello 日本語\r\nsecond line".as_bytes());
         let at = Some(CellPosition { row: 0, col: 1 });
-        vt.select_at(at, None, "word").unwrap();
+        vt.select_at(at, "word").unwrap();
         assert_eq!(vt.selection_text().as_deref(), Some("hello"));
         let word = vt.selection_positions();
         for _ in 0..2 {
@@ -2327,13 +2196,13 @@ mod tests {
             vt.select(Select::Release, 1, 0, 14.0, 5.0, 10.0, 60.0);
         }
         assert_eq!(vt.selection_positions(), word);
-        vt.select_at(at, None, "line").unwrap();
+        vt.select_at(at, "line").unwrap();
         assert_eq!(vt.selection_text().as_deref(), Some("hello 日本語"));
         let line = vt.selection_positions();
         vt.select(Select::Press, 1, 0, 14.0, 5.0, 10.0, 60.0);
         vt.select(Select::Release, 1, 0, 14.0, 5.0, 10.0, 60.0);
         assert_eq!(vt.selection_positions(), line);
-        vt.select_at(Some(CellPosition { row: 1, col: 0 }), None, "cell").unwrap();
+        vt.select_at(Some(CellPosition { row: 1, col: 0 }), "cell").unwrap();
         vt.adjust_selection("right").unwrap();
         assert_eq!(vt.selection_text().as_deref(), Some("se"));
         let frame = vt.frame();
@@ -2341,14 +2210,14 @@ mod tests {
         assert_eq!(frame.rows[1][1].painted_bg(), Some(theme().selection_bg));
         assert_ne!(frame.rows[1][2].painted_bg(), Some(theme().selection_bg));
         let selected = vt.selection_positions();
-        assert!(vt.select_at(Some(CellPosition { row: 100, col: 0 }), None, "cell").is_err());
-        assert!(vt.select_at(at, None, "invalid").is_err());
+        assert!(vt.select_at(Some(CellPosition { row: 100, col: 0 }), "cell").is_err());
+        assert!(vt.select_at(at, "invalid").is_err());
         assert!(vt.adjust_selection("word").is_err());
         assert_eq!(vt.selection_positions(), selected);
         vt.write(b"\x1b[?1049h\x1b[H");
         assert_eq!(vt.cursor_position().row, 0);
         assert_eq!(vt.selection_positions(), None);
-        vt.select_at(None, None, "cell").unwrap();
+        vt.select_at(None, "cell").unwrap();
         vt.adjust_selection("home").unwrap();
         assert_eq!(vt.selection_positions().unwrap().end.row, 0);
     }
