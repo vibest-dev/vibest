@@ -1,4 +1,4 @@
-//! From apps/vibest-desktop/crates/app/src/ui/panel/changes/read.rs.
+//! From apps/vibest-desktop/crates/app/src/ui/panel/changes/read.rs at c1ba40413.
 //!
 //! What git says about the branch the Changes page shows.
 
@@ -6,12 +6,16 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use vibest_state::changes::{
     BranchOption, ChangedFile, Commits, FileGroup, FileStatus, GroupKind, RepositoryBranches, Selection, Target,
-    branch_key, changed_files, file_groups, repository_options, shown_branch, untracked_files, worktree_of,
+    branch_key, changed_files, file_groups, repository_options, shown_branch, terminal_branch, untracked_files,
+    worktree_of,
 };
 use vibest_state::git_refs::{BASE_REFS, compare_base};
+use vibest_state::panel_tabs::file_name;
 use vibest_state::worktrees::{Repository, parse_worktrees};
 
 use crate::exec::{Command, Exec};
+
+pub const NO_REPOSITORY: &str = "Not a git checkout";
 
 /// The files git does not know, the first 500 with their lines: git starts anew for each. It ends with 1 for every file
 /// that is not empty.
@@ -97,13 +101,24 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     for repository in &place.repositories {
         lists.push(branches(exec, on, repository).await?);
     }
-    let options = options_of(&lists);
-    // A terminal may be in any folder of a worktree.
-    let worktree = worktree_of(&options, &place.wanted);
-    let wanted = worktree.as_deref().unwrap_or(&place.wanted);
-    let branch = shown_branch(&options, Some(wanted), target.picked.as_deref())
-        .ok_or("The project has no repository")?
-        .clone();
+    let picked = target.picked.as_deref();
+    let branch = if target.terminal {
+        let root = worktree_at(exec, on, &place.wanted).await;
+        if let Ok(root) = &root
+            && !options_of(&lists).iter().any(|option| option.key == *root)
+        {
+            lists.push(repository_at(exec, on, root).await?);
+        }
+        let shown = terminal_branch(&options_of(&lists), place, root.as_deref().ok(), picked).cloned();
+        shown.ok_or_else(|| root.err().unwrap_or_default())?
+    } else {
+        let options = options_of(&lists);
+        // A session may be in any folder of a worktree.
+        let worktree = worktree_of(&options, &place.wanted);
+        let wanted = worktree.as_deref().unwrap_or(&place.wanted);
+        let shown = shown_branch(&options, Some(wanted), picked).cloned();
+        shown.ok_or("The project has no repository")?
+    };
     let git = Git {
         exec,
         on,
@@ -155,6 +170,32 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
 
 fn options_of(lists: &[RepositoryBranches]) -> Vec<BranchOption> {
     lists.iter().flat_map(|list| repository_options(list, &[])).collect()
+}
+
+/// The worktree a folder is in, or why there is none.
+async fn worktree_at(exec: &Exec, on: Option<&str>, folder: &str) -> Result<String, String> {
+    let top = exec.git(on, folder, &["rev-parse", "--show-toplevel"]).await;
+    let top = top.map(|top| top.trim_end_matches('\n').to_string());
+    top.map_err(|problem| match problem.contains("not a git repository") {
+        true => NO_REPOSITORY.into(),
+        false => problem,
+    })
+}
+
+/// The repository of a worktree that the project does not have.
+async fn repository_at(exec: &Exec, on: Option<&str>, worktree: &str) -> Result<RepositoryBranches, String> {
+    let repository = Repository {
+        path: worktree.into(),
+        label: Some(file_name(worktree).into()),
+    };
+    let mut list = branches(exec, on, &repository).await?;
+    // Git names the worktree of a submodule by its git folder.
+    if !list.worktrees.iter().any(|tree| tree.path == worktree)
+        && let Some(main) = list.worktrees.first_mut()
+    {
+        main.path = worktree.into();
+    }
+    Ok(list)
 }
 
 async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Result<RepositoryBranches, String> {
