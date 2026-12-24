@@ -20,6 +20,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use super::super::no_folder;
+use super::drag::draggable;
 use super::folder::{Folder, PER_FOLDER};
 use super::menu::tree_actions;
 use super::status::{status_color, status_letter};
@@ -217,10 +218,11 @@ impl FileTree {
         let none = found.is_empty();
         let rows = found.into_iter().map(|path| {
             let on = open_path.as_deref() == Some(path.as_str());
-            let menu = (self.store.clone(), folder.root().file(&path), path.clone());
+            let file = folder.root().file(&path);
+            let menu = (self.store.clone(), file.clone(), path.clone());
             let (store, folder, target) = (self.store.clone(), self.folder.clone(), path.clone());
             let (parent, _) = path.rsplit_once('/').unwrap_or_default();
-            ListItem::new(id(format!("filter-{path}")))
+            draggable(ListItem::new(id(format!("filter-{path}"))), &file)
                 .selected(on)
                 .h(scaled(ROW))
                 .px(scaled(8.))
@@ -378,7 +380,8 @@ fn row(
         ),
         (None, None) => None,
     };
-    ListItem::new(id(format!("file-{path}")))
+    let file = folder.read(cx).root().file(&path);
+    draggable(ListItem::new(id(format!("file-{path}"))), &file)
         .h(scaled(ROW))
         .pl(scaled(10. + entry.depth() as f32 * INDENT))
         .pr(scaled(8.))

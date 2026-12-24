@@ -1,6 +1,7 @@
 //! The Files page: the open file, its path and actions, and the folder it is in.
 
 mod breadcrumbs;
+pub mod drag;
 mod empty;
 pub mod folder;
 pub mod link;

@@ -23,11 +23,12 @@ use vibest_state::changes::{
     shown_patch, target_of,
 };
 use vibest_state::comments::{Line, shown_lines};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::worktrees::OwnerSession;
 
 use self::comments::Comments;
 use self::read::{Read, read};
+use super::files::drag::draggable;
 use super::files::{on_screen, status_color, status_letter};
 use super::no_folder;
 use crate::exec::Exec;
@@ -574,7 +575,21 @@ impl Changes {
                     .test_support()
             }))
             .children(line_counts(file.stat.add, file.stat.del, cx));
+        let row = match self.on_disk(file) {
+            Some(there) => draggable(row, &there),
+            None => row,
+        };
         tip(row, file.path.clone()).test_support()
+    }
+
+    /// Where a changed file is; None on a branch without a folder, and for a deleted file.
+    fn on_disk(&self, file: &ChangedFile) -> Option<PanelFile> {
+        let read = self.read.as_ref().filter(|read| read.branch.reference.is_none())?;
+        (file.status != FileStatus::Deleted).then(|| PanelFile {
+            path: format!("{}/{}", read.branch.path, file.path),
+            on: read.on.clone(),
+            ..PanelFile::default()
+        })
     }
 
     /// The open file: its state, its path and its diff.
