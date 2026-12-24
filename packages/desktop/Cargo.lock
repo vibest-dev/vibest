@@ -1187,6 +1187,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
+dependencies = [
+ "rune",
+]
+
+[[package]]
+name = "rune-highlights"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
+dependencies = [
+ "js-sys",
+ "procwatch",
+ "rune-core",
+ "rune-unicode",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "rune-host"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
@@ -1257,6 +1278,20 @@ source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50ea
 name = "rune-justify"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
+
+[[package]]
+name = "rune-kit-core"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
+dependencies = [
+ "procwatch",
+ "rune",
+ "rune-core",
+ "rune-headless",
+ "rune-highlights",
+ "rune-motion",
+ "rune-unicode",
+]
 
 [[package]]
 name = "rune-layout"
@@ -2101,6 +2136,7 @@ name = "vibest-desktop"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "serde_json",
  "vibest-client",
  "vibest-feature-alerts",
@@ -2278,6 +2314,11 @@ name = "vibest-ui"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "serde_json",
+ "vibest-api",
+ "vibest-kernel",
+ "vibest-state",
 ]
 
 [[package]]

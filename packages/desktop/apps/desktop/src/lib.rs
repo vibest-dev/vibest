@@ -4,16 +4,24 @@
 
 mod fonts;
 
-use rune::tok::{self, type_};
-use rune::{App, AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
+use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
+use rune_kit::KitCx as _;
 use serde_json::Value;
+use vibest_kernel::{App, Builder, Slot};
+use vibest_ui::{look, stories, style};
 
 const WINDOW: (f32, f32) = (1200.0, 760.0);
 const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 
-struct Desktop {
-    fixture: Option<Value>,
+/// What the application is put together from.
+const PARTS: &[fn(&mut Builder)] = &[vibest_ui::register, window];
+
+/// The state fixture that is played instead of a vibestd.
+static FIXTURE: Slot<Option<Value>> = Slot::new();
+
+fn window(app: &mut Builder) {
+    app.slot(&FIXTURE);
 }
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
@@ -25,9 +33,17 @@ pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
+        scenes: stories::STORIES,
+        setup: Some(App::start),
+        poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", WINDOW, view)
     };
-    App::new_with(spec, move || Desktop { fixture })
+    let app = move || {
+        let mut app = App::new(PARTS);
+        app[&FIXTURE] = fixture;
+        app
+    };
+    rune::App::new_with(spec, app)
         .gpu_backend(GpuBackend::Metal)
         .lazy_pua_fonts(fonts::SYMBOLS)
         .titlebar(Titlebar::new(TITLEBAR))
@@ -57,19 +73,34 @@ fn fixture(args: &[String]) -> Result<Option<Value>, String> {
         .map_err(|error| format!("{path}: {error}"))
 }
 
-fn view(desktop: &Desktop, cx: &mut Cx<Desktop>) -> El {
-    let theme = tok::theme(cx.system_dark());
-    let played = desktop
-        .fixture
+fn view(app: &App, cx: &mut Cx<App>) -> El {
+    look::wear(app, cx, |cx| {
+        let k = cx.kit();
+        let mut over = vec![];
+        let page = match stories::shown(app) {
+            Some(story) => story(app, cx, &mut over),
+            None => page(app, cx),
+        };
+        col()
+            .w_full()
+            .h_full()
+            .fill(k.c.bg_base)
+            .child(page)
+            .children(over)
+            .children(app.layers(cx))
+    })
+}
+
+fn page(app: &App, cx: &mut Cx<App>) -> El {
+    let played = app[&FIXTURE]
         .as_ref()
         .and_then(|fixture| fixture["description"].as_str());
-    col().w_full().h_full().center().fill(theme.bg).child(
-        text(played.unwrap_or("Vibest"))
-            .max_w(480.0)
-            .wrap()
-            .font(type_::BODY)
-            .color(theme.text),
-    )
+    let words = text(played.unwrap_or("Vibest"))
+        .max_w(480.0)
+        .wrap()
+        .font(style::BODY)
+        .color(cx.kit().c.text_base);
+    col().w_full().h_full().center().child(words)
 }
 
 #[cfg(test)]

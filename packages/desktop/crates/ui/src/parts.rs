@@ -1,0 +1,257 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs at 1761c6f50; changed: Rune's elements, and
+//! its kit for the buttons. The project tiles, the rows of tabs and the window's bars are not here.
+//!
+//! The pieces the pages share.
+
+use std::f32::consts::FRAC_PI_2;
+
+use rune::{Color, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
+use vibest_state::file_meta::{FileVisualKind, file_visual};
+use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
+
+use crate::icons;
+use crate::motion;
+use crate::style::{
+    BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, RADIUS,
+    RADIUS_SMALL, ROW_HEIGHT, TITLE,
+};
+use crate::theme::Palette;
+
+/// A rounded pane on the chrome.
+pub fn pane(p: &Palette) -> El {
+    col()
+        .h_full()
+        .min_w(0.0)
+        .fill(p.background)
+        .radius(RADIUS)
+        .border(1.0, p.border)
+        .clip_rounded(RADIUS)
+}
+
+/// A square button with an icon in it; `on` shows it pressed.
+pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
+    IconButton::new(glyph)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(label)
+        .pressed(on)
+}
+
+/// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
+pub fn pill(label: impl Into<String>, primary: bool) -> Button {
+    let button = Button::new(label).control_size(ControlSize::Small);
+    match primary {
+        true => solid(button),
+        false => button.variant(ButtonVariant::Outline),
+    }
+}
+
+/// Makes a button solid ink on paper.
+pub fn solid(button: Button) -> Button {
+    button.variant(ButtonVariant::Contrast).skin_with(|skin| ButtonSkin {
+        sheen: None,
+        shadows: vec![],
+        ..skin
+    })
+}
+
+/// Makes a button the one that ends or deletes something.
+pub fn danger(button: Button, k: &Kit) -> Button {
+    let fill = k.c.danger.bg;
+    button.variant(ButtonVariant::Danger).skin_with(move |skin| ButtonSkin {
+        fill,
+        shadows: vec![],
+        ..skin
+    })
+}
+
+/// The chevron of a fold, which turns as the fold opens.
+pub fn chevron(open: bool, p: &Palette) -> El {
+    icon(&icons::CHEVRON_RIGHT, INLINE_ICON)
+        .color(p.dim)
+        .rotate(if open { FRAC_PI_2 } else { 0.0 })
+        .rotate_motion(motion::glide(motion::BASE))
+}
+
+/// A machine's icon, by its kind.
+pub fn machine_icon(kind: EnvironmentInfoKind) -> &'static Icon {
+    match kind {
+        EnvironmentInfoKind::Server => &icons::SERVER,
+        EnvironmentInfoKind::Desktop => &icons::MONITOR,
+        EnvironmentInfoKind::Linux => &icons::MACHINE_LINUX,
+        EnvironmentInfoKind::Cloud => &icons::MACHINE_CLOUD,
+        EnvironmentInfoKind::Laptop => &icons::MACHINE_LAPTOP,
+        EnvironmentInfoKind::MacMini => &icons::MACHINE_MAC_MINI,
+        EnvironmentInfoKind::MacStudio => &icons::MACHINE_MAC_STUDIO,
+    }
+}
+
+const TURN: f32 = 1.2;
+const STEPS_A_SECOND: f32 = 10.0;
+const WAVE: &[(f32, f32)] = &[(0.0, 1.0), (0.25, 0.6), (0.5, 0.2), (0.75, 0.6), (1.0, 1.0)];
+static DOTS: [DotCycleDot; 9] = {
+    const fn dot(row: usize, column: usize) -> DotCycleDot {
+        DotCycleDot {
+            x: 3.0 * column as f32,
+            y: 3.0 * row as f32,
+            size: 2.0,
+            radius: 1.0,
+            still: 0.6,
+            cycle: Some(Cycle {
+                period: TURN,
+                phase: (row + column) as f32 / 5.0,
+                stops: WAVE,
+                still: 0.6,
+                fps: STEPS_A_SECOND,
+            }),
+        }
+    }
+    [
+        dot(0, 0),
+        dot(0, 1),
+        dot(0, 2),
+        dot(1, 0),
+        dot(1, 1),
+        dot(1, 2),
+        dot(2, 0),
+        dot(2, 1),
+        dot(2, 2),
+    ]
+};
+
+/// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
+pub fn working_mark(p: &Palette) -> El {
+    el().size(8.0, 8.0).dot_cycle(DotCycle {
+        view: 8.0,
+        color: p.working,
+        fps: STEPS_A_SECOND,
+        dots: &DOTS,
+        essential: false,
+    })
+}
+
+/// The colour a status is drawn in.
+pub fn tone(status: AgentStatus, p: &Palette) -> Color {
+    match status_tone(status) {
+        "working" => p.working,
+        "blocked" => p.blocked,
+        "done" => p.done,
+        "idle" => p.idle,
+        _ => p.unknown,
+    }
+}
+
+/// A status word such as Done, in its colour, with the moving mark before Working; nothing for a status that shows none.
+pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
+    let label = status_label_of(status)?;
+    let mark = (status == AgentStatus::Working).then(|| working_mark(p));
+    Some(
+        row()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .children(mark)
+            .child(text(label).font(META).color(tone(status, p))),
+    )
+}
+
+/// A page with nothing to show: what it is, and what to do about it.
+pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
+    col()
+        .w_full()
+        .h_full()
+        .center()
+        .gap(INLINE_GAP)
+        .child(text(title).font(TITLE).color(p.foreground))
+        .child(text(description).font(META).color(p.muted))
+}
+
+/// The heading of a group in a list.
+pub fn section_label(label: &str, tone: Color) -> El {
+    row()
+        .h(ROW_HEIGHT)
+        .px(CARD_INSET_X)
+        .center_y()
+        .child(text(label).font(META_MEDIUM).color(tone).truncate())
+}
+
+/// A surface that stands out from its pane.
+pub fn raised(el: El, p: &Palette) -> El {
+    el.radius(RADIUS).border(1.0, p.border).fill(p.selected)
+}
+
+pub fn card(p: &Palette) -> El {
+    raised(col(), p).px(CARD_INSET_X).py(CARD_INSET_Y)
+}
+
+/// What a button or a tag on a hovered surface turns to under the pointer.
+pub fn hover_fill(p: &Palette) -> Color {
+    p.border.alpha(0.5)
+}
+
+/// An issue status's icon in its colour.
+pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
+    let (glyph, tone) = match status {
+        IssueStatus::Backlog => (&icons::STATUS_BACKLOG, p.issue_backlog),
+        IssueStatus::Todo => (&icons::STATUS_TODO, p.issue_todo),
+        IssueStatus::InProgress => (&icons::STATUS_IN_PROGRESS, p.issue_in_progress),
+        IssueStatus::InReview => (&icons::STATUS_IN_REVIEW, p.issue_in_review),
+        IssueStatus::Blocked => (&icons::STATUS_BLOCKED, p.issue_blocked),
+        IssueStatus::Done => (&icons::STATUS_DONE, p.issue_done),
+        IssueStatus::Canceled => (&icons::STATUS_CANCELED, p.issue_canceled),
+    };
+    icon(glyph, size).color(tone)
+}
+
+/// A colour the shared state names, such as a file kind's.
+pub fn themed(color: ThemeColor, p: &Palette) -> Color {
+    match color {
+        ThemeColor::Ansi1 => p.ansi[1],
+        ThemeColor::Ansi2 => p.ansi[2],
+        ThemeColor::Ansi3 => p.ansi[3],
+        ThemeColor::Ansi4 => p.ansi[4],
+        ThemeColor::Ansi5 => p.ansi[5],
+        ThemeColor::Ansi6 => p.ansi[6],
+        ThemeColor::Muted => p.muted,
+    }
+}
+
+/// As wide as the letters of a Markdown file, the widest there are.
+const FILE_MARK: f32 = 19.0;
+
+/// A file's kind before its name: its letters, or a sign for a picture and for settings.
+pub fn file_glyph(path: &str, p: &Palette) -> El {
+    let visual = file_visual(path);
+    let room = row().w(FILE_MARK).center();
+    if visual.kind == FileVisualKind::File {
+        return room.child(icon(&icons::FILE, INLINE_ICON).color(p.muted));
+    }
+    let mark = match visual.badge {
+        Some("CFG") => "≡",
+        Some(badge) => badge,
+        None => "▧",
+    };
+    room.child(text(mark).font(META_MEDIUM).color(themed(visual.color, p)))
+}
+
+const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);
+
+/// A file's kind as a small label on its colour; a `compact` one fits a row.
+pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
+    let visual = file_visual(path);
+    let tone = themed(visual.color, p);
+    let (width, height) = if compact { (26.0, 18.0) } else { (28.0, 20.0) };
+    let badge = row().h(height).min_w(width).center();
+    if visual.kind == FileVisualKind::File {
+        return badge.child(icon(&icons::FILE, INLINE_ICON).color(tone));
+    }
+    let letters = text(visual.badge.unwrap_or("IMG")).font(FILE_KIND).color(tone);
+    badge.px(3.0).radius(RADIUS_SMALL).fill(tone.alpha(0.12)).child(letters)
+}
+
+/// What a page of the panel says when it has nothing to show.
+pub fn pane_text(words: &str, p: &Palette) -> El {
+    col()
+        .padding(EDGE)
+        .child(text(words).font(BODY).color(p.muted).wrap().w_full())
+}
