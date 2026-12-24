@@ -24,6 +24,7 @@ use vibest_state::changes::{
     shown_patch,
 };
 use vibest_state::comments::{Line, shown_lines};
+use vibest_state::model::ThemeColor;
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::worktrees::OwnerSession;
 
@@ -37,6 +38,7 @@ use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{
     BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, color, palette, scaled,
+    themed,
 };
 use crate::terminal::look;
 use crate::ui::Slot;
@@ -269,13 +271,17 @@ impl Changes {
         };
         let exec = self.exec.clone();
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let mut patches = read
-                .patches(&exec, HashSet::from([open.clone()]))
-                .await
-                .unwrap_or_default();
+            let patches = read.patches(&exec, HashSet::from([open.clone()])).await;
             let _ = this.update(cx, |this, cx| {
-                this.forget_seen(&patches, cx);
-                this.show_patch(patches.remove(&open).unwrap_or_default(), cx);
+                this.loading = None;
+                match patches {
+                    Ok(mut patches) => {
+                        this.forget_seen(&patches, cx);
+                        this.show_patch(patches.remove(&open).unwrap_or_default(), cx);
+                    }
+                    Err(problem) => this.shown.problem = Some(unreadable("this diff", &problem)),
+                }
+                cx.notify();
             });
         }));
     }
@@ -475,11 +481,25 @@ impl Changes {
             (None, ..) => no_folder(self.store.read(cx))
                 .unwrap_or_else(|| "Open a project to see its changes".into())
                 .into(),
-            (_, Some(problem), None) => format!("Can't read this branch's changes. {}", problem.trim()).into(),
+            (_, Some(problem), None) => unreadable("this branch's changes", problem),
             (_, _, None) => "Loading changes…".into(),
             (_, _, Some(read)) if read.base.is_none() => NO_BASE.into(),
             _ => "No changes on this branch".into(),
         }
+    }
+
+    /// Says that the files below are those of the last time git answered.
+    fn stale(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let problem = self.problem.as_ref().filter(|_| self.read.is_some())?;
+        let line = div()
+            .id("changes-stale")
+            .flex_none()
+            .px(scaled(EDGE + CONTROL_INSET_X))
+            .py(scaled(INLINE_GAP_TIGHT))
+            .text_size(scaled(META))
+            .text_color(themed(ThemeColor::Ansi3, palette(cx)))
+            .child(format!("These changes may be out of date. {}", problem.trim()));
+        Some(line.test_support())
     }
 
     fn rows(&self) -> Vec<Row> {
@@ -653,6 +673,7 @@ impl Changes {
             FileStatus::Conflicted => "Unmerged",
         };
         let note = match (&self.shown.problem, self.shown.more) {
+            _ if self.loading.is_some() => Some("Loading this diff…".into()),
             (Some(problem), _) => Some(problem.clone()),
             (None, 0) => None,
             (None, more) => Some(format!("… {more} more lines").into()),
@@ -702,12 +723,15 @@ impl Changes {
             )
             .children(note.map(|note| {
                 div()
+                    .id("diff-note")
+                    .aria_label(note.clone())
                     .flex_none()
                     .px(scaled(EDGE + CONTROL_INSET_X))
                     .py(scaled(INLINE_GAP_TIGHT))
                     .text_size(scaled(META))
                     .text_color(color(p.dim))
                     .child(note)
+                    .test_support()
             }))
     }
 }
@@ -721,7 +745,8 @@ impl Render for Changes {
             .size_full()
             .min_h_0()
             .text_size(scaled(BODY))
-            .child(self.header(cx));
+            .child(self.header(cx))
+            .children(self.stale(cx));
         if rows.is_empty() {
             let note = div()
                 .flex_1()
@@ -767,6 +792,10 @@ impl Render for Changes {
         .children(self.comments_bar(cx))
         .children(self.commit_bar(cx))
     }
+}
+
+fn unreadable(what: &str, problem: &str) -> SharedString {
+    format!("Can't read {what}. {}", problem.trim()).into()
 }
 
 /// "+3" and "−1"; a file without either shows neither.

@@ -31,6 +31,8 @@ struct Repo {
     staged: &'static str,
     /// The patch of src/a.rs, which is edited.
     edited: String,
+    /// Git answers nothing but an error.
+    refused: bool,
 }
 
 /// Git in that repository, and a way to change it.
@@ -39,12 +41,20 @@ fn repository() -> (Arc<Mutex<Repo>>, Exec) {
         branch: "feature",
         staged: "src/staged.rs",
         edited: PATCH.into(),
+        refused: false,
     }));
     let now = repo.clone();
     (repo, Exec::fake(move |command| answer(&now.lock().unwrap(), command)))
 }
 
 fn answer(repo: &Repo, command: &Command) -> Output {
+    if repo.refused {
+        return Output {
+            code: Some(128),
+            stderr: "fatal: not now".into(),
+            ..Output::default()
+        };
+    }
     let folder = command.cwd.as_deref().unwrap_or_default();
     let argv: Vec<&str> = command.argv.iter().map(String::as_str).collect();
     let is = |word: &str| argv.contains(&word);
@@ -201,6 +211,27 @@ fn each_group_lists_its_files_and_folds(cx: &mut TestAppContext) {
     click(cx, window, "change-Unstaged-src/a.rs");
     click(cx, window, "changes-refresh");
     until(cx, window, |window| window.find_all("source").is_empty());
+}
+
+#[gpui_kit::test]
+fn what_git_refuses_is_said_beside_the_files_of_the_last_time(cx: &mut TestAppContext) {
+    let (repo, exec) = repository();
+    let (window, ..) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
+    until(cx, window, |window| shows(window, "change-Commits-README.md"));
+    repo.lock().unwrap().refused = true;
+    click(cx, window, "change-Commits-README.md");
+    until(cx, window, |window| {
+        says(window, "diff-note", "Can't read this diff. fatal: not now")
+    });
+    click(cx, window, "changes-refresh");
+    until(cx, window, |window| {
+        shows(window, "changes-stale") && shows(window, "change-Commits-README.md")
+    });
+    repo.lock().unwrap().refused = false;
+    click(cx, window, "changes-refresh");
+    until(cx, window, |window| {
+        !shows(window, "changes-stale") && !window.find_all("source").is_empty()
+    });
 }
 
 #[gpui_kit::test]
