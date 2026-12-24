@@ -78,6 +78,11 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project("h/cards".into()));
+    until(&woken, || {
+        store.poll();
+        store.project().is_some_and(|project| !project.issues.is_empty())
+    })
+    .await;
     let issue = store.project().unwrap().issues[0].clone();
     let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
     vibestd.data().answers.insert(change.clone(), json!(issue));

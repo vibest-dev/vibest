@@ -121,7 +121,7 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
         open_menu(app, &session, press.x, press.y);
     });
     if s.address.is_none() {
-        return card;
+        return card.label(s.session.title.as_str());
     }
     let session = s.clone();
     card.hover(p.hover)
