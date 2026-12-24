@@ -156,19 +156,21 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 
 type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
+  | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
   | { readonly type: "session.transcript.changed"; readonly data: { readonly sessionId: string } }
 
 export const makeDemo = () => {
   const now = Date.now()
 
-  const sessions = [
-    session(DEMO.specWriter, DEMO.vibest, "Spec writer", 2),
+  const sessions: Array<Mutable<typeof Session.Info.Encoded>> = [
+    { ...session(DEMO.specWriter, DEMO.vibest, "Spec writer", 2), needs: "answer" },
     { ...session(DEMO.runner, DEMO.vibest, "Live state", 1), task: "Make the live state survive a reconnect" },
     {
       ...session(DEMO.reviewer, DEMO.vibest, "Reviewer", 12),
+      needs: "look",
       execution: {
         executionId: 1,
-        outcome: "completed" as const,
+        outcome: "completed",
         summary: "Approved with two nits",
         endedAt: now - 12 * MINUTE,
       },
@@ -179,7 +181,7 @@ export const makeDemo = () => {
   const statuses = new Map<string, AgentStatus>([
     [DEMO.specWriter, "blocked"],
     [DEMO.runner, "working"],
-    [DEMO.reviewer, "done"],
+    [DEMO.reviewer, "idle"],
     [DEMO.docs, "idle"],
   ])
 
@@ -317,6 +319,14 @@ export const makeDemo = () => {
     for (const queue of subscribers) Queue.offerUnsafe(queue, item)
   }
 
+  const setNeeds = (sessionId: string, needs: Session.Needs | null) => {
+    const found = sessions.find((s) => s.sessionId === sessionId)
+
+    if (found === undefined) return
+    found.needs = needs
+    push({ type: "session.updated", data: { session: { ...found } } })
+  }
+
   const setStatus = (sessionId: string, status: AgentStatus) => {
     statuses.set(sessionId, status)
     push({ type: "session.status", data: { status: { environmentId: DEMO_MACHINE, sessionId, status, git: null } } })
@@ -331,13 +341,15 @@ export const makeDemo = () => {
   }
 
   const answer = (sessionId: string, prompt: string) => {
+    setNeeds(sessionId, null)
     setStatus(sessionId, "working")
     setTimeout(() => {
       say(sessionId, "assistant", [
         remember(tool(`t${Date.now()}`, "bash", "pnpm check", "Tasks: 214 successful")),
         text(`Done: ${prompt}`),
       ])
-      setStatus(sessionId, "done")
+      setStatus(sessionId, "idle")
+      setNeeds(sessionId, "look")
     }, 1500)
   }
 
@@ -403,6 +415,10 @@ export const makeDemo = () => {
         answer(key!, body.text ?? "")
 
         return [200, { sessionId: key!, environmentId: DEMO_MACHINE }]
+      case "POST session/:id/mark-seen":
+        setNeeds(key!, null)
+
+        return [200, { sessionId: key!, environmentId: DEMO_MACHINE }]
       case "GET harness":
         return [200, page([])]
       case "GET server/:id":
@@ -418,7 +434,10 @@ export const makeDemo = () => {
         if (body.message !== undefined && ask.sessionId !== null) {
           say(ask.sessionId, "user", [text(body.message)])
           answer(ask.sessionId, body.message)
-        } else if (ask.sessionId !== null) setStatus(ask.sessionId, "idle")
+        } else if (ask.sessionId !== null) {
+          setStatus(ask.sessionId, "idle")
+          setNeeds(ask.sessionId, null)
+        }
 
         return [200, page([ask])]
       }

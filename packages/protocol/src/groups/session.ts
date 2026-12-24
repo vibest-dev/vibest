@@ -388,6 +388,16 @@ const endpoints = HttpApiGroup.make("server.session").add(
         },
       }),
     ),
+  HttpApiEndpoint.post("session.markSeen", "/api/session/:sessionId/mark-seen", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Session.Ack,
+    error: [Forbidden, SessionNotFound, AmbiguousSession, ...LINE_ERRORS],
+  }).pipe(
+    described("Mark a session as seen by the user", "user", {
+      description:
+        "A client calls it while the user looks at a session whose needs is look. The session then needs nothing until it finishes again, on every client. A message or prompt of the user marks it too.",
+    }),
+  ),
   HttpApiEndpoint.post("session.link", "/api/session/link", {
     headers: ProjectHeaders,
     payload: Session.LinkInput,

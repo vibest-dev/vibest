@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
+import { useMarkSeen } from "@vibest/app-api/seen"
 import { useTranscript } from "@vibest/app-api/transcript"
 import type { Delivery } from "@vibest/schema/session"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
@@ -14,6 +15,7 @@ import { type ReactNode, useEffect, useState } from "react"
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native"
 import { initialWindowMetrics } from "react-native-safe-area-context"
 
+import { useAppOpen } from "../app-open.ts"
 import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { useTheme } from "../theme.ts"
@@ -168,7 +170,7 @@ export function AgentScreen({
   environmentId: string
   sessionId: string
 }) {
-  const { api, seen } = useApp()
+  const { api } = useApp()
   const theme = useTheme()
   const navigation = useNavigation()
   const found = useGroup(projectId, environmentId)
@@ -202,9 +204,7 @@ export function AgentScreen({
     if (title !== undefined) navigation.setOptions({ title })
   }, [navigation, title])
 
-  useEffect(() => {
-    if (session !== undefined) seen.mark(session)
-  }, [seen, session])
+  useMarkSeen(session, useAppOpen())
 
   const unsupported =
     transcript !== null &&

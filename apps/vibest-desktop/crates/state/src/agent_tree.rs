@@ -1,7 +1,26 @@
 //! The agents under a conversation as a tree: each under the one that started it.
 
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
 use crate::focus::{AgentCard, waits_for_you};
 use crate::model::{Session, shown_status};
+
+/// The agents the person folded (true) or opened, by session key. The others are as the settings say.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AgentFolds(HashMap<String, bool>);
+
+impl AgentFolds {
+    pub fn is_folded(&self, agent: &Session, start_folded: bool) -> bool {
+        self.0.get(&agent.key()).copied().unwrap_or(start_folded)
+    }
+
+    pub fn set(&mut self, key: &str, folded: bool) {
+        self.0.insert(key.into(), folded);
+    }
+}
 
 /// An agent of the tree.
 #[derive(Clone, Debug, PartialEq)]
