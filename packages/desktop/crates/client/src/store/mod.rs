@@ -21,7 +21,7 @@ mod seen;
 mod tabs;
 mod terminals;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,7 +35,9 @@ use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
 use vibest_state::focus::OpenAsk;
-use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
+use vibest_state::groups::{
+    ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
+};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::PanelFile;
@@ -326,6 +328,9 @@ impl Store {
             }
         }
         read(&mut saved, "page", &mut self.page);
+        if let Page::Project(key) = &self.page {
+            self.recent = vec![key.clone()];
+        }
         read(&mut saved, "panels", &mut self.panels);
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
@@ -385,6 +390,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
+        self.follow_remotes();
         for group in &self.groups {
             if !self.favicons.contains_key(&group.key) {
                 self.favicons.insert(group.key.clone(), project::favicon_of(group));
@@ -419,6 +425,32 @@ impl Store {
             .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
         self.offer_start();
         self.derive_project();
+    }
+
+    /// What was kept for a project goes on under its new key, once its repository has a remote.
+    fn follow_remotes(&mut self) {
+        fn carry<T>(kept: &mut BTreeMap<String, T>, from: &str, to: &str) {
+            if let Some(value) = kept.remove(from) {
+                kept.entry(to.into()).or_insert(value);
+            }
+        }
+        for group in &self.groups {
+            for member in &group.members {
+                let (from, to) = (folder_key(&member.project), &group.key);
+                if from == *to {
+                    continue;
+                }
+                carry(&mut self.tabs.by_project, &from, to);
+                carry(&mut self.numbers.0, &from, to);
+                carry(&mut self.panels, &from, to);
+                for key in self.recent.iter_mut().filter(|key| **key == from) {
+                    key.clone_from(to);
+                }
+                if self.page == Page::Project(from) {
+                    self.page = Page::Project(to.clone());
+                }
+            }
+        }
     }
 
     fn derive_project(&mut self) {
@@ -581,6 +613,17 @@ impl Store {
         if self.group().is_some() {
             self.events.push(Event::TerminalChosen);
         }
+    }
+
+    /// Goes from Attention, Automation or Settings back to the project that was opened last, and answers whether one of
+    /// them was open.
+    pub fn leave_page(&mut self) -> bool {
+        if matches!(self.page, Page::Home | Page::Project(_)) {
+            return false;
+        }
+        let last = self.recent.first().cloned();
+        self.open(last.map_or(Page::Home, Page::Project));
+        true
     }
 
     /// Hides an attention item that was answered here.

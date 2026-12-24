@@ -215,7 +215,7 @@ impl CoreTerminals {
 /// The numbers of the terminals of each project, by the key of a pane. A terminal gets the lowest one that is free when it
 /// opens, and keeps it until its pane is gone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Numbers(BTreeMap<String, BTreeMap<String, usize>>);
+pub struct Numbers(pub BTreeMap<String, BTreeMap<String, usize>>);
 
 impl Numbers {
     fn of(&mut self, project: &str, pane: String) -> usize {
