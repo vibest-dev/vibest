@@ -104,7 +104,7 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                         panes::choose(app, layout.focused());
                     }
                 }
-                Event::TerminalOpened | Event::LinkOpened | Event::OpenOutside(_) => {}
+                Event::TerminalOpened | Event::LinkOpened => {}
             }
         }
     }
