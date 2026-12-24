@@ -163,6 +163,20 @@ async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
 }
 
 #[tokio::test]
+async fn a_pull_request_has_a_page_in_a_project_on_github() {
+    const PULL: &str = "https://github.com/acme/vibest/pull/31";
+    let mut elsewhere = store().await;
+    elsewhere.open(Page::Project("h/cards".into()));
+    assert!(!elsewhere.open_pull(PULL));
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
+    let (mut store, _) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("github.com/acme/vibest".into()));
+    assert!(store.open_pull(PULL));
+    let page = store.panel().visible_doc().unwrap();
+    assert_eq!((page.path.as_str(), page.pull.as_ref().unwrap().number), (PULL, 31));
+}
+
+#[tokio::test]
 async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let found = json!([{ "words": ["README.md"], "in": "/work", "stdout": "2\0text\0/work/README.md" }]);

@@ -9,7 +9,8 @@ use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::ProjectMember;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::worktrees::{Place, ProjectPlace, place_in};
 
@@ -107,6 +108,27 @@ impl Store {
     pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>) {
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
+    }
+
+    /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
+    /// page then.
+    pub fn open_pull(&mut self, url: &str) -> bool {
+        let place = self.project_place().filter(|place| !place.github.is_empty());
+        let Some((place, pull)) = place.zip(github_pull(url)) else {
+            return false;
+        };
+        let file = PanelFile {
+            path: url.into(),
+            on: place.place.on,
+            // Its page asks GitHub for the state.
+            pull: Some(FilePull {
+                number: pull.number,
+                state: PullState::Open,
+            }),
+            ..PanelFile::default()
+        };
+        self.open_item(PanelItem::File(file), true);
+        true
     }
 
     /// The lines this file was opened at, told once.

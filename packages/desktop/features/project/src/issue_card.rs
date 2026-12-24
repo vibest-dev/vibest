@@ -31,6 +31,7 @@ const LOW: f32 = 42.0;
 enum Open {
     /// An artifact, by its path in the folder of artifacts.
     File(String),
+    Pull(String),
     Url(String),
     Session(Box<Session>),
 }
@@ -38,7 +39,8 @@ enum Open {
 fn opens(target: &IssueTarget) -> Option<Open> {
     match target {
         IssueTarget::File(path) => Some(Open::File(path.to_string())),
-        IssueTarget::Pull(url) | IssueTarget::Url(url) => Some(Open::Url(url.to_string())),
+        IssueTarget::Pull(url) => Some(Open::Pull(url.to_string())),
+        IssueTarget::Url(url) => Some(Open::Url(url.to_string())),
         IssueTarget::Session(session) => {
             let session = session.filter(|session| session.address.is_some())?;
             Some(Open::Session(Box::new(session.clone())))
@@ -50,7 +52,8 @@ fn open(app: &mut App, target: &Open, tx: &mut Tx) {
     match target {
         Open::File(path) => app[&STORE].open_artifact(path),
         Open::Session(session) => open_session(app, session),
-        Open::Url(url) => {
+        Open::Pull(url) if app[&STORE].open_pull(url) => {}
+        Open::Pull(url) | Open::Url(url) => {
             if let Err(error) = tx.open_url(url) {
                 messages::failed(app, "Couldn't open the link", error.to_string(), tx);
             }
