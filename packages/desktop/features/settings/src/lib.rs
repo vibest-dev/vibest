@@ -35,8 +35,11 @@ const GROUP_GAP: f32 = 24.0;
 /// A part of a page: its heading and its rows.
 type Group = (&'static str, Vec<Row>);
 
-/// The pages, in their order: the name of each, and what is on it.
-const PAGES: &[(&str, fn(&App, &Kit) -> Vec<Group>)] = &[("Look", look::page), ("Keyboard", keyboard::page)];
+/// Draws what is on a page.
+type Contents = fn(&App, &Kit) -> Vec<Group>;
+
+/// The pages, in their order, each with its name.
+const PAGES: &[(&str, Contents)] = &[("Look", look::page), ("Keyboard", keyboard::page)];
 
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
