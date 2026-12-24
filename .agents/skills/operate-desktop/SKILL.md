@@ -94,8 +94,9 @@ happens only once is told as that.
 ## 4. Only a Mac shows this
 
 Input methods, Option as a letter or as Alt, glass and what is behind the window, the menu bar, notifications, sound,
-dragging files in from another program, the real clipboard, and how smooth it is: here the processor draws. List what
-the task needed of these as not checked.
+dragging files in from another program, the real clipboard, a link that opens the browser, Color mode in the settings (here
+`client --theme` decides), signs that only the system's fonts have, and how smooth it is: here the processor draws. List
+what the task needed of these as not checked.
 
 ## 5. Report
 
