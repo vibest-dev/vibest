@@ -500,9 +500,11 @@ fn give_keyboard(app: &mut App, tx: &mut Tx) {
     };
     let is_awaited = panes.waits && panes.opened.as_ref() == Some(key);
     let Some(id) = pane.id.clone() else {
-        // A session that was just opened still gets its terminal.
+        // A session that was just opened still gets its terminal, and what is typed until then, also after a menu.
         if !is_awaited {
             app[&PANES].chosen = None;
+        } else if tx.focused().is_none() {
+            tx.focus(crate::key(crate::NEXT), false);
         }
         return;
     };
