@@ -98,6 +98,34 @@ impl Exec {
         }))
     }
 
+    /// Plays the programs of a fixture, `{ "words": ["git", "branch"], "in": "/work", "stdout": "main\n" }`: the first
+    /// one answers whose words all stand in the command, in their order, and whose folder, if it has one, is where the
+    /// command runs. `code` is 0 and `stderr` empty unless it says so.
+    pub fn played(programs: &Value) -> Exec {
+        let programs = programs.as_array().cloned().unwrap_or_default();
+        Exec::fake(move |command| {
+            let known = programs.iter().find(|program| {
+                let mut argv = command.argv.iter();
+                let mut words = program["words"].as_array().into_iter().flatten();
+                words.all(|word| argv.any(|arg| *word == *arg))
+                    && (program["in"].is_null() || program["in"].as_str() == command.cwd.as_deref())
+            });
+            let text = |program: &Value, field: &str| program[field].as_str().unwrap_or_default().to_string();
+            match known {
+                Some(program) => Output {
+                    code: Some(program["code"].as_i64().map_or(0, |code| code as i32)),
+                    stdout: text(program, "stdout").into_bytes(),
+                    stderr: text(program, "stderr"),
+                    truncated: false,
+                },
+                None => Output {
+                    stderr: format!("The fixture has no answer to this: {}", command.argv.join(" ")),
+                    ..Output::default()
+                },
+            }
+        })
+    }
+
     /// What the program wrote, also when it failed; an error when it could not be run or took too long.
     pub fn run(&self, command: Command) -> impl Future<Output = Result<Output, String>> + Send + 'static {
         (self.0)(command)
@@ -158,6 +186,19 @@ fn output(result: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_fixture_plays_its_programs() {
+        let exec = Exec::played(&json!([
+            { "words": ["git", "branch", "--show-current"], "in": "/work", "stdout": "main\n" },
+            { "words": ["gh"], "code": 4, "stderr": "gh auth login" },
+        ]));
+        let branch = &["branch", "--show-current"];
+        assert_eq!(exec.git(None, "/work", branch).await, Ok("main\n".into()));
+        assert!(exec.git(None, "/other", branch).await.is_err());
+        let gh = exec.run(Command::new(None, None, &["gh", "pr", "list"])).await.unwrap();
+        assert_eq!((gh.code, gh.stderr.as_str()), (Some(4), "gh auth login"));
+    }
 
     #[test]
     fn a_program_is_asked_for_and_answered_as_the_core_writes_it() {

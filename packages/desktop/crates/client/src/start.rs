@@ -1,7 +1,7 @@
 //! From apps/vibest-desktop/crates/app/src/main.rs; changed: without the window, and what cannot start says why.
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
-//! vibestd, and the store that the window shows.
+//! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others.
 
 use std::fs::File;
 use std::path::Path;
@@ -13,7 +13,7 @@ use tokio::sync::Notify;
 use vibest_api::{Client, Socket};
 
 use crate::cores::Cores;
-use crate::exec::{Exec, Output};
+use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
 use crate::live::{Live, QUIET, RETRY, now};
 use crate::saved::{self, Saved};
@@ -45,9 +45,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         true => Cores::new(|_| None),
         false => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
     };
-    let exec = match played {
-        true => Exec::fake(|_| Output::default()),
-        false => Exec::core(cores.clone()),
+    let exec = match &fixture {
+        Some(fixture) => Exec::played(&fixture["programs"]),
+        None => Exec::core(cores.clone()),
     };
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = runtime.map_err(|error| error.to_string())?;
