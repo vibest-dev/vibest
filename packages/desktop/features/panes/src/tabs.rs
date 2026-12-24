@@ -99,28 +99,29 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             tab(app, group, each, at, is_on, &k)
         }))
         .children(start);
-    let button = |label: String, hint: &str| {
-        let button = Button::new(label).variant(ButtonVariant::GhostMuted).help(hint);
-        button.control_size(ControlSize::Small)
+    let listed = |of: MenuOf, name: &str, which: &str, count: usize, shown: String| {
+        let named = format!("{count} {} {which}", if count == 1 { "tab" } else { "tabs" });
+        let button = Button::new(shown).variant(ButtonVariant::GhostMuted);
+        let button = button.control_size(ControlSize::Small).help(format!("Tabs {which}"));
+        let button = match of {
+            MenuOf::Away => button.icon(&icons::ARCHIVE),
+            _ => button,
+        };
+        (count > 0).then(|| opens(app, of, button.build(&k).key(name).label(named), &k))
     };
     let (before, after) = app[&PANES].unseen;
-    let before = (before > 0).then(|| {
-        let button = button(format!("‹ {before}"), "Tabs before these").build(&k);
-        opens(app, MenuOf::Before, button.key("tabs-before"), &k)
-    });
-    let after = (after > 0).then(|| {
-        let button = button(format!("{after} ›"), "Tabs after these").build(&k);
-        opens(app, MenuOf::After, button.key("tabs-after"), &k)
-    });
+    let before = listed(
+        MenuOf::Before,
+        "tabs-before",
+        "before these",
+        before,
+        format!("‹ {before}"),
+    );
+    let after = listed(MenuOf::After, "tabs-after", "after these", after, format!("{after} ›"));
     let add = icon_button(&icons::PLUS, "New session", false).build(&k);
     let add = opens(app, MenuOf::New, add.key("new-session"), &k);
     let away = store.away(&group.key).len();
-    let away = (away > 0).then(|| {
-        let button = button(away.to_string(), "Tabs put away")
-            .icon(&icons::ARCHIVE)
-            .build(&k);
-        opens(app, MenuOf::Away, button.key("tabs-away"), &k)
-    });
+    let away = listed(MenuOf::Away, "tabs-away", "put away", away, away.to_string());
     let panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
         icon_button(&icons::PANEL_RIGHT, "Show panel", false)
             .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Split))
