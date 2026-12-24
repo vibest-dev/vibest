@@ -5,7 +5,7 @@
 // 11ca88ff7f968cf7bb6503b9707893ebb7b53bef, Apache-2.0).
 //! Box drawing, block elements, git graphs and underlines, drawn as shapes on a terminal's rows.
 
-use rune::{Color, Gradient, LineCap, Shape};
+use rune::{Color, LineCap, Shape, ShapeGradient};
 use vibest_terminal::vt::Underline;
 
 use crate::metrics::Metrics;
@@ -488,7 +488,7 @@ impl Px<'_> {
             _ => ([x, hp], [x, 0.0], [x, 0.0, x + light, hp]),
         };
         let stops = [(0.0, self.color), (1.0, self.color.alpha(0.0))];
-        let fade = Gradient::linear(self.at(from), self.at(to), stops);
+        let fade = ShapeGradient::linear(self.at(from), self.at(to), stops);
         let ([ax, ay], w, h) = (self.at([x0, y0]), (x1 - x0) / self.s, (y1 - y0) / self.s);
         *self.shape = std::mem::take(self.shape).rect_gradient([ax, ay, w, h], fade);
     }
