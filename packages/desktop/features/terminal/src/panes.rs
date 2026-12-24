@@ -22,6 +22,7 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::{Session, is_disconnected};
 use vibest_state::right_clicks;
 use vibest_state::split_layout::terminal_of;
+use vibest_terminal::keyboard;
 use vibest_terminal::place::Place;
 use vibest_terminal::session::{Command, Look, Status, Terminal};
 use vibest_terminal::vt::Rgb;
@@ -42,8 +43,9 @@ struct Panes {
     /// How a terminal looks as the window was last drawn, and the size of its cell in device pixels.
     look: RefCell<Option<(Look, (u32, u32))>>,
     has_new_look: Cell<bool>,
-    /// The versions of the store and of the person's files that were followed last.
-    followed: Option<(u64, u64)>,
+    /// The versions of the store and of the person's files that were followed last, and whether Option is Alt by the
+    /// keyboard layout.
+    followed: Option<(u64, u64, bool)>,
     /// What the person can see of the panes, as vibestd was last told of it.
     seen: Vec<Seen>,
     /// The pane whose terminal takes the keyboard once it is drawn.
@@ -294,7 +296,7 @@ fn settings(of: &settings::Settings) -> Settings {
             cell_width: of.terminal_cell_width as f32,
         },
         option_as_alt: match of.option_key {
-            // ponytail: Rune does not say which keyboard is in use, so Auto takes each one for a US keyboard.
+            OptionKey::Auto if !keyboard::is_us() => OptionAsAlt::None,
             OptionKey::Auto | OptionKey::On => OptionAsAlt::Both,
             OptionKey::Off => OptionAsAlt::None,
             OptionKey::Left => OptionAsAlt::Left,
@@ -342,7 +344,8 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&STORE].set_display(display(&look));
     }
     grant(app);
-    let now = (app.version(&STORE), app.version(&FILES));
+    let by_layout = app[&FILES].settings().option_key == OptionKey::Auto && keyboard::is_us();
+    let now = (app.version(&STORE), app.version(&FILES), by_layout);
     let panes = &app[&PANES];
     let has_read = panes.open.values().any(|pane| pane.last.has_news());
     let has_news = panes.followed != Some(now) || has_read || !panes.asked.borrow().is_empty();

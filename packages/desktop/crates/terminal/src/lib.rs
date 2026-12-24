@@ -11,6 +11,7 @@ pub mod cores;
 pub mod drag_paths;
 mod files;
 pub mod hc;
+pub mod keyboard;
 pub mod keys;
 pub mod links;
 pub mod padding;
