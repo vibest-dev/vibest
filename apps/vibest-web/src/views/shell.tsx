@@ -145,18 +145,20 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
 
 function Usage() {
   return useUsage().map(({ environmentId, machine, harness, provider, limits }) => (
-    <Stack gap="xs" key={`${environmentId}:${harness}:${provider}`}>
-      <Text size="xs" weight="medium">
-        {[harness, provider, machine].filter(Boolean).join(" · ")}
-      </Text>
-      <Inline gap="sm" wrap>
-        {limits.map((limit) => (
-          <Text key={limit.window} size="xs" tone={limit.status === "limited" ? "warning" : "muted"}>
-            {limitText(limit)}
-          </Text>
-        ))}
-      </Inline>
-    </Stack>
+    <SidebarGroup key={`${environmentId}:${harness}:${provider}`}>
+      <Stack gap="xs">
+        <Text size="xs" weight="medium">
+          {[harness, provider, machine].filter(Boolean).join(" · ")}
+        </Text>
+        <Inline gap="sm" wrap>
+          {limits.map((limit) => (
+            <Text key={limit.window} size="xs" tone={limit.status === "limited" ? "warning" : "muted"}>
+              {limitText(limit)}
+            </Text>
+          ))}
+        </Inline>
+      </Stack>
+    </SidebarGroup>
   ))
 }
 

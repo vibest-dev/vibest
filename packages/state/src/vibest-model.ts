@@ -54,7 +54,11 @@ export const shownStatus = ({ session, status }: VibestSession): AgentStatus => 
 
   if (live === "working" || live === "blocked" || live === "error") return live
 
-  if (session.needs === "look") return "done"
+  if (session.needs === "look") {
+    const outcome = session.execution?.outcome
+
+    return outcome === "failed" || outcome === "not_started" ? "error" : "done"
+  }
 
   return live === "done" ? "idle" : live
 }
