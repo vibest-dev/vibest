@@ -8,7 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Span, Tx, col, el, rich, row, text};
+use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Span, Tx, el, rich, row, text};
 use rune_kit::Kit;
 use vibest_kernel::App;
 use vibest_terminal::bidi::{bidi_row, bidi_visual_runs};
@@ -17,7 +17,7 @@ use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
 use vibest_ui::parts::pill;
-use vibest_ui::style::{BODY, META, RADIUS};
+use vibest_ui::style::{META, RADIUS};
 use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
@@ -393,7 +393,7 @@ pub(crate) fn preedit(
         .children(caret.map(|at| el().absolute(at, 0.0).size(1.0, cell_h).fill(colors.cursor)))
 }
 
-/// What is said over the screen: why there is none, that another window decides its size, that the core is gone.
+/// What is said over the screen: that another window decides its size, that the core is gone.
 pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &Palette, k: &Kit) -> Vec<El> {
     let chip = || {
         let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS);
@@ -419,18 +419,6 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
     let said = |said: &str| chip().child(text(said.to_owned()).font(META).color(p.muted));
     let bottom = size.1 - 34.0;
     match &screen.status {
-        Status::Refused(refusal) => notes.push(
-            col()
-                .key("refused")
-                .absolute(0.0, 0.0)
-                .size(size.0, size.1)
-                .center()
-                .gap(4.0)
-                .px(16.0)
-                .inert()
-                .child(text(refusal.why.clone()).font(BODY).color(p.foreground))
-                .children(refusal.fix.map(|fix| text(fix).font(META).color(p.muted))),
-        ),
         Status::Reconnecting => {
             let note = along("status", bottom).justify_end().inert();
             notes.push(note.child(said("Reconnecting to herdr-core…")));
@@ -439,7 +427,8 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             let note = along("status", bottom).justify_end().inert();
             notes.push(note.child(said("The program has ended.")));
         }
-        Status::Connecting | Status::Live => {}
+        // `still` lies over a terminal that is refused.
+        Status::Refused(_) | Status::Connecting | Status::Live => {}
     }
     notes.extend(
         screen
