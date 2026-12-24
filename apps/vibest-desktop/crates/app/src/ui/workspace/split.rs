@@ -85,7 +85,9 @@ impl TabPanes {
     /// started goes on as the session's.
     fn close_gone(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
         let store = self.store.read(cx);
-        let tabs = store.groups().iter().flat_map(|group| store.tabs(&group.key));
+        // What is in a tab that was put away stays as it is.
+        let groups = store.groups().iter();
+        let tabs = groups.flat_map(|group| store.tabs(&group.key).iter().chain(store.away(&group.key)));
         let open: HashSet<String> = tabs
             .flat_map(|tab| {
                 let layout = store.splits().of(&tab.key());

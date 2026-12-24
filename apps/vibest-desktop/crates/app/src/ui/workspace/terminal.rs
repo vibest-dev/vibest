@@ -210,7 +210,6 @@ impl TerminalPane {
 
     /// The session's screen as it was last read, set as the live terminal sets it, and why it is not live.
     fn still(&self, session: &Session, window: &Window, cx: &App) -> Vec<AnyElement> {
-        let p = palette(cx);
         let store = self.store.read(cx);
         let away = environment_down(&store.snapshot().state, session.environment_id());
         let why = match store.cores().place(&session.session) {
@@ -232,43 +231,7 @@ impl TerminalPane {
             let why = why.or(unread.map(Refusal::from));
             return why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect();
         };
-        let [x, y] = look::get().terminal_padding;
-        let line = cell_size(window).height;
-        let screen = v_flex()
-            .id("terminal")
-            .flex_1()
-            .min_h_0()
-            .px(px(x))
-            .py(px(y))
-            .overflow_y_scroll()
-            .font_family(MONO)
-            .text_size(px(look::font_size()))
-            .line_height(line)
-            .font_weight(FontWeight(look::get().font_weight.into()))
-            .text_color(color(p.foreground))
-            .children(
-                text.trim_end()
-                    .lines()
-                    .map(|text| div().h(line).whitespace_nowrap().child(text.to_string())),
-            )
-            .test_support();
-        let why = why.map(|why: Refusal| {
-            v_flex()
-                .id("terminal-not-live")
-                .flex_none()
-                .gap(scaled(INLINE_GAP))
-                .px(scaled(CARD_INSET_X))
-                .py(scaled(CARD_INSET_Y))
-                .border_t_1()
-                .border_color(color(p.border))
-                .text_size(scaled(META))
-                .text_color(color(p.muted))
-                .child(why.why)
-                .children(why.fix.map(|fix| command(fix, cx)))
-                .test_support()
-                .into_any_element()
-        });
-        std::iter::once(screen.into_any_element()).chain(why).collect()
+        last_screen(text, why, window, cx)
     }
 }
 
@@ -291,6 +254,48 @@ fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (S
         let there = store.cores().place(&session.session)?.ok()?;
         (there.socket == place.socket && there.address != place.address).then_some((there.address, session))
     })
+}
+
+/// The last text of a screen, set as the live terminal sets it, and why it is not live.
+fn last_screen(text: &str, why: Option<Refusal>, window: &Window, cx: &App) -> Vec<AnyElement> {
+    let [x, y] = look::get().terminal_padding;
+    let line = cell_size(window).height;
+    let p = palette(cx);
+    let screen = v_flex()
+        .id("terminal")
+        .flex_1()
+        .min_h_0()
+        .px(px(x))
+        .py(px(y))
+        .overflow_y_scroll()
+        .font_family(MONO)
+        .text_size(px(look::font_size()))
+        .line_height(line)
+        .font_weight(FontWeight(look::get().font_weight.into()))
+        .text_color(color(p.foreground))
+        .children(
+            text.trim_end()
+                .lines()
+                .map(|text| div().h(line).whitespace_nowrap().child(text.to_string())),
+        )
+        .test_support();
+    let why = why.map(|why: Refusal| {
+        v_flex()
+            .id("terminal-not-live")
+            .flex_none()
+            .gap(scaled(INLINE_GAP))
+            .px(scaled(CARD_INSET_X))
+            .py(scaled(CARD_INSET_Y))
+            .border_t_1()
+            .border_color(color(p.border))
+            .text_size(scaled(META))
+            .text_color(color(p.muted))
+            .child(why.why)
+            .children(why.fix.map(|fix| command(fix, cx)))
+            .test_support()
+            .into_any_element()
+    });
+    std::iter::once(screen.into_any_element()).chain(why).collect()
 }
 
 /// A command that helps, and a button that copies it.
@@ -358,7 +363,10 @@ impl Render for TerminalPane {
                     Some(_) => self.refusal(cx),
                     None => Some(self.without_session(store)),
                 };
-                why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect()
+                match self.screen.read(cx).last() {
+                    Some(text) => last_screen(text, why, window, cx),
+                    None => why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect(),
+                }
             }
         };
         let live = self.live.clone();

@@ -1,10 +1,23 @@
-//! Going from agent to agent, and whether a session is over.
+//! Going from agent to agent, what runs in a pane is doing, and what brings a tab back that was put away.
+
+use std::collections::HashMap;
 
 use crate::groups::{ProjectGroup, group_agents};
-use crate::model::{Session, Watched, environment_down};
-use crate::project_tabs::{ProjectTabs, session_tab_key};
+use crate::model::{AgentStatus, Session, Watched, environment_down, shown_status};
+use crate::project_tabs::{ProjectTabs, TabEntry, session_tab_key};
 use crate::split_layout::{Splits, environment_of, terminal_of};
+use crate::terminal_tabs::CoreTerminals;
 use crate::watch::pending_environments;
+
+/// The key of the pane that shows a session.
+pub fn pane_of(session: &Session) -> String {
+    session_tab_key(session.environment_id(), session.id())
+}
+
+/// The session in a pane; None for a terminal, and for a session that is not among these.
+pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &str) -> Option<&'a Session> {
+    sessions.into_iter().find(|session| pane_of(session) == pane)
+}
 
 /// The main sessions in the order of the projects, the pinned ones first. Those that were put away are left out.
 pub fn agent_order<'a>(
@@ -14,12 +27,12 @@ pub fn agent_order<'a>(
     pinned: impl Fn(&str) -> bool,
 ) -> Vec<&'a Session> {
     let is_away = |group: &ProjectGroup, session: &Session| {
-        let pane = session_tab_key(session.environment_id(), session.id());
+        let pane = pane_of(session);
         let tab = splits.tab_of(&pane).unwrap_or(&pane);
         let list = tabs.by_project.get(&group.key);
         list.is_some_and(|list| list.away.iter().any(|away| away.key() == tab))
     };
-    let is_pinned = |session: &Session| pinned(&session_tab_key(session.environment_id(), session.id()));
+    let is_pinned = |session: &Session| pinned(&pane_of(session));
     let mut agents: Vec<&Session> = groups
         .iter()
         .flat_map(|group| group.tops.iter().map(move |top| (group, top)))
@@ -50,7 +63,62 @@ pub fn has_ended(state: &Watched, pane: &str) -> bool {
     let (None, Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
         return false;
     };
-    let is_it = |session: &Session| session_tab_key(session.environment_id(), session.id()) == pane;
     let read = pending_environments(state).is_some_and(|pending| !pending.contains(environment_id));
-    read && environment_down(state, environment_id).is_none() && !state.sessions.iter().any(is_it)
+    read && environment_down(state, environment_id).is_none() && session_in(&state.sessions, pane).is_none()
+}
+
+/// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
+pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, pane: &str) -> Option<AgentStatus> {
+    match terminal_of(pane) {
+        Some(address) => terminals?.status(address),
+        None => session_in(groups.iter().flat_map(|group| &group.sessions), pane).map(shown_status),
+    }
+}
+
+/// What the panes of all tabs were doing when they were last gone through.
+#[derive(Debug, Default)]
+pub struct Statuses(HashMap<String, AgentStatus>);
+
+impl Statuses {
+    /// Puts the tabs back that were put away and in which something calls for the person since the last time. What was
+    /// so before the first time is no news, and a helper calls for the session that started it.
+    pub fn follow(
+        &mut self,
+        tabs: &mut ProjectTabs,
+        splits: &Splits,
+        groups: &[ProjectGroup],
+        terminals: Option<&CoreTerminals>,
+    ) {
+        let status = |pane: &str| match terminal_of(pane) {
+            Some(address) => terminals?.status(address),
+            // Until vibest has read what a session is doing, it is as before.
+            None => session_in(groups.iter().flat_map(|group| &group.tops), pane)
+                .map(|session| session.status)
+                .filter(|status| *status != AgentStatus::Unknown),
+        };
+        let (mut seen, mut back) = (HashMap::new(), vec![]);
+        for (project, list) in &tabs.by_project {
+            for tab in list.entries.iter().chain(&list.away).map(TabEntry::key) {
+                for pane in splits.of(&tab).recent() {
+                    let before = self.0.get(pane).copied();
+                    let Some(now) = status(pane).or(before) else { continue };
+                    if before.is_some_and(|before| calls(before, now)) {
+                        back.push((project.clone(), tab.clone()));
+                    }
+                    seen.insert(pane.to_string(), now);
+                }
+            }
+        }
+        for (project, tab) in back {
+            tabs.bring_back(&project, &tab);
+        }
+        self.0 = seen;
+    }
+}
+
+/// Whether a change calls for the person: something begins to need them, or it is through with its work.
+fn calls(before: AgentStatus, now: AgentStatus) -> bool {
+    let needs = |status| matches!(status, AgentStatus::Blocked | AgentStatus::Error);
+    let busy = |status| needs(status) || status == AgentStatus::Working;
+    (needs(now) && !needs(before)) || (busy(before) && !busy(now) && now != AgentStatus::Unknown)
 }

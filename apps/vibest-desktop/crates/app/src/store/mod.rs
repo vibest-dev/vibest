@@ -19,14 +19,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
+use vibest_state::agents::Statuses;
+pub use vibest_state::agents::pane_of;
 use vibest_state::focus::OpenAsk;
-use vibest_state::groups::{
-    ProjectGroup, ProjectMember, active_project_member, group_agents, main_session, project_groups,
-};
-use vibest_state::model::{AgentStatus, Session, is_connected, shown_status};
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
+use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
 use vibest_state::split_layout::{Side, SplitLayout, Splits};
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
@@ -38,7 +38,6 @@ use crate::saved::{self, Saved};
 use crate::style::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 use crate::ui::live_terminal::Cores;
 
-pub use agents::pane_of;
 pub use launch::Beside;
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 
@@ -99,10 +98,10 @@ pub struct Store {
     splits: Splits,
     /// What herdr-core says about its terminals; None until it did.
     terminals: Option<CoreTerminals>,
-    /// What the programs of the terminals call them, by the key of a pane.
+    /// What the sessions, also those that ended, and the programs of the terminals are called, by the key of a pane.
     titles: HashMap<String, String>,
-    /// The sessions that wait for the person, by the key of a pane.
-    waiting: HashSet<String>,
+    /// What brings a tab back that was put away.
+    statuses: Statuses,
     start: Option<launch::Start>,
     /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
     seats: Vec<(String, Beside)>,
@@ -141,7 +140,7 @@ impl Store {
             splits: Splits::default(),
             terminals: None,
             titles: HashMap::new(),
-            waiting: HashSet::new(),
+            statuses: Statuses::default(),
             start: None,
             seats: vec![],
             panels: Panels::new(),
@@ -271,37 +270,20 @@ impl Store {
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
         let mut live = self.live_sessions();
-        let titled = |terminal: &LiveTerminal| (terminal.key(), terminal.title.clone());
-        self.titles = live.terminals.iter().flatten().map(titled).collect();
+        let terminals = live.terminals.iter().flatten();
+        self.titles
+            .extend(terminals.map(|terminal| (terminal.key(), terminal.title.clone())));
+        // A pane has the name of its session also after that ended.
+        let sessions = live.sessions.iter();
+        self.titles
+            .extend(sessions.map(|session| (session.key(), session.title.clone())));
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
-        self.bring_back_waiting();
+        let terminals = self.terminals.as_ref();
+        self.statuses
+            .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
         self.offer_start();
         self.derive_project();
-    }
-
-    /// A tab that was put away comes back once a session in it, or an agent under one, begins to wait for the person.
-    fn bring_back_waiting(&mut self) {
-        let sessions = self.groups.iter().flat_map(|group| &group.sessions);
-        let waiting = sessions.filter(|session| shown_status(session) == AgentStatus::Blocked);
-        let before = std::mem::replace(&mut self.waiting, waiting.map(pane_of).collect());
-        let begins = |session: &Session| {
-            let pane = pane_of(session);
-            self.waiting.contains(&pane) && !before.contains(&pane)
-        };
-        let mut back = vec![];
-        for group in &self.groups {
-            for tab in self.away(&group.key).iter().map(TabEntry::key) {
-                let layout = self.splits.of(&tab);
-                let mut sessions = layout.recent().filter_map(|pane| session_of(group, pane));
-                if sessions.any(|session| begins(session) || group_agents(group, session).iter().any(begins)) {
-                    back.push((group.key.clone(), tab));
-                }
-            }
-        }
-        for (project, tab) in back {
-            self.tabs.bring_back(&project, &tab);
-        }
     }
 
     fn derive_project(&mut self) {

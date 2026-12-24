@@ -32,8 +32,8 @@ use vibest_terminal::place::Place;
 
 use crate::palette::find;
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, open_on_core, press, read_of, snapshot_from, snapshot_of, tab,
-    until, with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_on_core, open_window, press, read_of, snapshot_from,
+    snapshot_of, tab, until, with_screens,
 };
 
 /// The focus fixture with every session in this terminal.
@@ -110,6 +110,31 @@ pub fn channel(attaches: &Attaches, session: &Session) -> Option<u32> {
 
 fn asked_for(attaches: &Attaches, session: &Session) -> bool {
     channel(attaches, session).is_some()
+}
+
+#[gpui_kit::test]
+fn the_last_text_of_a_session_stays_once_it_ended(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let group = two_tabs(&snapshot);
+    let (session, key) = (&group.tops[0], pane_of(&group.tops[0]));
+    let (window, store) = open_window(cx, snapshot.clone());
+    let shows = |cx: &mut TestAppContext| {
+        frame(cx, window);
+        store.read_with(cx, |store, _| assert_eq!(store.tab().unwrap().key(), key));
+        cx.update_window(window.into(), |_, window, _| window.try_find("terminal").is_some())
+            .unwrap()
+    };
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(session));
+    until(cx, window, |window| window.try_find("terminal").is_some());
+    let mut ended = Snapshot::clone(&snapshot);
+    ended.state.sessions.retain(|other| other.key() != session.key());
+    store.update(cx, |store, cx| store.set(Arc::new(ended), cx));
+    assert!(shows(cx));
+    store.update(cx, |store, cx| store.put_away(&group.key, &key, cx));
+    frame(cx, window);
+    store.update(cx, |store, cx| store.select_tab(&group.key, &key, cx));
+    assert!(shows(cx), "it was put away and taken back");
 }
 
 /// Lets the window try its cores again, more than once.

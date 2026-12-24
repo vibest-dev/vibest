@@ -18,8 +18,13 @@ impl SessionText {
         self.text.as_deref().filter(|_| self.key == session.key())
     }
 
+    /// What was read last, also once the session is no longer listed.
+    pub fn last(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+
     /// Follows this session: reads it now when it is another one, or changed since the last read. A read that was still
-    /// on its way is dropped for the newer one.
+    /// on its way is dropped for the newer one, and one that fails leaves what was read before.
     pub fn follow(
         &mut self,
         session: &Session,
@@ -41,7 +46,9 @@ impl SessionText {
         self._reading = Some(cx.spawn(async move |this, cx| {
             let text = read(client, to, id).await;
             let _ = this.update(cx, |this, cx| {
-                this.text = text;
+                if text.is_some() {
+                    this.text = text;
+                }
                 cx.notify();
             });
         }));

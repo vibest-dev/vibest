@@ -2,17 +2,12 @@
 //! that started it.
 
 use gpui_kit::Context;
-use vibest_state::agents::{agent_after, agent_order, has_ended};
-use vibest_state::model::{AgentStatus, Session, loudest, shown_status};
-use vibest_state::project_tabs::session_tab_key;
-use vibest_state::split_layout::{Side, terminal_of};
+use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
+use vibest_state::model::{AgentStatus, Session, loudest};
+use vibest_state::split_layout::Side;
 
 use super::{Store, session_of};
 use crate::ui::workspace::terminal::place_of;
-
-pub fn pane_of(session: &Session) -> String {
-    session_tab_key(session.environment_id(), session.id())
-}
 
 impl Store {
     /// The address of a pane's terminal in the herdr-core of this computer; None when it is in another one.
@@ -28,10 +23,7 @@ impl Store {
 
     /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
     pub fn status_of(&self, pane: &str) -> Option<AgentStatus> {
-        match terminal_of(pane) {
-            Some(address) => self.terminals.as_ref()?.status(address),
-            None => self.session_in(pane).map(shown_status),
-        }
+        pane_status(&self.groups, self.terminals.as_ref(), pane)
     }
 
     /// The status of a tab: the loudest of its panes.

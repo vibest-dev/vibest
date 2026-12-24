@@ -1,9 +1,10 @@
-use serde_json::json;
-use vibest_state::agents::{agent_after, agent_order};
+use serde_json::{Value, json};
+use vibest_state::agents::{Statuses, agent_after, agent_order};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session};
-use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs, session_tab_key};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
 use vibest_state::split_layout::Splits;
+use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -51,6 +52,19 @@ fn groups() -> [ProjectGroup; 2] {
     [group("shop", &[1, 2], &[(3, 2)]), group("blog", &[4], &[])]
 }
 
+/// A main session of the shop, as the tabs follow it.
+fn live(number: u8) -> LiveSession {
+    LiveSession {
+        project_key: "shop".into(),
+        environment_id: HERE.into(),
+        session_id: id(number),
+        title: "Agent".into(),
+        is_top: true,
+        running: true,
+        parent_id: None,
+    }
+}
+
 #[test]
 fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
     let groups = groups();
@@ -61,15 +75,7 @@ fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
     };
     assert_eq!(order(&tabs), [id(4), id(1), id(2)]);
     tabs.prune(&LiveSessions {
-        sessions: vec![LiveSession {
-            project_key: "shop".into(),
-            environment_id: HERE.into(),
-            session_id: id(1),
-            title: "Agent".into(),
-            is_top: true,
-            running: true,
-            parent_id: None,
-        }],
+        sessions: vec![live(1)],
         ..LiveSessions::default()
     });
     tabs.put_away("shop", &pane(1));
@@ -87,4 +93,52 @@ fn the_next_agent_comes_after_the_one_on_screen_and_the_row_goes_round() {
     assert_eq!(from(1, agents[2], 1), 0);
     assert_eq!(from(0, &helper, 1), 2, "a helper counts as the one it is under");
     assert_eq!([agent_after(&agents, None, 1), agent_after(&agents, None, -1)], [0, 2]);
+}
+
+#[test]
+fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person() {
+    let (mut groups, mut terminals, splits) = (groups(), CoreTerminals::default(), Splits::default());
+    let says = |terminals: &mut CoreTerminals, status: Value| {
+        terminals.put(&json!({
+            "address": "t9", "state": "live", "created_ms": 1, "cwd": "/", "labels": labels("prj_shop"),
+            "status": status,
+        }));
+    };
+    let shell = LiveTerminal {
+        environment_id: HERE.into(),
+        terminal_id: "t9".into(),
+        project_key: "shop".into(),
+        title: "Terminal 1".into(),
+        session_id: None,
+    };
+    let mut tabs = ProjectTabs::default();
+    tabs.prune(&LiveSessions {
+        sessions: vec![live(1), live(2)],
+        terminals: Some(vec![shell.clone()]),
+        ..LiveSessions::default()
+    });
+    let away = |tabs: &ProjectTabs| {
+        let away = tabs.by_project["shop"].away.iter();
+        away.map(TabEntry::key).collect::<Vec<_>>()
+    };
+
+    groups[0].tops[0].status = AgentStatus::Working;
+    says(&mut terminals, Value::Null);
+    tabs.put_away("shop", &pane(1));
+    tabs.put_away("shop", &shell.key());
+    let mut statuses = Statuses::default();
+    statuses.follow(&mut tabs, &splits, &groups, Some(&terminals));
+    assert_eq!(away(&tabs), [pane(1), shell.key()]);
+
+    says(&mut terminals, json!({ "state": "blocked", "app": "pi" }));
+    statuses.follow(&mut tabs, &splits, &groups, Some(&terminals));
+    assert_eq!(away(&tabs), [pane(1)], "the program in the shell needs the person");
+
+    groups[0].tops[0].status = AgentStatus::Done;
+    statuses.follow(&mut tabs, &splits, &groups, Some(&terminals));
+    assert!(away(&tabs).is_empty(), "the agent is through");
+
+    tabs.put_away("shop", &shell.key());
+    Statuses::default().follow(&mut tabs, &splits, &groups, Some(&terminals));
+    assert_eq!(away(&tabs), [shell.key()], "what was so before the start is no news");
 }
