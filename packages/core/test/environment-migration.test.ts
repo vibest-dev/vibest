@@ -113,7 +113,7 @@ describe("environment migration", () => {
         const db = yield* SqlClient.SqlClient
         yield* open(L)
         assert.deepStrictEqual(yield* db`SELECT value FROM kv WHERE key = 'environment_id'`, [{ value: L }])
-        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 21)
+        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 22)
 
         return yield* schema(db)
       }).pipe(Effect.provide(Layer.fresh(memorySqlite)))

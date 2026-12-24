@@ -6,6 +6,8 @@ mod fonts;
 mod menu_bar;
 mod window;
 
+use std::time::Duration;
+
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
 use rune_kit::KitCx as _;
 use serde_json::Value;
@@ -24,6 +26,7 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_ui::register,
     menu_bar::register,
     window::register,
+    vibest_feature_terminal::register,
 ];
 
 /// The state fixture that is played instead of a vibestd.
@@ -41,7 +44,9 @@ pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
-        scenes: stories::STORIES,
+        scenes: [stories::STORIES, vibest_feature_terminal::stories::STORIES]
+            .concat()
+            .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", WINDOW, view)
@@ -57,6 +62,10 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
+        .modifier_keys()
+        .on_ime(vibest_feature_terminal::on_ime)
+        .on_focus(vibest_feature_terminal::on_window_focus)
+        .settle_ready(Duration::from_secs(5), vibest_feature_terminal::ready)
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();

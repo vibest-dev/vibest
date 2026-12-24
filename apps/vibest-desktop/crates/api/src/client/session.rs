@@ -77,6 +77,16 @@ impl Client {
             .await
     }
 
+    /// The person has looked at what it finished.
+    pub async fn session_mark_seen(&self, target: &Target, session_id: &str) -> Result<SessionAck, Error> {
+        self.post(
+            format!("/api/session/{}/mark-seen", encode(session_id)),
+            target,
+            None::<&()>,
+        )
+        .await
+    }
+
     pub async fn session_archive(
         &self,
         target: &Target,

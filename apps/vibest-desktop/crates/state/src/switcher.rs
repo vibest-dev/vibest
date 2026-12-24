@@ -14,6 +14,7 @@ pub struct SwitcherCard {
     pub machine: String,
     pub working: usize,
     pub blocked: usize,
+    pub done: usize,
     pub idle: usize,
     /// The newest session.
     pub latest: Option<String>,
@@ -49,12 +50,13 @@ fn first_lines(text: &str) -> String {
 }
 
 pub fn switcher_card(group: &ProjectGroup, replies: &[SessionReply]) -> SwitcherCard {
-    let (mut working, mut blocked, mut idle) = (0, 0, 0);
+    let (mut working, mut blocked, mut done, mut idle) = (0, 0, 0, 0);
     for status in group.sessions.iter().map(shown_status) {
         match status {
             AgentStatus::Working => working += 1,
             AgentStatus::Blocked | AgentStatus::Error => blocked += 1,
-            AgentStatus::Idle | AgentStatus::Done => idle += 1,
+            AgentStatus::Done => done += 1,
+            AgentStatus::Idle => idle += 1,
             AgentStatus::Unknown => {}
         }
     }
@@ -76,6 +78,7 @@ pub fn switcher_card(group: &ProjectGroup, replies: &[SessionReply]) -> Switcher
         machine: machines.join(", "),
         working,
         blocked,
+        done,
         idle,
         latest: group.sessions.first().map(|s| s.session.title.clone()),
         reply: newest.map(|reply| first_lines(&reply.reply.reply)),
