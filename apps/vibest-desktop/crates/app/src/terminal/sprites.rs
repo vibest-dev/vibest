@@ -1,5 +1,6 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/sprites.rs), Apache-2.0.
-//! Changed by vibest: the two tests that render on Linux are gone.
+//! With its change f68344d8d6aff2025486637ad90c8679fc85e2b6 (the glyphs of a git graph).
+//! Changed by vibest: the tests that render on Linux are gone.
 //!
 //! Box drawing, block and braille characters drawn as shapes that fit their cell
 //! exactly, as Ghostty does. Font glyphs for these rarely span the whole
@@ -165,10 +166,12 @@ fn braille(c: char, width: i32, height: i32) -> Option<Vec<[i32; 4]>> {
 /// the fallback may draw nothing.
 const RECORD: char = '\u{23FA}';
 
+const BRANCH: std::ops::RangeInclusive<char> = '\u{F5D0}'..='\u{F60D}';
+
 pub fn is_sprite(text: &str) -> bool {
     let mut chars = text.chars();
     match (chars.next(), chars.next()) {
-        (Some(c), None) => lines(c).is_some() || blocks(c).is_some() || ('\u{2800}'..='\u{28FF}').contains(&c) || ('\u{E0B0}'..='\u{E0BF}').contains(&c) || c == RECORD,
+        (Some(c), None) => lines(c).is_some() || blocks(c).is_some() || ('\u{2800}'..='\u{28FF}').contains(&c) || ('\u{E0B0}'..='\u{E0BF}').contains(&c) || BRANCH.contains(&c) || c == RECORD,
         _ => false,
     }
 }
@@ -176,6 +179,26 @@ pub fn is_sprite(text: &str) -> bool {
 /// Paints `text` (one sprite character) into `cell`, snapped to device pixels.
 pub fn paint(text: &str, cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     let Some(c) = text.chars().next() else { return };
+    // Kitty branch drawing, in the order of Ghostty's sprite/draw/branch.zig.
+    // A junction overlays ordinary box strokes in the same cell.
+    const TURNS: [&str; 24] = [
+        "╭", "╮", "╰", "╯", "│╰", "│╭", "╰╭", "│╯", "│╮", "╯╮",
+        "╮─", "╭─", "╭╮", "╯─", "╰─", "╰╯", "│╯╰", "│╮╭",
+        "─╮╯", "─╰╭", "│╯╭", "│╰╮", "─╯╭", "─╰╮",
+    ];
+    match c {
+        '\u{F5D0}' => paint_part('─', cell, color, window),
+        '\u{F5D1}' => paint_part('│', cell, color, window),
+        '\u{F5D6}'..='\u{F5ED}' => {
+            for part in TURNS[c as usize - 0xF5D6].chars() {
+                paint_part(part, cell, color, window);
+            }
+        }
+        _ => paint_part(c, cell, color, window),
+    }
+}
+
+fn paint_part(c: char, cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     let scale = window.scale_factor();
     let snap = |v: f32| (v * scale).round() / scale;
     let (x, y, w, h) = (f32::from(cell.origin.x), f32::from(cell.origin.y), f32::from(cell.size.width), f32::from(cell.size.height));
@@ -216,11 +239,52 @@ pub fn paint(text: &str, cell: Bounds<Pixels>, color: Hsla, window: &mut Window)
     }
     let light = (w / 8.0).round().max(1.0 / scale);
     let (cx, cy) = (snap(x + w / 2.0), snap(y + h / 2.0));
+    // Center curves and nodes between the pixel-aligned edges of the solid arms.
+    let edges = |v| (snap(v - light / 2.0), snap(v + light / 2.0));
+    if matches!(c, '\u{F5D2}'..='\u{F5D5}' | '\u{F5EE}'..='\u{F60D}') {
+        use gpui::{BorderStyle, linear_color_stop, linear_gradient, outline};
+
+        let ((x0, x1), (y0, y1)) = (edges(cx), edges(cy));
+        let (left, right, top, bottom) = (snap(x), snap(x + w), snap(y), snap(y + h));
+        if c <= '\u{F5D5}' {
+            let angle = [90., 270., 180., 0.][c as usize - 0xF5D2];
+            let bounds = if c <= '\u{F5D3}' {
+                Bounds::new(point(px(left), px(y0)), size(px(right - left), px(y1 - y0)))
+            } else {
+                Bounds::new(point(px(x0), px(top)), size(px(x1 - x0), px(bottom - top)))
+            };
+            let clear = Hsla { a: 0., ..color };
+            window.paint_quad(fill(bounds, linear_gradient(angle, linear_color_stop(color, 0.), linear_color_stop(clear, 1.))));
+            return;
+        }
+
+        // Each set of arms has a filled node followed by a hollow one.
+        const ARMS: [&str; 16] = [
+            "", "r", "l", "rl", "d", "u", "ud", "rd",
+            "dl", "ur", "ul", "urd", "udl", "rdl", "url", "urdl",
+        ];
+        let index = c as usize - 0xF5EE;
+        let arms = ARMS[index / 2];
+        let (cx, cy) = ((x0 + x1) / 2., (y0 + y1) / 2.);
+        let r = (cx - left).min(right - cx).min(cy - top).min(bottom - cy);
+        if r <= 0. { return; }
+        let stroke = x1 - x0;
+        let join = (r - stroke / 2.).max(0.);
+        if arms.contains('u') { rect(x0, top, x1, cy - join, color); }
+        if arms.contains('r') { rect(cx + join, y0, right, y1, color); }
+        if arms.contains('d') { rect(x0, cy + join, x1, bottom, color); }
+        if arms.contains('l') { rect(left, y0, cx - join, y1, color); }
+        let bounds = Bounds::new(point(px(cx - r), px(cy - r)), size(px(2. * r), px(2. * r)));
+        let node = if index % 2 == 0 {
+            fill(bounds, color)
+        } else {
+            outline(bounds, color, BorderStyle::Solid).border_widths(px(stroke))
+        };
+        window.paint_quad(node.corner_radii(px(r)));
+        return;
+    }
     if let Some((sx, sy)) = arc(c) {
-        // Like Ghostty, center the stroke between its pixel-aligned edges.
-        // The solid arms snap both edges, not the path center.
-        let (x0, x1) = (snap(cx - light / 2.0), snap(cx + light / 2.0));
-        let (y0, y1) = (snap(cy - light / 2.0), snap(cy + light / 2.0));
+        let ((x0, x1), (y0, y1)) = (edges(cx), edges(cy));
         let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         let ex = snap(if sx > 0.0 { x + w } else { x });
         let ey = snap(if sy > 0.0 { y + h } else { y });
@@ -369,6 +433,16 @@ mod tests {
                 let gaps = [dots[1][1] - dots[0][1], dots[2][1] - dots[1][1], dots[3][1] - dots[2][1], h + dots[0][1] - dots[3][1]];
                 assert!(gaps.iter().max().unwrap() - gaps.iter().min().unwrap() <= 1, "{w}x{h}: {gaps:?}");
             }
+        }
+    }
+
+    #[test]
+    fn branch_sprites_cover_only_single_graph_characters() {
+        for c in '\u{F5D0}'..='\u{F60D}' {
+            assert!(is_sprite(&c.to_string()), "U+{:04X}", c as u32);
+        }
+        for text in ["\u{F5CF}", "\u{F60E}", "\u{F5D0}x"] {
+            assert!(!is_sprite(text));
         }
     }
 
