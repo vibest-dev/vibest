@@ -1,5 +1,6 @@
 //! Terminals of a herdr-core beside each other, in a window with nothing but them, until the app has tabs:
-//! `cargo run -p vibest-feature-terminal --example panes -- t1 t2`. HC_SOCKET says where the core listens.
+//! `target/debug/examples/panes t1 t2`, after `cargo build -p vibest-desktop -p vibest-feature-terminal --example panes`,
+//! which gives it the parts of Rune that the app has. HC_SOCKET says where the core listens.
 //!
 //! The first terminal has the left half. `--option none|left|right|both` says which Option key is Alt, which Cmd-1 to
 //! Cmd-4 change; `--contrast`, `--opacity` and `--window 1200x760` take numbers; `--rtl` draws Hebrew and Arabic from
@@ -156,7 +157,7 @@ fn main() {
         .keymap(keymap)
         .gpu_backend(GpuBackend::Metal)
         .lazy_pua_fonts(fonts::SYMBOLS)
-        .modifier_keys()
+        .standard_menus()
         .on_ime(on_ime)
         .on_focus(on_window_focus)
         .settle_ready(std::time::Duration::from_secs(5), ready)

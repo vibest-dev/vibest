@@ -5,8 +5,7 @@
 //! A session's terminals: their screens, and what the person types, pastes and clicks into them.
 //!
 //! The app opens a [`Terminal`] under an id, draws it with [`view`], and tells this part what its window hears from an
-//! input method ([`on_ime`]) and about its focus ([`on_window_focus`]). It opts in to modifier keys that are pressed on
-//! their own, which say which Option key is down and show links under a resting pointer.
+//! input method ([`on_ime`]) and about its focus ([`on_window_focus`]).
 
 #![forbid(unsafe_code)]
 
@@ -26,8 +25,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rune::{
-    Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels, PointerButton,
-    PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
+    Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, PhysicalInput, Pixels,
+    PointerButton, PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -395,7 +394,7 @@ fn caret(terminals: &Terminals, pane: &Pane, id: &str, screen: &Screen, layout: 
 /// Gives the keyboard to an element, and presses on it to the terminal: they go to the topmost element that can have
 /// the keyboard.
 fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
-    let (hears, presses) = (id.to_owned(), id.to_owned());
+    let (hears, holds, presses) = (id.to_owned(), id.to_owned(), id.to_owned());
     target
         .key(key(id))
         .focusable(true)
@@ -410,9 +409,9 @@ fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
                 terminals.keyboard = None;
                 terminals.preedit = None;
             }
-            terminals.option.take();
             send(app, &hears, Command::Focus(on));
         })
+        .on_physical_input(move |app: &mut App, input: &PhysicalInput, tx: &mut Tx| held(app, &holds, input, tx))
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
 }
 
@@ -518,26 +517,33 @@ fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mu
     }
 }
 
-fn typed(app: &mut App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+/// Keys that are held say which Option key is down, and show a link under a resting pointer. Only the element with the
+/// keyboard hears them, and before the key that is pressed with them.
+fn held(app: &App, id: &str, input: &PhysicalInput, tx: &Tx) -> bool {
+    let option = &app[&TERMINALS].option;
+    let mut keys = option.get();
+    keys.hear(input);
+    option.set(keys);
+    if let PhysicalInput::Modifiers(mods) = input {
+        send(app, id, Command::Mods(input::mods(*mods, tx.key_platform())));
+    }
+    false
+}
+
+fn typed(app: &App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     let platform = tx.key_platform();
     let terminals = &app[&TERMINALS];
-    let mut option = terminals.option.get();
-    option.hear(&event.key);
-    terminals.option.set(option);
-    let alt = option.is_alt(terminals.settings.option_as_alt, platform);
-    let modifier = matches!(event.key, rune::Key::Modifier { .. });
-    let command = if modifier {
-        Some(Command::Mods(input::mods(event.mods, platform)))
-    } else {
-        input::command(event, tx.key_base(), alt, platform)
+    let alt = terminals
+        .option
+        .get()
+        .is_alt(terminals.settings.option_as_alt, platform);
+    let Some(command) = input::command(event, tx.key_base(), alt, platform) else {
+        return false;
     };
-    let heard = command.is_some();
-    if let Some(command) = command {
-        send(app, id, command);
-        // What it does comes back as a new screen.
-        tx.live_only();
-    }
-    heard && !modifier
+    send(app, id, command);
+    // What it does comes back as a new screen.
+    tx.live_only();
+    true
 }
 
 /// Hears the input method of the window. Answers whether it is for a terminal.
@@ -558,7 +564,6 @@ pub fn on_ime(app: &mut App, ime: &Ime, _: &mut Tx) -> bool {
 
 /// Hears that the window got or lost the keyboard.
 pub fn on_window_focus(app: &mut App, on: bool, _: &mut Tx) {
-    app[&TERMINALS].option.take();
     tell(app, Command::Focus(on));
 }
 
