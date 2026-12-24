@@ -283,9 +283,9 @@ impl Shell {
                     store.update(cx, |store, cx| store.open(Page::Settings, cx));
                 }
             })
-            .on_action(|_: &keys::ResetKeys, window, cx| {
-                let said = files::reset_keys(cx);
-                toast::done(said, window, cx);
+            .on_action(|_: &keys::ResetKeys, window, cx| match files::reset_keys(cx) {
+                Ok(said) => toast::done(said, window, cx),
+                Err(why) => toast::failed("Couldn't bring the usual keys back", why, window, cx),
             })
             .on_action({
                 let store = store.clone();

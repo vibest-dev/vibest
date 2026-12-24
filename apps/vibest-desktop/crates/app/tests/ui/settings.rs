@@ -1,5 +1,7 @@
 //! The settings and what they change, and the alerts.
 
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -196,7 +198,7 @@ fn the_keys_stay_when_their_file_has_a_mistake(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_usual_keys_come_back_and_the_persons_are_kept_aside(cx: &mut TestAppContext) {
+fn the_usual_keys_come_back_and_the_persons_are_kept_aside_each_time(cx: &mut TestAppContext) {
     let folder = folder("reset");
     std::fs::create_dir_all(&folder).unwrap();
     let own = r#"{ "cmd-e": "sidebar.toggle", "cmd-b" }"#;
@@ -204,13 +206,41 @@ fn the_usual_keys_come_back_and_the_persons_are_kept_aside(cx: &mut TestAppConte
     start(&folder, cx);
     cx.update(|cx| {
         assert!(!files::mistakes(cx).is_empty());
-        files::reset_keys(cx);
+        let said = files::reset_keys(cx).unwrap();
+        assert_eq!(said, "The usual keys are back. Yours are in keys.old.json.");
         assert!(files::mistakes(cx).is_empty());
         assert_eq!(bound("cmd-b", cx).as_deref(), Some("sidebar.toggle"));
         assert_eq!(bound("cmd-e", cx), None);
     });
-    assert_eq!(std::fs::read_to_string(folder.join("keys.old.json")).unwrap(), own);
     assert!(!folder.join("keys.json").exists());
+    // They try one key and go back again.
+    let said = cx.update(|cx| {
+        files::give_key("cmd-e", "sidebar.toggle", cx);
+        files::reset_keys(cx).unwrap()
+    });
+    assert_eq!(said, "The usual keys are back. Yours are in keys.old-2.json.");
+    let kept = |file: &str| std::fs::read_to_string(folder.join(file)).unwrap();
+    assert_eq!(kept("keys.old.json"), own);
+    assert!(kept("keys.old-2.json").contains("cmd-e"));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[gpui_kit::test]
+fn keys_that_cannot_be_kept_aside_stay_in_use(cx: &mut TestAppContext) {
+    let folder = folder("locked");
+    std::fs::create_dir_all(&folder).unwrap();
+    let own = r#"{ "cmd-e": "sidebar.toggle", "cmd-b": "no.such" }"#;
+    std::fs::write(folder.join("keys.json"), own).unwrap();
+    start(&folder, cx);
+    let allow = |mode| std::fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
+    allow(0o500);
+    cx.update(|cx| {
+        assert!(files::reset_keys(cx).is_err());
+        assert_eq!(bound("cmd-e", cx).as_deref(), Some("sidebar.toggle"));
+        assert!(!files::mistakes(cx).is_empty(), "the file is still wrong");
+    });
+    allow(0o700);
+    assert_eq!(std::fs::read_to_string(folder.join("keys.json")).unwrap(), own);
     std::fs::remove_dir_all(folder).unwrap();
 }
 

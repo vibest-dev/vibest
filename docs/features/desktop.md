@@ -60,8 +60,8 @@ terminal, such as `t7`, opens a look into that session when it is clicked with C
 
 Without a herdr-core, or with one that is too old, the pane says so and gives the command that helps. One button runs it
 and another copies it, and a terminal that could not be opened says the same in a message. The app installs, starts and
-updates herdr-core only when you press that button; terminals keep running through an update. "Update herdr-core" is
-also a command.
+updates herdr-core only when you press that button; terminals keep running through an update. One that your shell finds
+is only started, never installed again. "Update herdr-core" is also a command.
 
 ## Sidebar
 
@@ -180,9 +180,10 @@ from the usual:
 
 A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.
 `cmd-+`, `cmd--` and `cmd-0` zoom everything. On the Keyboard page a command takes the keys that are pressed next, and
-asks first when another command has them. `ctrl-alt-shift-escape` always brings the usual keys back; what stood in
-`keys.json` is then in `keys.old.json`. The Alerts page plays each sound. A sound file that is gone or cannot be played
-gives way to the usual sound.
+asks first when another command has them. `ctrl-alt-shift-escape` always brings the usual keys back. What stood in
+`keys.json` is then in `keys.old.json`, or in `keys.old-2.json` and so on, for no file is written over; a message gives
+the name. When that file cannot be kept, the keys stay as they are and the message says why. The Alerts page plays each
+sound. A sound file that is gone or cannot be played gives way to the usual sound.
 
 ## What needs you
 

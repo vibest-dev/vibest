@@ -17,8 +17,6 @@ use crate::watch_files::Watch;
 
 pub(super) const SETTINGS: &str = "settings.json";
 const KEYS: &str = "keys.json";
-/// Where the person's keys are after [`reset_keys`].
-const OLD_KEYS: &str = "keys.old.json";
 const THEMES: &str = "themes";
 /// The themes that come with the app beside its own two, written like a person's.
 const BUNDLED: [(&str, &str); 3] = [
@@ -191,15 +189,30 @@ pub fn give_key(key: &str, command: &str, cx: &mut App) {
     save(KEYS, text, cx);
 }
 
-/// Takes back every change to the usual keys, also from a file that cannot be read, and keeps that file under another
-/// name. Answers what to say about it.
-pub fn reset_keys(cx: &mut App) -> &'static str {
-    let old = folder(cx).map(|folder| std::fs::rename(folder.join(KEYS), folder.join(OLD_KEYS)));
+/// Takes back every change to the usual keys, also from a file that cannot be read, and answers what to say about it. The
+/// file is kept under another name; when that fails, nothing changes.
+pub fn reset_keys(cx: &mut App) -> Result<String, String> {
+    let kept = folder(cx).map_or(Ok(None), |folder| set_keys_aside(&folder))?;
     bind(Keys::new(), cx);
     mistake(KEYS, None, cx);
-    match old {
-        Some(Ok(())) => "The usual keys are back. Yours are in keys.old.json.",
-        _ => "The usual keys are back",
+    Ok(match kept {
+        Some(name) => format!("The usual keys are back. Yours are in {name}."),
+        None => "The usual keys are back".into(),
+    })
+}
+
+/// Gives the person's keys a name that no file has yet, and answers it; None when there are none.
+fn set_keys_aside(folder: &Path) -> Result<Option<String>, String> {
+    let mut name = "keys.old.json".to_string();
+    let mut number = 1;
+    while folder.join(&name).exists() {
+        number += 1;
+        name = format!("keys.old-{number}.json");
+    }
+    match std::fs::rename(folder.join(KEYS), folder.join(&name)) {
+        Ok(()) => Ok(Some(name)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
     }
 }
 
