@@ -143,11 +143,14 @@ shortest.
 ```
 
 - `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
-  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. A key with a name is written
-  `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
-- `expect` are jq filters over the tree of the page one second after the last step; each has to be true, and Rune may
-  have no `warnings` in it, such as text that runs past its box. An element has
+  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying
+  from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. A key with a name is
+  written `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
+- `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+- On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
+  or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
+  button or a field.
 - `"scene": "question"` starts a script on a story instead of the window's own page. This is how a control is tried before
   a feature uses it.
 - A script may have `programs`, `answers` and `terminals` of its own, which stand on top of those of its fixture: what
@@ -158,6 +161,23 @@ shortest.
 - `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
   substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
+
+## An agent that operates it
+
+A script shows that something still works. That it works for a person is shown by an agent that operates the client beside
+a real vibestd and herdr-core, on Linux without a screen:
+
+```sh
+VIBEST_HOME=… HC_SOCKET=… vibest-desktop --realtime --inspect-socket /tmp/desktop.sock --size 1280x800 &
+rune inspect --socket /tmp/desktop.sock tree                                                    # what is on the page
+rune inspect --socket /tmp/desktop.sock input '{"type":"tap","key":"issues-search"}'            # the steps of a script
+rune inspect --socket /tmp/desktop.sock wait --text "No issues"
+rune inspect --socket /tmp/desktop.sock snap window.png
+```
+
+- It only has the tree and the picture to go by, which is why everything has a name. A terminal's text is in the picture
+  alone.
+- `rune` is the tool that makes the bundle, see [README.md](README.md).
 
 ## Before a pull request
 

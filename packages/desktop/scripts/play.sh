@@ -16,6 +16,13 @@ if [ $# -eq 0 ]; then
 fi
 mkdir -p captures
 failed=0
+# Texts that run past their box and the like, and what a person can click or type into without a key or a name.
+faults='.warnings + [.accessibility | recurse(.children[]?)
+  | select((.actions // []) | any(. == "click" or . == "context-menu" or . == "set-value"))
+  | select(.key == null or (.name // "") == "") | {role, key, name}]'
+faultless() {
+  [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; failed=1; }
+}
 for file; do
   folder=$(dirname "$(dirname "$file")")
   out=captures/$(basename "$folder")-$(basename "$file" .json)
@@ -31,7 +38,8 @@ for file; do
     --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
   while IFS= read -r wanted; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
-  done < <(jq -r '.expect[], ".warnings == []"' "$file")
+  done < <(jq -r '.expect[]' "$file")
+  faultless "$out.tree.json"
 done
 for story in $stories; do
   for theme in light dark; do
@@ -39,7 +47,7 @@ for story in $stories; do
     echo "$out"
     "$desktop" --fixture "$fixture" --scene "$story" --theme "$theme" --settle --scale 2 \
       --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
-    jq -e '.warnings == []' "$out.tree.json" > /dev/null || { jq .warnings "$out.tree.json"; failed=1; }
+    faultless "$out.tree.json"
   done
 done
 exit $failed
