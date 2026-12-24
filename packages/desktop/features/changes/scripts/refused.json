@@ -84,7 +84,13 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-changes",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item3",
       "wait_s": 2
     }
   ],
