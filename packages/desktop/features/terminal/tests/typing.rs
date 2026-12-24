@@ -157,6 +157,7 @@ fn what_a_person_types_and_composes_reaches_the_program() {
         ..Settings::default()
     };
     set(&mut window.runtime.state, settings);
+    window.runtime.invalidate();
     window.frame();
     assert_eq!(window.runtime.ime_option_as_alt(), OptionAsAlt::Both);
     window.press(Key::Text("l".into()), Mods::ALT, PhysicalKeyCode::KeyL, Some('l'));
