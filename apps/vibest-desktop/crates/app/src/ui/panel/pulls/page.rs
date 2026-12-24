@@ -231,7 +231,7 @@ impl Pulls {
             .rounded(scaled(RADIUS))
             .cursor_pointer()
             .map(|tab| match section == shown {
-                true => tab.bg(color(p.selected)),
+                true => tab.bg(hover),
                 false => tab.text_color(color(p.muted)).hover(move |tab| tab.bg(hover)),
             })
             .on_click(cx.listener(move |this, _, _, cx| this.show_section(section, cx)))

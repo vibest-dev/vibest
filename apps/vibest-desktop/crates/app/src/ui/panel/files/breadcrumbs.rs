@@ -196,7 +196,7 @@ impl Breadcrumbs {
                     false => file_glyph(&entry.name, p).into_any_element(),
                 };
                 row(format!("file-path-{path}"), path.clone(), entry.dir)
-                    .when(path == listed.part, |row| row.bg(color(p.selected)))
+                    .when(path == listed.part, |row| row.bg(hover))
                     .child(glyph)
                     .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
                     .test_support()

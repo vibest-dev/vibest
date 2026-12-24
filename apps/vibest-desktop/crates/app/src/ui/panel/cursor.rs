@@ -54,7 +54,12 @@ impl<T: Clone + PartialEq> Cursor<T> {
         if self.at.as_ref() != Some(at) || !self.focus.is_focused(window) || !window.last_input_was_keyboard() {
             return row;
         }
-        let ring = BoxShadow::new(px(0.), px(0.), color(palette(cx).accent)).spread_radius(px(2.));
-        row.shadow(vec![ring.inset()])
+        ring(row, cx)
     }
+}
+
+/// Says that the keyboard is on this row.
+pub fn ring<E: Styled>(row: E, cx: &App) -> E {
+    let ring = BoxShadow::new(px(0.), px(0.), color(palette(cx).accent)).spread_radius(px(2.));
+    row.shadow(vec![ring.inset()])
 }

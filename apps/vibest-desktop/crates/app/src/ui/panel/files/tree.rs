@@ -20,6 +20,7 @@ use vibest_state::file_meta::{FolderEntry, dirty_folder_marks, filter_repo_files
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
+use super::super::cursor::ring;
 use super::super::no_folder;
 use super::drag::draggable;
 use super::folder::{Folder, PER_FOLDER};
@@ -242,7 +243,7 @@ impl FileTree {
             let (store, folder, target) = (self.store.clone(), self.folder.clone(), path.clone());
             let (parent, _) = path.rsplit_once('/').unwrap_or_default();
             draggable(ListItem::new(id(format!("filter-{path}"))), &file)
-                .selected(at == self.chosen)
+                .when(at == self.chosen, |row| ring(row, cx))
                 .when(on, |row| row.bg(color(palette(cx).hover)))
                 .h(scaled(ROW))
                 .px(scaled(8.))

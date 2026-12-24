@@ -4,7 +4,9 @@ use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::input::{
+    Editor, EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
+};
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AppContext as _, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit,
@@ -53,6 +55,7 @@ pub struct Preview {
     wrap: bool,
     /// The lines to go to as soon as the text is there.
     lines: Option<RangeInclusive<usize>>,
+    mark: Option<RangeDecorationCollection>,
     reading: Option<Task<()>>,
 }
 
@@ -65,6 +68,7 @@ impl Preview {
             source: false,
             wrap: true,
             lines: None,
+            mark: None,
             reading: None,
         }
     }
@@ -104,18 +108,23 @@ impl Preview {
         let Some(height) = code.read(cx).line_height() else {
             return window.request_animation_frame();
         };
-        let focus = window.focused(cx);
-        code.update(cx, |code, cx| {
+        if let Some(mark) = self.mark.take() {
+            mark.dispose(cx);
+        }
+        let marked = color(palette(cx).selection);
+        self.mark = Some(code.update(cx, |code, cx| {
             let text = code.value();
-            // The keyboard stays where it is, and the mark is seen all the same.
-            code.set_selection_focus(focus, cx);
-            code.set_selected_range_with_direction(range_of(&text, lines), true, cx);
+            let range = range_of(&text, lines);
+            code.set_selected_range(range.start..range.start, cx);
             let first = (lines.start() - 1).min(text.matches('\n').count());
             let rows = code.display_map().buffer_line_to_display_row_range(first);
             let above = height * rows.map_or(0, |rows| rows.start) as f32;
             // The lines before the first one say where it is.
             code.set_scroll_y_f64((code.input_bounds().size.height / 3. - above).into(), cx);
-        });
+            // A selection is seen only where the keyboard is, and that stays in the terminal.
+            let mark = RangeDecoration::new(range).with_style(RangeDecorationStyle::Fill);
+            code.create_range_decorations_collection(vec![mark.with_color(marked)], cx)
+        }));
         self.lines = None;
     }
 

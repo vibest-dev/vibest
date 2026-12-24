@@ -497,7 +497,7 @@ impl Changes {
                 .py(scaled(INLINE_GAP_TIGHT))
                 .rounded(scaled(RADIUS))
                 .cursor_pointer()
-                .when(Some(&option.key) == key.as_ref(), |row| row.bg(color(p.selected)))
+                .when(Some(&option.key) == key.as_ref(), |row| row.bg(hover))
                 .hover(move |row| row.bg(hover))
                 .on_click(cx.listener(move |this, _, _, cx| this.pick(picked.clone(), cx)))
                 .child(
@@ -660,8 +660,8 @@ impl Changes {
             .gap(scaled(INLINE_GAP))
             .rounded(scaled(RADIUS))
             .cursor_pointer()
-            .when(open, |row| row.bg(color(p.selected)))
-            .when(!open, |row| row.hover(move |row| row.bg(hover)))
+            .when(open, |row| row.bg(hover))
+            .hover(move |row| row.bg(hover))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 // The second click of two at once is about the same file.
                 if event.click_count() < 2 {
