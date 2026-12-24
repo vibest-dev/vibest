@@ -1,3 +1,599 @@
-//! A session's terminals: their tabs, what the person types and pastes, find, links and scrolling.
+// From https://github.com/anomalyco/opencode at 43d7c61db9fb730e2a723efa7477063361112b6d
+// (packages/desktop/features/terminal-surface/src/{lib,side_ops}.rs, grid/{mod,pointer,shell}.rs and poll/mod.rs), MIT.
+// Changed by vibest: the terminals are herdr-core's, a thread of their own works out what a click, a drag or the wheel
+// means, and the parts that belong to OpenCode's sessions, tabs and touch keys are gone.
+//! A session's terminals: their screens, and what the person types, pastes and clicks into them.
+//!
+//! The app opens a [`Terminal`] under an id, draws it with [`view`], and tells this part what its window hears from an
+//! input method ([`on_ime`]) and about its focus ([`on_window_focus`]). It opts in to modifier keys that are pressed on
+//! their own, which say which Option key is down and show links under a resting pointer.
 
 #![forbid(unsafe_code)]
+
+mod draw;
+mod ime;
+mod input;
+mod metrics;
+mod rows;
+mod screen;
+pub mod stories;
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use rune::{
+    ClipboardContent, Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels,
+    PointerButton, PointerEvent, RetainedRegion, Tx, WheelEvent, el,
+};
+use rune_kit::KitCx as _;
+use vibest_kernel::{App, Builder, Slot};
+use vibest_terminal::drag_paths::DraggedPaths;
+use vibest_terminal::links::Target;
+use vibest_terminal::pointer::{At, Button, Turn};
+use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
+use vibest_terminal::vt::{Rgb, Theme};
+use vibest_ui::theme::Palette;
+
+use ime::{ImeSyncEvent, ImeSyncState, apply_ime_effects};
+use input::{Held, Preedit};
+pub use metrics::Font;
+use metrics::Metrics;
+use rows::Rows;
+use screen::{Colors, Layout};
+
+/// How terminals look and what they do, as the person set it. Their colours are those of the interface's theme.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub font: Font,
+    /// The Option keys that are Alt.
+    pub option_as_alt: OptionAsAlt,
+    pub minimum_contrast: f32,
+    pub clipboard_write: bool,
+    pub copy_on_select: bool,
+    pub right_to_left: bool,
+    pub scroll_speed: f32,
+    /// The room at the sides, and above and below.
+    pub padding: (f32, f32),
+    pub opacity: f32,
+    pub scrollbar: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            font: Font::default(),
+            option_as_alt: OptionAsAlt::Both,
+            minimum_contrast: 1.0,
+            clipboard_write: true,
+            copy_on_select: true,
+            right_to_left: false,
+            scroll_speed: 1.0,
+            padding: (4.0, 4.0),
+            opacity: 1.0,
+            scrollbar: true,
+        }
+    }
+}
+
+impl Settings {
+    /// What the thread of a terminal is told of them.
+    pub fn look(&self, palette: &Palette) -> Look {
+        let rgb = |color: Color| {
+            let [r, g, b, _] = color
+                .alpha(1.0)
+                .premul_srgb(1.0)
+                .map(|part| (part * 255.0).round() as u8);
+            Rgb(r, g, b)
+        };
+        Look {
+            theme: Theme {
+                fg: rgb(palette.terminal_foreground),
+                bg: rgb(palette.background),
+                cursor: rgb(palette.cursor),
+                selection_bg: rgb(palette.selection),
+                palette16: palette.ansi.map(rgb),
+                minimum_contrast: self.minimum_contrast,
+            },
+            clipboard_write: self.clipboard_write,
+            copy_on_select: self.copy_on_select,
+            right_to_left: self.right_to_left,
+            scroll_speed: self.scroll_speed,
+        }
+    }
+}
+
+/// What is drawn beside the screen, and only drawn again when it changes.
+type Beside = (Status, bool, Option<&'static str>);
+
+fn beside(screen: &Screen) -> Beside {
+    (screen.status.clone(), screen.other_size, screen.sending)
+}
+
+/// A terminal and how it was last drawn.
+struct Pane {
+    terminal: Terminal,
+    title: String,
+    /// What the terminal was told last.
+    look: RefCell<Option<Look>>,
+    fit: Cell<Option<Fit>>,
+    shown: Cell<bool>,
+    rows: RefCell<Rows>,
+    pictures: RefCell<Vec<(Arc<Image>, Pixels)>>,
+    /// The parts that are drawn again without the rest of the window.
+    screen: RetainedRegion,
+    scrollbar: RetainedRegion,
+    /// The newest screen that was asked to be drawn.
+    drawn: Cell<u64>,
+    beside: RefCell<Option<Beside>>,
+    caret: Cell<ImeSyncState>,
+}
+
+impl Pane {
+    fn new(terminal: Terminal) -> Self {
+        Self {
+            terminal,
+            title: String::new(),
+            look: RefCell::default(),
+            fit: Cell::default(),
+            shown: Cell::default(),
+            rows: RefCell::default(),
+            pictures: RefCell::default(),
+            screen: RetainedRegion::new(),
+            scrollbar: RetainedRegion::new(),
+            drawn: Cell::default(),
+            beside: RefCell::default(),
+            caret: Cell::default(),
+        }
+    }
+
+    /// Has the terminal fill its place, in these colours.
+    fn show(&self, look: Look, fit: Fit) {
+        if self.look.borrow().as_ref() != Some(&look) {
+            self.terminal.send(Command::Look(look.clone()));
+            self.look.replace(Some(look));
+        }
+        if !self.shown.replace(true) {
+            self.terminal.send(Command::Shown(true));
+        }
+        if self.fit.replace(Some(fit)) != Some(fit) {
+            self.terminal.send(Command::Fit(fit));
+        }
+    }
+
+    /// Has a new screen drawn, and answers whether the window must be drawn again for it.
+    fn poll(&self, now: f64, keyboard: bool, right_to_left: bool, tx: &mut Tx) -> bool {
+        // Its scrollbar has a place wherever it is drawn.
+        if self.shown.get() && !self.scrollbar.is_mounted() {
+            self.shown.set(false);
+            self.terminal.send(Command::Shown(false));
+        }
+        let generation = self.terminal.generation();
+        let mut event = ImeSyncEvent::Tick { now };
+        let mut redraw = false;
+        if self.drawn.replace(generation) != generation && self.shown.get() {
+            let screen = self.terminal.peek();
+            // With a screen reader the screen is drawn with the window.
+            redraw = !self.screen.is_mounted() || self.beside.borrow().as_ref() != Some(&beside(&screen));
+            if !redraw {
+                tx.invalidate_region(self.screen.token());
+                tx.invalidate_region(self.scrollbar.token());
+            }
+            event = match screen.frame.cursor_cell.filter(|_| keyboard) {
+                Some(cell) => ImeSyncEvent::Observed {
+                    pos: screen::shown_at(&screen.frame, right_to_left, cell),
+                    now,
+                },
+                None => ImeSyncEvent::Hidden,
+            };
+        }
+        let mut caret = self.caret.get();
+        let effects = caret.step(event);
+        self.caret.set(caret);
+        apply_ime_effects(effects, tx) || redraw
+    }
+}
+
+/// The open terminals by id.
+#[derive(Default)]
+pub struct Terminals {
+    open: BTreeMap<String, Pane>,
+    settings: Settings,
+    /// The last font that was measured, at a scale and with the fonts there were.
+    metrics: Cell<Option<(Font, f32, u64, Metrics)>>,
+    /// The terminal with the keyboard.
+    keyboard: Option<String>,
+    /// What an input method is composing in it.
+    preedit: Option<Preedit>,
+    option: Cell<Held>,
+}
+
+impl Terminals {
+    pub fn title(&self, id: &str) -> Option<&str> {
+        self.open.get(id).map(|pane| pane.title.as_str())
+    }
+
+    pub fn keyboard(&self) -> Option<&str> {
+        self.keyboard.as_deref()
+    }
+
+    fn metrics(&self, scale: f32) -> Metrics {
+        let (font, epoch) = (self.settings.font, rune::text::font_epoch());
+        if let Some((known, at, fonts, metrics)) = self.metrics.get()
+            && (known, at, fonts) == (font, scale, epoch)
+        {
+            return metrics;
+        }
+        let metrics = Metrics::new(&font, scale);
+        self.metrics.set(Some((font, scale, epoch, metrics)));
+        metrics
+    }
+}
+
+pub static TERMINALS: Slot<Terminals> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    let command = |name: &str, label: &str, keys: &[&str], command: fn() -> Command| {
+        vibest_kernel::Command::new(name, label, move |app, _| tell(app, command()))
+            .keys(keys)
+            .when(has_keyboard)
+    };
+    let paste = vibest_kernel::Command::new("terminal.paste", "Paste", |_, tx| tx.read_clipboard(paste));
+    app.slot(&TERMINALS)
+        .command(command("terminal.copy", "Copy", &["cmd-c"], || Command::Copy))
+        .command(paste.keys(&["cmd-v"]).when(has_keyboard))
+        .command(command("terminal.select-all", "Select all", &["cmd-a"], || {
+            Command::SelectAll
+        }))
+        .on_poll(poll);
+}
+
+fn has_keyboard(app: &App) -> bool {
+    app[&TERMINALS].keyboard.is_some()
+}
+
+pub fn set(app: &mut App, settings: Settings) {
+    if app[&TERMINALS].settings != settings {
+        app[&TERMINALS].settings = settings;
+    }
+}
+
+/// Takes a terminal in, which [`view`] draws.
+pub fn open(app: &mut App, id: &str, terminal: Terminal) {
+    app[&TERMINALS].open.insert(id.to_owned(), Pane::new(terminal));
+}
+
+pub fn close(app: &mut App, id: &str) {
+    let terminals = &mut app[&TERMINALS];
+    terminals.open.remove(id);
+    if terminals.keyboard.as_deref() == Some(id) {
+        terminals.keyboard = None;
+        terminals.preedit = None;
+    }
+}
+
+/// Whether every terminal that is drawn has a screen, for `App::settle_ready`.
+pub fn ready(app: &App) -> bool {
+    let mut drawn = app[&TERMINALS].open.values().filter(|pane| pane.shown.get());
+    drawn.all(|pane| {
+        let shows = pane.terminal.peek().status != Status::Connecting;
+        shows && pane.drawn.get() == pane.terminal.generation()
+    })
+}
+
+/// The key of the element that has the keyboard, for `Tx::focus`.
+pub fn key(id: &str) -> String {
+    format!("terminal-{id}")
+}
+
+fn send(app: &App, id: &str, command: Command) {
+    if let Some(pane) = app[&TERMINALS].open.get(id) {
+        pane.terminal.send(command);
+    }
+}
+
+/// Tells the terminal with the keyboard.
+fn tell(app: &App, command: Command) {
+    if let Some(id) = &app[&TERMINALS].keyboard {
+        send(app, id, command);
+    }
+}
+
+/// The terminal in a pane of this size.
+pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
+    let terminals = &app[&TERMINALS];
+    let room = el().size(size.0, size.1).clip_soft(0.0);
+    let Some(pane) = terminals.open.get(id) else {
+        return room;
+    };
+    let settings = &terminals.settings;
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let colors = Colors::new(&p);
+    let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
+    pane.show(settings.look(&p), layout.fit);
+    let now = pane.terminal.peek();
+    pane.beside.replace(Some(beside(&now)));
+
+    // With a screen reader the grid itself has the keyboard, so that its text is read.
+    let screen = if cx.a11y_active() {
+        let focused = cx.window_focused() && terminals.keyboard.as_deref() == Some(id);
+        let wrap = |grid| keyboard(grid, id, &pane.title, (0.0, 0.0));
+        screen::screen(pane, settings, &layout, &colors, focused, wrap)
+    } else {
+        let owned = id.to_owned();
+        let region = el().key("region").size(size.0, size.1);
+        let region = region.retained(&pane.screen, move |app: &App, cx: &mut Cx<App>| {
+            let terminals = &app[&TERMINALS];
+            let Some(pane) = terminals.open.get(&owned) else {
+                return el();
+            };
+            let focused = cx.window_focused() && terminals.keyboard.as_ref() == Some(&owned);
+            screen::screen(pane, &terminals.settings, &layout, &colors, focused, |grid| {
+                grid.a11y_hidden()
+            })
+        });
+        keyboard(el().size(size.0, size.1), id, &pane.title, layout.origin).child(region)
+    };
+
+    let owned = id.to_owned();
+    let scrollbar = screen::scrollbar_place(&layout);
+    let scrollbar = scrollbar.retained(&pane.scrollbar, move |app: &App, _: &mut Cx<App>| {
+        let terminals = &app[&TERMINALS];
+        terminals.open.get(&owned).map_or_else(el, |pane| {
+            screen::scrollbar(pane, &owned, &terminals.settings, &layout, &colors)
+        })
+    });
+
+    let caret = caret(terminals, pane, id, &now, &layout, &colors);
+    pointer(room.key(format!("pane-{id}")), id, layout.origin)
+        .child(screen)
+        .child(scrollbar)
+        .children(caret)
+        .children(screen::notes(id, &now, size, &p, &k))
+}
+
+/// Where the input method shows what it offers, and what it is composing there.
+fn caret(terminals: &Terminals, pane: &Pane, id: &str, screen: &Screen, layout: &Layout, colors: &Colors) -> Vec<El> {
+    let settings = &terminals.settings;
+    let keyboard = terminals.keyboard.as_deref() == Some(id);
+    let cell = screen.frame.cursor_cell.filter(|_| keyboard);
+    let at = cell.map(|cell| screen::shown_at(&screen.frame, settings.right_to_left, cell));
+    let mut state = pane.caret.get();
+    // A wake that is still to come finds nothing to do.
+    drop(state.step(match at {
+        Some(pos) => ImeSyncEvent::Rendered { pos },
+        None => ImeSyncEvent::Hidden,
+    }));
+    pane.caret.set(state);
+    let Some((column, row)) = at else {
+        return vec![];
+    };
+    let (cell_w, cell_h) = layout.metrics.cell;
+    let caret = el()
+        .key("caret")
+        .absolute(
+            layout.origin.0 + f32::from(column) * cell_w,
+            layout.origin.1 + f32::from(row) * cell_h,
+        )
+        .size(cell_w, cell_h)
+        .a11y_hidden()
+        .ime_cursor()
+        .ime_purpose(ImePurpose::Terminal)
+        .ime_option_as_alt_mode(settings.option_as_alt);
+    let composing = terminals.preedit.as_ref();
+    let composing = composing.map(|preedit| screen::preedit(preedit, screen, colors, layout, (column, row)));
+    std::iter::once(caret).chain(composing).collect()
+}
+
+/// Gives the keyboard to an element, and presses on it to the terminal: they go to the topmost element that can have
+/// the keyboard.
+fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
+    let (hears, presses) = (id.to_owned(), id.to_owned());
+    target
+        .key(key(id))
+        .focusable(true)
+        .landmark_entry()
+        .no_focus_ring()
+        .label(title)
+        .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
+            let terminals = &mut app[&TERMINALS];
+            if on {
+                terminals.keyboard = Some(hears.clone());
+            } else if terminals.keyboard.as_ref() == Some(&hears) {
+                terminals.keyboard = None;
+                terminals.preedit = None;
+            }
+            terminals.option.take();
+            send(app, &hears, Command::Focus(on));
+        })
+        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
+}
+
+/// What the whole pane hears.
+fn pointer(pane: El, id: &str, origin: (f32, f32)) -> El {
+    let ids: [String; 6] = std::array::from_fn(|_| id.to_owned());
+    let [types, presses, turns, moves, leaves, drops] = ids;
+    pane.pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, &types, event, tx))
+        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
+        .on_wheel(move |app: &mut App, event: WheelEvent, tx: &mut Tx| {
+            let turn = match event.ticks {
+                Some(y) => Turn::Notches {
+                    x: event.ticks_x.unwrap_or(0.0),
+                    y,
+                },
+                None => Turn::Points {
+                    x: event.dx,
+                    y: event.dy,
+                },
+            };
+            let wheel = Command::Wheel {
+                turn,
+                starts: event.phase == GesturePhase::Began,
+                at: at(origin, event.x, event.y),
+                mods: input::mods(event.mods, tx.key_platform()),
+            };
+            send(app, &turns, wheel);
+            tx.live_only();
+            true
+        })
+        .on_pointer_move_local(move |app: &mut App, event: PointerEvent, tx: &mut Tx| {
+            // A drag says where it goes itself.
+            if !event.pressing {
+                let moved = Command::Move {
+                    button: None,
+                    at: at(origin, event.x, event.y),
+                    mods: input::mods(tx.mods(), tx.key_platform()),
+                };
+                send(app, &moves, moved);
+            }
+            tx.live_only();
+        })
+        .on_hover_change(move |app: &mut App, inside: bool, tx: &mut Tx| {
+            if !inside {
+                send(app, &leaves, Command::Leave);
+            }
+            tx.live_only();
+        })
+        .on_drop_files(move |app: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
+            send(app, &drops, dropped(files));
+            tx.focus(key(&drops), false);
+        })
+}
+
+fn at((left, top): (f32, f32), x: f32, y: f32) -> At {
+    At {
+        x: x - left,
+        y: y - top,
+    }
+}
+
+fn dropped(files: &[std::path::PathBuf]) -> Command {
+    Command::Drop(DraggedPaths {
+        paths: files.iter().map(|path| path.to_string_lossy().into_owned()).collect(),
+        on: None,
+    })
+}
+
+fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mut Tx) {
+    let button = match tx.button() {
+        PointerButton::Primary => Button::Left,
+        PointerButton::Middle => Button::Middle,
+        PointerButton::Secondary => Button::Right,
+        _ => return,
+    };
+    let at = at(origin, drag.x, drag.y);
+    let mods = input::mods(tx.mods(), tx.key_platform());
+    let command = match drag.phase {
+        Phase::Down => Command::Press {
+            button,
+            clicks: drag.clicks,
+            at,
+            mods,
+        },
+        Phase::Move => Command::Move {
+            button: Some(button),
+            at,
+            mods,
+        },
+        Phase::Up => Command::Release { button, at, mods },
+    };
+    send(app, id, command);
+    let key = key(id);
+    if drag.phase == Phase::Down && tx.focused() != Some(key.as_str()) {
+        tx.focus(key, false);
+    } else {
+        tx.live_only();
+    }
+}
+
+fn typed(app: &mut App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let platform = tx.key_platform();
+    let terminals = &app[&TERMINALS];
+    let mut option = terminals.option.get();
+    option.hear(&event.key);
+    terminals.option.set(option);
+    let alt = option.is_alt(terminals.settings.option_as_alt, platform);
+    let modifier = matches!(event.key, rune::Key::Modifier { .. });
+    let command = if modifier {
+        Some(Command::Mods(input::mods(event.mods, platform)))
+    } else {
+        input::command(event, tx.key_base(), alt, platform)
+    };
+    let heard = command.is_some();
+    if let Some(command) = command {
+        send(app, id, command);
+        // What it does comes back as a new screen.
+        tx.live_only();
+    }
+    heard && !modifier
+}
+
+/// Pastes files as their paths, text, or an image, whichever the clipboard has first.
+fn paste(app: &mut App, clipboard: &ClipboardContent, _: &mut Tx) {
+    let command = if !clipboard.files().is_empty() {
+        dropped(clipboard.files())
+    } else if !clipboard.text().is_empty() {
+        Command::Paste(clipboard.text().to_owned())
+    } else if let Some(image) = clipboard.image() {
+        Command::PasteImage(Some(image.png().to_vec()))
+    } else {
+        return;
+    };
+    tell(app, command);
+}
+
+/// Hears the input method of the window. Answers whether it is for a terminal.
+pub fn on_ime(app: &mut App, ime: &Ime, _: &mut Tx) -> bool {
+    if !has_keyboard(app) {
+        return false;
+    }
+    let mut preedit = app[&TERMINALS].preedit.clone();
+    let Some(commands) = input::compose(&mut preedit, ime) else {
+        return false;
+    };
+    app[&TERMINALS].preedit = preedit;
+    for command in commands {
+        tell(app, command);
+    }
+    true
+}
+
+/// Hears that the window got or lost the keyboard.
+pub fn on_window_focus(app: &mut App, on: bool, _: &mut Tx) {
+    app[&TERMINALS].option.take();
+    tell(app, Command::Focus(on));
+}
+
+fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let terminals = &app[&TERMINALS];
+    let right_to_left = terminals.settings.right_to_left;
+    let mut redraw = false;
+    let mut heard = vec![];
+    for (id, pane) in &terminals.open {
+        heard.extend(pane.terminal.take_events().into_iter().map(|event| (id.clone(), event)));
+        let keyboard = terminals.keyboard.as_ref() == Some(id);
+        redraw |= pane.poll(now, keyboard, right_to_left, tx);
+    }
+    for (id, event) in heard {
+        match event {
+            Event::Title(title) => {
+                if let Some(pane) = app[&TERMINALS].open.get_mut(&id) {
+                    pane.title = title;
+                    redraw = true;
+                }
+            }
+            Event::Clipboard(text) => tx.copy(text),
+            Event::Open(link) => {
+                if let Some(Target::Url(url)) = link.native {
+                    // Rune says no to an address the system has no app for.
+                    tx.open_url(&url).ok();
+                }
+            }
+            // ponytail: these belong to the tabs, the alerts and Files, which are not there yet.
+            Event::Terminal(_) | Event::Notice { .. } | Event::Ended => {}
+        }
+    }
+    redraw
+}

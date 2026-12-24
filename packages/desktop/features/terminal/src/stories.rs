@@ -1,0 +1,63 @@
+//! Terminals with made-up output, for `--scene`.
+
+use std::sync::Arc;
+
+use rune::el;
+use rune_kit::KitCx as _;
+use vibest_kernel::App;
+use vibest_terminal::session::Terminal;
+use vibest_ui::stories::{Story, show};
+use vibest_ui::theme::{DARK, Palette};
+
+use crate::input::Preedit;
+use crate::{TERMINALS, open, view};
+
+const SHELL: &str = concat!(
+    "\x1b[1mbold\x1b[0m \x1b[2mfaint\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munder\x1b[0m \x1b[4:3;58;5;1mcurly\x1b[0m ",
+    "\x1b[4:4mdots\x1b[0m \x1b[9mstrike\x1b[0m \x1b[7mreverse\x1b[0m\r\n",
+    "\x1b[31mred \x1b[32mgreen \x1b[33myellow \x1b[34mblue \x1b[35mmagenta \x1b[36mcyan\x1b[0m ",
+    "\x1b[41m  \x1b[42m  \x1b[43m  \x1b[44m  \x1b[45m  \x1b[46m  \x1b[0m\r\n",
+    "\x1b[30;44m src \x1b[34;42m\u{e0b0}\x1b[30m \u{e0a0} main \x1b[0;32m\u{e0b0}\x1b[0m \u{f07b} folder \u{f418} branch\r\n",
+    "\u{f5ee}  merge \x1b[2m2 hours ago\x1b[0m\r\n",
+    "\u{f5d1}\u{f5d8} \r\n",
+    "\u{f5d1}\x1b[33m\u{f5ee}\x1b[0m feature\r\n",
+    "\u{250c}\u{2500}\u{2500}\u{252c}\u{2500}\u{2500}\u{2510} \u{256d}\u{2500}\u{2500}\u{256e} \u{2588}\u{2593}\u{2592}\u{2591} \u{2581}\u{2582}\u{2583}\u{2584}\u{2585}\u{2586}\u{2587}\u{2588} \u{28ff}\u{2847}\r\n",
+    "\u{2502}ab\u{2502}cd\u{2502} \u{2502}ef\u{2502}\r\n",
+    "\u{2514}\u{2500}\u{2500}\u{2534}\u{2500}\u{2500}\u{2518} \u{2570}\u{2500}\u{2500}\u{256f}\r\n",
+    "你好，世界 | こんにちは | 안녕하세요 | 😀👩‍💻🇩🇪 | e\u{301}\r\n",
+    "שלום עולם | مرحبا | -> => != ===\r\n",
+    "~/vibest \x1b[32m❯\x1b[0m git status",
+);
+
+const PROGRAM: &str = concat!(
+    "\x1b[?1049h\x1b[48;5;24m\x1b[2J\x1b[H\x1b[1m Files \x1b[0;48;5;24m\r\n",
+    "\r\n  README.md\r\n\x1b[48;5;31m  src\x1b[K\x1b[48;5;24m\r\n  tests\x1b[?25l",
+);
+
+/// Shows one terminal over the window, with the keyboard.
+fn play(app: &mut App, output: &str) {
+    let look = app[&TERMINALS].settings.look(&DARK);
+    // Without a thread there is no terminal to show.
+    if let Ok(terminal) = Terminal::played(output.into(), look, Arc::new(|| {})) {
+        open(app, "story", terminal);
+    }
+    app[&TERMINALS].keyboard = Some("story".into());
+    show(app, |app, cx, _| {
+        let k = cx.kit();
+        let p = k.ext::<Palette>();
+        let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
+        page.child(view(app, cx, "story", (760.0, 480.0)))
+    });
+}
+
+pub const STORIES: &[Story] = &[
+    ("terminal", |app| play(app, SHELL)),
+    ("terminal-program", |app| play(app, PROGRAM)),
+    ("terminal-composing", |app| {
+        play(app, SHELL);
+        app[&TERMINALS].preedit = Some(Preedit {
+            text: "ni hao".into(),
+            cursor: Some((6, 6)),
+        });
+    }),
+];
