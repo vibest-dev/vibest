@@ -5,7 +5,5 @@
     { "t": 0.2, "type": "key", "name": "tab", "ctrl": true },
     { "t": 0.7, "hold": "" }
   ],
-  "expect": [
-    "all(.elements[]; .key != \"switcher\")"
-  ]
+  "expect": ["all(.elements[]; .key != \"switcher\")"]
 }

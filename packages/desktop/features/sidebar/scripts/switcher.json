@@ -5,7 +5,5 @@
     { "t": 0.2, "type": "key", "name": "tab", "ctrl": true },
     { "t": 0.7, "type": "key", "name": "tab", "ctrl": true }
   ],
-  "expect": [
-    "[.elements[] | select(.key? // \"\" | startswith(\"switcher-\"))] | length == 4"
-  ]
+  "expect": ["[.elements[] | select(.key? // \"\" | startswith(\"switcher-\"))] | length == 4"]
 }

@@ -1,9 +1,5 @@
 {
   "fixture": "../state/fixtures/machines.json",
-  "events": [
-
-  ],
-  "expect": [
-    "any(.elements[]; .key == \"project-github.com/acme/vibest\")"
-  ]
+  "events": [],
+  "expect": ["any(.elements[]; .key == \"project-github.com/acme/vibest\")"]
 }
