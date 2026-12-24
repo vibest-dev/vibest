@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use serde_json::Value;
 use vibest_api::types::SessionInfo;
@@ -87,6 +88,8 @@ pub struct Cores {
     /// None runs nothing: a played fixture and the tests.
     shell: Option<Shell>,
     connections: Connections,
+    /// What a played fixture answers in place of a core.
+    played: Arc<Value>,
 }
 
 impl Cores {
@@ -96,6 +99,7 @@ impl Cores {
             env,
             shell: None,
             connections: Connections::new(env),
+            played: Arc::default(),
         }
     }
 
@@ -105,6 +109,14 @@ impl Cores {
         Self {
             shell: Some(shell),
             connections: self.connections.with_installed(move || is_installed(shell, &folders)),
+            ..self
+        }
+    }
+
+    /// Plays the answers of a fixture, `{ "terminal.run": { "afterMs": 500, "result": {} } }`.
+    pub fn played(self, answers: Value) -> Self {
+        Self {
+            played: Arc::new(answers),
             ..self
         }
     }
@@ -173,6 +185,12 @@ impl Cores {
 
     /// Asks the core of this computer.
     pub async fn ask(&self, method: &'static str, params: Value) -> Result<Value, Refusal> {
+        let played = &self.played[method];
+        if let Some(result) = played.get("result") {
+            let after = played["afterMs"].as_u64().unwrap_or_default();
+            tokio::time::sleep(Duration::from_millis(after)).await;
+            return Ok(result.clone());
+        }
         let cores = self.clone();
         blocking(move || {
             let answer = cores.local()?.call(method, params);

@@ -81,6 +81,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             let terminals = Terminals {
                 view: panes::pane,
                 choose: panes::choose,
+                wait: panes::wait,
             };
             vibest_feature_panes::join(&mut app, terminals);
             vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
@@ -121,7 +122,7 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 Event::CoreAnswers => herdr_core::answers(app, tx),
                 Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
                 Event::LinkOpened => vibest_feature_panes::close_look(app),
-                Event::TerminalOpened => {}
+                Event::TerminalOpened(key) => panes::opened(app, key),
             }
         }
     }

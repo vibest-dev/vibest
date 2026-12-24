@@ -48,6 +48,10 @@ struct Panes {
     seen: Vec<Seen>,
     /// The pane whose terminal takes the keyboard once it is drawn.
     chosen: Option<String>,
+    /// [`crate::next`] is drawn and has the keyboard, for a pane that is still to be opened.
+    waits: bool,
+    /// The pane that was opened last, until a terminal takes the keyboard.
+    opened: Option<String>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -86,7 +90,10 @@ pub fn register(app: &mut Builder) {
     app.slot(&PANES)
         .on_start(|app, waker| app[&PANES].waker = Some(waker))
         .on_poll(poll)
-        .layer(Layer::Menu, note_look);
+        .layer(Layer::Menu, note_look)
+        .layer(Layer::Menu, |app, _, over| {
+            over.extend(app[&PANES].waits.then(crate::next))
+        });
     herdr_core::register(app);
 }
 
@@ -114,6 +121,23 @@ pub fn choose(app: &mut App, key: &str, tx: &mut Tx) {
     give_keyboard(app, tx);
 }
 
+/// The person asked for a terminal or an agent: until its pane is there, no other one has the keyboard, and what is typed
+/// is kept.
+pub fn wait(app: &mut App, tx: &mut Tx) {
+    let panes = &mut app[&PANES];
+    let goes_on = panes.waits && panes.opened.is_none();
+    (panes.chosen, panes.opened, panes.waits) = (None, None, true);
+    if !goes_on {
+        app[&TERMINALS].ahead.borrow_mut().clear();
+    }
+    tx.focus_when_shown(crate::key(crate::NEXT), false);
+}
+
+/// The pane with this key is what the person asked for: its terminal gets what was typed since.
+pub fn opened(app: &mut App, key: String) {
+    app[&PANES].opened = Some(key);
+}
+
 /// The number the store knows a pane by.
 pub fn number(key: &str) -> PaneId {
     let mut hasher = DefaultHasher::new();
@@ -125,7 +149,7 @@ pub fn number(key: &str) -> PaneId {
 pub fn ready(app: &App) -> bool {
     let panes = &app[&PANES];
     let reads = panes.open.values().any(|pane| pane.last.is_reading());
-    !reads && panes.asked.borrow().is_empty() && crate::ready(app)
+    !reads && !panes.waits && panes.asked.borrow().is_empty() && crate::ready(app)
 }
 
 fn wake(panes: &Panes) {
@@ -456,15 +480,29 @@ fn mark_seen(app: &mut App, has_news: bool) {
 /// Gives the terminal of the chosen pane the keyboard once it is drawn.
 fn give_keyboard(app: &mut App, tx: &mut Tx) {
     let panes = &app[&PANES];
-    let chosen = panes.chosen.as_ref().and_then(|key| panes.open.get(key));
-    let Some(chosen) = chosen.filter(|pane| pane.drawn.is_mounted()) else {
+    if panes.waits && panes.opened.is_none() && !app[&STORE].is_opening() {
+        // It could not be opened, or the person went elsewhere.
+        app[&PANES].waits = false;
+    }
+    let panes = &app[&PANES];
+    let chosen = panes.chosen.as_ref().and_then(|key| Some((key, panes.open.get(key)?)));
+    let Some((key, pane)) = chosen.filter(|(_, pane)| pane.drawn.is_mounted()) else {
         return;
     };
-    let id = chosen.id.clone();
-    app[&PANES].chosen = None;
-    if let Some(id) = id {
-        tx.focus(crate::key(&id), false);
+    let is_awaited = panes.waits && panes.opened.as_ref() == Some(key);
+    let Some(id) = pane.id.clone() else {
+        // A session that was just opened still gets its terminal.
+        if !is_awaited {
+            app[&PANES].chosen = None;
+        }
+        return;
+    };
+    if is_awaited {
+        crate::hand_over(app, &id);
     }
+    let panes = &mut app[&PANES];
+    (panes.chosen, panes.opened, panes.waits) = (None, None, false);
+    tx.focus(crate::key(&id), false);
 }
 
 #[cfg(test)]
