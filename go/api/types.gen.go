@@ -7460,6 +7460,23 @@ func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionChatFacts struct {
+	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
+	Effort           *string              `json:"effort" vibest:"nullable"`
+	Efforts          []string             `json:"efforts" vibest:"nullable"`
+	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
+	Commands         []SessionChatCommand `json:"commands"`
+	TerminalCommands []string             `json:"terminalCommands"`
+}
+
+func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatFacts) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionChatModel struct {
 	Provider *string `json:"provider" vibest:"nullable"`
 	Model    string  `json:"model"`
@@ -7513,18 +7530,35 @@ func (v *SessionChatOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionChatReportOutcome struct {
+	Outcome SessionChatOutcome `json:"outcome"`
+}
+
+func (v SessionChatReportOutcome) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatReportOutcome) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionChatReport struct {
-	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
-	Effort           *string              `json:"effort" vibest:"nullable"`
-	Efforts          []string             `json:"efforts" vibest:"nullable"`
-	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
-	Commands         []SessionChatCommand `json:"commands"`
-	TerminalCommands []string             `json:"terminalCommands"`
-	Outcome          *SessionChatOutcome  `json:"outcome,omitzero"`
+	SessionChatFacts *SessionChatFacts
+	Outcome          *SessionChatReportOutcome
 }
 
 func (v SessionChatReport) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
+	switch {
+	case v.SessionChatFacts != nil:
+		return json.Marshal(v.SessionChatFacts)
+	case v.Outcome != nil:
+		return json.Marshal(v.Outcome)
+	}
+	return nil, emptyEnum("SessionChatReport")
+}
+
+func (v SessionChatReport) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatReport", untagged: true}
 }
 
 func (v *SessionChatReport) UnmarshalJSON(data []byte) error {

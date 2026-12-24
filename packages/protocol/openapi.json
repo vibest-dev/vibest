@@ -43501,6 +43501,58 @@
         "additionalProperties": false
       },
       "SessionChatReport": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SessionChatFacts"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "outcome": {
+                "$ref": "#/components/schemas/SessionChatOutcome"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "SessionChatOutcome": {
+        "type": "object",
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "failed"
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the harness answered, or why it failed; null when it said nothing"
+          }
+        },
+        "required": [
+          "controlId",
+          "status",
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "What became of a change that inbox.wait or inbox.subscribe handed over"
+      },
+      "SessionChatFacts": {
         "type": "object",
         "properties": {
           "model": {
@@ -43560,9 +43612,6 @@
               "type": "string"
             },
             "description": "The names of the harness's other commands, which work in its terminal only"
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/SessionChatOutcome"
           }
         },
         "required": [
@@ -43574,39 +43623,6 @@
           "terminalCommands"
         ],
         "additionalProperties": false
-      },
-      "SessionChatOutcome": {
-        "type": "object",
-        "properties": {
-          "controlId": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "done",
-              "failed"
-            ]
-          },
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the harness answered, or why it failed; null when it said nothing"
-          }
-        },
-        "required": [
-          "controlId",
-          "status",
-          "text"
-        ],
-        "additionalProperties": false,
-        "description": "What became of a change that inbox.wait or inbox.subscribe handed over"
       },
       "SessionChatCommand": {
         "type": "object",
