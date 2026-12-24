@@ -113,6 +113,13 @@ fn has_failed(s: &Session) -> bool {
     )
 }
 
+/// Why a session that failed reads "Error", in a line; None when vibestd does not know.
+pub fn failure(s: &Session) -> Option<&str> {
+    let failed = shown_status(s) == AgentStatus::Error && has_failed(s);
+    let last = s.session.execution.as_ref().filter(|_| failed)?;
+    last.summary.lines().map(str::trim).find(|line| !line.is_empty())
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct TurnReply {
     pub id: String,

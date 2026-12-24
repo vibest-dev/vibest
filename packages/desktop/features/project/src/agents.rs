@@ -15,7 +15,7 @@ use vibest_state::agent_tree::{AgentFolds, AgentRow, agent_tree};
 use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
-use vibest_state::model::{AgentStatus, Session, is_busy, relative_time, shown_status, status_label};
+use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label};
 use vibest_state::panel_data::project_offline_environments;
 use vibest_ui::parts::{card, chevron, hover_fill, status_icon, tone, working_mark};
 use vibest_ui::style::{
@@ -110,6 +110,7 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
         let name = text(label_of(group, id).unwrap_or(id)).font(META).color(p.muted);
         row().px(TAG_INSET_X).radius(RADIUS_SMALL).fill(p.hover).child(name)
     });
+    let why = failure(s).map(|why| text(why).font(META).color(p.muted).truncate());
     let mut second = folded_words(row_of, p);
     second.extend(item.issues.iter().map(|issue| issue_tag(issue, &key, p)));
     second.extend((!branch.is_empty()).then(|| attribute(&branch, p)));
@@ -119,7 +120,11 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
         .w_full()
         .gap(CARD_PART_GAP)
         .child(first)
-        .children((!second.is_empty()).then(|| row().w_full().center_y().gap(INLINE_GAP).children(second)));
+        .children(why.map(|why| why.key("agent-failure")))
+        .children((!second.is_empty()).then(|| {
+            let second = row().w_full().center_y().gap(INLINE_GAP).children(second);
+            second.key("agent-about")
+        }));
     let session = s.clone();
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
