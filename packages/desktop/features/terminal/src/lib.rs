@@ -16,21 +16,24 @@ mod input;
 mod metrics;
 mod rows;
 mod screen;
+pub mod stories;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rune::{
-    ClipboardContent, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels, PointerButton,
-    PointerEvent, RetainedRegion, Tx, WheelEvent, el,
+    ClipboardContent, Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels,
+    PointerButton, PointerEvent, RetainedRegion, Tx, WheelEvent, el,
 };
+use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_terminal::drag_paths::DraggedPaths;
 use vibest_terminal::links::Target;
 use vibest_terminal::pointer::{At, Button, Turn};
 use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
 use vibest_terminal::vt::{Rgb, Theme};
+use vibest_ui::theme::Palette;
 
 use ime::{ImeSyncEvent, ImeSyncState, apply_ime_effects};
 use input::{Held, Preedit};
@@ -39,13 +42,17 @@ use metrics::Metrics;
 use rows::Rows;
 use screen::{Colors, Layout};
 
-/// How terminals look and what they do, from the person's settings.
+/// How terminals look and what they do, as the person set it. Their colours are those of the interface's theme.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    pub look: Look,
     pub font: Font,
     /// The Option keys that are Alt.
     pub option_as_alt: OptionAsAlt,
+    pub minimum_contrast: f32,
+    pub clipboard_write: bool,
+    pub copy_on_select: bool,
+    pub right_to_left: bool,
+    pub scroll_speed: f32,
     /// The room at the sides, and above and below.
     pub padding: (f32, f32),
     pub opacity: f32,
@@ -54,27 +61,44 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let look = Look {
-            theme: Theme {
-                fg: Rgb(0xff, 0xff, 0xff),
-                bg: Rgb(0, 0, 0),
-                cursor: Rgb(0xff, 0xff, 0xff),
-                selection_bg: Rgb(0x44, 0x44, 0x44),
-                palette16: [Rgb(0xff, 0xff, 0xff); 16],
-                minimum_contrast: 1.0,
-            },
+        Self {
+            font: Font::default(),
+            option_as_alt: OptionAsAlt::Both,
+            minimum_contrast: 1.0,
             clipboard_write: true,
             copy_on_select: true,
             right_to_left: false,
             scroll_speed: 1.0,
-        };
-        Self {
-            look,
-            font: Font::default(),
-            option_as_alt: OptionAsAlt::Both,
             padding: (4.0, 4.0),
             opacity: 1.0,
             scrollbar: true,
+        }
+    }
+}
+
+impl Settings {
+    /// What the thread of a terminal is told of them.
+    pub fn look(&self, palette: &Palette) -> Look {
+        let rgb = |color: Color| {
+            let [r, g, b, _] = color
+                .alpha(1.0)
+                .premul_srgb(1.0)
+                .map(|part| (part * 255.0).round() as u8);
+            Rgb(r, g, b)
+        };
+        Look {
+            theme: Theme {
+                fg: rgb(palette.terminal_foreground),
+                bg: rgb(palette.background),
+                cursor: rgb(palette.cursor),
+                selection_bg: rgb(palette.selection),
+                palette16: palette.ansi.map(rgb),
+                minimum_contrast: self.minimum_contrast,
+            },
+            clipboard_write: self.clipboard_write,
+            copy_on_select: self.copy_on_select,
+            right_to_left: self.right_to_left,
+            scroll_speed: self.scroll_speed,
         }
     }
 }
@@ -90,6 +114,8 @@ fn beside(screen: &Screen) -> Beside {
 struct Pane {
     terminal: Terminal,
     title: String,
+    /// What the terminal was told last.
+    look: RefCell<Option<Look>>,
     fit: Cell<Option<Fit>>,
     shown: Cell<bool>,
     rows: RefCell<Rows>,
@@ -104,7 +130,29 @@ struct Pane {
 }
 
 impl Pane {
-    fn fill(&self, fit: Fit) {
+    fn new(terminal: Terminal) -> Self {
+        Self {
+            terminal,
+            title: String::new(),
+            look: RefCell::default(),
+            fit: Cell::default(),
+            shown: Cell::default(),
+            rows: RefCell::default(),
+            pictures: RefCell::default(),
+            screen: RetainedRegion::new(),
+            scrollbar: RetainedRegion::new(),
+            drawn: Cell::default(),
+            beside: RefCell::default(),
+            caret: Cell::default(),
+        }
+    }
+
+    /// Has the terminal fill its place, in these colours.
+    fn show(&self, look: Look, fit: Fit) {
+        if self.look.borrow().as_ref() != Some(&look) {
+            self.terminal.send(Command::Look(look.clone()));
+            self.look.replace(Some(look));
+        }
         if !self.shown.replace(true) {
             self.terminal.send(Command::Shown(true));
         }
@@ -205,34 +253,14 @@ fn has_keyboard(app: &App) -> bool {
 }
 
 pub fn set(app: &mut App, settings: Settings) {
-    if app[&TERMINALS].settings == settings {
-        return;
+    if app[&TERMINALS].settings != settings {
+        app[&TERMINALS].settings = settings;
     }
-    let terminals = &mut app[&TERMINALS];
-    for pane in terminals.open.values() {
-        pane.terminal.send(Command::Look(settings.look.clone()));
-    }
-    terminals.settings = settings;
 }
 
-/// Takes a terminal in, which is shown from now on by [`view`]. It is told the settings.
+/// Takes a terminal in, which [`view`] draws.
 pub fn open(app: &mut App, id: &str, terminal: Terminal) {
-    let terminals = &mut app[&TERMINALS];
-    terminal.send(Command::Look(terminals.settings.look.clone()));
-    let pane = Pane {
-        terminal,
-        title: String::new(),
-        fit: Cell::default(),
-        shown: Cell::default(),
-        rows: RefCell::default(),
-        pictures: RefCell::default(),
-        screen: RetainedRegion::new(),
-        scrollbar: RetainedRegion::new(),
-        drawn: Cell::default(),
-        beside: RefCell::default(),
-        caret: Cell::default(),
-    };
-    terminals.open.insert(id.to_owned(), pane);
+    app[&TERMINALS].open.insert(id.to_owned(), Pane::new(terminal));
 }
 
 pub fn close(app: &mut App, id: &str) {
@@ -242,6 +270,15 @@ pub fn close(app: &mut App, id: &str) {
         terminals.keyboard = None;
         terminals.preedit = None;
     }
+}
+
+/// Whether every terminal that is drawn has a screen, for `App::settle_ready`.
+pub fn ready(app: &App) -> bool {
+    let mut drawn = app[&TERMINALS].open.values().filter(|pane| pane.shown.get());
+    drawn.all(|pane| {
+        let shows = pane.terminal.peek().status != Status::Connecting;
+        shows && pane.drawn.get() == pane.terminal.generation()
+    })
 }
 
 /// The key of the element that has the keyboard, for `Tx::focus`.
@@ -270,11 +307,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
         return room;
     };
     let settings = &terminals.settings;
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let colors = Colors::new(&p);
     let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
-    pane.fill(layout.fit);
+    pane.show(settings.look(&p), layout.fit);
     let now = pane.terminal.peek();
-    *pane.beside.borrow_mut() = Some(beside(&now));
-    let colors = Colors::new(cx.system_dark());
+    pane.beside.replace(Some(beside(&now)));
 
     // With a screen reader the grid itself has the keyboard, so that its text is read.
     let screen = if cx.a11y_active() {
@@ -290,7 +329,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
                 return el();
             };
             let focused = cx.window_focused() && terminals.keyboard.as_ref() == Some(&owned);
-            let colors = Colors::new(cx.system_dark());
             screen::screen(pane, &terminals.settings, &layout, &colors, focused, |grid| {
                 grid.a11y_hidden()
             })
@@ -300,28 +338,27 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
 
     let owned = id.to_owned();
     let scrollbar = screen::scrollbar_place(&layout);
-    let scrollbar = scrollbar.retained(&pane.scrollbar, move |app: &App, cx: &mut Cx<App>| {
+    let scrollbar = scrollbar.retained(&pane.scrollbar, move |app: &App, _: &mut Cx<App>| {
         let terminals = &app[&TERMINALS];
-        let colors = Colors::new(cx.system_dark());
         terminals.open.get(&owned).map_or_else(el, |pane| {
             screen::scrollbar(pane, &owned, &terminals.settings, &layout, &colors)
         })
     });
 
-    let caret = caret(terminals, pane, id, &now, &layout);
+    let caret = caret(terminals, pane, id, &now, &layout, &colors);
     pointer(room.key(format!("pane-{id}")), id, layout.origin)
         .child(screen)
         .child(scrollbar)
         .children(caret)
-        .children(screen::notes(id, &now, size, &colors))
+        .children(screen::notes(id, &now, size, &p, &k))
 }
 
 /// Where the input method shows what it offers, and what it is composing there.
-fn caret(terminals: &Terminals, pane: &Pane, id: &str, screen: &Screen, layout: &Layout) -> Vec<El> {
+fn caret(terminals: &Terminals, pane: &Pane, id: &str, screen: &Screen, layout: &Layout, colors: &Colors) -> Vec<El> {
     let settings = &terminals.settings;
     let keyboard = terminals.keyboard.as_deref() == Some(id);
     let cell = screen.frame.cursor_cell.filter(|_| keyboard);
-    let at = cell.map(|cell| screen::shown_at(&screen.frame, settings.look.right_to_left, cell));
+    let at = cell.map(|cell| screen::shown_at(&screen.frame, settings.right_to_left, cell));
     let mut state = pane.caret.get();
     // A wake that is still to come finds nothing to do.
     drop(state.step(match at {
@@ -345,7 +382,7 @@ fn caret(terminals: &Terminals, pane: &Pane, id: &str, screen: &Screen, layout: 
         .ime_purpose(ImePurpose::Terminal)
         .ime_option_as_alt_mode(settings.option_as_alt);
     let composing = terminals.preedit.as_ref();
-    let composing = composing.map(|preedit| screen::preedit(preedit, screen, settings, layout, (column, row)));
+    let composing = composing.map(|preedit| screen::preedit(preedit, screen, colors, layout, (column, row)));
     std::iter::once(caret).chain(composing).collect()
 }
 
@@ -531,7 +568,7 @@ pub fn on_window_focus(app: &mut App, on: bool, _: &mut Tx) {
 
 fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let terminals = &app[&TERMINALS];
-    let right_to_left = terminals.settings.look.right_to_left;
+    let right_to_left = terminals.settings.right_to_left;
     let mut redraw = false;
     let mut heard = vec![];
     for (id, pane) in &terminals.open {

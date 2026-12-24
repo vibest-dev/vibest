@@ -215,7 +215,6 @@ pub struct Vt {
     /// The cursor, the kitty images and the colors as last drawn: changes to
     /// them don't mark the render state dirty.
     drawn: (CursorKey, u64, u64),
-    rendered_alt: bool,
     /// The rows read last frame by libghostty's row id, with their selection:
     /// one that isn't dirty is the same row and isn't read again.
     seen: HashMap<[u64; 2], (Arc<Vec<Cell>>, Option<(u16, u16)>)>,
@@ -252,8 +251,6 @@ const MAX_HOLD: Duration = Duration::from_millis(1000);
 const SCROLLBACK_MAX_LINES: usize = 10_000;
 // Bound memory per terminal; wide or heavily styled rows may hit this first.
 const SCROLLBACK_MAX_BYTES: usize = 10_000_000;
-/// Units per pixel for selection gestures (see `select`).
-const SUBPIXEL: f32 = 64.0;
 
 impl Vt {
     pub fn new(cols: u16, rows: u16, theme: Theme) -> Vt {
@@ -418,7 +415,6 @@ impl Vt {
                 drag,
                 release,
                 drawn: Default::default(),
-                rendered_alt: false,
                 seen: HashMap::new(),
                 seen_with: (0, 0),
                 placements_cache: RefCell::new(None),
@@ -574,14 +570,6 @@ impl Vt {
 
     pub fn mouse_tracking(&self) -> bool {
         self.get_bool(GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING)
-    }
-
-    pub(crate) fn rendered_alt_screen(&self) -> bool {
-        self.rendered_alt
-    }
-
-    pub(crate) fn might_render_alt(&self) -> bool {
-        self.rendered_alt || self.shared.captured_alt || self.alt_screen()
     }
 
     pub fn alt_screen(&self) -> bool {

@@ -278,7 +278,6 @@ impl Vt {
                 drawn.1 = self.drawn.1;
             }
             self.drawn = drawn;
-            self.rendered_alt = self.shared.captured_alt;
             ghostty_render_state_clean(state);
             let cursor_cell = cur.viewport_has_value.then_some((cur.viewport_x, cur.viewport_y));
             Frame {

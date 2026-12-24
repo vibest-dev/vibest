@@ -1,7 +1,15 @@
 //! The client against a core on the other end of a socket pair: no hc, no real socket path.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "the test is the other end of the socket"
+)]
 
 mod fake_core;
 
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -9,6 +17,15 @@ use std::time::Duration;
 use fake_core::FakeCore;
 use serde_json::{Value, json};
 use vibest_terminal::hc::{self, Core, GENERATION, Mismatch, Sink, Stream, USES, Unclaimed};
+
+fn open(
+    features: &[&str],
+    answer: impl FnMut(&Value) -> Result<Value, Value> + Send + 'static,
+) -> (Arc<Core>, FakeCore) {
+    let (client, socket) = UnixStream::pair().unwrap();
+    let fake = FakeCore::serve(socket, features, answer);
+    (Core::open(client).unwrap(), fake)
+}
 
 fn stream() -> (Sink, mpsc::Receiver<Stream>) {
     let (sender, stream) = mpsc::channel();
@@ -67,7 +84,7 @@ fn a_core_serves_the_window_by_generation_version_and_methods() {
 
 #[test]
 fn a_subscription_has_the_terminals_there_are_and_then_their_events() {
-    let (core, fake) = FakeCore::open(&[], |request| {
+    let (core, fake) = open(&[], |request| {
         assert_eq!(request["method"], "events.subscribe");
         assert_eq!(request["params"], json!({"labels": {"vibest.runtime": "hc"}}));
         Ok(json!({"channel": 3, "seq": 1, "terminals": [{"address": "t1"}]}))
@@ -85,7 +102,7 @@ fn a_subscription_has_the_terminals_there_are_and_then_their_events() {
 
 #[test]
 fn an_attached_terminal_streams_until_its_program_exits() {
-    let (core, fake) = FakeCore::open(&["size_control"], |request| {
+    let (core, fake) = open(&["size_control"], |request| {
         assert_eq!(request["method"], "terminal.attach");
         assert_eq!(request["params"]["terminal"], "beta/t7");
         assert_eq!(request["params"]["resumed"], true);
@@ -121,7 +138,7 @@ fn an_attached_terminal_streams_until_its_program_exits() {
 
 #[test]
 fn an_attach_nobody_claims_is_let_go() {
-    let (core, fake) = FakeCore::open(&[], |_| Ok(json!({"channel": 5})));
+    let (core, fake) = open(&[], |_| Ok(json!({"channel": 5})));
     let attach = || Unclaimed::new(core.clone(), core.attach("t1", 80, 24, json!({}), true).unwrap());
     let (_, claimed) = attach().claim();
     core.input(claimed.channel, b"x");
@@ -132,7 +149,7 @@ fn an_attach_nobody_claims_is_let_go() {
 
 #[test]
 fn a_dropped_connection_ends_streams_and_calls() {
-    let (core, fake) = FakeCore::open(&[], |_| Ok(json!({"channel": 5})));
+    let (core, fake) = open(&[], |_| Ok(json!({"channel": 5})));
     let attached = core.attach("t1", 80, 24, json!({}), true).unwrap();
     let stream = follow(&core, attached.channel);
     drop(fake);
@@ -149,7 +166,7 @@ fn replies_are_told_from_typing_only_when_the_core_and_the_terminals_path_can() 
         (&[], true, hc::DATA),
     ];
     for (features, path, kind) in cases {
-        let (core, fake) = FakeCore::open(features, move |_| Ok(json!({"channel": 7, "automatic_input": path})));
+        let (core, fake) = open(features, move |_| Ok(json!({"channel": 7, "automatic_input": path})));
         core.attach("t1", 80, 24, json!({}), true).unwrap();
         core.automatic_input(7, b"\x1b[48;24;80t");
         assert_eq!(fake.received(), (7, kind, b"\x1b[48;24;80t".to_vec()));
@@ -162,7 +179,7 @@ fn replies_are_told_from_typing_only_when_the_core_and_the_terminals_path_can() 
 fn an_older_relay_path_gets_an_active_attach_before_its_paint_is_drawn() {
     let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
     let seen = requests.clone();
-    let (core, fake) = FakeCore::open(&["size_control"], move |request| {
+    let (core, fake) = open(&["size_control"], move |request| {
         let mut seen = seen.lock().unwrap();
         seen.push(request["params"].clone());
         Ok(json!({"channel": 6 + seen.len(), "size_control": false}))
@@ -192,7 +209,7 @@ fn an_older_relay_path_gets_an_active_attach_before_its_paint_is_drawn() {
 fn a_file_is_copied_beside_the_terminal_and_a_refusal_keeps_the_cores_reason() {
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("a note.txt");
     std::fs::write(&file, "hello").unwrap();
-    let (core, _fake) = FakeCore::open(&[], |request| {
+    let (core, _fake) = open(&[], |request| {
         assert_eq!(request["method"], "terminal.put");
         if request["params"]["terminal"] == "gone/t1" {
             return Err(json!({"message": "gone is offline", "data": {"kind": "unavailable"}}));
