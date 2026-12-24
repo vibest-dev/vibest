@@ -1,0 +1,18 @@
+[package]
+name = "vibest-feature-pulls"
+version = "0.0.0"
+description = "Pull requests: the list and a pull request's page"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+vibest-client.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+vibest-ui.workspace = true
+
+[lints]
+workspace = true

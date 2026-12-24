@@ -1,0 +1,18 @@
+[package]
+name = "vibest-feature-finder"
+version = "0.0.0"
+description = "The finder: sessions, projects, files and commands by name"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+vibest-client.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+vibest-ui.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "vibest-client"
+version = "0.0.0"
+description = "The way to vibestd, herdr-core, git and the person's files: every socket, process and thread the features need, except a terminal's"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vibest-api.workspace = true
+vibest-state.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "vibest-terminal"
+version = "0.0.0"
+description = "A terminal without its drawing: the connection to herdr-core, the emulator, and the frames it publishes"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

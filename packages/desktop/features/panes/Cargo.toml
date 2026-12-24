@@ -1,0 +1,18 @@
+[package]
+name = "vibest-feature-panes"
+version = "0.0.0"
+description = "The window's panes: splitting, resizing, closing, moving and zooming them, and the right panel's place"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+vibest-client.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+vibest-ui.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,73 @@
+# Vibest desktop on Rune (`packages/desktop`)
+
+The native client drawn with [Rune](https://github.com/anomalyco/rune), built beside `apps/vibest-desktop`, which it
+replaces at the end. Paths below are relative to this folder, and cargo runs here. The rules of the repository
+(`/.agents/rules/`) hold too.
+
+## Layers
+
+| Folder            | What is in it                                                                            | May use                           |
+| ----------------- | ---------------------------------------------------------------------------------------- | --------------------------------- |
+| `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                  |
+| `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature |
+| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | Rune                              |
+| `crates/kernel`   | what a feature registers with: slots, overlays, commands, the scheduler                  | Rune                              |
+| `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `vibest-api`, `vibest-state`      |
+| `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings              |
+| `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                      |
+
+- `vibest-state` and `vibest-api` stay in `apps/vibest-desktop/crates` until the present client goes. A new rule goes
+  there with a test, so that both clients follow it.
+- Features and `crates/ui` touch no files, programs, sockets, threads or environment: they ask `crates/client` or
+  `crates/terminal`. `clippy.toml` refuses the calls, and `deny.toml` refuses a feature that uses another one.
+- What two features share goes into a crate below them. What one tells another goes through the kernel.
+- Rune has one revision, in `Cargo.toml`. A member writes `rune.workspace = true`.
+
+## Copied code
+
+Most of this package is copied from OpenCode's desktop app, herdr-app and the present client.
+
+- Copy a file whole in a commit of its own that names the source and its commit, and change it in the next.
+- Its first lines say where it is from: `//! From OpenCode, packages/desktop/crates/opencode-ui/src/toast.rs at
+  43d7c61db (MIT); changed: ...`.
+- What the client does not have goes out of a copied file, with everything that served only that.
+- Code of our own needs its reason in the pull request. `THIRD-PARTY-NOTICES` holds the licences.
+
+## State
+
+- A view is a function of the state. Handlers change the state; other threads send what they found and wake the window.
+- What has phases (a drag, a menu, a connection, a request) is one enum whose variants hold what that phase needs, and
+  one function `step(&mut State, Event) -> Effects`. No sets of flags that can contradict each other.
+- Nothing polls. Every cache has a limit.
+
+## Text
+
+- The words are the present client's, letter for letter, and stand in the feature that shows them. There are no
+  translations.
+- Text styles and colours come from `crates/ui`. A view has no size, weight or colour of its own.
+- Give letters below the line their room: a line of code is at least 1.28 times its size high, a one-line field at least
+  20 points. Clip and fade long text sideways only (`clip_x`, `clip_fade_x`), not on all four sides.
+
+## Motion
+
+- What folds is a `col()` that goes to `.h(0.0)`, never an `el()`, inside a row that clips it (`.clip_soft(0.0)`). It has no
+  `.gap()`, and the space around it is the same open, closing and closed.
+- A growing list drawn in part (`.growth(..).virtual_rows(..)`) also has `.whole_rows()`.
+- A header that sticks (`.sticky_top(..)`) is filled with an opaque colour.
+- Switching a tab, page or project is at once: no fade and no delay.
+- What moves all the time, such as a working mark, draws at most 30 times a second.
+
+## Drawing
+
+- `.backdrop_blur()` only on what floats for a moment, such as a menu: a lasting one costs the window's memory and power.
+- A `RetainedRegion` goes around a small part that changes often, never around something that scrolls, sticks or takes
+  text.
+- A view that is new or changed has a story, which shows it with made-up state. There are no tests of drawing.
+
+## Before a pull request
+
+- `cargo fmt` here, and `pnpm exec oxfmt` for the other files. A file of Rust has at most 800 lines.
+- `.github/workflows/desktop-rune.yml` checks the rest: clippy without warnings, tests, licences, and pictures without a
+  window, which it keeps.
+- A new dependency is a line in the root `Cargo.toml` and `cargo metadata` for the lock file. After a merge conflict in
+  `Cargo.lock`, take the base's and run `cargo metadata` again.

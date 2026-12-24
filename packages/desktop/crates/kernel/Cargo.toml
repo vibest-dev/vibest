@@ -1,0 +1,14 @@
+[package]
+name = "vibest-kernel"
+version = "0.0.0"
+description = "What every feature registers with: slots, overlays, commands and the scheduler"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+
+[lints]
+workspace = true
