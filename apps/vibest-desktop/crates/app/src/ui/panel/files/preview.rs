@@ -93,18 +93,30 @@ impl Preview {
     /// Marks these lines of the file and scrolls to them.
     pub fn go_to(&mut self, lines: RangeInclusive<usize>, cx: &mut Context<Self>) {
         self.lines = Some(lines);
-        self.mark_lines(cx);
+        cx.notify();
     }
 
-    fn mark_lines(&mut self, cx: &mut Context<Self>) {
-        if let Shown::Text { code, .. } = &self.shown
-            && let Some(lines) = self.lines.take()
-        {
-            code.update(cx, |code, cx| {
-                let marked = range_of(&code.value(), &lines);
-                code.set_selected_range(marked, cx);
-            });
-        }
+    fn mark_lines(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Shown::Text { code, .. }, Some(lines), true) = (&self.shown, &self.lines, self.is_code()) else {
+            return;
+        };
+        // Where a line is, is known once the text was drawn.
+        let Some(height) = code.read(cx).line_height() else {
+            return window.request_animation_frame();
+        };
+        let focus = window.focused(cx);
+        code.update(cx, |code, cx| {
+            let text = code.value();
+            // The keyboard stays where it is, and the mark is seen all the same.
+            code.set_selection_focus(focus, cx);
+            code.set_selected_range_with_direction(range_of(&text, lines), true, cx);
+            let first = (lines.start() - 1).min(text.matches('\n').count());
+            let rows = code.display_map().buffer_line_to_display_row_range(first);
+            let above = height * rows.map_or(0, |rows| rows.start) as f32;
+            // The lines before the first one say where it is.
+            code.set_scroll_y_f64((code.input_bounds().size.height / 3. - above).into(), cx);
+        });
+        self.lines = None;
     }
 
     /// Reads the file again, which may have changed.
@@ -164,7 +176,6 @@ impl Preview {
                 Shown::Text { code, markdown }
             }
         };
-        self.mark_lines(cx);
         cx.notify();
     }
 
@@ -205,7 +216,8 @@ impl Preview {
 }
 
 impl Render for Preview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.mark_lines(window, cx);
         let p = palette(cx);
         // Each kind scrolls by itself.
         let page = |kind: &str| div().id(id(format!("file-{kind}"))).size_full().min_h_0();
