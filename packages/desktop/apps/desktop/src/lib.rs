@@ -14,6 +14,7 @@ use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_feature_finder as finder;
+use vibest_feature_hub as hub;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::{look, stories};
@@ -29,6 +30,7 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_panes::register,
     shell::register,
     finder::register,
+    hub::register,
     menu_bar::register,
     terminal::register,
     terminal::panes::register,
@@ -43,6 +45,7 @@ pub fn run() {
             stories::STORIES,
             shell::STORIES,
             finder::STORIES,
+            hub::STORIES,
             terminal::stories::STORIES,
         ]
         .concat()
