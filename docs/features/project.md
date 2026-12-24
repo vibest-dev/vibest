@@ -103,7 +103,7 @@ The local interface lists a Project's items, reads their ui, resolves them and r
 `ProjectNotFound` and records nothing (P14).
 The event stream sends an `attention.updated` row with the whole item each time one opens, changes or is resolved (a
 resolved item carries `resolvedAt`), so a client reads `attention.list` once after `server.connected` and applies the rows.
-In herdr-app, the Attention page lists every project's open items on the left and shows the chosen one on the right: the session that asked, its task and latest reply, and the item's ui, whose buttons answer it with `attention.resolve` and a message; each listed item can also be resolved without an answer. An item of a disconnected environment stays, grey and without an answer (M26). Overview shows attention items; an Agents card shows only its agent's own status. The Issues tab lists only issues and its badge counts open issues.
+In herdr-app, the Attention page lists every project's open items on the left and shows the chosen one on the right: the session that asked and the item's ui, whose buttons answer it with `attention.resolve` and a message. Only an item without a ui, or whose ui cannot be drawn, also shows that session's task and latest reply. Each listed item can also be resolved without an answer. An item of a disconnected environment stays, grey and without an answer (M26). Overview shows attention items; an Agents card shows only its agent's own status. The Issues tab lists only issues and its badge counts open issues.
 
 ## S14. Several repositories
 
