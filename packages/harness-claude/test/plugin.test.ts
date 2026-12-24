@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines -- trial branch only: #1437 and #1449 both add tests here */
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
