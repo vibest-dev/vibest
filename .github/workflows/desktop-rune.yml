@@ -25,11 +25,13 @@ concurrency:
 
 jobs:
   # Only a push to desktop/rune saves the cache of the registry, Rune's repository and target; the pull requests into it
-  # restore it. The pictures are drawn by the processor, so that they are the same on every runner.
+  # restore it. That push is also the check of desktop/rune's own pull request, which would else run the same twice. The
+  # pictures are drawn by the processor, so that they are the same on every runner.
   rune:
     if: >-
       github.event_name != 'pull_request' ||
       (
+        github.head_ref != 'desktop/rune' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
       )
