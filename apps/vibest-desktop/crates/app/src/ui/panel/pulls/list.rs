@@ -76,11 +76,7 @@ impl Pulls {
             };
         };
         let mut rows: Vec<AnyElement> = vec![];
-        let filter = PullFilter {
-            query: self.search.read(cx).value().to_string(),
-            ..pulls.filter.clone()
-        };
-        for group in pull_groups(list, &filter, &pulls.folds) {
+        for group in pull_groups(list, &pulls.filter, &pulls.folds) {
             rows.push(self.heading(&group, cx).into_any_element());
             if !group.folded {
                 rows.extend(
@@ -91,7 +87,7 @@ impl Pulls {
                 );
             }
         }
-        let searched = filter.filtering().then(|| searched_note(&list.totals)).flatten();
+        let searched = pulls.filter.filtering().then(|| searched_note(&list.totals)).flatten();
         let agents: Vec<String> = pull_agents(&list.rows).into_iter().map(String::from).collect();
         let p = palette(cx);
         v_flex()
