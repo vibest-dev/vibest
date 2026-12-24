@@ -52,7 +52,7 @@ struct Panes {
     waits: bool,
     /// The pane that was opened last, until a terminal takes the keyboard.
     opened: Option<String>,
-    look: Option<fn(&mut App, &Session)>,
+    look_into: Option<fn(&mut App, &Session)>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -99,8 +99,8 @@ pub fn register(app: &mut Builder) {
 }
 
 /// Hands over what looks into the session of another terminal, before the window opens.
-pub fn join(app: &mut App, look: fn(&mut App, &Session)) {
-    app[&PANES].look = Some(look);
+pub fn join(app: &mut App, look_into: fn(&mut App, &Session)) {
+    app[&PANES].look_into = Some(look_into);
 }
 
 /// The terminal of the pane with this key, in this size. It is opened when it is drawn first, stays attached while the
@@ -413,8 +413,8 @@ fn grant(app: &mut App) {
             Wish::Terminal(address) => {
                 let other = neighbours(&place, store).find(|(there, _)| *there == address);
                 let other = other.map(|(_, session)| session.clone());
-                if let Some((look, session)) = app[&PANES].look.zip(other) {
-                    look(app, &session);
+                if let Some((look_into, session)) = app[&PANES].look_into.zip(other) {
+                    look_into(app, &session);
                 }
             }
             Wish::RightClicks(to_program) => {
