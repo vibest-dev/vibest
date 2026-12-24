@@ -227,6 +227,7 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .label("Font")
         .appearance(SelectAppearance::Field)
         .width(200.0)
+        .match_trigger_width()
         .current(Some("Geist Mono"))
         .open(on)
         .on_toggle(turn)
