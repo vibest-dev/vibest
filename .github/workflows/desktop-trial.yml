@@ -1,8 +1,10 @@
 name: Desktop trial
 
-# A trial build of the desktop client (apps/vibest-desktop) for an Apple silicon Mac: Vibest.app in release mode, signed
-# ad hoc, and the sample conversations, as one artifact. It lives on trial/all-2026-12-24 only and is never merged. It
-# does not wait for ci.yml. The steps up to the build are those of ci.yml's desktop job.
+# Everything for a real trial of the desktop client (apps/vibest-desktop) on an Apple silicon Mac, as one artifact:
+# Vibest.app in release mode, signed ad hoc, the vibest and vibestd of the same commit, the sample conversations, and
+# the scripts start and stop (apps/vibest-desktop/trial), which use a home of their own. It lives on
+# trial/all-2026-12-24 only and is never merged. It does not wait for ci.yml. The steps up to the app are those of
+# ci.yml's desktop job, and vibest is packed as release.yml packs it.
 on:
   push:
     branches: [trial/all-2026-12-24]
@@ -28,6 +30,15 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - uses: ./.github/actions/setup
+      - name: vibest and vibestd
+        working-directory: .
+        run: |
+          TURBO_FORCE=true pnpm exec turbo run pack:npm --filter=@vibest/cli -- \
+            --target darwin-arm64 --no-wrapper --archives dist/github
+          mkdir "$RUNNER_TEMP/vibest-trial"
+          tar -xzf packages/cli/dist/github/vibest-darwin-arm64.tar.gz -C "$RUNNER_TEMP/vibest-trial"
+          "$RUNNER_TEMP/vibest-trial/bin/vibest" --version
       - run: rustup toolchain install
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
@@ -64,6 +75,7 @@ jobs:
           cp target/release/vibest-desktop "$app/Contents/MacOS/"
           cp crates/app/assets/vibest-icon.icns THIRD-PARTY-NOTICES "$app/Contents/Resources/"
           cp fixtures/chat.json "$RUNNER_TEMP/vibest-trial/"
+          install -m 755 trial/start trial/stop "$RUNNER_TEMP/vibest-trial/"
           cat > "$app/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -94,23 +106,67 @@ jobs:
           otool -L "$app/Contents/MacOS/vibest-desktop"
           COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/vibest-trial.tar.gz" -C "$RUNNER_TEMP" vibest-trial
           ls -l "$RUNNER_TEMP/vibest-trial.tar.gz"
-      # As a person opens it: unpacked, by the Finder's rules, first with the sample conversations and then without. No
-      # vibestd runs here: the window says so.
-      - name: It opens
+      # The herdr-core that vibest installs (go/cli/runtimes.go), at the hash of .github/actions/e2e-tools.
+      - name: herdr-core
+        run: |
+          mkdir "$RUNNER_TEMP/hc"
+          cd "$RUNNER_TEMP/hc"
+          curl -fsSL --retry 3 -o hc.tar.gz https://releases.herdr.dev/core/0.1.22/herdr-core-macos-aarch64.tar.gz
+          echo "90798daadefa8d126b90ef0bcdbe9c7dda9c6cfbf011a247065ab5da348f350e  hc.tar.gz" | shasum -a 256 -c -
+          tar -xzf hc.tar.gz
+          ln -s herdr-core hc
+          echo "$PWD" >> "$GITHUB_PATH"
+      # As a person uses it: unpacked, by the Finder's rules, beside a home and a herdr-core that are theirs already.
+      - name: It starts and stops, and leaves the rest alone
         run: |
           mkdir "$RUNNER_TEMP/unpacked"
           tar -xzf "$RUNNER_TEMP/vibest-trial.tar.gz" -C "$RUNNER_TEMP/unpacked"
           cd "$RUNNER_TEMP/unpacked/vibest-trial"
-          opens() {
-            open -n Vibest.app "$@"
-            sleep 10
-            pid=$(pgrep -x vibest-desktop) || { echo "It ended within 10 seconds"; exit 1; }
-            echo "Still running after 10 seconds: $(ps -ww -o command= -p "$pid")"
-            kill "$pid"
-            sleep 2
+          mkdir -p ~/.vibest/marker
+          echo theirs > ~/.vibest/marker/file
+          hc server start
+          hc run --bg --keep --name theirs
+          hc send theirs "sleep 4242"
+          sleep 3
+          files() { find ~/.vibest -exec stat -f '%N %p %z %m' {} + | sort; find ~/.vibest -type f -exec shasum -a 256 {} +; }
+          running() { ps -axww -o pid=,command= | grep -E '[v]ibest|(^| |/)([h]c|[h]erdr-core)( |$)|[s]leep 4[0-9]{3}'; }
+          files > ../files-before
+          running > ../running-before
+          cat ../files-before ../running-before
+          alive() {
+            pid=$(pgrep -x vibest-desktop) || { echo "The app ended"; exit 1; }
+            echo "The app runs: $(ps -ww -o command= -p "$pid")"
           }
-          opens --args --fixture "$PWD/chat.json"
-          opens
+
+          echo "== the sample conversations"
+          open -n Vibest.app --args --fixture "$PWD/chat.json"
+          sleep 10
+          alive
+          kill "$pid"
+          sleep 2
+
+          echo "== start"
+          git init -q "$RUNNER_TEMP/project"
+          ./start "$RUNNER_TEMP/project"
+          sleep 10
+          alive
+          VIBEST_HOME=$PWD/home bin/vibest ls
+          VIBEST_HOME=$PWD/home bin/vibest project ls | tee ../projects
+          grep -q "$RUNNER_TEMP/project" ../projects
+          HC_SESSION=vibest-trial hc run --bg --keep --name trial
+          HC_SESSION=vibest-trial hc send trial "sleep 4343"
+          sleep 3
+          running | tee ../running-trial
+          grep -q "sleep 4343" ../running-trial
+          find home -maxdepth 2
+
+          echo "== stop"
+          ./stop
+          running > ../running-after
+          files > ../files-after
+          diff ../running-before ../running-after
+          diff ../files-before ../files-after
+          echo "Nothing is left of it, and what was there before is as it was."
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: vibest-desktop-trial

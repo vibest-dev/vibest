@@ -1,0 +1,32 @@
+#!/bin/sh
+# ./start <project folder> opens a Vibest of its own for trying out: the app, vibestd and the vibest command beside
+# this script. What they write is in home/ here and in herdr-core's session "vibest-trial"; ~/.vibest is not used, and
+# a vibestd, an app or a herdr-core that runs already is left alone. The agents are those of this computer. ./stop ends it.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+home=$here/home
+[ -d "${1:-}" ] || { echo "Usage: $0 <project folder>" >&2; exit 2; }
+command -v hc > /dev/null || { echo "herdr-core (hc) is not installed." >&2; exit 1; }
+# A socket's path has at most 103 bytes.
+[ "${#home}" -le 90 ] || { echo "Move this folder to a shorter path: $here" >&2; exit 1; }
+
+# Nothing comes along from the terminal this runs in, such as the Vibest session or the herdr-core around an agent.
+own() {
+  env -i HOME="$HOME" USER="${USER:-}" LOGNAME="${LOGNAME:-}" SHELL="${SHELL:-/bin/zsh}" PATH="$PATH" \
+    TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" ${SSH_AUTH_SOCK:+SSH_AUTH_SOCK="$SSH_AUTH_SOCK"} \
+    VIBEST_HOME="$home" HC_SESSION=vibest-trial "$@"
+}
+
+mkdir -p "$home"
+# herdr-core alone: the other terminal runtimes have no session of the trial's own.
+[ -e "$home/vibest.json" ] || cat > "$home/vibest.json" << 'EOF'
+{ "defaultVibestRuntime": "hc", "plugins": ["-vibest.runtime-herdr", "-vibest.runtime-rex"] }
+EOF
+own hc server start
+own "$here/bin/vibest" server start
+(cd "$1" && own "$here/bin/vibest" project add)
+if ps -axo comm= | grep -qxF "$here/Vibest.app/Contents/MacOS/vibest-desktop"; then
+  echo "The app is open already."
+else
+  own open -n --env VIBEST_HOME="$home" --env HC_SESSION=vibest-trial "$here/Vibest.app"
+fi

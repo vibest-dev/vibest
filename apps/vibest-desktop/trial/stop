@@ -1,0 +1,25 @@
+#!/bin/sh
+# Ends what ./start began, and nothing else: the app, its vibestd, and herdr-core's session "vibest-trial" with every
+# agent and terminal in it. home/ stays for the next ./start.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+socket=$HOME/.local/state/herdr-core/vibest-trial/vibest-trial.sock
+own() { env -i HOME="$HOME" PATH="$PATH" VIBEST_HOME="$here/home" HC_SESSION=vibest-trial "$@"; }
+
+ps -axo pid=,comm= | while read -r pid program; do
+  if [ "$program" = "$here/Vibest.app/Contents/MacOS/vibest-desktop" ]; then kill "$pid"; fi
+done
+own "$here/bin/vibest" server stop
+
+core=$(lsof -t "$socket" 2> /dev/null | head -n 1) || true
+if [ -n "$core" ]; then
+  # Read before the core ends: what runs in its terminals is found through it.
+  under=$(ps -axo pid=,ppid= | awk -v core="$core" '
+    { parent[$1] = $2 }
+    END { for (pid in parent) { at = pid; while (at > 1 && at != core) at = parent[at]; if (at == core) print pid } }')
+  own hc server stop
+  kill $under 2> /dev/null || true
+  sleep 2
+  kill -9 $under 2> /dev/null || true
+fi
+echo "Stopped."
