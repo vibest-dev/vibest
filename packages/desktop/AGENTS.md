@@ -82,8 +82,8 @@ shortest.
 }
 ```
 
-- `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key` (with `cmd`, `shift`, `alt`, `ctrl`),
-  `paste`, `ime`. `t` is in seconds. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
+- `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
+  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
