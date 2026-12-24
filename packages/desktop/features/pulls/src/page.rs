@@ -139,6 +139,7 @@ fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
             .key(section_key(section))
             .role("tab")
             .label(format!("{section:?}"))
+            .focusable(true)
             .focus_selected(is_on)
             .h(ROW)
             .px(CONTROL_INSET_X)
