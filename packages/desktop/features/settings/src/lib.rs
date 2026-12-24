@@ -1,13 +1,16 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/settings/mod.rs at aa0908a79; changed: Rune's
 //! elements, and the controls of a row are in `rows`.
 //!
-//! The settings: a page for the look and one for the keyboard. A control changes the person's settings, and whoever draws
-//! with them draws again.
+//! The settings: a page for the look, the keyboard, the alerts and the machines. A control changes the person's settings,
+//! and whoever draws with them draws again.
 
 #![forbid(unsafe_code)]
 
+mod add_machine;
+mod alerts;
 mod keyboard;
 mod look;
+mod machines;
 mod pressed;
 mod rows;
 
@@ -39,12 +42,19 @@ type Group = (&'static str, Vec<Row>);
 type Contents = fn(&App, &Kit) -> Vec<Group>;
 
 /// The pages, in their order, each with its name.
-const PAGES: &[(&str, Contents)] = &[("Look", look::page), ("Keyboard", keyboard::page)];
+const PAGES: &[(&str, Contents)] = &[
+    ("Look", look::page),
+    ("Keyboard", keyboard::page),
+    ("Alerts", alerts::page),
+    (machines::NAME, machines::page),
+];
 
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("settings", |app| show(app, 0)),
     ("settings-keyboard", |app| show(app, 1)),
+    ("settings-alerts", |app| show(app, 2)),
+    ("settings-machines", |app| show(app, 3)),
 ];
 
 pub(crate) static OPEN: Slot<Open> = Slot::new();
@@ -63,6 +73,10 @@ pub(crate) struct Open {
 
 pub fn register(app: &mut Builder) {
     app.slot(&OPEN).layer(Layer::Menu, open_list);
+    app.slot(&machines::MACHINES).on_poll(machines::poll);
+    app.slot(&add_machine::ADDING)
+        .layer(Layer::Dialog, add_machine::draw)
+        .on_poll(add_machine::poll);
     let open = Command::new("settings.open", "Settings", |app, _| app[&STORE].open(Page::Settings));
     app.command(open.keys(&["cmd-,"]));
     for (at, (name, _)) in PAGES.iter().enumerate() {
@@ -83,6 +97,11 @@ pub fn register(app: &mut Builder) {
 fn show(app: &mut App, page: usize) {
     app[&OPEN].page = page;
     app[&STORE].open(Page::Settings);
+}
+
+/// Whether a page of the settings is on screen.
+fn is_shown(app: &App, page: &str) -> bool {
+    *app[&STORE].page() == Page::Settings && PAGES[app[&OPEN].page].0 == page
 }
 
 /// The settings under the window's first bar.
@@ -175,8 +194,11 @@ fn open_list(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     if *app[&STORE].page() != Page::Settings {
         return;
     }
-    let Some(list) = &open.list else { return };
     let k = cx.kit();
+    if is_shown(app, machines::NAME) {
+        machines::open_icons(app, &k, over);
+    }
+    let Some(list) = &open.list else { return };
     let (_, page) = PAGES[open.page];
     let mut rows = page(app, &k).into_iter().flat_map(|(_, rows)| rows);
     if let Some(row) = rows.find(|row| row.key == *list) {
