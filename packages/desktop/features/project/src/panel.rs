@@ -101,6 +101,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let strip = row()
         .key(STRIP)
         .role("tablist")
+        .label("Panel tabs")
         .grow(1.0)
         .shrink()
         .min_w(0.0)
