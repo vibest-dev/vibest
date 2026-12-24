@@ -13,7 +13,7 @@ use gpui_kit::{
 use super::Opens;
 use super::list::keyed;
 use crate::glass;
-use crate::keys::{self, Command, OpenShortcuts};
+use crate::keys::{self, OpenShortcuts};
 use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, palette, scaled};
 use crate::ui::parts::{color, id, section_label};
 
@@ -44,8 +44,19 @@ fn strokes(key: &str, cx: &App) -> Vec<Keystroke> {
     strokes.collect()
 }
 
-/// The commands with a key that the window can run now, and the person's own entries. Of the numbered ones the first
-/// stands for all nine.
+/// Whether all nine commands of a numbered family have the keys they come with.
+fn is_usual(family: &str, cx: &App) -> bool {
+    let mut numbered = (1..=9).map(|at| format!("{family}:{at}"));
+    let usual = keys::commands();
+    numbered.all(|name| {
+        let usual = usual.iter().find(|command| command.name == name);
+        let usual = usual.into_iter().flat_map(|command| &command.keys);
+        keys::keys_of(&name.into(), cx) == usual.filter_map(|key| keys::written(key, cx)).collect()
+    })
+}
+
+/// The commands with a key that the window can run now, and the person's own entries. Of numbered ones with their usual
+/// keys the first stands for all nine.
 fn shortcuts(window: &Window, cx: &App) -> Vec<Shortcut> {
     let listed = keys::commands().into_iter().map(|command| {
         let keys = keys::keys_of(&command.name.as_str().into(), cx);
@@ -53,10 +64,10 @@ fn shortcuts(window: &Window, cx: &App) -> Vec<Shortcut> {
     });
     let own = keys::own(cx).into_iter().map(|(key, command)| (vec![key], command));
     let shortcuts = listed.chain(own).filter_map(|(keys, command)| {
-        let number = command
-            .name
-            .split_once(':')
-            .and_then(|(_, at)| at.parse::<usize>().ok());
+        let number = command.name.split_once(':').and_then(|(family, at)| {
+            let at: usize = at.parse().ok()?;
+            is_usual(family, cx).then_some(at)
+        });
         let label = match number {
             Some(1) => format!("{} to 9", command.label),
             Some(2..=9) => return None,

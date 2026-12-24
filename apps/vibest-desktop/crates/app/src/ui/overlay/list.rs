@@ -7,8 +7,8 @@ use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandSt
 use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::{IndexPath, WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyElement, App, AppContext as _, Div, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    SharedString, Styled, Window, div, px, transparent_black,
+    Action, AnyElement, App, AppContext as _, Div, InteractiveElement, KeyDownEvent, ParentElement, SharedString,
+    Styled, Window, div, px, transparent_black,
 };
 
 use crate::glass;
@@ -102,14 +102,16 @@ fn fit(typed: &str, text: &str) -> Option<f32> {
 }
 
 /// Rows under a heading.
-pub type Section = (&'static str, Vec<Row>);
+pub type Section = (SharedString, Vec<Row>);
 
 /// The rows as they are listed, by group: all of them under their headings, or those that fit what is typed, the best
 /// ones first.
-fn listed(sections: &[Section], typed: &str) -> Vec<(Option<&'static str>, Vec<Row>)> {
+fn listed(sections: &[Section], typed: &str) -> Vec<(Option<SharedString>, Vec<Row>)> {
     if typed.trim().is_empty() {
         let sections = sections.iter().filter(|(_, rows)| !rows.is_empty());
-        return sections.map(|(title, rows)| (Some(*title), rows.clone())).collect();
+        return sections
+            .map(|(title, rows)| (Some(title.clone()), rows.clone()))
+            .collect();
     }
     let rows = sections.iter().flat_map(|(_, rows)| rows);
     let mut rows: Vec<(f32, &Row)> = rows.filter_map(|row| Some((row.fit(typed)?, row))).collect();
@@ -132,7 +134,7 @@ pub fn choose(own: impl Action, placeholder: &'static str, sections: Vec<Section
         let groups = rows.iter().map(|(title, rows)| {
             let group = CommandGroup::new().items(rows.iter().map(|row| row.item.clone()));
             match title {
-                Some(title) => group.label(*title),
+                Some(title) => group.label(title.clone()),
                 None => group,
             }
         });
@@ -212,7 +214,7 @@ mod tests {
             let row = Row::new(name, |_, _| None, |_, _| None, |_, _| {});
             row.words(*words)
         });
-        let listed = listed(&[("", rows.collect())], typed);
+        let listed = listed(&[("".into(), rows.collect())], typed);
         listed
             .into_iter()
             .flat_map(|(_, rows)| rows)

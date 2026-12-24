@@ -2,7 +2,7 @@
 //! ones that ran last come first.
 
 use gpui_kit::component::h_flex;
-use gpui_kit::{App, Entity, IntoElement, ParentElement, Window};
+use gpui_kit::{App, Entity, IntoElement, ParentElement, Styled, Window};
 
 use super::Opens;
 use super::list::{Row, Section, choose};
@@ -76,7 +76,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
         let row = row(command, group, &store, cx);
         match sections.iter_mut().find(|(other, _)| *other == title) {
             Some((_, rows)) => rows.push(row),
-            None => sections.push((title, vec![row])),
+            None => sections.push((title.into(), vec![row])),
         }
     }
     choose(OpenPalette, "Run a command", sections, window, cx);
