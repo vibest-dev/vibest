@@ -7,6 +7,9 @@ use super::{SearchProgress, SearchSpan, Vt};
 use ghostty_sys::*;
 use std::ffi::c_void;
 
+/// How many of the first rows the find bar can lie over.
+const FIND_BAR_ROWS: u16 = 4;
+
 impl Vt {
     pub fn scroll_viewport(&mut self, delta: isize) {
         self.placements_cache.get_mut().take();
@@ -142,6 +145,11 @@ impl Vt {
             return false;
         }
         self.feed_search();
+        // Ghostty shows it in the first row, which the find bar covers.
+        let selected = self.search_spans.iter().find(|span| span.selected);
+        if let Some(row) = selected.map(|span| span.row).filter(|row| *row < FIND_BAR_ROWS) {
+            self.scroll_viewport(row as isize - (self.rows / 2) as isize);
+        }
         true
     }
 
