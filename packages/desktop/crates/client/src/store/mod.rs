@@ -175,6 +175,8 @@ pub struct Store {
     sidebar_width: f32,
     /// Whether the person can see the window.
     visible: bool,
+    /// Whether this computer has the vibest command; looked up when the person starts vibest.
+    pub(crate) is_installed: bool,
     /// What the programs of the terminals of a played fixture wrote, by address.
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
@@ -239,6 +241,7 @@ impl Store {
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
+            is_installed: true,
             recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
@@ -585,6 +588,11 @@ impl Store {
     /// The active automations of every machine.
     pub fn automation_count(&self) -> usize {
         self.automations
+    }
+
+    /// Whether this computer has vibest: true until it was looked for and not found.
+    pub fn is_installed(&self) -> bool {
+        self.is_installed
     }
 
     /// Whether the person can see the window: not while it is hidden, minimized or covered.

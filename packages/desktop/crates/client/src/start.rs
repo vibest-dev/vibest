@@ -35,12 +35,9 @@ pub struct Started {
     pub keeper: Option<saved::Keeper>,
     /// The settings, the keys and the themes.
     pub files: Files,
-    /// Starts vibest on this computer, and has the store say why when it cannot.
+    /// Starts vibest on this computer; the store hears whether it is installed, and says why when it does not start.
     pub start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
 }
-
-const MISSING: &str =
-    "vibest is not installed on this computer. See github.com/vibest-dev/vibest for how to install it.";
 
 /// `wake` is called from other threads when `Store::poll` or a job has something new. The text of an error is for the
 /// person who started the app.
@@ -109,13 +106,14 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
             }
             let again = again.clone();
             let start = blocking(move || {
-                let started = shell("command -v vibest").map_err(|_| MISSING.to_string());
-                let started = started.and_then(|_| shell("vibest server start"));
+                let is_installed = shell("command -v vibest").is_ok();
+                let started = is_installed.then(|| shell("vibest server start"));
                 again.notify_one();
                 started
             });
             let said = store.after(start, |store, started| {
-                if let Err(why) = started {
+                store.is_installed = started.is_some();
+                if let Some(Err(why)) = started {
                     store.fail("Couldn't start vibest", why);
                 }
             });
