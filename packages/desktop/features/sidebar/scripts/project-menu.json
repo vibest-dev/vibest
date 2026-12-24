@@ -1,9 +1,5 @@
 {
   "fixture": "../state/fixtures/focus.json",
-  "events": [
-    { "t": 0.1, "type": "secondary-click", "key": "project-h/cards" }
-  ],
-  "expect": [
-    "any(.elements[]; .text == \"Archive project\")"
-  ]
+  "events": [{ "t": 0.1, "type": "secondary-click", "key": "project-h/cards" }],
+  "expect": ["any(.elements[]; .text == \"Archive project\")"]
 }
