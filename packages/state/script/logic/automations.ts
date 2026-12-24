@@ -18,6 +18,7 @@ import { answers } from "./case.ts"
 import { groupOf, type Scenario, sessionRef } from "./scenario.ts"
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const NOW = 100 * MINUTE
 
 const automation = (over: Partial<HubAutomation> = {}): HubAutomation => ({
@@ -125,6 +126,15 @@ export const automations = () => [
   state("a paused one that never ran says so", { automation: automation({ status: "paused" }), now: NOW }),
   next("a failed run is tried again before the next one", {
     automation: automation({ nextDueAt: NOW - MINUTE, retryAt: NOW + 5 * MINUTE }),
+    now: NOW,
+  }),
+  next("hours are shown with their minutes", {
+    automation: automation({ nextDueAt: NOW + 3 * HOUR - MINUTE / 2 }),
+    now: NOW,
+  }),
+  next("a full hour has no minutes", { automation: automation({ nextDueAt: NOW + 3 * HOUR }), now: NOW }),
+  next("days are shown with their hours", {
+    automation: automation({ nextDueAt: NOW + 47 * HOUR + 59 * MINUTE }),
     now: NOW,
   }),
   next("less than a minute", { automation: automation({ nextDueAt: NOW + MINUTE / 2 }), now: NOW }),

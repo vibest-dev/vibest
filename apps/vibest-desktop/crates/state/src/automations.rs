@@ -10,7 +10,7 @@ use vibest_api::types::{
 use crate::attention::attention_target;
 use crate::cron_text::{capitalized, cron_text};
 use crate::groups::ProjectGroup;
-use crate::model::{Session, millis, relative_time};
+use crate::model::{Session, millis, relative_time, time_left};
 
 fn at(value: Option<&impl Serialize>) -> Option<i64> {
     value.map(|value| millis(value) as i64)
@@ -103,10 +103,7 @@ pub fn next_run(automation: &AutomationInfo, now: i64) -> String {
     match due(automation).filter(|_| automation.status == AutomationStatus::Active) {
         None => "—".into(),
         Some(at) if at <= now => "now".into(),
-        Some(at) => match relative_time(Some(now), at) {
-            left if left == "now" => "in <1m".into(),
-            left => format!("in {left}"),
-        },
+        Some(at) => format!("in {}", time_left(at, now)),
     }
 }
 
