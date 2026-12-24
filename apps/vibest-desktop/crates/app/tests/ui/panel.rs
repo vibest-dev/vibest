@@ -259,8 +259,8 @@ fn a_folder_that_cannot_be_read_says_why() {
         machine["status"] = status.into();
         machine["here"] = json!([]);
         let id = machine["environmentId"].as_str().unwrap().to_string();
-        let state = snapshot_from(&state).state;
-        folder_unavailable(&state, &environment_place(&state, &id))
+        let state = &snapshot_from(&state).state;
+        folder_unavailable(state, &environment_place(state, &id))
     };
     let (invited, by_ssh) = (
         json!({ "type": "iroh" }),
