@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 mod fonts;
+mod menu_bar;
+mod window;
 
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
 use rune_kit::KitCx as _;
@@ -14,15 +16,18 @@ const WINDOW: (f32, f32) = (1200.0, 760.0);
 const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 
-/// What the application is put together from.
-const PARTS: &[fn(&mut Builder)] = &[vibest_ui::register, window];
+/// Every part of the app, in the order in which a list shows their commands.
+const PARTS: &[fn(&mut Builder)] = &[
+    |app| {
+        app.slot(&FIXTURE);
+    },
+    vibest_ui::register,
+    menu_bar::register,
+    window::register,
+];
 
 /// The state fixture that is played instead of a vibestd.
 static FIXTURE: Slot<Option<Value>> = Slot::new();
-
-fn window(app: &mut Builder) {
-    app.slot(&FIXTURE);
-}
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
 pub fn run() {
@@ -30,6 +35,9 @@ pub fn run() {
         eprintln!("vibest-desktop: {problem}");
         std::process::exit(2);
     });
+    let mut app = App::new(PARTS);
+    app[&FIXTURE] = fixture;
+    let keymap = app.keymap();
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
@@ -38,12 +46,8 @@ pub fn run() {
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", WINDOW, view)
     };
-    let app = move || {
-        let mut app = App::new(PARTS);
-        app[&FIXTURE] = fixture;
-        app
-    };
-    rune::App::new_with(spec, app)
+    let window = rune::App::new_with(spec, move || app)
+        .keymap(keymap)
         .gpu_backend(GpuBackend::Metal)
         .lazy_pua_fonts(fonts::SYMBOLS)
         .titlebar(Titlebar::new(TITLEBAR))
@@ -53,8 +57,9 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .keep_running()
-        .run();
+        .keep_running();
+    menu_bar::attach(window.handle());
+    window.run();
 }
 
 /// The state fixture to play instead of a vibestd: `--fixture packages/state/fixtures/focus.json`.
@@ -81,9 +86,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             Some(story) => story(app, cx, &mut over),
             None => page(app, cx),
         };
-        col()
-            .w_full()
-            .h_full()
+        app.listen(col().w_full().h_full())
             .fill(k.c.bg_base)
             .child(page)
             .children(over)
