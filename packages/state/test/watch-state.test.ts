@@ -253,7 +253,7 @@ describe("events after the lists", () => {
   it("lists a session until the person leaves its agent, which stays open without a terminal", () => {
     const client = ready()
 
-    const sessionsAfter = (change: object) =>
+    const sessionsAfter = (change: Partial<ReturnType<typeof SESSION>>) =>
       client.deliver(event("session.updated", JSON.stringify({ session: { ...SESSION(), state: "open", ...change } })))
         .state.sessions
 
