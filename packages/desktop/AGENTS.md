@@ -144,7 +144,8 @@ shortest.
 ```
 
 - `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
-  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. The other keys are `Enter`, `Escape`, `Tab`, `ArrowDown`. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
+  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. A key with a name is written
+  `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true, and Rune may
   have no `warnings` in it, such as text that runs past its box. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
