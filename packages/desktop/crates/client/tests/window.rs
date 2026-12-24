@@ -7,8 +7,8 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -16,9 +16,10 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
+use vibest_client::changes_page::ChangesPage;
 use vibest_client::checkout::Checkout;
 use vibest_client::cores::Cores;
-use vibest_client::exec::{Exec, Output};
+use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::live::Live;
@@ -26,6 +27,7 @@ use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::{Event, Page, Store};
 use vibest_client::work::Work;
 use vibest_state::changes::Target;
+use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
@@ -332,4 +334,150 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
         matches!(pulls.page().unwrap().patch, Patch::Read(_))
     })
     .await;
+}
+
+const PATCH: &str = "diff --git a/src/a.rs b/src/a.rs
+index 1111..2222 100644
+--- a/src/a.rs
++++ b/src/a.rs
+@@ -1,2 +1,2 @@
+ fn main() {
+-    old();
++    new();
+";
+
+/// A repository with one edited file.
+struct Repo {
+    /// The one that is checked out, of `feature` and `other`.
+    branch: &'static str,
+    patch: String,
+}
+
+/// Git in that repository, and a way to change it.
+fn repository() -> (Arc<Mutex<Repo>>, Exec) {
+    let repo = Arc::new(Mutex::new(Repo {
+        branch: "feature",
+        patch: PATCH.into(),
+    }));
+    let now = repo.clone();
+    let exec = Exec::fake(move |command| Output {
+        code: Some(0),
+        stdout: git(&now.lock().unwrap(), command).into_bytes(),
+        ..Output::default()
+    });
+    (repo, exec)
+}
+
+fn git(repo: &Repo, command: &Command) -> String {
+    let is = |word: &str| command.argv.iter().any(|arg| arg == word);
+    let folder = command.cwd.as_deref().unwrap_or_default();
+    if is("worktree") {
+        format!("worktree {folder}\nHEAD aaa\nbranch refs/heads/{}\n", repo.branch)
+    } else if is("refs/heads") {
+        "feature\nother\n".into()
+    } else if is("--no-color") {
+        repo.patch.clone()
+    } else if is("--cached") {
+        String::new()
+    } else if is("--numstat") {
+        "1\t1\tsrc/a.rs\0".into()
+    } else if is("--name-status") {
+        "M\0src/a.rs\0".into()
+    } else {
+        String::new()
+    }
+}
+
+/// The Changes page on that repository, once the diff of its file is there.
+async fn changes_of(store: &mut Store, woken: &Notify) -> ChangesPage {
+    store.open(Page::Project("h/cards".into()));
+    store.show_tab(PanelTab::Changes);
+    let mut changes = ChangesPage::default();
+    follow(&mut changes, store, woken, |changes| !changes.patch().is_empty()).await;
+    changes
+}
+
+async fn follow(changes: &mut ChangesPage, store: &Store, woken: &Notify, is_done: impl Fn(&ChangesPage) -> bool) {
+    until(woken, || {
+        changes.poll(store);
+        is_done(changes)
+    })
+    .await;
+}
+
+/// Comments on the first line of the open file.
+fn comment(changes: &mut ChangesPage, text: &str) {
+    let line = Line {
+        side: Side::New,
+        number: 1,
+    };
+    changes.write_on(Lines { start: line, end: line });
+    changes.keep_words(text);
+    changes.keep_writing();
+}
+
+#[tokio::test]
+async fn the_comments_go_to_the_agent_with_their_lines_as_they_are_then() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (repo, exec) = repository();
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    let mut changes = changes_of(&mut store, &woken).await;
+    let agent = store.group().unwrap().sessions[0].clone();
+    let send = format!("POST /api/session/{}/send", agent.id());
+    let ack = json!({ "sessionId": agent.id(), "environmentId": agent.environment_id() });
+    vibestd.data().answers.insert(send.clone(), ack);
+    changes.choose_agent(agent.key());
+    comment(&mut changes, "Say what it does.");
+
+    // The agent writes a line above it, which the page has not read yet.
+    repo.lock().unwrap().patch = PATCH.replace("+1,2 @@\n", "+1,3 @@\n+// The start.\n");
+    changes.send_comments(&store);
+    follow(&mut changes, &store, &woken, |changes| !changes.is_sending()).await;
+    let asked = vibestd.asked(&send);
+    assert_eq!(asked.len(), 1);
+    let text = asked[0].body.as_ref().unwrap()["text"].as_str().unwrap();
+    assert_eq!(
+        text,
+        "Please go through these comments on the changes of feature in /work/cards.
+
+src/a.rs, line 2:
+```diff
+ fn main() {
+```
+Say what it does.
+"
+    );
+    assert!(changes.review().unwrap().unsent().is_empty());
+}
+
+#[tokio::test]
+async fn comments_and_seen_files_outlive_a_restart() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (repo, exec) = repository();
+    let (mut store, woken) = store_running(&vibestd, exec.clone()).await;
+    let mut changes = changes_of(&mut store, &woken).await;
+    comment(&mut changes, "Say what it does.");
+    changes.toggle_seen();
+    changes.keep(&mut store);
+
+    let (mut after, woken) = store_running(&vibestd, exec).await;
+    after.restore(store.saved());
+    let mut changes = changes_of(&mut after, &woken).await;
+    let file = changes.open().unwrap().clone();
+    assert_eq!(changes.comments_on(&file), 1);
+    assert!(changes.is_seen(&file));
+
+    // They are about their branch alone.
+    repo.lock().unwrap().branch = "other";
+    changes.refresh(&after);
+    follow(&mut changes, &after, &woken, |changes| changes.review().is_none()).await;
+    // A file that is another one now is not seen any more.
+    *repo.lock().unwrap() = Repo {
+        branch: "feature",
+        patch: PATCH.replace("2222", "3333"),
+    };
+    changes.refresh(&after);
+    follow(&mut changes, &after, &woken, |changes| changes.review().is_some()).await;
+    assert_eq!(changes.comments_on(&file), 1);
+    assert!(!changes.is_seen(&file));
 }

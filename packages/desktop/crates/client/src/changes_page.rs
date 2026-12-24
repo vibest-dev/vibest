@@ -2,7 +2,9 @@
 //! and makes a commit, as jobs that `poll` takes.
 //!
 //! What the Changes page is about: the files of the shown branch and the diff of the open one, read again whenever there
-//! may be others, and the commit.
+//! may be others, the commit, and what the person says about the changes.
+
+mod comments;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -21,6 +23,8 @@ use crate::store::Store;
 use crate::watch_files::{Watch, due};
 use crate::work::Job;
 
+use self::comments::{Comments, reviewed};
+
 /// The checks a repository runs before a commit take their time.
 const LIMIT: Duration = Duration::from_secs(600);
 
@@ -38,6 +42,14 @@ enum Following {
     Reading(Job<Found>),
     /// Waits until there may be other changes.
     Resting(Job<Option<Watched>>),
+}
+
+/// What the person is told once.
+pub enum News {
+    /// A commit was made, with this message.
+    Committed(String),
+    /// Why the comments did not go to the agent.
+    NotSent(String),
 }
 
 #[derive(Default)]
@@ -59,6 +71,7 @@ pub struct ChangesPage {
     asking: Option<(String, Job<Vec<OwnerSession>>)>,
     committing: Option<Job<Result<String, String>>>,
     refused: Option<String>,
+    comments: Comments,
 }
 
 fn wanted(store: &Store) -> Option<Option<Target>> {
@@ -77,11 +90,13 @@ impl ChangesPage {
             || self.loading.as_ref().is_some_and(Job::is_ready)
             || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.committing.as_ref().is_some_and(Job::is_ready)
+            || self.comments.sending.as_ref().is_some_and(Job::is_ready)
             || self.asked != wanted(store)
     }
 
-    /// Takes what came, and gives the message of a commit that was made.
-    pub fn poll(&mut self, store: &Store) -> Option<String> {
+    /// Takes what came.
+    pub fn poll(&mut self, store: &Store) -> Vec<News> {
+        self.comments.load(store);
         let wanted = wanted(store);
         if self.asked != wanted {
             self.asked.clone_from(&wanted);
@@ -101,7 +116,13 @@ impl ChangesPage {
         if let Some(patch) = self.loading.as_mut().and_then(Job::take) {
             self.loading = None;
             match patch {
-                Ok(patch) => self.patch = patch,
+                Ok(patch) => {
+                    if let (Some(read), Some(open)) = (&self.read, &self.open) {
+                        let patches = HashMap::from([(open.clone(), patch.clone())]);
+                        self.comments.forget_seen(read, &patches);
+                    }
+                    self.patch = patch;
+                }
                 Err(problem) => self.unread = Some(problem),
             }
         }
@@ -111,10 +132,24 @@ impl ChangesPage {
             self.past.insert(std::mem::take(project), owners);
             self.asking = None;
         }
-        let done = self.committing.as_mut().and_then(Job::take)?;
-        self.committing = None;
-        self.refresh(store);
-        done.map_err(|why| self.refused = Some(why)).ok()
+        let mut news = vec![];
+        if let Some(done) = self.committing.as_mut().and_then(Job::take) {
+            self.committing = None;
+            self.refresh(store);
+            match done {
+                Ok(message) => news.push(News::Committed(message)),
+                Err(why) => self.refused = Some(why),
+            }
+        }
+        if let Some(sent) = self.comments.sending.as_mut().and_then(Job::take) {
+            self.comments.sending = None;
+            self.refresh(store);
+            match sent {
+                Ok((branch, went)) => self.comments.change(&branch, |review| review.sent(&went)),
+                Err(why) => news.push(News::NotSent(why)),
+            }
+        }
+        news
     }
 
     /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
@@ -144,6 +179,7 @@ impl ChangesPage {
             self.open = None;
             self.closed = false;
             self.leave_patch();
+            self.comments.leave();
         }
         if !same || !stays || self.following.is_none() {
             self.refresh(store);
@@ -169,12 +205,15 @@ impl ChangesPage {
             return;
         };
         let (exec, open, closed) = (store.exec().clone(), self.open.clone(), self.closed);
+        let reviews = self.comments.reviews.clone().unwrap_or_default();
         self.following = Some(Following::Reading(store.work().start(async move {
             let start = Instant::now();
             let said = async {
                 let read = read(&exec, &target).await?;
                 let open = kept_selection(&read.groups, open.as_ref()).filter(|_| !closed);
-                let patches = read.patches(&exec, open.into_iter().collect()).await?;
+                let mut files = reviewed(reviews.get(&read.key()), &read);
+                files.extend(open);
+                let patches = read.patches(&exec, files).await?;
                 Ok::<_, String>((read, patches))
             };
             Found {
@@ -187,6 +226,11 @@ impl ChangesPage {
 
     fn found(&mut self, store: &Store, found: Found) {
         match found.said {
+            // The person said something about another file while git was asked.
+            Ok((read, patches)) if self.comments.misses(&read, &patches) => {
+                self.follow(store, found.watched);
+                return;
+            }
             Ok((read, patches)) => {
                 self.problem = None;
                 self.show(store, read, patches);
@@ -214,6 +258,8 @@ impl ChangesPage {
             self.refused = None;
         }
         self.open = kept_selection(&read.groups, self.open.as_ref()).filter(|_| !self.closed);
+        self.comments.follow(read.key(), &patches);
+        self.comments.forget_seen(&read, &patches);
         self.read = Some(read);
         match self.open.as_ref().map(|open| patches.remove(open)) {
             Some(Some(patch)) => {
