@@ -5,8 +5,7 @@ use gpui_kit::component::dialog::DialogEntrance;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{WindowExt as _, h_flex};
 use gpui_kit::{
-    Action, App, InteractiveElement, IntoElement, KeyBinding, KeyContext, Keystroke, ParentElement, Styled, Window,
-    div, px,
+    App, InteractiveElement, IntoElement, KeyBinding, KeyContext, Keystroke, ParentElement, Styled, Window, div, px,
 };
 
 use super::Opens;
@@ -41,9 +40,14 @@ fn kbds(bindings: &[KeyBinding]) -> Vec<Kbd> {
 
 /// The commands the window can run now. Of the numbered ones the first stands for all nine.
 fn of_the_window(window: &Window, cx: &App) -> Vec<Shortcut> {
-    let commands = keys::commands().into_iter().filter_map(|command| {
-        let label = match command.name.split_once(':') {
-            Some((_, "1")) => format!("{} to 9", command.label),
+    let commands = keys::commands().into_iter().filter(|command| !command.in_terminal());
+    let commands = commands.filter_map(|command| {
+        let number = command
+            .name
+            .split_once(':')
+            .and_then(|(_, at)| at.parse::<usize>().ok());
+        let label = match number {
+            Some(1) => format!("{} to 9", command.label),
             Some(_) => return None,
             None => command.label,
         };
@@ -59,21 +63,17 @@ fn of_the_window(window: &Window, cx: &App) -> Vec<Shortcut> {
 }
 
 fn of_the_terminal(window: &Window) -> Vec<Shortcut> {
-    let commands: [(&str, &dyn Action); 4] = [
-        ("Copy", &terminal::Copy),
-        ("Paste", &terminal::Paste),
-        ("Select all", &terminal::SelectAll),
-        ("Find", &terminal::Find),
-    ];
     let here = KeyContext::parse(terminal::CONTEXT).expect("the terminal's key context");
-    commands
-        .into_iter()
-        .map(|(label, action)| Shortcut {
-            name: format!("terminal.{label}"),
-            label: label.into(),
-            keys: kbds(&window.bindings_for_action_in_context(action, here.clone())),
+    let commands = keys::commands().into_iter().filter(keys::Command::in_terminal);
+    let commands = commands.filter_map(|command| {
+        let bindings = window.bindings_for_action_in_context(command.action.as_ref(), here.clone());
+        (!bindings.is_empty()).then(|| Shortcut {
+            name: command.name,
+            label: command.label,
+            keys: kbds(&bindings),
         })
-        .collect()
+    });
+    commands.collect()
 }
 
 fn open(window: &mut Window, cx: &mut App) {

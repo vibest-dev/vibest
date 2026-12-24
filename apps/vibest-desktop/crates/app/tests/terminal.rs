@@ -16,6 +16,7 @@ use gpui_kit::{
     point, px, size,
 };
 use serde_json::json;
+use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::settings;
 use vibest_desktop::terminal::look::{self, Look, OptionKey};
 use vibest_desktop::terminal::{self, TerminalView};
@@ -75,6 +76,7 @@ fn attached(cx: &mut TestAppContext) -> (FakeCore, Entity<Pane>, &mut VisualTest
     cx.update(|cx| {
         gpui_kit::init(cx);
         terminal::init(cx);
+        keys::install(&Keys::new(), cx);
     });
     let mut pane = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
