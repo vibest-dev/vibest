@@ -429,14 +429,11 @@ fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
         .unwrap_or_else(|| project_mark(&group.name).color)
 }
 
-/// A project's app icon: its favicon when its folder has one on this machine, else its letters on its colour, as also
-/// once the person chose one.
+/// A project's app icon.
 pub fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     let store = &app[&STORE];
-    let is_chosen = store.project_color(group).is_some();
-    let favicon = store.favicon(group).filter(|_| !is_chosen);
-    let letters = project_mark(&group.name).text;
-    project_tile(app, &letters, hex(color_of(store, group)), favicon, size)
+    let (chose, favicon) = (store.project_color(group), store.favicon(group));
+    project_tile(app, &group.name, chose, favicon, size)
 }
 
 /// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.

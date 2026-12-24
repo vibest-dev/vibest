@@ -25,6 +25,8 @@ use slots::StateSlots;
 /// and keeps the keyboard through `El::modal`, a menu through `El::on_escape`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Layer {
+    /// A page of its own over the page, under the questions it asks.
+    Sheet,
     Dialog,
     Switcher,
     Menu,

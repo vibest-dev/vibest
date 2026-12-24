@@ -74,7 +74,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.
 - Something was done, or did not work: `messages::done(app, "Branch copied", tx)`, `messages::failed(app, title, why,
   tx)`. One that stays, does something when it is pressed or has buttons is a `Message` for `messages::show`.
-- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`.
+- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`. To choose
+  from a list by typing: `choose::choose`. A page of its own over the page is a `Layer::Sheet`.
 - A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
   `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
 - Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
