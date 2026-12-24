@@ -133,6 +133,7 @@ fn heading(group: &FileGroup, folded: bool, p: &Palette) -> El {
     let count = text(group.files.len().to_string()).font(META).color(p.dim);
     line()
         .label(group.title.as_str())
+        .focusable(true)
         .expanded(!folded)
         .child(chevron(!folded, p))
         .child(text(group.title.as_str()).font(META_MEDIUM).color(p.muted).truncate())
@@ -184,6 +185,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palet
     };
     line.label(file.path.as_str())
         .help(file.path.as_str())
+        .focusable(true)
         .focus_selected(is_open)
         .hover_fill(p.hover)
         .child(row().w(INLINE_ICON).child(status_letter(file.status, p)))

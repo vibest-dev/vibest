@@ -306,6 +306,7 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
             .child(send.build(k).key("comments-send"))
     });
     let bar = col()
+        .key("comments-bar")
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .px(EDGE)

@@ -46,6 +46,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
         draggable(row(), file.clone())
             .key(format!("changed-{path}"))
             .label(*path)
+            .focusable(true)
             .w_full()
             .h(ROW)
             .px(CONTROL_INSET_X)

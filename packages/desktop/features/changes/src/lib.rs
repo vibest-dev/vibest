@@ -114,16 +114,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if rows.is_empty() {
         let note = text(note(app)).font(BODY).color(p.dim).wrap().w_full();
         let note = col()
+            .key("changes-none")
+            .grow(1.0)
             .px(EDGE + INLINE_GAP)
             .py(NOTE_INSET_Y)
             .child(note.key("changes-note"));
-        return page
-            .child(note)
-            .child(row().grow(1.0))
-            .children(comments::bar(app, &k, &p));
+        return page.child(note).children(comments::bar(app, &k, &p));
     }
     page.child(list::view(rows, &k))
-        .child(diff::view(app, &k, &p))
+        .child(diff::view(app, &k, &p).key("changes-diff"))
         .children(comments::bar(app, &k, &p))
         .children(commit::bar(changes, &k, &p))
 }
@@ -170,7 +169,7 @@ fn stale(page: &ChangesPage, p: &Palette) -> Option<El> {
     let words = format!("These changes may be out of date. {}", problem.trim());
     let words = text(words).font(META).color(themed(ThemeColor::Ansi3, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
-    Some(line.child(words.wrap().w_full().key("changes-stale")))
+    Some(line.key("changes-stale").child(words.wrap().w_full()))
 }
 
 fn unreadable(what: &str, problem: &str) -> String {
