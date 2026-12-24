@@ -23,6 +23,8 @@ use vibest_ui::theme::Palette;
 use crate::machines::command;
 
 const TITLE: &str = "Add a machine";
+/// The key of the field with the name.
+const NAME: &str = "machine-name";
 const WIDTH: f32 = 440.0;
 const PADDING: f32 = 16.0;
 /// How far under the top of the window it is.
@@ -185,9 +187,11 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
         .child(small(&at.unwrap_or_default()).truncate().grow(1.0).shrink().min_w(0.0))
         .children(is_added.then(|| small("Added")))
         .focusable(true)
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(form) = &mut app[&ADDING] {
                 form.choose(&name);
+                // Enter adds it from there.
+                tx.focus(NAME, false);
             }
         })
 }
@@ -217,7 +221,7 @@ fn fields(form: &AddMachine, k: &Kit) -> [El; 3] {
         .on_submit(add)
         .autofocus()
         .build(k)
-        .key("machine-name");
+        .key(NAME);
     let (label, hint) = match form.by_code {
         true => (
             "Invite code",
