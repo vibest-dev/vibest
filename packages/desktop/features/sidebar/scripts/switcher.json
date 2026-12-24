@@ -2,8 +2,8 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     { "t": 0.1, "hold": "ctrl" },
-    { "t": 0.2, "type": "key", "name": "tab", "ctrl": true },
-    { "t": 0.7, "type": "key", "name": "tab", "ctrl": true }
+    { "t": 0.2, "type": "key", "name": "Tab", "ctrl": true },
+    { "t": 0.7, "type": "key", "name": "Tab", "ctrl": true }
   ],
   "expect": ["[.elements[] | select(.key? // \"\" | startswith(\"switcher-\"))] | length == 4"]
 }
