@@ -60,9 +60,11 @@ pic 01-sidebar-hidden
 - Events: `tap`, `double-click`, `secondary-click`, `move` and `drag` at a `key` or at `x`, `y` (points of the window,
   half the pixels of the picture); `drag` with `dx`, `dy`; `wheel` with `x`, `y`, `dy` or `dx`, where a positive
   number goes back up or to the left; `type` with `text`; `key` with `name` (`Enter`, `Escape`, `Tab`, `Left`, `b`). `t` is
-  the second at which an event comes.
+  the second at which an event comes, but nothing really waits: for a wait send a second `input` after a `sleep`.
+- Send a text and the Enter after it as two inputs.
 - ⌘ is `"logo": true`, for the client's own shortcuts and in terminals. `"cmd": true` is Ctrl on Linux: ⌃D in a terminal, and
-  selecting all in a text field, and finding inside a file.
+  selecting all in a text field, and finding inside a file. A click with ⌘, on a link in a terminal for one, needs the key held:
+  `{"hold":"logo"}`, `move`, `tap`, `{"hold":""}`.
 - `drag` at a `key` begins in its middle. Where two edges cross, say `x` and `y`.
 - The system's question for a folder or a file is not to be seen; answer it with `{"type":"file-dialog","path":"…"}` or
   `{"type":"file-dialog-cancel"}`.
