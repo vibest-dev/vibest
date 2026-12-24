@@ -37,7 +37,9 @@ impl Store {
 
     /// What the Changes page is about: that folder, or the branch that was picked for its project.
     pub fn changes_target(&self) -> Option<Target> {
-        Some(target_of(self.work_place()?, &self.picks))
+        let target = target_of(self.work_place()?, &self.picks);
+        let terminal = self.terminal_place().is_some();
+        Some(Target { terminal, ..target })
     }
 
     fn terminal_place(&self) -> Option<Place> {
