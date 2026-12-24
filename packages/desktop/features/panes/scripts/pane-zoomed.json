@@ -43,14 +43,14 @@
     {
       "t": 2.6,
       "type": "key",
-      "name": "left",
+      "name": "ArrowLeft",
       "logo": true,
       "alt": true
     },
     {
       "t": 3.1,
       "type": "key",
-      "name": "enter",
+      "name": "Enter",
       "logo": true,
       "shift": true
     }
