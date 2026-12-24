@@ -10,7 +10,7 @@ mod screen;
 mod select;
 
 /// Vibest's light theme.
-pub(super) fn theme() -> Theme {
+pub(crate) fn theme() -> Theme {
     Theme {
         fg: Rgb(0x1f, 0x23, 0x28),
         bg: Rgb(0xff, 0xff, 0xff),

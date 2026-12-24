@@ -93,7 +93,6 @@ fn word_range(text: &str, at: usize) -> std::ops::Range<usize> {
 pub enum LinkScan {
     Plain,
     Joined,
-    Unresolved,
 }
 
 /// A link found in the terminal: what it says, and where it shows.
@@ -120,8 +119,7 @@ impl Vt {
     /// rows scrolled out of view. Then tries the lines around joined, their
     /// indentation dropped: programs like Claude Code break long paths onto
     /// new lines themselves. `find` is told when its text holds lines joined; a
-    /// link found there wins when it's longer. A matched unresolved path is
-    /// considered only after those normal link and peek decisions.
+    /// link found there wins when it's longer.
     pub fn link_at(
         &self,
         col: u16,
@@ -234,7 +232,6 @@ impl Vt {
             None if fresh => hit,
             None => self.link_in(&text, &spots, top, at, &mut find, LinkScan::Plain),
         }
-        .or_else(|| self.link_in(&text, &spots, top, at, &mut find, LinkScan::Unresolved))
     }
 
     /// Whether the terminal wrapped screen row `y` onto the next.
