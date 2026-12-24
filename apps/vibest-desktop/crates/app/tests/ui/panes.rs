@@ -11,7 +11,7 @@ use vibest_state::terminal_tabs::{labels, pin};
 
 use crate::palette::find;
 use crate::terminals::{
-    STARTED, asked, bounds, channel_of, default_core, once_started, shell, socket_of, types_into, until_store,
+    STARTED, asked, bounds, channel_of, default_core, once_started, shell, socket_of, types, types_into, until_store,
 };
 use crate::{click, frame, groups_of, no_start, open_on_core, press, snapshot_of, tab, until, with_screens};
 
@@ -98,6 +98,7 @@ fn the_line_over_a_pane_names_pins_and_closes_it(cx: &mut TestAppContext) {
         assert_eq!(layout.focused(), first);
         assert_eq!(store.pane_title(&layout, &first), "server");
     });
+    types(cx, window, &core, "s", channel_of(&calls, "t80").unwrap());
     choose(cx, "pin");
     until_store(cx, window, &store, |store| store.pinned(&first) == Some(true));
     let pinned = json!({ "terminal": "t80", "labels": pin(true) });

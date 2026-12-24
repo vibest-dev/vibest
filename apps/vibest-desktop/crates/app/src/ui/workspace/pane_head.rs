@@ -144,6 +144,7 @@ impl Head<'_> {
         let (renamed, own) = (self.store.clone(), pane.to_string());
         h_flex()
             .id(id(format!("pane-head-{pane}")))
+            .relative()
             .flex_none()
             .w_full()
             .min_w_0()
@@ -255,7 +256,13 @@ impl Head<'_> {
         h_flex()
             .flex_none()
             .when(!focused, |row| {
-                row.invisible().group_hover(hover_group(pane), |s| s.visible())
+                // Then they lie over the end of the line, which has all its room for the name until then.
+                row.absolute()
+                    .inset_y_0()
+                    .right_0()
+                    .bg(color(palette(cx).background))
+                    .invisible()
+                    .group_hover(hover_group(pane), |s| s.visible())
             })
             .child(split("split-right", "Split right", Side::Right))
             .child(split("split-down", "Split down", Side::Down))

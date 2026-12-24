@@ -82,6 +82,17 @@ fn what_the_person_chooses_has_the_keyboard(cx: &mut TestAppContext) {
     frame(cx, window);
     press(cx, window, "cmd-2");
     types_into(cx, "d", &group.tops[1]);
+
+    // The menu of its tab, and the question that opens from there, give it back.
+    let on = tab(&group.tops[1]);
+    cx.update_window(window.into(), |_, window, cx| window.right_click(on, cx))
+        .unwrap();
+    frame(cx, window);
+    click(cx, window, "tab-menu-rename");
+    until(cx, window, |window| window.try_find("ok").is_some());
+    press(cx, window, "enter");
+    until(cx, window, |window| window.try_find("ok").is_none());
+    types_into(cx, "e", &group.tops[1]);
 }
 
 #[gpui_kit::test]

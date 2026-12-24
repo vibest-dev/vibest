@@ -147,8 +147,8 @@ pub fn fill(
         if to.is_some() {
             return menu;
         }
-        let start = PopupMenuItem::new("Start with a task…")
-            .icon(icon("square-pen", CHROME_ICON))
+        let lead = |_: &App| icon("square-pen", CHROME_ICON).into_any_element();
+        let start = entry("start-task".into(), lead, "Start with a task…".into(), String::new())
             .action(Box::new(NewSession))
             .on_click(Store::on(&store, {
                 let project = project.clone();

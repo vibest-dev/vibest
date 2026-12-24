@@ -148,6 +148,8 @@ pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, 
             false => s.bg(hover).text_color(foreground),
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // The menu of a tab gives the keyboard back to where it was.
+        .on_mouse_down(MouseButton::Right, |_, window, _| window.prevent_default())
 }
 
 pub fn id(name: impl Into<String>) -> ElementId {
