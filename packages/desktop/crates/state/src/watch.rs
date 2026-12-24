@@ -83,12 +83,6 @@ fn gone(s: &SessionInfo) -> bool {
     matches!(s.state, SessionState::Stopped | SessionState::Archived)
 }
 
-/// Whether the agent of a session was left. vibestd lists it no more, though it calls it open: it can go on later.
-fn is_left(s: &SessionInfo) -> bool {
-    let works = s.execution.as_ref().is_some_and(|last| last.outcome.is_none());
-    matches!(s.state, SessionState::Open) && s.terminal.is_none() && !works
-}
-
 fn with_status(sessions: &mut [Session], status: &SessionStatus) {
     for s in sessions
         .iter_mut()
@@ -274,7 +268,7 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
-            if gone(s) || is_left(s) {
+            if gone(s) {
                 state.sessions.retain(|each| !each.is(&s.environment_id, &s.session_id));
             } else {
                 let prev = state
@@ -499,6 +493,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+    use crate::agents::has_ended;
+    use crate::project_tabs::session_tab_key;
 
     fn event(kind: &str, data: Value) -> Event {
         serde_json::from_value(json!({
@@ -532,24 +528,42 @@ mod tests {
     }
 
     #[test]
-    fn a_session_is_listed_until_its_agent_was_left() {
+    fn a_session_its_agent_left_has_ended_and_stays_listed() {
+        let here = "00000000-0000-4000-8000-000000000001";
+        let id = "ses_000000000001FixtureFixture";
         let mut state = empty_state("");
-        let mut listed_after = |terminal: Value, execution: Value| {
+        with_inventory(&mut state, here, &[]);
+        read_ended(&mut state, here, List::Projects, Ok(()));
+        read_ended(&mut state, here, List::Sessions, Ok(()));
+        let mut ended_after = |task: Value, terminal: Value, execution: Value| {
             let session = json!({
-                "sessionId": "ses_000000000001FixtureFixture",
-                "environmentId": "00000000-0000-4000-8000-000000000001",
-                "projectId": "prj_000000000001FixtureFixture",
+                "sessionId": id, "environmentId": here, "projectId": "prj_000000000001FixtureFixture",
                 "parentSessionId": null, "title": "entry", "agent": "general", "harness": "pi",
                 "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": terminal,
-                "to": [], "task": null, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
+                "to": [], "task": task, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
             });
             apply_event(&mut state, &event("session.updated", json!({ "session": session })), 0);
-            state.sessions.len()
+            assert_eq!(state.sessions.len(), 1);
+            has_ended(&state, &session_tab_key(here, id))
         };
-        let task = |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });
-        assert_eq!(listed_after(Value::Null, task(Value::Null)), 1, "it starts with a task");
+        let execution =
+            |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });
+        let none = || Value::Null;
+        assert!(
+            !ended_after(json!("Fix it"), none(), none()),
+            "its folder is still being set up"
+        );
+        assert!(
+            !ended_after(json!("Fix it"), none(), execution(none())),
+            "it starts with a task"
+        );
         let terminal = json!({ "runtime": "hc", "target": { "address": "t1" } });
-        assert_eq!(listed_after(terminal, task(json!("completed"))), 1);
-        assert_eq!(listed_after(Value::Null, task(json!("completed"))), 0);
+        assert!(
+            !ended_after(none(), terminal.clone(), none()),
+            "it waits for its first task"
+        );
+        assert!(!ended_after(none(), terminal, execution(json!("completed"))));
+        assert!(ended_after(none(), none(), execution(json!("completed"))));
+        assert!(ended_after(none(), none(), none()), "it was left before it had a task");
     }
 }

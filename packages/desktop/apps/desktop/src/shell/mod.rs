@@ -85,6 +85,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                 is_waiting: panes::is_waiting,
             };
             vibest_feature_panes::join(&mut app, terminals);
+            panes::join(&mut app, vibest_feature_panes::look);
             vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
             app
         })

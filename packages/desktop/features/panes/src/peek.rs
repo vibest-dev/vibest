@@ -29,6 +29,7 @@ const HARNESS_TILE: f32 = 18.0;
 pub fn look(app: &mut App, session: &Session) {
     app[&PANES].peek = Some(session.clone());
     app[&PANES].typed_into = None;
+    app[&STORE].set_in_panel(false);
 }
 
 /// Goes back to the page, which gets the keyboard.

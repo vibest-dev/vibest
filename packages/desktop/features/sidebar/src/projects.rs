@@ -472,7 +472,8 @@ pub fn project_row(app: &App, at: usize, group: &ProjectGroup, k: &Kit) -> El {
         .as_ref()
         .is_some_and(|(project, _)| *project == group.key);
     let end = if sidebar.is_numbered && at < NUMBERED {
-        Some(text(format!("⌃{}", at + 1)).font(META).color(p.dim))
+        let keys = app.keys_of(&format!("project.select:{}", at + 1));
+        keys.first().map(|keys| text(keys.label()).font(META).color(p.dim))
     } else if is_hovered {
         let label = format!("New session in {}", group.full_name());
         let project = group.key.clone();

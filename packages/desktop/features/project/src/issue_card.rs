@@ -31,6 +31,7 @@ const LOW: f32 = 42.0;
 enum Open {
     /// An artifact, by its path in the folder of artifacts.
     File(String),
+    Pull(String),
     Url(String),
     Session(Box<Session>),
 }
@@ -38,7 +39,8 @@ enum Open {
 fn opens(target: &IssueTarget) -> Option<Open> {
     match target {
         IssueTarget::File(path) => Some(Open::File(path.to_string())),
-        IssueTarget::Pull(url) | IssueTarget::Url(url) => Some(Open::Url(url.to_string())),
+        IssueTarget::Pull(url) => Some(Open::Pull(url.to_string())),
+        IssueTarget::Url(url) => Some(Open::Url(url.to_string())),
         IssueTarget::Session(session) => {
             let session = session.filter(|session| session.address.is_some())?;
             Some(Open::Session(Box::new(session.clone())))
@@ -50,7 +52,8 @@ fn open(app: &mut App, target: &Open, tx: &mut Tx) {
     match target {
         Open::File(path) => app[&STORE].open_artifact(path),
         Open::Session(session) => open_session(app, session),
-        Open::Url(url) => {
+        Open::Pull(url) if app[&STORE].open_pull(url) => {}
+        Open::Pull(url) | Open::Url(url) => {
             if let Err(error) = tx.open_url(url) {
                 messages::failed(app, "Couldn't open the link", error.to_string(), tx);
             }
@@ -148,6 +151,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
     match row_of.opens().as_ref().and_then(opens).filter(|_| edited.is_none()) {
         Some(target) => card
             .hover_fill(if is_board { p.selected } else { p.hover })
+            .focusable(true)
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
         // Nothing to click, so it does not look like it; its menu still opens.
         None => card.label(issue.title.as_str()),
@@ -214,6 +218,7 @@ fn chip(name: String, chip: &IssueChip, current: usize, p: &Palette) -> El {
         Some(target) => link
             .label(chip.name.as_str())
             .hover_fill(p.selected)
+            .focusable(true)
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
         // A click on it is not one on the card.
         None => link.on_background_press(|_: &mut App| {}),

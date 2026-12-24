@@ -140,6 +140,7 @@ fn zoom_chip(head: &Head, p: &Palette) -> El {
         .role("button")
         .label("Show all panes")
         .help("Show all panes")
+        .focusable(true)
         .px(INLINE_GAP_TIGHT)
         .radius(RADIUS_SMALL)
         .fill(p.hover)

@@ -5,7 +5,7 @@
 //! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, or
 //! a project's conversation and its panel.
 
-use rune::{Cx, Drag, El, Phase, SystemMaterial, Tx, col, el, row};
+use rune::{Cx, Drag, El, Phase, PointerButton, PointerEvent, SystemMaterial, Tx, col, el, row};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
@@ -89,9 +89,9 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let main = match (store.page(), store.project().and(Some(mode))) {
         (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
         (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
-        (_, Some(PanelMode::Panel)) => main.child(first).children(panel_page(app, cx)),
+        (_, Some(PanelMode::Panel)) => hears_clicks(main.child(first).children(panel_page(app, cx))),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => main.child(first).child(conversation(cx, bar())),
+        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(conversation(cx, bar())),
         _ => main.child(conversation(cx, first)),
     };
     let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
@@ -110,13 +110,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             }),
         )
-        .child(
+        .child(hears_clicks(
             pane(&p)
                 .w(wide)
                 .child(vibest_feature_project::tabs(app, cx, bar()))
                 .children(panel_page(app, cx)),
-        );
+        ));
     page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
+}
+
+/// Tells the store whether the last click was in the panel, for the key that closes a tab.
+fn hears_clicks(panel: El) -> El {
+    panel.on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+        let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
+        if app[&STORE].in_panel() != is_inside {
+            app[&STORE].set_in_panel(is_inside);
+        }
+    })
 }
 
 /// The page under the panel's tabs.

@@ -81,6 +81,22 @@ impl Store {
 
     pub(super) fn opens(&mut self) {
         self.opening = true;
+        self.given_up = false;
+        self.in_panel = false;
+        self.events.push(Event::TerminalChosen);
+    }
+
+    /// Closes what the person asked for and is still to come: a terminal ends once it is there, and a session runs on in
+    /// a tab of its own.
+    pub fn close_awaited(&mut self) {
+        self.opening = false;
+        self.given_up = true;
+        self.seats.clear();
+        if self.start.as_ref().is_some_and(|start| start.starting.is_some()) {
+            self.start = None;
+            self.offer_start();
+            self.derive_project();
+        }
         self.events.push(Event::TerminalChosen);
     }
 
@@ -210,9 +226,11 @@ impl Store {
         let answer = self.ask_to_launch(at, harness, "");
         let seat = move |store: &mut Self, answer: Result<EntryLaunched, Error>| {
             let answer = answer.map(|launched| {
-                let pane = session_tab_key(&place.environment_id, &launched.session_id);
-                store.seats.push((pane, to));
-                store.take_seats();
+                if !std::mem::take(&mut store.given_up) {
+                    let pane = session_tab_key(&place.environment_id, &launched.session_id);
+                    store.seats.push((pane, to));
+                    store.take_seats();
+                }
             });
             tell(store, answer);
         };

@@ -43,6 +43,7 @@ fn part(page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: &Palette) ->
     let button = row()
         .key(format!("file-path-part-{at}"))
         .label(crumb.label.as_str())
+        .focusable(true)
         .help(crumb.path.as_str())
         .h(ROW_HEIGHT)
         .px(INLINE_GAP_TIGHT)

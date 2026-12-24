@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::confirm_text::{TitledPane, TitledTab, thread_title};
@@ -151,32 +151,28 @@ impl CoreTerminals {
     }
 
     /// The terminals of these projects, the oldest first. One in which a session was started names it, and has no title.
-    pub fn in_projects(&self, groups: &[ProjectGroup]) -> Vec<LiveTerminal> {
+    pub fn in_projects(&self, groups: &[ProjectGroup], numbers: &mut Numbers) -> Vec<LiveTerminal> {
         let mut records: Vec<_> = self
             .records
             .values()
             .filter_map(|record| Some((record, record.project()?)))
             .collect();
         records.sort_by_key(|(record, _)| record.created_ms);
-        let mut opened: BTreeMap<&str, usize> = BTreeMap::new();
         records
             .into_iter()
             .filter_map(|(record, project_id)| {
                 let (group, member) = member_on(groups, record.machine(), project_id)?;
-                let title = if record.is_plain() {
-                    let index = opened.entry(&group.key).or_default();
-                    *index += 1;
-                    record.title(*index)
-                } else {
-                    String::new()
-                };
-                Some(LiveTerminal {
+                let mut terminal = LiveTerminal {
                     environment_id: member.place.environment_id.clone(),
                     project_key: group.key.clone(),
                     terminal_id: record.address.clone(),
-                    title,
+                    title: String::new(),
                     session_id: record.label(SESSION).map(String::from),
-                })
+                };
+                if record.is_plain() {
+                    terminal.title = record.title(numbers.of(&group.key, terminal.key()));
+                }
+                Some(terminal)
             })
             .collect()
     }
@@ -213,6 +209,34 @@ impl CoreTerminals {
     /// The folder that what runs in a terminal is in.
     pub fn folder(&self, address: &str) -> Option<&str> {
         self.records.get(address).map(Record::folder)
+    }
+}
+
+/// The numbers of the terminals of each project, by the key of a pane. A terminal gets the lowest one that is free when it
+/// opens, and keeps it until its pane is gone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Numbers(BTreeMap<String, BTreeMap<String, usize>>);
+
+impl Numbers {
+    fn of(&mut self, project: &str, pane: String) -> usize {
+        let given = self.0.entry(project.into()).or_default();
+        if let Some(number) = given.get(&pane) {
+            return *number;
+        }
+        let mut number = 1;
+        while given.values().any(|other| *other == number) {
+            number += 1;
+        }
+        given.insert(pane, number);
+        number
+    }
+
+    /// Frees the numbers of the panes that are gone.
+    pub fn retain(&mut self, stays: impl Fn(&str) -> bool) {
+        self.0.retain(|_, given| {
+            given.retain(|pane, _| stays(pane));
+            !given.is_empty()
+        });
     }
 }
 
@@ -271,10 +295,10 @@ impl Record {
         }
     }
 
-    /// What the program says it does, else the place of the terminal in its project.
-    fn title(&self, index: usize) -> String {
+    /// What the program says it does, else the number of the terminal in its project.
+    fn title(&self, number: usize) -> String {
         let tab = TitledTab {
-            index,
+            index: number,
             name: String::new(),
             named: false,
         };
