@@ -48,8 +48,6 @@ struct Panes {
     seen: Vec<Seen>,
     /// The pane that the person chose waits for its terminal to take the keyboard.
     chosen: bool,
-    /// The terminal that had the keyboard at the last tick.
-    keyboard: Option<String>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -450,33 +448,20 @@ fn mark_seen(app: &mut App, has_news: bool) {
     }
 }
 
-/// Gives the terminal of the chosen pane the keyboard once it is drawn, and has the tab follow the keyboard.
+/// Gives the terminal of the chosen pane the keyboard once it is drawn.
 fn give_keyboard(app: &mut App, tx: &mut Tx) {
-    if app[&PANES].chosen {
-        let layout = app[&STORE].shown_layout();
-        let chosen = layout.and_then(|layout| app[&PANES].open.get(layout.focused()));
-        let chosen = chosen
-            .filter(|pane| pane.drawn.is_mounted())
-            .map(|pane| pane.id.clone());
-        if let Some(id) = chosen {
-            app[&PANES].chosen = false;
-            if let Some(id) = id {
-                tx.focus(crate::key(&id), false);
-            }
-        }
+    if !app[&PANES].chosen {
         return;
     }
-    if app[&TERMINALS].keyboard == app[&PANES].keyboard {
-        return;
-    }
-    let keyboard = app[&TERMINALS].keyboard.clone();
-    let key = keyboard.as_ref().and_then(|id| key_of(app, id));
-    app[&PANES].keyboard = keyboard;
     let layout = app[&STORE].shown_layout();
-    if let Some((key, layout)) = key.zip(layout)
-        && layout.focused() != key
-    {
-        app[&STORE].arrange_panes(|layout| layout.focus(&key));
+    let chosen = layout.and_then(|layout| app[&PANES].open.get(layout.focused()));
+    let Some(chosen) = chosen.filter(|pane| pane.drawn.is_mounted()) else {
+        return;
+    };
+    let id = chosen.id.clone();
+    app[&PANES].chosen = false;
+    if let Some(id) = id {
+        tx.focus(crate::key(&id), false);
     }
 }
 

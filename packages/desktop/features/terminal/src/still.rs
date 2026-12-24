@@ -51,7 +51,9 @@ impl Last {
 
     pub fn take(&mut self) {
         if let Some(text) = self.reading.as_mut().and_then(Job::take) {
-            (self.text, self.reading) = (text, None);
+            self.reading = None;
+            // A read that fails leaves what was read before.
+            self.text = text.or(self.text.take());
         }
     }
 
@@ -85,7 +87,10 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &str, pane: &Pane, size: (f
             Some(_) => refusal?,
             None => without_session(key, store),
         };
-        return Some(placeholder(app, cx, &why, size));
+        return Some(match pane.last.text() {
+            Some(text) => screen(app, cx, text, Some(&why), size),
+            None => placeholder(app, cx, &why, size),
+        });
     };
     let state = &store.snapshot().state;
     let away = environment_down(state, session.environment_id()).map(Refusal::from);
