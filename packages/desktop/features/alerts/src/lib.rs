@@ -120,7 +120,12 @@ fn tell(app: &mut App, alert: Alert, tx: &mut Tx) {
 /// The command, the button that runs it in a terminal and one that copies it.
 fn login(app: &App, line: &str, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let words = text(line).font(CODE).color(p.foreground).wrap().shrink().min_w(0.0);
+    let words = text(line)
+        .font(CODE)
+        .color(p.foreground)
+        .wrap_anywhere()
+        .shrink()
+        .min_w(0.0);
     let command = line.to_string();
     let run = pill("Log in", true).on_press(move |app: &mut App| app[&STORE].run_line(command.clone()));
     row()

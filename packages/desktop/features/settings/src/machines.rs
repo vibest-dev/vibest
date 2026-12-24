@@ -58,6 +58,15 @@ pub(crate) struct Machines {
     icons_of: String,
 }
 
+impl Machines {
+    /// That there is a newer herdr-core stays true until it is updated; that there was none is asked again.
+    fn forget_up_to_date(&mut self) {
+        let has = self.core.as_ref().and_then(|(version, _)| version.as_ref().ok());
+        let newest = self.newest.take();
+        self.newest = newest.filter(|newest| has.is_some_and(|has| is_newer(newest, has)));
+    }
+}
+
 /// What vibestd was asked about a machine, and has not answered yet.
 struct Asked {
     id: String,
@@ -313,7 +322,7 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if app[&MACHINES].is_shown != is_shown {
         app[&MACHINES].is_shown = is_shown;
         if is_shown {
-            app[&MACHINES].newest = None;
+            app[&MACHINES].forget_up_to_date();
             read_core(app);
         }
         has_changed = true;
