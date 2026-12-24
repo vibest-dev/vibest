@@ -108,6 +108,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
 pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     vibest_feature_terminal::on_window_focus(app, on, tx);
     vibest_feature_alerts::on_window_focus(app, on);
+    crate::menu_bar::on_window_focus(app, on);
 }
 
 /// Escape that nothing on the page wants leads back to the project, also while the sidebar is hidden.

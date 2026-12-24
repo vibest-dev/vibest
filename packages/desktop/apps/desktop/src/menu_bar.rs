@@ -82,14 +82,22 @@ struct Item {
 /// What the menu bar shows now.
 static SHOWN: Slot<Vec<Item>> = Slot::new();
 
+/// Another window has the keyboard: About, a question of the system for a file, or another app's.
+static IS_BEHIND: Slot<bool> = Slot::new();
+
 static WINDOW: OnceLock<AppHandle<App>> = OnceLock::new();
 
 pub fn register(app: &mut Builder) {
-    app.slot(&SHOWN).on_poll(follow);
+    app.slot(&SHOWN).slot(&IS_BEHIND).on_poll(follow);
 }
 
 pub fn attach(window: AppHandle<App>) {
     WINDOW.get_or_init(|| window);
+}
+
+/// Hears that the window got or lost the keyboard.
+pub fn on_window_focus(app: &mut App, on: bool) {
+    app[&IS_BEHIND] = !on;
 }
 
 fn follow(app: &mut App, _now: f64, _tx: &mut Tx) -> bool {
@@ -103,7 +111,9 @@ fn follow(app: &mut App, _now: f64, _tx: &mut Tx) -> bool {
     false
 }
 
+/// The keys are left out while another window is in front: Command-W closes that one then, not the tab behind it.
 fn items(app: &App) -> Vec<Item> {
+    let is_behind = app[&IS_BEHIND];
     let item = |menu, name: &'static str| {
         if name == LINE {
             return Some(Item {
@@ -124,7 +134,7 @@ fn items(app: &App) -> Vec<Item> {
             menu,
             name,
             label: command.label.clone(),
-            key: keys.next(),
+            key: keys.next().filter(|_| !is_behind),
             can_run: command.can_run(app),
         })
     };
@@ -153,5 +163,27 @@ fn menu_item(item: &Item) -> MenuItem<App> {
     match &item.key {
         Some(key) => shown.key_equivalent(key.clone()),
         None => shown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use vibest_kernel::{App, Command};
+
+    #[test]
+    fn the_tab_behind_another_window_does_not_have_command_w() {
+        let close = |app: &mut super::Builder| {
+            app.command(Command::new("tab.close", "Close tab", |_, _| {}).keys(&["cmd-w"]));
+        };
+        let mut app = App::new(&[super::register, close]);
+        let has_key = |app: &App| {
+            let items = super::items(app);
+            items.iter().any(|item| item.name == "tab.close" && item.key.is_some())
+        };
+        assert!(has_key(&app));
+        super::on_window_focus(&mut app, false);
+        assert!(!has_key(&app));
+        super::on_window_focus(&mut app, true);
+        assert!(has_key(&app));
     }
 }
