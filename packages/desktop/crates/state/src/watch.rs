@@ -535,21 +535,35 @@ mod tests {
         with_inventory(&mut state, here, &[]);
         read_ended(&mut state, here, List::Projects, Ok(()));
         read_ended(&mut state, here, List::Sessions, Ok(()));
-        let mut ended_after = |terminal: Value, execution: Value| {
+        let mut ended_after = |task: Value, terminal: Value, execution: Value| {
             let session = json!({
                 "sessionId": id, "environmentId": here, "projectId": "prj_000000000001FixtureFixture",
                 "parentSessionId": null, "title": "entry", "agent": "general", "harness": "pi",
                 "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": terminal,
-                "to": [], "task": null, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
+                "to": [], "task": task, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
             });
             apply_event(&mut state, &event("session.updated", json!({ "session": session })), 0);
             assert_eq!(state.sessions.len(), 1);
             has_ended(&state, &session_tab_key(here, id))
         };
-        let task = |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });
-        assert!(!ended_after(Value::Null, task(Value::Null)), "it starts with a task");
+        let execution =
+            |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });
+        let none = || Value::Null;
+        assert!(
+            !ended_after(json!("Fix it"), none(), none()),
+            "its folder is still being set up"
+        );
+        assert!(
+            !ended_after(json!("Fix it"), none(), execution(none())),
+            "it starts with a task"
+        );
         let terminal = json!({ "runtime": "hc", "target": { "address": "t1" } });
-        assert!(!ended_after(terminal, task(json!("completed"))));
-        assert!(ended_after(Value::Null, task(json!("completed"))));
+        assert!(
+            !ended_after(none(), terminal.clone(), none()),
+            "it waits for its first task"
+        );
+        assert!(!ended_after(none(), terminal, execution(json!("completed"))));
+        assert!(ended_after(none(), none(), execution(json!("completed"))));
+        assert!(ended_after(none(), none(), none()), "it was left before it had a task");
     }
 }
