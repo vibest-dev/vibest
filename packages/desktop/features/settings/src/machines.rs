@@ -8,11 +8,13 @@ use rune_kit::{Kit, Menu, MenuItem, MenuState};
 use serde_json::{Value, json};
 use vibest_api::Error;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
-use vibest_client::cores::{Fix, Refusal};
+use vibest_client::cores::{self, Fix, Refusal};
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::machine_links::{Help, MachineCore, MachineLinkRow, advice, away, core_of, machine_link_rows};
+use vibest_state::machine_links::{
+    Help, MachineCore, MachineLinkRow, advice, away, core_of, is_newer, machine_link_rows,
+};
 use vibest_state::model::is_connected;
 use vibest_ui::dialog::confirm;
 use vibest_ui::feedback::copy_button;
@@ -47,6 +49,9 @@ pub(crate) struct Machines {
     core: Option<Core>,
     reading: Option<Job<Core>>,
     fixing: Option<(Fix, Job<Result<String, String>>)>,
+    /// The version of the newest herdr-core, once the person asked for it.
+    newest: Option<String>,
+    checking: Option<Job<Result<String, String>>>,
     asked: Vec<Asked>,
     icons: MenuState,
     /// The machine whose icon is being chosen.
@@ -86,16 +91,31 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
     vec![(NAME, here.into_iter().chain(machines).chain([add]).collect())]
 }
 
-/// This computer, with its herdr-core and the button that helps it.
+/// This computer, with its herdr-core and the button that helps it. "Update" is there only for a newer one.
 fn here_row(app: &App, id: &str, k: &Kit) -> Row {
     let machines = &app[&MACHINES];
     let core = machines.core.as_ref().map(|(version, _)| version);
     let (says, fix) = match (&machines.fixing, core) {
         (Some((fix, _)), _) => (fix.doing().into(), None),
-        (None, Some(Ok(version))) => (format!("herdr-core {version}"), Some(Fix::Update)),
+        (None, Some(Ok(version))) => match machines.newest.as_deref() {
+            None => (format!("herdr-core {version}"), None),
+            Some(newest) if is_newer(newest, version) => (
+                format!("herdr-core {version} · {newest} is available"),
+                Some(Fix::Update),
+            ),
+            Some(_) => (format!("herdr-core {version} · Up to date"), None),
+        },
         (None, Some(Err(refusal))) => (refusal.why.clone(), Fix::of(refusal)),
         (None, None) => (String::new(), None),
     };
+    let can_check = machines.fixing.is_none() && fix.is_none() && core.is_some_and(Result::is_ok);
+    let check = can_check.then(|| {
+        pill("Check for updates", false)
+            .disabled(machines.checking.is_some())
+            .on_press(check_core)
+            .build(k)
+            .key("check-core-here")
+    });
     let fix = fix.filter(|_| app[&STORE].cores().can_fix()).map(|fix| {
         pill(fix.label(), false)
             .on_press(move |app: &mut App| help_core(app, fix))
@@ -106,6 +126,7 @@ fn here_row(app: &App, id: &str, k: &Kit) -> Row {
         .center_y()
         .gap(INLINE_GAP)
         .child(icon_menu(app, id, k))
+        .children(check)
         .children(fix);
     Row::own("machine-here", "This computer", control).about(says)
 }
@@ -267,6 +288,14 @@ fn help_core(app: &mut App, fix: Fix) {
     }
 }
 
+/// Asks which herdr-core is the newest.
+fn check_core(app: &mut App) {
+    let exec = app[&STORE].exec().clone();
+    let job = app[&STORE].work().start(async move { cores::newest(&exec).await });
+    let machines = &mut app[&MACHINES];
+    (machines.newest, machines.checking) = (None, Some(job));
+}
+
 fn read_core(app: &mut App) {
     let cores = app[&STORE].cores().clone();
     let job = app[&STORE].work().start(async move {
@@ -284,6 +313,7 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if app[&MACHINES].is_shown != is_shown {
         app[&MACHINES].is_shown = is_shown;
         if is_shown {
+            app[&MACHINES].newest = None;
             read_core(app);
         }
         has_changed = true;
@@ -291,6 +321,14 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if app[&MACHINES].reading.as_ref().is_some_and(Job::is_ready) {
         let machines = &mut app[&MACHINES];
         machines.core = machines.reading.take().and_then(|mut job| job.take());
+        has_changed = true;
+    }
+    if app[&MACHINES].checking.as_ref().is_some_and(Job::is_ready) {
+        match app[&MACHINES].checking.take().and_then(|mut job| job.take()) {
+            Some(Ok(newest)) => app[&MACHINES].newest = Some(newest),
+            Some(Err(why)) => messages::failed(app, "Couldn't check for updates", why, tx),
+            None => {}
+        }
         has_changed = true;
     }
     if app[&MACHINES].fixing.as_ref().is_some_and(|(_, job)| job.is_ready()) {
