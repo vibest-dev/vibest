@@ -15,7 +15,7 @@ use vibest_state::branch::{
 };
 use vibest_state::focus::{FocusItem, FocusKind, waits_for_you};
 use vibest_state::model::is_disconnected;
-use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_card_target};
+use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 
 use super::changes::read::Git;
@@ -320,9 +320,11 @@ impl Render for Overview {
         let disconnected = is_disconnected(&store.snapshot().state, &data.member.place.environment_id);
         let work = self.work.as_ref().and_then(|work| work.as_ref().ok());
         let pending = match &self.work {
-            _ if disconnected || self.folder.is_none() => "Folder unavailable",
-            Some(Err(_)) => "Not a git checkout",
-            _ => LOADING,
+            _ if disconnected || self.folder.is_none() => {
+                folder_unavailable(&store.snapshot().state, &data.member.place)
+            }
+            Some(Err(_)) => "Not a git checkout".into(),
+            _ => LOADING.into(),
         };
         let focus = &data.focus;
         let list = store
@@ -351,7 +353,7 @@ impl Render for Overview {
             .p(scaled(PANEL_INSET))
             .gap(scaled(SECTION_GAP))
             .overflow_y_scroll()
-            .child(context_section(data, work, pending, &self.store, p))
+            .child(context_section(data, work, &pending, &self.store, p))
             .when(data.load_failed, |page| page.child(small(ISSUES_NOT_LOADED, p)))
             .when(waits_for_you(focus.status), |page| {
                 page.child(
