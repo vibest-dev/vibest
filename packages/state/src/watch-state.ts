@@ -208,6 +208,9 @@ export const withInventory = (
 
 const gone = (s: WireSession): boolean => s.state === "stopped" || s.state === "archived"
 
+const agentLeft = (s: WireSession): boolean =>
+  s.state === "open" && s.terminal === null && (s.execution === null || s.execution.outcome !== null)
+
 export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState => {
   const kept = withoutEnvironment(state, where)
   const peer = lists.peer
@@ -235,11 +238,12 @@ const apply: Handlers = {
   }),
   "session.updated": (state, event) => {
     const s = event.data.session
+    const ended = gone(s) || agentLeft(s)
 
     return {
       ...state,
-      ...(gone(s) && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
-      sessions: gone(s)
+      ...(ended && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
+      sessions: ended
         ? state.sessions.filter((each) => !matching(s)(each))
         : upsertSession(state.sessions, session(s, state.localEnvironmentId, state.sessions.find(matching(s)))),
     }
