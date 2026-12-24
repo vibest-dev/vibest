@@ -11,7 +11,7 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 | `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                                |
 | `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature               |
 | `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | Rune                                            |
-| `crates/kernel`   | what a feature registers with: slots, overlays, commands, the scheduler                  | Rune                                            |
+| `crates/kernel`   | what a feature registers with: slots, commands with their keys, layers over the page     | Rune                                            |
 | `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `crates/terminal`, `vibest-state`, `vibest-api` |
 | `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings                            |
 | `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                                    |
@@ -22,6 +22,29 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
   `crates/terminal`. `clippy.toml` refuses the calls, and `deny.toml` refuses a feature that uses another one.
 - What two features share goes into a crate below them. What one tells another goes through the kernel.
 - Rune has one revision, in `Cargo.toml`. A member writes `rune.workspace = true`.
+
+## A feature
+
+A feature is a function that adds what it brings to the `Builder`; `apps/desktop` hands them all to `App::new`.
+
+```rust
+pub static TABS: Slot<Tabs> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&TABS)
+        .command(Command::new("tab.rename", "Rename tab", rename).keys(&["f2"]).when(|app| app[&TABS].is_any()))
+        .layer(Layer::Dialog, rename_dialog);
+}
+```
+
+- Every view is `fn(&App, &mut Cx<App>) -> El` and every handler gets `&mut App`. Both reach state by its slot, as
+  `app[&TABS]`. Changing a slot draws again what was drawn from it.
+- What a person can have done is a command, once: the palette, the menu bar, the list of shortcuts and the keys all read
+  that table. A key whose command cannot run now goes on to the program in the terminal.
+- What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
+  `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
+  keyboard back.
+- `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
 
 ## Copied code
 
