@@ -3,18 +3,28 @@
 #![forbid(unsafe_code)]
 
 mod fonts;
+mod menu_bar;
+mod window;
 
 use rune::tok::{self, type_};
-use rune::{App, AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
+use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
 use serde_json::Value;
+use vibest_kernel::{App, Builder, Slot};
 
 const WINDOW: (f32, f32) = (1200.0, 760.0);
 const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 
-struct Desktop {
-    fixture: Option<Value>,
-}
+/// Every part of the app, in the order in which a list shows their commands.
+const PARTS: &[fn(&mut Builder)] = &[
+    |app| {
+        app.slot(&FIXTURE);
+    },
+    menu_bar::register,
+    window::register,
+];
+
+static FIXTURE: Slot<Option<Value>> = Slot::new();
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
 pub fn run() {
@@ -22,12 +32,18 @@ pub fn run() {
         eprintln!("vibest-desktop: {problem}");
         std::process::exit(2);
     });
+    let mut app = App::new(PARTS);
+    app[&FIXTURE] = fixture;
+    let keymap = app.keymap();
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
+        setup: Some(App::start),
+        poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", WINDOW, view)
     };
-    App::new_with(spec, move || Desktop { fixture })
+    let window = rune::App::new_with(spec, move || app)
+        .keymap(keymap)
         .gpu_backend(GpuBackend::Metal)
         .lazy_pua_fonts(fonts::SYMBOLS)
         .titlebar(Titlebar::new(TITLEBAR))
@@ -37,8 +53,9 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .keep_running()
-        .run();
+        .keep_running();
+    menu_bar::attach(window.handle());
+    window.run();
 }
 
 /// The state fixture to play instead of a vibestd: `--fixture packages/state/fixtures/focus.json`.
@@ -57,18 +74,18 @@ fn fixture(args: &[String]) -> Result<Option<Value>, String> {
         .map_err(|error| format!("{path}: {error}"))
 }
 
-fn view(desktop: &Desktop, cx: &mut Cx<Desktop>) -> El {
+fn view(app: &App, cx: &mut Cx<App>) -> El {
     let theme = tok::theme(cx.system_dark());
-    let played = desktop
-        .fixture
+    let played = app[&FIXTURE]
         .as_ref()
         .and_then(|fixture| fixture["description"].as_str());
-    col().w_full().h_full().center().fill(theme.bg).child(
+    let page = col().w_full().h_full().center().fill(theme.bg).child(
         text(played.unwrap_or("Vibest"))
             .max_w(480.0)
             .font(type_::BODY)
             .color(theme.text),
-    )
+    );
+    app.listen(page).children(app.layers(cx))
 }
 
 #[cfg(test)]
