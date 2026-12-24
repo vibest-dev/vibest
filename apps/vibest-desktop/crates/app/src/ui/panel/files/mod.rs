@@ -22,7 +22,6 @@ use gpui_kit::{
 use vibest_state::file_meta::{TreeRoot, tree_root};
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-use vibest_state::worktrees::ProjectPlace;
 
 use self::breadcrumbs::Breadcrumbs;
 use self::folder::{Folder, Reread};
@@ -91,8 +90,8 @@ impl Files {
         }
         let file = store.panel().visible_file().cloned();
         let source = store.panel().md_source;
-        let root = tree_root(file.as_ref(), || match store.project_place() {
-            Some(ProjectPlace { place, .. }) => TreeRoot {
+        let root = tree_root(file.as_ref(), || match store.work_place() {
+            Some(place) => TreeRoot {
                 key: place.key,
                 cwd: Some(place.wanted),
                 on: place.on,

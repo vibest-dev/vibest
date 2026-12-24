@@ -1,6 +1,7 @@
 //! What git says about the branch the Changes page shows.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 use vibest_state::changes::{
     BranchOption, ChangedFile, Commits, FileGroup, FileStatus, GroupKind, RepositoryBranches, Selection, Target,
@@ -95,8 +96,11 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     for repository in &place.repositories {
         lists.push(branches(exec, on, repository).await?);
     }
-    let options: Vec<_> = lists.iter().flat_map(|list| repository_options(list, &[])).collect();
-    let branch = shown_branch(&options, Some(&place.wanted), target.picked.as_deref())
+    let options = options_of(&lists);
+    // A terminal may be in any folder of a worktree.
+    let worktree = worktree_of(&options, &place.wanted);
+    let wanted = worktree.as_deref().unwrap_or(&place.wanted);
+    let branch = shown_branch(&options, Some(wanted), target.picked.as_deref())
         .ok_or("The project has no repository")?
         .clone();
     let git = Git {
@@ -148,6 +152,17 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     })
 }
 
+fn options_of(lists: &[RepositoryBranches]) -> Vec<BranchOption> {
+    lists.iter().flat_map(|list| repository_options(list, &[])).collect()
+}
+
+/// The worktree a folder is in; the innermost, as one may be in another.
+pub fn worktree_of(options: &[BranchOption], folder: &str) -> Option<String> {
+    let holds = |option: &&BranchOption| Path::new(folder).starts_with(&option.path);
+    let held = options.iter().filter(holds);
+    Some(held.max_by_key(|option| option.path.len())?.path.clone())
+}
+
 async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Result<RepositoryBranches, String> {
     let git = Git {
         exec,
@@ -167,6 +182,10 @@ async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Res
 }
 
 impl Read {
+    pub fn options(&self) -> Vec<BranchOption> {
+        options_of(&self.lists)
+    }
+
     /// The same for a branch at every read, on whichever machine it is and wherever it is checked out; for a commit
     /// without a branch, the same for its folder.
     pub fn key(&self) -> String {

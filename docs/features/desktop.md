@@ -105,16 +105,25 @@ artifact, pull request, link or session it leads to. Its icon sets the status, a
 
 ## Files, Library and Changes
 
-Files shows the folder the open conversation works in, on its own machine: a tree with git's marks, where ignored
-tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
+Files shows the folder the open conversation works in, or the one a terminal without a session is in, on its own machine:
+a tree with git's marks, where ignored tooling is dim, that follows the disk. A click previews a file, a second one keeps its tab. Code opens in a read-only
 editor, Markdown as a document or as its source, images as a picture, and a file that is gone or has no text says so. A
 search finds a file by its name, and each part of the path lists its folder. Without an open file the page lists what is
-changed. The menus of a file copy its path, show it in Finder and lead to Changes.
+changed. The menus of a file copy its path, open it in its own program, show it in Finder and lead to Changes.
+
+Code and diffs have the font and the size of the terminal, and code folds. Of a long text the first 400,000 characters
+show. A click with `cmd` on a path in a terminal opens the file here with its lines marked: `src/a.rs:12`,
+`src/a.rs:5-12`, `src/a.rs#L5-L12`, also in a terminal on another machine. A folder and a file without text open in their
+own program. A file or folder dragged from a list into a terminal types its path there; for a terminal on another machine
+the file is copied first.
 
 Changes shows what differs in the worktree of the open conversation, or on a branch or another worktree picked there: the
 staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
-A file shows its diff. It follows edits, staging and commits within seconds while it is on screen, and says so when
-nothing is changed or git cannot be read.
+A click on a file shows its diff, a second one later closes it. It follows edits, staging and commits within seconds while
+it is on screen, less often where git is slow, and says so when nothing is changed or git cannot be read.
+
+A message at the bottom and Commit make a commit: of the staged files, or of every change when nothing is staged. Enter
+does the same, shift-enter begins a new line. When git or a hook refuses, the page says why and keeps the message.
 
 The plus beside a line of the diff writes a comment on that line, or on all lines that are marked by a drag over their
 numbers. It stands below its lines and moves with them; when the lines change it says so, and keeps the old ones. The bar

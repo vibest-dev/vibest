@@ -25,10 +25,10 @@ use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
-use vibest_state::split_layout::{SplitLayout, Splits};
+use vibest_state::split_layout::{SplitLayout, Splits, environment_of, terminal_of};
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
-use vibest_state::worktrees::{ProjectPlace, place_in};
+use vibest_state::worktrees::{Place, ProjectPlace, place_in};
 
 use crate::exec::Exec;
 use crate::live::Snapshot;
@@ -426,6 +426,27 @@ impl Store {
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let place = launch::place_of(self.member()?);
         place_in(self.group()?, self.followed(), None, Some(&place))
+    }
+
+    /// The folder whose files and changes the panel shows: the one a terminal without a session is in while it has the
+    /// keyboard, else the one of the project on screen.
+    pub fn work_place(&self) -> Option<Place> {
+        self.terminal_place().or_else(|| Some(self.project_place()?.place))
+    }
+
+    fn terminal_place(&self) -> Option<Place> {
+        let group = self.group()?;
+        let layout = self.splits.of(&self.tab()?.key());
+        let pane = layout.recent().next()?;
+        let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
+        let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
+        let page = launch::place_of(group.members.iter().find(there)?);
+        let place = place_in(group, None, None, Some(&page))?.place;
+        Some(Place {
+            key: json!([place.project, folder]).to_string(),
+            wanted: folder.into(),
+            ..place
+        })
     }
 
     /// The panel of the project on screen.

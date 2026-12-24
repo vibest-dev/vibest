@@ -29,7 +29,7 @@ use vibest_state::worktrees::OwnerSession;
 
 use self::comments::Comments;
 use self::commit::Commit;
-use self::read::{Read, read};
+use self::read::{Read, read, worktree_of};
 use super::files::drag::draggable;
 use super::files::{on_screen, status_color, status_letter};
 use super::no_folder;
@@ -130,7 +130,13 @@ impl Changes {
             self.loading = None;
             return;
         }
-        let target = store.project_place().map(|at| target_of(at.place, &self.picks));
+        let mut target = store.work_place().map(|place| target_of(place, &self.picks));
+        if let Some(target) = &mut target
+            && let Some(shown) = self.target.as_ref().filter(|shown| self.in_one_worktree(shown, target))
+        {
+            // What was read stays while the person goes on in another folder of the worktree.
+            target.key = shown.key.clone();
+        }
         let key = |target: &Option<Target>| target.as_ref().map(|target| target.key.clone());
         let same = key(&target) == key(&self.target);
         self.target = target;
@@ -146,6 +152,14 @@ impl Changes {
             self.follow(window, cx);
         }
         cx.notify();
+    }
+
+    fn in_one_worktree(&self, shown: &Target, next: &Target) -> bool {
+        let Some(read) = &self.read else { return false };
+        let worktree = |target: &Target| worktree_of(&read.options(), &target.place.wanted);
+        shown.place.project == next.place.project
+            && shown.picked == next.picked
+            && worktree(shown).is_some_and(|folder| worktree(next) == Some(folder))
     }
 
     /// Reads the changes now, and again whenever there may be others.

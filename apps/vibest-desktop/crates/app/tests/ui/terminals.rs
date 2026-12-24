@@ -18,6 +18,7 @@ use gpui_kit::{
 };
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
+use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::live::{RETRY, Snapshot};
 use vibest_desktop::store::{PanelMode, Store};
 use vibest_desktop::terminals;
@@ -25,6 +26,7 @@ use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::project_tabs::{TabEntry, session_tab_key, terminal_tab_key};
 use vibest_state::terminal_tabs::labels;
 use vibest_terminal::hc;
@@ -32,8 +34,8 @@ use vibest_terminal::place::Place;
 
 use crate::palette::find;
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, open_on_core, press, read_of, snapshot_from, snapshot_of, tab,
-    until, with_screens,
+    click, fixture, frame, groups_of, no_start, open, open_on, open_on_core, press, read_of, snapshot_from,
+    snapshot_of, tab, until, with_screens,
 };
 
 /// The focus fixture with every session in this terminal.
@@ -626,6 +628,41 @@ fn a_tab_is_split_arranged_and_goes_on_as_the_terminal_that_is_left(cx: &mut Tes
     until(cx, window, own_tab);
     assert_eq!(share(bounds(cx, window, &right)), [0, 0, 10, 10]);
     types_into(cx, window, &core, "d", channel_of(&calls, "t90").unwrap());
+}
+
+#[gpui_kit::test]
+fn the_files_follow_a_shell_and_are_dragged_into_it(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let (calls, core) = default_core("files", vec![shell("t80", &labels(home.project.id()))]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("files")));
+    // The shell is in "/".
+    let exec = Exec::fake(|command| match command.argv.last().map(String::as_str) {
+        Some("/") => Output {
+            code: Some(0),
+            stdout: b"f\0to do.txt\0".into(),
+            ..Output::default()
+        },
+        _ => Output::default(),
+    });
+    let (window, store) = open(cx, &with_screens(&snapshot), snapshot, no_start(), here, exec);
+    let key = terminal_tab_key(&home.place.environment_id, "t80");
+    until(cx, window, |window| window.try_find(format!("tab-{key}")).is_some());
+    store.update(cx, |store, cx| {
+        store.select_tab(&group.key, &key, cx);
+        store.show_tab(PanelTab::Files, cx);
+    });
+    let file = "file-to do.txt";
+    until(cx, window, |window| {
+        live(window) && channel_of(&calls, "t80").is_some() && window.try_find(file).is_some()
+    });
+    let core = core.recv().unwrap();
+    let [from, to] = [file, "live-terminal"].map(|id| bounds(cx, window, id).center());
+    drag(cx, window, from, to);
+    let typed = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
+    assert_eq!(typed.unwrap().2, b"'/to do.txt' ");
 }
 
 #[gpui_kit::test]
