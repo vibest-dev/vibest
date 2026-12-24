@@ -3,6 +3,7 @@
 mod breadcrumbs;
 mod empty;
 pub mod folder;
+pub mod link;
 mod menu;
 mod preview;
 mod status;
@@ -103,9 +104,15 @@ impl Files {
         self.tree.update(cx, |tree, cx| tree.show(file.as_ref(), cx));
         self.path
             .update(cx, |path, cx| path.show(file.as_ref(), cwd.as_deref(), cx));
+        let lines = file
+            .as_ref()
+            .and_then(|file| self.store.update(cx, |store, _| store.take_lines(file)));
         self.preview.update(cx, |preview, cx| {
             preview.show_source(source, cx);
             preview.show(file.as_ref(), window, cx);
+            if let Some(lines) = lines {
+                preview.go_to(lines, cx);
+            }
         });
         self.file = file;
         cx.notify();

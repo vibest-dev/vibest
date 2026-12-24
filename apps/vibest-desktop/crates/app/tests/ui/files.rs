@@ -8,6 +8,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, WindowHandle};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::store::Store;
+use vibest_desktop::ui::panel::files::link;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{click, counted, frame, no_start, open_with, press, snapshot_of, until, with_screens};
@@ -102,6 +103,34 @@ fn the_tree_opens_folders_and_shows_each_kind_of_file(cx: &mut TestAppContext) {
     }
     click(cx, window, "files-collapse-all");
     until(cx, window, |window| window.try_find("file-src/main.rs").is_none());
+}
+
+#[gpui_kit::test]
+fn a_link_in_a_terminal_opens_its_file_at_the_line(cx: &mut TestAppContext) {
+    let (window, store) = open_files_on(
+        cx,
+        Exec::fake(|command| match command.argv.iter().any(|arg| arg == "README.md") {
+            true => {
+                assert_eq!(command.cwd.as_deref(), Some("/work"));
+                Output {
+                    code: Some(0),
+                    stdout: b"2\0text\0/work/README.md".into(),
+                    ..Output::default()
+                }
+            }
+            false => answer(command),
+        }),
+    );
+    cx.update_window(window.into(), |_, window, cx| {
+        link::open(&store, None, Some("/work"), "README.md:3", window, cx);
+    })
+    .unwrap();
+    // The source has the line, the document does not.
+    shows(cx, window, "file-code");
+    let path = store.read_with(cx, |store, _| {
+        store.panel().visible_file().map(|file| file.path.clone())
+    });
+    assert_eq!(path.as_deref(), Some("/work/README.md"));
 }
 
 #[gpui_kit::test]

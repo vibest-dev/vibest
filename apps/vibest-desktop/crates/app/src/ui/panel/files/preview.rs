@@ -1,5 +1,6 @@
 //! The open file of the Files page: code, formatted Markdown or an image, or why it cannot be shown.
 
+use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -47,6 +48,8 @@ pub struct Preview {
     /// Markdown as it is written.
     source: bool,
     wrap: bool,
+    /// The lines to go to as soon as the text is there.
+    lines: Option<RangeInclusive<usize>>,
     reading: Option<Task<()>>,
 }
 
@@ -58,6 +61,7 @@ impl Preview {
             shown: Shown::Message("".into()),
             source: false,
             wrap: true,
+            lines: None,
             reading: None,
         }
     }
@@ -68,6 +72,7 @@ impl Preview {
             return;
         }
         self.file = file.cloned();
+        self.lines = None;
         self.reading = None;
         cx.notify();
         let Some(file) = file else {
@@ -80,6 +85,23 @@ impl Preview {
         };
         self.shown = Shown::Message(loading.into());
         self.read(window, cx);
+    }
+
+    /// Marks these lines of the file and scrolls to them.
+    pub fn go_to(&mut self, lines: RangeInclusive<usize>, cx: &mut Context<Self>) {
+        self.lines = Some(lines);
+        self.mark_lines(cx);
+    }
+
+    fn mark_lines(&mut self, cx: &mut Context<Self>) {
+        if let Shown::Text { code, .. } = &self.shown
+            && let Some(lines) = self.lines.take()
+        {
+            code.update(cx, |code, cx| {
+                let marked = range_of(&code.value(), &lines);
+                code.set_selected_range(marked, cx);
+            });
+        }
     }
 
     /// Reads the file again, which may have changed.
@@ -136,6 +158,7 @@ impl Preview {
                 Shown::Text { code, markdown }
             }
         };
+        self.mark_lines(cx);
         cx.notify();
     }
 
@@ -252,7 +275,7 @@ fn language(path: &str) -> &str {
     }
 }
 
-fn image_format(path: &str) -> Option<ImageFormat> {
+pub(super) fn image_format(path: &str) -> Option<ImageFormat> {
     let (_, extension) = file_name(path).rsplit_once('.')?;
     match extension.to_lowercase().as_str() {
         "png" => Some(ImageFormat::Png),
@@ -278,6 +301,12 @@ fn content(path: &str, output: Output) -> Result<Content, String> {
     }
 }
 
+/// Whole lines of a text, by their numbers from 1.
+fn range_of(text: &str, lines: &RangeInclusive<usize>) -> Range<usize> {
+    let end_of = |count: usize| text.split_inclusive('\n').take(count).map(str::len).sum();
+    end_of(lines.start() - 1)..end_of(*lines.end())
+}
+
 fn cut(mut text: String) -> String {
     if let Some((end, _)) = text.char_indices().nth(MAX_CHARS) {
         text.truncate(end);
@@ -296,6 +325,14 @@ mod tests {
             stdout: stdout.into(),
             ..Output::default()
         }
+    }
+
+    #[test]
+    fn lines_are_marked_whole() {
+        let text = "one\ntwo\nthree";
+        assert_eq!(&text[range_of(text, &(2..=2))], "two\n");
+        assert_eq!(&text[range_of(text, &(2..=9))], "two\nthree");
+        assert_eq!(range_of(text, &(9..=9)), text.len()..text.len());
     }
 
     #[test]

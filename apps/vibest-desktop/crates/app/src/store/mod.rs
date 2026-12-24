@@ -9,6 +9,7 @@ mod machine_kinds;
 mod project;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -22,7 +23,7 @@ use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
 use vibest_state::split_layout::{SplitLayout, Splits};
 use vibest_state::terminal_tabs::CoreTerminals;
@@ -96,6 +97,8 @@ pub struct Store {
     terminals: Option<CoreTerminals>,
     start: Option<launch::Start>,
     panels: Panels,
+    /// The lines to show of a file that was just opened.
+    lines: Option<(PanelFile, RangeInclusive<usize>)>,
     panel_mode: PanelMode,
     /// The conversation's share of the room it has beside the panel.
     main_share: f32,
@@ -129,6 +132,7 @@ impl Store {
             terminals: None,
             start: None,
             panels: Panels::new(),
+            lines: None,
             panel_mode: PanelMode::Split,
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
@@ -604,6 +608,18 @@ impl Store {
         };
         self.page = Page::Project(project);
         cx.notify();
+    }
+
+    /// Opens a file at these lines.
+    pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>, cx: &mut Context<Self>) {
+        self.lines = lines.map(|lines| (file.clone(), lines));
+        self.open_item(PanelItem::File(file), false, cx);
+    }
+
+    /// The lines this file was opened at, told once.
+    pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
+        let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
+        Some(lines.1)
     }
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
