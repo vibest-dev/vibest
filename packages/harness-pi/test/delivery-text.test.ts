@@ -34,7 +34,7 @@ describe("Pi delivery text", () => {
         "Message from Vibest",
         "w1 exited.",
         "",
-        "Message from You",
+        "Message from User",
         "hello",
       ].join("\n"),
     )

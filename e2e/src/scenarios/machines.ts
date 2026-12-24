@@ -748,7 +748,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --environment: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --environment <uuid> lists grok with the same shape, harness models pi --environment <uuid> answers B's own pi model list, with a model only B has, A's event stream relays mb's server.connected tagged with B's environment id once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --environment: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --environment <uuid> lists grok with the same shape as B's own harness ls, harness models pi --environment <uuid> answers B's own pi model list, with a model only B has, A's event stream relays mb's server.connected tagged with B's environment id once mb connects, A's root session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -766,10 +766,16 @@ const checks: ReadonlyArray<Check> = [
         const remote = (JSON.parse(await s.okA(["harness", "ls", "--environment", s.bId])) as { data: Array<Entry> })
           .data
 
-        const grok = remote.find((e) => e.harnessId === "grok")
+        const own = (JSON.parse(await s.okB(["harness", "ls"])) as { data: Array<Entry> }).data
+
+        const grokKeys = (list: Array<Entry>) =>
+          Object.keys(list.find((e) => e.harnessId === "grok") ?? {})
+            .sort()
+            .join()
+
         expect(
-          grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
-          `B's list: ${JSON.stringify(remote)}`,
+          grokKeys(remote) !== "" && grokKeys(remote) === grokKeys(own),
+          `B's list through A: ${JSON.stringify(remote)}, B's own: ${JSON.stringify(own)}`,
         )
 
         const modelIds = (out: string) =>

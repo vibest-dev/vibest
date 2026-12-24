@@ -551,6 +551,9 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
   return showsImage(root) ? null : root
 }
 
+export const hasForm = (state: "loading" | "summary" | "drawn" | null, tree: Drawn | null): boolean =>
+  state === "loading" || tree !== null
+
 export const fieldsOf = (node: Drawn | null): FieldNode[] =>
   node === null
     ? []

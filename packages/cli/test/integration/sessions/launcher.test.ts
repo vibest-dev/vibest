@@ -269,6 +269,44 @@ describe.concurrent("Launcher project near-terminal", () => {
     { versions: { claude: "1.0.0" }, harnesses: [PI, { ...CLAUDE, version: { min: "2.0.0" } }, AGY, GROK] },
   )
 
+  const installed = { claude: "2.0.0" }
+
+  test(
+    "SessionLaunch.launch of a stored session on a harness that is too old fails before the session is moved or a terminal opens",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const entry = yield* SessionLaunch.Service
+      const fake = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+
+      const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
+        projectId,
+        root: repo,
+        sessionId: undefined,
+        harnessSession: "new",
+        harness: "claude",
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+      }
+
+      yield* entry.launch(launchInput)
+      const opened = yield* fake.callsTo("open")
+      const before = yield* sessionStore.lastOpenedRoot(projectId)
+
+      installed.claude = "1.0.0"
+      const error = yield* Effect.flip(entry.launch({ ...launchInput, harness: undefined, harnessSession: "move" }))
+
+      assert.include(error.message, "claude 1.0.0 is too old")
+      assert.deepStrictEqual(yield* fake.callsTo("open"), opened)
+      assert.deepStrictEqual(yield* sessionStore.lastOpenedRoot(projectId), before)
+    }),
+    { versions: installed, harnesses: [PI, { ...CLAUDE, version: { min: "2.0.0" } }, AGY, GROK] },
+  )
+
   test(
     "SessionLaunch.launch reuses lastProjectTerminal when target is omitted and respects explicit target",
     Effect.gen(function* () {

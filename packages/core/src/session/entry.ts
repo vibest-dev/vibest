@@ -238,7 +238,7 @@ const make = Effect.gen(function* () {
           : { type: "new", entry: true },
       )
 
-      if (!stored && decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
+      if (decision.harness !== undefined && harnesses.find(decision.harness) !== undefined)
         yield* withHarness(startable(decision.harness, decision.provider ?? null))
 
       return { ...decision, agent }

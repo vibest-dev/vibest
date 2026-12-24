@@ -6,12 +6,17 @@
     "version": "0.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "ios": {
       "bundleIdentifier": "dev.vibest.mobile",
       "supportsTablet": true
     },
     "android": {
-      "package": "dev.vibest.mobile"
+      "package": "dev.vibest.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
+      }
     },
     "plugins": ["expo-secure-store", "expo-router"]
   }

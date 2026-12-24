@@ -224,6 +224,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
     expect(
       updated.code === 0 &&
         said.includes(`Installed vibest ${NEWER_VERSION} (was ${buildVersion})`) &&
+        !said.includes("Already up to date") &&
         said.includes("Replaced vibestd"),
       `vibest upgrade exited ${updated.code}: ${said}`,
     )

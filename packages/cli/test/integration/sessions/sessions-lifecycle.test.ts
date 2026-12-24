@@ -11,6 +11,7 @@ import {
 import { archived, exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { rootPending } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { CLAUDE, PI } from "@vibest/core/fakes/harnesses"
 import { joinVirtual, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { SessionStore } from "@vibest/core/session/store"
@@ -62,6 +63,29 @@ describe.concurrent("Session", () => {
       assert.isNull(exitedAt((yield* sessionStore.getSession(id))!))
       assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
     }),
+  )
+
+  const installed = { pi: "2.0.0" }
+
+  test(
+    "a message to a stopped session on a harness that is too old opens no terminal and says how to update it",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const { id, sessions } = yield* idleSession(yield* makeRepository)
+      yield* sessions.stop(id, { type: "user" })
+      const opened = yield* herdr.callsTo("open")
+
+      installed.pi = "1.0.0"
+      yield* sessions.send(id, "more work")
+
+      const notices = yield* untilVirtual(sqlNotices(id), (all) => all.some((text) => text.includes("failed to start")))
+      assert.include(
+        notices.at(-1),
+        "failed to start pi: pi 1.0.0 is too old (requires >= 2.0.0). Run vibest harness upgrade pi",
+      )
+      assert.deepStrictEqual(yield* herdr.callsTo("open"), opened)
+    }),
+    { versions: installed, harnesses: [{ ...PI, version: { min: "2.0.0" } }, CLAUDE] },
   )
 
   test(

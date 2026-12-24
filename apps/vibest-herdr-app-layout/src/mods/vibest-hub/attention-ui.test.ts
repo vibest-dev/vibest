@@ -1,7 +1,7 @@
 import { compile } from "@vibest/a2ui/compile"
 import { describe, expect, it } from "vitest"
 
-import { chosen, copyData, type Drawn, type Json, layout, setAt, surfaceOf } from "./attention-ui.ts"
+import { chosen, copyData, type Drawn, hasForm, type Json, layout, setAt, surfaceOf } from "./attention-ui.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
@@ -154,6 +154,13 @@ root = Column([
       long: true,
       value: "draft",
     })
+  })
+
+  it("has a form while it loads and once it is drawn, not without one or when it can't be drawn", () => {
+    const tree = drawn('root = Text("Hi")')
+
+    expect([hasForm("loading", null), hasForm("drawn", tree)]).toEqual([true, true])
+    expect([hasForm(null, null), hasForm("summary", null), hasForm("drawn", null)]).toEqual([false, false, false])
   })
 
   describe("shows the summary instead", () => {

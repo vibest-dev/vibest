@@ -255,9 +255,19 @@ const checks: ReadonlyArray<Check> = [
           saved.length === 1 && saved[0]!.label === label && saved[0]!.session === s.sessions.b,
           `A's herdr machines after the run: ${JSON.stringify(saved)}`,
         )
-        const environments = (JSON.parse(await s.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
-        const herdr = environments[0]?.here?.find((r) => r.runtime === "herdr")
-        expect(herdr?.visible === true && herdr.as === label, `environment ls: ${JSON.stringify(environments)}`)
+        let environments: Array<EnvironmentView> = []
+        const herdrHere = () => environments[0]?.here?.find((r) => r.runtime === "herdr")
+        const visible = () => herdrHere()?.visible === true && herdrHere()?.as === label
+        await until(
+          "environment ls shows B's herdr under the saved machine",
+          async () => {
+            environments = (JSON.parse(await s!.okA(["environment", "ls"])) as { data: Array<EnvironmentView> }).data
+
+            return visible()
+          },
+          30_000,
+        ).catch(() => undefined)
+        expect(visible(), `environment ls: ${JSON.stringify(environments)}`)
 
         const id8 = printed
 

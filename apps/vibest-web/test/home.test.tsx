@@ -184,7 +184,7 @@ describe("Home and Overview", () => {
     const tile = (await screen.findByText("PR gate")).closest("[data-slot=tile]") as HTMLElement
 
     expect(within(tile).getByText("active")).toBeDefined()
-    expect(within(tile).getByText(/every 5m · 3 runs · last fired · next in/)).toBeDefined()
+    expect(within(tile).getByText(/every 5m · 3 runs · last fired · next run in/)).toBeDefined()
     await userEvent.click(within(tile).getByRole("button", { name: "Pause" }))
     await waitFor(() =>
       expect(app.calls.filter((c) => c.route === `POST /api/automation/${AUTOMATION}/pause`)).toHaveLength(1),
