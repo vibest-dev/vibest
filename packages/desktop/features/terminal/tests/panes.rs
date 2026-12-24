@@ -73,6 +73,7 @@ fn a_pane_has_the_terminal_of_its_session_while_it_is_drawn_or_has_a_tab() {
     until(&mut window, |app| app[&TERMINALS].title("t21").is_some());
 
     window.state[&SHOWN] = None;
+    window.invalidate();
     until(&mut window, |app| {
         let has_tab = app[&STORE].has_place(&session_tab_key(COMPUTER, "ses_000000000015FixtureFixture"));
         app[&TERMINALS].title("t21").is_some() == has_tab
