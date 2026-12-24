@@ -1,10 +1,11 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/list.rs at aa0908a79; changed: Rune's elements,
 //! and what is open is state.
 //!
-//! The lists to find something in by typing: every command, and the keys they have.
+//! The lists to find something in by typing: every command, where to go, and the keys.
 
 #![forbid(unsafe_code)]
 
+mod go_to;
 mod list;
 mod palette;
 mod shortcuts;
@@ -42,11 +43,13 @@ static OPEN: Slot<Option<Open>> = Slot::new();
 static IS_DARK: Slot<Cell<bool>> = Slot::new();
 
 const PALETTE: &str = "palette.open";
+const GO_TO: &str = "go-to.open";
 const SHORTCUTS: &str = "shortcuts.open";
 
 /// The lists over the window's page, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("palette", |app| toggle(app, PALETTE, palette::choices)),
+    ("go-to", |app| toggle(app, GO_TO, go_to::choices)),
     ("shortcuts", |app| toggle(app, SHORTCUTS, shortcuts::all)),
 ];
 
@@ -58,6 +61,7 @@ pub fn register(app: &mut Builder) {
         })
         .keys(&["cmd-shift-p"]),
     );
+    app.command(Command::new(GO_TO, "Go to…", |app, _| toggle(app, GO_TO, go_to::choices)).keys(&["cmd-p"]));
     app.command(
         Command::new(SHORTCUTS, "Keyboard shortcuts", |app, _| {
             toggle(app, SHORTCUTS, shortcuts::all)
@@ -100,7 +104,7 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 /// The key that closes a tab closes what is open here, and the keys of the lists are heard in each of them.
 fn keyed(page: El) -> El {
     let page = page.on_action_id("tab.close", |app: &mut App, _: &mut Tx| app[&OPEN].take().is_some());
-    [PALETTE, SHORTCUTS].into_iter().fold(page, |page, list| {
+    [PALETTE, GO_TO, SHORTCUTS].into_iter().fold(page, |page, list| {
         page.on_action_id(list, move |app: &mut App, tx: &mut Tx| app.run(list, tx))
     })
 }

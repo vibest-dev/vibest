@@ -4,15 +4,11 @@
 //! The command palette: every command the window can run now, found by its name, its group and other words for it. The
 //! ones that ran last come first.
 
-use std::rc::Rc;
-
-use rune::Tx;
-use rune_kit::Kit;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Command, Family};
 
-use crate::list::{Choices, Row, Section};
+use crate::list::{Choice, Choices, Section};
 use crate::{IS_DARK, Shows, caps};
 
 /// The name in state.json of the commands that ran last.
@@ -96,33 +92,30 @@ pub fn choices(app: &App) -> Shows {
     let mut sections: Vec<Section> = vec![];
     for command in commands {
         let title = last(&command).map_or(command.group(), |_| "Recent");
-        let row = row(command);
+        let choice = choice(app, command);
         match sections.iter_mut().find(|(other, _)| other == title) {
-            Some((_, rows)) => rows.push(row),
-            None => sections.push((title.into(), vec![row])),
+            Some((_, rows)) => rows.push(choice),
+            None => sections.push((title.into(), vec![choice])),
         }
     }
-    Shows::Choices(Choices {
-        asks: "Run a command",
-        sections,
-        at: 0,
-    })
+    Shows::Choices(Choices::new("Run a command", sections))
 }
 
-fn row(command: Command) -> Row {
-    let name = command.name.clone();
-    Row {
-        id: name.clone(),
-        name: command.label.clone(),
-        words: format!("{} {name} {}", command.group(), words(&name)),
-        end: Box::new(move |app: &App, k: &Kit| Some(caps(app.keys_of(&name).first()?, k))),
-        pick: Rc::new(move |app: &mut App, tx: &mut Tx| {
-            let mut recent: Vec<String> = app[&STORE].kept(RECENT).unwrap_or_default();
-            recent.retain(|other| *other != command.name);
-            recent.insert(0, command.name.clone());
-            recent.truncate(KEPT);
-            app[&STORE].keep(RECENT, recent);
-            command.run(app, tx);
-        }),
+fn choice(app: &App, command: Command) -> Choice {
+    let (name, label) = (command.name.clone(), command.label.clone());
+    let words = format!("{} {name} {}", command.group(), words(&name));
+    let key = app.keys_of(&name).into_iter().next();
+    let choice = Choice::new(name, label, move |app, tx| {
+        let mut recent: Vec<String> = app[&STORE].kept(RECENT).unwrap_or_default();
+        recent.retain(|other| *other != command.name);
+        recent.insert(0, command.name.clone());
+        recent.truncate(KEPT);
+        app[&STORE].keep(RECENT, recent);
+        command.run(app, tx);
+    });
+    let choice = choice.words(words);
+    match key {
+        Some(key) => choice.end(move |_, k| caps(&key, k)),
+        None => choice,
     }
 }
