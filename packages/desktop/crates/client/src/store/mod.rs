@@ -37,7 +37,7 @@ use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, m
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::PanelFile;
-use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs, TabEntry};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
