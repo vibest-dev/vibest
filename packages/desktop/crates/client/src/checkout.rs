@@ -7,7 +7,7 @@ use std::time::Duration;
 use vibest_state::branch::{WorkContext, change_totals, parse_status};
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::changes::Git;
+use crate::changes::{Git, refused};
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::work::Job;
@@ -80,7 +80,7 @@ async fn read(exec: &Exec, (folder, on): &Folder) -> Answer {
         git.changed(&["HEAD"], true),
         git.base(),
     );
-    let base = base?;
+    let base = base.map_err(refused)?;
     let commits = match &base {
         Some(base) => git.commits(base, "HEAD").await?,
         None => None,

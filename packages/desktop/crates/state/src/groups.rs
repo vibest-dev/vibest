@@ -45,11 +45,16 @@ pub fn group_key(p: &Project) -> String {
     let repositories = &p.project.repositories;
     let mut identities: Vec<&str> = repositories.iter().filter_map(|r| r.identity.as_deref()).collect();
     if identities.is_empty() || identities.len() < repositories.len() {
-        return format!("environment:{}:{}", p.environment_id, p.project.directory);
+        return folder_key(p);
     }
     identities.sort();
     identities.dedup();
     identities.join("+")
+}
+
+/// The key of a project while its repository has no remote.
+pub fn folder_key(p: &Project) -> String {
+    format!("environment:{}:{}", p.environment_id, p.project.directory)
 }
 
 /// The agents a session started, each followed by those it started itself (groupAgents).

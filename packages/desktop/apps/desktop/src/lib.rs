@@ -60,6 +60,7 @@ pub fn run() {
         .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
+        on_key: Some(shell::on_key),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)
     };
     let window = rune::App::new(spec);
@@ -112,6 +113,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         // to stand where the last one was.
         cx.keyboard_focus_only();
         cx.no_focus_rescue();
+        // Enter presses the button that has the keyboard, as Space does.
+        cx.press_on_return();
         app.listen(col().w_full().h_full())
             .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
                 if !is_within {

@@ -6,6 +6,7 @@
 
 use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
 use rune_kit::KitCx as _;
+use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE};
 use vibest_kernel::{App, Slot};
@@ -83,10 +84,12 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
     let directory = place.as_ref().map_or(&data.directory, |place| &place.wanted);
     let said = app[&CHECKOUT].said(store);
     let work = said.and_then(|said| said.as_ref().ok());
-    let pending = match said {
-        _ if disconnected || place.is_none() => folder_unavailable(&store.snapshot().state, &data.member.place),
-        Some(Err(_)) => "Not a git checkout".into(),
-        _ => LOADING.into(),
+    let branch = match said {
+        Some(Ok(work)) => Some(branch_label(&work.status)),
+        _ if disconnected || place.is_none() => Some(folder_unavailable(&store.snapshot().state, &data.member.place)),
+        None => Some(LOADING.into()),
+        // Without herdr-core git cannot be asked, so there is nothing to say of the folder.
+        Some(Err(why)) => (why == NO_REPOSITORY).then(|| why.clone()),
     };
     let root = member.project.project.directory.as_str();
     let (glyph, machine) = match &member.place.label {
@@ -96,7 +99,6 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = *directory == data.directory && directory != root;
     let worktree = own.then(|| "worktree".to_string());
-    let branch = work.map_or(pending, |work| branch_label(&work.status));
     let folder = short_folder(directory, root);
     raised(col(), p)
         .key("overview-context")
@@ -104,13 +106,10 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
         .padding(CARD_PART_GAP)
         .child(detail_row("machine", glyph, machine, vec![], p))
         .child(detail_row("folder", &icons::FOLDER, &folder, said_of(worktree, p), p))
-        .child(detail_row(
-            "branch",
-            &icons::GIT_BRANCH,
-            &branch,
-            said_of(work.map(sync_label), p),
-            p,
-        ))
+        .children(branch.map(|branch| {
+            let sync = said_of(work.map(sync_label), p);
+            detail_row("branch", &icons::GIT_BRANCH, &branch, sync, p)
+        }))
         .children(work.map(|work| changes_row(work, p)))
 }
 

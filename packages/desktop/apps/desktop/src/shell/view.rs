@@ -53,14 +53,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         true => p.chrome,
         false => p.chrome.alpha(FRAME_COVER),
     };
-    row()
+    let page = row()
         .w_full()
         .h_full()
         .px(EDGE)
         .fill(chrome)
-        .system_material(SystemMaterial::Sidebar)
         .motion(motion::PANEL)
         .child(sliding("sidebar", is_open, wide + GAP, sidebar))
+        .child(page);
+    // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
+    el().w_full()
+        .h_full()
+        .fill(p.chrome)
+        .system_material(SystemMaterial::Sidebar)
         .child(page)
 }
 

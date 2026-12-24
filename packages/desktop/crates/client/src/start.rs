@@ -23,7 +23,7 @@ use crate::saved::{self, Saved};
 use crate::settings::Settings;
 use crate::settings::files::Files;
 use crate::store::Store;
-use crate::work::{Wake, Work};
+use crate::work::{Wake, Work, blocking};
 
 /// What the window is made of. A fixture leaves the person's own files alone.
 pub struct Started {
@@ -35,8 +35,8 @@ pub struct Started {
     pub keeper: Option<saved::Keeper>,
     /// The settings, the keys and the themes.
     pub files: Files,
-    /// Starts vibest on this computer.
-    pub start_vibest: Arc<dyn Fn() + Send + Sync>,
+    /// Starts vibest on this computer; the store hears whether it is installed, and says why when it does not start.
+    pub start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
 }
 
 /// `wake` is called from other threads when `Store::poll` or a job has something new. The text of an error is for the
@@ -100,16 +100,24 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         place,
         keeper: state.map(saved::Keeper::new),
         files,
-        start_vibest: Arc::new(move || {
+        start_vibest: Arc::new(move |store: &Store| {
             if played {
                 return;
             }
             let again = again.clone();
-            std::thread::spawn(move || {
-                // The window goes on saying that vibest is not running when this fails.
-                shell("vibest server start").ok();
+            let start = blocking(move || {
+                let is_installed = shell("command -v vibest").is_ok();
+                let started = is_installed.then(|| shell("vibest server start"));
                 again.notify_one();
+                started
             });
+            let said = store.after(start, |store, started| {
+                store.is_installed = started.is_some();
+                if let Some(Err(why)) = started {
+                    store.fail("Couldn't start vibest", why);
+                }
+            });
+            said.detach();
         }),
     })
 }

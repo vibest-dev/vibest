@@ -21,7 +21,7 @@ mod seen;
 mod tabs;
 mod terminals;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,7 +35,9 @@ use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
 use vibest_state::focus::OpenAsk;
-use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
+use vibest_state::groups::{
+    ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
+};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::PanelFile;
@@ -173,6 +175,8 @@ pub struct Store {
     sidebar_width: f32,
     /// Whether the person can see the window.
     visible: bool,
+    /// Whether this computer has the vibest command; looked up when the person starts vibest.
+    pub(crate) is_installed: bool,
     /// What the programs of the terminals of a played fixture wrote, by address.
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
@@ -237,6 +241,7 @@ impl Store {
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
+            is_installed: true,
             recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
@@ -288,7 +293,7 @@ impl Store {
 
     /// Does work off the window's thread, and then changes the store by what it found. The answer is for the caller, who
     /// may let it go: the work goes on.
-    fn after<T: Send + 'static, A: Send + 'static>(
+    pub(crate) fn after<T: Send + 'static, A: Send + 'static>(
         &self,
         work: impl Future<Output = T> + Send + 'static,
         then: impl FnOnce(&mut Self, T) -> A + Send + 'static,
@@ -307,7 +312,7 @@ impl Store {
         job
     }
 
-    fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
+    pub(crate) fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
         if std::mem::take(&mut self.opening) {
             // What had the keyboard before gets it back.
             self.events.push(Event::TerminalChosen);
@@ -326,6 +331,9 @@ impl Store {
             }
         }
         read(&mut saved, "page", &mut self.page);
+        if let Page::Project(key) = &self.page {
+            self.recent = vec![key.clone()];
+        }
         read(&mut saved, "panels", &mut self.panels);
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
@@ -385,6 +393,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
+        self.follow_remotes();
         for group in &self.groups {
             if !self.favicons.contains_key(&group.key) {
                 self.favicons.insert(group.key.clone(), project::favicon_of(group));
@@ -419,6 +428,32 @@ impl Store {
             .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
         self.offer_start();
         self.derive_project();
+    }
+
+    /// What was kept for a project goes on under its new key, once its repository has a remote.
+    fn follow_remotes(&mut self) {
+        fn carry<T>(kept: &mut BTreeMap<String, T>, from: &str, to: &str) {
+            if let Some(value) = kept.remove(from) {
+                kept.entry(to.into()).or_insert(value);
+            }
+        }
+        for group in &self.groups {
+            for member in &group.members {
+                let (from, to) = (folder_key(&member.project), &group.key);
+                if from == *to {
+                    continue;
+                }
+                carry(&mut self.tabs.by_project, &from, to);
+                carry(&mut self.numbers.0, &from, to);
+                carry(&mut self.panels, &from, to);
+                for key in self.recent.iter_mut().filter(|key| **key == from) {
+                    key.clone_from(to);
+                }
+                if self.page == Page::Project(from) {
+                    self.page = Page::Project(to.clone());
+                }
+            }
+        }
     }
 
     fn derive_project(&mut self) {
@@ -555,6 +590,11 @@ impl Store {
         self.automations
     }
 
+    /// Whether this computer has vibest: true until it was looked for and not found.
+    pub fn is_installed(&self) -> bool {
+        self.is_installed
+    }
+
     /// Whether the person can see the window: not while it is hidden, minimized or covered.
     pub fn visible(&self) -> bool {
         self.visible
@@ -581,6 +621,19 @@ impl Store {
         if self.group().is_some() {
             self.events.push(Event::TerminalChosen);
         }
+    }
+
+    /// Goes from Attention, Automation or Settings back to the project that was opened last, and answers whether one of
+    /// them was open.
+    pub fn leave_page(&mut self) -> bool {
+        if matches!(self.page, Page::Home | Page::Project(_)) {
+            return false;
+        }
+        // It can be archived by now.
+        let last = self.recent.first().filter(|key| self.group_of(key).is_some());
+        let page = last.cloned().map_or(Page::Home, Page::Project);
+        self.open(page);
+        true
     }
 
     /// Hides an attention item that was answered here.

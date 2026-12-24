@@ -73,7 +73,7 @@ pub(crate) fn help(app: &App, fix: Fix, k: &Kit) -> El {
     let line = text(fix.line())
         .font(CODE)
         .color(p.foreground)
-        .wrap()
+        .wrap_anywhere()
         .shrink()
         .min_w(0.0);
     row()

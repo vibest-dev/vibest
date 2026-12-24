@@ -9,13 +9,13 @@ use vibest_client::live::now;
 use vibest_client::model::label_of;
 use vibest_client::settings::Helpers;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, Store, pane_of};
 use vibest_kernel::App;
 use vibest_state::agent_tree::{AgentFolds, AgentRow, agent_tree};
 use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
-use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label};
+use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label_of};
 use vibest_state::panel_data::project_offline_environments;
 use vibest_ui::parts::{card, chevron, hover_fill, status_icon, tone, working_mark};
 use vibest_ui::style::{
@@ -59,7 +59,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .key(format!("under-{}", row.card.session.key()))
                 .w_full()
                 .pl(indent);
-            place.transition(motion::fade()).child(agent_card(row, group, &k, &p))
+            place
+                .transition(motion::fade())
+                .child(agent_card(store, row, group, &k, &p))
         }));
         let offline = project_offline_environments(group, &state.environments);
         let offline = offline.into_iter().filter_map(|id| away(&state.environments, id));
@@ -81,7 +83,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(note)
 }
 
-fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
+fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
     let item = &row_of.card;
     let s = &item.session;
     let key = s.key();
@@ -89,7 +91,11 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
     let title_tone = if is_busy(status) { p.foreground } else { p.muted };
     let title = text(s.session.title.as_str()).font(BODY_MEDIUM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
-    let word = text(status_label(status)).font(META).color(tone(status, p));
+    let word = match status_label_of(status) {
+        None if store.has_ended(&pane_of(s)) => "Ended",
+        word => word.unwrap_or("Idle"),
+    };
+    let word = text(word).font(META).color(tone(status, p));
     let pin = icon(&icons::PIN, TAG_ICON).color(p.dim);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
@@ -129,13 +135,18 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
     });
-    if s.address.is_none() {
+    let is_there = s.address.is_some();
+    // The last screen of an agent that ended is in its tab, and only while that is open.
+    if !is_there && !store.has_place(&pane_of(s)) {
         return card.label(s.session.title.as_str());
     }
     let session = s.clone();
     card.hover(p.hover)
         .focusable(true)
-        .on_press(move |app: &mut App| open_session(app, &session))
+        .on_press(move |app: &mut App| match is_there {
+            true => open_session(app, &session),
+            false => app[&STORE].open_session(session.environment_id(), session.id()),
+        })
 }
 
 fn attribute(words: &str, p: &Palette) -> El {
