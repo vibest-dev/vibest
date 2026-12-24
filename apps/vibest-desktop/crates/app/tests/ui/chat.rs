@@ -220,6 +220,17 @@ fn what_the_agent_wrote_gives_way_to_the_transcript_that_has_it(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
+fn a_conversation_shows_its_session_as_it_is_now_once_it_read_what_changed(cx: &mut TestAppContext) {
+    let (window, store, conversation) = open(cx, "Drag the split");
+    let current = |cx: &mut TestAppContext| conversation.read_with(cx, |conversation, _| conversation.is_current());
+    assert!(current(cx));
+    changed(cx, &store, DRAG, |heard| heard.transcript += 1);
+    assert!(!current(cx), "what is on screen is from before the change");
+    frame(cx, window);
+    assert!(current(cx));
+}
+
+#[gpui_kit::test]
 fn a_session_whose_conversation_vibestd_cannot_read_shows_its_terminal(cx: &mut TestAppContext) {
     let (window, ..) = open(cx, "Review the split");
     assert!(!shows(cx, window, "chat"));

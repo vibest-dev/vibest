@@ -474,6 +474,11 @@ impl Conversation {
         &self.harness
     }
 
+    /// Whether it shows the session as it is now: its first page came in and nothing that changed waits to be read.
+    pub fn is_current(&self) -> bool {
+        self.was_read() && !self.stale && !self.reading
+    }
+
     /// Whether its first page came in.
     pub fn was_read(&self) -> bool {
         self.readable == Some(true)

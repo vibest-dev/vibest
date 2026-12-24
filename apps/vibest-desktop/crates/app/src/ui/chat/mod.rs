@@ -21,7 +21,7 @@ use gpui_kit::{
     px,
 };
 use vibest_state::chat::{Change, Line, Rows, turn_rows, worked_key};
-use vibest_state::model::Session;
+use vibest_state::model::{Session, is_disconnected};
 use vibest_state::project_tabs::session_tab_key;
 
 use crate::conversation::{Changed, Conversation};
@@ -110,6 +110,15 @@ impl ChatView {
                 }
             }
         })
+    }
+
+    /// The key of the session when it shows it as it is now, on a machine that is here: what the person has looked at
+    /// while this view is on screen in the front window, as a terminal pane with a current picture.
+    pub fn picture(&self, cx: &App) -> Option<String> {
+        let store = self.store.read(cx);
+        let session = self.session(store)?;
+        let away = is_disconnected(&store.snapshot().state, session.environment_id());
+        (!away && self.conversation.read(cx).is_current()).then(|| self.key.clone())
     }
 
     pub fn has_focus(&self, window: &Window, cx: &App) -> bool {
