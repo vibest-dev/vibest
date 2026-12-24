@@ -16,6 +16,9 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 &arg::<Vec<SessionReply>>(input, "replies")
             ));
             card["kind"] = json!("Project");
+            // The layout's card counts them as idle.
+            let done = card.as_object_mut().unwrap().remove("done");
+            card["idle"] = json!(card["idle"].as_u64().unwrap() + done.unwrap().as_u64().unwrap());
             card
         }
         "firstPick" => json!(first_pick(

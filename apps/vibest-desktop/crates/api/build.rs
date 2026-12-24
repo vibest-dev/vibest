@@ -118,6 +118,9 @@ fn main() {
         inline("/paths/~1api~1session~1{sessionId}~1archive/post/responses/200/content/application~1json/schema"),
     );
 
+    // A vibestd that does not keep it leaves it out, and null says that nothing is needed: typify reads both as None.
+    defs["SessionInfo"]["properties"]["needs"] = serde_json::json!({ "$ref": "#/$defs/SessionNeeds" });
+
     let event_kinds = kinds(&defs["Event"]);
     let part_kinds = kinds(&defs["SessionTranscriptPart"]);
     hoist_union_members(&mut defs);
@@ -137,6 +140,12 @@ fn main() {
     // A newer vibest may answer with fields this app does not know; every union is told apart by its literals.
     let types = prettyplease::unparse(&file).replace("#[serde(deny_unknown_fields)]\n", "");
     assert!(!types.contains("deny_unknown_fields"), "typify writes it another way");
+    let needs = "pub needs: ::std::option::Option<SessionNeeds>,";
+    assert!(types.contains(needs), "typify writes it another way");
+    let types = types.replace(
+        needs,
+        "pub needs: ::std::option::Option<::std::option::Option<SessionNeeds>>,",
+    );
     fs::write(out.join("types.rs"), types).unwrap();
     fs::write(
         out.join("protocol.rs"),

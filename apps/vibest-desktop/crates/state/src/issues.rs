@@ -55,6 +55,15 @@ pub struct IssueRow<'a> {
     pub target: Option<IssueTarget<'a>>,
 }
 
+impl<'a> IssueRow<'a> {
+    /// What a click on the card opens: an issue without a file, a pull request or a session leads to its first link.
+    pub fn opens(&self) -> Option<IssueTarget<'a>> {
+        let mut targets = self.chips.iter().map(|chip| chip.target);
+        self.target
+            .or_else(|| targets.find(|target| matches!(target, IssueTarget::Url(_))))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct IssueGroup<'a> {
     pub status: IssueStatus,

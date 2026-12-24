@@ -95,6 +95,8 @@ export const SessionRow = Schema.Struct({
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
   lastExecution: Schema.NullOr(LastExecution),
+  needsLook: Schema.Boolean,
+  asks: Schema.Boolean,
 })
 
 export type SessionRow = typeof SessionRow.Type

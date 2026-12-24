@@ -10,7 +10,7 @@ use crate::model::{
     EnvironmentPlace, IssueUpdate, Session, Watched, environment_down, is_connected, locale_compare, millis,
 };
 use crate::panel_tabs::{FileProject, PanelFile};
-use crate::watch::pending_environments;
+use crate::watch::{List, pending_environments};
 
 /// What was read of one project on one machine.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -67,15 +67,16 @@ pub fn artifact_file(folder: &ProjectFolder, path: &str, machine: Option<&str>, 
 /// Whether the project can be read: its machine answered or is known to be away, and the project is still there.
 pub fn may_read(state: &Watched, member: &ProjectMember) -> bool {
     let environment_id = &member.place.environment_id;
-    let Some(pending) = pending_environments(state) else {
+    if pending_environments(state).is_none() {
         return false;
-    };
+    }
+    let read = state.lists.get(&(environment_id.clone(), List::Projects));
     let away = state.environments.iter().any(|environment| {
         environment.environment_id.as_str() == environment_id
             && !is_connected(environment)
             && environment.status != EnvironmentInfoStatus::Connecting
     });
-    (away || !pending.contains(environment_id.as_str()))
+    (away || matches!(read, Some(Ok(()))))
         && state
             .projects
             .iter()

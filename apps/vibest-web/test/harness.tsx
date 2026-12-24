@@ -4,7 +4,6 @@ import { type AppServices, clientLayer, LiveEvents, promiseApi, SignedOut } from
 import { newQueryClient } from "@vibest/app-api/context"
 import { LiveStore } from "@vibest/app-api/live"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { SeenStore } from "@vibest/app-api/seen"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { Cause, type Duration, Effect, Layer, ManagedRuntime, Predicate, Queue, Stream } from "effect"
 import { type HttpBody, HttpClient, HttpClientResponse, UrlParams } from "effect/http"
@@ -113,9 +112,7 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
 
   void live.start()
 
-  const view = render(
-    <App queryClient={queryClient} router={router} services={{ api, live, notify: toasts, seen: new SeenStore() }} />,
-  )
+  const view = render(<App queryClient={queryClient} router={router} services={{ api, live, notify: toasts }} />)
 
   const latest = () => connections.at(-1)
 

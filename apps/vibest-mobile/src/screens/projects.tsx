@@ -1,5 +1,4 @@
 import { type ProjectPlace, useMachineSections, useOpenAttention } from "@vibest/app-api/project-data"
-import { useSeen } from "@vibest/app-api/seen"
 import { agentInbox, firstInbox, INBOX_LABEL, type InboxGroup, inboxRank } from "@vibest/state/project-status"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect, useState } from "react"
@@ -20,10 +19,8 @@ export function ProjectsScreen() {
   const navigation = useNavigation()
   const disconnect = useDisconnect()
   const sections = useMachineSections()
-  const seen = useSeen()
   const { open } = useOpenAttention()
   const [query, setQuery] = useState("")
-  const asks = open.map((item) => item.ask)
   const empty = sections.every((section) => section.places.length === 0)
 
   useEffect(() => {
@@ -47,7 +44,7 @@ export function ProjectsScreen() {
         (s) =>
           s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
       )
-      .map((s) => agentInbox(s, seen(s.session), asks))
+      .map(agentInbox)
 
     return firstInbox(waiting ? ["needs-you", ...agents] : agents)
   }
