@@ -631,6 +631,102 @@
     "answer": "in 5m"
   },
   {
+    "rule": "hours are shown with their minutes",
+    "call": "nextRun",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "nextDueAt": 16770000
+      },
+      "now": 6000000
+    },
+    "answer": "in 2h 59m"
+  },
+  {
+    "rule": "a full hour has no minutes",
+    "call": "nextRun",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "nextDueAt": 16800000
+      },
+      "now": 6000000
+    },
+    "answer": "in 3h"
+  },
+  {
+    "rule": "days are shown with their hours",
+    "call": "nextRun",
+    "input": {
+      "automation": {
+        "automationId": "aut_000000000001FixtureFixture",
+        "name": "Nightly triage",
+        "projectId": "prj_000000000001FixtureFixture",
+        "actor": {
+          "type": "user"
+        },
+        "trigger": {
+          "type": "every",
+          "every": "5m"
+        },
+        "timeZone": "Asia/Shanghai",
+        "action": {
+          "type": "prompt",
+          "prompt": "Triage new issues"
+        },
+        "status": "active",
+        "runCount": 0,
+        "failures": 0,
+        "createdAt": 0,
+        "updatedAt": 0,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "nextDueAt": 178740000
+      },
+      "now": 6000000
+    },
+    "answer": "in 1d 23h"
+  },
+  {
     "rule": "less than a minute",
     "call": "nextRun",
     "input": {

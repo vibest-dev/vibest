@@ -73,16 +73,23 @@ export const ago = (at: number, now: number): string => {
   return text === "now" ? text : `${text} ago`
 }
 
+const timeLeft = (at: number, now: number): string => {
+  const minutes = Math.floor((at - now) / 60_000)
+
+  if (minutes < 1) return "<1m"
+
+  const hours = Math.floor(minutes / 60)
+  const parts = hours < 24 ? [`${hours}h`, `${minutes % 60}m`] : [`${Math.floor(hours / 24)}d`, `${hours % 24}h`]
+
+  return parts.filter((part) => !part.startsWith("0")).join(" ")
+}
+
 export const nextRun = (automation: HubAutomation, now: number): string => {
   const at = automation.retryAt ?? automation.nextDueAt
 
   if (automation.status !== "active" || at === undefined) return "—"
 
-  if (at <= now) return "now"
-
-  const left = relativeTime(now, at)
-
-  return left === "now" ? "in <1m" : `in ${left}`
+  return at <= now ? "now" : `in ${timeLeft(at, now)}`
 }
 
 const isOver = ({ status, trigger, nextDueAt }: HubAutomation, now: number): boolean =>

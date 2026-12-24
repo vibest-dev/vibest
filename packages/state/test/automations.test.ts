@@ -78,6 +78,7 @@ describe("triggerLabel", () => {
 describe("nextRun", () => {
   it("counts down to an active automation's next run and shows none for a paused one", () => {
     expect(nextRun(automation({ nextDueAt: 10 * MINUTE }), 0)).toBe("in 10m")
+    expect(nextRun(automation({ nextDueAt: 179 * MINUTE }), 0)).toBe("in 2h 59m")
     expect(nextRun(automation({ nextDueAt: 0 }), 0)).toBe("now")
     expect(nextRun(automation({ status: "paused", nextDueAt: 10 * MINUTE }), 0)).toBe("—")
   })

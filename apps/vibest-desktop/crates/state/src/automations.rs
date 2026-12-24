@@ -99,14 +99,24 @@ fn due(automation: &AutomationInfo) -> Option<i64> {
     at(automation.retry_at.as_ref()).or_else(|| at(automation.next_due_at.as_ref()))
 }
 
+/// What lies ahead: hours with their minutes, days with their hours.
+fn time_left(at: i64, now: i64) -> String {
+    let minutes = (at - now) / 60_000;
+    let hours = minutes / 60;
+    let parts = match hours {
+        _ if minutes < 1 => return "<1m".into(),
+        0..24 => [format!("{hours}h"), format!("{}m", minutes % 60)],
+        _ => [format!("{}d", hours / 24), format!("{}h", hours % 24)],
+    };
+    let parts: Vec<_> = parts.into_iter().filter(|part| !part.starts_with('0')).collect();
+    parts.join(" ")
+}
+
 pub fn next_run(automation: &AutomationInfo, now: i64) -> String {
     match due(automation).filter(|_| automation.status == AutomationStatus::Active) {
         None => "—".into(),
         Some(at) if at <= now => "now".into(),
-        Some(at) => match relative_time(Some(now), at) {
-            left if left == "now" => "in <1m".into(),
-            left => format!("in {left}"),
-        },
+        Some(at) => format!("in {}", time_left(at, now)),
     }
 }
 
