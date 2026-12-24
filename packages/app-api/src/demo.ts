@@ -1,5 +1,6 @@
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
+import { Chat } from "@vibest/schema/chat"
 import { EventStream } from "@vibest/schema/event-stream"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
@@ -154,9 +155,33 @@ type Body = typeof Body.Type
 
 const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 
+const decodeControl = Schema.decodeUnknownSync(Schema.fromJsonString(Chat.Control))
+
+const CHAT_PATH = /^\/api\/experimental\/session\/([^/]+)\/chat$/
+
+const MODELS = [
+  { modelId: "glm-5.4", name: "GLM 5.4", default: true, provider: "zai" },
+  { modelId: "glm-5.4-air", name: "GLM 5.4 Air", default: false, provider: "zai" },
+]
+
+const CHAT: Chat.Info = {
+  model: { provider: "zai", model: "glm-5.4" },
+  effort: "high",
+  efforts: ["low", "medium", "high"],
+  context: { tokens: 42_000, window: 200_000 },
+  commands: [
+    { name: "compact", description: "Compact the conversation" },
+    { name: "review", description: "Review the changes" },
+  ],
+  terminalCommands: ["login", "quit"],
+  changes: "session",
+  controls: [],
+}
+
 type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.transcript.changed"; readonly data: { readonly sessionId: string } }
+  | { readonly type: "session.chat.changed"; readonly data: { readonly sessionId: string } }
 
 export const makeDemo = () => {
   const now = Date.now()
@@ -407,6 +432,8 @@ export const makeDemo = () => {
         return [200, { sessionId: key!, environmentId: DEMO_MACHINE }]
       case "GET harness":
         return [200, page([])]
+      case "GET harness/:id/model":
+        return [200, page(MODELS)]
       case "GET server/:id":
         return [200, { version: "demo" }]
       case "GET attention":
@@ -475,11 +502,38 @@ export const makeDemo = () => {
     }
   }
 
+  const chats = new Map<string, Chat.Info>()
+
+  const control = (sessionId: string, given: Chat.Control): Chat.Asked => {
+    const asked: Chat.Asked = { controlId: `ctl_${Date.now()}`, control: given, status: "done", text: null }
+    const chat = { ...(chats.get(sessionId) ?? CHAT), controls: [asked] }
+
+    switch (given.type) {
+      case "model":
+        chats.set(sessionId, { ...chat, model: given })
+        break
+      case "effort":
+        chats.set(sessionId, { ...chat, effort: given.effort })
+        break
+      case "command":
+        chats.set(sessionId, chat)
+        answer(sessionId, `/${given.name}`)
+    }
+
+    push({ type: "session.chat.changed", data: { sessionId } })
+
+    return asked
+  }
+
   const experimentalRoute = (path: string, query: URLSearchParams): readonly [number, object] | null => {
     if (/^\/api\/experimental\/attention\/[^/]+\/ui$/.test(path))
       return [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
 
     if (/^\/api\/experimental\/session\/[^/]+\/(queue|request)$/.test(path)) return [200, { data: [], cursor: {} }]
+
+    const chatting = CHAT_PATH.exec(path)
+
+    if (chatting !== null) return [200, chats.get(chatting[1]!) ?? CHAT]
 
     const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
 
@@ -497,13 +551,14 @@ export const makeDemo = () => {
       const url = new URL(request.url, "http://demo")
       const query = new URLSearchParams(UrlParams.toString(request.urlParams))
 
-      const body = Predicate.isTagged(request.body, "Uint8Array")
-        ? decodeBody(new TextDecoder().decode(request.body.body))
-        : {}
+      const sent = Predicate.isTagged(request.body, "Uint8Array") ? new TextDecoder().decode(request.body.body) : "{}"
+      const chatting = CHAT_PATH.exec(url.pathname)
 
-      const [status, json] =
-        experimentalRoute(url.pathname, query) ??
-        route(request.method, url.pathname, request.headers[PROJECT_HEADER], body)
+      const [status, json]: readonly [number, object] =
+        chatting !== null && request.method === "POST"
+          ? [200, control(chatting[1]!, decodeControl(sent))]
+          : (experimentalRoute(url.pathname, query) ??
+            route(request.method, url.pathname, request.headers[PROJECT_HEADER], decodeBody(sent)))
 
       return HttpClientResponse.fromWeb(
         request,

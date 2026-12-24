@@ -202,6 +202,7 @@ const make = Effect.gen(function* () {
         else if (event.type === "session.transcript.changed")
           passed.push(change({ type: event.type, data: event.data }))
         else if (event.type === "session.request.changed") passed.push(change({ type: event.type, data: event.data }))
+        else if (event.type === "session.chat.changed") passed.push(change({ type: event.type, data: event.data }))
         else if (event.type === "runtime.changed") {
           const { environmentId: _, ...status } = event.data
           passed.push(change({ type: "runtime.status", data: status }))

@@ -7,6 +7,7 @@ import type { Check } from "../check.ts"
 import { entryRun, heldReplies, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
 import { followingText } from "../live-text.ts"
+import { sessionChat } from "../session-chat.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -28,6 +29,8 @@ const fakeOpenCodeModel = (ran: string) => {
   const answer = async (messages: Array<Message>, signal: AbortSignal) => {
     const task = lastUser(messages)
     const toolDone = messages.at(-1)?.role === "tool"
+
+    if (task.includes("<template>")) return reply("## Objective\n- Go on")
 
     if (task.includes("background-result")) return reply("OC-BACKGROUND")
 
@@ -206,6 +209,7 @@ const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?
 
   const placed = async () => {
     if (runtime === "hc") {
+      await w.freshServer({ env })
       const core = await isolatedCore(w, w.config.pi, name, env)
       w.ownRuntimes.add("hc")
       await w.entry({
@@ -638,10 +642,63 @@ const chat: Check = {
   },
 }
 
+const controls: Check = {
+  id: "S98-opencode",
+  covers: ["S98"],
+  title:
+    "OpenCode on herdr-core with vibest's plugin: it reports its model, and the model given through the api is what the session goes on with; compacting asked for while it works waits for the end of the turn, and what OpenCode does not take fails with the reason",
+  run: async (w, evidence) => {
+    const o = await openCodeWorld(w, "hc", "occontrols", twoModelsNoDefault)
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("oc-a-first")
+      ids.push(id)
+      await until("the first execution", () => o.ended(id, 1), 180_000)
+      const controlled = sessionChat(w, id, { cwd: o.repo, env: o.cliEnv })
+      const first = await controlled.until("what OpenCode runs with", ({ model }) => model !== null)
+      await w.writeEvidence(path.join(evidence, "S98-opencode-chat.json"), JSON.stringify(first, null, 2))
+      expect(first.changes === "session", `a change reaches: ${first.changes}`)
+      const other = first.model?.model === "a" ? "b" : "a"
+      const record = controlled.recorder(path.join(evidence, "S98-opencode-changes.json"))
+      const changed = await record("changed", controlled.outcome({ type: "model", provider: "fake", model: other }))
+
+      await controlled.until("the new model", ({ model }) => model?.model === other)
+      await o.send(id, "oc-a-again")
+      await until("the second execution", () => o.ended(id, 2), 60_000)
+      const asked = o.model.models.findLast(({ task }) => task.includes("oc-a-again"))?.model
+      expect(asked === other, `the next turn ran on ${asked}, not ${other}`)
+
+      const compact = (args: string) => ({ type: "command", name: "compact", args }) as const
+      await o.send(id, "ocwriteone")
+      await until("OpenCode at work", () => o.model.models.some(({ task }) => task.includes("ocwriteone")), 60_000)
+
+      const compacted = await record(
+        "compacted",
+        controlled.afterTurn(compact(""), async () => {
+          o.model.finish()
+          await until("the third execution", () => o.ended(id, 3), 60_000)
+        }),
+      )
+
+      const refused = await record("refused", controlled.outcome(compact("the plan")))
+      expect(changed?.status === "done", `the model: ${JSON.stringify(changed)}`)
+      expect(compacted?.status === "done", `compacting: ${JSON.stringify(compacted)}`)
+      expect(
+        refused?.status === "failed" && refused.text !== null,
+        `compacting with a text: ${JSON.stringify(refused)}`,
+      )
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
 const checks: ReadonlyArray<Check> = [
   listed,
   steered,
   chat,
+  controls,
   fullIntegration("hc"),
   fullIntegration("rex"),
   draftAndChild,
