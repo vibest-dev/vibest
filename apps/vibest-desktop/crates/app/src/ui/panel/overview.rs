@@ -19,7 +19,7 @@ use vibest_state::model::is_disconnected;
 use vibest_state::panel_data::{FocusTarget, ISSUES_NOT_LOADED, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 
-use super::changes::read::Git;
+use super::changes::read::{Git, NO_REPOSITORY};
 use super::open_session;
 use crate::exec::Exec;
 use crate::motion::Rows;
@@ -328,7 +328,7 @@ impl Render for Overview {
             _ if disconnected || self.folder.is_none() => {
                 folder_unavailable(&store.snapshot().state, &data.member.place)
             }
-            Some(Err(_)) => "Not a git checkout".into(),
+            Some(Err(_)) => NO_REPOSITORY.into(),
             _ => LOADING.into(),
         };
         let place = store.work_place();

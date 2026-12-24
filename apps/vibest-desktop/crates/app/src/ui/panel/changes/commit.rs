@@ -167,16 +167,23 @@ impl Changes {
 
 /// Makes the commit, or tells what git says against it.
 async fn commit(exec: Exec, on: Option<String>, folder: String, all: bool, message: String) -> Result<(), String> {
+    let run = |argv: &[&str]| {
+        let mut command = Command::new(on.as_deref(), Some(&folder), argv);
+        command.limit = LIMIT;
+        exec.run(command)
+    };
     let message = format!("--message={message}");
     let steps = [
         all.then_some(vec!["git", "add", "--all"]),
         Some(vec!["git", "commit", &message]),
     ];
     for argv in steps.into_iter().flatten() {
-        let mut command = Command::new(on.as_deref(), Some(&folder), &argv);
-        command.limit = LIMIT;
-        let output = exec.run(command).await?;
+        let output = run(&argv).await?;
         if !output.ok() {
+            if all {
+                // Nothing was staged before, so the next try takes every change again, also what was repaired for it.
+                let _ = run(&["git", "reset", "--quiet", "--", "."]).await;
+            }
             let said = output.text();
             return Err(if output.stderr.trim().is_empty() {
                 said

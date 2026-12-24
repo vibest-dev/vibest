@@ -205,12 +205,32 @@ pub fn shown_branch<'a>(
         .or(options.first())
 }
 
+/// The option the person picked, else the worktree a terminal is in. Outside of every repository there is none, but for a
+/// terminal in the folder that holds the repositories of the project.
+pub fn terminal_branch<'a>(
+    options: &'a [BranchOption],
+    place: &Place,
+    worktree: Option<&str>,
+    picked: Option<&str>,
+) -> Option<&'a BranchOption> {
+    let at = |key: Option<&str>| options.iter().find(|option| Some(option.key.as_str()) == key);
+    let holds = |option: &&BranchOption| owns_worktree(&place.wanted, &option.path);
+    at(picked).or_else(|| match worktree {
+        Some(_) => at(worktree),
+        None if place.repositories.len() > 1 => options.iter().find(holds),
+        None => None,
+    })
+}
+
 /// What the page reads. It is read again when the key changes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Target {
     pub key: String,
     pub place: Place,
     pub picked: Option<String>,
+    /// It is where a terminal is, which may be in a repository that the project does not have.
+    #[serde(skip)]
+    pub terminal: bool,
 }
 
 /// A branch picked for the project stays while the person looks at its other sessions. `picks` is by `Place.project`.
@@ -223,6 +243,7 @@ pub fn target_of(place: Place, picks: &HashMap<String, String>) -> Target {
         },
         place,
         picked,
+        terminal: false,
     }
 }
 

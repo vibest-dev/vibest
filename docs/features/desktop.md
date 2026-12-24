@@ -148,13 +148,15 @@ Changes shows what differs in the worktree of the open conversation, or on a bra
 staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
 A click on a file shows its diff, and a click on the open file closes it. The page follows edits, staging and commits
 within seconds while it is on screen, less often where git is slow, and says so when nothing is changed or git cannot be
-read. When git stops answering, the files of the last time stay under a line that says why.
+read. For a terminal without a session it shows the repository the terminal is in, also one the project does not have, and
+nothing where there is none. When git stops answering, the files of the last time stay under a line that says why.
 
 Up and down go through the groups and files of Changes, through the pull requests, and through the lists that open from
 a button there or from the path of a file. Enter does what a click does.
 
 A message at the bottom and Commit make a commit: of the staged files, or of every change when nothing is staged. Enter
-does the same, shift-enter begins a new line. When git or a hook refuses, the page says why and keeps the message.
+does the same, shift-enter begins a new line. When git or a hook refuses, the page says why and keeps the message, and
+nothing stays staged that was not before.
 
 The plus beside a line of the diff writes a comment on that line, or on all lines that are marked by a drag over their
 numbers. It stands below its lines and moves with them; when the lines change it says so, and keeps the old ones. The bar
