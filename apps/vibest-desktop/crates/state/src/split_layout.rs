@@ -522,6 +522,7 @@ impl Splits {
     }
 
     /// Follows what runs. A pane goes with its terminal, and a tab whose first pane is gone goes on as the one used last.
+    /// The pane of a session that ended stays until the person closes it.
     /// The other panes of a tab leave `live`, so that none gets a tab of its own.
     pub fn settle(&mut self, tabs: &mut ProjectTabs, live: &mut LiveSessions) {
         let Some(terminals) = live.terminals.take() else { return };
@@ -552,6 +553,9 @@ impl Splits {
             panes.cloned().collect::<Vec<_>>()
         };
         let beside: HashSet<String> = self.0.iter().flat_map(others).collect();
+        for list in tabs.by_project.values_mut() {
+            list.entries.retain(|entry| !beside.contains(&entry.key()));
+        }
         live.sessions.retain(|session| !beside.contains(&session.key()));
         if let Some(terminals) = &mut live.terminals {
             terminals.retain(|terminal| !beside.contains(&terminal.key()));
@@ -605,23 +609,14 @@ pub fn environment_of(pane: &str) -> Option<&str> {
     Some(place.split_once([':', '/'])?.0)
 }
 
-/// Whether what ran in a pane is gone. A machine that is away or still being read may have it.
+/// Whether the terminal in a pane is gone. A machine that is away or still being read may have it.
 fn has_ended(pane: &str, live: &LiveSessions) -> bool {
-    let Some(environment_id) = environment_of(pane) else {
-        return true;
-    };
-    let pending = live.pending_environments.as_ref();
-    if live.down_environments.contains(environment_id) || pending.is_none_or(|pending| pending.contains(environment_id))
-    {
+    let (Some(_), Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
         return false;
-    }
-    let sessions = live
-        .sessions
-        .iter()
-        .filter(|session| session.running)
-        .map(LiveSession::key);
-    let mut running = sessions.chain(live.terminals.iter().flatten().map(LiveTerminal::key));
-    !running.any(|key| key == pane)
+    };
+    let mut listed = live.terminals.iter().flatten().map(LiveTerminal::key);
+    let unread = live.down_environments.contains(environment_id) || live.is_pending(environment_id);
+    !unread && !listed.any(|key| key == pane)
 }
 
 /// The tab that what runs in a pane would have if it were alone.

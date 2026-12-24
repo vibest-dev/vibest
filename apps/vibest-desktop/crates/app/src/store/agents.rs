@@ -3,9 +3,10 @@
 
 use gpui_kit::Context;
 use vibest_state::groups::{ProjectGroup, group_agents};
-use vibest_state::model::Session;
+use vibest_state::model::{AgentStatus, Session, environment_down, loudest, shown_status};
 use vibest_state::project_tabs::session_tab_key;
-use vibest_state::split_layout::Side;
+use vibest_state::split_layout::{Side, environment_of, terminal_of};
+use vibest_state::watch::pending_environments;
 
 use super::{Store, session_of};
 use crate::ui::workspace::terminal::place_of;
@@ -24,6 +25,34 @@ impl Store {
     /// Whether the person pinned what runs in a pane. None when that cannot be pinned here.
     pub fn pinned(&self, pane: &str) -> Option<bool> {
         self.terminals.as_ref()?.terminal_pinned(&self.address_of(pane)?)
+    }
+
+    /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
+    pub fn status_of(&self, pane: &str) -> Option<AgentStatus> {
+        match terminal_of(pane) {
+            Some(address) => self.terminals.as_ref()?.status(address),
+            None => self.session_in(pane).map(shown_status),
+        }
+    }
+
+    /// The status of a tab: the loudest of its panes.
+    pub fn tab_status(&self, tab: &str) -> AgentStatus {
+        loudest(self.splits.of(tab).recent().filter_map(|pane| self.status_of(pane)))
+    }
+
+    /// Whether the session in a pane has ended. A machine that is away or still being read may have it.
+    pub fn has_ended(&self, pane: &str) -> bool {
+        let state = &self.snapshot.state;
+        let session = environment_of(pane).filter(|_| terminal_of(pane).is_none() && self.session_in(pane).is_none());
+        session.is_some_and(|environment_id| {
+            let pending = pending_environments(state);
+            environment_down(state, environment_id).is_none()
+                && pending.is_some_and(|pending| !pending.contains(environment_id))
+        })
+    }
+
+    fn session_in(&self, pane: &str) -> Option<&Session> {
+        self.groups.iter().find_map(|group| session_of(group, pane))
     }
 
     /// Whether a session has a tab or a pane.
@@ -87,7 +116,7 @@ impl Store {
 
     /// The session that started the one in a pane.
     pub fn parent_of(&self, pane: &str) -> Option<&Session> {
-        let helper = self.groups.iter().find_map(|group| session_of(group, pane))?;
+        let helper = self.session_in(pane)?;
         self.snapshot().state.starter(helper)
     }
 

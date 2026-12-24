@@ -258,7 +258,9 @@ impl ProjectTabList {
                         .iter()
                         .find(|s| s.environment_id == *environment_id && s.session_id == *session_id)
                     else {
-                        return live.is_pending(environment_id);
+                        // It ended. The person closes its tab.
+                        *running &= live.is_pending(environment_id);
+                        return true;
                     };
                     if now.project_key != project_key || !now.running {
                         return false;
@@ -347,7 +349,7 @@ impl LiveTerminal {
 
 impl LiveSessions {
     /// Whether the machine may still have what is not listed.
-    fn is_pending(&self, environment_id: &str) -> bool {
+    pub(crate) fn is_pending(&self, environment_id: &str) -> bool {
         self.pending_environments
             .as_ref()
             .is_none_or(|pending| pending.contains(environment_id))
@@ -537,8 +539,8 @@ impl ProjectTabs {
             .map(|(project_key, _)| project_key.as_str())
     }
 
-    /// Makes the tabs follow the sessions and terminals: every running main session and every terminal has one, and what
-    /// ended loses its tab.
+    /// Makes the tabs follow the sessions and terminals: every running main session and every terminal has one. The tab
+    /// of a terminal goes when it ends; that of a session stays until the person closes it.
     pub fn prune(&mut self, live: &LiveSessions) {
         let terminals = live.terminals.iter().flatten().map(|terminal| &terminal.project_key);
         for project_key in live.running_tops().map(|top| &top.project_key).chain(terminals) {

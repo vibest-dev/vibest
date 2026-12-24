@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::confirm_text::{TitledPane, TitledTab, thread_title};
 use crate::groups::{ProjectGroup, ProjectMember};
+use crate::model::AgentStatus;
 use crate::project_tabs::LiveTerminal;
 
 const RUNTIME: (&str, &str) = ("vibest.runtime", "hc");
@@ -48,6 +49,8 @@ struct Record {
     title: String,
     pid: Option<u32>,
     foreground: Option<Foreground>,
+    #[serde(default)]
+    status: Value,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +130,11 @@ impl CoreTerminals {
                 let runs_other = record.argv() != before.1.as_deref();
                 return record.folder() != before.0 || (record.is_plain() && runs_other);
             }
+            ("status", Some(record)) => {
+                let before = record.status();
+                record.status = data["status"].clone();
+                return record.is_plain() && record.status() != before;
+            }
             _ => return false,
         }
         true
@@ -197,6 +205,11 @@ impl CoreTerminals {
         self.records.get(address).map(Record::is_pinned)
     }
 
+    /// What the program in a terminal says it is doing; None for one that says nothing.
+    pub fn status(&self, address: &str) -> Option<AgentStatus> {
+        self.records.get(address)?.status()
+    }
+
     /// The folder that what runs in a terminal is in.
     pub fn folder(&self, address: &str) -> Option<&str> {
         self.records.get(address).map(Record::folder)
@@ -232,6 +245,10 @@ impl Record {
     /// The project it belongs to, when it is one of Vibest.
     fn project(&self) -> Option<&str> {
         self.label(PROJECT).filter(|_| self.label(RUNTIME.0) == Some(RUNTIME.1))
+    }
+
+    fn status(&self) -> Option<AgentStatus> {
+        decode(&self.status["state"])
     }
 
     fn is_pinned(&self) -> bool {

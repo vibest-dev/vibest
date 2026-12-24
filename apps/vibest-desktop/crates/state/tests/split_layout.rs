@@ -275,6 +275,28 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
 }
 
 #[test]
+fn a_session_that_ended_keeps_its_pane_until_it_is_closed() {
+    let t1 = terminal_tab_key("e1", "t1");
+    let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
+    follow(&mut splits, &mut tabs, live(&["t1"]));
+    splits.change(SESSION, |layout| layout.split(SESSION, Side::Right, &t1));
+    let ended = || LiveSessions {
+        sessions: vec![],
+        ..live(&["t1"])
+    };
+    assert_eq!(follow(&mut splits, &mut tabs, ended()), [SESSION]);
+    assert!(splits.of(SESSION).is_split());
+    splits.change(SESSION, |layout| {
+        layout.close(SESSION);
+    });
+    assert_eq!(
+        follow(&mut splits, &mut tabs, ended()),
+        [t1.as_str()],
+        "the tab goes on as the terminal"
+    );
+}
+
+#[test]
 fn a_pane_names_its_machine_and_its_terminal() {
     let terminal = terminal_tab_key("e1", "mini/t1");
     assert_eq!(

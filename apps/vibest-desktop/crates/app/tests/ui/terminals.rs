@@ -19,7 +19,7 @@ use gpui_kit::{
 use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::live::{RETRY, Snapshot};
-use vibest_desktop::store::{PanelMode, Store};
+use vibest_desktop::store::{PanelMode, Store, pane_of};
 use vibest_desktop::terminals;
 use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::live_terminal::Cores;
@@ -225,7 +225,19 @@ fn a_session_in_herdr_core_is_live_and_stays_attached_until_its_tab_goes(cx: &mu
     gone.state.sessions.retain(|session| session.key() != first.key());
     store.update(cx, |store, cx| store.set(Arc::new(gone), cx));
     frame(cx, window);
+    let ended = pane_of(first);
+    store.read_with(cx, |store, _| {
+        assert!(store.has_ended(&ended));
+        assert_eq!(store.tab().unwrap().key(), ended, "it stays until the person closes it");
+    });
     until(cx, window, live);
+    click(cx, window, format!("close-tab-{ended}"));
+    frame(cx, window);
+    until(cx, window, live);
+    assert_eq!(
+        tab(second),
+        store.read_with(cx, |store, _| format!("tab-{}", store.tab().unwrap().key()))
+    );
     next(first, hc::CLOSE);
 }
 

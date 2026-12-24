@@ -110,6 +110,17 @@ fn a_tab_stays_where_the_person_moved_it() {
 }
 
 #[test]
+fn the_tab_of_a_session_that_ended_stays_until_it_is_closed() {
+    let mut tabs = three_sessions();
+    let live = json!({ "sessions": [], "pendingEnvironments": [], "downEnvironments": [] });
+    tabs.prune(&serde_json::from_value(live).unwrap());
+    tabs = ProjectTabs::parse(&tabs.serialize());
+    assert_eq!(row(&tabs), ["a", "b", "h"]);
+    tabs.close("shop", &session_tab_key("mac", "a"));
+    assert_eq!(row(&tabs), ["b", "h"]);
+}
+
+#[test]
 fn a_session_keeps_the_name_of_its_tab() {
     let mut tabs = three_sessions();
     let key = session_tab_key("mac", "a");

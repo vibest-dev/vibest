@@ -14,7 +14,6 @@ use gpui_kit::{
 };
 use vibest_state::branch::short_folder;
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::shown_status;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout, environment_of};
 
@@ -22,7 +21,7 @@ use super::split::DraggedPane;
 use super::tabs::app_of;
 use super::{new_menu, tab_menu};
 use crate::icons::Tile;
-use crate::store::{Beside, Store, session_of};
+use crate::store::{Beside, Store};
 use crate::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT, palette, scaled,
 };
@@ -124,7 +123,6 @@ impl Head<'_> {
         let p = palette(cx);
         let (store, pane) = (self.store.read(cx), self.pane);
         let zoomed = self.layout.zoomed().is_some();
-        let focused = self.layout.focused() == pane;
         let app = Tile {
             app: app_of(store, self.group, pane),
             size: INLINE_ICON,
@@ -136,10 +134,12 @@ impl Head<'_> {
             .flex_initial()
             .min_w_0()
             .truncate()
-            .text_color(color(if focused { p.foreground } else { p.muted }))
+            .text_color(color(p.muted))
             .child(store.pane_title(self.layout, pane).to_string())
             .test_support();
-        let status = session_of(self.group, pane).map(shown_status);
+        let ended = store
+            .has_ended(pane)
+            .then(|| div().flex_none().text_color(color(p.dim)).child("Ended"));
         let menu = tab_menu::of_split(self.store, &self.group.key, self.tab, pane);
         let (renamed, own) = (self.store.clone(), pane.to_string());
         h_flex()
@@ -156,8 +156,9 @@ impl Head<'_> {
             .child(name)
             .children(zoomed.then(|| self.zoom_chip(cx)))
             .child(self.place(cx))
-            .children(status.and_then(|status| status_word(status, cx)))
-            .child(self.buttons(focused, zoomed, cx))
+            .children(store.status_of(pane).and_then(|status| status_word(status, cx)))
+            .children(ended)
+            .child(self.buttons(zoomed, cx))
             .when(!zoomed, |head| {
                 head.cursor(if self.held {
                     CursorStyle::ClosedHand
@@ -220,8 +221,9 @@ impl Head<'_> {
     }
 
     /// They stay on the pane with the keyboard, and show under the pointer on another one.
-    fn buttons(&self, focused: bool, zoomed: bool, cx: &App) -> AnyElement {
+    fn buttons(&self, zoomed: bool, cx: &App) -> AnyElement {
         let (store, pane) = (self.store, self.pane);
+        let focused = self.layout.focused() == pane;
         let split = |glyph: &'static str, label: &'static str, side: Side| {
             let to = Beside {
                 project: self.group.key.clone(),

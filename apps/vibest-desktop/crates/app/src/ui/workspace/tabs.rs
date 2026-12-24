@@ -13,7 +13,7 @@ use gpui_kit::{
     IntoElement, MouseButton, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div, relative,
 };
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{environment_down, environment_place, shown_status, status_label_of};
+use vibest_state::model::{environment_down, environment_place, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::{TabEntry, out_of_sight};
 use vibest_state::split_layout::terminal_of;
@@ -141,17 +141,17 @@ impl Tabs {
             Some(label) => format!("{name} on {label}"),
             None => name,
         };
+        let ended = self.store.read(cx).has_ended(&tab.key());
         let about = match &down {
             Some(why) => format!("{name}: {why}"),
+            None if ended => format!("{name}: ended"),
             None => name,
         };
-        let status = session.map(shown_status);
+        let status = self.store.read(cx).tab_status(&tab.key());
         let programs = Stack {
             cards: cards(self.store.read(cx), group, tab),
             size: PROGRAM_TILE,
-            badge: status
-                .filter(|status| status_label_of(*status).is_some())
-                .map(|status| tone(status, cx)),
+            badge: status_label_of(status).map(|_| tone(status, cx)),
             ring: color(if active { p.selected } else { p.background }),
         };
         let menu = tab_menu::fill(&self.store, &group.key, tab);
@@ -193,7 +193,7 @@ impl Tabs {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .when(down.is_some(), |el| el.text_color(color(p.dim)))
+                    .when(down.is_some() || ended, |el| el.text_color(color(p.dim)))
                     .child(title),
             )
             .children(marks)

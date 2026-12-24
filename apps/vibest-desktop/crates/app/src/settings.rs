@@ -97,6 +97,8 @@ pub struct Settings {
     pub terminal_scroll_speed: f64,
     pub project_marks: Marks,
     pub helpers: Helpers,
+    /// How much of the background lies over the panes without the keyboard.
+    pub pane_fade: f64,
     pub option_key: OptionKey,
     pub sounds: bool,
     /// A sound of macOS by name, or a file; so is the next.
@@ -130,6 +132,7 @@ impl Default for Settings {
             terminal_scroll_speed: 1.,
             project_marks: Marks::Letter,
             helpers: Helpers::Show,
+            pane_fade: 0.,
             option_key: OptionKey::On,
             sounds: true,
             sound_needs_you: "Ping".into(),
@@ -158,6 +161,7 @@ pub const CONTRAST: Range = range(1., 21., 1.);
 pub const LINE_HEIGHT: Range = range(0.8, 2., 0.1);
 pub const CELL_WIDTH: Range = range(0.8, 2., 0.05);
 pub const SCROLL_SPEED: Range = range(0.1, 5., 0.1);
+pub const PANE_FADE: Range = range(0., 1., 0.05);
 
 impl Settings {
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -175,6 +179,7 @@ impl Settings {
             ("terminalLineHeight", settings.terminal_line_height, LINE_HEIGHT),
             ("terminalCellWidth", settings.terminal_cell_width, CELL_WIDTH),
             ("terminalScrollSpeed", settings.terminal_scroll_speed, SCROLL_SPEED),
+            ("paneFade", settings.pane_fade, PANE_FADE),
         ] {
             if !(range.min..=range.max).contains(&value) {
                 return Err(format!(

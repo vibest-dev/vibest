@@ -24,15 +24,16 @@ opens on its start page. An agent that cannot start says why, and offers the com
 run it.
 
 Left and right go along a row of tabs that has the keyboard, and enter opens one. A tab closes with its button or
-`cmd-w`; that of a running session stays. A tab shows a picture of each program in it, the one with the keyboard in
-front, and marks for one that is pinned and one whose pane fills it. `f2` or a double-click names a tab, and an empty
-name gives it its own back. A drag moves a tab, as Move tab left and right do, and the row keeps that order. Where tabs
-do not fit, a number at that end counts them and lists them.
+`cmd-w`; that of a running session stays. A session that ended keeps its tab or its pane, with the last it showed, until
+you close it. A tab shows a picture of each program in it, the one with the keyboard in front, a dot when one of them
+works or needs you, and marks for one that is pinned and one whose pane fills it. `f2` or a double-click names a tab,
+and an empty name gives it its own back. A drag moves a tab, as Move tab left and right do, and the row keeps that
+order. Where tabs do not fit, a number at that end counts them and lists them.
 
-A right-click on a tab names it, splits it, copies the session's id or stops it, pins what runs there, or closes the tabs
-beside it. "Put away" takes a tab out of the row while everything in it runs on. The button after the plus lists the tabs
-put away and brings one back; one comes back by itself when an agent in it, or one that it started, needs you. Stopping a
-session stops the agents it started too: then it asks first and names them.
+A right-click on a tab names it, splits it, copies the session's id or stops it, pins what runs there, or closes the
+tabs beside it. "Put away" takes a tab out of the row while everything in it runs on. The button after the plus lists
+the tabs put away and brings one back; one comes back by itself when an agent in it, or one that it started, needs you.
+Stopping a session stops the agents it started too: then it asks first and names them.
 
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. Buttons
 there open it as a tab, keep it beside or below the pane that has the keyboard, pin it and stop it; another or `cmd-w`
@@ -58,13 +59,13 @@ A tab can hold more than one terminal, a session's too. `cmd-d` and `cmd-shift-d
 with the keyboard, on its machine and in its folder. The split buttons of a pane, the menu of a tab and "Split right
 with…" open an agent there too, on any machine of the project; an agent starts in the project's folder.
 
-Each pane of a split tab has a line at its top: its program, its name, its folder and branch, and its status. The buttons
-on it split the pane, let it fill the tab and close it. A double-click names the pane, and a right-click has the rest,
-such as the way back for a helper under the session that started it. A drag on the line moves the pane: near a side of
-another pane it goes there, in the middle the two change places. The gap between two panes is dragged to give them other
-sizes, and `pane.resize` does it from the keyboard. The panes without the keyboard are a little paler. A pane goes when its
-terminal ends, and the tab goes on with the ones that are left. The arrangement and the names are there again at the next
-start.
+Each pane of a split tab has a line at its top: its program, its name, its folder and branch, and its status. The
+buttons on it split the pane, let it fill the tab and close it. A double-click names the pane, and a right-click has the
+rest, such as the way back for a helper under the session that started it. A drag on the line moves the pane: near a
+side of another pane it goes there, in the middle the two change places. The gap between two panes is dragged to give
+them other sizes, and `pane.resize` does it from the keyboard. The Look settings can make the panes without the keyboard
+paler. A pane goes when its terminal ends, and the tab goes on with the ones that are left. The arrangement and the
+names are there again at the next start.
 
 The open conversation, which the panel is about, is that of the pane with the keyboard. A shell counts to the session
 beside it. A session or a terminal that is opened by its name, from a card or a link gets the keyboard in its pane, and

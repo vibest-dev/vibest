@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::model::{EnvironmentPlace, Project};
+use vibest_state::model::{AgentStatus, EnvironmentPlace, Project};
 use vibest_state::project_tabs::LiveTerminal;
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 
@@ -117,6 +117,23 @@ fn events_keep_the_terminals_up_to_date() {
     let exit = json!({ "reason": "exited", "exit_code": 0 });
     assert!(notice(&mut terminals, "finished", "t1", exit));
     assert!(terminals.in_projects(&shop).is_empty());
+}
+
+#[test]
+fn a_terminal_has_the_status_its_program_tells() {
+    let mut terminals = CoreTerminals::default();
+    terminals.put(&record("t1", 1, labels(SHOP)));
+    assert_eq!(terminals.status("t1"), None);
+    let told = |state: Value| json!({ "status": state, "records": {}, "reported": true });
+    let working = told(json!({ "state": "working", "app": "pi" }));
+    assert!(notice(&mut terminals, "status", "t1", working.clone()));
+    assert_eq!(terminals.status("t1"), Some(AgentStatus::Working));
+    assert!(
+        !notice(&mut terminals, "status", "t1", working),
+        "nothing else is shown"
+    );
+    assert!(notice(&mut terminals, "status", "t1", told(Value::Null)));
+    assert_eq!(terminals.status("t1"), None);
 }
 
 #[test]

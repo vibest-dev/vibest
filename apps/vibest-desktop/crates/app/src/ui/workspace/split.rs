@@ -22,10 +22,7 @@ use super::terminal::{TerminalPane, place_of};
 use crate::store::{Store, TerminalChosen};
 use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled, zoom};
 use crate::ui::parts::{color, id};
-use crate::{keys, terminals};
-
-/// How much of the background lies over a pane without the keyboard.
-const FADE: f32 = 0.15;
+use crate::{keys, settings, terminals};
 
 pub struct TabPanes {
     store: Entity<Store>,
@@ -290,6 +287,7 @@ impl Render for TabPanes {
         let helper = helper.map(String::from);
         let movable = layout.is_split() && layout.zoomed().is_none();
         let dragged = self.dragged.as_ref();
+        let fade = settings::get(cx).pane_fade as f32;
         let panes = layout.shown().into_iter().map(|(key, area)| {
             let held = dragged.is_some_and(|dragged| dragged.pane == key);
             let pressed = key.to_string();
@@ -307,12 +305,12 @@ impl Render for TabPanes {
                 head.draw(cx)
             });
             // The pointer goes through it.
-            let fade = (layout.focused() != key).then(|| {
+            let fade = (fade > 0. && layout.focused() != key).then(|| {
                 div()
                     .id(id(format!("pane-faded-{key}")))
                     .absolute()
                     .inset_0()
-                    .bg(color(palette(cx).background).opacity(FADE))
+                    .bg(color(palette(cx).background).opacity(fade))
                     .test_support()
             });
             let terminal = div()
