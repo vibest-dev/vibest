@@ -179,6 +179,25 @@ fn the_keys_stay_when_their_file_has_a_mistake(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_usual_keys_come_back_and_the_persons_are_kept_aside(cx: &mut TestAppContext) {
+    let folder = folder("reset");
+    std::fs::create_dir_all(&folder).unwrap();
+    let own = r#"{ "cmd-e": "sidebar.toggle", "cmd-b" }"#;
+    std::fs::write(folder.join("keys.json"), own).unwrap();
+    start(&folder, cx);
+    cx.update(|cx| {
+        assert!(!files::mistakes(cx).is_empty());
+        files::reset_keys(cx);
+        assert!(files::mistakes(cx).is_empty());
+        assert_eq!(bound("cmd-b", cx).as_deref(), Some("sidebar.toggle"));
+        assert_eq!(bound("cmd-e", cx), None);
+    });
+    assert_eq!(std::fs::read_to_string(folder.join("keys.old.json")).unwrap(), own);
+    assert!(!folder.join("keys.json").exists());
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[gpui_kit::test]
 fn the_zoom_keys_change_the_size_of_everything(cx: &mut TestAppContext) {
     let (window, _) = open_window(cx, snapshot_of("machines"));
     cx.update(|cx| files::start(None, cx));

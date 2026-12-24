@@ -4,6 +4,7 @@
 pub mod confirm;
 pub mod go_to;
 pub mod image;
+pub mod list;
 pub mod machine;
 pub mod palette;
 pub mod peek;

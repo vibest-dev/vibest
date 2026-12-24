@@ -1,10 +1,11 @@
 //! What the keys do: every command with its name in keys.json, its label and its usual keys. A view handles the action of
 //! a command; a key whose action nothing handles goes on to the program in the terminal.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use gpui_kit::{Action, App, Global, KeyBinding, KeyBindingContextPredicate, Keystroke, actions};
+use gpui_kit::base::actions::Cancel;
+use gpui_kit::{Action, App, Global, KeyBinding, KeyBindingContextPredicate, Keystroke, SharedString, actions};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use vibest_state::split_layout::Side;
@@ -12,11 +13,13 @@ use vibest_state::split_layout::Side;
 use crate::menu_bar;
 use crate::terminal::keys as terminal;
 use crate::terminal::view::{ScrollTarget, synthetic_key};
+use crate::ui::settings::PAGES;
 
 actions!(
     vibest,
     [
         NewSession,
+        NewTerminal,
         CloseTab,
         NextTab,
         PreviousTab,
@@ -36,8 +39,12 @@ actions!(
         RenamePane,
         NextAgent,
         PreviousAgent,
+        NextProject,
+        PreviousProject,
         SwitchProject,
         SwitchProjectBack,
+        AddProject,
+        ArchiveProject,
         ToggleSidebar,
         TogglePanel,
         OpenPalette,
@@ -45,13 +52,17 @@ actions!(
         OpenNextNeeded,
         OpenShortcuts,
         OpenSettings,
+        ResetKeys,
         ZoomIn,
         ZoomOut,
         ZoomReset,
         Minimize,
+        ZoomWindow,
+        CloseWindow,
         Hide,
         HideOthers,
         ShowAll,
+        Restart,
         Quit,
     ]
 );
@@ -84,6 +95,16 @@ pub struct ResizePane {
     pub px: f32,
 }
 
+/// Opens the settings at one of their pages, by its place in [`PAGES`].
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = vibest, no_json)]
+pub struct OpenSettingsPage(pub usize);
+
+/// Uses the theme of this name in the mode that is shown.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = vibest, no_json)]
+pub struct UseTheme(pub SharedString);
+
 /// How far a pane is resized when nothing else is said.
 const RESIZE: f32 = 40.;
 
@@ -93,6 +114,9 @@ const SIDES: [(&str, Side); 4] = [
     ("up", Side::Up),
     ("down", Side::Down),
 ];
+
+/// The key that brings the usual keys back, whatever keys.json says.
+const RESET: &str = "ctrl-alt-shift-escape";
 
 /// What each key does, by key, as keys.json writes it: the name of a command, `name:value` for one that takes a value,
 /// `send:` and a text, [`TERMINAL`], or `{ "command": name, "args": { … } }`.
@@ -114,6 +138,19 @@ pub struct Command {
 }
 
 impl Command {
+    /// The heading it stands under in a list.
+    pub fn group(&self) -> &'static str {
+        match self.name.split(['.', ':']).next() {
+            Some("session" | "tab") => "Tab",
+            Some("pane") => "Pane",
+            Some("agent") => "Agent",
+            Some("project") => "Project",
+            Some("terminal" | "send") => "Terminal",
+            Some("theme") => "Theme",
+            _ => "Window",
+        }
+    }
+
     /// Whether it is about the terminal that has the keyboard: its keys do something else in the rest of the window.
     pub fn in_terminal(&self) -> bool {
         self.name.starts_with("terminal.") || self.name.starts_with(SEND)
@@ -133,6 +170,7 @@ fn command(name: impl Into<String>, label: impl Into<String>, keys: &[&str], act
 pub fn commands() -> Vec<Command> {
     let mut commands = vec![
         command("session.new", "New session", &["cmd-t", "cmd-n"], NewSession),
+        command("tab.new-terminal", "New terminal", &[], NewTerminal),
         command("tab.close", "Close tab", &["cmd-w"], CloseTab),
         command("tab.next", "Next tab", &["cmd-}"], NextTab),
         command("tab.previous", "Previous tab", &["cmd-{"], PreviousTab),
@@ -179,6 +217,8 @@ pub fn commands() -> Vec<Command> {
         command("pane.rename", "Rename pane", &[], RenamePane),
         command("agent.next", "Next agent", &["cmd-]"], NextAgent),
         command("agent.previous", "Previous agent", &["cmd-["], PreviousAgent),
+        command("project.next", "Next project", &["cmd-alt-]"], NextProject),
+        command("project.previous", "Previous project", &["cmd-alt-["], PreviousProject),
         command("project.switch", "Switch project", &["ctrl-tab"], SwitchProject),
         command(
             "project.switch-back",
@@ -186,6 +226,8 @@ pub fn commands() -> Vec<Command> {
             &["ctrl-shift-tab"],
             SwitchProjectBack,
         ),
+        command("project.add", "Add project…", &[], AddProject),
+        command("project.archive", "Archive project", &[], ArchiveProject),
         command("sidebar.toggle", "Show or hide the sidebar", &["cmd-b"], ToggleSidebar),
         command("panel.toggle", "Show or hide the panel", &["cmd-shift-b"], TogglePanel),
         command("palette.open", "Command palette", &["cmd-shift-p"], OpenPalette),
@@ -203,13 +245,17 @@ pub fn commands() -> Vec<Command> {
             OpenShortcuts,
         ),
         command("settings.open", "Settings", &["cmd-,"], OpenSettings),
+        command("keys.reset", "Bring the usual keys back", &[RESET], ResetKeys),
         command("zoom.in", "Zoom in", &["cmd-=", "cmd-+"], ZoomIn),
         command("zoom.out", "Zoom out", &["cmd--"], ZoomOut),
         command("zoom.reset", "Actual size", &["cmd-0"], ZoomReset),
         command("window.minimize", "Minimize", &["cmd-m"], Minimize),
+        command("window.zoom", "Zoom window", &[], ZoomWindow),
+        command("window.close", "Close window", &[], CloseWindow),
         command("app.hide", "Hide Vibest", &["cmd-h"], Hide),
         command("app.hide-others", "Hide others", &["cmd-alt-h"], HideOthers),
         command("app.show-all", "Show all", &[], ShowAll),
+        command("app.restart", "Restart Vibest", &[], Restart),
         command("app.quit", "Quit Vibest", &["cmd-q"], Quit),
     ];
     commands.extend(SIDES.map(|(name, side)| {
@@ -220,6 +266,10 @@ pub fn commands() -> Vec<Command> {
             &[],
             action,
         )
+    }));
+    commands.extend(PAGES.iter().enumerate().map(|(at, page)| {
+        let name = format!("settings.open:{}", page.to_lowercase());
+        command(name, format!("Settings: {page}"), &[], OpenSettingsPage(at))
     }));
     commands.extend(of_the_terminal());
     for at in 1..=9 {
@@ -324,6 +374,8 @@ fn takes(name: &str) -> &'static [&'static str] {
         "terminal.select" => &["mode"],
         "terminal.adjust-selection" => &["direction"],
         "terminal.send-key" => &["keys"],
+        "settings.open" => &["page"],
+        "theme.use" => &["name"],
         _ => &[],
     }
 }
@@ -355,6 +407,7 @@ fn action_with(name: &str, args: &Map<String, Value>) -> Option<Box<dyn Action>>
             synthetic_key(key).ok()?;
             terminal::SendKey(key.to_string().into()).boxed_clone()
         }
+        "theme.use" => UseTheme(text("name")?.to_string().into()).boxed_clone(),
         _ => return None,
     };
     Some(action)
@@ -438,6 +491,23 @@ pub fn bound(cx: &App) -> &Keys {
     cx.try_global::<Bound>().map_or(&NONE, |bound| &bound.0)
 }
 
+/// The keys of an entry, as GPUI writes them.
+pub fn keys_of(entry: &Value, cx: &App) -> BTreeSet<String> {
+    let keys = bound(cx).iter().filter(|(_, other)| *other == entry);
+    keys.map(|(key, _)| key.clone()).collect()
+}
+
+/// The person's entries that no command of the list stands for, such as one with arguments of its own, each with its key.
+pub fn own(cx: &App) -> Vec<(String, Command)> {
+    let listed: BTreeSet<String> = commands().into_iter().map(|command| command.name).collect();
+    let own = bound(cx).iter().filter(|(_, entry)| {
+        let name = entry.as_str();
+        !name.is_some_and(|name| listed.contains(name))
+    });
+    own.filter_map(|(key, entry)| Some((key.clone(), command_of(entry).ok()??)))
+        .collect()
+}
+
 /// A key as GPUI writes it: one key can be written in several ways. None when it is no key.
 pub fn written(key: &str, cx: &App) -> Option<String> {
     let os = cx.platform_info().os;
@@ -475,15 +545,20 @@ pub fn install(person: &Keys, cx: &mut App) -> Vec<String> {
             Err(why) => unreadable.push(format!("{key}: {why}")),
         }
     }
-    let here = Rc::new(KeyBindingContextPredicate::parse(terminal::CONTEXT).expect("the terminal's key context"));
-    let ours: Vec<KeyBinding> = keys
-        .iter()
-        .filter_map(|(key, entry)| {
-            let command = command_of(entry).ok()??;
-            let here = command.in_terminal().then(|| here.clone());
-            KeyBinding::load(key, command.action, here, true, None, cx).ok()
-        })
-        .collect();
+    keys.insert(written(RESET, cx).expect("a key"), "keys.reset".into());
+    let within = |context| Rc::new(KeyBindingContextPredicate::parse(context).expect("a key context"));
+    let (in_terminal, in_dialog) = (within(terminal::CONTEXT), within("Dialog"));
+    let mut ours = vec![];
+    for (key, entry) in &keys {
+        let Ok(Some(command)) = command_of(entry) else { continue };
+        let mut bind = |action, context| ours.extend(KeyBinding::load(key, action, context, true, None, cx));
+        // What floats over the tab is what closes first.
+        if command.name == "tab.close" {
+            bind(Cancel.boxed_clone(), Some(in_dialog.clone()));
+        }
+        let here = command.in_terminal().then(|| in_terminal.clone());
+        bind(command.action, here);
+    }
     cx.clear_key_bindings();
     cx.bind_keys(others);
     cx.bind_keys(ours);

@@ -98,10 +98,15 @@ pub fn themed(c: ThemeColor, p: &Palette) -> Hsla {
     })
 }
 
+/// Whether Kit draws in the dark mode.
+pub fn is_dark(cx: &App) -> bool {
+    Kit::global(cx).is_dark()
+}
+
 /// The palette of the mode Kit draws in.
 pub fn palette(cx: &App) -> &'static Palette {
     let look = cx.try_global::<Look>();
-    match Kit::global(cx).is_dark() {
+    match is_dark(cx) {
         true => look.map_or(&DARK, |look| look.dark),
         false => look.map_or(&LIGHT, |look| look.light),
     }

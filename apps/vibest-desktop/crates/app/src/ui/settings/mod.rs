@@ -8,12 +8,12 @@ pub mod machines;
 
 use gpui_kit::component::alert::Alert;
 use gpui_kit::component::setting::{
-    NumberFieldOptions, SettingField, SettingGroup, SettingItem, SettingPage, Settings as Pages,
+    NumberFieldOptions, SelectIndex, SettingField, SettingGroup, SettingItem, SettingPage, Settings as Pages,
+    SettingsState,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyView, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled,
-    Window, div,
+    AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
 };
 
 use self::keyboard::Waiting;
@@ -22,21 +22,22 @@ use super::shell::first_bar;
 use crate::settings::{self, Range, Settings, files};
 use crate::store::Store;
 use crate::style::{EDGE, TITLE, scaled};
-use crate::ui::Slot;
 
-pub const VIEW: Slot = Some(|store, _, cx| AnyView::from(cx.new(|cx| SettingsView::new(store, cx))));
+/// The pages, in their order.
+pub const PAGES: [&str; 4] = ["Look", "Keyboard", "Alerts", "Machines"];
 
 const PAGE_X: f32 = 16.;
 
-struct SettingsView {
+pub struct SettingsView {
     store: Entity<Store>,
     /// The fonts of this Mac, the app's own two among them.
     fonts: Vec<String>,
     waiting: Entity<Waiting>,
+    pages: Entity<SettingsState>,
 }
 
 impl SettingsView {
-    fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
+    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
         cx.observe_global::<files::Files>(|_, cx| cx.notify()).detach();
@@ -46,7 +47,17 @@ impl SettingsView {
             store,
             fonts: cx.text_system().all_font_names(),
             waiting,
+            pages: cx.new(|cx| SettingsState::new(window, cx)),
         }
+    }
+
+    /// Goes to a page, by its place in [`PAGES`].
+    pub fn show(&mut self, page: usize, cx: &mut Context<Self>) {
+        let page = SelectIndex {
+            page_ix: page,
+            group_ix: None,
+        };
+        self.pages.update(cx, |pages, cx| pages.set_selected_index(page, cx));
     }
 }
 
@@ -67,12 +78,17 @@ impl Render for SettingsView {
             .flex_1()
             .child(bar.child(title))
             .children(mistakes)
-            .child(div().flex_1().min_h_0().child(Pages::new("settings-pages").pages([
-                look::page(&self.fonts, cx),
-                keyboard::page(&self.waiting, cx),
-                alerts::page(),
-                machines::page(&self.store, cx),
-            ])))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(Pages::new("settings-pages").state(&self.pages).pages([
+                        look::page(&self.fonts, cx),
+                        keyboard::page(&self.waiting, cx),
+                        alerts::page(),
+                        machines::page(&self.store, cx),
+                    ])),
+            )
     }
 }
 

@@ -10,22 +10,24 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, AnyElement, AnyView, App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle,
-    InteractiveElement, IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render,
-    StatefulInteractiveElement, Styled, Window, div, point, px,
+    Action, AnyElement, App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle, InteractiveElement,
+    IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render, StatefulInteractiveElement,
+    Styled, Window, div, point, px,
 };
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::switcher::step_pick;
 
 use super::hub::attention::Attention;
 use super::hub::automation::Automation;
-use super::overlay::{Opens, go_to, palette, shortcuts, switcher};
+use super::overlay::{Opens, go_to, palette, shortcuts, switcher, toast};
 use super::panel::{Panel, PanelTabs};
 use super::parts::{bar, color, divider, empty_state, icon_button, pane};
-use super::settings;
+use super::settings::SettingsView;
 use super::sidebar::Sidebar;
 use super::widths::{Widths, share_out};
 use super::workspace::Workspace;
 use crate::live::{Problem, Snapshot};
+use crate::settings::files;
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
 use crate::terminal::view::next_frame;
@@ -54,7 +56,7 @@ pub struct Shell {
     panel: Entity<Panel>,
     attention: Entity<Attention>,
     automation: Entity<Automation>,
-    settings: Option<AnyView>,
+    settings: Entity<SettingsView>,
     /// Has the keyboard while nothing in the window has it, so that the window's keys still arrive.
     focus: FocusHandle,
 }
@@ -81,7 +83,7 @@ impl Shell {
             panel: cx.new(|cx| Panel::new(store.clone(), panel_tabs, cx)),
             attention: cx.new(|cx| Attention::new(store.clone(), cx)),
             automation: cx.new(|cx| Automation::new(store.clone(), cx)),
-            settings: settings::VIEW.map(|view| view(store.clone(), window, cx)),
+            settings: cx.new(|cx| SettingsView::new(store.clone(), window, cx)),
             store,
             start,
             starting: None,
@@ -146,7 +148,7 @@ impl Shell {
         let hub = match store.page() {
             Page::Attention => Some(self.attention.clone().into_any_element()),
             Page::Automation => Some(self.automation.clone().into_any_element()),
-            Page::Settings => self.settings.clone().map(IntoElement::into_any_element),
+            Page::Settings => Some(self.settings.clone().into_any_element()),
             Page::Home | Page::Project(_) => None,
         };
         if let Some(hub) = hub {
@@ -242,13 +244,41 @@ impl Shell {
                 move |_: &keys::OpenNextNeeded, window, cx| needs::next(&store, &attention, window, cx)
             })
             .on_action(|_: &keys::Minimize, window, _| window.minimize_window())
-            .when(settings::VIEW.is_some(), |window| {
-                window.on_action(Store::on::<keys::OpenSettings, _>(store, |store, cx| {
-                    store.open(Page::Settings, cx);
+            .on_action(|_: &keys::ZoomWindow, window, _| window.zoom_window())
+            .on_action(Store::on::<keys::NextProject, _>(store, |store, cx| {
+                step_project(store, 1, cx);
+            }))
+            .on_action(Store::on::<keys::PreviousProject, _>(store, |store, cx| {
+                step_project(store, -1, cx);
+            }))
+            .on_action({
+                let sidebar = self.sidebar.clone();
+                move |_: &keys::AddProject, window, cx| {
+                    sidebar.update(cx, |sidebar, cx| sidebar.add_project(window, cx));
+                }
+            })
+            .on_action(Store::on::<keys::OpenSettings, _>(store, |store, cx| {
+                store.open(Page::Settings, cx);
+            }))
+            .on_action({
+                let (store, settings) = (store.clone(), self.settings.clone());
+                move |page: &keys::OpenSettingsPage, _, cx| {
+                    settings.update(cx, |settings, cx| settings.show(page.0, cx));
+                    store.update(cx, |store, cx| store.open(Page::Settings, cx));
+                }
+            })
+            .on_action(|_: &keys::ResetKeys, window, cx| {
+                let said = files::reset_keys(cx);
+                toast::done(said, window, cx);
+            })
+            .when(*store.read(cx).page() == Page::Settings, |window| {
+                window.on_action(Store::on::<keys::CloseTab, _>(store, |store, cx| {
+                    let before = store.recent().first().cloned();
+                    store.open(before.map_or(Page::Home, Page::Project), cx);
                 }))
             })
             .when(store.read(cx).group().is_some(), |window| {
-                project_actions(window, store, cx)
+                project_actions(window, store, &self.sidebar, cx)
             });
         let window = opens::<keys::SwitchProject>(window, switcher::OPEN, store);
         let window = opens::<keys::SwitchProjectBack>(window, switcher::OPEN_BACK, store);
@@ -258,7 +288,20 @@ impl Shell {
     }
 }
 
-fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
+/// Shows the project that is `by` places further in the sidebar, and goes on at its other end.
+fn step_project(store: &mut Store, by: isize, cx: &mut Context<Store>) {
+    let groups = store.groups();
+    let shown = store.group().map(|group| group.key.as_str());
+    let next = match groups.iter().position(|group| Some(group.key.as_str()) == shown) {
+        Some(at) => step_pick(at, groups.len(), by),
+        None => 0,
+    };
+    if let Some(project) = groups.get(next).map(|group| group.key.clone()) {
+        store.open(Page::Project(project), cx);
+    }
+}
+
+fn project_actions(window: Div, store: &Entity<Store>, sidebar: &Entity<Sidebar>, cx: &App) -> Div {
     window
         .on_action(Store::on::<keys::TogglePanel, _>(store, |store, cx| {
             let mode = match store.panel_mode() {
@@ -272,6 +315,26 @@ fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
                 store.open_start(&project, None, cx);
             }
         }))
+        .on_action({
+            let store = store.clone();
+            move |_: &keys::NewTerminal, window, cx| {
+                let shown = store.read(cx);
+                let Some(project) = shown.group().map(|group| group.key.clone()) else {
+                    return;
+                };
+                let place = shown.start_place(&project, None);
+                let environment_id = place.map(|place| place.environment_id);
+                terminals::open(&store, &project, environment_id.as_deref(), None, window, cx);
+            }
+        })
+        .on_action({
+            let (store, sidebar) = (store.clone(), sidebar.clone());
+            move |_: &keys::ArchiveProject, window, cx| {
+                if let Some(project) = store.read(cx).group().map(|group| group.key.clone()) {
+                    sidebar.update(cx, |sidebar, cx| sidebar.archive(&project, false, window, cx));
+                }
+            }
+        })
         .on_action({
             let store = store.clone();
             move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx)

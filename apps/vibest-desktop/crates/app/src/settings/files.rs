@@ -9,14 +9,16 @@ use gpui_kit::component::ThemeMode;
 use gpui_kit::{App, Global};
 use serde_json::{Value, json};
 
-use super::{ColorMode, DARK, LIGHT, Settings, change, first_zoom, get, zoom_by};
-use crate::keys::{self, Keys, ZoomIn, ZoomOut, ZoomReset};
+use super::{ColorMode, DARK, LIGHT, Settings, change, first_zoom, get, use_theme, zoom_by};
+use crate::keys::{self, Keys, UseTheme, ZoomIn, ZoomOut, ZoomReset};
 use crate::style::{self, Look};
 use crate::theme::{self, Palette};
 use crate::watch_files::Watch;
 
 pub(super) const SETTINGS: &str = "settings.json";
 const KEYS: &str = "keys.json";
+/// Where the person's keys are after [`reset_keys`].
+const OLD_KEYS: &str = "keys.old.json";
 const THEMES: &str = "themes";
 
 #[derive(Default)]
@@ -42,6 +44,7 @@ pub fn start(folder: Option<PathBuf>, cx: &mut App) {
     cx.on_action(|_: &ZoomIn, cx| zoom_by(1, cx));
     cx.on_action(|_: &ZoomOut, cx| zoom_by(-1, cx));
     cx.on_action(|_: &ZoomReset, cx| zoom_by(0, cx));
+    cx.on_action(|theme: &UseTheme, cx| use_theme(theme.0.to_string(), cx));
     cx.set_global(Files {
         folder: folder.clone(),
         ..Files::default()
@@ -182,6 +185,18 @@ pub fn give_key(key: &str, command: &str, cx: &mut App) {
     save(KEYS, text, cx);
 }
 
+/// Takes back every change to the usual keys, also from a file that cannot be read, and keeps that file under another
+/// name. Answers what to say about it.
+pub fn reset_keys(cx: &mut App) -> &'static str {
+    let old = folder(cx).map(|folder| std::fs::rename(folder.join(KEYS), folder.join(OLD_KEYS)));
+    bind(Keys::new(), cx);
+    mistake(KEYS, None, cx);
+    match old {
+        Some(Ok(())) => "The usual keys are back. Yours are in keys.old.json.",
+        _ => "The usual keys are back",
+    }
+}
+
 /// Says what is wrong with the entries that cannot be used.
 fn bind(person: Keys, cx: &mut App) -> Option<String> {
     let unreadable = keys::install(&person, cx);
@@ -198,6 +213,21 @@ pub fn themes(cx: &App) -> Vec<String> {
         .into_iter()
         .flat_map(|files| files.themes.clone());
     [LIGHT, DARK].map(String::from).into_iter().chain(files).collect()
+}
+
+/// Those of them that are light or dark, as what is shown now.
+pub fn themes_like_this(cx: &App) -> Vec<String> {
+    let (folder, settings, shown) = (folder(cx), get(cx), style::palette(cx));
+    let is_dark = |palette: &Palette| {
+        let [red, green, blue, _] = palette.background.0.to_be_bytes().map(u32::from);
+        red + green + blue < 3 * 128
+    };
+    let mut themes = themes(cx);
+    themes.retain(|name| {
+        let palette = palette(folder.as_deref(), name, shown, settings);
+        palette.is_ok_and(|palette| is_dark(&palette) == is_dark(shown))
+    });
+    themes
 }
 
 fn theme_files(folder: Option<&Path>) -> Vec<String> {

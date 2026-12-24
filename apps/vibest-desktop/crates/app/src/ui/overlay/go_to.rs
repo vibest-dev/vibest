@@ -1,60 +1,78 @@
-//! Go to…: a project, a session or a terminal, found by its name.
+//! Go to…: a project, a session or a terminal, found by its name; and what there can be more of. It opens on where the
+//! person is, and lists the sessions that need them first.
 
-use gpui_kit::component::IndexPath;
-use gpui_kit::component::command::{CommandGroup, CommandItem};
-use gpui_kit::{
-    AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, Window, div,
-};
-use vibest_state::model::{shown_status, status_label_of};
-use vibest_state::project_tabs::TabEntry;
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::h_flex;
+use gpui_kit::{Action, AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
+use vibest_state::focus::waits_for_you;
+use vibest_state::groups::ProjectGroup;
+use vibest_state::model::{AgentStatus, shown_status, status_label_of};
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
 
 use super::Opens;
-use super::palette::{choose, row};
+use super::list::{Row, choose};
 use crate::icons::{Tile, program};
+use crate::keys::{AddProject, NewSession, NewTerminal, OpenGoTo};
 use crate::store::{Page, Store};
-use crate::style::{META, palette, scaled};
-use crate::ui::parts::{color, harness_tile, id, tile, tone};
+use crate::style::{CHROME_ICON, INLINE_GAP, META, palette, scaled};
+use crate::terminals;
+use crate::ui::parts::{color, harness_tile, icon, id, status_word, tile, tone};
 
 pub const OPEN: Opens = Some(open);
 
 const TILE: f32 = 18.;
 
-enum Place {
-    Project(String),
-    Session { environment_id: String, session_id: String },
-    Terminal { project: String, tab: String },
+/// The project or the machine a row is of, at its end.
+fn place(name: &str, cx: &App) -> AnyElement {
+    div()
+        .flex_none()
+        .text_size(scaled(META))
+        .text_color(color(palette(cx).dim))
+        .child(name.to_string())
+        .into_any_element()
 }
 
-/// A row that says at its end which project it is of, or on which machine a project is, and is found by that too.
-fn row_in(
-    place: &str,
-    name: &str,
-    before: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
-) -> CommandItem {
-    let place = SharedString::from(place.to_string());
-    let end = place.clone();
-    row(name, before, move |_, cx| {
-        let place = div()
-            .flex_none()
-            .text_size(scaled(META))
-            .text_color(color(palette(cx).dim))
-            .child(end.clone());
-        Some(place.into_any_element())
-    })
-    .keywords([place])
+/// What needs the person comes first, then what works.
+fn rank(status: AgentStatus) -> u8 {
+    match status {
+        status if waits_for_you(status) => 0,
+        AgentStatus::Done => 1,
+        AgentStatus::Working => 2,
+        _ => 3,
+    }
+}
+
+fn project_row(store: &Entity<Store>, group: &ProjectGroup, here: bool, cx: &App) -> Row {
+    let (name, favicon) = (group.name.clone(), store.read(cx).favicon(group).map(ToOwned::to_owned));
+    let mark = move |_: &mut Window, _: &mut App| Some(tile(&name, favicon.as_deref(), TILE).into_any_element());
+    let (machine, key) = (group.machine.clone(), group.key.clone());
+    let words = machine.clone().unwrap_or_default();
+    let end = move |_: &mut Window, cx: &mut App| Some(place(machine.as_deref()?, cx));
+    let store = store.clone();
+    let pick = move |_: &mut Window, cx: &mut App| {
+        store.update(cx, |store, cx| store.open(Page::Project(key.clone()), cx));
+    };
+    Row::new(&group.label, mark, end, pick).words(words).here(here)
+}
+
+/// Lets Ctrl-D close the tab of a row.
+fn closes(row: Row, store: &Entity<Store>, project: &str, tab: &TabEntry) -> Row {
+    if !tab.closable() {
+        return row;
+    }
+    let (store, project, tab) = (store.clone(), project.to_string(), tab.key());
+    row.on_close(move |window, cx| terminals::close(&store, &project, std::slice::from_ref(&tab), window, cx))
 }
 
 fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
+    let here = shown.group().map(|group| group.key.as_str());
+    let tab = shown.tab().map(TabEntry::key);
     let (mut projects, mut sessions, mut terminals) = (vec![], vec![], vec![]);
     for group in shown.groups() {
-        let (name, favicon) = (group.name.clone(), shown.favicon(group).map(ToOwned::to_owned));
-        let mark = move |_: &mut Window, _: &mut App| Some(tile(&name, favicon.as_deref(), TILE).into_any_element());
-        let project = match &group.machine {
-            Some(machine) => row_in(machine, &group.label, mark),
-            None => row(&group.label, mark, |_, _| None),
-        };
-        projects.push((Place::Project(group.key.clone()), project));
+        let is_here = here == Some(group.key.as_str());
+        projects.push(project_row(&store, group, is_here && tab.is_none(), cx));
+        let tabs = shown.tabs(&group.key);
         for session in &group.sessions {
             let (harness, status) = (session.session.harness.clone(), shown_status(session));
             let key = session.key();
@@ -67,55 +85,83 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
                     .child(harness_tile(&harness, TILE, badge, ring));
                 Some(tile.into_any_element())
             };
-            let place = Place::Session {
-                environment_id: session.environment_id().into(),
-                session_id: session.id().into(),
+            let (project, key) = (group.full_name(), session.key());
+            let words = format!("{project} {}", status_label_of(status).unwrap_or_default());
+            let end = move |_: &mut Window, cx: &mut App| {
+                let end = h_flex()
+                    .id(id(format!("status-{key}")))
+                    .flex_none()
+                    .gap(scaled(INLINE_GAP));
+                let end = end.children(status_word(status, cx)).child(place(&project, cx));
+                Some(end.test_support().into_any_element())
             };
-            sessions.push((place, row_in(&group.full_name(), &session.session.title, mark)));
+            let (at, on) = (session.environment_id().to_string(), session.id().to_string());
+            let own = session_tab_key(&at, &on);
+            let pick = {
+                let store = store.clone();
+                move |_: &mut Window, cx: &mut App| store.update(cx, |store, cx| store.open_session(&at, &on, cx))
+            };
+            let row = Row::new(&session.session.title, mark, end, pick).words(words);
+            let row = row.here(is_here && tab.as_deref() == Some(own.as_str()));
+            let row = match tabs.iter().find(|tab| tab.key() == own) {
+                Some(tab) => closes(row, &store, &group.key, tab),
+                None => row,
+            };
+            sessions.push((rank(status), row));
         }
-        for tab in shown.tabs(&group.key) {
-            if let TabEntry::Terminal { terminal_id, .. } = tab {
-                let argv = shown.terminals().and_then(|terminals| terminals.argv(terminal_id));
-                let (app, key) = (program(argv.unwrap_or_default()), tab.key());
-                let mark = move |_: &mut Window, cx: &mut App| {
-                    let tile = Tile {
-                        app,
-                        size: TILE,
-                        badge: None,
-                        ring: color(palette(cx).popover),
-                    };
-                    Some(div().id(id(key.clone())).child(tile).into_any_element())
+        for entry in tabs {
+            let TabEntry::Terminal { terminal_id, .. } = entry else {
+                continue;
+            };
+            let argv = shown.terminals().and_then(|terminals| terminals.argv(terminal_id));
+            let (app, key) = (program(argv.unwrap_or_default()), entry.key());
+            let mark = move |_: &mut Window, cx: &mut App| {
+                let tile = Tile {
+                    app,
+                    size: TILE,
+                    badge: None,
+                    ring: color(palette(cx).popover),
                 };
-                let place = Place::Terminal {
-                    project: group.key.clone(),
-                    tab: tab.key(),
-                };
-                terminals.push((place, row_in(&group.full_name(), tab.label(), mark)));
-            }
+                Some(div().id(id(key.clone())).child(tile).into_any_element())
+            };
+            let project = group.full_name();
+            let words = project.clone();
+            let end = move |_: &mut Window, cx: &mut App| Some(place(&project, cx));
+            let pick = {
+                let (store, project, key) = (store.clone(), group.key.clone(), entry.key());
+                move |_: &mut Window, cx: &mut App| {
+                    store.update(cx, |store, cx| store.open_terminal(&project, &key, cx));
+                }
+            };
+            let row = Row::new(entry.label(), mark, end, pick).words(words);
+            let row = row.here(is_here && tab.as_deref() == Some(entry.key().as_str()));
+            terminals.push(closes(row, &store, &group.key, entry));
         }
     }
-    let mut places = vec![];
-    let groups = [("Projects", projects), ("Sessions", sessions), ("Terminals", terminals)];
-    let groups = groups.map(|(label, rows)| {
-        let (listed, rows): (Vec<Place>, Vec<CommandItem>) = rows.into_iter().unzip();
-        places.push(listed);
-        CommandGroup::new().label(label).items(rows)
-    });
-    let go = move |at: IndexPath, _: &mut Window, cx: &mut App| {
-        store.update(cx, |store, cx| match &places[at.section][at.row] {
-            Place::Project(key) => store.open(Page::Project(key.clone()), cx),
-            Place::Session {
-                environment_id,
-                session_id,
-            } => store.open_session(environment_id, session_id, cx),
-            Place::Terminal { project, tab } => store.open_terminal(project, tab, cx),
-        });
+    sessions.sort_by_key(|(rank, _)| *rank);
+    let sessions = sessions.into_iter().map(|(_, row)| row).collect();
+    let more = [
+        more("New session…", "square-pen", NewSession, window, cx),
+        more("New terminal", "terminal", NewTerminal, window, cx),
+        more("Add project…", "plus", AddProject, window, cx),
+    ];
+    let sections = vec![
+        ("Projects", projects),
+        ("Sessions", sessions),
+        ("Terminals", terminals),
+        ("New", more.into_iter().flatten().collect()),
+    ];
+    let placeholder = "Go to a project, a session or a terminal; ⌃D closes its tab";
+    choose(OpenGoTo, placeholder, sections, window, cx);
+}
+
+/// A row that runs a command, while the window can.
+fn more(label: &str, glyph: &'static str, action: impl Action, window: &Window, cx: &App) -> Option<Row> {
+    let mark = move |_: &mut Window, cx: &mut App| {
+        let mark = icon(glyph, CHROME_ICON).text_color(color(palette(cx).muted));
+        Some(mark.into_any_element())
     };
-    choose(
-        "Go to a project, a session or a terminal",
-        groups.into(),
-        go,
-        window,
-        cx,
-    );
+    let runs = window.is_action_available(&action, cx);
+    let run = move |window: &mut Window, cx: &mut App| window.dispatch_action(action.boxed_clone(), cx);
+    runs.then(|| Row::new(label, mark, |_, _| None, run))
 }

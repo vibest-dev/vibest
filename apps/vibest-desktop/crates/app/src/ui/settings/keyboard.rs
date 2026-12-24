@@ -4,11 +4,10 @@ use std::collections::BTreeSet;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::h_flex;
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::setting::{SettingField, SettingItem, SettingPage};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    App, Context, Entity, FocusHandle, InteractiveElement, IntoElement, Keystroke, ParentElement, SharedString,
+    App, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window,
 };
 
@@ -18,6 +17,7 @@ use crate::settings::OptionKey;
 use crate::settings::files::give_key;
 use crate::style::{INLINE_GAP, scaled};
 use crate::ui::overlay::confirm::confirm;
+use crate::ui::overlay::shortcuts::kbds;
 use crate::ui::parts::{icon_button, pill};
 
 /// The command that gets the next key pressed, for as long as its button has the keyboard.
@@ -93,15 +93,30 @@ pub fn page(waiting: &Entity<Waiting>, cx: &App) -> SettingPage {
         |s, key| s.option_key = key,
     )
     .description("Programs in a terminal get Alt; an Option key that isn't Alt types characters.");
-    let (terminal, window) = keys::commands().into_iter().partition(Command::in_terminal);
-    let rows = |commands: Vec<Command>| commands.into_iter().map(|command| row(command, waiting, cx));
-    let terminal = std::iter::once(option).chain(rows(terminal));
-    page_of("Keyboard", [group("Window", rows(window)), group("Terminal", terminal)])
+    let mut groups: Vec<(&str, Vec<SettingItem>)> = vec![("Terminal", vec![option])];
+    let mut put = |title: &'static str, item: SettingItem| match groups.iter_mut().find(|(other, _)| *other == title) {
+        Some((_, items)) => items.push(item),
+        None => groups.push((title, vec![item])),
+    };
+    for command in keys::commands() {
+        put(command.group(), row(command, waiting, cx));
+    }
+    for (key, command) in keys::own(cx) {
+        put("Your own", own_row(key, command.label));
+    }
+    // The commands of the window are the ones a person looks for.
+    groups.rotate_left(1);
+    page_of("Keyboard", groups.into_iter().map(|(title, items)| group(title, items)))
 }
 
 fn keys_of(name: &str, cx: &App) -> BTreeSet<String> {
-    let keys = keys::bound(cx).iter().filter(|(_, command)| *command == name);
-    keys.map(|(key, _)| key.clone()).collect()
+    keys::keys_of(&name.into(), cx)
+}
+
+/// An entry of keys.json with arguments of its own: it can be taken away here, and is written in the file.
+fn own_row(key: String, label: String) -> SettingItem {
+    let field = SettingField::<SharedString>::render(move |_, _, cx| chip(key.clone(), cx));
+    SettingItem::new(label, field)
 }
 
 /// A command with its keys, each with a button that takes it away, and one that waits for another key.
@@ -146,11 +161,7 @@ fn row(command: Command, waiting: &Entity<Waiting>, cx: &App) -> SettingItem {
 }
 
 fn chip(key: String, cx: &App) -> impl IntoElement + use<> {
-    let os = cx.platform_info().os;
-    let strokes = key
-        .split(' ')
-        .filter_map(|stroke| Keystroke::parse_with_os(stroke, os).ok());
-    let strokes: Vec<Kbd> = strokes.map(Kbd::new).collect();
+    let strokes = kbds(&key, cx);
     let drop = icon_button(format!("drop-key-{key}"), "x", "Take this key away", false, cx);
     h_flex().items_center().children(strokes).child(
         drop.on_click(move |_, _, cx| give_key(&key, TERMINAL, cx))

@@ -1,8 +1,11 @@
 //! The lists that find a command or a place by its name, and the list of the shortcuts.
 
 use gpui_kit::base::Root;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
+use serde_json::json;
+use vibest_desktop::keys::{self, Keys};
 use vibest_desktop::store::{Page, PanelMode};
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_state::project_tabs::terminal_tab_key;
@@ -22,6 +25,12 @@ pub fn find(cx: &mut TestAppContext, window: WindowHandle<Root>, key: &str, name
     frame(cx, window);
 }
 
+fn is_there(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> bool {
+    let id = id.to_string();
+    cx.update_window(window.into(), |_, window, _| window.try_find(id).is_some())
+        .unwrap()
+}
+
 #[gpui_kit::test]
 fn the_palette_runs_the_command_that_is_typed(cx: &mut TestAppContext) {
     let (window, store) = open_window(cx, snapshot_of("machines"));
@@ -32,6 +41,31 @@ fn the_palette_runs_the_command_that_is_typed(cx: &mut TestAppContext) {
     // And again, now that the keyboard is back in the window.
     find(cx, window, "cmd-shift-p", "panel");
     assert_eq!(mode(cx) == PanelMode::Hidden, before == PanelMode::Hidden);
+}
+
+#[gpui_kit::test]
+fn the_palette_keeps_what_ran_last_and_goes_with_the_keys_that_open_a_list(cx: &mut TestAppContext) {
+    let (window, store) = open_window(cx, snapshot_of("machines"));
+    let recent = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.kept::<Vec<String>>("recentCommands"));
+    // Its words find a command too.
+    find(cx, window, "cmd-shift-p", "keybindings help");
+    assert_eq!(recent(cx), Some(vec!["shortcuts.open".into()]));
+    assert!(is_there(cx, window, "shortcut-panel.toggle"));
+
+    // The key of another list opens that one in its place; its own key closes it, as the one for a tab does.
+    let floats = |cx: &mut TestAppContext| {
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, cx| window.has_active_dialog(cx))
+            .unwrap()
+    };
+    press(cx, window, "cmd-p");
+    assert!(floats(cx) && !is_there(cx, window, "shortcut-panel.toggle"));
+    press(cx, window, "cmd-p");
+    assert!(!floats(cx));
+    press(cx, window, "cmd-p");
+    assert!(floats(cx));
+    press(cx, window, "cmd-w");
+    assert!(!floats(cx));
 }
 
 #[gpui_kit::test]
@@ -74,15 +108,52 @@ fn go_to_opens_the_terminal_that_is_typed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn go_to_starts_on_what_is_on_screen(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let groups = groups_of(&snapshot);
+    let (window, store) = open_window(cx, snapshot);
+    let shown = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.tab().map(|tab| tab.key()));
+    let there = groups[1..].iter().find(|group| !group.tops.is_empty()).unwrap();
+    store.update(cx, |store, cx| store.open(Page::Project(there.key.clone()), cx));
+    frame(cx, window);
+    let before = shown(cx);
+    press(cx, window, "cmd-p");
+    frame(cx, window);
+    frame(cx, window);
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert!(before.is_some() && shown(cx) == before);
+}
+
+#[gpui_kit::test]
+fn the_shortcuts_are_found_by_name_and_by_key(cx: &mut TestAppContext) {
+    let (window, _) = open_window(cx, snapshot_of("machines"));
+    cx.update(|cx| {
+        let entry = json!({ "command": "tab.select", "args": { "index": 12 } });
+        keys::install(&Keys::from([("cmd-e".to_string(), entry)]), cx);
+    });
+    let (panel, sidebar) = ("shortcut-panel.toggle", "shortcut-sidebar.toggle");
+    for (typed, is_panel, is_sidebar) in [("the panel", true, false), ("cmd-b", false, true)] {
+        press(cx, window, "cmd-/");
+        frame(cx, window);
+        assert!(is_there(cx, window, panel) && is_there(cx, window, sidebar));
+        assert!(is_there(cx, window, "shortcut-tab.select"), "the person's own");
+        cx.update_window(window.into(), |_, window, cx| window.input(typed, cx))
+            .unwrap();
+        frame(cx, window);
+        assert_eq!(is_there(cx, window, panel), is_panel, "{typed}");
+        assert_eq!(is_there(cx, window, sidebar), is_sidebar, "{typed}");
+        press(cx, window, "cmd-/");
+        frame(cx, window);
+    }
+}
+
+#[gpui_kit::test]
 fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
     let (window, store) = open_window(cx, snapshot_of("machines"));
     press(cx, window, "cmd-/");
     frame(cx, window);
-    let listed = |cx: &mut TestAppContext, name: &str| {
-        let id = format!("shortcut-{name}");
-        cx.update_window(window.into(), |_, window, _| window.try_find(id).is_some())
-            .unwrap()
-    };
+    let listed = |cx: &mut TestAppContext, name: &str| is_there(cx, window, &format!("shortcut-{name}"));
     for name in ["panel.toggle", "tab.select:1", "terminal.copy"] {
         assert!(listed(cx, name), "{name}");
     }

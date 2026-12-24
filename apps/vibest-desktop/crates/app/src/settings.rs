@@ -9,7 +9,7 @@ use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::style::{MONO, SANS};
+use crate::style::{self, MONO, SANS};
 use crate::theme;
 
 /// The themes that come with the app.
@@ -198,6 +198,16 @@ pub fn change(cx: &mut App, edit: impl FnOnce(&mut Settings)) {
     edit(cx.default_global());
     files::show(cx);
     files::save(files::SETTINGS, get(cx).text(), cx);
+}
+
+/// Uses a theme in the mode that is shown, and leaves the other mode its own.
+fn use_theme(name: String, cx: &mut App) {
+    let is_dark = style::is_dark(cx);
+    change(cx, |settings| {
+        let (mut light, mut dark) = (settings.theme.light().to_string(), settings.theme.dark().to_string());
+        *if is_dark { &mut dark } else { &mut light } = name;
+        settings.theme = ThemeName::ByMode { light, dark };
+    });
 }
 
 /// The next zoom in steps of a tenth; no steps lead back to 1.

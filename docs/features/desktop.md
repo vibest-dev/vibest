@@ -12,12 +12,12 @@ workspace and the panel, and every button stays inside; the widths you chose com
 stays on screen while lists are read again. Without a vibestd the window says so and offers to start it.
 
 Keys work wherever the keyboard is, also in a terminal: `cmd-1` to `cmd-9` choose a tab, `cmd-shift-]` and
-`cmd-shift-[` the next and the previous one, `ctrl-1` to `ctrl-9` a project, `cmd-b` hides the sidebar and
-`cmd-shift-b` the panel. The menu bar has the same commands with their keys. The project or the tab you choose has the
+`cmd-shift-[` the next and the previous one, `ctrl-1` to `ctrl-9` a project, `cmd-alt-]` and `cmd-alt-[` the
+next and the previous one, `cmd-b` hides the sidebar and `cmd-shift-b` the panel. The menu bar has the same commands with their keys. The project or the tab you choose has the
 keyboard: its terminal, or the task of its start page. A question that would lose something asks first.
 
 The plus button opens a terminal or an agent in the project, on this computer or on another of its machines; the letter
-and the numbers in the menu do the same. `cmd-t` opens the start page: a task, which agent gets it and on which machine.
+and the numbers in the menu do the same. "New terminal" in the menu bar opens one where the open tab is. `cmd-t` opens the start page: a task, which agent gets it and on which machine.
 The panel shows the project as it is on that machine. The page's tab gives way to the session once that runs, and a
 start that fails says why and keeps the task. Each project keeps what was typed and not sent. A project without a tab
 opens on its start page. An agent that cannot start says why, and offers the command that helps when this computer can
@@ -81,10 +81,16 @@ chosen project, and Escape stays. A short `ctrl-tab` goes to the project before 
 At the foot stand the used limits of each harness on each machine, such as "5h 42%", and when a used-up one resets.
 Where vibest has no numbers there is nothing, and a limit that has reset is not shown until there is a new number.
 
-Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
-name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
-its project finds a session too. `cmd-/` lists the shortcuts with the keys they have now. A command that does nothing
-where you are is in none of them.
+Three lists open over the window from any place in it. Escape, `cmd-w` and the key that opened a list close it, and
+the key of another one opens that in its place. `cmd-w` also closes a form or a question, and leaves the settings.
+
+`cmd-shift-p` finds a command and runs it, and shows its keys. The five that ran last come first, then all of them in
+groups. A few letters in their order find one, and so do other words: "fullscreen" finds "Zoom pane". It also has the
+themes that are light or dark as what you see. `cmd-p` goes to a project, a session or an open terminal by its name; the
+name of its project finds a session too. It opens on where you are, and the sessions that need you come first, then
+those that work. There `ctrl-d` closes the tab of the chosen row, and the last rows open a session, a terminal or
+another project. `cmd-/` lists the shortcuts with the keys they have now, also your own, and finds one by its name or
+its key. A command that does nothing where you are is in none of them.
 
 ## Panel
 
@@ -155,12 +161,15 @@ from the usual:
   after a colon, `"tab.select:3"`, or as `{ "command": "pane.resize", "args": { "direction": "left", "px": 80 } }`:
   `tab.select`, `project.select` and `agent.select` take `index`; `tab.move` takes `by`; `pane.resize` takes
   `direction` and `px`; `terminal.scroll` takes one of `to`, `lines` and `pages`; `terminal.select` takes `mode`
-  (`cell`, `word` or `line`); `terminal.adjust-selection` takes `direction`; `terminal.send-key` takes `keys`.
+  (`cell`, `word` or `line`); `terminal.adjust-selection` takes `direction`; `terminal.send-key` takes `keys`;
+  `settings.open` takes `page`, and `theme.use` the `name` of a theme.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
 A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.
 `cmd-+`, `cmd--` and `cmd-0` zoom everything. On the Keyboard page a command takes the keys that are pressed next, and
-asks first when another command has them.
+asks first when another command has them. `ctrl-alt-shift-escape` always brings the usual keys back; what stood in
+`keys.json` is then in `keys.old.json`. The Alerts page plays each sound. A sound file that is gone or cannot be played
+gives way to the usual sound.
 
 ## What needs you
 

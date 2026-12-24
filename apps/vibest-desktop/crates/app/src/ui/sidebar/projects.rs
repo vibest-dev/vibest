@@ -62,7 +62,7 @@ impl Sidebar {
     }
 
     /// Asks for a folder and makes it a project on this machine.
-    pub(super) fn add_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn add_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -109,7 +109,7 @@ impl Sidebar {
 
     /// Archives a project on each of its machines. The first refusal ends it: one because of live sessions asks whether
     /// they go too.
-    fn archive(&mut self, key: &str, force: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn archive(&mut self, key: &str, force: bool, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let Some(group) = store.group_of(key) else { return };
         let (key, name) = (key.to_string(), group.full_name());

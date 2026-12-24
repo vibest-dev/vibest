@@ -171,6 +171,35 @@ fn the_keys_step_through_the_tabs_and_name_a_terminal(cx: &mut TestAppContext) {
     assert_eq!(shown(cx).label(), "server");
 }
 
+#[gpui_kit::test]
+fn the_keys_go_from_project_to_project_and_out_of_the_settings(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let groups = groups_of(&snapshot);
+    let (window, store) = open_window(cx, snapshot);
+    let page = |cx: &mut TestAppContext| store.read_with(cx, |store, _| store.page().clone());
+    let project = |group: &ProjectGroup| Page::Project(group.key.clone());
+    press(cx, window, "ctrl-1");
+    press(cx, window, "cmd-alt-]");
+    assert_eq!(page(cx), project(&groups[1]));
+    press(cx, window, "cmd-alt-[");
+    press(cx, window, "cmd-alt-[");
+    let last = project(groups.last().unwrap());
+    assert_eq!(page(cx), last);
+
+    cx.update_window(window.into(), |_, window, cx| {
+        let alerts = keys::command_of(&json!("settings.open:alerts")).unwrap().unwrap();
+        window.dispatch_action(alerts.action, cx);
+    })
+    .unwrap();
+    frame(cx, window);
+    let there = cx.update_window(window.into(), |_, window, _| {
+        window.try_find("play-needs-you").is_some()
+    });
+    assert!(there.unwrap(), "the settings show the alerts");
+    press(cx, window, "cmd-w");
+    assert_eq!(page(cx), last);
+}
+
 /// The layout gives Cmd-D back to the program in the terminal; here it splits a pane.
 #[test]
 fn the_keys_of_the_layout_do_the_same_here() {

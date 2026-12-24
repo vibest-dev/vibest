@@ -101,6 +101,8 @@ fn main() {
         cx.on_action(|_: &keys::Hide, cx| cx.hide());
         cx.on_action(|_: &keys::HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &keys::ShowAll, cx| cx.unhide_other_apps());
+        cx.on_action(|_: &keys::CloseWindow, cx| cx.hide());
+        cx.on_action(|_: &keys::Restart, cx| cx.restart());
         cx.on_action(|_: &keys::Quit, cx| cx.quit());
         let file = folder.map(|folder| folder.join("state.json"));
         let mut state = file.as_deref().map_or_else(Saved::new, saved::read);
