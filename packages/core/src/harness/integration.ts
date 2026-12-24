@@ -14,6 +14,7 @@ import { alive, Runtimes } from "../runtime/registry.ts"
 import { Session } from "../session.ts"
 import { jsonObject, promptOf, executionEndOf, type ObservedEnd } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
+import { Turns } from "../session/turns.ts"
 import { Harnesses } from "./registry.ts"
 import { limitSeen, Subscriptions } from "./subscriptions.ts"
 
@@ -34,6 +35,7 @@ const make = Effect.gen(function* () {
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
   const subscriptions = yield* Subscriptions.Service
+  const turns = yield* Turns.Service
   const layout = yield* Layout
   const path = yield* Path.Path
 
@@ -184,6 +186,7 @@ const make = Effect.gen(function* () {
       const row = yield* sessionStore.sessionIdentity(sessionId)
 
       if (row === undefined) return `no session ${sessionId}; the tool call is refused.`
+      yield* turns.beforeSaved(sessionId)
 
       return yield* Guard.check(
         {
@@ -226,6 +229,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     Session.node,
     Subscriptions.node,
+    Turns.node,
     PlatformNode.layout,
     PlatformNode.path,
   ],

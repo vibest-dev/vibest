@@ -14,6 +14,7 @@ import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Turns } from "@vibest/core/session/turns"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
@@ -40,6 +41,11 @@ import { Routing } from "./remote.ts"
 
 const LOOKED = {
   why: "says that the user looked at a session, so only the user may call it",
+  actionBy: "user",
+} as const
+
+const RESTORES = {
+  why: "puts files back, over what an agent or a person wrote since, so only the user may call it",
   actionBy: "user",
 } as const
 
@@ -86,6 +92,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const self = yield* Identity.Service
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
+    const turns = yield* Turns.Service
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -118,6 +125,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
     const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
       scope === undefined || scope.session !== undefined ? scope : { remote: scope.remote, project: "" }
+
+    const personSession = (method: MethodOf<"user">, id: string, why?: Parameters<typeof userOnly>[1]) =>
+      userOnly(method, why).pipe(
+        Effect.andThen(reach(method)),
+        Effect.flatMap(({ scope }) => sessionStore.resolveSession(id, byId(scope))),
+        Effect.catchTag("AmbiguousSession", (e) =>
+          Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
+        ),
+      )
 
     const managed = (method: MethodOf<"owner">, input: string) =>
       Effect.gen(function* () {
@@ -548,6 +564,27 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return query.part === undefined
             ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })
             : yield* transcript.part(resolved, query.part)
+        }),
+      )
+      .handle("experimental.session.turns", ({ params: { sessionId }, query }) =>
+        Effect.gen(function* () {
+          const id = yield* personSession("experimental.session.turns", sessionId)
+
+          return pageReply(yield* turns.list(id, yield* pageRequest(query)))
+        }),
+      )
+      .handle("experimental.session.turnDiff", ({ params: { sessionId, executionId } }) =>
+        Effect.gen(function* () {
+          const id = yield* personSession("experimental.session.turnDiff", sessionId)
+
+          return pageReply({ data: yield* turns.diff(id, executionId) })
+        }),
+      )
+      .handle("experimental.session.turnRestore", ({ params: { sessionId }, payload }) =>
+        Effect.gen(function* () {
+          const id = yield* personSession("experimental.session.turnRestore", sessionId, RESTORES)
+
+          return yield* turns.restore(id, payload.executionId ?? null, payload.yes === true)
         }),
       )
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>

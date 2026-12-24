@@ -15,6 +15,7 @@ import (
 
 var groups = map[string][2]string{
 	"issue":     {"The project's numbered issues", "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON"},
+	"turn":      {"What each turn of a session changed", "The turns of a session: what each one changed in the session's folder, and going back to before one. Prints JSON"},
 	"attention": {"The user's queue of decisions, reviews and blockers", "The user's attention queue: decisions, reviews and blockers that need a person. Every open is its own item. Prints JSON"},
 }
 
@@ -437,16 +438,25 @@ func isString(value any) bool {
 	return ok
 }
 
-func endpointRun(endpoint *Endpoint, m *Matches) int {
+func endpointAnswer(endpoint *Endpoint, m *Matches) (endpointRequest, CallerContext, callAnswer, bool) {
 	request, ok := buildRequest(endpoint, m)
 	if !ok {
-		return 1
+		return request, CallerContext{}, callAnswer{}, false
 	}
 	caller, ok := callerOf(m)
 	if !ok {
-		return exitText(noCurrentDir)
+		exitText(noCurrentDir)
+		return request, caller, callAnswer{}, false
 	}
 	got, ok := endpointCall(endpoint, request, caller)
+	return request, caller, got, ok
+}
+
+func endpointRun(endpoint *Endpoint, m *Matches) int {
+	if endpoint.Operation == api.EndpointExperimentalSessionTurnRestore.ID {
+		return turnRestore(endpoint, m, TerminalUI{})
+	}
+	request, _, got, ok := endpointAnswer(endpoint, m)
 	if !ok {
 		return 1
 	}

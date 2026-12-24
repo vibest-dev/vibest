@@ -342,3 +342,54 @@ Claude's transcript is `~/.claude/projects/<worktree path, each character other 
 read along its active branch (a rewound branch is left out; a compaction continues from the record before it). agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
 so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.
+
+## S92. What one turn changed, and going back before it
+
+A turn is one execution of a session, named by the session id and its `executionId`. vibestd saves the files of the
+session's folder when a turn starts and when it ends, for every harness. All three operations are the user's only.
+
+- `vibest turn ls <session>` lists the turns, newest first, with the summary and how many files and lines each one
+  changed. `changes` is null while a turn runs and when no files were saved for it; `failure` says why a turn failed.
+- `vibest turn diff <session> <turn>` prints one patch per file, new files included. While the turn runs it is what
+  changed until now.
+- `vibest turn restore <session> <turn>` puts the files back to what they were before the turn; later turns are undone
+  too. Commits, the branch and the index stay as they are, and the agent is not told. Going back to before a later turn
+  puts its files back again.
+- `vibest turn restore <session>` returns the files to what they were before going back, with everything a person had
+  changed then. The answer of going back names this command in `undo`.
+
+Both name the folder, list every file they would write or remove, mark those that were changed outside the session's
+turns, and ask `[Y/n]`. `--yes` goes on without asking; outside a terminal the command prints the list as JSON and exits 1 without it.
+The operation (`experimental.session.turnRestore`) is the same in two calls: without `yes` it changes nothing and answers
+the list, with `yes` it goes back.
+
+Going back is refused, and no file is changed, while the session is in a turn (`SessionBusy`), and when another session
+worked in the same folder since the turn began (`TurnRestoreRefused`), since its work would be undone too.
+
+Going back writes only files that differ from the state saved just before it, and removes only files that were made since
+the turn began and are in that state. So these stay as they are: a file Git ignores, also one that only a `.gitignore`
+line of the undone turns ignored (it is then an ordinary new file); a file whose changes Git was told not to look at
+(`git update-index --assume-unchanged` or `--skip-worktree`); and a folder with ignored files, or a repository of its own,
+that stands where the turn began with something else, which is then not put back and is named in the list (`left`). A file
+made since the turn began also stays when the `.gitignore` that going back brings back ignores it: the question lists it,
+the answer does not. One kind of ignored file is written over: a file that was not ignored when the turn began. It is
+saved, and listed, as any other.
+
+Going back a second time replaces the state to return to only when a file was changed in between. The earlier state is
+then kept too, but `vibest turn restore` no longer returns to it; the question names the files that only it holds and the
+Git ref that keeps them (`older`), and `git show <ref>:<file>` prints one.
+
+The files are saved as Git objects of the repository itself: a tree with every file Git does not ignore, written through
+an index of vibest's own (`turns.index` in the session's folder of the project), and kept by
+`refs/vibest/turns/<session id>/<turn>/before` and `after`, and, after going back, `back` (the files as going back left
+them), `undone` (the files before it) and `undone-<tree>` (the files before an earlier one). No commit is made, and the
+repository's index, branch and hooks are not touched. Unchanged files take no space. Archiving the session deletes its
+refs, and Git's own `git gc` then removes the objects.
+
+The first tool call of a turn waits up to 1.5 seconds for the files to be saved; when it takes longer the turn runs
+without them and has no diff (`TurnUnavailable`). The same holds for every turn in a folder that is not the top of a Git repository.
+Sessions that share a folder keep their list and diffs, and a diff then holds what every one of them, and the person,
+changed during the turn. The contents of submodules are not saved.
+
+The web app shows the last 20 turns of a session that changed files under its conversation, each opening to its files and
+their lines. It has no button for going back.

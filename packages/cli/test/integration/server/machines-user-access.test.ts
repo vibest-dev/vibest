@@ -114,6 +114,28 @@ describe("the user on A and sessions created on B", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
+  it.effect("the user on A cannot read or go back over the turns of a session another environment started on B", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines()
+      const otherPeers = SessionId.make(newSessionId())
+      const now = yield* Clock.currentTimeMillis
+      yield* b.db.session.insertSession(
+        peerRow(otherPeers, { name: "from-another-a", createdAt: now, lastActiveAt: now }),
+        b.project,
+        { origin: { environmentId: Environment.Id.make(newUuid()), projectId: b.project } },
+      )
+      const params = { sessionId: otherPeers }
+      const asUser = { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }
+
+      for (const call of [
+        a.raw["server.session"]["experimental.session.turns"]({ params, query: {} }),
+        a.raw["server.session"]["experimental.session.turnDiff"]({ params: { ...params, executionId: 1 } }),
+        a.raw["server.session"]["experimental.session.turnRestore"]({ params, payload: {} }),
+      ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>)
+        assert.strictEqual((yield* Effect.flip(withHeaders(call, asUser)))._tag, "SessionNotFound")
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
   it.effect(
     "the user on A in a project lists only the sessions that project started on B, and still gets a B-local session by id",
     () =>

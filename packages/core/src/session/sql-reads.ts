@@ -1,4 +1,5 @@
 import type { Environment } from "@vibest/schema/environment"
+import type { ExecutionOutcome } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
 import { AmbiguousSession, Session, SessionNotFound, RequestConflict } from "@vibest/schema/session"
 import { Effect, Match, Schema } from "effect"
@@ -199,6 +200,32 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
       Effect.map((rows) => rows.map((r) => r.id)),
       Effect.orDie,
     ),
+  ),
+
+  otherWorkInDirectory: Effect.fn("SessionStore.otherWorkInDirectory")((id: string, since: number) =>
+    sql<{ id: string }>`SELECT DISTINCT o.id FROM session s
+        JOIN session o ON o.directory = s.directory AND o.id != s.id
+        JOIN execution e ON e.session_id = o.id
+        WHERE s.id = ${id} AND s.directory != '' AND e.outcome IS NOT 'not_started'
+          AND (e.ended_at IS NULL OR e.ended_at >= ${since})
+        ORDER BY o.id`.pipe(
+      Effect.map((rows) => rows.map((r) => r.id)),
+      Effect.orDie,
+    ),
+  ),
+
+  turns: Effect.fn("SessionStore.turns")((id: string, limit: number, before: number | undefined) =>
+    sql<{
+      executionId: number
+      outcome: typeof ExecutionOutcome.Type | null
+      failure: string | null
+      reply: string | null
+      allocatedAt: number
+      endedAt: number | null
+    }>`SELECT id AS "executionId", outcome, failure, reply, allocated_at, ended_at FROM execution
+        WHERE session_id = ${id} AND outcome IS NOT 'not_started'
+          ${before === undefined ? sql`` : sql`AND id < ${before}`}
+        ORDER BY id DESC LIMIT ${limit}`.pipe(Effect.orDie),
   ),
 
   earlierInDirectory: Effect.fn("SessionStore.earlierInDirectory")((id: string) =>

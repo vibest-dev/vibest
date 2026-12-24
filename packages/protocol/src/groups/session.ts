@@ -36,6 +36,8 @@ import {
   Session,
 } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
+import { Turn } from "@vibest/schema/turn"
+import { Vcs } from "@vibest/schema/vcs"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -69,7 +71,19 @@ const SessionPage = Page("SessionPage", Session.Info, { environments: Schema.Arr
 
 const SessionLog = Page("SessionLog", Event.Stored)
 
-export { SessionLog, SessionPage }
+const TurnPage = Page("TurnPage", Turn.Info)
+
+const TURN_PARAMS = {
+  sessionId: sessionParamHelp,
+  executionId: IntFromQuery.annotateKey({ description: "A turn of the session: its executionId" }),
+}
+
+const TURN_FIELDS = {
+  sessionId: SESSION_ID,
+  executionId: { name: "turn", help: "A turn's executionId, from vibest turn ls", integer: true },
+}
+
+export { SessionLog, SessionPage, TurnPage }
 
 const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.get("session.list", "/api/session", {
@@ -452,6 +466,89 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text or tool output; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
     }),
   ),
+  HttpApiEndpoint.get("experimental.session.turns", "/api/experimental/session/:sessionId/execution", {
+    params: Schema.Struct({ sessionId: sessionParamHelp }),
+    query: Schema.Struct(PageQuery),
+    success: TurnPage,
+    error: [Forbidden, SessionNotFound, InvalidCursor, ...LINE_ERRORS],
+  }).pipe(
+    described("List the turns of a session, newest first, with what each one changed", "user", {
+      description:
+        "A turn is one execution of the session. changes counts what changed in the session's folder between the start and the end of the turn, new files included and files Git ignores left out.",
+      cli: {
+        command: "turn ls",
+        brief: "A session's turns, newest first, with how much each one changed",
+        about:
+          "A session's turns, newest first, with how much each one changed in the session's folder. changes is null while a turn runs and when no files were saved for it",
+        args: ["sessionId"],
+        fields: { sessionId: SESSION_ID, ...PAGE_FIELDS },
+        output: "page",
+      },
+    }),
+  ),
+  HttpApiEndpoint.get(
+    "experimental.session.turnDiff",
+    "/api/experimental/session/:sessionId/execution/:executionId/diff",
+    {
+      params: Schema.Struct(TURN_PARAMS),
+      success: Page("TurnDiffPage", Vcs.FileDiff),
+      error: [Forbidden, SessionNotFound, Turn.TurnNotFound, Turn.TurnUnavailable, ...LINE_ERRORS],
+    },
+  ).pipe(
+    described("The changes of one turn as one patch per file", "user", {
+      description: "From the start of the turn to its end, or to now while it runs.",
+      cli: {
+        command: "turn diff",
+        brief: "What one turn changed, as one patch per file",
+        about:
+          "What changed in the session's folder during one turn, as one patch per file, new files included. While the turn runs it is what changed until now",
+        args: ["sessionId", "executionId"],
+        fields: TURN_FIELDS,
+        output: "page",
+      },
+    }),
+  ),
+  HttpApiEndpoint.post("experimental.session.turnRestore", "/api/experimental/session/:sessionId/restore", {
+    params: Schema.Struct({ sessionId: sessionParamHelp }),
+    payload: Turn.RestoreInput,
+    success: Turn.Restore,
+    error: [
+      Forbidden,
+      SessionNotFound,
+      SessionBusy,
+      Turn.TurnNotFound,
+      Turn.TurnUnavailable,
+      Turn.TurnRestoreRefused,
+      ...LINE_ERRORS,
+    ],
+  })
+    .middleware(AdmissionMiddleware)
+    .pipe(
+      described("Put the files of a session's folder back to before a turn", "user", {
+        description:
+          "Without yes no file is changed: the answer lists the files that going back would write or remove, and marks those changed outside the session's turns. With yes it goes back. Later turns are undone too. Without executionId the files return to what they were before the last going back. Commits, the branch and the index stay as they are, and so does a file that is not in the saved states, such as one Git ignores. Refused while the session is in a turn, and when another session worked in the folder since.",
+        cli: {
+          command: "turn restore",
+          brief: "Put a session's files back to before a turn",
+          about:
+            "Put the files of the session's folder back to what they were before a turn; later turns are undone too. Without a turn, return the files to what they were before you went back. It lists the files it would write or remove and asks first; outside a terminal it changes nothing without --yes. Commits, the branch, the index and files Git ignores stay as they are. The agent is not told",
+          args: ["sessionId", "executionId"],
+          fields: {
+            sessionId: SESSION_ID,
+            executionId: {
+              name: "turn",
+              help: "A turn's executionId, from vibest turn ls; without it, return from the last going back",
+              integer: true,
+            },
+            yes: {
+              help: "Go back without asking",
+              default: false,
+            },
+          },
+          output: "object",
+        },
+      }),
+    ),
 )
 
 export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

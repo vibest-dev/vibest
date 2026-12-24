@@ -6,6 +6,8 @@ import { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import type { AgentStatus, Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
+import type { Turn } from "@vibest/schema/turn"
+import type { Vcs } from "@vibest/schema/vcs"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
@@ -253,6 +255,35 @@ export const makeDemo = () => {
     },
   ]
 
+  const TURN: Turn.Info = {
+    executionId: 1,
+    allocatedAt: now - 9 * MINUTE,
+    endedAt: now - 6 * MINUTE,
+    outcome: "completed",
+    failure: null,
+    summary: "The live state now survives a reconnect.",
+    changes: { fileCount: 2, additions: 4, deletions: 1 },
+  }
+
+  const TURN_DIFF: readonly Vcs.FileDiff[] = [
+    {
+      file: "packages/app-api/src/live.ts",
+      status: "modified",
+      additions: 2,
+      deletions: 1,
+      patch:
+        '@@ -84,3 +84,4 @@\n   private async reconnect() {\n-    this.state = empty\n+    this.note = "Reconnecting"\n+    await this.replay()\n   }\n',
+    },
+    {
+      file: "packages/app-api/test/reconnect.test.ts",
+      status: "added",
+      additions: 2,
+      deletions: 0,
+      patch:
+        '@@ -0,0 +1,2 @@\n+import { LiveStore } from "@vibest/app-api/live"\n+import { expect, it } from "vitest"\n',
+    },
+  ]
+
   const runnerSteps = [
     "Read the live store and the reconnect loop",
     "Wrote a failing test for a dropped stream",
@@ -495,6 +526,11 @@ export const makeDemo = () => {
   const experimentalRoute = (path: string, query: URLSearchParams): readonly [number, object] | null => {
     if (/^\/api\/experimental\/attention\/[^/]+\/ui$/.test(path))
       return [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
+
+    const turns = /^\/api\/experimental\/session\/([^/]+)\/execution(\/1\/diff)?$/.exec(path)
+
+    if (turns !== null)
+      return [200, page<object>(turns[1] !== DEMO.runner ? [] : turns[2] === undefined ? [TURN] : TURN_DIFF)]
 
     const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
 

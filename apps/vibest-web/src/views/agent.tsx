@@ -67,6 +67,7 @@ import {
   useProjectData,
 } from "./project-data.ts"
 import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
+import { TurnChanges } from "./turn-changes.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -657,6 +658,7 @@ function Conversation({
   return (
     <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
       {chat.body}
+      <TurnChanges where={where} />
     </ChatView>
   )
 }
