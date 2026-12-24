@@ -7,11 +7,13 @@
 use std::rc::Rc;
 
 use rune::{El, TextStyle, Tx, col, row, rule, text};
+use rune_kit::headless::select_option_key;
 use rune_kit::{Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption, Switch};
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
 use vibest_ui::icons;
+use vibest_ui::look::for_list;
 use vibest_ui::parts::icon_button;
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION};
 use vibest_ui::theme::Palette;
@@ -108,7 +110,7 @@ impl Row {
     /// The open list of its values, over the window.
     pub fn open_list(self, app: &App, k: &Kit, over: &mut Vec<El>) {
         if let Control::List { chosen, names, choose } = self.control {
-            list(app, (&self.key, &self.title), &chosen, &names(app), choose).build_overlay(k, over);
+            list(app, (&self.key, &self.title), &chosen, &names(app), choose).build_overlay(&for_list(k), over);
         }
     }
 }
@@ -257,7 +259,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
 }
 
 fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], choose: Choose) -> Select {
-    let of = key.to_string();
+    let (of, now) = (key.to_string(), select_option_key(key, chosen));
     Select::options(key, names.iter().map(|name| SelectOption::new(name, name)))
         .label(title)
         .appearance(SelectAppearance::Field)
@@ -266,12 +268,16 @@ fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], c
         .current(Some(chosen))
         .current_label(Some(chosen))
         .open(app[&OPEN].list.as_deref() == Some(key))
-        .on_toggle(move |app: &mut App| {
+        .on_toggle_tx(move |app: &mut App, tx: &mut Tx| {
             let list = &mut app[&OPEN].list;
             *list = match list.take() {
                 Some(open) if open == of => None,
                 _ => Some(of.clone()),
             };
+            // Shown from the start: the first arrow would only show which row has the keyboard.
+            if list.is_some() {
+                tx.focus(now.clone(), true);
+            }
         })
         .on_close(|app: &mut App| app[&OPEN].list = None)
         .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| {

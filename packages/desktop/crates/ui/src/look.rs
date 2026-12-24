@@ -127,6 +127,14 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
     })
 }
 
+/// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit gives
+/// it the fill of what is under the pointer, which is faint here.
+pub fn for_list(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.c.hover = k.c.pressed;
+    k
+}
+
 /// Rune's kit in the colours, sizes and times of the client. What floats covers this much of what is behind it.
 fn kit(p: &Palette, cover: f32) -> Kit {
     let seed = PaletteSeed {
@@ -194,7 +202,7 @@ fn kit(p: &Palette, cover: f32) -> Kit {
     m.popup_row = Some(PopupRowMetrics {
         height: MENU_ROW,
         radius: RADIUS_SMALL,
-        selected_fill: Some(p.selected),
+        selected_fill: None,
     });
     m.popup_backdrop = Some(match cover < 1.0 {
         true => PopupBackdrop::frosted(BLUR, cover),
