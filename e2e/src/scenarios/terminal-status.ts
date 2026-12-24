@@ -9,6 +9,7 @@ import { Predicate, type Schema } from "effect"
 import type { Check } from "../check.ts"
 import { heldReplies, sseHeaders } from "../fake-model.ts"
 import { followingText } from "../live-text.ts"
+import { sessionChat } from "../session-chat.ts"
 import { binary, checkout, expect, needs, row, rows, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { inboxRows } from "./delivery.ts"
@@ -318,7 +319,9 @@ const piWorker = async (
   model: ReturnType<typeof fakeModel>,
   worker: (harness: string, flags: Array<string>) => Promise<string>,
 ) => {
-  const folder = await piShadow(path.join(w.root, "pi-status"), "first-run", { fake: { baseUrl: model.url + "/v1" } })
+  const folder = await piShadow(path.join(w.root, "pi-status"), "first-run", {
+    fake: { baseUrl: model.url + "/v1", models: ["m", "m2"] },
+  })
 
   return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
 }
@@ -607,6 +610,149 @@ const checks: ReadonlyArray<Check> = [
           expect(whole === "WRITTEN-one,SEND-NOW,WRITTEN-two", `the transcript: ${whole}`)
           expect(executions() === "completed", `the executions: ${executions()}`)
         })
+      }),
+  },
+  {
+    id: "S98",
+    title:
+      "a real Claude (fake model) reports its model, how full its context is and its commands; a new effort and a new model given through the api are what it goes on with, and Claude keeps the model as the person's default; a model the person's own hook refuses fails with that reason; a command given while Claude works runs after the turn",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S98", "claude", async ({ env, model, worker }) => {
+        const settings = path.join(w.config.claude, "settings.json")
+        const kept = async () => JSON.parse(await fs.readFile(settings, "utf8")) as Schema.JsonObject
+        const switches = path.join(w.root, "switches")
+
+        const refusal = {
+          type: "command",
+          command: `tee -a '${switches}' | grep -q '"requested_model": *"sonnet"' || exit 0; echo 'not on this machine' >&2; exit 2`,
+        }
+
+        await fs.writeFile(
+          settings,
+          JSON.stringify({
+            ...(await kept()),
+            hooks: { PreModelSwitch: [{ hooks: [refusal] }] },
+          }),
+        )
+        await fs.mkdir(path.join(w.config.claude, "commands"), { recursive: true })
+        await fs.writeFile(path.join(w.config.claude, "commands/again.md"), "Say it again.")
+
+        const claude = await worker("claude")
+        const at = { cwd: w.repository, env }
+        const chat = sessionChat(w, claude, at)
+        await model.next("ready")
+
+        const first = await chat.until(
+          "what Claude runs with",
+          (known) => known.model !== null && known.context !== null && known.commands.length > 0,
+        )
+
+        const listed = await w.json<{ data: ReadonlyArray<{ modelId: string }> }>(
+          ["api", "harness.models", "--harness", "claude"],
+          at,
+        )
+
+        await w.writeEvidence(path.join(evidence, "S98-chat.json"), JSON.stringify({ first, listed }, null, 2))
+        expect(first.changes === "default", `a change reaches: ${first.changes}`)
+        expect(
+          first.commands.some(({ name }) => name === "again") && first.terminalCommands.includes("model"),
+          "the chat offers the person's command and leaves /model to its menu",
+        )
+
+        const pick = (name: string) =>
+          chat.outcome({
+            type: "model",
+            provider: null,
+            model: listed.data.find(({ modelId }) => modelId.includes(name))?.modelId ?? name,
+          })
+
+        const record = chat.recorder(path.join(evidence, "S98-changes.json"))
+
+        const printed = async () => {
+          const projects = path.join(w.config.claude, "projects")
+          const files = (await fs.readdir(projects, { recursive: true })).filter((file) => file.endsWith(".jsonl"))
+          const texts = await Promise.all(files.map((file) => fs.readFile(path.join(projects, file), "utf8")))
+
+          return { rows: texts.flatMap((text) => text.split("\n").filter((row) => row.includes("local-command"))) }
+        }
+
+        const effort = await record("effort", chat.outcome({ type: "effort", effort: "low" }))
+        await chat.until("the new effort", (now) => now.effort === "low")
+        const haiku = await record("haiku", pick("haiku"))
+        await record(
+          "switches",
+          fs.readFile(switches, "utf8").then((asked) => ({ asked })),
+        )
+        await chat.until("the new model", (now) => now.model?.model.includes("haiku") === true)
+        const sonnet = await record("sonnet", pick("sonnet"))
+        await record("printed", printed())
+        const after = await chat.until("the model Claude stays on", (now) => now.model !== null)
+        const saved = await record("saved", kept())
+
+        await w.ok(["send", claude, "--", "Go on."], at)
+        await until("Claude at work", () => model.waiting.length > 0, 30_000)
+        const asked = model.stages.at(-1)?.event
+
+        const command = await record(
+          "command",
+          chat.afterTurn({ type: "command", name: "again", args: "" }, () => model.next("on the new model")),
+        )
+
+        await model.next("the command ran")
+        expect(effort?.status === "done" && haiku?.status === "done", "the changes are done")
+        expect(
+          sonnet?.status === "failed" && sonnet.text?.includes("not on this machine") === true,
+          `the refused model: ${JSON.stringify(sonnet)}`,
+        )
+        expect(after.model?.model.includes("haiku") === true, `Claude left its model: ${JSON.stringify(after.model)}`)
+        expect(JSON.stringify(saved.model).includes("haiku"), "Claude did not keep the model as the default")
+        expect(asked?.includes("haiku") === true, `the next turn: ${asked}`)
+        expect(command?.status === "done", `the command after the turn: ${JSON.stringify(command)}`)
+      }),
+  },
+  {
+    id: "S98-pi",
+    covers: ["S98"],
+    title:
+      "a real Pi (fake model) reports its model and its commands; compacting a conversation that is too short fails with Pi's reason; a model given through the api is what it goes on with, and a skill given while Pi works reaches the model after the turn",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S98-pi", "pi", async ({ env, model, worker }) => {
+        const pi = await piWorker(w, model, worker)
+        const at = { cwd: w.repository, env }
+        const chat = sessionChat(w, pi, at)
+        await model.next("ready")
+
+        const first = await chat.until(
+          "what Pi runs with",
+          (known) => known.model?.model === "m" && known.commands.some(({ name }) => name.startsWith("skill:")),
+        )
+
+        await w.writeEvidence(path.join(evidence, "S98-pi-chat.json"), JSON.stringify(first, null, 2))
+        expect(first.changes === "session", `a change reaches: ${first.changes}`)
+
+        const record = chat.recorder(path.join(evidence, "S98-pi-changes.json"))
+        const compact = await record("compact", chat.outcome({ type: "command", name: "compact", args: "" }))
+        const changed = await record("changed", chat.outcome({ type: "model", provider: "fake", model: "m2" }))
+        await chat.until("the new model", (known) => known.model?.model === "m2")
+
+        await w.ok(["send", pi, "--", "Go on."], at)
+        await until("Pi at work", () => model.waiting.length > 0, 30_000)
+        const name = first.commands.find((command) => command.name.startsWith("skill:"))!.name
+
+        const skill = await record(
+          "skill",
+          chat.afterTurn({ type: "command", name, args: "" }, () => model.next("on the new model")),
+        )
+
+        await model.next("the skill is read")
+
+        const asked = model.stages.filter(({ event }) => event.startsWith("model waiting")).map(({ event }) => event)
+        expect(
+          compact?.status === "failed" && compact.text?.includes("compact") === true,
+          `compacting a short conversation: ${JSON.stringify(compact)}`,
+        )
+        expect(changed?.status === "done" && skill?.status === "done", "the model and the skill are done")
+        expect(asked.slice(-2).join() === "model waiting m2,model waiting m2", `the turns: ${asked.join()}`)
       }),
   },
 ]

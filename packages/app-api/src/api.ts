@@ -10,11 +10,12 @@ import { SessionGroup } from "@vibest/protocol/groups/session"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
+import type { Chat } from "@vibest/schema/chat"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Request } from "@vibest/schema/request"
-import type { Delivery, Session } from "@vibest/schema/session"
+import type { Delivery, HarnessModel, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
@@ -186,6 +187,16 @@ export interface AnswerRequest extends SessionRequest {
   readonly answer: Request.Answer
 }
 
+export interface ControlRequest extends SessionRequest {
+  readonly control: Chat.Control
+}
+
+export interface ModelsRequest {
+  readonly harness: string
+  readonly provider: string | null
+  readonly environmentId: string
+}
+
 export interface AutomationRequest {
   readonly automationId: string
   readonly environmentId: string
@@ -348,6 +359,30 @@ export const promiseApi = (
             payload: answer,
           }),
         ).pipe(on(target(environmentId))),
+      ),
+    chat: ({ sessionId, environmentId }: SessionRequest): Promise<Chat.Info> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.chat"]({ params: { sessionId } }),
+        ).pipe(on(target(environmentId))),
+      ),
+    control: ({ sessionId, environmentId, control }: ControlRequest): Promise<Chat.Asked> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.control"]({ params: { sessionId }, payload: control }),
+        ).pipe(on(target(environmentId))),
+      ),
+    models: ({ harness, provider, environmentId }: ModelsRequest): Promise<readonly HarnessModel[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.harness"]["harness.models"]({
+            params: { harness },
+            query: provider === null ? {} : { provider },
+          }),
+        ).pipe(
+          Effect.map(({ data }) => data),
+          on(target(environmentId)),
+        ),
       ),
     stopSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
       run(
