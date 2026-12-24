@@ -60,7 +60,10 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 
 /// The page of the tab that is open. None for a page of another feature, which the window knows.
 pub fn page(app: &App, cx: &mut Cx<App>) -> Option<El> {
-    let tab = panel_child(&app[&STORE].panel().active);
+    let tab = match &app[&STORE].panel().active {
+        PanelItem::Tab(tab) => *tab,
+        file => panel_child(file),
+    };
     let page = match tab {
         PanelTab::Overview => overview::view(app, cx),
         PanelTab::Agents => agents::view(app, cx),
@@ -113,6 +116,9 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let strip = row()
         .key(STRIP)
         .role("tablist")
+        .label("Panel tabs")
+        .focus_group()
+        .no_focus_follows()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
@@ -255,7 +261,8 @@ fn ink(words: El, is_on: bool, p: &Palette) -> El {
 
 /// A tab's look. The mark is under the one of the row that is selected.
 fn look(tab: El, is_on: bool, p: &Palette) -> El {
-    let tab = tab.role("tab").a11y_selected(is_on).radius(RADIUS).hover_group();
+    let tab = tab.role("tab").focusable(true).focus_selected(is_on);
+    let tab = tab.preserve_focus_on_press(true).radius(RADIUS).hover_group();
     if is_on { tab } else { tab.hover_fill(p.hover) }
 }
 
@@ -375,6 +382,7 @@ fn close_slot(item: &PanelItem, name: &str, count: usize, closable: bool, k: &Ki
             .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
             .build(k)
             .key(format!("{name}-close"))
+            .focus_group_item(false)
             .group_opacity(0.0, 1.0)
             .absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0)
     });

@@ -352,7 +352,7 @@ fn list(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
             rows.extend(group.rows.iter().map(|row| card(&app[&ISSUES], row, false, k, p)));
         }
     }
-    scrolls(col().key("issues-list").gap(LIST_GAP).children(rows), k)
+    scrolls(col().key("issues-list").label("Issues").gap(LIST_GAP).children(rows), k)
 }
 
 fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
@@ -361,6 +361,7 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
         let cards = group.rows.iter().map(|row| card(&app[&ISSUES], row, true, k, p));
         let cards = col()
             .key(format!("issues-cards-{}", group.status))
+            .label(issue_label(group.status))
             .w_full()
             .shrink()
             .min_h(0.0)
@@ -383,6 +384,7 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
     });
     row()
         .key("issues-board")
+        .label("Issues")
         .w_full()
         .grow(1.0)
         .shrink()

@@ -56,6 +56,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let page = col()
         .key("overview")
+        .label("Overview")
         .padding(PANEL_INSET)
         .gap(SECTION_GAP)
         .child(context_section(app, data, disconnected, &p))
