@@ -465,7 +465,7 @@ impl Render for PanelTabs {
         let (chat, full) = (mode == PanelMode::Chat, mode.is_full());
         let (project, title) = store
             .group()
-            .map(|group| (group.key.clone(), group.label.clone()))
+            .map(|group| (group.key.clone(), group.full_name()))
             .unwrap_or_default();
         let offered = offered(store);
         let open: Vec<PanelTab> = panel
