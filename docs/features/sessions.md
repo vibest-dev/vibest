@@ -157,8 +157,10 @@ and refuses an unknown ID.
 
 When the session recorded its process tree and every process in it has exited, git state alone decides whether its
 worktree is removed; another process working there does not keep it. A process of that tree that still runs keeps the
-worktree and is named as the reason. Only a session with no recorded process tree falls back to the working-directory
-check: any process working in the worktree keeps it and is named as the reason.
+worktree and is named as the reason. When the terminal stays because a person typed `vibest` in it (herdr-core.md S68),
+its shell is not part of that tree; what the harness started there is, and vibest waits for it and sends it no signal.
+Only a session with no recorded process tree falls back to the working-directory check: any process working in the
+worktree keeps it and is named as the reason.
 
 ## S41. Who started a session
 

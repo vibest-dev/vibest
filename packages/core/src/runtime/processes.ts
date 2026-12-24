@@ -57,7 +57,7 @@ export interface Interface {
   readonly terminate: (pid: number) => Effect.Effect<"sent" | "denied">
   readonly signalGroup: (pid: number, signal: GroupSignal) => Effect.Effect<void>
   readonly cwdUsers: (dirs: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<number> | undefined>
-  readonly tree: (root: number) => Effect.Effect<ReadonlyArray<number> | undefined>
+  readonly tree: (root: number) => Effect.Effect<SessionTree | undefined>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Processes") {}
@@ -162,7 +162,12 @@ export const parseProcessTable = (stdout: string): ReadonlyArray<ProcessRow> => 
   return rows
 }
 
-export const sessionTree = (root: number, rows: ReadonlyArray<ProcessRow>): ReadonlyArray<number> => {
+export interface SessionTree {
+  readonly harness: ReadonlyArray<number>
+  readonly shell: number | undefined
+}
+
+export const sessionTree = (root: number, rows: ReadonlyArray<ProcessRow>): SessionTree => {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   const children = new Map<number, Array<number>>()
 
@@ -174,23 +179,22 @@ export const sessionTree = (root: number, rows: ReadonlyArray<ProcessRow>): Read
   }
 
   const seen = new Set<number>()
-  const out: Array<number> = []
+  const harness: Array<number> = []
 
   const walk = (pid: number) => {
     if (!validPid(pid) || seen.has(pid)) return
     seen.add(pid)
-    out.push(pid)
+    harness.push(pid)
 
     for (const child of children.get(pid) ?? []) walk(child)
   }
 
   walk(root)
-  const shell = byPid.get(byPid.get(root)?.ppid ?? -1)
+  const above = byPid.get(byPid.get(root)?.ppid ?? -1)
 
-  if (shell !== undefined && shell.pid > 1 && SHELLS.has(commandName(shell.command)) && !seen.has(shell.pid))
-    out.push(shell.pid)
+  const isShell = above !== undefined && above.pid > 1 && SHELLS.has(commandName(above.command)) && !seen.has(above.pid)
 
-  return out
+  return { harness, shell: isShell ? above.pid : undefined }
 }
 
 export const cwdHolders = (

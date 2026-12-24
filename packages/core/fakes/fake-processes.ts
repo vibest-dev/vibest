@@ -9,7 +9,7 @@ export class FakeProcesses extends Context.Service<
     readonly trackRunning: (pid: number) => Effect.Effect<void>
     readonly untrackRunning: (pid: number) => Effect.Effect<void>
     readonly setCwdUsers: (users: ReadonlyArray<number> | undefined) => Effect.Effect<void>
-    readonly setTree: (root: number, pids: ReadonlyArray<number> | undefined) => Effect.Effect<void>
+    readonly setTree: (root: number, harness: ReadonlyArray<number> | undefined, shell?: number) => Effect.Effect<void>
     readonly probed: Effect.Effect<ReadonlyArray<number>>
     readonly signaled: Effect.Effect<ReadonlyArray<number>>
     readonly setSignalDenied: (denied: boolean) => Effect.Effect<void>
@@ -33,7 +33,7 @@ export class FakeProcesses extends Context.Service<
       const states = yield* Ref.make(HashMap.empty<number, Liveness>())
       const running = yield* Ref.make(HashMap.empty<number, true>())
       const users = yield* Ref.make<ReadonlyArray<number> | undefined>([])
-      const trees = yield* Ref.make(HashMap.empty<number, ReadonlyArray<number> | undefined>())
+      const trees = yield* Ref.make(HashMap.empty<number, Processes.SessionTree | undefined>())
       const cwdDelay = yield* Ref.make<Duration.Input>(0)
       const listings = yield* Ref.make(0)
       const probed = yield* Ref.make<ReadonlyArray<number>>([])
@@ -66,7 +66,8 @@ export class FakeProcesses extends Context.Service<
         trackRunning: (pid) => Ref.update(running, HashMap.set(pid, true)),
         untrackRunning: (pid) => Ref.update(running, HashMap.remove(pid)),
         setCwdUsers: (u) => Ref.set(users, u),
-        setTree: (root, pids) => Ref.update(trees, HashMap.set(root, pids)),
+        setTree: (root, harness, shell) =>
+          Ref.update(trees, HashMap.set(root, harness === undefined ? undefined : { harness, shell })),
         cwdListings: Ref.get(listings),
         probed: Ref.get(probed),
         signaled: Ref.get(signaled),
@@ -137,7 +138,10 @@ export class FakeProcesses extends Context.Service<
 
               return yield* Ref.get(users)
             }),
-          tree: (root) => Ref.get(trees).pipe(Effect.map((m) => Option.getOrElse(HashMap.get(m, root), () => [root]))),
+          tree: (root) =>
+            Ref.get(trees).pipe(
+              Effect.map((m) => Option.getOrElse(HashMap.get(m, root), () => ({ harness: [root], shell: undefined }))),
+            ),
         }),
       })
     }),

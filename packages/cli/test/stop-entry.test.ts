@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
 import { processesOn, TEST_HERDR } from "@vibest/cli/fakes/fakes"
-import { asCli, client, test } from "@vibest/cli/fakes/rpc-helpers"
+import { asCli, asEntry, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { Bus, TerminalExited } from "@vibest/core/bus"
 import { harnessIdOf, placedTerminal, runtimeOf, terminalOf } from "@vibest/core/database/rows"
 import { rootPending, projectOf } from "@vibest/core/fakes/directory"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
-import { until, untilVirtual } from "@vibest/core/fakes/observe"
+import { joinVirtual, until, untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Processes } from "@vibest/core/runtime/processes"
@@ -398,7 +398,7 @@ describe("the terminal a person typed vibest in stays theirs when the session's 
     "vibest archive: the terminal is kept and the answer says so, though its shell still runs",
     Effect.gen(function* () {
       const s = yield* workingPiRoot
-      yield* s.processes.setTree(HARNESS, [HARNESS, 4000])
+      yield* s.processes.setTree(HARNESS, [HARNESS], 4000)
       yield* s.processes.set(4000, "alive")
 
       const out = yield* s.c["server.session"]["session.archive"]({
@@ -410,6 +410,68 @@ describe("the terminal a person typed vibest in stays theirs when the session's 
       assert.include(out.reasons.join("\n"), "stays open")
       assert.deepStrictEqual(yield* s.processes.signaled, [HARNESS])
       yield* leftOpen(s)
+    }),
+  )
+
+  test(
+    "vibest archive of a session vibest run started and a person took over with --resume: what its agent left running is waited for, named and never signalled, and keeps the worktree; their shell does not",
+    Effect.gen(function* () {
+      yield* refuseRealKills
+      const sessionStore = yield* SessionStore.Service
+      const herdr = yield* FakeRuntime
+      const processes = yield* FakeProcesses
+      const repo = yield* makeRepository
+      const raw = yield* client
+      const spawner = yield* asEntry(raw, repo)
+      const c = yield* asCli(raw, repo)
+
+      const takenOver = (terminal: string, harness: number) =>
+        Effect.gen(function* () {
+          const ran = yield* spawner["server.session"]["session.run"]({
+            payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
+          })
+
+          const id = Session.Id.make(ran.sessionId)
+          yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+          yield* sessionStore.endProcess(id, "exited")
+          yield* herdr.seedAgent(terminal)
+          const [tool, shell] = [harness + 1, harness + 2]
+          yield* processes.setTree(harness, [harness, tool], shell)
+
+          for (const pid of [harness, tool, shell]) yield* processes.set(pid, "alive")
+
+          yield* c["server.session"]["session.claim"]({
+            headers: {},
+            payload: { sessionId: id, runtime: TEST_HERDR, terminal: { id: terminal }, pid: harness },
+          })
+
+          return {
+            id,
+            tool,
+            archive: c["server.session"]["session.archive"]({ params: { sessionId: id }, payload: { yes: true } }),
+          }
+        })
+
+      const staying = yield* takenOver("test/p8", 6000)
+      const kept = yield* joinVirtual(staying.archive)
+      assert.deepInclude(kept, { pane: "kept", processes: "alive", worktree: "kept" })
+      assert.include(
+        kept.reasons.join("\n"),
+        `process ${staying.tool} of ${staying.id} still runs after its harness exited`,
+      )
+
+      const leaving = yield* takenOver("test/p9", 7000)
+      const archiving = yield* Effect.forkChild(leaving.archive)
+      yield* untilVirtual(processes.probed, (probed) => probed.includes(leaving.tool))
+      yield* processes.set(leaving.tool, "exited")
+      assert.deepInclude(yield* joinVirtual(Fiber.join(archiving)), {
+        pane: "kept",
+        processes: "exited",
+        worktree: "removed",
+      })
+
+      assert.deepStrictEqual(yield* processes.signaled, [6000, 7000])
+      assert.strictEqual(yield* processes.cwdListings, 0)
     }),
   )
 })

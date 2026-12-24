@@ -504,7 +504,7 @@ describe.concurrent("Processes", () => {
     )
   })
 
-  it("the session tree is the recorded process, its children and the shell that started it, not that shell's other children or a process outside it", () => {
+  it("the session tree is the recorded process and its children, and apart from them the shell that started it, not that shell's other children or a process outside it", () => {
     const rows = parseProcessTable(
       [
         "  10  1 herdr",
@@ -516,26 +516,23 @@ describe.concurrent("Processes", () => {
       ].join("\n"),
     )
 
-    assert.deepStrictEqual(
-      sessionTree(30, rows).toSorted((a, b) => a - b),
-      [20, 30, 31],
-    )
+    assert.deepStrictEqual(sessionTree(30, rows), { harness: [30, 31], shell: 20 })
     assert.deepStrictEqual(
       sessionTree(30, [
         { pid: 30, ppid: 1, command: "node" },
         { pid: 99, ppid: 1, command: "other" },
       ]),
-      [30],
+      { harness: [30], shell: undefined },
     )
     assert.deepStrictEqual(
       sessionTree(30, [
         { pid: 8, ppid: 1, command: "herdr" },
         { pid: 30, ppid: 8, command: "node" },
         { pid: 31, ppid: 30, command: "sleep" },
-      ]).toSorted((a, b) => a - b),
-      [30, 31],
+      ]),
+      { harness: [30, 31], shell: undefined },
     )
-    assert.deepStrictEqual(sessionTree(30, []), [30])
+    assert.deepStrictEqual(sessionTree(30, []), { harness: [30], shell: undefined })
     assert.deepStrictEqual(parseProcessTable("not a process table\n  1 0\n"), [])
   })
 

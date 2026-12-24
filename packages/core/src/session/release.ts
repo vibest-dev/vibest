@@ -180,7 +180,10 @@ export const make = Effect.fnUntraced(function* (endTerminal: Launcher.Interface
       const running = validPid(harnessPid) ? yield* processes.tree(harnessPid) : undefined
 
       const pane = yield* closeTerminal()
-      const owned = pane === "left" ? undefined : running
+
+      const owned =
+        pane === "left" || running?.shell === undefined ? running?.harness : [...running.harness, running.shell]
+
       const survivors: Array<number> = []
 
       if (pane !== "kept" && owned !== undefined) {
@@ -222,7 +225,9 @@ export const make = Effect.fnUntraced(function* (endTerminal: Launcher.Interface
       const processState: ProcessState = pane === "kept" ? "unknown" : ownState()
 
       if (survivors.length > 0)
-        reasons.push(`process ${survivors.join(", ")} of ${id} still runs after its terminal closed`)
+        reasons.push(
+          `process ${survivors.join(", ")} of ${id} still runs after its ${pane === "left" ? "harness exited" : "terminal closed"}`,
+        )
 
       if (pane !== "kept" && exitedAt(session) === null) {
         yield* sessionStore.endProcess(id, "archived")
