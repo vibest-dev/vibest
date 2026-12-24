@@ -328,6 +328,8 @@ fn palette(folder: Option<&Path>, name: &str, mode: &Palette, settings: &Setting
 
 #[cfg(test)]
 mod tests {
+    use rune::Color;
+
     use super::*;
 
     fn files(folder: &Path) -> Files {
@@ -335,10 +337,58 @@ mod tests {
         Files::new(Some(folder.into()), &Work::new(runtime, Arc::new(|| {})))
     }
 
+    /// An empty folder of the person's for one test.
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("vibest-client-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join(THEMES)).unwrap();
+        folder
+    }
+
+    #[tokio::test]
+    async fn a_file_changed_by_an_editor_is_read_again() {
+        let folder = folder("edited");
+        let mut files = files(&folder);
+        let read = async {
+            while files.settings().zoom != 1.3 {
+                std::fs::write(folder.join(SETTINGS), r#"{ "zoom": 1.3 }"#).unwrap();
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                if files.has_news() {
+                    files.poll();
+                }
+            }
+        };
+        let read = tokio::time::timeout(std::time::Duration::from_secs(10), read).await;
+        read.expect("nobody read the file again");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_theme_file_and_single_colours_change_the_palette() {
+        let folder = folder("theme");
+        let mine = r##"{ "background": "#101010", "colors": { "muted": "#80808080" } }"##;
+        std::fs::write(folder.join(THEMES).join("mine.json"), mine).unwrap();
+        let chosen = r##"{ "theme": "mine", "colors": { "border": "#ff0000" } }"##;
+        std::fs::write(folder.join(SETTINGS), chosen).unwrap();
+        let files = files(&folder);
+        assert_eq!(files.mistakes(), [""; 0]);
+        let p = files.dark();
+        assert_eq!(
+            (p.background, p.muted, p.border, p.foreground),
+            (
+                Color::srgb(0x101010),
+                Color::srgba(0x80808080),
+                Color::srgb(0xff0000),
+                theme::DARK.foreground
+            )
+        );
+        assert!(files.themes_like(p).contains(&"mine".to_string()));
+        assert!(!files.themes_like(&theme::LIGHT).contains(&"mine".to_string()));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[tokio::test]
     async fn a_file_with_a_mistake_is_kept_and_named() {
-        let folder = std::env::temp_dir().join(format!("vibest-client-files-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = folder("mistake");
         std::fs::write(folder.join(SETTINGS), r#"{ "zoom": 1.2 }"#).unwrap();
         std::fs::write(folder.join(KEYS), r#"{ "cmd-k": "tab.next" }"#).unwrap();
         let mut now = files(&folder);

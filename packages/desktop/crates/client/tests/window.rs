@@ -88,6 +88,28 @@ async fn the_window_comes_back_as_it_was() {
 }
 
 #[tokio::test]
+async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
+    let mut store = store().await;
+    let first = store.groups()[0].key.clone();
+    let file = json!({
+        "page": { "project": first },
+        "tabs": store.saved()["tabs"],
+        "splits": store.saved()["splits"],
+        "panels": store.saved()["panels"],
+        "panelMode": "hidden",
+        "mainShare": 0.5,
+        "sidebarOpen": false,
+        "sidebarWidth": 300.0,
+        "agentFolds": { "a": true },
+        "of a later version": [1],
+    });
+    store.restore(file.as_object().unwrap().clone());
+    assert_eq!(store.page(), &Page::Project(first));
+    assert!(!store.sidebar_open());
+    assert_eq!(Value::Object(store.saved()), file);
+}
+
+#[tokio::test]
 async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
     let (work, woken) = work();
     let exec = Exec::played(&json!([

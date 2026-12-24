@@ -21,5 +21,8 @@ vibest-state.workspace = true
 vibest-terminal.workspace = true
 vibest-ui.workspace = true
 
+[dev-dependencies]
+rune.workspace = true
+
 [lints]
 workspace = true
