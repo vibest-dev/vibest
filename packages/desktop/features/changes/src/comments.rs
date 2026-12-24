@@ -258,6 +258,7 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
     }
     drawn
         .label(format!("{lines}: {}", comment.text))
+        .focusable(true)
         .hover_fill(p.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, number, tx))
 }
