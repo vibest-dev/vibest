@@ -753,6 +753,11 @@ export const sessionSql = (
       ),
     )
 
+  const terminalProcess = (sessionId: string, runtime: string, target: TerminalTarget) =>
+    sql<{ id: number; pid: number | null; endedAt: number | null }>`SELECT id, pid, ended_at FROM process
+      WHERE session_id = ${sessionId} AND runtime = ${runtime} AND terminal = ${canonicalTarget(target)}
+      ORDER BY id DESC LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
+
   const lastProjectTerminal = (projectId: string, runtime: string) =>
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
@@ -851,6 +856,7 @@ export const sessionSql = (
     processesAt,
     lastProjectTerminal,
     leftTerminal,
+    terminalProcess,
     fromCurrentHarness,
     canResumeConversation,
     latestReply,

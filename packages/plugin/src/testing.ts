@@ -168,6 +168,8 @@ export const runtimeContract = (
 
     if (runtime.present !== undefined) yield* runtime.present(terminal, { contract: marker })
 
+    if (runtime.leave !== undefined) yield* runtime.leave(terminal, marker)
+
     if (runtime.attach !== undefined) {
       const argv = runtime.attach(undefined)
       yield* that(

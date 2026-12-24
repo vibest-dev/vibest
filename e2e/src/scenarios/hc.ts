@@ -282,7 +282,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S34",
     title:
-      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the root session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, vibest closes that terminal, also when the terminal is kept (as herdr-app keeps the pane it opens from its start page) and the core restarts under a running root session",
+      "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the root session in place, in that terminal on that core, and labels it for herdr-app; when its harness exits, that terminal stays with its shell in front, its earlier output and no vibest label, vibest --resume typed there runs the session in it again, and it stays too when the core restarts under a running root session",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -296,6 +296,29 @@ const checks: ReadonlyArray<Check> = [
         const opened = await core.hc("run", "--bg", "--keep", "--name", "users-own", "--json")
         expect(opened.code === 0, `hc run: ${opened.stderr}${opened.stdout}`)
         const users = await core.get("users-own")
+
+        const atItsShell = (terminal: string, address: string) =>
+          until(
+            `${terminal} at its shell, without vibest's labels`,
+            async () => {
+              const now = await core.get(terminal)
+
+              return (
+                now.address === address &&
+                now.state === "live" &&
+                /^-?(ba|da|fi|z)?sh$/.test(path.basename(now.foreground?.name ?? "")) &&
+                Object.keys(now.labels).every((label) => !label.startsWith("vibest."))
+              )
+            },
+            60_000,
+          ).catch(async (e: Error) => {
+            throw new Error(
+              `${e.message}: ${JSON.stringify(await core.get(terminal))}\nterminals:\n${await core.screens()}`,
+            )
+          })
+
+        const before = await core.hc("send", "users-own", "echo typed-before-vibest")
+        expect(before.code === 0, `hc send: ${before.stderr}${before.stdout}`)
         await w.startEntry({
           harness: "pi",
           runtime: "hc",
@@ -346,11 +369,31 @@ const checks: ReadonlyArray<Check> = [
         await until("the root session's harness pid recorded", () => (harness()?.pid ?? null) !== null, 30_000)
         process.kill(harness()!.pid!, "SIGTERM")
         await until("the root session's exit recorded", () => (harness()?.ended ?? null) !== null, 60_000)
+        await atItsShell("users-own", users.address)
+        const shown = (await core.hc("read", "users-own", "--lines", "500")).stdout
+        expect(shown.includes("typed-before-vibest"), `the terminal lost its earlier output:\n${shown}`)
+
+        await w.startEntry({
+          harness: "pi",
+          runtime: "hc",
+          cwd: repo,
+          env: { PI_CODING_AGENT_DIR: piAgentDir },
+          extra: ["--runtime", "hc", "--resume", entryId],
+          hc: { run: core.hc, terminal: "users-own" },
+          timeoutMs: 90_000,
+        })
         await until(
-          "the user's terminal closed with the root session's harness",
-          async () => !(await core.terminals()).some((t) => t.address === users.address && t.state === "live"),
+          "the resumed root session's harness pid recorded",
+          () => (harness()?.pid ?? null) !== null && harness()?.ended === null,
           30_000,
         )
+        const again = runtimeOf(w, entryId)
+        expect(
+          onHcSocket(again.id, users.address, w.hcSocket),
+          `the resumed root session runs in ${JSON.stringify(again)}, not in ${users.address}`,
+        )
+        await w.ok(["stop", entryId], { cwd: repo })
+        await atItsShell("users-own", users.address)
 
         const secondRepo = await project(w, "hc-here-restart")
         const kept = await core.hc("run", "--bg", "--keep", "--name", "users-kept", "--json")
@@ -384,13 +427,7 @@ const checks: ReadonlyArray<Check> = [
         )
         expect((await core.stop()).code === 0, "hc server stop")
         expect((await core.hc("server", "start")).code === 0, "hc server start")
-        await until(
-          "vibest closed the shell the core brought back in the kept terminal of the root session",
-          async () => !(await core.terminals()).some((t) => t.address === keptTerminal.address && t.state === "live"),
-          60_000,
-        ).catch(async (e: Error) => {
-          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
-        })
+        await atItsShell("users-kept", keptTerminal.address)
       } finally {
         model.stop()
         await w.stopServer()

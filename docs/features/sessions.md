@@ -118,7 +118,8 @@ its sessions by their observed status.
 
 ## S6. Archiving
 
-`vibest archive` closes the pane and ends the harness. It removes a clean Vibest-managed worktree once no other live
+`vibest archive` ends the harness and closes its pane; one a person typed `vibest` in stays, and the answer says so
+([S68](herdr-core.md#s68-a-terminal-vibest-opened-belongs-to-its-harness-run)). It removes a clean Vibest-managed worktree once no other live
 session uses it and the process checks in S27 allow removal. After the pane closes, the recorded harness, its children
 and the shell that started it have up to 10 seconds to exit. Uncommitted changes, commits on no branch or
 `--keep-worktree` keep the worktree. A branch preserves its commits even if they have not been pushed. Archive names
@@ -290,12 +291,13 @@ directly with `vibest send`.
 
 ## S66. Stopping a session
 
-`vibest stop <id>`, run by the session that started it, ends the session's harness process and closes its terminal; a
+`vibest stop <id>`, run by the session that started it, ends the session's harness process and closes its terminal (one a
+person typed `vibest` in stays, [S68](herdr-core.md#s68-a-terminal-vibest-opened-belongs-to-its-harness-run)); a
 working session is interrupted first, as `vibest archive` does. The execution ends interrupted only once that stop is confirmed: the harness reports the end of that execution through its end hook within the stop wait (the terminal status is not read). Closing the terminal without that confirmation leaves the result unknown (`lost` if it had started, `not_started` if it had not) and does not block the next send. The session, its
 worktree, branch and messages stay. `vibest ls --stopped` lists the session as `stopped`. The next `vibest send` resumes
 the same conversation in a new terminal; a message that arrived before the stop does not wake it. For a queued start,
 stop does nothing and says to archive with `--yes` to cancel it. For an exited session, it says a message resumes it.
-If the terminal does not close, the stop fails and the session keeps running with its execution as it was. The event log
+If the terminal does not close, or the harness in a person's own terminal does not exit, the stop fails and the session keeps running with its execution as it was. The event log
 records the process's end as `stopped` and who stopped it. A session cannot stop a root; the user can. An archived
 session is refused. `vibest stop <id> --environment <environment>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing

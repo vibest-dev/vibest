@@ -6,7 +6,7 @@ import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Predicate, Ref } from "effect"
+import { Cause, Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Predicate, Ref } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -34,13 +34,15 @@ import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { listProjectRepositories, projectRoot } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
-import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { Processes } from "../runtime/processes.ts"
+import { RuntimeError, Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
+import { HARNESS_EXIT_WAIT, stopAgent } from "./release.ts"
 import { isUsageLimitError } from "./replies.ts"
 import { processKey, SessionStore } from "./store.ts"
 import { ownIssues, projectText, type SystemPromptInput, systemPrompt, withTask } from "./system-prompt.ts"
@@ -62,6 +64,8 @@ export type StartNow = {
   readonly target?: string | undefined
 }
 
+const LOG_PAGE = 1000
+
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const projectStore = yield* ProjectStore.Service
@@ -69,6 +73,7 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const inheritedProcesses = yield* sessionStore.unendedProcesses
   const subscriptions = yield* Subscriptions.Service
+  const processes = yield* Processes.Service
   const runtimes = yield* Runtimes.Service
   const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
@@ -402,6 +407,61 @@ export const make = Effect.gen(function* () {
     return yield* Effect.tap(opening, (terminal) => sessionStore.placeProcess(session.id, terminal, input.candidate))
   }, provided)
 
+  const typedByPerson = (sessionId: string, process: number, after = 0): Effect.Effect<boolean> =>
+    bus.logPage(sessionId, after, LOG_PAGE).pipe(
+      Effect.flatMap(({ events, more }) => {
+        const typed = events.some(
+          (event) =>
+            (event.type === "process.started" || event.type === "process.updated") &&
+            event.data.processId === process &&
+            event.data.terminal !== undefined &&
+            event.data.pid !== undefined,
+        )
+
+        return typed || !more
+          ? Effect.succeed(typed)
+          : typedByPerson(sessionId, process, events[events.length - 1]!.durable.seq)
+      }),
+    )
+
+  const endTerminal = Effect.fn("Launcher.endTerminal")(function* (
+    h: Runtime,
+    sessionId: string,
+    terminal: Terminal,
+    close: Effect.Effect<void, RuntimeError> = h.close(terminal),
+  ) {
+    const there = yield* sessionStore.terminalProcess(sessionId, h.id, terminal)
+
+    if (there === undefined || !(yield* typedByPerson(sessionId, there.id))) {
+      yield* close
+
+      return "closed" as const
+    }
+
+    if (there.endedAt !== null) {
+      if (h.leave !== undefined) yield* h.leave(terminal, sessionId)
+
+      return "left" as const
+    }
+
+    const stopped = yield* stopAgent(h, terminal, {
+      pid: there.pid ?? undefined,
+      detach: Effect.succeed(true),
+      reattach: Effect.void,
+    }).pipe(Effect.provideService(Bus.Service, bus), Effect.provideService(Processes.Service, processes))
+
+    if (stopped.result !== "stopped")
+      return yield* new RuntimeError({
+        code: "failed",
+        message:
+          stopped.result === "unsupported"
+            ? stopped.reason
+            : `its harness did not exit within ${Duration.format(HARNESS_EXIT_WAIT)}`,
+      })
+
+    return "left" as const
+  })
+
   const splitRow = (splitFrom: SessionId) =>
     Effect.gen(function* () {
       const beside = yield* sessionStore.getSession(splitFrom)
@@ -543,6 +603,7 @@ export const make = Effect.gen(function* () {
     republish,
     recount,
     openTerminal,
+    endTerminal,
     terminalLocked,
     show,
     locate,
@@ -572,6 +633,7 @@ export const node = LayerNode.make({
     Harness.node,
     Harnesses.node,
     Inbox.node,
+    Processes.node,
     Runtimes.node,
     SessionLocks.node,
     Subscriptions.node,

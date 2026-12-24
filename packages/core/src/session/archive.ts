@@ -10,7 +10,7 @@ import {
   SessionBusy,
 } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, FileSystem, Layer } from "effect"
+import { Context, Duration, Effect, FileSystem, Layer, Match } from "effect"
 
 import { type SessionRow, sessionEnded, runtimeOf, terminalOf, exitedAt, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -50,10 +50,10 @@ export const make = Effect.gen(function* () {
   const layout = yield* Layout
   const runtimes = yield* Runtimes.Service
   const inbox = yield* Inbox.Service
-  const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
-  const { notice, recount, terminalLocked } = yield* Launcher.Service
+  const { endTerminal, notice, recount, terminalLocked } = yield* Launcher.Service
+  const releaser = yield* Release.make(endTerminal)
   const { interruptAgent } = yield* Executions.Service
   const { locked } = locks
   const logged = Reactor.logFailure
@@ -85,8 +85,8 @@ export const make = Effect.gen(function* () {
       if (execution !== undefined && h !== undefined && owned !== undefined) {
         reasons.push(
           (yield* interruptAgent(h, session, owned, options.actor))
-            ? "it was working: interrupted, then its terminal closed"
-            : `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its terminal closed anyway`,
+            ? "it was working: interrupted, then ended"
+            : `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; ended anyway`,
         )
         session = yield* requireSession(sessionStore, id)
       }
@@ -175,19 +175,24 @@ export const make = Effect.gen(function* () {
         const working = yield* sessionStore.executionTaken(id)
         const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false
 
-        const failed = yield* h.close(terminal).pipe(
-          Effect.as(undefined),
-          Effect.catchTag("RuntimeError", (error) => Effect.succeed(error.code === "not_found" ? undefined : error)),
+        const ended = yield* endTerminal(h, id, terminal).pipe(
+          Effect.catchTag("RuntimeError", (error) =>
+            Match.value(error.code).pipe(
+              Match.when("not_found", () => Effect.succeed("closed" as const)),
+              Match.when("unreachable", () =>
+                Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: error.message })),
+              ),
+              Match.orElse(() =>
+                Effect.fail(
+                  new SessionBusy({
+                    sessionId: id,
+                    message: `closing its terminal failed: ${error.message}; it still runs`,
+                  }),
+                ),
+              ),
+            ),
+          ),
         )
-
-        if (failed?.code === "unreachable")
-          return yield* new RuntimeUnreachable({ sessionId: runtimeOf(session), message: failed.message })
-
-        if (failed !== undefined)
-          return yield* new SessionBusy({
-            sessionId: id,
-            message: `closing its terminal failed: ${failed.message}; it still runs`,
-          })
 
         if (execution !== undefined && !interrupted)
           yield* sessionStore.closeExecution(
@@ -201,7 +206,7 @@ export const make = Effect.gen(function* () {
 
         return {
           stopped: true,
-          message: `${id} stopped: ${before}its terminal closed; its worktree, branch and messages are kept, and the next message resumes its conversation`,
+          message: `${id} stopped: ${before}its terminal ${ended === "left" ? "stays open" : "closed"}; its worktree, branch and messages are kept, and the next message resumes its conversation`,
         }
       }),
     ).pipe(

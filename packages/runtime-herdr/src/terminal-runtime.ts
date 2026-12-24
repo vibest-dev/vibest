@@ -722,6 +722,23 @@ export const fromPool = (
         }
       })
 
+    const leave: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HerdrTerminal>["leave"]> = (terminal) =>
+      Effect.gen(function* () {
+        const place = yield* at(terminal, "leave")
+        const h = yield* client(place.session)
+        yield* failWith(
+          h.call("pane.report_metadata", {
+            pane_id: place.paneId,
+            source: "vibest",
+            clear_display_agent: true,
+            clear_state_labels: true,
+            clear_title: true,
+            tokens: { definition: null, session: null },
+            seq: yield* nextSeq,
+          }),
+        ).pipe(Effect.asVoid)
+      })
+
     return RuntimeApi.define({
       id: KIND,
       splits: true,
@@ -740,6 +757,7 @@ export const fromPool = (
       harnessSessionId,
       events: events.events,
       present,
+      leave,
       doctor,
       attach: (target, terminal) => {
         const location = decodeTarget(target)

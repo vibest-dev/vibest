@@ -188,10 +188,15 @@ The decisions behind them:
   answer keeps the worktree, `git worktree remove` runs without force, and branches are never deleted. Only a directory under
   vibest's worktrees root is removed.
 - **vibest does not signal a process it found.** Closing the terminal ends what runs in it. The one signal to a harness is
-  SIGTERM to the pid that harness reported, never its group, when vibest restarts it or moves it to another terminal.
+  SIGTERM to the pid that harness reported, never its group, when vibest restarts it, moves it to another terminal or
+  ends it in a terminal that stays.
 - **An archive marks the session first**, before anything is closed, so no send, check or resume brings it back.
-- **A terminal belongs to its harness run** ([S68](../features/herdr-core.md#s68-a-terminal-belongs-to-its-harness-run)):
-  it closes when the harness exits, and a resume opens a new one.
+- **A terminal vibest opened belongs to its harness run** ([S68](../features/herdr-core.md#s68-a-terminal-vibest-opened-belongs-to-its-harness-run)):
+  it closes when the harness exits, and a resume opens a new one. A terminal a person typed `vibest` in is theirs and
+  stays. Every ending goes through `Launcher.endTerminal`, which reads who opened it from the event log: only a claim
+  (`session.claim`, the CLI typed in that terminal) records the terminal and the harness's pid in one event, because the CLI
+  becomes the harness; a terminal vibest opened is recorded before its harness has a pid. A caller of `session.claim` that
+  sends no `pid` gets a terminal that closes.
 - Rows are never deleted.
 
 ## 4. Patterns

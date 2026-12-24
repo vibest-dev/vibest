@@ -62,6 +62,7 @@ export interface RuntimeCalls {
   readonly close: { readonly terminal: string }
   readonly run: { readonly terminal: string; readonly argv: ReadonlyArray<string>; readonly env: ReadonlyArray<string> }
   readonly present: { readonly terminal: string; readonly info: Readonly<Record<string, string>> }
+  readonly leave: { readonly terminal: string; readonly sessionId: string }
 }
 
 type CallLog = { readonly [M in keyof RuntimeCalls]: Array<RuntimeCalls[M]> }
@@ -140,6 +141,7 @@ export class FakeRuntime extends Context.Service<
         close: [],
         run: [],
         present: [],
+        leave: [],
       }
 
       const callCount = yield* Ref.make(0)
@@ -608,6 +610,7 @@ export class FakeRuntime extends Context.Service<
           ),
         present: (terminal, info) =>
           call("present", { terminal: terminal.id, info: { ...info } }, terminal.id, Effect.void),
+        leave: (terminal, sessionId) => call("leave", { terminal: terminal.id, sessionId }, terminal.id, Effect.void),
         attach: () => ["fake", "attach"],
       })
 

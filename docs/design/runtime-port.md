@@ -55,6 +55,8 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `harnessSessionId(terminal)`: [reconciliation](../../packages/core/src/session/reconcile.ts) skips the conversation id
   lookup. It also skips it when the harness owns the id.
 - `present(terminal, info)`: the `label` given to `open`.
+- `leave(terminal, sessionId)`: what `present` showed stays on a terminal that outlives the session's harness (one a person
+  typed `vibest` in). With it, the runtime takes that off again, and ends nothing.
 - `attach(target, terminal?)`: none.
 - `link()`: other environments cannot show its terminals.
 - `locate(remote, sessions)`: remote rows say "cannot be shown here". `remote.target` is the SSH address, absent for an
@@ -62,7 +64,7 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `doctor(harnesses)`: `vibest doctor` shows the runtime's status only.
 - `sessionTerminals()`: core closes no terminal it did not see a harness exit from. With it, the runtime lists its live
   terminals that carry a session label (`{ terminal, sessionId, close }`); whenever the runtime comes online and when
-  vibestd starts, [reconciliation](../../packages/core/src/session/reconcile.ts) runs each `close` under that session's
+  vibestd starts, [reconciliation](../../packages/core/src/session/reconcile.ts) runs each `close` (`leave` for a terminal a person typed `vibest` in) under that session's
   lock when the session is known here and has no live process on that terminal (a live process not yet placed counts).
   `close` checks the label again and closes the terminal only while it still names that session and nothing runs in it (hc: its root shell is in front), so a person's editor or build there is left alone. This catches a
   terminal the runtime brought back after its exit was recorded while the runtime was unreachable (I-461). Only hc
@@ -201,8 +203,8 @@ the runtime owns its connections to its product.
   the system prompt in a prompt) is in its launch argv the same way: `startRoot` opens its execution with the
   process, and `Launch.sessionCommand` builds the line with `Harness.harnessArgv`.
 - Every start names its process: every launch line carries `VIBEST_PROCESS_ID=<n>` among its identity pairs (`launchLine`).
-  Every start, a resume too, runs in a terminal opened for it, or in the one a person typed bare `vibest` in; vibest closes
-  it when the harness ends ([S68](../features/herdr-core.md#s68-a-terminal-belongs-to-its-harness-run)). A plugin that keeps state per process (agy's root conversation) needs no special case.
+  Every start, a resume too, runs in a terminal opened for it, which vibest closes when the harness ends, or in the one a
+  person typed `vibest` in, which stays ([S68](../features/herdr-core.md#s68-a-terminal-vibest-opened-belongs-to-its-harness-run)). A plugin that keeps state per process (agy's root conversation) needs no special case.
 - Ready for input follows from the definition's `delivery`: a pulling harness is ready on its plugin's ready report;
   a typed one on the ready report, the runtime showing the terminal at rest (`idle`, `done` or `error`), or, on a terminal with no status, an execution it already ended (a terminal blocked on a dialog is not ready; the definition's `startup` step answers the dialogs it knows). A process that exits before its execution ends
   loses the execution, as today. A first start stops waiting for its pickup when its harness is gone:

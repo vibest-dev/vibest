@@ -712,6 +712,20 @@ export const make = (options: {
       )
     }
 
+    const leave: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["leave"]> = (terminal, sessionId) =>
+      Effect.gen(function* () {
+        const { hc, address } = yield* reach(terminal)
+        const t = yield* failWith(hc.call("terminal.get", { terminal: address }))
+
+        if (t.labels[LABEL.session] !== sessionId) return
+        yield* failWith(
+          hc.call("terminal.label", {
+            terminal: address,
+            labels: { [LABEL.runtime]: "", [LABEL.project]: "", [LABEL.session]: "", [LABEL.typed]: "" },
+          }),
+        )
+      })
+
     const attach: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["attach"]> = (_target, terminal) => {
       if (terminal === undefined) return []
       const socket = terminal.socket ?? options.socket
@@ -738,6 +752,7 @@ export const make = (options: {
       sessionTerminals,
       run,
       present,
+      leave,
       doctor,
       attach,
       events: events.events,

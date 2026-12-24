@@ -156,6 +156,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly harnessSessionId?: (terminal: T) => Effect.Effect<string | null, RuntimeError>
   readonly run?: (terminal: T, launch: Launch) => Effect.Effect<void, RuntimeError>
   readonly present?: (terminal: T, info: Readonly<Record<string, string>>) => Effect.Effect<void, RuntimeError>
+  readonly leave?: (terminal: T, sessionId: string) => Effect.Effect<void, RuntimeError>
   readonly doctor?: (harnesses: ReadonlyArray<string>) => Effect.Effect<RuntimeReport>
   readonly attach?: (target: string | undefined, terminal?: T) => ReadonlyArray<string>
   readonly link?: () => Effect.Effect<Readonly<Record<string, string>> | undefined>
@@ -246,6 +247,9 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     ...(spec.run !== undefined && { run: (raw, launch) => Effect.flatMap(decode(raw), (t) => spec.run!(t, launch)) }),
     ...(spec.present !== undefined && {
       present: (raw, info) => Effect.flatMap(decode(raw), (t) => spec.present!(t, info)),
+    }),
+    ...(spec.leave !== undefined && {
+      leave: (raw, sessionId) => Effect.flatMap(decode(raw), (t) => spec.leave!(t, sessionId)),
     }),
     ...(spec.doctor !== undefined && { doctor: spec.doctor }),
     ...(spec.attach !== undefined && {

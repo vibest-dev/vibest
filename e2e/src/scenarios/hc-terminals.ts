@@ -63,7 +63,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a terminal belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, a terminal vibest opened closes when its harness exits, a message after an exit, to a subagent or to the root session, opens a new terminal on the same conversation and is delivered, while a message queued for the root session when its harness exits fails instead of starting it, and vibest archive closes the terminal of a running session",
+      "herdr-core runtime: a terminal vibest opened belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, it closes when its harness exits while the one the root session was typed in stays, a message after an exit, to a subagent or to the root session, opens a new terminal on the same conversation and is delivered, while a message queued for the root session when its harness exits fails instead of starting it, and vibest archive closes the terminal of a running session",
     run: async (w) => {
       needs("pi", "hc")
       const model = holdsSlowMessageModel()
@@ -119,6 +119,7 @@ const checks: ReadonlyArray<Check> = [
             timeoutMs: 90_000,
           })
 
+        const entryId = await w.entryOf(repo)
         const a = (JSON.parse(await run("held")) as { sessionId: string }).sessionId
         await until(
           "the subagent ready and working",
@@ -144,9 +145,14 @@ const checks: ReadonlyArray<Check> = [
           const before = conversation()
           await queuedAtExit?.before()
           await exitOf(id, queuedAtExit === undefined ? "SIGTERM" : "SIGKILL")
-          await until(`the terminal ${first} closed with its harness`, async () => !(await live(first)), 30_000).catch(
-            (e: Error) => failing("close", e),
-          )
+          const typed = id === entryId
+
+          await until(
+            `the terminal ${first} ${typed ? "left to the person" : "closed"} when its harness ended`,
+            async () =>
+              typed ? (await live(first)) && !(await core.get(first)).labels["vibest.session"] : !(await live(first)),
+            30_000,
+          ).catch((e: Error) => failing("close", e))
           await queuedAtExit?.after()
 
           const marker = `after-exit-${id}`

@@ -361,6 +361,45 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
       }).pipe(Effect.scoped),
   )
 
+  it.effect("leave removes vibest's labels only from a terminal that still names the session, and ends nothing", () =>
+    Effect.gen(function* () {
+      const calls: Array<readonly [string, unknown]> = []
+
+      const client: HcClient = {
+        socketPath: HOME,
+        hello: Effect.succeed(hello),
+        subscribe: () => Stream.fail(down("events.subscribe")),
+        call: ((method: string, params: { readonly terminal: string }) => {
+          calls.push([method, params])
+
+          return Effect.succeed({
+            address: params.terminal,
+            labels: { "vibest.session": params.terminal === "t1" ? "ses_a" : "ses_b", "herdr.space": "s1" },
+          })
+        }) as HcClient["call"],
+      }
+
+      const runtime = yield* make({ socket: HOME }).pipe(
+        Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
+        Effect.provide(platform),
+      )
+
+      yield* runtime.leave!({ address: "t1" }, "ses_a")
+      yield* runtime.leave!({ address: "t2" }, "ses_a")
+      assert.deepStrictEqual(calls, [
+        ["terminal.get", { terminal: "t1" }],
+        [
+          "terminal.label",
+          {
+            terminal: "t1",
+            labels: { "vibest.runtime": "", "vibest.project": "", "vibest.session": "", "vibest.typed": "" },
+          },
+        ],
+        ["terminal.get", { terminal: "t2" }],
+      ])
+    }).pipe(Effect.scoped),
+  )
+
   it("hcTerminal omits the default socket and keeps secondary sockets", () => {
     assert.deepStrictEqual(hcTerminal(HOME, "t1pk", HOME), { address: "t1pk" })
     assert.deepStrictEqual(hcTerminal(HOME, "mac-mini/t1pk", HOME), { address: "mac-mini/t1pk" })

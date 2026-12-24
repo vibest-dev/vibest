@@ -13,8 +13,9 @@ terminal gets no tab, and the agents it started lead tabs of their own.
 ## S34. Starting in the user's own terminal
 
 `vibest --runtime hc` typed in a terminal of the user's own herdr-core starts the root session in place, in that terminal;
-when its harness exits, vibest closes that terminal (S68). In the vibest layout, opening that session from Projects
-moves its terminal there without closing its original plain space. If it was the last pane, the space keeps a shell.
+when its harness exits, that terminal stays with its shell in front and what was in it, and is no longer the session's
+(S68). In the vibest layout, opening that session from Projects moves its terminal there without closing its original
+plain space. If it was the last pane, the space keeps a shell.
 
 ## S35. herdr-core without naming it
 
@@ -36,29 +37,37 @@ and exec) is not an exit: the harness starts, runs and finishes a shell command,
 process, with no exit recorded, no restart and no notice to its creator. When the harness really exits back to the root
 shell, the exit is recorded and its creator told.
 
-## S68. A terminal belongs to its harness run
+## S68. A terminal vibest opened belongs to its harness run
 
-A session has at most one terminal, and it lasts as long as the harness run in it. Every terminal a session runs in is
-managed by vibest, the one it opened (`vibest run`, a started agent, a resume) and the one a person typed bare `vibest`
-in alike: vibest closes it when its harness exits, on every runtime and for every way the run ends (the harness exited
-or crashed, an update restarted it, a handoff or a move to another terminal replaced it), and on herdr-core, when the
-core could not be reached then, once the core is back or vibestd starts; the session stays, and the
-exit notice to its creator still carries the terminal's last lines. vibest keeps nothing of the terminal: the session
-reports no terminal, and a message sent to it later starts it in a new terminal, resuming the harness's own
-conversation where the harness can. This holds for every session, the root session a person started included. A message
+A session has at most one terminal, and it has it as long as the harness run in it lasts. Who opened the terminal decides
+what is left of it, on every runtime and for every way the run ends (the harness exited or crashed, `vibest stop` or
+`vibest archive` ended it, an update restarted it, a handoff or a move to another terminal replaced it):
+
+- One vibest opened (`vibest run`, a started agent, `vibest` from a terminal outside a runtime, a session a message
+  resumed) closes.
+- One a person typed `vibest` in, `--resume` and `--continue` included, stays: its shell comes back in front, with what
+  was in it. To end a harness that still runs there, vibest sends SIGTERM to the pid it reported and waits for it to
+  exit; when it does not, `vibest stop` fails and the session keeps running. `vibest`, `--resume` and `--continue` typed
+  there again run in it.
+
+On herdr-core, when the core could not be reached then, this happens once the core is back or vibestd starts. The session
+stays, and the exit notice to its creator still carries the terminal's last lines. The terminal is no longer the session's:
+the session reports no terminal, vibest takes its labels off a terminal that stays (herdr-core) or its title and agent
+name (herdr; in Rex the title stays), and a message sent to it later starts it in a new terminal vibest opens, never in
+the person's shell, resuming the harness's own conversation where the harness can. This holds for every session, the root session a person started included. A message
 still waiting for a session when its harness exits does not start it: it fails, as for any session, and a session that
 sent it is told it was not delivered. Messages an earlier vibest left waiting for a session that had exited fail once,
 when vibestd starts, and start nothing. That later run starts with what vibest resolves itself (the provider and model the
 session records, keys from the vault by reference) plus the runtime's own environment: `--env` and the environment of
 the shell a person typed bare `vibest` in apply to the first run only (S1). A harness still running when its ready timeout expires, without having reported
-ready, leaves no terminal behind. `vibest archive` closes the terminal of a session that is still running.
+ready, leaves no terminal behind.
 
 ## S88. herdr-core and vibestd restart together
 
 When herdr-core and vibestd both restart, no harness vibest started runs on outside vibest: a terminal the core brings back runs no harness,
 vibest records each harness's exit and closes the terminal it left (also one herdr-app kept, which the core brings back as a
-shell), so no shell is left in a session's tab and a resumed session's tab holds only its terminal, and the sessions
-stay (`vibest ls --stopped` lists them). A message sent to a session then starts it on its own conversation.
+shell), so no shell is left in a session's tab and a resumed session's tab holds only its terminal, unless a person typed
+`vibest` in that terminal (it stays, S68), and the sessions stay (`vibest ls --stopped` lists them). A message sent to a session then starts it on its own conversation.
 
 ## S91. Live terminals in the desktop app
 

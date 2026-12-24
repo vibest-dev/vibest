@@ -348,6 +348,7 @@ describe("runtime-herdr machines: remote terminal targets", () => {
         runtime.agentStatus!(terminal),
         runtime.harnessSessionId!(terminal),
         runtime.present!(terminal, { agent: "a" }),
+        runtime.leave!(terminal, "ses_a"),
       ]
 
       for (const member of members) {

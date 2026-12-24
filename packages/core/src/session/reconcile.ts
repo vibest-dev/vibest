@@ -56,7 +56,7 @@ export const make = Effect.gen(function* () {
   const exits = yield* Exits.Service
   const screen = yield* Screen.Service
   const { finishArchive } = yield* Archive.Service
-  const { notice, closeWithNotice, republish, inherited } = yield* Launcher.Service
+  const { notice, closeWithNotice, endTerminal, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -206,7 +206,7 @@ export const make = Effect.gen(function* () {
                     (process.runtime === h.id && canonicalTarget(process.terminal) === canonicalTarget(left.terminal)))
                 )
                   return
-                yield* left.close
+                yield* endTerminal(h, left.sessionId, left.terminal, left.close)
               }),
             ).pipe(logged(`close left terminal of ${left.sessionId}`)),
           { concurrency: 8, discard: true },
@@ -247,7 +247,7 @@ export const make = Effect.gen(function* () {
       const closed =
         terminal === null ||
         (yield* runtimes.route(stray.runtime).pipe(
-          Effect.flatMap((h) => h.close(terminal)),
+          Effect.flatMap((h) => endTerminal(h, stray.sessionId, terminal)),
           Effect.as(true),
           Effect.catch((e) => Effect.succeed(Predicate.isTagged(e, "RuntimeError") && e.code === "not_found")),
         ))
@@ -340,7 +340,7 @@ export const make = Effect.gen(function* () {
 
       if (left === undefined) return
       const h = yield* runtimes.route(left.runtime)
-      yield* h.close(left.target).pipe(
+      yield* endTerminal(h, event.data.sessionId, left.target).pipe(
         Effect.catchIf(
           (e) => e.code === "not_found",
           () => Effect.void,

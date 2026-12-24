@@ -281,7 +281,7 @@ stop(sessionId: string): Effect.Effect<boolean, SessionStopFailed>
 ```
 
 Stops a running session as `vibest stop` does, recorded as stopped by the plugin: its harness ends and its terminal
-closes; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it.
+closes, unless a person typed `vibest` in it; its worktree and messages stay, and the next message resumes it. It answers whether this call stopped it.
 It can stop a root session. A session that is not running answers `false`. An archived session fails with
 `SessionStopFailed`.
 

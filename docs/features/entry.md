@@ -39,7 +39,8 @@ terminal: any unarchived session of this project in this environment, a root ses
 `vibest`, `--continue` or `--resume`); a root session a message woke in a new terminal does not count. Both print the id
 they open. An exited or stopped session resumes its harness conversation; `--harness` naming another harness starts a
 new conversation in the same session. One that runs in another terminal is offered to be moved here (Move or Cancel)
-on an interactive terminal, and moving it closes the other terminal; without an interactive terminal it is refused,
+on an interactive terminal, and moving it ends its harness there and closes the other terminal if vibest opened it
+([S68](herdr-core.md#s68-a-terminal-vibest-opened-belongs-to-its-harness-run)); without an interactive terminal it is refused,
 naming where it runs. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
 Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
 without an id, an id that names no session of this project in this environment, an archived session, and `--continue` in a

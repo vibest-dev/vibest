@@ -12,6 +12,7 @@ import { agentState, formatTerminal, type Runtime, type Terminal } from "../runt
 import { gitState, mainCheckout, removeWorktree } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
+import type { Launcher } from "./launcher.ts"
 import { SessionStore } from "./store.ts"
 import { removeLaunchFiles } from "./system-prompt.ts"
 
@@ -92,7 +93,7 @@ export interface ReleaseInput {
   readonly reasons: ReadonlyArray<string>
 }
 
-export const make = Effect.gen(function* () {
+export const make = Effect.fnUntraced(function* (endTerminal: Launcher.Interface["endTerminal"]) {
   const sessionStore = yield* SessionStore.Service
   const processes = yield* Processes.Service
   const fs = yield* FileSystem.FileSystem
@@ -132,8 +133,7 @@ export const make = Effect.gen(function* () {
           if (h === undefined || input.terminal === undefined) return "none" as const
           const label = formatTerminal(h, input.terminal)
 
-          const outcome = yield* h.close(input.terminal).pipe(
-            Effect.as("closed" as const),
+          const outcome = yield* endTerminal(h, id, input.terminal).pipe(
             Effect.catchTag("RuntimeError", (error) =>
               error.code === "unreachable"
                 ? Effect.fail(
@@ -152,7 +152,9 @@ export const make = Effect.gen(function* () {
             return "kept" as const
           }
 
-          return "closed" as const
+          if (outcome === "left") reasons.push(`terminal ${label} stays open: a person started the session in it`)
+
+          return outcome
         })
 
       const confirmExited = Effect.gen(function* () {
@@ -175,9 +177,10 @@ export const make = Effect.gen(function* () {
 
       const harnessPid = session.process?.pid
 
-      const owned = validPid(harnessPid) ? yield* processes.tree(harnessPid) : undefined
+      const running = validPid(harnessPid) ? yield* processes.tree(harnessPid) : undefined
 
       const pane = yield* closeTerminal()
+      const owned = pane === "left" ? undefined : running
       const survivors: Array<number> = []
 
       if (pane !== "kept" && owned !== undefined) {
@@ -342,7 +345,7 @@ export const make = Effect.gen(function* () {
       return {
         sessionId: id,
         processes: processState,
-        pane,
+        pane: pane === "left" ? ("kept" as const) : pane,
         workspace: "none" as const,
         worktree: tree,
         path: worktree,

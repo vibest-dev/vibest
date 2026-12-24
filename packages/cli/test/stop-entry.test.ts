@@ -9,6 +9,7 @@ import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Processes } from "@vibest/core/runtime/processes"
+import { Session as CoreSession } from "@vibest/core/session"
 import { HARNESS_EXIT_WAIT } from "@vibest/core/session/release"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -174,14 +175,16 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
   )
 
   test(
-    "move: SIGTERM to the harness PID only, its old terminal closed, resumes the same conversation and keeps pending messages",
+    "move: SIGTERM to the harness PID only, the terminal the person typed vibest in stays open, resumes the same conversation and keeps pending messages",
     Effect.gen(function* () {
       const s = yield* workingPiRoot
       yield* s.processes.set(7777, "alive")
       yield* s.sessionStore.patchLive(s.started.sessionId, { pid: 7777 })
       const moved = yield* s.moveTo("test/p2")
       assert.deepStrictEqual(yield* s.processes.signaled, [7777])
-      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [{ terminal: s.paneId }])
+      const left = yield* until(s.herdr.callsTo("leave"), (calls) => calls.length > 0)
+      assert.deepStrictEqual(left, [{ terminal: s.paneId, sessionId: s.started.sessionId }])
+      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [])
       assert.deepStrictEqual(yield* s.herdr.callsTo("send"), [])
       assert.deepInclude(moved, { sessionId: s.started.sessionId, harnessSessionId: "conversation-1" })
       const row = (yield* s.sessionStore.lastOpenedRoot(s.projectId))!
@@ -311,6 +314,102 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
       )
 
       assert.deepStrictEqual(exits.map((e) => Exit.isSuccess(e)).toSorted(), [false, true])
+    }),
+  )
+})
+
+describe("the terminal a person typed vibest in stays theirs when the session's harness ends", () => {
+  const leftOpen = (s: Effect.Success<typeof workingPiRoot>) =>
+    Effect.gen(function* () {
+      const left = yield* until(s.herdr.callsTo("leave"), (calls) => calls.length > 0)
+      assert.deepStrictEqual(left, [{ terminal: s.paneId, sessionId: s.started.sessionId }])
+      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [])
+      assert.isNull(terminalOf((yield* s.sessionStore.getSession(s.started.sessionId))!))
+    })
+
+  test(
+    "its harness exits by itself: nothing is signalled, a second session typed there is its own and its terminal stays too",
+    Effect.gen(function* () {
+      const s = yield* workingPiRoot
+      yield* s.processes.set(HARNESS, "exited")
+      yield* (yield* CoreSession.Service).check(s.started.sessionId)
+      yield* leftOpen(s)
+      assert.deepStrictEqual(yield* s.processes.signaled, [])
+
+      yield* s.processes.set(5151, "alive")
+
+      const second = yield* s.c["server.session"]["session.claim"]({
+        headers: {},
+        payload: {
+          agent: "coordinator",
+          harness: "pi",
+          harnessSession: "new",
+          terminal: { id: s.paneId },
+          runtime: TEST_HERDR,
+          pid: 5151,
+        },
+      })
+
+      assert.notStrictEqual(second.sessionId, s.started.sessionId)
+      const row = (yield* s.sessionStore.getSession(second.sessionId))!
+      assert.strictEqual(terminalOf(row)?.target["id"], s.paneId)
+      yield* s.processes.set(5151, "exited")
+      yield* (yield* CoreSession.Service).check(second.sessionId)
+      const left = yield* until(s.herdr.callsTo("leave"), (calls) => calls.length > 1)
+      assert.deepStrictEqual(left[1], { terminal: s.paneId, sessionId: second.sessionId })
+      assert.deepStrictEqual(yield* s.herdr.callsTo("close"), [])
+    }),
+  )
+
+  test(
+    "vibest stop: SIGTERM to the harness PID only, and says the terminal stays open",
+    Effect.gen(function* () {
+      const s = yield* workingPiRoot
+      const out = yield* s.c["server.session"]["session.stop"]({ params: { sessionId: s.started.sessionId } })
+      assert.include(out.message, "its terminal stays open")
+      assert.deepStrictEqual(yield* s.processes.signaled, [HARNESS])
+      yield* leftOpen(s)
+    }),
+  )
+
+  test(
+    "vibest stop of a harness that ignores SIGTERM fails and the session keeps running",
+    Effect.gen(function* () {
+      const s = yield* workingPiRoot
+      yield* s.processes.setSignalIgnored(true)
+
+      const stopping = yield* Effect.forkChild(
+        Effect.exit(s.c["server.session"]["session.stop"]({ params: { sessionId: s.started.sessionId } })),
+      )
+
+      yield* untilVirtual(
+        Effect.sync(() => stopping.pollUnsafe()),
+        (exit) => exit !== undefined,
+      )
+      const result = yield* Fiber.join(stopping)
+      assert.isTrue(Exit.isFailure(result))
+      assert.include(String(Cause.squash((result as Exit.Failure<unknown, unknown>).cause)), "it still runs")
+      const row = (yield* s.sessionStore.getSession(s.started.sessionId))!
+      assert.strictEqual(terminalOf(row)?.target["id"], s.paneId)
+    }),
+  )
+
+  test(
+    "vibest archive: the terminal is kept and the answer says so, though its shell still runs",
+    Effect.gen(function* () {
+      const s = yield* workingPiRoot
+      yield* s.processes.setTree(HARNESS, [HARNESS, 4000])
+      yield* s.processes.set(4000, "alive")
+
+      const out = yield* s.c["server.session"]["session.archive"]({
+        params: { sessionId: s.started.sessionId },
+        payload: { yes: true },
+      })
+
+      assert.deepInclude(out, { pane: "kept", processes: "exited" })
+      assert.include(out.reasons.join("\n"), "stays open")
+      assert.deepStrictEqual(yield* s.processes.signaled, [HARNESS])
+      yield* leftOpen(s)
     }),
   )
 })

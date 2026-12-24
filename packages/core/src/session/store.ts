@@ -644,6 +644,8 @@ export const make = Effect.gen(function* () {
 
     leftTerminal: Effect.fn("SessionStore.leftTerminal")(session.leftTerminal, Effect.orDie),
 
+    terminalProcess: Effect.fn("SessionStore.terminalProcess")(session.terminalProcess, Effect.orDie),
+
     processesAt: Effect.fn("SessionStore.processesAt")(session.processesAt, Effect.orDie),
 
     sessionMoving: Effect.fn("SessionStore.sessionMoving")((sessionId: string) =>

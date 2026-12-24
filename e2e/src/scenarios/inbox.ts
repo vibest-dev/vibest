@@ -326,7 +326,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S15",
     covers: ["S11", "D7"],
     title:
-      "Claude root session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the root session is stopped (SIGTERM), its pane closes and `vibest --resume <id>` in a new terminal resumes it",
+      "Claude root session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the root session is stopped (SIGTERM), its pane stays at its shell and `vibest --resume <id>` in a new terminal resumes it",
     run: async (w) => {
       needs("pi", "herdr", "claude", "curl")
       const model = delegatingModel("pi")
@@ -383,8 +383,8 @@ const checks: ReadonlyArray<Check> = [
         process.kill(pid!, "SIGTERM")
         await until("the root session's Claude exited", () => !alive(pid!), 30_000)
         await until(
-          "the root session's pane closed with its harness",
-          async () => (await c!.shellPid()) === undefined,
+          "the root session's pane back at its shell",
+          async () => (await c!.shellPid()) !== undefined && (await c!.claudePid()) === undefined,
           30_000,
         )
         await c.reopen()

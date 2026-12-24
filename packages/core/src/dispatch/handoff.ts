@@ -79,11 +79,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const inboxStore = yield* InboxStore.Service
     const { startOf, provided, chosenRuntime } = start
 
-    const closed = (terminal: ReturnType<typeof terminalOf>) =>
+    const closed = (id: Session.Id, terminal: ReturnType<typeof terminalOf>) =>
       terminal === null
         ? Effect.succeed(undefined)
         : runtimes.route(terminal.runtime).pipe(
-            Effect.flatMap((h) => h.close(terminal.target)),
+            Effect.flatMap((h) => launcher.endTerminal(h, id, terminal.target)),
             Effect.as(undefined),
             Effect.catch((e) =>
               Effect.succeed(Predicate.isTagged(e, "RuntimeError") && e.code === "not_found" ? undefined : e.message),
@@ -260,7 +260,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             if (done === undefined || candidate === undefined || before === undefined) return { done }
 
             if (before.process === null || exitedAt(before) !== null) return { done }
-            const failed = yield* closed(terminalOf(before))
+            const failed = yield* closed(id, terminalOf(before))
 
             if (failed === undefined && done.old !== null) yield* sessionStore.endOther(id, done.old, "handoff")
 
