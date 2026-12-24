@@ -1,5 +1,44 @@
 {
   "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/environment": {
+      "data": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "connected",
+          "here": [
+            {
+              "runtime": "hc",
+              "visible": true,
+              "as": "mini-hc"
+            }
+          ]
+        },
+        {
+          "name": "devbox",
+          "environmentId": "00000000-0000-4000-8000-000000000003",
+          "target": {
+            "type": "ssh",
+            "destination": "devbox"
+          },
+          "status": "needs_login",
+          "why": "devbox asks for a login"
+        }
+      ],
+      "cursor": {},
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "guests": []
+    }
+  },
   "events": [],
-  "expect": ["any(.elements[]; .key == \"project-github.com/acme/vibest\")"]
+  "expect": [
+    "any(.elements[]; .key == \"machine-00000000-0000-4000-8000-000000000003\" and .help == \"devbox · Needs a login: vibest environment login devbox\")",
+    "any(.elements[]; .text == \"Log in\")",
+    "any(.elements[]; .key == \"copy-00000000-0000-4000-8000-000000000003\")"
+  ]
 }
