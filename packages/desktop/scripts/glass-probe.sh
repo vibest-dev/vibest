@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Takes whole-screen pictures of Vibest.app over a striped wallpaper, in light and in dark, with and without the system's
-# material.
+# Takes whole-screen pictures of Vibest.app over stripes and over a wallpaper of macOS, in light and in dark, with two
+# covers of the frame.
 set -uxo pipefail
 mkdir -p shots
 sw_vers; uname -m
@@ -21,24 +21,29 @@ E
 cat > /tmp/wall.swift <<'E'
 import AppKit
 for screen in NSScreen.screens {
-    try NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: "/tmp/wall.png"), for: screen, options: [:])
+    try NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: CommandLine.arguments[1]), for: screen, options: [:])
 }
 E
-swift /tmp/wall.swift
-sleep 5
-screencapture -x shots/wall.png
+find "/System/Library/Desktop Pictures" -maxdepth 2 | head -80 | tee shots/wallpapers.txt
+photo=$(find "/System/Library/Desktop Pictures" -maxdepth 1 \( -name '*.heic' -o -name '*.jpg' -o -name '*.madesktop' \) | sort |
+  grep -iE 'tahoe|sequoia|sonoma|ventura|monterey|big sur|catalina|mojave' | grep -v madesktop | head -1)
+photo=${photo:-$(find "/System/Library/Desktop Pictures" -maxdepth 1 \( -name '*.heic' -o -name '*.jpg' \) | sort | head -1)}
+echo "photo: $photo" | tee -a shots/wallpapers.txt
 fixtures=$PWD/packages/state/fixtures
-shoot() {
-  local name=$1 mode=$2 material=$3
-  jq --arg mode "$mode" '.settings = { colorMode: $mode }' "$fixtures/focus.json" > "$fixtures/probe-$mode.json"
-  open -n "$bundle" --env RUNE_SYSTEM_MATERIAL="$material" --stderr "$PWD/shots/$name.log" --args --fixture "$fixtures/probe-$mode.json"
-  sleep 12
-  screencapture -x "shots/$name.png"
-  pkill -x "$(basename "$(ls "$bundle/Contents/MacOS" | head -1)")"
-  sleep 3
-}
-shoot light light ""
-shoot dark dark ""
-shoot light-bare light off
-shoot dark-bare dark off
+program=$(basename "$(find "$bundle/Contents/MacOS" -type f | head -1)")
+for wall in stripes photo; do
+  case $wall in stripes) swift /tmp/wall.swift /tmp/wall.png ;; photo) swift /tmp/wall.swift "$photo" ;; esac
+  sleep 6
+  screencapture -x "shots/$wall-alone.png"
+  for cover in 0.93 0.82; do
+    for mode in light dark; do
+      jq --arg mode "$mode" '.settings = { colorMode: $mode }' "$fixtures/focus.json" > "$fixtures/probe-$mode.json"
+      open -n "$bundle" --env GLASS_COVER="$cover" --stderr "$PWD/shots/$wall-$cover-$mode.log" --args --fixture "$fixtures/probe-$mode.json"
+      sleep 12
+      screencapture -x "shots/$wall-$cover-$mode.png"
+      pkill -x "$program"
+      sleep 3
+    done
+  done
+done
 ls -l shots

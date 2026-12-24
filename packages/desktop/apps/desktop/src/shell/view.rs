@@ -51,7 +51,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(page(app, cx, window));
     let chrome = match cx.system_reduced_transparency() {
         true => p.chrome,
-        false => p.chrome.alpha(FRAME_COVER),
+        false => {
+            let cover = std::env::var("GLASS_COVER").ok().and_then(|cover| cover.parse().ok());
+            p.chrome.alpha(cover.unwrap_or(FRAME_COVER))
+        }
     };
     let page = row()
         .w_full()
