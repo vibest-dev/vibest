@@ -102,6 +102,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .key(STRIP)
         .role("tablist")
         .label("Panel tabs")
+        .focus_group()
+        .no_focus_follows()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
@@ -243,7 +245,8 @@ fn ink(words: El, is_on: bool, p: &Palette) -> El {
 
 /// A tab's look: a card while it is selected.
 fn look(tab: El, is_on: bool, p: &Palette) -> El {
-    let tab = tab.role("tab").a11y_selected(is_on).radius(RADIUS).hover_group();
+    let tab = tab.role("tab").focusable(true).focus_selected(is_on);
+    let tab = tab.preserve_focus_on_press(true).radius(RADIUS).hover_group();
     match is_on {
         true => tab.fill(p.selected).border(1.0, p.border),
         false => tab.hover_fill(p.hover),
