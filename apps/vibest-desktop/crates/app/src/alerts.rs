@@ -1,19 +1,22 @@
-//! What a change of the sessions tells the person: an agent needs them, or an agent has finished (herdr-app model.rs
-//! alert and alert_for). It comes as a toast that opens the session, and as a sound.
+//! What a change tells the person: an agent needs them, or an agent has finished (herdr-app model.rs alert and
+//! alert_for), as a toast that opens the session and as a sound; and that a machine needs a login.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::{App, Entity, SharedString, Window};
+use gpui_kit::{App, Entity, IntoElement, SharedString, Window};
 use vibest_api::types::SessionNeeds;
 use vibest_state::focus::needs;
+use vibest_state::machine_links::{MachineLinkRow, machine_link_rows};
 use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
 use crate::settings::{self, Settings, files};
 use crate::sound;
 use crate::store::Store;
+use crate::ui::overlay::machine::command;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum News {
@@ -52,6 +55,7 @@ pub fn follow(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
         let before = std::mem::replace(&mut before, after.clone());
         if !Arc::ptr_eq(&before, &after) {
             tell(&store, &before.state, &after.state, window, cx);
+            tell_logins(&store, &before.state, &after.state, window, cx);
         }
     });
     news.detach();
@@ -97,6 +101,39 @@ fn toast(news: News, session: &Session, store: &Entity<Store>, cx: &App) -> Noti
         window.close_all_dialogs(cx);
         store.update(cx, |store, cx| store.open_session(&environment_id, &session_id, cx));
     })
+}
+
+/// Says that a machine needs a login since `before`, with the command for it, until it has one. The first listing is
+/// silent here too.
+fn tell_logins(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut Window, cx: &mut App) {
+    let logins = |state: &Watched| -> BTreeMap<String, (String, String)> {
+        let links = machine_link_rows(&state.environments).into_iter();
+        links
+            .filter_map(|link| Some((link.environment_id, (link.name, link.login?))))
+            .collect()
+    };
+    let (was, is) = (logins(before), logins(after));
+    for id in was.keys().filter(|id| !is.contains_key(*id)) {
+        window.remove_notification1::<MachineLinkRow>(SharedString::from(id.clone()), cx);
+    }
+    let listed = |id: &str| {
+        before
+            .environments
+            .iter()
+            .any(|known| known.environment_id.as_str() == id)
+    };
+    let new = is.into_iter().filter(|(id, _)| listed(id) && !was.contains_key(id));
+    for (id, (name, line)) in new {
+        let store = store.clone();
+        let toast = Notification::warning(line.clone())
+            .title(format!("{name} needs a login"))
+            .autohide(false);
+        let toast = toast.content(move |_, _, cx| {
+            let command = command("machine-login", "Log in".into(), line.clone(), &store, cx);
+            command.into_any_element()
+        });
+        window.push_notification(toast.id1::<MachineLinkRow>(SharedString::from(id)), cx);
+    }
 }
 
 fn warn(window: &mut Window, cx: &mut App) {

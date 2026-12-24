@@ -13,9 +13,10 @@ use vibest_state::split_layout::{Side, SplitLayout, terminal_of};
 use vibest_state::terminal_tabs;
 use vibest_terminal::hc::{Core, Events, Stream};
 
+use crate::herdr_core::{self, Fix};
 use crate::live::RETRY;
 use crate::store::{Store, TerminalChosen};
-use crate::ui::live_terminal::Cores;
+use crate::ui::live_terminal::{Cores, Refusal};
 use crate::ui::overlay::{confirm, toast};
 use crate::ui::workspace::terminal::place_of;
 
@@ -315,16 +316,17 @@ fn ask(
     cx: &mut App,
 ) {
     let (store, cores) = (store.clone(), store.read(cx).cores().clone());
+    let on = cores.clone();
     let call = async move {
-        let core = cores.local().map_err(|refusal| refusal.to_string())?;
-        core.call(method, params)
-            .map_err(|error| error.root_cause().to_string())
+        let answer = on.local()?.call(method, params);
+        answer.map_err(|error| Refusal::from(error.root_cause().to_string()))
     };
     window
         .spawn(cx, async move |cx| {
             let answer = cx.background_executor().spawn(call).await;
             let _ = cx.update(|window, cx| match answer {
                 Ok(record) => {
+                    window.remove_notification::<Fix>(cx);
                     store.update(cx, |store, cx| {
                         store.change_terminals(
                             |terminals| {
@@ -336,7 +338,7 @@ fn ask(
                     });
                     done(&store, &record, window, cx);
                 }
-                Err(why) => toast::failed(failed, why, window, cx),
+                Err(why) => herdr_core::refused(failed, why, cores, window, cx),
             });
         })
         .detach();

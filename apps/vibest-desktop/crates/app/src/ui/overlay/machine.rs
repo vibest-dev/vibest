@@ -6,22 +6,25 @@ use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
 use gpui_kit::{
-    App, AppContext as _, ClipboardItem, Context, Entity, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, px,
+    App, AppContext as _, ClipboardItem, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use serde_json::json;
 use vibest_api::types::EnvironmentAddInput;
 
 use super::{Opens, toast};
 use crate::glass;
+use crate::ssh_hosts::{self, Host};
 use crate::store::Store;
-use crate::style::{INLINE_GAP, SECTION_GAP, palette, scaled};
+use crate::style::{BODY, CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, RADIUS, SECTION_GAP, palette, scaled};
 use crate::terminals;
-use crate::ui::parts::{pill, small};
+use crate::ui::parts::{color, id, pill, small};
 
 pub const OPEN: Opens = Some(open);
 
 const WIDTH: f32 = 440.;
+/// Five hosts and a half, so that more of them show.
+const HOSTS_HEIGHT: f32 = 160.;
 
 /// What the fields ask for.
 #[derive(Clone, PartialEq)]
@@ -48,10 +51,14 @@ struct AddMachine {
     adding: bool,
     /// It is shown while the fields ask for the same.
     refusal: Option<Refusal>,
+    /// Those of the person's SSH config.
+    hosts: Vec<Host>,
 }
 
 pub fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
+    let home = store.read(cx).cores().home();
     let form = cx.new(|cx| AddMachine {
+        hosts: home.map(|home| ssh_hosts::hosts(&home)).unwrap_or_default(),
         store,
         name: cx.new(|cx| InputState::new(window, cx)),
         from: cx.new(|cx| InputState::new(window, cx)),
@@ -138,6 +145,45 @@ impl AddMachine {
     }
 }
 
+impl AddMachine {
+    /// A host of the SSH config, which a click puts in the fields.
+    fn host(&self, host: &Host, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let p = palette(cx);
+        let hover = color(p.hover);
+        let user = host.user.as_ref().map(|user| format!("{user}@")).unwrap_or_default();
+        let at = host.address.as_ref().map(|address| format!("{user}{address}"));
+        let machines = &self.store.read(cx).snapshot().state.environments;
+        let added = machines.iter().any(|machine| {
+            let target = json!(machine.target);
+            let address = target["destination"].as_str().unwrap_or_default();
+            let address = address.rsplit('@').next().unwrap_or_default();
+            address == host.name || Some(address) == host.address.as_deref()
+        });
+        let name = host.name.clone();
+        h_flex()
+            .id(id(format!("ssh-host-{name}")))
+            .px(scaled(CARD_INSET_X))
+            .py(scaled(CARD_INSET_Y))
+            .gap(scaled(INLINE_GAP))
+            .rounded(scaled(RADIUS))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .child(div().flex_none().text_size(scaled(BODY)).child(name.clone()))
+            .child(small(at.unwrap_or_default(), p).flex_1().min_w_0().truncate())
+            .children(added.then(|| small("Added", p).flex_none()))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.from
+                    .update(cx, |from, cx| from.set_value(name.clone(), window, cx));
+                if this.name.read(cx).value().is_empty() {
+                    this.name
+                        .update(cx, |field, cx| field.set_value(name.clone(), window, cx));
+                }
+                cx.notify();
+            }))
+            .test_support()
+    }
+}
+
 impl Render for AddMachine {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
@@ -165,6 +211,13 @@ impl Render for AddMachine {
                         .map(|help| command("install", "Install".into(), help.clone(), &self.store, cx)),
                 )
         });
+        let hosts = (!self.by_code && !self.hosts.is_empty()).then(|| {
+            v_flex()
+                .id("ssh-hosts")
+                .max_h(scaled(HOSTS_HEIGHT))
+                .overflow_y_scroll()
+                .children(self.hosts.iter().map(|host| self.host(host, cx)))
+        });
         v_flex()
             .gap(scaled(SECTION_GAP))
             .child(small("Name", p))
@@ -177,6 +230,7 @@ impl Render for AddMachine {
             )
             .child(Input::new(&self.from))
             .child(small(hint, p))
+            .children(hosts)
             .children(self.adding.then(|| small("Connecting…", p)))
             .children(refusal)
     }
@@ -190,16 +244,21 @@ pub fn command(
     store: &Entity<Store>,
     cx: &App,
 ) -> impl IntoElement + use<> {
-    let (store, copied) = (store.clone(), line.clone());
+    let copy = copy(name, line.clone(), cx);
+    let store = store.clone();
     let run = pill(name, label, false, false, cx).on_click(move |_, window, cx| {
         terminals::run(&store, line.clone(), window, cx);
-    });
-    let copy = pill(format!("copy-{name}"), "Copy command", false, false, cx).on_click(move |_, window, cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-        toast::done("Copied", window, cx);
     });
     h_flex()
         .gap(scaled(INLINE_GAP))
         .child(run.test_support())
         .child(copy.test_support())
+}
+
+/// Copies a command that the person runs themselves.
+pub fn copy(name: &str, line: String, cx: &App) -> Stateful<Div> {
+    pill(format!("copy-{name}"), "Copy command", false, false, cx).on_click(move |_, window, cx| {
+        cx.write_to_clipboard(ClipboardItem::new_string(line.clone()));
+        toast::done("Copied", window, cx);
+    })
 }

@@ -424,6 +424,11 @@ pub fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver
                     ended["state"] = "finished".into();
                     Ok(ended)
                 }
+                // An older one, on the machine of the fixture.
+                "machine.list" => Ok(json!({ "machines": [{
+                    "name": "mini-hc", "version": "9.9.8", "state": "connected",
+                    "keeps_running_after_logout": false, "logout_linger_user": "me",
+                }] })),
                 "terminal.attach" => {
                     attached += 1;
                     Ok(json!({ "channel": attached, "size_control": true, "terminal": { "title": "zsh" } }))
@@ -891,6 +896,30 @@ fn the_menu_of_a_terminal_starts_with_paste_while_nothing_is_selected(cx: &mut T
     press(cx, window, "enter");
     let typed = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
     assert_eq!(typed.unwrap().2, b"pasted");
+}
+
+#[gpui_kit::test]
+fn a_herdr_core_that_does_not_run_is_started_from_the_pane(cx: &mut TestAppContext) {
+    static RAN: Mutex<Vec<String>> = Mutex::new(vec![]);
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("started")));
+    let cores = cores.with_shell(|line| {
+        RAN.lock().unwrap().push(line.into());
+        // It goes on after the line has ended.
+        std::mem::forget(default_core("started", vec![]));
+        Ok(())
+    });
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), cores);
+    until(cx, window, |window| window.try_find("fix-herdr-core").is_some());
+    click(cx, window, "fix-herdr-core");
+    frame(cx, window);
+    assert_eq!(*RAN.lock().unwrap(), ["hc server start"]);
+    let told = cx.update_window(window.into(), |_, window, cx| {
+        let told = window.notifications(cx).len();
+        (told, window.try_find("failed").is_some())
+    });
+    assert_eq!(told.unwrap(), (1, false), "which one runs");
 }
 
 #[gpui_kit::test]

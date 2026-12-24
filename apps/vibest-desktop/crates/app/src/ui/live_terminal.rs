@@ -24,6 +24,7 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
+use crate::herdr_core::Fix;
 use crate::keys::ClosePane;
 use crate::live::RETRY;
 use crate::motion;
@@ -32,15 +33,11 @@ use crate::terminal::{TerminalEvent, TerminalView, keys};
 /// The grid a view is made with; it attaches with the one its pane has room for.
 const SIZE: (u16, u16) = (80, 24);
 
-const INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
-const START: &str = "hc server start";
-const UPDATE: &str = "hc update";
-
-/// Why there is no live terminal, and the command that helps.
+/// Why there is no live terminal, and what helps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     pub why: String,
-    pub fix: Option<&'static str>,
+    pub fix: Option<Fix>,
 }
 
 impl From<String> for Refusal {
@@ -49,24 +46,20 @@ impl From<String> for Refusal {
     }
 }
 
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.why)?;
-        match self.fix {
-            Some(fix) => write!(f, " Run: {fix}"),
-            None => Ok(()),
-        }
-    }
-}
-
 /// Reads an environment variable.
 pub type Env = fn(&str) -> Option<String>;
+
+/// Runs a line in the person's shell on this computer, or says what stood in the way. Blocks until it has ended.
+pub type Shell = fn(&str) -> Result<(), String>;
 
 /// The window's connections to herdr-core, one for each socket.
 #[derive(Clone)]
 pub struct Cores {
     env: Env,
-    open: Arc<Mutex<HashMap<PathBuf, Arc<Core>>>>,
+    /// None runs nothing: a played fixture and the tests.
+    shell: Option<Shell>,
+    /// How the last try ended.
+    open: Arc<Mutex<HashMap<PathBuf, Result<Arc<Core>, Refusal>>>>,
 }
 
 impl Cores {
@@ -74,8 +67,26 @@ impl Cores {
     pub fn new(env: Env) -> Self {
         Self {
             env,
+            shell: None,
             open: Arc::default(),
         }
+    }
+
+    /// Lets the person install, start and update the core from the window.
+    pub fn with_shell(self, shell: Shell) -> Self {
+        Self {
+            shell: Some(shell),
+            ..self
+        }
+    }
+
+    pub fn shell(&self) -> Option<Shell> {
+        self.shell
+    }
+
+    /// The person's home folder; None where their own files are left alone.
+    pub fn home(&self) -> Option<PathBuf> {
+        (self.env)("HOME").map(PathBuf::from)
     }
 
     /// Where a session's terminal is, or why this window cannot show it; None while the session has none.
@@ -106,14 +117,38 @@ impl Cores {
     /// The core at `socket`, connecting when there is no connection yet. Blocks, so not on the window's thread.
     pub fn open(&self, socket: &Path) -> Result<Arc<Core>, Refusal> {
         let mut open = self.open.lock().unwrap();
-        if let Some(core) = open.get(socket).filter(|core| !core.is_closed()) {
+        if let Some(Ok(core)) = open.get(socket)
+            && !core.is_closed()
+        {
             return Ok(core.clone());
         }
-        let core = Core::connect(socket).map_err(|_| no_answer(socket))?;
-        hc::check(&core.hello).map_err(too_different)?;
+        let core = connect(socket);
         open.insert(socket.to_owned(), core.clone());
-        Ok(core)
+        core
     }
+
+    /// The version of the core of this computer, or why there is none, as the last try ended; None before the first.
+    pub fn version(&self) -> Option<Result<String, Refusal>> {
+        // `open` keeps the lock while it connects, and the window does not wait for that.
+        let open = self.open.try_lock().ok()?;
+        let last = open.get(&default_socket(self.env))?.clone();
+        Some(last.map(|core| version_of(&core)))
+    }
+
+    /// The same from a connection of its own: the open ones can still be those of the core before an update. Blocks.
+    pub fn ask_version(&self) -> Result<String, Refusal> {
+        connect(&default_socket(self.env)).map(|core| version_of(&core))
+    }
+}
+
+fn connect(socket: &Path) -> Result<Arc<Core>, Refusal> {
+    let core = Core::connect(socket).map_err(|_| no_answer(socket))?;
+    hc::check(&core.hello).map_err(too_different)?;
+    Ok(core)
+}
+
+fn version_of(core: &Core) -> String {
+    core.hello["version"].as_str().unwrap_or_default().into()
 }
 
 fn out_of_reach(why: Unreachable) -> String {
@@ -134,7 +169,7 @@ fn no_answer(socket: &Path) -> Refusal {
             "Live terminal needs herdr-core, and none answers at {}.",
             socket.display()
         ),
-        fix: Some(if installed { START } else { INSTALL }),
+        fix: Some(if installed { Fix::Start } else { Fix::Install }),
     }
 }
 
@@ -142,13 +177,13 @@ fn too_different(why: Mismatch) -> Refusal {
     let (why, fix) = match why {
         Mismatch::TooOld { have, need } => (
             format!("Live terminal needs herdr-core {need} or newer; this one is {have}."),
-            Some(UPDATE),
+            Some(Fix::Update),
         ),
         Mismatch::Newer { .. } => (
             "This herdr-core is newer than Vibest can use. Update Vibest.".into(),
             None,
         ),
-        Mismatch::Missing(_) => ("This herdr-core cannot share its terminals.".into(), Some(UPDATE)),
+        Mismatch::Missing(_) => ("This herdr-core cannot share its terminals.".into(), Some(Fix::Update)),
     };
     Refusal { why, fix }
 }

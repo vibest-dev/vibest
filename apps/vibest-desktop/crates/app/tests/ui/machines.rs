@@ -1,6 +1,8 @@
 //! The machines: added, connected, removed, and their icons.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
@@ -10,6 +12,7 @@ use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoSta
 use vibest_desktop::live::Snapshot;
 use vibest_desktop::ui::live_terminal::Cores;
 use vibest_desktop::ui::overlay::machine;
+use vibest_state::model::hc_machine;
 
 use crate::settings::show_page;
 use crate::terminals::{asked, default_core, socket_of};
@@ -98,7 +101,7 @@ fn the_advice_is_for_the_address_that_got_it_and_the_form_waits_for_the_terminal
 
     // No herdr-core answers yet.
     click(cx, window, "install");
-    until(cx, window, |window| window.try_find("failed").is_some());
+    until(cx, window, |window| window.try_find("refused").is_some());
     assert!(offers(cx), "the form is still there");
     let (calls, _core) = default_core("install", vec![]);
     click(cx, window, "install");
@@ -137,6 +140,79 @@ fn a_machine_logs_in_from_its_page_in_a_terminal(cx: &mut TestAppContext) {
             .iter()
             .any(|attach| attach["terminal"] == "t90")
     });
+}
+
+#[gpui_kit::test]
+fn an_older_herdr_core_is_updated_from_the_machines_page(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let mut machines = snapshot.state.environments.iter();
+    let mini = machines.find(|machine| hc_machine(machine).is_some()).unwrap();
+    let update = format!("update-core-{}", mini.environment_id.as_str());
+    let (calls, _core) = default_core("older", vec![]);
+    let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("older")));
+    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), cores);
+    show_page(cx, window, "Machines");
+    until(cx, window, |window| window.try_find(update.clone()).is_some());
+    click(cx, window, "copy-linger-mini-hc");
+    let copied = cx.read_from_clipboard().and_then(|copied| copied.text());
+    assert_eq!(copied.as_deref(), Some("sudo loginctl enable-linger -- me"));
+    // The message lies over the buttons.
+    cx.update_window(window.into(), |_, window, cx| window.clear_notifications(cx))
+        .unwrap();
+    frame(cx, window);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    frame(cx, window);
+    click(cx, window, update);
+    until(cx, window, |_| asked(&calls, "terminal.run").len() == 1);
+    let line = asked(&calls, "terminal.run")[0]["line"].to_string();
+    assert!(line.contains("hc machine update mini-hc;"), "{line}");
+}
+
+#[gpui_kit::test]
+fn a_host_of_the_ssh_config_fills_the_form(cx: &mut TestAppContext) {
+    fn home() -> PathBuf {
+        std::env::temp_dir().join(format!("vibest-ssh-form-{}", std::process::id()))
+    }
+    std::fs::create_dir_all(home().join(".ssh")).unwrap();
+    std::fs::write(home().join(".ssh/config"), "Host box\n  HostName 10.0.0.7\n").unwrap();
+    let snapshot = snapshot_of("machines");
+    let vibestd = with_screens(&snapshot);
+    let added = json!({ "environment": unreachable(&snapshot), "notes": [] });
+    vibestd.data().answers.insert(ADD.into(), added);
+    let cores = Cores::new(|name| (name == "HOME").then(|| home().to_string_lossy().into_owned()));
+    let (window, store) = open_on_core(cx, &vibestd, snapshot, no_start(), cores);
+    cx.update_window(window.into(), |_, window, cx| machine::open(store, window, cx))
+        .unwrap();
+    frame(cx, window);
+    click(cx, window, "ssh-host-box");
+    click(cx, window, "ok");
+    frame(cx, window);
+    let target = json!({ "type": "ssh", "destination": "box" });
+    let body = json!({ "name": "box", "target": target });
+    assert_eq!(vibestd.asked(ADD)[0].body, Some(body));
+    std::fs::remove_dir_all(home()).unwrap();
+}
+
+#[gpui_kit::test]
+fn a_machine_says_that_it_needs_a_login_until_it_has_one(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let id = unreachable(&snapshot).environment_id.clone();
+    let mut asks = Snapshot::clone(&snapshot);
+    let mut machines = asks.state.environments.iter_mut();
+    let machine = machines.find(|machine| machine.environment_id == id).unwrap();
+    machine.status = EnvironmentInfoStatus::NeedsLogin;
+    let login = format!("vibest environment login {}", machine.name.as_str());
+    let (window, store) = open_window(cx, snapshot.clone());
+    store.update(cx, |store, cx| store.set(Arc::new(asks), cx));
+    until(cx, window, |window| window.try_find("machine-login").is_some());
+    // It comes sliding in.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    click(cx, window, "copy-machine-login");
+    let copied = cx.read_from_clipboard().and_then(|copied| copied.text());
+    assert_eq!(copied, Some(login));
+    store.update(cx, |store, cx| store.set(snapshot, cx));
+    until(cx, window, |window| window.try_find("machine-login").is_none());
 }
 
 #[gpui_kit::test]

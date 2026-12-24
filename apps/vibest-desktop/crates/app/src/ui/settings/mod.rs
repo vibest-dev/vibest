@@ -16,11 +16,13 @@ use gpui_kit::{
     AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
 };
 
+use serde_json::{Value, json};
+
 use self::keyboard::Waiting;
 use super::parts::pane;
 use super::shell::first_bar;
 use crate::settings::{self, Range, Settings, files};
-use crate::store::Store;
+use crate::store::{Page, Store};
 use crate::style::{EDGE, TITLE, scaled};
 
 /// The pages, in their order.
@@ -34,11 +36,23 @@ pub struct SettingsView {
     fonts: Vec<String>,
     waiting: Entity<Waiting>,
     pages: Entity<SettingsState>,
+    /// They are the page on screen.
+    open: bool,
+    /// What the herdr-core of this computer says of its machines.
+    machines: Vec<Value>,
 }
 
 impl SettingsView {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |_, _, cx| cx.notify()).detach();
+        cx.observe(&store, |this, store, cx| {
+            let open = *store.read(cx).page() == Page::Settings;
+            if open && !this.open {
+                this.read_machines(cx);
+            }
+            this.open = open;
+            cx.notify();
+        })
+        .detach();
         cx.observe_global::<Settings>(|_, cx| cx.notify()).detach();
         cx.observe_global::<files::Files>(|_, cx| cx.notify()).detach();
         let waiting = cx.new(Waiting::new);
@@ -48,7 +62,24 @@ impl SettingsView {
             fonts: cx.text_system().all_font_names(),
             waiting,
             pages: cx.new(|cx| SettingsState::new(window, cx)),
+            open: false,
+            machines: vec![],
         }
+    }
+
+    fn read_machines(&self, cx: &mut Context<Self>) {
+        let cores = self.store.read(cx).cores().clone();
+        let list = cx
+            .background_executor()
+            .spawn(async move { cores.local().ok()?.call("machine.list", json!({})).ok() });
+        cx.spawn(async move |this, cx| {
+            let list = list.await.unwrap_or_default();
+            let _ = this.update(cx, |this, cx| {
+                this.machines = list["machines"].as_array().cloned().unwrap_or_default();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Goes to a page, by its place in [`PAGES`].
@@ -86,7 +117,7 @@ impl Render for SettingsView {
                         look::page(&self.fonts, cx),
                         keyboard::page(&self.waiting, cx),
                         alerts::page(),
-                        machines::page(&self.store, cx),
+                        machines::page(&self.store, &self.machines, cx),
                     ])),
             )
     }

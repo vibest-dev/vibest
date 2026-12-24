@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use vibest_api::Target;
 use vibest_api::types::SessionNeeds;
@@ -18,14 +18,15 @@ use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
 use vibest_terminal::place::Place;
 
+use crate::herdr_core::help;
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
 };
 use crate::terminal::{look, view::cell_size};
-use crate::ui::live_terminal::{LiveTerminal, Named, Refusal};
-use crate::ui::overlay::{peek, toast};
-use crate::ui::parts::{color, icon, pill};
+use crate::ui::live_terminal::{Cores, LiveTerminal, Named, Refusal};
+use crate::ui::overlay::peek;
+use crate::ui::parts::{color, icon};
 use crate::ui::session_text::SessionText;
 
 pub struct TerminalPane {
@@ -293,7 +294,10 @@ impl TerminalPane {
                 .is_none()
                 .then(|| format!("{title}'s screen shows here once vibest reads it."));
             let why = why.or(unread.map(Refusal::from));
-            return why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect();
+            return why
+                .map(|why| placeholder("Terminal", &why, store.cores(), cx))
+                .into_iter()
+                .collect();
         };
         let [x, y] = look::get().terminal_padding;
         let line = cell_size(window).height;
@@ -327,7 +331,7 @@ impl TerminalPane {
                 .text_size(scaled(META))
                 .text_color(color(p.muted))
                 .child(why.why)
-                .children(why.fix.map(|fix| command(fix, cx)))
+                .children(why.fix.map(|fix| help(fix, store.cores(), cx)))
                 .test_support()
                 .into_any_element()
         });
@@ -356,28 +360,8 @@ fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (S
     })
 }
 
-/// A command that helps, and a button that copies it.
-fn command(line: &'static str, cx: &App) -> AnyElement {
-    let copy = pill("copy-command", "Copy", false, false, cx).on_click(move |_, window, cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string(line.into()));
-        toast::done("Copied. Run it in a terminal.", window, cx);
-    });
-    h_flex()
-        .min_w_0()
-        .gap(scaled(INLINE_GAP))
-        .child(
-            div()
-                .min_w_0()
-                .font_family(MONO)
-                .text_color(color(palette(cx).foreground))
-                .child(line),
-        )
-        .child(copy.test_support())
-        .into_any_element()
-}
-
 /// A bounded placeholder where a pane has nothing to show.
-fn placeholder(title: &'static str, why: &Refusal, cx: &App) -> AnyElement {
+fn placeholder(title: &'static str, why: &Refusal, cores: &Cores, cx: &App) -> AnyElement {
     let p = palette(cx);
     v_flex()
         .flex_1()
@@ -406,7 +390,7 @@ fn placeholder(title: &'static str, why: &Refusal, cx: &App) -> AnyElement {
                 .text_color(color(p.muted))
                 .child(why.why.clone()),
         )
-        .children(why.fix.map(|fix| command(fix, cx)))
+        .children(why.fix.map(|fix| help(fix, cores, cx).justify_center()))
         .into_any_element()
 }
 
@@ -421,7 +405,9 @@ impl Render for TerminalPane {
                     Some(_) => self.refusal(cx),
                     None => Some(self.without_session(store)),
                 };
-                why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect()
+                why.map(|why| placeholder("Terminal", &why, store.cores(), cx))
+                    .into_iter()
+                    .collect()
             }
         };
         let live = self.live.clone();

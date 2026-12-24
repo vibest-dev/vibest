@@ -1,6 +1,8 @@
 //! `vibest-desktop` watches the local vibestd; `vibest-desktop --fixture <file>` plays a state fixture
 //! (packages/state/fixtures/*.json) instead, with no vibestd.
 
+use std::fs::File;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use gpui_kit::{AppContext, TitlebarOptions, WindowOptions};
@@ -56,6 +58,31 @@ fn connect(fixture: Option<serde_json::Value>, wake: Arc<Notify>) -> (Snapshots,
     (snapshots, client)
 }
 
+/// Runs a line in the person's shell, or says what it wrote last.
+fn shell(line: &str) -> Result<(), String> {
+    let var = |name| std::env::var(name).unwrap_or_default();
+    let shell = Some(var("SHELL")).filter(|shell| !shell.is_empty());
+    // A file, for a pipe would stay open as long as a server that the line starts.
+    let said = std::env::temp_dir().join(format!("vibest-desktop-{}.log", std::process::id()));
+    let log = File::create(&said).map_err(|error| error.to_string())?;
+    // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
+    let status = Command::new(shell.as_deref().unwrap_or("/bin/sh"))
+        .args(["-lic", line])
+        // Where herdr-core installs itself, which a shell need not know.
+        .env("PATH", format!("{}:{}/.local/bin", var("PATH"), var("HOME")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(log)
+        .status();
+    let wrote = std::fs::read_to_string(&said).unwrap_or_default();
+    let _ = std::fs::remove_file(said);
+    if status.map_err(|error| error.to_string())?.success() {
+        return Ok(());
+    }
+    let wrote: Vec<&str> = wrote.lines().filter(|line| !line.trim().is_empty()).collect();
+    Err(wrote[wrote.len().saturating_sub(3)..].join("\n"))
+}
+
 fn starter(fixture: bool, wake: Arc<Notify>) -> Start {
     Arc::new(move || {
         if fixture {
@@ -63,12 +90,7 @@ fn starter(fixture: bool, wake: Arc<Notify>) -> Start {
         }
         let wake = wake.clone();
         std::thread::spawn(move || {
-            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-            // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
-            let _ = std::process::Command::new(shell)
-                .args(["-lic", "vibest server start"])
-                .stdin(std::process::Stdio::null())
-                .status();
+            let _ = shell("vibest server start");
             wake.notify_one();
         });
     })
@@ -80,10 +102,10 @@ fn main() {
     let start = starter(fixture.is_some(), wake.clone());
     // A fixture names terminals and folders that are not on this machine.
     let played = fixture.is_some();
-    let cores = Cores::new(match played {
-        true => |_| None,
-        false => |name| std::env::var(name).ok(),
-    });
+    let cores = match played {
+        true => Cores::new(|_| None),
+        false => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
+    };
     let exec = match played {
         true => Exec::fake(|_| Output::default()),
         false => Exec::core(cores.clone()),

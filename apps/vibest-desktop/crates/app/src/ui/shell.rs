@@ -26,6 +26,7 @@ use super::settings::SettingsView;
 use super::sidebar::Sidebar;
 use super::widths::{Widths, share_out};
 use super::workspace::Workspace;
+use crate::herdr_core::{self, Fix};
 use crate::live::{Problem, Snapshot};
 use crate::settings::files;
 use crate::store::{Page, PanelMode, Store};
@@ -270,6 +271,13 @@ impl Shell {
             .on_action(|_: &keys::ResetKeys, window, cx| {
                 let said = files::reset_keys(cx);
                 toast::done(said, window, cx);
+            })
+            .on_action({
+                let store = store.clone();
+                move |_: &keys::UpdateCore, window, cx| {
+                    let cores = store.read(cx).cores().clone();
+                    herdr_core::apply(Fix::Update, &cores, window, cx);
+                }
             })
             .when(*store.read(cx).page() == Page::Settings, |window| {
                 window.on_action(Store::on::<keys::CloseTab, _>(store, |store, cx| {
