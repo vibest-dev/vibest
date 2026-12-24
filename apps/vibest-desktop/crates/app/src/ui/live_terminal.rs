@@ -166,6 +166,11 @@ pub struct Named(pub String);
 
 impl EventEmitter<Named> for LiveTerminal {}
 
+/// The person followed a path or a `file:` address in the text: the link as it is written, with its line.
+pub struct FileLink(pub String);
+
+impl EventEmitter<FileLink> for LiveTerminal {}
+
 pub struct LiveTerminal {
     place: Place,
     /// It has no session, so a person can end it here.
@@ -317,6 +322,7 @@ impl LiveTerminal {
                 }
                 TerminalEvent::Ended => cx.notify(),
                 TerminalEvent::Peek(address) => cx.emit(Named(address.clone())),
+                TerminalEvent::File(link) => cx.emit(FileLink(link.clone())),
                 _ => {}
             }),
             _changes: cx.observe(&view, Self::settle),
