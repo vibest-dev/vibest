@@ -1,0 +1,18 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["git"],
+      "code": 128,
+      "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"context-branch\")", "any(.elements[]; .text == \"Not a git checkout\")"]
+}

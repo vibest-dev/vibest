@@ -172,14 +172,18 @@ fn options_of(lists: &[RepositoryBranches]) -> Vec<BranchOption> {
     lists.iter().flat_map(|list| repository_options(list, &[])).collect()
 }
 
+/// What git refused, in the words of the window for a folder without a repository.
+pub(crate) fn refused(problem: String) -> String {
+    match problem.contains("not a git repository") {
+        true => NO_REPOSITORY.into(),
+        false => problem,
+    }
+}
+
 /// The worktree a folder is in, or why there is none.
 async fn worktree_at(exec: &Exec, on: Option<&str>, folder: &str) -> Result<String, String> {
     let top = exec.git(on, folder, &["rev-parse", "--show-toplevel"]).await;
-    let top = top.map(|top| top.trim_end_matches('\n').to_string());
-    top.map_err(|problem| match problem.contains("not a git repository") {
-        true => NO_REPOSITORY.into(),
-        false => problem,
-    })
+    top.map(|top| top.trim_end_matches('\n').to_string()).map_err(refused)
 }
 
 /// The repository of a worktree that the project does not have.
