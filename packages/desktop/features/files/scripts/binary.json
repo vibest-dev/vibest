@@ -55,11 +55,17 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-files",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
       "type": "tap",
       "key": "data.bin",
       "wait_s": 2

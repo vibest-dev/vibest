@@ -55,23 +55,29 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-files",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "README.md",
+      "key": "panel-add-item2",
       "wait_s": 2
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "files-md-Source",
+      "key": "README.md",
       "wait_s": 2
     },
     {
       "t": 2.1,
+      "type": "tap",
+      "key": "files-md-Source",
+      "wait_s": 2
+    },
+    {
+      "t": 2.6,
       "type": "tap",
       "key": "files-more-actions",
       "wait_s": 2
