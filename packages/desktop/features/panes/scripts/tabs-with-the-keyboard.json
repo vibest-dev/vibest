@@ -21,17 +21,17 @@
     {
       "t": 1.6,
       "type": "key",
-      "name": "right"
+      "name": "ArrowRight"
     },
     {
       "t": 2.1,
       "type": "key",
-      "name": "right"
+      "name": "ArrowRight"
     },
     {
       "t": 2.6,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     }
   ],
   "expect": [
