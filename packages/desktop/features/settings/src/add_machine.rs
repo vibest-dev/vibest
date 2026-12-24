@@ -80,6 +80,15 @@ impl AddMachine {
             by_code: self.by_code,
         }
     }
+
+    /// Puts a host in the fields. A name that the person typed stays.
+    fn choose(&mut self, host: &str) {
+        let name = &self.name.text;
+        if name.is_empty() || self.hosts.iter().any(|host| host.name == *name) {
+            self.name = TextEdit::new(host);
+        }
+        self.from = TextEdit::new(host);
+    }
 }
 
 pub fn open(app: &mut App) {
@@ -175,11 +184,10 @@ fn host(app: &App, host: &Host, p: &Palette) -> El {
         .child(text(name.as_str()).font(BODY).color(p.foreground))
         .child(small(&at.unwrap_or_default()).truncate().grow(1.0).shrink().min_w(0.0))
         .children(is_added.then(|| small("Added")))
+        .focusable(true)
         .on_press(move |app: &mut App| {
-            let Some(form) = &mut app[&ADDING] else { return };
-            form.from = TextEdit::new(name.as_str());
-            if form.name.text.is_empty() {
-                form.name = TextEdit::new(name.as_str());
+            if let Some(form) = &mut app[&ADDING] {
+                form.choose(&name);
             }
         })
 }
@@ -293,4 +301,31 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_close(close)
         .content(dialog)
         .build(over);
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::TextEdit;
+    use vibest_client::ssh_hosts::Host;
+
+    use super::AddMachine;
+
+    #[test]
+    fn the_name_follows_the_host_until_the_person_types_one() {
+        let host = |name: &str| Host {
+            name: name.into(),
+            user: None,
+            address: None,
+        };
+        let mut form = AddMachine {
+            hosts: vec![host("studio"), host("box")],
+            ..AddMachine::default()
+        };
+        form.choose("studio");
+        form.choose("box");
+        assert_eq!((form.name.text.as_str(), form.from.text.as_str()), ("box", "box"));
+        form.name = TextEdit::new("mine");
+        form.choose("studio");
+        assert_eq!((form.name.text.as_str(), form.from.text.as_str()), ("mine", "studio"));
+    }
 }
