@@ -25,7 +25,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, filter, note, page, with_page};
+use crate::{PULLS, ROW, filter, note, page};
 
 /// How high a pull request is.
 const PULL: f32 = 58.0;
