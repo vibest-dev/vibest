@@ -12,10 +12,14 @@ for file; do
   folder=$(dirname "$(dirname "$file")")
   out=captures/$(basename "$folder")-$(basename "$file" .json)
   echo "$file"
-  cargo run --locked --quiet -- --fixture "$(jq -r .fixture "$file")" --script "$file" --settle --scale 2 \
+  jq -s '.[0] + {
+    programs: ((.[1].programs // []) + (.[0].programs // [])),
+    answers: ((.[0].answers // {}) + (.[1].answers // {}))
+  }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
+  cargo run --locked --quiet -- --fixture "$out.fixture.json" --script "$file" --settle --scale 2 \
     --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
   while IFS= read -r wanted; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
-  done < <(jq -r '.expect[]' "$file")
+  done < <(jq -r '.expect[], ".warnings == []"' "$file")
 done
 exit $failed
