@@ -258,7 +258,8 @@ impl Head<'_> {
             .when(!focused, |row| {
                 // Then they lie over the end of the line, which has all its room for the name until then.
                 row.absolute()
-                    .inset_y_0()
+                    .top_0()
+                    .bottom_0()
                     .right_0()
                     .bg(color(palette(cx).background))
                     .invisible()
