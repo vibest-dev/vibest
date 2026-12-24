@@ -82,6 +82,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = col().w_full().h_full().center().fill(theme.bg).child(
         text(played.unwrap_or("Vibest"))
             .max_w(480.0)
+            .wrap()
             .font(type_::BODY)
             .color(theme.text),
     );
