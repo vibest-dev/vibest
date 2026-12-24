@@ -19,8 +19,8 @@ use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, open_window, open_with, press, snapshot_from, snapshot_of,
-    tab, until, with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_window, open_with, press, read_of, snapshot_from,
+    snapshot_of, tab, until, with_screens,
 };
 
 const DEFAULT: [PanelTab; 3] = [PanelTab::Overview, PanelTab::Agents, PanelTab::Issues];
@@ -475,6 +475,36 @@ fn agents_stand_under_the_one_that_started_them(cx: &mut TestAppContext) {
     assert!(left(cx, &helper).is_some());
     click(cx, window, format!("agent-fold-{}", helper.key()));
     assert!(left(cx, &asks).is_some());
+}
+
+#[gpui_kit::test]
+fn a_helper_leads_back_to_the_agent_that_started_it(cx: &mut TestAppContext) {
+    let snapshot = helpers_of_helpers();
+    let [lead, helper, asks] = ["Helper B", "Helper A", "Helper D"].map(|title| titled(&snapshot, title));
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_helpers(cx, &vibestd, snapshot);
+    let shown = |cx: &TestAppContext| store.read_with(cx, |store, _| store.session().unwrap().id().to_string());
+    // From the look at a helper to the look at the one that started it, and from there to the conversation.
+    click(cx, window, format!("agent-{}", asks.key()));
+    until(cx, window, |window| window.try_find("peek-back").is_some());
+    click(cx, window, "peek-back");
+    until(cx, window, |window| {
+        !vibestd.asked(&read_of(&helper)).is_empty() && window.try_find("peek-back").is_some()
+    });
+    click(cx, window, "peek-back");
+    until(cx, window, |window| window.try_find("peek-back").is_none());
+    assert_eq!(shown(cx), lead.id());
+    // From its tab.
+    store.update(cx, |store, cx| {
+        store.open_session(helper.environment_id(), helper.id(), cx)
+    });
+    click(cx, window, "back-to-starter");
+    frame(cx, window);
+    assert_eq!(shown(cx), lead.id());
+    cx.update_window(window.into(), |_, window, _| {
+        assert!(window.try_find("back-to-starter").is_none());
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]

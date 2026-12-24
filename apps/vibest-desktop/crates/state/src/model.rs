@@ -125,6 +125,13 @@ pub struct Watched {
     pub replies: Vec<SessionReply>,
 }
 
+impl Watched {
+    /// The session that started this one; None once it is archived.
+    pub fn starter(&self, session: &Session) -> Option<&Session> {
+        self.sessions.iter().find(|each| each.started(session))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnvironmentPlace {
     pub environment_id: String,

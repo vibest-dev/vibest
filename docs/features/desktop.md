@@ -29,7 +29,8 @@ front. `f2` names a terminal. A right-click on a tab copies the session's id or 
 closes the tabs beside it. Stopping a session stops the agents it started too: then it asks first and names them.
 
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. One
-button opens it as a tab, another or `cmd-w` closes it.
+button opens it as a tab, another or `cmd-w` closes it. The bar over the terminal of a helper, there and in its tab, has
+the name of the agent that started it; a click leads back to that one.
 
 Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The panel reads files and git only while
 the window can be seen. The next start shows the same page, tabs, panel, widths and window place, from

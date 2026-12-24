@@ -63,7 +63,7 @@ pub fn slot(tab: PanelTab) -> Slot {
 }
 
 /// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
-fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
+pub fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
     let (environment_id, session_id) = (session.environment_id(), session.id());
     match peek::OPEN.filter(|_| session.parent.is_some()) {
         Some(peek) => peek(store.clone(), environment_id, session_id, window, cx),
