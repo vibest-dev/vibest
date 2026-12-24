@@ -7,7 +7,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Builder, Command, Family};
 use vibest_state::split_layout::Side;
 
-use crate::{close, close_awaited, new_menu, split, tabs};
+use crate::{close, is_awaited, new_menu, split, tabs};
 
 /// The tabs a key shows: Command with their number.
 const NUMBERED: usize = 9;
@@ -16,7 +16,7 @@ const RESIZE: f32 = 40.0;
 
 pub fn register(app: &mut Builder) {
     let has_project = |app: &App| app[&STORE].group().is_some();
-    let has_tab = |app: &App| app[&STORE].start().is_none() && app[&STORE].tab().is_some();
+    let has_tab = |app: &App| !is_awaited(app) && app[&STORE].start().is_none() && app[&STORE].tab().is_some();
     let has_agents = |app: &App| app[&STORE].groups().iter().any(|group| !group.tops.is_empty());
     let commands = [
         Command::new("session.new", "New session", |app, _| {
@@ -35,7 +35,9 @@ pub fn register(app: &mut Builder) {
         .when(has_project),
         Command::new("tab.close", "Close tab", |app, _| {
             // After a click in the panel it is the panel's tab.
-            if !app[&STORE].close_panel_tab() && !close_awaited(app) {
+            if is_awaited(app) {
+                app[&STORE].close_awaited();
+            } else if !app[&STORE].close_panel_tab() {
                 let closing = app[&STORE].close_shown();
                 close(app, closing);
             }
@@ -107,8 +109,10 @@ pub fn register(app: &mut Builder) {
 /// The commands of the panes of the tab on screen.
 fn panes(app: &mut Builder) {
     let has_tab = |app: &App| app[&STORE].shown_layout().is_some();
+    let close = Command::new("pane.close", "Close pane", |app, _| split::close_pane(app, None));
+    app.command(close.keys(&["cmd-shift-w"]).when(has_tab));
+    let has_pane = |app: &App| !is_awaited(app) && app[&STORE].shown_layout().is_some();
     let commands = [
-        Command::new("pane.close", "Close pane", |app, _| split::close_pane(app, None)).keys(&["cmd-shift-w"]),
         Command::new("pane.split-right", "Split right", |app, _| {
             app[&STORE].split(Side::Right)
         })
@@ -123,7 +127,7 @@ fn panes(app: &mut Builder) {
         Command::new("pane.rename", "Rename pane", |app, _| split::rename(app, None)),
     ];
     for command in commands {
-        app.command(command.when(has_tab));
+        app.command(command.when(has_pane));
     }
     let send_back = Command::new("pane.send-back", "Send the helper back", |app, _| {
         if let Some(helper) = shown_helper(app) {
@@ -132,7 +136,7 @@ fn panes(app: &mut Builder) {
     });
     app.command(send_back.when(|app| shown_helper(app).is_some()));
     // In a tab with one pane their keys go on to the program.
-    let is_split = |app: &App| split::layout(app).is_some();
+    let is_split = |app: &App| !is_awaited(app) && split::layout(app).is_some();
     let zoom = Command::new("pane.zoom", "Zoom pane", |app, tx| {
         if let Some(layout) = split::layout(app) {
             split::zoom(app, layout.focused(), tx);
@@ -169,7 +173,7 @@ fn panes(app: &mut Builder) {
 
 /// The pane with the keyboard, when it shows an agent that a listed session started.
 fn shown_helper(app: &App) -> Option<String> {
-    let layout = app[&STORE].shown_layout()?;
+    let layout = app[&STORE].shown_layout().filter(|_| !is_awaited(app))?;
     let pane = layout.focused();
     app[&STORE].parent_of(pane).map(|_| pane.to_string())
 }

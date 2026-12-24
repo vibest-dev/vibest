@@ -291,10 +291,10 @@ fn is_waiting(app: &App) -> bool {
         .is_some_and(|terminals| (terminals.is_waiting)(app))
 }
 
-/// Closes what the keyboard waits for: that is what the person sees as the pane or the tab in front. False when it waits
-/// for nothing.
-pub(crate) fn close_awaited(app: &mut App) -> bool {
-    is_waiting(app) && app[&STORE].close_awaited()
+/// Whether the pane in front is one that is still to come. Until it is there, a command means it and not the pane that was
+/// in front before.
+pub(crate) fn is_awaited(app: &App) -> bool {
+    is_waiting(app) && app[&STORE].is_opening()
 }
 
 /// Closes tabs or a pane once the person said yes, when there is something to ask first.

@@ -87,11 +87,9 @@ impl Store {
     }
 
     /// Closes what the person asked for and is still to come: a terminal ends once it is there, and a session runs on in
-    /// a tab of its own. False when nothing is to come.
-    pub fn close_awaited(&mut self) -> bool {
-        if !std::mem::take(&mut self.opening) {
-            return false;
-        }
+    /// a tab of its own.
+    pub fn close_awaited(&mut self) {
+        self.opening = false;
         self.given_up = true;
         self.seats.clear();
         if self.start.as_ref().is_some_and(|start| start.starting.is_some()) {
@@ -100,7 +98,6 @@ impl Store {
             self.derive_project();
         }
         self.events.push(Event::TerminalChosen);
-        true
     }
 
     /// Where the project can start a session: on this machine, else on that of its last tab, else on its first one.
