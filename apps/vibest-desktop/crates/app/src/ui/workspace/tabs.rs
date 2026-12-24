@@ -215,9 +215,15 @@ impl Tabs {
             }))
             .on_drag(DraggedTab(dragged), |_, _, _, cx| cx.new(|_| Empty))
             .on_drag_move(place)
-            .on_click(move |event, window, cx| match event.click_count() {
-                2 => terminals::rename(&chosen, &project, &key, window, cx),
-                _ => chosen.update(cx, |store, cx| store.select_tab(&project, &key, cx)),
+            .on_click(move |event, window, cx| {
+                chosen.update(cx, |store, cx| store.select_tab(&project, &key, cx));
+                if event.click_count() == 2 {
+                    // The terminal takes the keyboard first, so it has it again once the tab is named.
+                    let (store, project, key) = (chosen.clone(), project.clone(), key.clone());
+                    window.defer(cx, move |window, cx| {
+                        terminals::rename(&store, &project, &key, window, cx)
+                    });
+                }
             });
         tip(el, about).context_menu(menu).into_any_element()
     }
