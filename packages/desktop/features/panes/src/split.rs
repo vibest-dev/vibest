@@ -14,7 +14,7 @@ use vibest_ui::style::{EDGE, GAP, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::pane_head::{self, Head};
-use crate::{PANES, close, focus, screen};
+use crate::{PANES, close, focus, terminal};
 
 const ROOM: &str = "panes";
 /// A press that moves less than this is a click.
@@ -124,8 +124,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let cover = cover.fill(p.background.alpha(fade)).a11y_hidden();
             cover.key(format!("pane-faded-{pane}"))
         });
-        let terminal = el().size(size.0, size.1);
-        let terminal = terminal.child(screen::view(app, cx, pane, size)).children(faded);
+        let screen = terminal(app, cx, pane, size);
+        let terminal = el().size(size.0, size.1).children(screen).children(faded);
         let chosen = pane.to_string();
         let whole = col()
             .key(format!("pane-{pane}"))

@@ -6,17 +6,13 @@
 mod commands;
 mod new_menu;
 mod pane_head;
-mod screen;
 mod split;
 mod start;
 mod tab_menu;
 mod tabs;
 
-use std::collections::HashSet;
-
 use rune::{Cx, El, Tx, col};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
-use vibest_client::cores::Refusal;
 use vibest_client::store::{Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::split_layout::Side;
@@ -27,28 +23,18 @@ use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
 use pane_head::Branches;
-use screen::Screens;
 use split::Dragged;
 use start::Start;
 use tab_menu::Stopping;
 
-/// The live terminals of panes. Another part of the app has them, and the app hands them over with [`join`].
+/// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
+/// without them.
 #[derive(Clone, Copy)]
 pub struct Terminals {
-    /// How far the terminal of a pane is. None when it has none here.
-    pub link: fn(&App, &str) -> Option<Link>,
-    /// The terminal of a pane in a place of this size, once it is live.
+    /// What a pane shows in a place of this size: its terminal, or the last screen and what helps.
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
-    /// The key of the element in it that takes the keyboard, also before it is live.
-    pub key: fn(&App, &str) -> Option<String>,
-}
-
-/// The way to a terminal. Until it is live, the last screen of its session shows.
-pub enum Link {
-    Coming,
-    Live,
-    /// Why it cannot be attached, and what helps.
-    Refused(Refusal),
+    /// Gives the keyboard to the terminal of a pane, as soon as it is drawn.
+    pub choose: fn(&mut App, &str),
 }
 
 /// What the open menu is of.
@@ -84,12 +70,11 @@ pub(crate) struct Panes {
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
-    screens: Screens,
     branches: Branches,
     /// The room of the panes, as it was last laid out.
     room: (f32, f32),
     dragged: Option<Dragged>,
-    /// The terminal that the keyboard was last meant for.
+    /// The pane that the keyboard was last meant for.
     typed_into: Option<String>,
 }
 
@@ -100,27 +85,9 @@ pub fn register(app: &mut Builder) {
     commands::register(app);
 }
 
-/// Hands over the live terminals, before the window opens.
+/// Hands over the terminals, before the window opens.
 pub fn join(app: &mut App, terminals: Terminals) {
     app[&PANES].terminals = Some(terminals);
-}
-
-/// The panes that show now: those of the tab on screen.
-pub fn shown(app: &App) -> Vec<String> {
-    let layout = app[&STORE].shown_layout();
-    let panes = layout.iter().flat_map(|layout| layout.shown());
-    panes.map(|(pane, _)| pane.to_string()).collect()
-}
-
-/// Every pane that a tab has, also one that was put away. The terminals of the others can be closed.
-pub fn kept(app: &App) -> HashSet<String> {
-    let store = &app[&STORE];
-    let projects = store.groups().iter().map(|group| group.key.as_str());
-    let tabs = projects.flat_map(|project| store.tabs(project).iter().chain(store.away(project)));
-    let layouts = tabs.map(|tab| store.splits().of(&tab.key()));
-    layouts
-        .flat_map(|layout| layout.recent().map(String::from).collect::<Vec<_>>())
-        .collect()
 }
 
 /// The conversation on screen under the row of its tabs, which stands in this bar; or why there is none.
@@ -177,17 +144,24 @@ fn without_project(store: &Store, k: &Kit) -> El {
 }
 
 /// Gives the keyboard to the conversation on screen, which the person chose.
-pub fn focus(app: &App, tx: &mut Tx) {
+pub fn focus(app: &mut App, tx: &mut Tx) {
     if app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
-    } else if let Some(terminal) = typed_into(app) {
-        tx.focus_when_shown(terminal, false);
+    } else if let Some((terminals, pane)) = app[&PANES].terminals.zip(typed_into(app)) {
+        (terminals.choose)(app, &pane);
     }
 }
 
-/// The element of the terminal that takes the keyboard on this page.
+/// The pane whose terminal takes the keyboard on this page.
 fn typed_into(app: &App) -> Option<String> {
-    (app[&PANES].terminals?.key)(app, app[&STORE].shown_layout()?.focused())
+    Some(app[&STORE].shown_layout()?.focused().to_string())
+}
+
+/// The terminal of a pane, in a place of this size.
+fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> Option<El> {
+    app[&PANES]
+        .terminals
+        .map(|terminals| (terminals.view)(app, cx, pane, size))
 }
 
 /// Asks for the name of a tab or of a pane.
@@ -203,16 +177,15 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         start::poll(app, tx),
         tab_menu::poll(app, tx),
         tabs::poll(app, tx),
-        screen::poll(app),
         pane_head::poll(app, now, tx),
     ];
     // Another terminal takes the keyboard when nothing else on the page has it.
-    let terminal = typed_into(app);
-    if app[&PANES].typed_into != terminal {
-        if terminal.is_some() && tx.focused().is_none() {
+    let pane = typed_into(app);
+    if app[&PANES].typed_into != pane {
+        if pane.is_some() && tx.focused().is_none() {
             focus(app, tx);
         }
-        app[&PANES].typed_into = terminal;
+        app[&PANES].typed_into = pane;
     }
     polled.contains(&true)
 }
