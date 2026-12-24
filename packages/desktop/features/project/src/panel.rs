@@ -60,7 +60,10 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 
 /// The page of the tab that is open. None for a page of another feature, which the window knows.
 pub fn page(app: &App, cx: &mut Cx<App>) -> Option<El> {
-    let tab = panel_child(&app[&STORE].panel().active);
+    let tab = match &app[&STORE].panel().active {
+        PanelItem::Tab(tab) => *tab,
+        file => panel_child(file),
+    };
     let page = match tab {
         PanelTab::Overview => overview::view(app, cx),
         PanelTab::Agents => agents::view(app, cx),
