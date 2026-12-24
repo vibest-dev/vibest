@@ -1,20 +1,26 @@
-//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/mod.rs at c1ba40413; changed: the diff of
-//! Rune's kit, and only the open file is here.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/mod.rs at c1ba40413 and 09dd61352; changed:
+//! the diff of Rune's kit, and only the open file is here.
 //!
 //! The open file: its state, its path and its diff.
 
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use rune::{El, col, row, text};
 use rune_kit::Kit;
-use rune_kit::diff::{DiffState, DiffView, parse};
+use rune_kit::diff::{Annotation, DiffState, DiffView, parse};
 use vibest_client::settings::files::FILES;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
+use vibest_state::comments::{Line, shown_lines};
 use vibest_ui::changed::{code_font, status_color};
+use vibest_ui::icons;
+use vibest_ui::parts::icon_button;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, META_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use crate::list::ROW;
-use crate::{CHANGES, unreadable};
+use crate::{CHANGES, comments, unreadable, with_page};
 
 /// The diff on screen.
 #[derive(Default)]
@@ -22,7 +28,8 @@ pub struct Shown {
     patch: String,
     /// How many of its lines are left out.
     more: usize,
-    diff: DiffState,
+    pub lines: HashSet<Line>,
+    pub diff: DiffState,
 }
 
 impl Shown {
@@ -35,12 +42,20 @@ impl Shown {
         let mut files = parse(&shown);
         files.retain(|file| !file.binary);
         self.diff.set_files(files);
+        self.lines = shown_lines(&shown);
         self.patch = patch.into();
         self.more = more;
     }
+
+    /// Shows these below their lines.
+    pub fn annotate(&mut self, annotations: Vec<Annotation>) {
+        if annotations != self.diff.annotations() {
+            self.diff.set_annotations(annotations);
+        }
+    }
 }
 
-pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
+pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
     let open = page.open();
     let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
@@ -63,6 +78,8 @@ pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
         (shown.more > 0).then(|| format!("… {} more lines", shown.more))
     };
     let path = text(file.path.as_str()).font(META_MEDIUM).color(p.foreground);
+    let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(open))
+        .on_press(|app: &mut App| with_page(app, |page, _| page.toggle_seen()));
     let header = row()
         .w_full()
         .h(ROW)
@@ -71,7 +88,8 @@ pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
         .child(text(state).font(META).color(status_color(file.status, p)))
-        .child(path.truncate().grow(1.0).shrink().min_w(0.0));
+        .child(path.truncate().grow(1.0).shrink().min_w(0.0))
+        .child(seen.build(k).key("changes-seen"));
     let settings = app[&FILES].settings();
     let diff = DiffView::new(
         |app: &App| &app[&CHANGES].diff.diff,
@@ -81,8 +99,8 @@ pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
     .header_height(0.0)
     .focusable(true)
     .scroll_bar(true)
-    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
-    .build(app, k);
+    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
+    let diff = comments::on_lines(diff, k).build(app, k);
     part()
         .child(header)
         .child(col().w_full().grow(1.0).shrink().min_h(0.0).child(diff))

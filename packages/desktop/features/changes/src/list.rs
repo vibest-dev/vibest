@@ -5,14 +5,17 @@
 
 use std::rc::Rc;
 
-use rune::{El, GrowthSpec, ScrollSpec, col, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::changes_page::ChangesPage;
 use vibest_kernel::App;
 use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
+use vibest_ui::icons;
 use vibest_ui::parts::chevron;
-use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_ICON, META, META_MEDIUM, RADIUS};
+use vibest_ui::style::{
+    BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, RADIUS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{CHANGES, Changes, with_page};
@@ -162,12 +165,26 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palet
         true => line().fill(p.hover),
         false => line(),
     };
+    let count = page.comments_on(selection);
+    let comments = (count > 0).then(|| {
+        row()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .child(icon(&icons::SQUARE_PEN, INLINE_ICON).color(p.muted))
+            .child(text(count.to_string()).font(META).color(p.muted))
+    });
+    let seen = page.is_seen(selection).then(|| {
+        let seen = icon(&icons::CHECK, INLINE_ICON).color(p.dim);
+        seen.key(format!("seen-{:?}-{}", selection.group, selection.path))
+    });
     line.label(file.path.as_str())
         .help(file.path.as_str())
         .focus_selected(is_open)
         .hover_fill(p.hover)
         .child(row().w(INLINE_ICON).child(status_letter(file.status, p)))
         .child(path)
+        .children(comments)
+        .children(seen)
         .children(line_counts(file.stat.add, file.stat.del, p))
         .on_press(toggles(selection))
         // The second click of two at once is about the same file.
