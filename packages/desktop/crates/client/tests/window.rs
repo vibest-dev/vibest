@@ -57,7 +57,6 @@ async fn store() -> Store {
     let (live, snapshots) = Live::new(
         vibestd.client(),
         Duration::from_secs(3600),
-        Duration::ZERO,
         Arc::default(),
     );
     tokio::spawn(live.run());

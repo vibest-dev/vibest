@@ -15,7 +15,7 @@ use vibest_api::{Client, Socket};
 use crate::cores::Cores;
 use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
-use crate::live::{Live, QUIET, RETRY, now};
+use crate::live::{Live, RETRY, now};
 use crate::saved::{self, Saved};
 use crate::settings::files::Files;
 use crate::store::Store;
@@ -66,7 +66,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         }
     };
     let again = Arc::new(Notify::new());
-    let (live, snapshots) = Live::new(client.clone(), RETRY, QUIET, again.clone());
+    let (live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
     let folder = saved::folder().filter(|_| !played);

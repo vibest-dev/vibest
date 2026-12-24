@@ -241,9 +241,10 @@ impl Store {
         });
     }
 
-    /// Whether something came since the last `poll`.
+    /// Whether something came since the last `poll`, or there is something to tell.
     pub fn has_news(&self) -> bool {
-        self.snapshots.has_changed().unwrap_or(false) || self.heard.is_new() || !self.changes.is_empty()
+        let has_come = self.snapshots.has_changed().unwrap_or(false) || self.heard.is_new() || !self.changes.is_empty();
+        has_come || !self.events.is_empty()
     }
 
     /// Takes what came since the last time.
