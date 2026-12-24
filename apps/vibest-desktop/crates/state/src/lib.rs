@@ -14,6 +14,7 @@ pub mod changes;
 pub mod comments;
 pub mod confirm_text;
 mod cron_text;
+pub mod file_links;
 pub mod file_meta;
 pub mod focus;
 pub mod git_refs;

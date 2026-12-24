@@ -1,12 +1,10 @@
-//! A path in the text of a terminal leads to its file, on the machine of the terminal: `src/a.rs`, `src/a.rs:12:5`,
-//! `src/a.rs:5-12`, `src/a.rs#L5-L12` and `file:///work/src/a.rs`.
+//! A path in the text of a terminal leads to its file, on the machine of the terminal.
 
-use std::num::NonZeroUsize;
-use std::ops::RangeInclusive;
 use std::path::Path;
 
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{App, Entity, Window};
+use vibest_state::file_links::meanings;
 use vibest_state::panel_tabs::PanelFile;
 
 use super::super::library::is_markdown;
@@ -41,13 +39,6 @@ for path do
   exit
 done
 exit 3"#;
-
-/// What a link may mean.
-#[derive(Debug, PartialEq, Eq)]
-struct Meaning {
-    path: String,
-    lines: Option<RangeInclusive<usize>>,
-}
 
 /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in. What the page
 /// cannot show opens in its own program.
@@ -103,99 +94,4 @@ pub fn open(
         });
     });
     opened.detach();
-}
-
-/// The path as it is written comes first: a name may end like a line.
-fn meanings(link: &str) -> Vec<Meaning> {
-    let address = link.strip_prefix("file:").map(|rest| match rest.strip_prefix("//") {
-        // The machine it names is the one the terminal is on.
-        Some(rest) => &rest[rest.find('/').unwrap_or(rest.len())..],
-        None => rest,
-    });
-    let read = |path: &str| match address {
-        Some(_) => decoded(path),
-        None => path.into(),
-    };
-    let written = address.unwrap_or(link);
-    // The end of a sentence.
-    let (path, lines) = split_lines(written.strip_suffix('.').unwrap_or(written));
-    let mut meanings = vec![Meaning {
-        path: read(written),
-        lines: None,
-    }];
-    if path != written {
-        meanings.push(Meaning {
-            path: read(path),
-            lines,
-        });
-    }
-    meanings
-}
-
-/// The path, and the lines that are written after it.
-fn split_lines(text: &str) -> (&str, Option<RangeInclusive<usize>>) {
-    if let Some((path, anchor)) = text.rsplit_once("#L")
-        && let Some(lines) = lines_of(anchor)
-    {
-        return (path, Some(lines));
-    }
-    let Some((path, last)) = text.rsplit_once(':') else {
-        return (text, None);
-    };
-    let Some(lines) = lines_of(last) else {
-        return (text, None);
-    };
-    // Of `12:5` the last one is the column.
-    match path.rsplit_once(':').map(|(path, line)| (path, lines_of(line))) {
-        Some((path, Some(lines))) => (path, Some(lines)),
-        _ => (path, Some(lines)),
-    }
-}
-
-/// `5`, `5-12` or `5-L12`.
-fn lines_of(text: &str) -> Option<RangeInclusive<usize>> {
-    let (first, last) = text.split_once('-').unwrap_or((text, text));
-    let first = first.parse::<NonZeroUsize>().ok()?.get();
-    let last: usize = last.strip_prefix('L').unwrap_or(last).parse().ok()?;
-    Some(first..=last.max(first))
-}
-
-/// The path of a `file:` address: `%20` is a space.
-fn decoded(path: &str) -> String {
-    let mut bytes = Vec::with_capacity(path.len());
-    let mut rest = path.as_bytes();
-    while let Some((byte, after)) = rest.split_first() {
-        let code = after
-            .get(..2)
-            .filter(|_| *byte == b'%')
-            .and_then(|code| u8::from_str_radix(str::from_utf8(code).ok()?, 16).ok());
-        bytes.push(code.unwrap_or(*byte));
-        rest = if code.is_some() { &after[2..] } else { after };
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_link_names_a_path_and_its_lines() {
-        for (link, path, lines) in [
-            ("src/a.rs:12", "src/a.rs", Some(12..=12)),
-            ("src/a.rs:12:5", "src/a.rs", Some(12..=12)),
-            ("src/a.rs:5-12", "src/a.rs", Some(5..=12)),
-            ("src/a.rs#L5-L12", "src/a.rs", Some(5..=12)),
-            ("src/a.rs#L5.", "src/a.rs", Some(5..=5)),
-            ("src/a.rs.", "src/a.rs", None),
-            ("file://mini/srv/a%20b.rs#L4", "/srv/a b.rs", Some(4..=4)),
-        ] {
-            let path = path.to_string();
-            assert_eq!(meanings(link).pop(), Some(Meaning { path, lines }), "{link}");
-        }
-        let written = |link: &str| meanings(link).swap_remove(0).path;
-        assert_eq!(written("src/a.rs:12"), "src/a.rs:12");
-        assert_eq!(written("file:///srv/a%20b.rs"), "/srv/a b.rs");
-        assert_eq!(meanings("src/a.rs").len(), 1);
-    }
 }

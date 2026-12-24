@@ -22,7 +22,7 @@ use gpui_kit::{
 use vibest_api::Target as At;
 use vibest_state::changes::{
     BranchOption, ChangedFile, FileGroup, FileStatus, GroupKind, Selection, Target, kept_selection, repository_options,
-    shown_patch,
+    shown_patch, worktree_of,
 };
 use vibest_state::comments::{Line, shown_lines};
 use vibest_state::model::ThemeColor;
@@ -31,7 +31,7 @@ use vibest_state::worktrees::OwnerSession;
 
 use self::comments::Comments;
 use self::commit::Commit;
-use self::read::{Read, read, worktree_of};
+use self::read::{Read, read};
 use super::cursor::{Cursor, Pressed};
 use super::files::drag::draggable;
 use super::files::{on_screen, status_color, status_letter};

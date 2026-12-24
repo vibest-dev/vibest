@@ -1,6 +1,7 @@
 //! changes.ts and changed-files.ts: the branches, changed files and diff lines of the Changes page.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -180,6 +181,13 @@ pub fn repository_options(list: &RepositoryBranches, owners: &[OwnerSession]) ->
         .collect()
 }
 
+/// The worktree a folder is in; the innermost, as one may be in another.
+pub fn worktree_of(options: &[BranchOption], folder: &str) -> Option<String> {
+    let holds = |option: &&BranchOption| Path::new(folder).starts_with(&option.path);
+    let held = options.iter().filter(holds);
+    Some(held.max_by_key(|option| option.path.len())?.path.clone())
+}
+
 /// The option the person picked, else the worktree of the folder `wanted`, else the first.
 pub fn shown_branch<'a>(
     options: &'a [BranchOption],
@@ -254,6 +262,19 @@ pub fn file_groups(staged: Vec<ChangedFile>, unstaged: Vec<ChangedFile>, commits
     }));
     groups.retain(|group| !group.files.is_empty());
     groups
+}
+
+/// How many files go into a commit, and whether they are staged already: what is staged, or everything when nothing is.
+pub fn files_to_commit(groups: &[FileGroup]) -> Option<(usize, bool)> {
+    let count = |kind: GroupKind| {
+        let group = groups.iter().find(|group| group.kind == kind);
+        group.map_or(0, |group| group.files.len())
+    };
+    match (count(GroupKind::Staged), count(GroupKind::Unstaged)) {
+        (0, 0) => None,
+        (0, all) => Some((all, false)),
+        (staged, _) => Some((staged, true)),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

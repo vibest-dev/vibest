@@ -10,7 +10,7 @@ use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
 };
-use vibest_state::changes::{FileStatus, GroupKind};
+use vibest_state::changes::{FileStatus, files_to_commit};
 use vibest_state::model::ThemeColor;
 
 use super::Changes;
@@ -64,19 +64,8 @@ impl Commit {
     }
 }
 
-/// How many files go into the commit, and whether they are staged already. None when there is nothing to commit, or no
-/// folder to do it in.
 fn picked(read: &Read) -> Option<(usize, bool)> {
-    let count = |kind: GroupKind| {
-        let group = read.groups.iter().find(|group| group.kind == kind);
-        group.map_or(0, |group| group.files.len())
-    };
-    let found = match (count(GroupKind::Staged), count(GroupKind::Unstaged)) {
-        (0, 0) => None,
-        (0, all) => Some((all, false)),
-        (staged, _) => Some((staged, true)),
-    };
-    found.filter(|_| read.branch.reference.is_none())
+    files_to_commit(&read.groups).filter(|_| read.branch.reference.is_none())
 }
 
 impl Changes {

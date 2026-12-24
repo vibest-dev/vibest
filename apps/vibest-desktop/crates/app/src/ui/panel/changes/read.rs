@@ -1,11 +1,10 @@
 //! What git says about the branch the Changes page shows.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
 
 use vibest_state::changes::{
     BranchOption, ChangedFile, Commits, FileGroup, FileStatus, GroupKind, RepositoryBranches, Selection, Target,
-    branch_key, changed_files, file_groups, repository_options, shown_branch, untracked_files,
+    branch_key, changed_files, file_groups, repository_options, shown_branch, untracked_files, worktree_of,
 };
 use vibest_state::git_refs::{BASE_REFS, compare_base};
 use vibest_state::worktrees::{Repository, parse_worktrees};
@@ -154,13 +153,6 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
 
 fn options_of(lists: &[RepositoryBranches]) -> Vec<BranchOption> {
     lists.iter().flat_map(|list| repository_options(list, &[])).collect()
-}
-
-/// The worktree a folder is in; the innermost, as one may be in another.
-pub fn worktree_of(options: &[BranchOption], folder: &str) -> Option<String> {
-    let holds = |option: &&BranchOption| Path::new(folder).starts_with(&option.path);
-    let held = options.iter().filter(holds);
-    Some(held.max_by_key(|option| option.path.len())?.path.clone())
 }
 
 async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Result<RepositoryBranches, String> {
