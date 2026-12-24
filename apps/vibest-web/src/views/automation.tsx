@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 import type { VibestAutomation } from "@vibest/app-api/api"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import type { Automation } from "@vibest/schema/automation"
-import { timeLeft } from "@vibest/state/vibest-model"
+import { nextRun } from "@vibest/state/automations"
 import { Button, Inline, Page, Stack, Text, Tile } from "@vibest/ui"
 import { TimerIcon } from "lucide-react"
 
@@ -35,7 +35,7 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
     ...(item.lastOutcome === undefined ? [] : [`last ${item.lastOutcome}`]),
     ...(item.nextDueAt === undefined || item.status !== "active" || disconnected
       ? []
-      : [`next in ${timeLeft(item.nextDueAt, now)}`]),
+      : [`next run ${nextRun(item, now)}`]),
   ]
 
   return (

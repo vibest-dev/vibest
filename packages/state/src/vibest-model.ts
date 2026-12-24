@@ -230,14 +230,3 @@ export const relativeTime = (at: number | null, now: number): string => {
 
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
-
-export const timeLeft = (at: number, now: number): string => {
-  const minutes = Math.floor((at - now) / 60_000)
-
-  if (minutes < 1) return "<1m"
-
-  const hours = Math.floor(minutes / 60)
-  const parts = hours < 24 ? [`${hours}h`, `${minutes % 60}m`] : [`${Math.floor(hours / 24)}d`, `${hours % 24}h`]
-
-  return parts.filter((part) => !part.startsWith("0")).join(" ")
-}

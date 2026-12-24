@@ -304,19 +304,6 @@ pub fn relative_time(at: Option<i64>, now: i64) -> String {
     }
 }
 
-/// What lies ahead: hours with their minutes, days with their hours.
-pub fn time_left(at: i64, now: i64) -> String {
-    let minutes = (at - now) / 60_000;
-    let hours = minutes / 60;
-    let parts = match hours {
-        _ if minutes < 1 => return "<1m".into(),
-        0..24 => [format!("{hours}h"), format!("{}m", minutes % 60)],
-        _ => [format!("{}d", hours / 24), format!("{}h", hours % 24)],
-    };
-    let parts: Vec<_> = parts.into_iter().filter(|part| !part.starts_with('0')).collect();
-    parts.join(" ")
-}
-
 /// JavaScript's `localeCompare` for the names and ids it orders here: case-insensitive first, lowercase before
 /// uppercase on a tie.
 // ponytail: approximates ICU collation (no accents, punctuation weights); swap for icu_collator if titles need it.

@@ -4,7 +4,8 @@ import { useApp } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
-import { relativeTime, timeLeft } from "@vibest/state/vibest-model"
+import { nextRun } from "@vibest/state/automations"
+import { relativeTime } from "@vibest/state/vibest-model"
 import {
   AlertDialog,
   AlertDialogClose,
@@ -177,7 +178,7 @@ export function AutomationDetailView({
           </Fact>
         )}
         {item.nextDueAt === undefined || item.status !== "active" || disconnected ? null : (
-          <Fact label="Next run">in {timeLeft(item.nextDueAt, now)}</Fact>
+          <Fact label="Next run">{nextRun(item, now)}</Fact>
         )}
       </List>
       <Stack gap="sm">

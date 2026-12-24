@@ -4,7 +4,8 @@ import { useApp } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
-import { relativeTime, timeLeft } from "@vibest/state/vibest-model"
+import { nextRun } from "@vibest/state/automations"
+import { relativeTime } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect } from "react"
 import { StyleSheet, View } from "react-native"
@@ -50,7 +51,7 @@ function AutomationCard({
     ...(item.lastOutcome === undefined ? [] : [`last ${item.lastOutcome}`]),
     ...(item.nextDueAt === undefined || item.status !== "active" || disconnected
       ? []
-      : [`next in ${timeLeft(item.nextDueAt, now)}`]),
+      : [`next run ${nextRun(item, now)}`]),
   ]
 
   return (
@@ -178,7 +179,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           />
         )}
         {item.nextDueAt === undefined || item.status !== "active" || disconnected ? null : (
-          <ListRow detail={`in ${timeLeft(item.nextDueAt, now)}`} title="Next run" />
+          <ListRow detail={nextRun(item, now)} title="Next run" />
         )}
       </Section>
       {item.status === "done" || disconnected ? null : (

@@ -10,7 +10,7 @@ use vibest_api::types::{
 use crate::attention::attention_target;
 use crate::cron_text::{capitalized, cron_text};
 use crate::groups::ProjectGroup;
-use crate::model::{Session, millis, relative_time, time_left};
+use crate::model::{Session, millis, relative_time};
 
 fn at(value: Option<&impl Serialize>) -> Option<i64> {
     value.map(|value| millis(value) as i64)
@@ -97,6 +97,19 @@ pub fn ago(at: i64, now: i64) -> String {
 /// When it is due: a failed run is tried again before the next one.
 fn due(automation: &AutomationInfo) -> Option<i64> {
     at(automation.retry_at.as_ref()).or_else(|| at(automation.next_due_at.as_ref()))
+}
+
+/// What lies ahead: hours with their minutes, days with their hours.
+fn time_left(at: i64, now: i64) -> String {
+    let minutes = (at - now) / 60_000;
+    let hours = minutes / 60;
+    let parts = match hours {
+        _ if minutes < 1 => return "<1m".into(),
+        0..24 => [format!("{hours}h"), format!("{}m", minutes % 60)],
+        _ => [format!("{}d", hours / 24), format!("{}h", hours % 24)],
+    };
+    let parts: Vec<_> = parts.into_iter().filter(|part| !part.starts_with('0')).collect();
+    parts.join(" ")
 }
 
 pub fn next_run(automation: &AutomationInfo, now: i64) -> String {

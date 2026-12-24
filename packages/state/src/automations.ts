@@ -4,7 +4,7 @@ import cronstrue from "cronstrue"
 import { attentionTarget } from "./attention.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import type { SessionOrStart } from "./project-page.ts"
-import { relativeTime, sameSession, timeLeft, type VibestSession } from "./vibest-model.ts"
+import { relativeTime, sameSession, type VibestSession } from "./vibest-model.ts"
 
 export type HubAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -71,6 +71,17 @@ export const ago = (at: number, now: number): string => {
   const text = relativeTime(at, now)
 
   return text === "now" ? text : `${text} ago`
+}
+
+const timeLeft = (at: number, now: number): string => {
+  const minutes = Math.floor((at - now) / 60_000)
+
+  if (minutes < 1) return "<1m"
+
+  const hours = Math.floor(minutes / 60)
+  const parts = hours < 24 ? [`${hours}h`, `${minutes % 60}m`] : [`${Math.floor(hours / 24)}d`, `${hours % 24}h`]
+
+  return parts.filter((part) => !part.startsWith("0")).join(" ")
 }
 
 export const nextRun = (automation: HubAutomation, now: number): string => {
