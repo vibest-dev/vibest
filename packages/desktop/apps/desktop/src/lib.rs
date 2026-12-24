@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
+use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_feature_terminal as terminal;
@@ -90,7 +90,16 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
             None => shell::view(app, cx),
         };
+        // The keyboard is in a field that is clicked or in the pane in front, never in a button or in what comes to stand
+        // where the last one was.
+        cx.keyboard_focus_only();
+        cx.no_focus_rescue();
         app.listen(col().w_full().h_full())
+            .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
+                if !is_within {
+                    vibest_feature_panes::focus(app, tx);
+                }
+            })
             .child(page)
             .children(over)
             .children(app.layers(cx))

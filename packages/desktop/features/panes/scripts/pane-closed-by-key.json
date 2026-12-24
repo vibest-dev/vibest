@@ -51,6 +51,7 @@
   "expect": [
     "all(.elements[]; .key != \"pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
     "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")"
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
+    "any(.elements[]; .key == \"terminal-t1\" and .focused)"
   ]
 }
