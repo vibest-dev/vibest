@@ -65,7 +65,7 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 
 It also adds the Vibest layout to the app and shows it: your projects on the left, the conversation with your agent in the middle, and the agents it started and the project's issues on the right.
 
-![Vibest in the Herdr app: in the middle an agent lists the plan and says what is done; on the right are the six agents it started, each with its state, its issue and its branch: two are done, three are working, one needs you](docs/images/herdr-app.png)
+![Vibest in the Herdr app: in the middle an agent lists the plan and says what is done; on the right are the eight agents it started, each with its state, its issue and its branch: two are done, five are working, one needs you](docs/images/herdr-app.png)
 
 Your own layout stays as it is. To go back to it, open Settings, the gear at the bottom of the sidebar, and click it under **Look**.
 

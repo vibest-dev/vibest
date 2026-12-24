@@ -65,7 +65,7 @@ Agent 执行 shell 命令前不会先询问你，也没有沙箱：请选一个�
 
 它会顺便把 Vibest 布局加进应用并切换过去：左边是你的项目，中间是你和 Agent 的对话，右边是它启动的 Agent 和项目的 issue。
 
-![Herdr 应用里的 Vibest：中间的 Agent 列出计划和进展；右边是它启动的六个 Agent，各自标着状态、issue 和分支：两个已完成，三个在工作，一个在等你](docs/images/herdr-app.png)
+![Herdr 应用里的 Vibest：中间的 Agent 列出计划和进展；右边是它启动的八个 Agent，各自标着状态、issue 和分支：两个已完成，五个在工作，一个在等你](docs/images/herdr-app.png)
 
 你自己的布局不会变。想换回去，打开侧边栏底部齿轮里的设置，在 **Look** 里点它就行。
 
