@@ -81,11 +81,18 @@ impl Attention {
         self.sent.iter().any(|sent| sent.ask == *ask)
     }
 
+    /// Whether the form of the item is drawn, or still read. It says all the person needs, so what the session that asks
+    /// works on and said last is left out.
+    fn has_form(&self, store: &Store, ask: &OpenAsk) -> bool {
+        let form = self.forms.get(&key_of(ask));
+        ask.ask.info.ui.is_some() && answering(store, ask).is_some() && form.is_none_or(Form::is_there)
+    }
+
     fn has_news(&self) -> bool {
         self.reply.has_news() || self.forms.values().any(Form::has_news)
     }
 
-    /// Reads what the shown item needs: its form the first time, and the last reply of the session that asks.
+    /// Reads what the shown item needs: its form the first time, or without one the last reply of the session that asks.
     fn follow(&mut self, store: &Store) {
         self.forms.values_mut().for_each(Form::take);
         self.reply.take();
@@ -103,7 +110,9 @@ impl Attention {
                 let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
                 self.forms.insert(key.clone(), form);
             }
-            self.reply.follow(session, store);
+            if !self.has_form(store, ask) {
+                self.reply.follow(session, store);
+            }
         }
         // It stays when a newer one comes before it: the person may be filling in its form.
         self.selected = Some(key);
@@ -331,7 +340,8 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         Some(_) => (open, None),
         None => (None, open),
     };
-    let asked = asked_by.map(|session| asked(app, session, id, by_asker, k));
+    let has_form = app[&ATTENTION].has_form(store, ask);
+    let asked = asked_by.map(|session| asked(app, session, id, has_form, by_asker, k));
 
     let form = answering(store, ask).filter(|_| info.ui.is_some());
     let form = form.and_then(|_| form::view(app, &key_of(ask), info.project_id.as_str(), k));
@@ -356,15 +366,16 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         .child(part("Your answer", answer, &p))
 }
 
-/// Who asks, what it works on and what it said last.
-fn asked(app: &App, session: &Session, id: &str, open: Option<El>, k: &Kit) -> El {
+/// Who asks, and without a form what it works on and what it said last.
+fn asked(app: &App, session: &Session, id: &str, has_form: bool, open: Option<El>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let of = &session.session;
     let who = line(format!("{} · {}", harness_label(&of.harness), of.title), &p).truncate();
-    let task = of.task.as_deref().filter(|task| !task.trim().is_empty());
+    let task = of.task.as_deref().filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| part("Working on", prose(format!("attention-task-{id}"), task, k), &p));
     let reply = app[&ATTENTION].reply.text(session);
-    let reply = reply.filter(|reply| !reply.trim().is_empty()).map(|reply| {
+    let reply = reply.filter(|reply| !has_form && !reply.trim().is_empty());
+    let reply = reply.map(|reply| {
         let said = scrolled(format!("attention-reply-{id}"), reply, REPLY_MAX, k);
         part("Last message", said, &p)
     });
