@@ -10,8 +10,9 @@ use gpui_kit::{
 use vibest_api::types::IssueInfo;
 use vibest_state::focus::{AgentCard, first_branch};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, is_busy, relative_time, shown_status, status_label};
-use vibest_state::panel_data::{environment_note, project_offline_environments};
+use vibest_state::panel_data::project_offline_environments;
 use vibest_state::panel_tabs::PanelTab;
 
 use super::open_session;
@@ -203,7 +204,7 @@ impl Render for Agents {
                     .collect(),
                 project_offline_environments(group, &state.environments)
                     .into_iter()
-                    .map(|environment| environment_note(&state.environments, environment))
+                    .filter_map(|environment| away(&state.environments, environment))
                     .collect(),
             ),
             None => (vec![], vec![]),

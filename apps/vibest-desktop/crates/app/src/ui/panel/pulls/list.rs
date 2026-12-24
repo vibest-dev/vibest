@@ -17,6 +17,7 @@ use vibest_state::pulls::{
     BLOCKERS, Blocker, PULL_STATES, PullFilter, PullGroup, PullRow, PullState, pull_agents, pull_groups, searched_note,
 };
 
+use super::super::no_folder;
 use super::{ProjectPulls, Pulls, line_counts, pull_icon, toggle};
 use crate::live::now;
 use crate::style::{
@@ -63,7 +64,10 @@ impl Pulls {
         let Some(list) = pulls.list.value.as_ref().filter(|list| !list.rows.is_empty()) else {
             return match (pulls.list.at, notice.is_empty()) {
                 (_, false) => note(notice, cx).into_any_element(),
-                (None, _) => note("Loading pull requests…", cx).into_any_element(),
+                (None, _) => {
+                    let why = no_folder(self.store.read(cx));
+                    note(why.unwrap_or_else(|| "Loading pull requests…".into()), cx).into_any_element()
+                }
                 (Some(_), _) => empty_state(
                     "No pull requests yet",
                     "Pull requests opened on GitHub for this project show up here.",

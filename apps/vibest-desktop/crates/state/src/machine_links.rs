@@ -67,28 +67,62 @@ fn upgrade_of(why: &str, environment: &EnvironmentInfo) -> Option<Upgrade> {
     })
 }
 
-pub fn machine_link_rows(environments: &[EnvironmentInfo]) -> Vec<MachineLinkRow> {
-    let row = |environment: &EnvironmentInfo| {
-        let note = match environment.status {
-            EnvironmentInfoStatus::Connecting => "Connecting…",
-            EnvironmentInfoStatus::NeedsLogin => "Needs a login",
-            EnvironmentInfoStatus::NeedsUpgrade => "Runs another vibest version",
-            EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Unreachable => return None,
-        };
-        let why = environment.why.clone().unwrap_or_default();
-        Some(MachineLinkRow {
-            environment_id: environment.environment_id.to_string(),
-            name: environment.name.to_string(),
-            note,
-            login: (environment.status == EnvironmentInfoStatus::NeedsLogin)
-                .then(|| login_command(environments, environment)),
-            upgrade: (environment.status == EnvironmentInfoStatus::NeedsUpgrade)
-                .then(|| upgrade_of(&why, environment))
-                .flatten(),
-            why,
-        })
+fn machine_link_row(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> Option<MachineLinkRow> {
+    let note = match environment.status {
+        EnvironmentInfoStatus::Connecting => "Connecting…",
+        EnvironmentInfoStatus::NeedsLogin => "Needs a login",
+        EnvironmentInfoStatus::NeedsUpgrade => "Runs another vibest version",
+        EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Unreachable => return None,
     };
+    let why = environment.why.clone().unwrap_or_default();
+    Some(MachineLinkRow {
+        environment_id: environment.environment_id.to_string(),
+        name: environment.name.to_string(),
+        note,
+        login: (environment.status == EnvironmentInfoStatus::NeedsLogin)
+            .then(|| login_command(environments, environment)),
+        upgrade: (environment.status == EnvironmentInfoStatus::NeedsUpgrade)
+            .then(|| upgrade_of(&why, environment))
+            .flatten(),
+        why,
+    })
+}
+
+pub fn machine_link_rows(environments: &[EnvironmentInfo]) -> Vec<MachineLinkRow> {
+    let row = |environment| machine_link_row(environments, environment);
     environments.iter().filter_map(row).collect()
+}
+
+/// What the person can do about a machine when no command helps.
+pub fn advice(environment: &EnvironmentInfo) -> Option<&'static str> {
+    let why = environment.why.as_deref().unwrap_or_default();
+    match environment.status {
+        EnvironmentInfoStatus::NeedsUpgrade => Some("Install one release on both machines."),
+        // Only vibestd's explanation tells it from a machine that does not answer.
+        EnvironmentInfoStatus::Unreachable if why.contains("vibest environment invite") => {
+            Some("It no longer accepts this computer: remove it, then add it again with a new code.")
+        }
+        _ => None,
+    }
+}
+
+/// What a person reads about a machine that is not connected: its state, and what helps. None while it is connected.
+/// The words of ssh and of the network stand in the log of vibestd.
+pub fn away(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> Option<String> {
+    let state = match environment.status {
+        EnvironmentInfoStatus::Connected => return None,
+        EnvironmentInfoStatus::Connecting => "is connecting",
+        EnvironmentInfoStatus::NeedsLogin => "needs a login",
+        EnvironmentInfoStatus::NeedsUpgrade => "runs another vibest version",
+        EnvironmentInfoStatus::Unreachable => "cannot be reached",
+    };
+    let state = format!("{} {state}", environment.name.as_str());
+    let help = machine_link_row(environments, environment).and_then(|row| row.help());
+    Some(match (help, advice(environment)) {
+        (Some(help), _) => format!("{state}: run {}", help.line),
+        (None, Some(advice)) => format!("{state}. {advice}"),
+        (None, None) => state,
+    })
 }
 
 #[cfg(test)]
@@ -118,5 +152,56 @@ mod tests {
             Some(("Upgrade this computer".into(), "vibest upgrade".into()))
         );
         assert_eq!(help("install one release on both environments"), None);
+    }
+
+    #[test]
+    fn a_machine_that_is_away_says_so_in_plain_words() {
+        let id = "00000000-0000-4000-8000-000000000002";
+        let said = |status: &str, why: &str| {
+            let environment = json!({
+                "name": "studio", "environmentId": id, "target": { "type": "ssh", "destination": "me@studio" },
+                "status": status, "why": why,
+            });
+            let environment: EnvironmentInfo = serde_json::from_value(environment).unwrap();
+            away(std::slice::from_ref(&environment), &environment)
+        };
+        let text = |said: &str| Some(said.to_string());
+        assert_eq!(said("connected", ""), None);
+        assert_eq!(said("connecting", ""), text("studio is connecting"));
+        assert_eq!(
+            said(
+                "unreachable",
+                "aborted by peer: the server refused to accept a new connection"
+            ),
+            text("studio cannot be reached")
+        );
+        assert_eq!(
+            said(
+                "unreachable",
+                "add it again with a new code from vibest environment invite on studio"
+            ),
+            text(
+                "studio cannot be reached. It no longer accepts this computer: remove it, then add it again with a new \
+                 code."
+            )
+        );
+        assert_eq!(
+            said(
+                "needs_login",
+                "me@studio wants a login typed by a person (a password or a code)"
+            ),
+            text("studio needs a login: run vibest environment login studio")
+        );
+        assert_eq!(
+            said(
+                "needs_upgrade",
+                "studio runs vibest 9.0.0; update this environment (vibest upgrade)"
+            ),
+            text("studio runs another vibest version: run vibest upgrade")
+        );
+        assert_eq!(
+            said("needs_upgrade", "install one release on both environments"),
+            text("studio runs another vibest version. Install one release on both machines.")
+        );
     }
 }

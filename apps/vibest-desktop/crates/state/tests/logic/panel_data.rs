@@ -3,8 +3,8 @@ use vibest_api::types::{EnvironmentInfo, IssueInfo, SessionRef};
 use vibest_state::IssueUpdate;
 use vibest_state::focus::{FocusItem, FocusKind};
 use vibest_state::panel_data::{
-    FocusTarget, ProjectBundle, artifact_file, artifact_rel_path, environment_note, focus_card_target, may_read,
-    overview_unknown, project_offline_environments, steady_agents, with_feed_issues,
+    FocusTarget, ProjectBundle, artifact_file, artifact_rel_path, focus_card_target, may_read, overview_unknown,
+    project_offline_environments, steady_agents, with_feed_issues,
 };
 
 use crate::input::{arg, group, list, maybe, read_from, text, watched};
@@ -72,14 +72,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
             maybe(input, "machine"),
             text(input, "label")
         )),
-        "environmentNote" => {
-            let environments: Vec<EnvironmentInfo> = arg(input, "environments");
-            let name = text(input, "name");
-            let environment = environments
-                .iter()
-                .find(|environment| environment.name.as_str() == name);
-            json!(environment_note(&environments, environment.unwrap()))
-        }
         "projectOfflineEnvironments" => {
             let environments: Vec<EnvironmentInfo> = arg(input, "environments");
             project_offline_environments(&group(input), &environments)

@@ -67,6 +67,9 @@ button beside a machine that needs a login or an upgrade runs the command for it
 pointer shows a card with its machines, folders and agents, and a button that opens its start page. After Control was
 held for two seconds the first nine projects show the number that opens them with Control.
 
+A project on another machine that has the name of one elsewhere keeps its name and shows its machine after it, here and
+in every other list. Two of one name on one machine show the owners of their repositories, or the end of their folders.
+
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
 closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
@@ -160,8 +163,8 @@ behind a page over the whole window counts as one you do not see.
 
 ## Machines
 
-The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
-reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
-from it. When it has no vibest or an older one, or needs a login, a button runs the command for that in a terminal and
-another copies it. When this computer has the older vibest, the button says that it upgrades this computer. The client
-starts no upgrade by itself.
+The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, what
+helps. What ssh or the network said stands in the log of vibestd. There you connect a machine, remove it, and choose its
+icon. A machine is added over SSH or with an invite code from it. When it has no vibest or an older one, or needs a
+login, a button runs the command for that in a terminal and another copies it. When this computer has the older vibest,
+the button says that it upgrades this computer. The client starts no upgrade by itself.

@@ -8,7 +8,7 @@ use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::{App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window};
 use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
-use vibest_state::machine_links::{Help, MachineLinkRow, machine_link_rows};
+use vibest_state::machine_links::{Help, MachineLinkRow, advice, away, machine_link_rows};
 use vibest_state::model::is_connected;
 
 use super::{group, page as page_of};
@@ -72,7 +72,7 @@ fn icon_menu(store: &Entity<Store>, environment_id: &str, cx: &App) -> impl Into
     })
 }
 
-/// Where the machine is, how it is doing, and the command that helps.
+/// Where the machine is, how it is doing, and what helps.
 fn about(environment: &EnvironmentInfo, link: Option<&MachineLinkRow>, help: Option<&Help>) -> String {
     let status = match environment.status {
         EnvironmentInfoStatus::Connected => "Connected",
@@ -83,11 +83,11 @@ fn about(environment: &EnvironmentInfo, link: Option<&MachineLinkRow>, help: Opt
     let address = target["destination"].as_str().unwrap_or("added with an invite code");
     let version = environment.version.as_ref().map(|version| format!("vibest {version}"));
     let facts = [Some(status.to_string()), Some(address.to_string()), version];
-    let why = environment.why.clone().filter(|why| !why.is_empty());
     let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let line = help.map(|help| help.line.clone());
-    let lines = [Some(facts), why, line].into_iter().flatten();
-    lines.collect::<Vec<_>>().join("\n")
+    match help.map(|help| help.line.as_str()).or(advice(environment)) {
+        Some(helps) => format!("{facts}\n{helps}"),
+        None => facts,
+    }
 }
 
 fn row(store: &Entity<Store>, environment: &EnvironmentInfo, link: Option<MachineLinkRow>) -> SettingItem {
@@ -125,6 +125,7 @@ fn row(store: &Entity<Store>, environment: &EnvironmentInfo, link: Option<Machin
 type Machine = (String, String);
 
 fn connect(store: &Entity<Store>, (id, name): Machine, window: &mut Window, cx: &mut App) {
+    let store = store.clone();
     let client = store.read(cx).client().clone();
     let tried = window.spawn(cx, async move |cx| {
         let answer = client.environment_connect(&id).await;
@@ -133,7 +134,10 @@ fn connect(store: &Entity<Store>, (id, name): Machine, window: &mut Window, cx: 
                 Ok(environment) if is_connected(&environment) => {
                     return toast::done(format!("{name} is connected"), window, cx);
                 }
-                Ok(environment) => environment.why.unwrap_or_default(),
+                Ok(environment) => {
+                    let environments = &store.read(cx).snapshot().state.environments;
+                    away(environments, &environment).unwrap_or_default()
+                }
                 Err(error) => error.message(),
             };
             toast::failed(format!("Couldn't connect {name}"), why, window, cx);
