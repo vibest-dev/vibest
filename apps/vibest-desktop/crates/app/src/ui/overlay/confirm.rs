@@ -1,4 +1,5 @@
-//! Questions the person answers before something is done.
+//! Questions the person answers before something is done. They open once what asks is done with: a menu has closed then
+//! and given the keyboard back, so that the question gives it back to the same place.
 
 use std::rc::Rc;
 
@@ -23,17 +24,19 @@ pub fn confirm(
     cx: &mut App,
 ) {
     let (title, text, on_yes) = (title.into(), text.into(), Rc::new(on_yes));
-    window.open_alert_dialog(cx, move |alert, _, cx| {
-        let on_yes = on_yes.clone();
-        glass::surface(alert, cx)
-            .entrance(DialogEntrance::FadeSlide)
-            .width(px(WIDTH))
-            .title(title.clone())
-            .description(text.clone())
-            .ok_text(yes)
-            .ok_variant(ButtonVariant::Danger)
-            .show_cancel(true)
-            .on_ok(answered(move |window, cx| on_yes(window, cx)))
+    window.defer(cx, move |window, cx| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
+            let on_yes = on_yes.clone();
+            glass::surface(alert, cx)
+                .entrance(DialogEntrance::FadeSlide)
+                .width(px(WIDTH))
+                .title(title.clone())
+                .description(text.clone())
+                .ok_text(yes)
+                .ok_variant(ButtonVariant::Danger)
+                .show_cancel(true)
+                .on_ok(answered(move |window, cx| on_yes(window, cx)))
+        });
     });
 }
 
@@ -56,25 +59,27 @@ pub fn rename(
     cx: &mut App,
 ) {
     let (title, name, on_name) = (title.into(), name.into(), Rc::new(on_name));
-    let field = cx.new(|cx| InputState::new(window, cx).default_value(name));
-    let typed = field.clone();
-    window.open_alert_dialog(cx, move |alert, _, cx| {
-        let (on_name, typed) = (on_name.clone(), typed.clone());
-        glass::surface(alert, cx)
-            .entrance(DialogEntrance::FadeSlide)
-            .width(px(WIDTH))
-            .title(title.clone())
-            .child(Input::new(&typed))
-            .ok_text("Rename")
-            .show_cancel(true)
-            .on_ok(answered(move |window, cx| {
-                let name = typed.read(cx).value().trim().to_string();
-                on_name(name, window, cx);
-            }))
-    });
-    // Kit gives the dialog the keyboard when it opens, so the field asks for it after that.
-    field.update(cx, |field, cx| {
-        field.focus(window, cx);
-        field.select_all(window, cx);
+    window.defer(cx, move |window, cx| {
+        let field = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let typed = field.clone();
+        window.open_alert_dialog(cx, move |alert, _, cx| {
+            let (on_name, typed) = (on_name.clone(), typed.clone());
+            glass::surface(alert, cx)
+                .entrance(DialogEntrance::FadeSlide)
+                .width(px(WIDTH))
+                .title(title.clone())
+                .child(Input::new(&typed))
+                .ok_text("Rename")
+                .show_cancel(true)
+                .on_ok(answered(move |window, cx| {
+                    let name = typed.read(cx).value().trim().to_string();
+                    on_name(name, window, cx);
+                }))
+        });
+        // Kit gives the dialog the keyboard when it opens, so the field asks for it after that.
+        field.update(cx, |field, cx| {
+            field.focus(window, cx);
+            field.select_all(window, cx);
+        });
     });
 }

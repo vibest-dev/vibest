@@ -19,6 +19,7 @@ use vibest_api::types::{IssueInfo, IssueStatus, IssueUpdateInput};
 use vibest_api::{Location, Target};
 use vibest_state::file_meta::heading;
 use vibest_state::focus::{ISSUE_ORDER, is_closed_issue, issue_label};
+use vibest_state::issue_search::IssueSearch;
 use vibest_state::issues::{
     IssueChip, IssueFilter, IssueGroup, IssueLinks, IssueRow, IssueTarget, IssueText, PastSession, issue_results,
 };
@@ -79,22 +80,12 @@ pub struct Issues {
     store: Entity<Store>,
     search: Entity<InputState>,
     rename: Entity<InputState>,
-    /// Empty shows every status.
-    statuses: HashSet<IssueStatus>,
-    /// The groups a click opened or folded during this search; those without one are the project's.
-    flipped: HashSet<String>,
-    /// Which match of the search is the current one.
-    hit: usize,
+    /// What the search looks for, and which project the rest is of.
+    looked: IssueSearch,
     /// How many frames still scroll to the current match, or to the marked card.
     reveal: u8,
-    /// The issue that something led to; its card is marked until the person looks for others or leaves the page.
-    marked: Option<String>,
     /// The issue whose title is being changed.
     editing: Option<String>,
-    /// The project the rest is of, by environment and id.
-    project: (String, String),
-    /// The search and the statuses the other projects were left with.
-    left: HashMap<(String, String), (String, HashSet<IssueStatus>)>,
     links: Links,
     reads: Reads,
     /// The issues on screen by status: one whose status changes goes and comes, and a fold lets go of its own.
@@ -131,14 +122,9 @@ impl Issues {
             store,
             search,
             rename,
-            statuses: HashSet::new(),
-            flipped: HashSet::new(),
-            hit: 0,
+            looked: IssueSearch::default(),
             reveal: 0,
-            marked: None,
             editing: None,
-            project: Default::default(),
-            left: HashMap::new(),
             links: Links::default(),
             reads: Reads::default(),
             moves: Rows::default(),
@@ -157,21 +143,14 @@ impl Issues {
     fn followed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
-            self.marked = None;
+            self.looked.marked = None;
             return self.changed(cx);
         };
         let member = &data.member;
         let project = (member.place.environment_id.clone(), member.project.id().to_string());
-        if self.project != project {
-            let words = self.search.read(cx).value().to_string();
-            let before = std::mem::replace(&mut self.project, project);
-            self.left.insert(before, (words, std::mem::take(&mut self.statuses)));
-            let (words, statuses) = self.left.remove(&self.project).unwrap_or_default();
+        if self.looked.enter(project) {
+            let words = self.looked.query.clone();
             self.search.update(cx, |search, cx| search.set_value(words, window, cx));
-            self.statuses = statuses;
-            self.flipped.clear();
-            self.hit = 0;
-            self.marked = None;
             self.editing = None;
             self.links = Links::default();
             self.reads = Reads::default();
@@ -182,37 +161,22 @@ impl Issues {
         self.changed(cx);
     }
 
-    /// Scrolls to an issue and marks it, also one that the search, the statuses or a fold leave out.
+    /// Scrolls to an issue and marks it.
     fn show(&mut self, issue_id: String, window: &mut Window, cx: &mut Context<Self>) {
         let issues = self.store.read(cx).project().map_or(&[][..], |data| &data.issues);
         let issue = issues.iter().find(|issue| issue.issue_id.as_str() == issue_id);
-        let Some(status) = issue.map(|issue| issue.status) else {
+        let Some(issue) = issue.cloned() else {
             return;
         };
+        change(&self.store, |panel| self.looked.lead_to(&issue, panel), cx);
         self.search.update(cx, |search, cx| search.set_value("", window, cx));
-        self.statuses.clear();
-        let (key, folded) = self.filter(cx).fold(status, false);
-        if folded {
-            self.toggle(&key, cx);
-        }
         // The cards are there at once, so that this one has its place.
         self.moves = Rows::default();
-        self.marked = Some(issue_id);
         self.reveal = REVEAL;
     }
 
     fn filter(&self, cx: &Context<Self>) -> IssueFilter {
-        let panel = self.store.read(cx).panel();
-        let query = self.search.read(cx).value().trim().to_string();
-        IssueFilter {
-            flipped: match query.is_empty() {
-                true => panel.flipped.iter().cloned().collect(),
-                false => self.flipped.clone(),
-            },
-            query,
-            statuses: self.statuses.clone(),
-            view: panel.issues_view,
-        }
+        self.looked.filter(self.store.read(cx).panel())
     }
 
     /// What is shown changed: draws it, and reads what its links point at.
@@ -224,7 +188,7 @@ impl Issues {
             self.moves = Rows::default();
             return;
         };
-        let project = self.project.clone();
+        let project = self.looked.project.clone();
         let sessions = &store.snapshot().state.sessions;
         let links = self.links.of(sessions);
         let results = issue_results(&data.issues, &links, &filter);
@@ -276,7 +240,7 @@ impl Issues {
                     state: found.session.state,
                 };
                 let _ = this.update(cx, |issues, cx| {
-                    if issues.project == project {
+                    if issues.looked.project == project {
                         issues.links.past.insert(key, past);
                         issues.changed(cx);
                     }
@@ -295,7 +259,7 @@ impl Issues {
                 let text = String::from_utf8_lossy(&text);
                 let heading = heading(&text).unwrap_or_default().to_string();
                 let _ = this.update(cx, |issues, cx| {
-                    if issues.project == project {
+                    if issues.looked.project == project {
                         issues.links.headings.insert(path, heading);
                         issues.changed(cx);
                     }
@@ -306,33 +270,20 @@ impl Issues {
     }
 
     fn searched(&mut self, cx: &mut Context<Self>) {
-        self.flipped.clear();
-        self.hit = 0;
+        self.looked.search(&self.search.read(cx).value());
         self.reveal = REVEAL;
-        self.marked = None;
         self.changed(cx);
     }
 
     fn step(&mut self, back: bool, cx: &mut Context<Self>) {
-        if self.hits > 0 {
-            self.hit = (self.hit + if back { self.hits - 1 } else { 1 }) % self.hits;
-            self.reveal = REVEAL;
-            cx.notify();
-        }
+        self.looked.step(back, self.hits);
+        self.reveal = REVEAL;
+        cx.notify();
     }
 
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
-        if !self.search.read(cx).value().trim().is_empty() {
-            if !self.flipped.remove(key) {
-                self.flipped.insert(key.into());
-            }
-            return self.changed(cx);
-        }
-        let flip = |panel: &mut PanelState| match panel.flipped.iter().position(|each| each == key) {
-            Some(at) => drop(panel.flipped.remove(at)),
-            None => panel.flipped.push(key.into()),
-        };
-        change(&self.store, flip, cx);
+        change(&self.store, |panel| self.looked.toggle(key, panel), cx);
+        self.changed(cx);
     }
 
     fn toggle_view(&mut self, cx: &mut Context<Self>) {
@@ -346,12 +297,8 @@ impl Issues {
     }
 
     fn toggle_status(&mut self, status: IssueStatus, cx: &mut Context<Self>) {
-        if !self.statuses.remove(&status) {
-            self.statuses.insert(status);
-        }
-        self.hit = 0;
+        self.looked.toggle_status(status);
         self.reveal = REVEAL;
-        self.marked = None;
         self.changed(cx);
     }
 
@@ -388,7 +335,7 @@ impl Issues {
 
     fn save(&mut self, issue: &IssueInfo, change: Value, window: &mut Window, cx: &mut Context<Self>) {
         let client = self.store.read(cx).client().clone();
-        let (environment_id, project_id) = &self.project;
+        let (environment_id, project_id) = &self.looked.project;
         let target = Target::project(environment_id, project_id);
         let (issue_id, number) = (issue.issue_id.to_string(), issue.number);
         let input: IssueUpdateInput = serde_json::from_value(change).expect("a change of an issue");
@@ -422,7 +369,7 @@ impl Issues {
         }
         let (label, machine) = (group.label.clone(), place.machine.clone());
         let client = store.client().clone();
-        let (environment_id, project_id) = &self.project;
+        let (environment_id, project_id) = &self.looked.project;
         let target = Target::project(environment_id, project_id);
         let store = self.store.clone();
         cx.spawn_in(window, async move |_, cx| {
@@ -454,7 +401,7 @@ impl Issues {
 
     /// Chooses the statuses to show; none chosen shows them all.
     fn filter_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let (statuses, issues) = (self.statuses.clone(), cx.entity());
+        let (statuses, issues) = (self.looked.statuses.clone(), cx.entity());
         let p = palette(cx);
         let tint = color(if statuses.is_empty() { p.muted } else { p.accent });
         Button::new("issues-filter")
@@ -600,7 +547,7 @@ impl Issues {
             .text_color(color(p.muted))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(mark)
-            .child(highlighted(&chip.label, self.hit, p))
+            .child(highlighted(&chip.label, self.looked.hit, p))
             .when_some(opens(&chip.target), |link, target| {
                 link.cursor_pointer()
                     .hover(move |s| s.bg(selected).text_color(foreground))
@@ -644,7 +591,7 @@ impl Issues {
                 .justify_center()
                 .text_size(scaled(BODY))
                 .when(closed, |label| label.text_color(color(p.muted)))
-                .child(highlighted(&row.title, self.hit, p).when(closed, |title| title.line_through()))
+                .child(highlighted(&row.title, self.looked.hit, p).when(closed, |title| title.line_through()))
                 .when(!row.subtitle.is_empty(), |label| {
                     label.child(small(row.subtitle, p).truncate())
                 }),
@@ -656,10 +603,8 @@ impl Issues {
             relative_time(Some(millis(&issue.updated_at) as i64), now())
         );
         let hover = color(if board { p.selected } else { p.hover });
-        let marked = self.marked.as_ref() == Some(&issue_id);
-        // A card without a file, a pull request or a session opens its first link.
-        let target = row.target.as_ref().and_then(opens);
-        let target = target.or_else(|| row.chips.iter().find_map(|chip| opens(&chip.target)));
+        let marked = self.looked.marked.as_ref() == Some(&issue_id);
+        let target = row.opens().as_ref().and_then(opens);
         let (own, issues) = (issue.clone(), cx.entity());
         let card = v_flex()
             .id(id(format!("issue-{issue_id}")))
@@ -840,7 +785,7 @@ impl Issues {
         let p = palette(cx);
         let found = (!self.search.read(cx).value().is_empty()).then(|| match self.hits {
             0 => "0 of 0".to_string(),
-            hits => format!("{} of {hits}", self.hit + 1),
+            hits => format!("{} of {hits}", self.looked.hit + 1),
         });
         let search = h_flex()
             .flex_1()
@@ -959,16 +904,16 @@ impl Render for Issues {
             group.folded |= folding.contains(&group.key);
         }
         self.hits = results.hits.len();
-        if self.hit >= self.hits {
-            self.hit = 0;
+        if self.looked.hit >= self.hits {
+            self.looked.hit = 0;
         }
         let reveal = self.reveal > 0;
         self.reveal = self.reveal.saturating_sub(1);
         if self.reveal > 0 {
             window.request_animation_frame();
         }
-        let hit = results.hits.get(self.hit).map(|issue| issue.issue_id.as_str());
-        let current = self.marked.as_deref().or(hit).filter(|_| reveal);
+        let hit = results.hits.get(self.looked.hit).map(|issue| issue.issue_id.as_str());
+        let current = self.looked.marked.as_deref().or(hit).filter(|_| reveal);
         let board = filter.view == IssuesView::Board;
         let groups = &results.groups;
         let content = match groups.iter().any(|group| group.count > 0) {

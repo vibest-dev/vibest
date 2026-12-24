@@ -1,20 +1,21 @@
 //! What a right-click on a tab, on the line of a pane or on an agent's card offers, and stopping a session.
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{App, ClipboardItem, Context, Entity, IntoElement, Window};
+use gpui_kit::{App, ClipboardItem, Context, Entity, InteractiveElement, ParentElement, Styled, Window, div};
 use vibest_api::Target;
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::model::{Session, running_agents};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, terminal_of};
 
-use super::new_menu::{self, entry};
+use super::new_menu;
 use crate::store::{Beside, Store, TerminalChosen, pane_of, session_of};
 use crate::style::CHROME_ICON;
 use crate::terminals;
 use crate::ui::overlay::{confirm, peek, toast};
-use crate::ui::parts::icon;
+use crate::ui::parts::{icon, id};
 
 /// Fills the menu of a session's or a terminal's tab.
 pub fn fill(
@@ -237,8 +238,15 @@ fn row(
     label: &str,
     choose: impl Fn(&mut Window, &mut App) + 'static,
 ) -> PopupMenuItem {
-    let lead = move |_: &App| icon(glyph, CHROME_ICON).into_any_element();
-    entry(format!("tab-menu-{name}"), lead, label.into(), String::new())
+    let (name, text) = (format!("tab-menu-{name}"), label.to_string());
+    let row = move |_: &mut Window, _: &mut App| {
+        let row = div().id(id(name.clone())).flex_1().truncate();
+        row.child(text.clone()).test_support()
+    };
+    // Kit draws the icon, so that it stands in line with those of the submenus.
+    PopupMenuItem::element(row)
+        .icon(icon(glyph, CHROME_ICON))
+        .accessibility_label(label.to_string())
         .on_click(move |_, window, cx| choose(window, cx))
 }
 
