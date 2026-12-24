@@ -217,6 +217,9 @@ impl Store {
         self.ask("terminal.run", params, NOT_OPENED, move |store, record| {
             store.opening = false;
             if let Some(address) = record["address"].as_str() {
+                if std::mem::take(&mut store.given_up) {
+                    return store.kill(address, false);
+                }
                 let key = terminal_tab_key(&environment_id, address);
                 store.events.push(Event::TerminalOpened(key.clone()));
                 show(store, key);
@@ -348,20 +351,24 @@ impl Store {
         for session in &closing.sessions {
             self.close_tab(&closing.project, session);
         }
-        for address in closing.addresses {
-            let params = json!({ "terminal": address });
-            self.ask(
-                "terminal.kill",
-                params,
-                "Couldn't close the terminal",
-                move |store, _| {
-                    // The question gives the keyboard back to the terminal that had it, and that one is gone.
-                    if asked {
-                        store.events.push(Event::TerminalChosen);
-                    }
-                },
-            );
+        for address in &closing.addresses {
+            self.kill(address, asked);
         }
+    }
+
+    fn kill(&self, address: &str, asked: bool) {
+        let params = json!({ "terminal": address });
+        self.ask(
+            "terminal.kill",
+            params,
+            "Couldn't close the terminal",
+            move |store, _| {
+                // The question gives the keyboard back to the terminal that had it, and that one is gone.
+                if asked {
+                    store.events.push(Event::TerminalChosen);
+                }
+            },
+        );
     }
 
     /// Pins what runs in a pane, or takes the pin away. herdr-core keeps it.

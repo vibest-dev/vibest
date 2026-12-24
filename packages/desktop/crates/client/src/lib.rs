@@ -12,6 +12,7 @@
 //!     `step_agent`, `keep_beside`, `send_back`.
 //!   - Terminals: `new_terminal`, `split`, `new_terminal_beside`, `run_line`, `pin`, `folder_of`. `close_shown`,
 //!     `close_tabs` and `close_pane` answer a [`store::Closing`] when there is something to ask first, for `close`.
+//!     `close_awaited` closes what was asked for and is not there yet.
 //!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
 //!   - Sessions: `open_start`, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
 //!   - The panel: `panel`, `update_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`, `shows`, `work_place`,
