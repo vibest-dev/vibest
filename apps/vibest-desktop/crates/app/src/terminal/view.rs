@@ -1,8 +1,8 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/terminal.rs), Apache-2.0.
 //! Changed by vibest: stock GPUI (`metrics`), the look and the keys come from `look` and `keys`, files go to the core
 //! over its own connection, `keys` says when Option is Alt, macOS makes the characters of typed keys, a file can be dropped right
-//! after typing, a view attaches, also again, only once its pane is laid out, dropping it detaches it even while it
-//! attaches, its last screen stays until a new attach has succeeded, also after its core stopped, a right click is left to
+//! after typing, a clicked path is told to the window, also one of another machine, a view attaches, also again, only
+//! once its pane is laid out, dropping it detaches it even while it attaches, its last screen stays until a new attach has succeeded, also after its core stopped, a right click is left to
 //! the element around it, and Windows, WSL, the benchmark and the tests that need Linux, a settings file or herdr-app's menus are gone.
 //!
 //! A pane showing one core terminal: bytes in from the core, frames drawn
@@ -78,6 +78,8 @@ enum LinkTarget {
 pub enum TerminalEvent {
     Peek(String),
     Link(links::Click),
+    /// A path or a `file:` address, as it is written.
+    File(String),
     TitleChanged,
     SelectionChanged,
     /// History scroll position changed enough for mods that watch `panes().scroll`.
@@ -1327,25 +1329,24 @@ impl TerminalView {
         self.grid.borrow().hover.is_some()
     }
 
-    fn link_at(&self, pos: Point<Pixels>) -> Option<(LinkTarget, vt::Spans)> {
+    fn link_at(&self, pos: Point<Pixels>) -> Option<(LinkTarget, vt::LinkHit)> {
         let remote = self.address.contains('/');
         self.link_at_with(pos, |path| Some(links::resolve(path, self.cwd.as_deref(), remote)))
     }
 
     fn click_link(&mut self, pos: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let Some((target, _)) = self.link_at(pos) else { return false };
-        Self::open_link(target, cx);
+        let Some((target, hit)) = self.link_at(pos) else { return false };
+        Self::open_link(target, hit.target, cx);
         true
     }
 
-    fn open_link(target: LinkTarget, cx: &mut Context<Self>) {
+    fn open_link(target: LinkTarget, written: String, cx: &mut Context<Self>) {
         match target {
             LinkTarget::External(click) if !click.handlers.is_empty() => cx.emit(TerminalEvent::Link(click)),
-            LinkTarget::External(click) => {
-                if let Some(target) = click.native {
-                    links::open(&target);
-                }
-            }
+            LinkTarget::External(click) => match click.native {
+                Some(target @ links::Target::Url(_)) if !written.starts_with("file:") => links::open(&target),
+                _ => cx.emit(TerminalEvent::File(written)),
+            },
             LinkTarget::Terminal(address) => cx.emit(TerminalEvent::Peek(address)),
         }
     }
@@ -1353,7 +1354,7 @@ impl TerminalView {
     /// The link at a window position, and where it shows. A `None` from
     /// `resolve` means the candidate has not been checked yet; a resolved
     /// candidate without a native opener may still have a mod handler.
-    fn link_at_with(&self, pos: Point<Pixels>, mut resolve: impl FnMut(&str) -> Option<links::Resolved>) -> Option<(LinkTarget, vt::Spans)> {
+    fn link_at_with(&self, pos: Point<Pixels>, mut resolve: impl FnMut(&str) -> Option<links::Resolved>) -> Option<(LinkTarget, vt::LinkHit)> {
         let g = self.grid.borrow();
         let (x, y) = local(&g, pos);
         let (mut col, row) = ((x / f32::from(g.cell.width)) as u16, (y / f32::from(g.cell.height)) as u16);
@@ -1366,10 +1367,12 @@ impl TerminalView {
             col = logical as u16;
         }
         let active = self.link_handlers.borrow();
+        // Nobody here can tell whether a file is on another machine.
+        let remote = self.address.contains('/');
         let mut target = None;
         use vt::LinkScan;
         let hit = g.vt.link_at(col, row, |text, at, scan| {
-            if scan == LinkScan::Unresolved && active.is_empty() {
+            if scan == LinkScan::Unresolved && active.is_empty() && !remote {
                 return None;
             }
             if let Some(range) = links::find(text, at)
@@ -1381,7 +1384,10 @@ impl TerminalView {
                     LinkScan::Unresolved => link.native.is_none(),
                 };
                 if eligible {
-                    target = Some(LinkTarget::External(link.click(&active)?));
+                    target = Some(LinkTarget::External(match link.click(&active) {
+                        None if remote => links::Click { handlers: vec![], native: None },
+                        click => click?,
+                    }));
                     return Some(range);
                 }
             }
@@ -1395,7 +1401,7 @@ impl TerminalView {
         })?;
         // OSC 8 bypasses text detection. The URI is already the full destination.
         let target = target.or_else(|| resolve(&hit.target)?.click(&active).map(LinkTarget::External))?;
-        Some((target, hit.spans))
+        Some((target, hit))
     }
 
     /// Starts a mouse selection. With `extend` (a single Shift+click) and a selection on
@@ -3146,9 +3152,9 @@ impl Render for TerminalView {
             Some(pos) => self.link_at(pos),
             None => None,
         };
-        let (link, spans) = found.unzip();
+        let (link, hit) = found.unzip();
         self.link = link;
-        self.grid.borrow_mut().link_spans = spans.unwrap_or_default();
+        self.grid.borrow_mut().link_spans = hit.map(|hit| hit.spans).unwrap_or_default();
         let grid = self.grid.clone();
         let grid_paint = self.grid.clone();
         let fit_view = cx.entity().downgrade();
@@ -3664,6 +3670,33 @@ mod tests {
             assert_eq!(file.native, Some(links::Target::File(joined)));
         });
         std::fs::remove_dir_all(cwd).unwrap();
+    }
+
+    #[gpui::test]
+    fn a_clicked_path_is_told_as_it_is_written(cx: &mut gpui::TestAppContext) {
+        use super::{TerminalEvent, TerminalView};
+        use gpui::*;
+
+        let clicked = |cx: &mut TestAppContext, address: &str, text: &str, cwd: Option<std::path::PathBuf>| {
+            let view = cx.new(|cx| TerminalView::attach(offline(), address.into(), (40, 5), cx));
+            let told = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+            let events = told.clone();
+            let _told = cx.update(|cx| cx.subscribe(&view, move |_, event: &TerminalEvent, _| if let TerminalEvent::File(link) = event {
+                events.borrow_mut().push(link.clone());
+            }));
+            let hit = view.update(cx, |view, cx| {
+                view.cwd = cwd;
+                view.grid.borrow_mut().vt.write(text.as_bytes());
+                view.click_link(point(px(9.0 * 5.0 + 1.0), px(1.0)), cx)
+            });
+            (hit, told.take())
+        };
+        let here = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        assert_eq!(clicked(cx, "linux/t1", "in src/gone.rs:12:5 now", None), (true, vec!["src/gone.rs:12:5".to_owned()]));
+        assert_eq!(clicked(cx, "t1", "in src/keys.rs:12:5 now", Some(here.clone())), (true, vec!["src/keys.rs:12:5".to_owned()]));
+        assert_eq!(clicked(cx, "t1", "in src/gone.rs:12:5 now", Some(here)), (false, vec![]));
+        let marked = "\x1b]8;;file:///srv/a%20b.rs#L4\x1b\\the file\x1b]8;;\x1b\\";
+        assert_eq!(clicked(cx, "linux/t1", marked, None), (true, vec!["file:///srv/a%20b.rs#L4".to_owned()]));
     }
 
     #[gpui::test]
