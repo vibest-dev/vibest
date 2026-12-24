@@ -78,6 +78,7 @@ impl Window {
         runtime.set_key_platform(KeyPlatform::Mac);
         runtime.frame(0.0);
         let core = cores.recv_timeout(WAIT).expect("a connection");
+        core.send(5, hc::DATA, b"$ ");
         std::fs::remove_file(&socket).ok();
         let mut window = Self {
             runtime,
@@ -142,6 +143,7 @@ fn what_a_person_types_and_composes_reaches_the_program() {
         ..Settings::default()
     };
     set(&mut window.runtime.state, settings);
+    window.runtime.invalidate();
     window.frame();
     assert_eq!(window.runtime.ime_option_as_alt(), OptionAsAlt::Both);
     window.press(Key::Text("l".into()), Mods::ALT, PhysicalKeyCode::KeyL, Some('l'));

@@ -31,12 +31,10 @@ const COMES_BACK: [&str; 6] = [
 ];
 
 pub(crate) enum Connection {
-    /// The core was not asked yet.
-    Apart,
     /// The core is asked for a view of this size.
     Attaching(u16, u16),
     Attached(Viewer),
-    /// There is no core, or it does not reach the terminal; it is asked again at this time.
+    /// The core was not asked yet, or there is none, or it does not reach the terminal: it is asked at this time.
     Lost(Instant),
     Ended(String),
     /// There is no core: this is all its program ever writes.
@@ -104,8 +102,7 @@ impl Worker {
             return None;
         }
         match self.connection {
-            Connection::Apart => Some(Instant::now()),
-            Connection::Lost(again) => Some(again),
+            Connection::Lost(at) => Some(at),
             _ => None,
         }
     }
