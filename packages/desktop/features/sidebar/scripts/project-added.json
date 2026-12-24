@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "POST /api/project/location": {
+      "projectId": "prj_00000000000dFixtureFixture",
+      "directory": "/work/quiet",
+      "archivedAt": null,
+      "repositories": [
+        {
+          "path": "/work/quiet",
+          "identity": "h/quiet"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "add-project"
+    },
+    {
+      "t": 0.6,
+      "type": "file-dialog",
+      "path": "/work/quiet"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"project-h/quiet\" and .itemSelected)"]
+}

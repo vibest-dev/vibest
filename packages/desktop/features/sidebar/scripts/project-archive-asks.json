@@ -1,0 +1,19 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "secondary-click",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-menu-archive"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"It still has live sessions. Archive them too?\")",
+    "any(.elements[]; .key == \"question-yes\")"
+  ]
+}

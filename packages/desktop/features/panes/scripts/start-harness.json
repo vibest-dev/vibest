@@ -1,0 +1,72 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "harnessId": "pi",
+          "binary": "pi",
+          "status": {
+            "type": "available"
+          },
+          "listing": {
+            "type": "pending"
+          }
+        },
+        {
+          "harnessId": "claude",
+          "binary": "claude",
+          "status": {
+            "type": "missing",
+            "message": "claude is not on PATH"
+          },
+          "listing": {
+            "type": "pending"
+          }
+        },
+        {
+          "harnessId": "opencode",
+          "binary": "opencode",
+          "status": {
+            "type": "available"
+          },
+          "listing": {
+            "type": "pending"
+          }
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "t",
+      "logo": true
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "start-harness"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "harness-opencode"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"start-harness\" and .label == \"Choose harness: OpenCode\")"]
+}

@@ -1,8 +1,7 @@
 # Vibest desktop on Rune
 
-The native macOS client drawn with [Rune](https://github.com/anomalyco/rune). It is being built beside
-[the present client](../../apps/vibest-desktop) and replaces it once it does everything that one does. [AGENTS.md](AGENTS.md)
-has the layers and the rules.
+The native macOS client drawn with [Rune](https://github.com/anomalyco/rune). [AGENTS.md](AGENTS.md) has the layers and
+the rules.
 
 It needs macOS 13 or later, Xcode or its Command Line Tools, and the Rust version in `rust-toolchain.toml`, which rustup
 installs by itself. In this folder:

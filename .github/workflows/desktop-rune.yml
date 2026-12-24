@@ -1,17 +1,13 @@
 name: Desktop on Rune
 
-# The client on Rune (packages/desktop), a Cargo workspace outside turbo as apps/vibest-desktop is. It runs when a file it
-# reads changes, and is not required: nothing of packages/desktop is on main yet. When it goes there, this becomes jobs of
-# ci.yml, beside or in place of the desktop job, so that the check main requires waits for them.
+# The desktop client (packages/desktop), a Cargo workspace outside turbo, so pnpm check pays no Rust build. It runs when a
+# file it reads changes, and is not required: nothing of packages/desktop is on main yet. When it goes there, this becomes
+# jobs of ci.yml, in place of the desktop job there, so that the check main requires waits for them.
 on:
   push:
     branches: [desktop/rune]
     paths: &paths
       - packages/desktop/**
-      - apps/vibest-desktop/crates/api/**
-      - apps/vibest-desktop/crates/ghostty-sys/**
-      - apps/vibest-desktop/crates/state/**
-      - apps/vibest-desktop/vendor/ghostty
       - .gitmodules
       - packages/herdr-core-sdk/schema/hc-version.json
       - packages/protocol/openapi.json

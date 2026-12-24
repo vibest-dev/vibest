@@ -5,36 +5,42 @@
 //! A session's terminals: their screens, and what the person types, pastes and clicks into them.
 //!
 //! The app opens a [`Terminal`] under an id, draws it with [`view`], and tells this part what its window hears from an
-//! input method ([`on_ime`]) and about its focus ([`on_window_focus`]). It opts in to modifier keys that are pressed on
-//! their own, which say which Option key is down and show links under a resting pointer.
+//! input method ([`on_ime`]) and about its focus ([`on_window_focus`]).
 
 #![forbid(unsafe_code)]
 
+mod commands;
 mod draw;
+mod find;
+pub mod herdr_core;
 mod ime;
 mod input;
+mod menu;
 mod metrics;
+pub mod panes;
 mod rows;
 mod screen;
+mod still;
 pub mod stories;
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rune::{
-    ClipboardContent, Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels,
-    PointerButton, PointerEvent, RetainedRegion, Tx, WheelEvent, el,
+    Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, PhysicalInput, Pixels,
+    PointerButton, PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
-use vibest_kernel::{App, Builder, Slot};
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_terminal::drag_paths::DraggedPaths;
-use vibest_terminal::links::Target;
 use vibest_terminal::pointer::{At, Button, Turn};
 use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
-use vibest_terminal::vt::{Rgb, Theme};
+use vibest_terminal::vt::{Rgb, SearchProgress, Theme};
+use vibest_ui::messages;
 use vibest_ui::theme::Palette;
 
+use find::Find;
 use ime::{ImeSyncEvent, ImeSyncState, apply_ime_effects};
 use input::{Held, Preedit};
 pub use metrics::Font;
@@ -104,16 +110,17 @@ impl Settings {
 }
 
 /// What is drawn beside the screen, and only drawn again when it changes.
-type Beside = (Status, bool, Option<&'static str>);
+type Beside = (Status, bool, Option<&'static str>, SearchProgress);
 
 fn beside(screen: &Screen) -> Beside {
-    (screen.status.clone(), screen.other_size, screen.sending)
+    (screen.status.clone(), screen.other_size, screen.sending, screen.search)
 }
 
 /// A terminal and how it was last drawn.
 struct Pane {
     terminal: Terminal,
     title: String,
+    find: Find,
     /// What the terminal was told last.
     look: RefCell<Option<Look>>,
     fit: Cell<Option<Fit>>,
@@ -134,6 +141,7 @@ impl Pane {
         Self {
             terminal,
             title: String::new(),
+            find: Find::default(),
             look: RefCell::default(),
             fit: Cell::default(),
             shown: Cell::default(),
@@ -206,6 +214,23 @@ pub struct Terminals {
     /// What an input method is composing in it.
     preedit: Option<Preedit>,
     option: Cell<Held>,
+    /// The terminals whose program gets the right clicks.
+    right_clicks: BTreeSet<String>,
+    menu: Option<menu::Asked>,
+    /// The window has the keyboard.
+    in_front: bool,
+    /// What the person asked for that is not in a terminal itself, each with the id of the terminal.
+    wishes: Vec<(String, Wish)>,
+}
+
+/// What a terminal leaves to the part around it.
+enum Wish {
+    /// A file, as the text of the terminal names it.
+    File(String),
+    /// The terminal with this address.
+    Terminal(String),
+    /// From now on the program gets the right clicks, or does not.
+    RightClicks(bool),
 }
 
 impl Terminals {
@@ -233,19 +258,7 @@ impl Terminals {
 pub static TERMINALS: Slot<Terminals> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    let command = |name: &str, label: &str, keys: &[&str], command: fn() -> Command| {
-        vibest_kernel::Command::new(name, label, move |app, _| tell(app, command()))
-            .keys(keys)
-            .when(has_keyboard)
-    };
-    let paste = vibest_kernel::Command::new("terminal.paste", "Paste", |_, tx| tx.read_clipboard(paste));
-    app.slot(&TERMINALS)
-        .command(command("terminal.copy", "Copy", &["cmd-c"], || Command::Copy))
-        .command(paste.keys(&["cmd-v"]).when(has_keyboard))
-        .command(command("terminal.select-all", "Select all", &["cmd-a"], || {
-            Command::SelectAll
-        }))
-        .on_poll(poll);
+    commands::register(app.slot(&TERMINALS).on_poll(poll).layer(Layer::Menu, menu::draw));
 }
 
 fn has_keyboard(app: &App) -> bool {
@@ -276,7 +289,8 @@ pub fn close(app: &mut App, id: &str) {
 pub fn ready(app: &App) -> bool {
     let mut drawn = app[&TERMINALS].open.values().filter(|pane| pane.shown.get());
     drawn.all(|pane| {
-        let shows = pane.terminal.peek().status != Status::Connecting;
+        let screen = pane.terminal.settled();
+        let shows = screen.status != Status::Connecting && screen.search.complete;
         shows && pane.drawn.get() == pane.terminal.generation()
     })
 }
@@ -346,11 +360,18 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
     });
 
     let caret = caret(terminals, pane, id, &now, &layout, &colors);
-    pointer(room.key(format!("pane-{id}")), id, layout.origin)
+    let top = if pane.find.open { find::BELOW } else { 8.0 };
+    let terminal = pointer(room.key(format!("pane-{id}")), id, layout.origin)
         .child(screen)
         .child(scrollbar)
         .children(caret)
-        .children(screen::notes(id, &now, size, &p, &k))
+        .children(screen::notes(id, &now, size, top, &p, &k));
+    let bar = pane
+        .find
+        .open
+        .then(|| find::bar(id, &pane.find, now.search, size.0, &p, &k));
+    // What is typed into the bar stays out of the terminal, so it stands beside it.
+    el().size(size.0, size.1).child(terminal).children(bar)
 }
 
 /// Where the input method shows what it offers, and what it is composing there.
@@ -389,12 +410,13 @@ fn caret(terminals: &Terminals, pane: &Pane, id: &str, screen: &Screen, layout: 
 /// Gives the keyboard to an element, and presses on it to the terminal: they go to the topmost element that can have
 /// the keyboard.
 fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
-    let (hears, presses) = (id.to_owned(), id.to_owned());
+    let (hears, holds, presses) = (id.to_owned(), id.to_owned(), id.to_owned());
     target
         .key(key(id))
         .focusable(true)
         .landmark_entry()
         .no_focus_ring()
+        .role("terminal")
         .label(title)
         .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
             let terminals = &mut app[&TERMINALS];
@@ -404,19 +426,20 @@ fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
                 terminals.keyboard = None;
                 terminals.preedit = None;
             }
-            terminals.option.take();
             send(app, &hears, Command::Focus(on));
         })
+        .on_physical_input(move |app: &mut App, input: &PhysicalInput, tx: &mut Tx| held(app, &holds, input, tx))
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
 }
 
 /// What the whole pane hears.
 fn pointer(pane: El, id: &str, origin: (f32, f32)) -> El {
-    let ids: [String; 6] = std::array::from_fn(|_| id.to_owned());
-    let [types, presses, turns, moves, leaves, drops] = ids;
+    let ids: [String; 7] = std::array::from_fn(|_| id.to_owned());
+    let [types, presses, asks, turns, moves, leaves, drops] = ids;
     pane.pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, &types, event, tx))
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| menu::open(app, &asks, at, tx))
         .on_wheel(move |app: &mut App, event: WheelEvent, tx: &mut Tx| {
             let turn = match event.ticks {
                 Some(y) => Turn::Notches {
@@ -485,6 +508,7 @@ fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mu
     };
     let at = at(origin, drag.x, drag.y);
     let mods = input::mods(tx.mods(), tx.key_platform());
+    let menu = button == Button::Right && !menu::is_for_program(app, id, tx.mods());
     let command = match drag.phase {
         Phase::Down => Command::Press {
             button,
@@ -499,7 +523,9 @@ fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mu
         },
         Phase::Up => Command::Release { button, at, mods },
     };
-    send(app, id, command);
+    if !menu {
+        send(app, id, command);
+    }
     let key = key(id);
     if drag.phase == Phase::Down && tx.focused() != Some(key.as_str()) {
         tx.focus(key, false);
@@ -508,40 +534,33 @@ fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mu
     }
 }
 
-fn typed(app: &mut App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let platform = tx.key_platform();
-    let terminals = &app[&TERMINALS];
-    let mut option = terminals.option.get();
-    option.hear(&event.key);
-    terminals.option.set(option);
-    let alt = option.is_alt(terminals.settings.option_as_alt, platform);
-    let modifier = matches!(event.key, rune::Key::Modifier { .. });
-    let command = if modifier {
-        Some(Command::Mods(input::mods(event.mods, platform)))
-    } else {
-        input::command(event, tx.key_base(), alt, platform)
-    };
-    let heard = command.is_some();
-    if let Some(command) = command {
-        send(app, id, command);
-        // What it does comes back as a new screen.
-        tx.live_only();
+/// Keys that are held say which Option key is down, and show a link under a resting pointer. Only the element with the
+/// keyboard hears them, and before the key that is pressed with them.
+fn held(app: &App, id: &str, input: &PhysicalInput, tx: &Tx) -> bool {
+    let option = &app[&TERMINALS].option;
+    let mut keys = option.get();
+    keys.hear(input);
+    option.set(keys);
+    if let PhysicalInput::Modifiers(mods) = input {
+        send(app, id, Command::Mods(input::mods(*mods, tx.key_platform())));
     }
-    heard && !modifier
+    false
 }
 
-/// Pastes files as their paths, text, or an image, whichever the clipboard has first.
-fn paste(app: &mut App, clipboard: &ClipboardContent, _: &mut Tx) {
-    let command = if !clipboard.files().is_empty() {
-        dropped(clipboard.files())
-    } else if !clipboard.text().is_empty() {
-        Command::Paste(clipboard.text().to_owned())
-    } else if let Some(image) = clipboard.image() {
-        Command::PasteImage(Some(image.png().to_vec()))
-    } else {
-        return;
+fn typed(app: &App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let platform = tx.key_platform();
+    let terminals = &app[&TERMINALS];
+    let alt = terminals
+        .option
+        .get()
+        .is_alt(terminals.settings.option_as_alt, platform);
+    let Some(command) = input::command(event, tx.key_base(), alt, platform) else {
+        return false;
     };
-    tell(app, command);
+    send(app, id, command);
+    // What it does comes back as a new screen.
+    tx.live_only();
+    true
 }
 
 /// Hears the input method of the window. Answers whether it is for a terminal.
@@ -562,7 +581,7 @@ pub fn on_ime(app: &mut App, ime: &Ime, _: &mut Tx) -> bool {
 
 /// Hears that the window got or lost the keyboard.
 pub fn on_window_focus(app: &mut App, on: bool, _: &mut Tx) {
-    app[&TERMINALS].option.take();
+    app[&TERMINALS].in_front = on;
     tell(app, Command::Focus(on));
 }
 
@@ -585,14 +604,16 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 }
             }
             Event::Clipboard(text) => tx.copy(text),
-            Event::Open(link) => {
-                if let Some(Target::Url(url)) = link.native {
-                    // Rune says no to an address the system has no app for.
-                    tx.open_url(&url).ok();
-                }
+            Event::Url(url) => {
+                // Rune says no to an address the system has no app for.
+                tx.open_url(&url).ok();
             }
-            // ponytail: these belong to the tabs, the alerts and Files, which are not there yet.
-            Event::Terminal(_) | Event::Notice { .. } | Event::Ended => {}
+            Event::File(link) => app[&TERMINALS].wishes.push((id, Wish::File(link))),
+            Event::Notice { title, body } => {
+                messages::failed(app, title, body, tx);
+                redraw = true;
+            }
+            Event::Terminal(address) => app[&TERMINALS].wishes.push((id, Wish::Terminal(address))),
         }
     }
     redraw

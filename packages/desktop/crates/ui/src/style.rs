@@ -26,6 +26,7 @@ pub const BAR_PAD: f32 = 6.0;
 /// The row at the top of the sidebar, whose button is level with those of the panes.
 pub const SIDEBAR_HEADER: f32 = 41.0;
 pub const SIDEBAR_HEADER_PAD: f32 = 13.0;
+pub const SIDEBAR_FOOTER: f32 = 32.0;
 
 pub const ROW_HEIGHT: f32 = 24.0;
 pub const TAB_HEIGHT: f32 = 28.0;
@@ -41,6 +42,8 @@ const SEMIBOLD: f32 = 600.0;
 
 /// The heading of a page.
 pub const TITLE: TextStyle = TextStyle::new(18.0, SEMIBOLD).lh(24.0);
+/// The heading of a part of a page.
+pub const SECTION: TextStyle = TextStyle::new(13.0, SEMIBOLD).lh(18.0);
 /// The heading of a dialog.
 pub const HEADING: TextStyle = TextStyle::new(16.0, SEMIBOLD).lh(24.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0);

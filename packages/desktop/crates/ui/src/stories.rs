@@ -10,18 +10,20 @@ use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
 
-use crate::dialog;
+use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
+use crate::choose::{Choice, choose};
 use crate::feedback::copy_button;
-use crate::icons;
-use crate::messages::{Kind, MESSAGES, Message};
+use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
     card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, pane, pill, section_label,
     solid, status_icon, status_word,
 };
 use crate::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, META, META_MEDIUM, ROW_HEIGHT, TITLE,
+    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM,
+    ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
+use crate::{dialog, icons};
 
 /// A page of a story. What it opens over the page, such as a menu, goes to the list.
 pub type Page = fn(&App, &mut Cx<App>, &mut Vec<El>) -> El;
@@ -60,6 +62,7 @@ pub const STORIES: &[Story] = &[
     ("menu", |app| show(app, menu)),
     ("list", |app| show(app, list)),
     ("marks", |app| show(app, marks)),
+    ("apps", |app| show(app, app_icons)),
     ("text", |app| show(app, words)),
     ("empty", |app| {
         show(app, |_, cx, _| {
@@ -94,6 +97,18 @@ pub const STORIES: &[Story] = &[
     ("rename", |app| {
         show(app, list);
         dialog::rename(app, "Rename tab", "Window frame", |_, _, _| {});
+    }),
+    ("choose", |app| {
+        show(app, list);
+        let row = |name: &'static str| {
+            Choice::new(name, move |app, tx| {
+                messages::done(app, format!("{name} was chosen"), tx)
+            })
+            .lead(|k| icon(&icons::TERMINAL, CHROME_ICON).color(k.ext::<Palette>().muted))
+        };
+        let groups = [("This machine", ["Terminal", "Pi"]), ("mac-mini", ["Shell", "Claude"])];
+        let groups = groups.map(|(machine, rows)| (machine.to_string(), Vec::from(rows.map(row))));
+        choose(app, "Open a terminal or an agent beside this pane", Vec::from(groups));
     }),
 ];
 
@@ -188,6 +203,7 @@ fn fields(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 TextInput::new(&TextEdit::new("two words"))
+                    .label("Not right")
                     .invalid(true)
                     .build(&k)
                     .key("wrong"),
@@ -198,6 +214,7 @@ fn fields(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 TextInput::new(&TextEdit::new("Window frame"))
+                    .label("Large")
                     .large()
                     .build(&k)
                     .key("large"),
@@ -208,6 +225,7 @@ fn fields(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 TextArea::new(&TextEdit::new("The first line\nand the second"))
+                    .label("Several lines")
                     .width(Some(320.0))
                     .rows(3)
                     .build(&k)
@@ -340,6 +358,44 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
         group("Folds", &k, vec![chevron(false, &p), chevron(true, &p)]),
         group("Waiting", &k, vec![Loader::new().build(&k)]),
+    ])
+}
+
+fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let badge = |state, waits| {
+        Some(Badge {
+            state,
+            ring: p.background,
+            waits,
+        })
+    };
+    let stack = |names: &[&str], badge| {
+        let cards: Vec<apps::Card> = names.iter().map(|name| (name.to_string(), row_of(name))).collect();
+        apps::stack(&cards, 32.0, badge, &k)
+    };
+    let programs = PROGRAMS.chunks(18).map(|part| {
+        let tiles = part.iter().map(|app| apps::tile(app, 24.0, None, &k));
+        row().gap(INLINE_GAP).children(tiles)
+    });
+    page(vec![
+        group(
+            "Harnesses",
+            &k,
+            ROWS.iter().map(|app| apps::tile(app, 32.0, None, &k)).collect(),
+        ),
+        group("Programs", &k, vec![col().gap(INLINE_GAP).children(programs)]),
+        group(
+            "The programs of a tab, and its state",
+            &k,
+            vec![
+                stack(&["claude"], badge(p.working, false)),
+                stack(&["claude", "vim"], badge(p.blocked, true)),
+                stack(&["vite", "shell", "claude", "psql"], None),
+            ],
+        ),
+        group("In a row", &k, vec![apps::tile(row_of("codex"), INLINE_ICON, None, &k)]),
     ])
 }
 

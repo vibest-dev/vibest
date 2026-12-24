@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "new-session"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"new-terminal\")",
+    "any(.elements[]; .key == \"harness-pi\" and .disabled != true)",
+    "any(.elements[]; .key == \"harness-claude\")",
+    "any(.elements[]; .key == \"machine-00000000-0000-4000-8000-000000000002\")",
+    "any(.elements[]; .key == \"start-with-task\")"
+  ]
+}

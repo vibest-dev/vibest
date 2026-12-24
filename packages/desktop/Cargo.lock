@@ -388,6 +388,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "httpdate"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62d75c6c4b2ce8385bdbe2bd2355b3df6a50f75d42b18d460d05c6e094c025b3"
+
+[[package]]
 name = "hyper"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -399,6 +405,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
@@ -1378,6 +1385,7 @@ dependencies = [
  "rune-core",
  "rune-headless",
  "rune-highlights",
+ "rune-markdown",
  "rune-motion",
  "rune-unicode",
 ]
@@ -1385,6 +1393,11 @@ dependencies = [
 [[package]]
 name = "rune-layout"
 version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
+
+[[package]]
+name = "rune-markdown"
+version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=591bc516d500b169855c176a50eab40f38c11dec#591bc516d500b169855c176a50eab40f38c11dec"
 
 [[package]]
@@ -2336,6 +2349,8 @@ name = "vibest-feature-panes"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2347,6 +2362,8 @@ name = "vibest-feature-project"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2381,6 +2398,7 @@ version = "0.0.0"
 dependencies = [
  "rune",
  "rune-kit-core",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2394,6 +2412,7 @@ dependencies = [
  "rune",
  "rune-kit-core",
  "serde_json",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

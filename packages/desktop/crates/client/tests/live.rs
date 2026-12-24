@@ -250,10 +250,7 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
 
 #[tokio::test]
 async fn reads_the_issues_of_a_project_added_after_the_lists() {
-    let samples: Value = serde_json::from_str(include_str!(
-        "../../../../../apps/vibest-desktop/crates/api/tests/samples.json"
-    ))
-    .unwrap();
+    let samples: Value = serde_json::from_str(include_str!("../../api/tests/samples.json")).unwrap();
     let added = project(7);
     let project_id = added["projectId"].as_str().unwrap().to_string();
     let mut issue = samples["answers"]["GET /api/issue"]["data"][0].clone();
