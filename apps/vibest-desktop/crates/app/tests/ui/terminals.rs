@@ -708,7 +708,7 @@ fn go_to_gives_a_session_the_keyboard_beside_a_shell_that_fills_the_tab(cx: &mut
     let pane = format!("pane-{}", session_tab_key(agent.environment_id(), agent.id()));
     let (calls, core) = default_core("beside-shell", vec![]);
     let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("beside-shell")));
-    let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
     until(cx, window, |_| channel_of(&calls, "t1").is_some());
     let core = core.recv().unwrap();
     types_into(cx, window, &core, "a", channel_of(&calls, "t1").unwrap());
@@ -721,6 +721,19 @@ fn go_to_gives_a_session_the_keyboard_beside_a_shell_that_fills_the_tab(cx: &mut
     find(cx, window, "cmd-p", "the agent");
     until(cx, window, |window| window.try_find(pane.clone()).is_some());
     types(cx, window, &core, "c", channel_of(&calls, "t1").unwrap());
+
+    // The shell has no tab of its own, and is found no less.
+    tell(&core, "title", "t90", json!({ "title": "the build" }));
+    let project = agent.session.project_id.as_str();
+    until_store(cx, window, &store, |store| {
+        let live = store.terminals().map(|core| core.in_projects(store.groups()));
+        live.unwrap_or_default()
+            .iter()
+            .any(|terminal| terminal.title == "the build")
+    });
+    assert_eq!(asked(&calls, "terminal.run")[0]["labels"], labels(project));
+    find(cx, window, "cmd-p", "the build");
+    types(cx, window, &core, "d", channel_of(&calls, "t90").unwrap());
 }
 
 #[gpui_kit::test]

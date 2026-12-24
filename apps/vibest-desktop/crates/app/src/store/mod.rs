@@ -522,10 +522,10 @@ impl Store {
         }
     }
 
-    /// Shows the terminal that opened a tab and gives it the keyboard, whichever pane of the tab had it last.
+    /// Shows a terminal and gives it the keyboard, in its tab or in its pane of another.
     pub fn open_terminal(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
-        self.splits.reveal(key);
-        self.select_tab(project, key, cx);
+        let tab = self.splits.reveal(key).unwrap_or(key).to_string();
+        self.select_tab(project, &tab, cx);
     }
 
     /// Takes what herdr-core says now. `change` tells whether the window shows something of it.

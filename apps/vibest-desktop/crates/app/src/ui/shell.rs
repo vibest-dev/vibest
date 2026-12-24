@@ -16,12 +16,13 @@ use gpui_kit::{
 };
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::switcher::step_pick;
+use vibest_state::watch::{List, is_reading, unread_lines};
 
 use super::hub::attention::Attention;
 use super::hub::automation::Automation;
 use super::overlay::{Opens, go_to, palette, shortcuts, switcher, toast};
 use super::panel::{Panel, PanelTabs};
-use super::parts::{bar, color, divider, empty_state, icon_button, pane};
+use super::parts::{bar, color, divider, empty_state, icon_button, pane, pill};
 use super::settings::SettingsView;
 use super::sidebar::Sidebar;
 use super::widths::{Widths, share_out};
@@ -30,7 +31,9 @@ use crate::herdr_core::{self, Fix};
 use crate::live::{Problem, Snapshot};
 use crate::settings::files;
 use crate::store::{Page, PanelMode, Store};
-use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
+use crate::style::{
+    self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, SECTION_GAP, scaled, zoom,
+};
 use crate::terminal::view::next_frame;
 use crate::{alerts, glass, keys, motion, needs, terminals};
 
@@ -158,14 +161,26 @@ impl Shell {
         if store.project().is_some() {
             return self.project(store.panel_mode(), widths, window, cx);
         }
-        let empty = if !store.snapshot().state.note.is_empty() {
+        let state = &store.snapshot().state;
+        let unread = unread_lines(state, &List::Projects);
+        let empty = if !state.note.is_empty() || is_reading(state, &List::Projects) {
             div().into_any_element()
+        } else if store.groups().is_empty() && !unread.is_empty() {
+            empty_state("No projects could be loaded", unread.join("\n"), cx)
         } else if store.groups().is_empty() {
-            empty_state(
-                "No projects",
-                "Add a project from a terminal: vibest project add <folder>",
-                cx,
-            )
+            let sidebar = self.sidebar.clone();
+            let choose =
+                pill("add-first-project", "Choose a folder…", true, false, cx).on_click(move |_, window, cx| {
+                    sidebar.update(cx, |sidebar, cx| sidebar.add_project(window, cx));
+                });
+            v_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap(scaled(SECTION_GAP))
+                .child(div().child(empty_state("No projects", "Add the folder you work in.", cx)))
+                .child(choose.test_support())
+                .into_any_element()
         } else {
             empty_state(
                 "Not found",
@@ -343,9 +358,9 @@ fn project_actions(window: Div, store: &Entity<Store>, sidebar: &Entity<Sidebar>
                 }
             }
         })
-        .on_action({
+        .when(can_close(store.read(cx)), |window| {
             let store = store.clone();
-            move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx)
+            window.on_action(move |_: &keys::CloseTab, window, cx| terminals::close_shown(&store, window, cx))
         })
         .on_action(Store::on::<keys::NextTab, _>(store, |store, cx| store.step_tab(1, cx)))
         .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
@@ -373,6 +388,11 @@ fn project_actions(window: Div, store: &Entity<Store>, sidebar: &Entity<Sidebar>
                 });
             }
         })
+}
+
+/// Whether the row of tabs shows something that closes: a running main session keeps its tab.
+fn can_close(store: &Store) -> bool {
+    store.start().is_some() || store.tab().is_some_and(TabEntry::closable)
 }
 
 /// The window's width in points.

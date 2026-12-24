@@ -20,7 +20,7 @@ use crate::a2ui::{Choice, Data, Drawn, Surface, chosen, fields_of, layout, set_a
 use crate::store::AskKey;
 use crate::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, RADIUS_SMALL, palette, scaled};
 use crate::theme::Palette;
-use crate::ui::parts::{color, id, pill};
+use crate::ui::parts::{color, id, pill, pressable};
 
 pub enum Field {
     Line(Entity<InputState>),
@@ -31,6 +31,8 @@ pub enum Form {
     Loading,
     /// No form the desktop can draw: the summary stands.
     Summary,
+    /// Why it could not be read.
+    Failed(String),
     /// Read, waiting for a frame to mount its fields.
     Read(Surface),
     Drawn {
@@ -55,9 +57,9 @@ pub fn follow(page: &mut Attention, key: &AskKey, project_id: &str, window: &mut
             cx.spawn(async move |this, cx| {
                 let ui = client.attention_ui(&to, &key.1).await;
                 let _ = this.update(cx, |page, cx| {
-                    let form = match ui.ok().and_then(|ui| surface_of(&ui.messages)) {
-                        Some(surface) => Form::Read(surface),
-                        None => Form::Summary,
+                    let form = match ui {
+                        Ok(ui) => surface_of(&ui.messages).map_or(Form::Summary, Form::Read),
+                        Err(error) => Form::Failed(error.message()),
                     };
                     page.forms.insert(key, form);
                     cx.notify();
@@ -154,6 +156,24 @@ pub fn answer(page: &Attention, key: &AskKey, project_id: &str, cx: &Context<Att
         sending: page.busy.contains(key),
     };
     Some(ui.node(&tree, cx))
+}
+
+/// Why the form could not be read, with a button that reads it again.
+pub fn failure(page: &Attention, key: &AskKey, cx: &Context<Attention>) -> Option<AnyElement> {
+    let Some(Form::Failed(why)) = page.forms.get(key) else {
+        return None;
+    };
+    let (p, again) = (palette(cx), key.clone());
+    let again = cx.listener(move |page, _: &gpui_kit::ClickEvent, _, cx| {
+        page.forms.remove(&again);
+        cx.notify();
+    });
+    let button = pill(format!("att-again-{}", key.1), "Try again", false, false, cx).on_click(again);
+    let failure = h_flex()
+        .gap(scaled(INLINE_GAP))
+        .child(Ui::small(format!("Couldn't load the form: {why}"), p))
+        .child(button.test_support());
+    Some(failure.into_any_element())
 }
 
 pub fn loading(page: &Attention, key: &AskKey) -> bool {
@@ -328,14 +348,15 @@ impl Ui<'_> {
             } => v_flex()
                 .gap(scaled(INLINE_GAP_TIGHT))
                 .child(
-                    h_flex()
-                        .id(id(self.name(name)))
+                    pressable(h_flex().id(id(self.name(name))), p)
+                        .rounded(scaled(RADIUS_SMALL))
                         .gap(scaled(INLINE_GAP))
                         .items_center()
                         .cursor_pointer()
                         .on_click(self.put(path.clone(), Value::Bool(!on), cx))
                         .child(Self::mark(false, *on, p))
-                        .child(div().text_size(scaled(BODY)).child(label.clone())),
+                        .child(div().text_size(scaled(BODY)).child(label.clone()))
+                        .test_support(),
                 )
                 .when_some(error.clone().filter(|e| !e.is_empty()), |el, e| {
                     el.child(Self::small(e, p))
@@ -357,9 +378,10 @@ impl Ui<'_> {
                     match chips {
                         true => pill(name, each.label.clone(), each.on, false, cx)
                             .on_click(self.put(path.clone(), value, cx))
+                            .test_support()
                             .into_any_element(),
-                        false => h_flex()
-                            .id(id(name))
+                        false => pressable(h_flex().id(id(name)), p)
+                            .rounded(scaled(RADIUS_SMALL))
                             .gap(scaled(INLINE_GAP))
                             .items_center()
                             .cursor_pointer()
@@ -372,6 +394,7 @@ impl Ui<'_> {
                                     .text_size(scaled(BODY))
                                     .child(each.label.clone()),
                             )
+                            .test_support()
                             .into_any_element(),
                     }
                 };

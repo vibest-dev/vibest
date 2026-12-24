@@ -14,7 +14,8 @@ use vibest_desktop::model::ask_sections;
 use vibest_desktop::store::{Page, open_asks};
 
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, open_window, snapshot_from, snapshot_of, until, with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_window, press, snapshot_from, snapshot_of, until,
+    with_screens,
 };
 
 const RESOLVE: &str = "POST /api/attention/resolve";
@@ -203,6 +204,53 @@ fn a_form_answers_the_session_that_asks(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
     let answer = json!({ "attentionId": ask.attention_id, "message": "Use main." });
+    assert_eq!(sent, [Some(answer)]);
+}
+
+#[gpui_kit::test]
+fn a_form_that_could_not_be_read_is_read_again(cx: &mut TestAppContext) {
+    let (vibestd, snapshot) = asking(&note());
+    let id = snapshot.attention.values().next().unwrap()[0].attention_id.to_string();
+    let read = format!("GET /api/experimental/attention/{id}/ui");
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mac-mini does not answer" });
+    let form = vibestd.data().answers.insert(read.clone(), refusal).unwrap();
+    let (window, _) = open_on(cx, &vibestd, snapshot, no_start());
+    click(cx, window, "attention");
+    let again = format!("att-again-{id}");
+    until(cx, window, |window| window.try_find(again.clone()).is_some());
+    vibestd.data().answers.insert(read, form);
+    click(cx, window, again);
+    until(cx, window, |window| window.try_find(format!("att-{id}-note")).is_some());
+}
+
+#[gpui_kit::test]
+fn a_form_is_filled_in_and_sent_with_the_keyboard(cx: &mut TestAppContext) {
+    let options = json!([{ "label": "Plan A", "value": "a" }, { "label": "Plan B", "value": "b" }]);
+    let reply = json!({ "@call": "formatString", "args": { "value": "Plan ${/plan}, keep ${/keep}" } });
+    let form = json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention",
+        "dataModel": { "note": "", "plan": [], "keep": false }, "components": [
+            { "id": "root", "component": "Column", "children": ["note", "plan", "keep", "send"] },
+            { "id": "note", "component": "TextField", "label": "Note", "value": { "@path": "/note" } },
+            { "id": "plan", "component": "ChoicePicker", "options": options, "value": { "@path": "/plan" } },
+            { "id": "keep", "component": "CheckBox", "label": "Keep the old table", "value": { "@path": "/keep" } },
+            { "id": "send", "component": "Button", "child": "label",
+                "action": { "event": { "name": "reply", "userMessage": reply } } },
+            { "id": "label", "component": "Text", "text": "Send" },
+        ] } });
+    let (vibestd, snapshot) = asking(&form);
+    let ask = snapshot.attention.values().next().unwrap()[0].clone();
+    let note = format!("att-{}-note", ask.attention_id.as_str());
+    let (window, _) = open_on(cx, &vibestd, snapshot, no_start());
+    click(cx, window, "attention");
+    until(cx, window, |window| window.try_find(note.clone()).is_some());
+    click(cx, window, note);
+    // From the line to write over Plan A to Plan B, then to the box, then to the button.
+    for key in ["tab", "tab", "space", "tab", "space", "tab", "enter"] {
+        press(cx, window, key);
+    }
+    cx.run_until_parked();
+    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|r| r.body).collect();
+    let answer = json!({ "attentionId": ask.attention_id, "message": "Plan b, keep true" });
     assert_eq!(sent, [Some(answer)]);
 }
 

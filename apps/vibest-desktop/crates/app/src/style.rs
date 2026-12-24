@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::highlighter::HighlightTheme;
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
-use gpui_kit::{App, Global, Hsla, Rems, SharedString, Window, rems, rgba};
+use gpui_kit::{Anchor, App, Global, Hsla, Rems, SharedString, Window, rems, rgba};
 use serde_json::json;
 use vibest_state::model::ThemeColor;
 
@@ -183,6 +183,7 @@ pub fn set(look: Look, cx: &mut App) {
         kit.light_theme = Rc::new(light);
         kit.dark_theme = Rc::new(dark);
         kit.motion.duration_normal = motion::BASE;
+        kit.notification.placement = Anchor::BottomRight;
     });
     load(cx);
 }

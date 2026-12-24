@@ -130,14 +130,23 @@ fn tab_card<E: Styled>(el: E, p: &Palette) -> E {
         .border_color(color(p.border))
 }
 
-/// A tab without its card, which a row draws itself when it moves from tab to tab.
-pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, p: &Palette) -> E {
-    let (hover, foreground) = (color(p.hover), color(p.foreground));
+/// A ring around what the person went to with Tab.
+fn ringed<E: InteractiveElement>(el: E, p: &Palette) -> E {
     let ring = BoxShadow::new(px(0.), px(0.), color(p.accent))
         .spread_radius(px(2.))
         .inset();
-    tab.rounded(scaled(RADIUS))
-        .focus_visible(move |s| s.shadow(vec![ring]))
+    el.focus_visible(move |s| s.shadow(vec![ring]))
+}
+
+/// Lets Tab reach what a click presses; Space and Enter press it then.
+pub fn pressable<E: InteractiveElement>(el: E, p: &Palette) -> E {
+    ringed(el.tab_index(0), p)
+}
+
+/// A tab without its card, which a row draws itself when it moves from tab to tab.
+pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, p: &Palette) -> E {
+    let (hover, foreground) = (color(p.hover), color(p.foreground));
+    ringed(tab.rounded(scaled(RADIUS)), p)
         .text_color(if on { foreground } else { color(p.muted) })
         // GPUI only notices that the pointer leaves an element with a hover style, so the selected tab has one too.
         .hover(move |s| match on {
@@ -262,7 +271,8 @@ pub fn pill(
             (false, false) => p.foreground,
         }))
         .when(!disabled, |el| {
-            el.cursor_pointer()
+            pressable(el, p)
+                .cursor_pointer()
                 .when(!primary, |el| el.hover(move |s| s.bg(selected)))
         })
         .child(label.into())

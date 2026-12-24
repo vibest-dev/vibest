@@ -66,18 +66,24 @@ also a command.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
-button beside a machine that needs a login or an upgrade runs the command for it in a terminal. A project under the
-pointer shows a card with its machines, folders and agents, and a button that opens its start page. After Control was
-held for two seconds the first nine projects show the number that opens them with Control.
+button beside a machine that needs a login or an upgrade runs the command for it in a terminal, and another copies it. A
+project under the pointer shows a card with its machines, folders and agents, and a button that opens its start page.
+After Control was held for two seconds the first nine projects show the number that opens them with Control.
+
+What a machine has shows as soon as it says it: its projects, sessions, harnesses, issues, open items and automations
+each come by themselves. When it cannot say one of them, as an older vibest on another machine may not, the rest shows
+no less; the page that needs it says what is missing, from which machine and why, and it is asked for again every few
+seconds.
 
 A project on another machine that has the name of one elsewhere keeps its name and shows its machine after it, here and
 in every other list. Two of one name on one machine show the owners of their repositories, or the end of their folders.
 
-The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
-mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
-closed, gives it one of six colours, which then marks it in place of its favicon, or archives it on every machine it is
-on. With live sessions it asks first, and archives them too after a yes. On an empty place of the list the button's menu
-adds a project and opens the shortcuts and the settings.
+The button beside the heading asks for a folder and makes it a project on this computer, which then opens; without a
+project the page has the same button. The right mouse button on a project starts a session in it, copies its path, opens
+it in the Finder, closes the tabs that can be closed, gives it one of six colours, which then marks it in place of its
+favicon, or archives it on every machine it is on. With live sessions on any of them it asks first, before it archives
+anything, and archives them too after a yes. On an empty place of the list the button's menu adds a project and opens
+the shortcuts and the settings.
 
 `ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who is done, who works, the
 newest session and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the
@@ -91,11 +97,11 @@ the key of another one opens that in its place. `cmd-w` also closes a form or a 
 
 `cmd-shift-p` finds a command and runs it, and shows its keys. The five that ran last come first, then all of them in
 groups. A few letters in their order find one, and so do other words: "fullscreen" finds "Zoom pane". It also has the
-themes that are light or dark as what you see. `cmd-p` goes to a project, a session or an open terminal by its name; the
-name of its project finds a session too. It opens on where you are, and the sessions that need you come first, then
-those that work. There `ctrl-d` closes the tab of the chosen row, and the last rows open a session, a terminal or
-another project. `cmd-/` lists the shortcuts with the keys they have now, also your own, and finds one by its name or
-its key. A command that does nothing where you are is in none of them.
+themes that are light or dark as what you see. `cmd-p` goes to a project, a session or an open terminal by its name,
+also one that shares a tab; the name of its project finds a session too. It opens on where you are, and the sessions
+that need you come first, then those that work. There `ctrl-d` closes the tab of the chosen row, and the last rows open
+a session, a terminal or another project. `cmd-/` lists the shortcuts with the keys they have now, also your own, and
+finds one by its name or its key. A command that does nothing where you are is in none of them.
 
 ## Panel
 
@@ -147,8 +153,9 @@ minute while it is on screen, and says what to do when `gh` is missing or not si
 ## Attention and Automation
 
 Attention lists every open item of every project, with the issue, the session that asks, its last message and its form;
-an answer sent there resolves the item. "Open session" shows the session. An item of a disconnected machine stays, and
-takes no answer.
+an answer sent there resolves the item. Tab goes from field to choice to button, and Space or Enter presses them. A form
+that could not be read says why, with a button that reads it again. "Open session" shows the session. An item of a
+disconnected machine stays, and takes no answer.
 
 Automation lists every automation: the active ones first, then the paused and the finished ones. Beside the list, the
 chosen one says when it runs, what it does and how its last run went. It can be paused, resumed and run at once there,
@@ -190,10 +197,10 @@ with the longest waiting first. A session waits since its oldest open question. 
 question can wait. A question that no session asks opens in Attention. What is on a machine that is not connected is
 left out, since it takes no answer. When nothing needs you a message says so.
 
-When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session,
-and closes a look into another one. There is neither for a session you are looking at, nor for an agent that another
-agent started. A session behind a page over the whole window counts as one you do not see. A machine that begins to need
-a login says so in a message with a button for it, which stays until the machine has one.
+When an agent needs you or has finished, a sound plays and a message at the bottom right names it; a click opens its
+session, and closes a look into another one. There is neither for a session you are looking at, nor for an agent that
+another agent started. A session behind a page over the whole window counts as one you do not see. A machine that begins
+to need a login says so in a message with a button for it, which stays until the machine has one.
 
 ## Machines
 

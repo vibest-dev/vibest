@@ -8,6 +8,7 @@ use vibest_state::focus::waits_for_you;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, shown_status, status_label_of};
 use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::split_layout::terminal_of;
 
 use super::Opens;
 use super::list::{Row, choose};
@@ -70,6 +71,8 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
     let here = shown.group().map(|group| group.key.as_str());
     let tab = shown.tab().map(TabEntry::key);
+    let live = shown.terminals().map(|core| core.in_projects(shown.groups()));
+    let live = live.unwrap_or_default();
     let (mut projects, mut sessions, mut terminals) = (vec![], vec![], vec![]);
     for group in shown.groups() {
         let is_here = here == Some(group.key.as_str());
@@ -111,11 +114,21 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
             };
             sessions.push((rank(status), row));
         }
-        for entry in tabs {
-            let TabEntry::Terminal { terminal_id, .. } = entry else {
+        let layouts = tabs.iter().map(|tab| (tab, shown.splits().of(&tab.key())));
+        let panes = layouts.flat_map(|(tab, layout)| {
+            let panes = layout.panes().into_iter().map(|(pane, _)| pane.to_string());
+            let focused = layout.focused().to_string();
+            panes.map(move |pane| (tab, focused == pane, pane)).collect::<Vec<_>>()
+        });
+        for (in_tab, is_focused, pane) in panes {
+            let Some(address) = terminal_of(&pane) else { continue };
+            // The first pane of a tab has the tab's name.
+            let of_pane = || Some(live.iter().find(|terminal| terminal.key() == pane)?.entry());
+            let opens_tab = in_tab.key() == pane;
+            let Some(entry) = opens_tab.then(|| in_tab.clone()).or_else(of_pane) else {
                 continue;
             };
-            let argv = shown.terminals().and_then(|terminals| terminals.argv(terminal_id));
+            let argv = shown.terminals().and_then(|terminals| terminals.argv(address));
             let (app, key) = (program(argv.unwrap_or_default()), entry.key());
             let mark = move |_: &mut Window, cx: &mut App| {
                 let tile = Tile {
@@ -136,8 +149,11 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
                 }
             };
             let row = Row::new(entry.label(), mark, end, pick).words(words);
-            let row = row.here(is_here && tab.as_deref() == Some(entry.key().as_str()));
-            terminals.push(closes(row, &store, &group.key, entry));
+            let row = row.here(is_here && is_focused && tab.as_deref() == Some(in_tab.key().as_str()));
+            terminals.push(match opens_tab {
+                true => closes(row, &store, &group.key, &entry),
+                false => row,
+            });
         }
     }
     sessions.sort_by_key(|(rank, _)| *rank);
@@ -148,10 +164,10 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
         more("Add project…", "plus", AddProject, window, cx),
     ];
     let sections = vec![
-        ("Projects", projects),
-        ("Sessions", sessions),
-        ("Terminals", terminals),
-        ("New", more.into_iter().flatten().collect()),
+        ("Projects".into(), projects),
+        ("Sessions".into(), sessions),
+        ("Terminals".into(), terminals),
+        ("New".into(), more.into_iter().flatten().collect()),
     ];
     let placeholder = "Go to a project, a session or a terminal; ⌃D closes its tab";
     choose(OpenGoTo, placeholder, sections, window, cx);

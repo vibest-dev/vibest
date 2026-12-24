@@ -74,6 +74,10 @@ fn a_machine_logs_in_and_upgrades_in_a_terminal(cx: &mut TestAppContext) {
         assert!(line.contains(&format!("vibest environment {command};")), "{line}");
     };
     runs(cx, 1, format!("login {name}"));
+    frame(cx, window);
+    click(cx, window, format!("copy-{run}"));
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied, Some(format!("vibest environment login {name}")));
     store.update(cx, |store, cx| store.set(upgrade, cx));
     runs(cx, 2, format!("upgrade {id}"));
 }
@@ -151,6 +155,23 @@ fn a_folder_is_added_and_its_project_opens_once_it_is_listed(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn the_page_without_a_project_adds_one(cx: &mut TestAppContext) {
+    let listed = snapshot_of("machines");
+    let mut none = Snapshot::clone(&listed);
+    none.state.projects.clear();
+    none.state.sessions.clear();
+    let vibestd = with_screens(&listed);
+    let project = serde_json::to_value(&listed.state.projects[0].project).unwrap();
+    let path = "/api/project/location";
+    vibestd.data().answers.insert(format!("POST {path}"), project);
+    let (window, _) = open_on(cx, &vibestd, Arc::new(none), no_start());
+    click(cx, window, "add-first-project");
+    cx.simulate_path_prompt_response(|_| Some(vec!["/work/new".into()]));
+    frame(cx, window);
+    assert_eq!(sent(&vibestd, path), [Some(json!({ "directory": "/work/new" }))]);
+}
+
+#[gpui_kit::test]
 fn the_button_on_a_project_opens_its_start_page(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let key = groups_of(&snapshot)[1].key.clone();
@@ -191,38 +212,38 @@ fn a_project_keeps_the_colour_chosen_in_its_menu(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn archiving_a_project_with_live_sessions_asks_first(cx: &mut TestAppContext) {
+fn archiving_a_project_with_live_sessions_asks_once_before_its_first_machine(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let group = groups_of(&snapshot)
         .into_iter()
-        .find(|group| group.members.len() == 1)
-        .expect("a project on one machine");
-    let id = group.members[0].project.id().to_string();
-    let path = format!("/api/project/{id}/archive");
+        .find(|group| group.members.len() > 1 && !group.sessions.is_empty())
+        .expect("a project on two machines");
     let vibestd = with_screens(&snapshot);
-    let refused = json!({
-        "_tag": "ProjectArchiveRefused",
-        "message": "It has live sessions.",
-        "reason": { "type": "live_sessions" },
-    });
-    vibestd.data().answers.insert(format!("POST {path}"), refused);
+    let ids = group.members.iter().map(|member| member.project.id());
+    let paths: Vec<String> = ids
+        .map(|id| {
+            let path = format!("/api/project/{id}/archive");
+            let archived = json!({
+                "projectId": id,
+                "archivedSessionIds": [],
+                "keptWorktrees": [],
+                "pausedAutomationIds": [],
+            });
+            vibestd.data().answers.insert(format!("POST {path}"), archived);
+            path
+        })
+        .collect();
     let (window, store) = open_on(cx, &vibestd, snapshot, no_start());
     click(cx, window, format!("project-{}", group.key));
     // Up from no item goes to the last one.
     choose(cx, window, &group.key, &["up", "enter"]);
     until(cx, window, |window| window.try_find("ok").is_some());
-    let archived = json!({
-        "projectId": id,
-        "archivedSessionIds": [],
-        "keptWorktrees": [],
-        "pausedAutomationIds": [],
-    });
-    vibestd.data().answers.insert(format!("POST {path}"), archived);
+    assert!(paths.iter().all(|path| sent(&vibestd, path).is_empty()));
     click(cx, window, "ok");
     frame(cx, window);
-    let bodies = sent(&vibestd, &path);
-    assert_eq!(bodies.len(), 2);
-    assert_eq!(bodies[1], Some(json!({ "force": true })));
+    for path in &paths {
+        assert_eq!(sent(&vibestd, path), [Some(json!({ "force": true }))]);
+    }
     assert_eq!(store.read_with(cx, |store, _| store.page().clone()), Page::Home);
 }
 

@@ -149,6 +149,22 @@ fn the_shortcuts_are_found_by_name_and_by_key(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn numbered_shortcuts_stand_alone_once_one_has_another_key(cx: &mut TestAppContext) {
+    let (window, _) = open_window(cx, snapshot_of("machines"));
+    let names = ["project.select:1", "project.select:2", "project.select:3"];
+    let listed = |cx: &mut TestAppContext| {
+        press(cx, window, "cmd-/");
+        frame(cx, window);
+        let listed = names.map(|name| is_there(cx, window, &format!("shortcut-{name}")));
+        press(cx, window, "escape");
+        listed
+    };
+    assert_eq!(listed(cx), [true, false, false]);
+    cx.update(|cx| keys::install(&Keys::from([("cmd-e".to_string(), "project.select:2".into())]), cx));
+    assert_eq!(listed(cx), [true, true, true]);
+}
+
+#[gpui_kit::test]
 fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
     let (window, store) = open_window(cx, snapshot_of("machines"));
     press(cx, window, "cmd-/");
@@ -157,8 +173,16 @@ fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
     for name in ["panel.toggle", "tab.select:1", "terminal.copy"] {
         assert!(listed(cx, name), "{name}");
     }
-    // One tab, and it is a session's, which has the title it gave itself.
-    assert!(!listed(cx, "tab.select:2") && !listed(cx, "tab.rename"));
+    // One tab, and it is a main session's, which has the title it gave itself and does not close.
+    for name in ["tab.select:2", "tab.rename", "tab.close"] {
+        assert!(!listed(cx, name), "{name}");
+    }
+    press(cx, window, "escape");
+    press(cx, window, "cmd-t");
+    frame(cx, window);
+    press(cx, window, "cmd-/");
+    frame(cx, window);
+    assert!(listed(cx, "tab.close"), "the start page closes");
 
     // Where no project is on screen, its commands are not there either.
     press(cx, window, "escape");

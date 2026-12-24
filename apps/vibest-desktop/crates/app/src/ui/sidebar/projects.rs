@@ -107,12 +107,14 @@ impl Sidebar {
         });
     }
 
-    /// Archives a project on each of its machines. The first refusal ends it: one because of live sessions asks whether
-    /// they go too.
+    /// Archives a project on each of its machines. Its live sessions, on any of them, are asked about before the first one.
     pub fn archive(&mut self, key: &str, force: bool, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let Some(group) = store.group_of(key) else { return };
         let (key, name) = (key.to_string(), group.full_name());
+        if !force && !group.sessions.is_empty() {
+            return ask_archive(key, &name, window, cx);
+        }
         let members = group.members.clone();
         let client = store.client().clone();
         let input = ProjectArchiveInput {
@@ -129,19 +131,11 @@ impl Sidebar {
                         &error,
                         Error::Api { tag, reason, .. } if archive_asks(force, tag, reason.as_deref())
                     );
-                    if !asks {
-                        toast::failed(archive_failure(place.label.as_deref()), error.message(), window, cx);
-                        return;
+                    match asks {
+                        // One that this window does not know of, as when the sessions of a machine could not be read.
+                        true => ask_archive(key, &name, window, cx),
+                        false => toast::failed(archive_failure(place.label.as_deref()), error.message(), window, cx),
                     }
-                    let sidebar = cx.entity();
-                    confirm(
-                        confirm_title("Archive", &name),
-                        "It still has live sessions. Archive them too?",
-                        "Archive",
-                        move |window, cx| sidebar.update(cx, |this, cx| this.archive(&key, true, window, cx)),
-                        window,
-                        cx,
-                    );
                 });
                 return;
             }
@@ -155,6 +149,18 @@ impl Sidebar {
         })
         .detach();
     }
+}
+
+fn ask_archive(key: String, name: &str, window: &mut Window, cx: &mut Context<Sidebar>) {
+    let sidebar = cx.entity();
+    confirm(
+        confirm_title("Archive", name),
+        "It still has live sessions. Archive them too?",
+        "Archive",
+        move |window, cx| sidebar.update(cx, |this, cx| this.archive(&key, true, window, cx)),
+        window,
+        cx,
+    );
 }
 
 /// The menu of the right mouse button on a project.
