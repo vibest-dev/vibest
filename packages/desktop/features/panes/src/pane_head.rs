@@ -99,13 +99,15 @@ pub fn view(app: &App, head: &Head, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let (store, pane) = (&app[&STORE], head.pane);
     let is_zoomed = head.layout.zoomed().is_some();
-    let name = text(store.pane_title(head.layout, pane)).font(META).color(p.muted);
+    let title = store.pane_title(head.layout, pane);
+    let name = text(title).font(META).color(p.muted);
     let name = name.key(format!("pane-name-{pane}")).truncate().shrink().min_w(0.0);
     let ended = store.has_ended(pane).then(|| text("Ended").font(META).color(p.dim));
     let status = store.status_of(pane).and_then(|status| status_word(status, &p));
     let clicked = pane.to_string();
     let line = row()
         .key(format!("pane-head-{pane}"))
+        .label(title)
         .w_full()
         .h(ROW_HEIGHT)
         .pl(CONTROL_INSET_X)
