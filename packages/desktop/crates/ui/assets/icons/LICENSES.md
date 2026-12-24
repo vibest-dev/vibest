@@ -1,0 +1,9 @@
+# Icons
+
+The icons of the present client and of the layout for herdr-app.
+
+- Copied from herdr-app 11ca88f (defaults/mods/workspace-chrome and defaults/mods/files, Apache-2.0): most are of Lucide
+  (https://lucide.dev), ISC, with MIT-licensed Feather-derived icons. Full notice: [LICENSE-Lucide.txt](LICENSE-Lucide.txt).
+  `monitor`, `search`, `server` and `sidebar` are herdr-app's own drawings.
+- The others are from `apps/vibest-herdr-app-layout/src/mods`: of Lucide too, or drawn for Vibest in its manner
+  (`machine-*`, `status-*`, `overview`).
