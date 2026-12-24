@@ -60,9 +60,10 @@ export const Outcome = Schema.Struct({
 
 export type Outcome = typeof Outcome.Type
 
-export const Report = Schema.Union([Facts, Schema.Struct({ outcome: Outcome })]).annotate({
-  identifier: "SessionChatReport",
-})
+export const Report = Schema.Union([
+  Facts,
+  Schema.Struct({ outcome: Outcome }).annotate({ identifier: "SessionChatEnded" }),
+]).annotate({ identifier: "SessionChatReport" })
 
 export type Report = typeof Report.Type
 
