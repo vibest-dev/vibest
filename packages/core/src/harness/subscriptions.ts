@@ -61,7 +61,7 @@ export const limitSeen = (rows: ReadonlyArray<Row>, harness: string, provider: s
   return {
     windows: exhausted.map((limit) => limit.window),
     ...(provider !== "" && { provider }),
-    ...(resets.length > 0 && { resetAt: Math.min(...resets) }),
+    ...(resets.length > 0 && { resetAt: Math.max(...resets) }),
   }
 }
 
@@ -85,11 +85,13 @@ export const make = Effect.gen(function* () {
       })
     })
 
-  const list = Ref.get(rows).pipe(
-    Effect.map((map) =>
-      [...map.values()].sort((a, b) => a.harness.localeCompare(b.harness) || a.provider.localeCompare(b.provider)),
-    ),
-  )
+  const list = Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis
+
+    return [...(yield* Ref.get(rows)).values()]
+      .map((row) => ({ ...row, limits: row.limits.filter(({ resetAt }) => resetAt === null || resetAt > now) }))
+      .sort((a, b) => a.harness.localeCompare(b.harness) || a.provider.localeCompare(b.provider))
+  })
 
   const report = Effect.fn("Subscriptions.report")(function* (input: SubscriptionReport) {
     const definition = harnesses.find(input.harness)

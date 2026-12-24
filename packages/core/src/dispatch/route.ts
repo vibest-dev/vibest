@@ -92,6 +92,11 @@ const make = Effect.gen(function* () {
         message: "--project names a project of another environment; give --environment too",
       })
 
+    if (input.worktreeBase !== undefined && input.worktreeSessionId !== undefined)
+      return yield* refused(
+        "--worktree-base does not go with --worktree: that session's directory is used as it is, so no new worktree starts",
+      )
+
     const ends = yield* endpoints(parent.projectId, input)
     const all = [...ends.from, ...ends.to, ...ends.with]
     const anyRemoteLink = all.some((ep) => ep.environmentId !== self.id)
@@ -110,6 +115,7 @@ const make = Effect.gen(function* () {
       provider: input.provider,
       model: input.model,
       env: input.env,
+      worktreeBase: input.worktreeBase,
       agent: input.agent,
       worktree:
         input.worktreeSessionId === undefined ? undefined : yield* sessionStore.resolveSession(input.worktreeSessionId),

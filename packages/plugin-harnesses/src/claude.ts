@@ -3,6 +3,7 @@ import { Effect, Ref, Schema } from "effect"
 
 import { claudeTranscript, claudeTranscriptPath } from "./claude-transcript.ts"
 import { findMessage, jsonLines, noProvider, opt, withConfigured } from "./models.ts"
+import { claudeLimits } from "./subscriptions/claude.ts"
 
 const CLAUDE_MENUS = [
   { menu: "trust", pattern: /trust this folder/i, accept: /^\s*❯.*Yes, I trust this folder/im },
@@ -131,6 +132,11 @@ export const claude: Harness.HarnessDefinition = {
     answer: claudeModels,
   },
   prompt: Harness.hookPrompt,
-  executionEnd: Harness.hookExecutionEnd,
+  executionEnd: (event) =>
+    Effect.map(Harness.hookExecutionEnd(event), (end) => {
+      const limits = claudeLimits(event.rateLimits)
+
+      return end && { ...end, ...(limits.length > 0 && { limits }) }
+    }),
   transcript: { path: claudeTranscriptPath, decode: claudeTranscript },
 }

@@ -4,7 +4,15 @@ import type { AgentStatus } from "@vibest/schema/session"
 
 import type { AgentRow, ProjectGroup, ProjectMember } from "./project-groups.ts"
 import { projectStatus } from "./project-status.ts"
-import { type Activity, isBusy, sameSession, sessionKey, shownStatus, type VibestSession } from "./vibest-model.ts"
+import {
+  type Activity,
+  failureOf,
+  isBusy,
+  sameSession,
+  sessionKey,
+  shownStatus,
+  type VibestSession,
+} from "./vibest-model.ts"
 
 export type VibestIssueStatus = Issue.Status
 
@@ -109,6 +117,17 @@ const agentItem = (card: AgentCard, title: string): FocusItem => ({
   session: card.session,
 })
 
+const stuckItem = (card: AgentCard): FocusItem => {
+  const { title } = card.session.session
+  const reason = shownStatus(card.session) === "error" ? failureOf(card.session.session) : null
+
+  if (reason === null) return agentItem(card, `${title} is waiting for you`)
+
+  const item = agentItem(card, `${title} stopped with an error`)
+
+  return { ...item, detail: [reason, item.detail].filter((part) => part !== "").join(" · ") }
+}
+
 const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   idle: null,
   working: "working",
@@ -145,9 +164,7 @@ export const focusOf = (
     return { kind: "attention", id: ask.attentionId, title: ask.summary, detail: session?.session.title ?? "", session }
   })
 
-  const stuck = all.flatMap((card) =>
-    quiet(card, "stuck") ? [agentItem(card, `${card.session.session.title} is waiting for you`)] : [],
-  )
+  const stuck = all.flatMap((card) => (quiet(card, "stuck") ? [stuckItem(card)] : []))
 
   const inReview = issues.flatMap((issue): FocusItem[] =>
     issue.status === "in_review"

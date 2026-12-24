@@ -106,6 +106,7 @@ export interface HarnessDefinition {
         readonly interrupted?: boolean
         readonly harnessSessionId?: string
         readonly executionId?: number
+        readonly limits?: ReadonlyArray<SubscriptionLimit>
       }
     | undefined
   >

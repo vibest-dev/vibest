@@ -16,7 +16,7 @@ new iroh endpoint from opening. A missing file means no settings.
 | `defaultVibestAgent`   | Agent for a new root session. When unset, an interactive terminal asks each time ([S69](entry.md#s69-the-first-run-asks-only-what-it-needs)). |
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                          |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                |
-| `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                       |
+| `worktree`             | Where vibest makes new worktrees (CFG2) and the command it runs in each (CFG4)                                                                |
 | `relays`               | Allowed iroh relays. Restart an active endpoint with `vibest server restart` after editing ([environments.md](environments.md)).              |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
@@ -56,3 +56,27 @@ every other key. It asks nothing, so it works without a terminal and outside a g
 another key, and a value that is not a known agent, harness or runtime, listing the valid ones; a known harness or runtime that is
 not installed is accepted. A file with comments is refused and left as it is. Working means each key is saved beside the
 others and each refusal changes nothing.
+
+## CFG4. A setup command for new worktrees
+
+`{ "worktree": { "setup": "pnpm install" } }` names one command that runs in each new worktree before its agent starts. It counts
+in two files of the same format, and only one of them runs:
+
+- `.vibest/vibest.json` in the project's checkout (the project's folder when it has several repositories) goes first. An empty
+  string means no command for this project. Vibest reads only `worktree.setup` there and ignores every other key.
+- `~/.vibest/vibest.json` is for every project that names none of its own.
+
+Vibest reads the repository's file from the checkout as it is on disk, not from the new worktree; a session in another environment
+uses both files of that environment. Vibest does not ask before it runs a repository's command: the file is already in the
+checkout you work in, which Vibest trusts.
+
+The command runs once per worktree with `/bin/sh -c` in the session's directory, after the `.worktreeinclude` files are copied and
+when the session has its slot, with vibestd's environment and the PATH agents get. `vibest run` answers before it runs, and
+messages sent meanwhile wait for the agent. There is no time limit: `vibest archive` ends it. It does not run for a root session,
+with `vibest run --worktree`, or when a session is resumed.
+
+Its output goes to `sessions/<session id>/setup.log` in the project folder. When it exits other than 0, no agent starts, the
+worktree stays, and whoever started the session gets a message with the exit code, the command, that file's path and the last
+10 lines. A repository's file that cannot be read, or a `setup` in it that is not a string, is reported the same way and names the
+file; the other command does not run instead. The next message to the session starts the agent there without the command.
+Working means the agent finds what the command installed, and without a command nothing changes.
