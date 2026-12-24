@@ -11,7 +11,7 @@ use vibest_state::split_layout::Side;
 
 use crate::menu_bar;
 use crate::terminal::keys as terminal;
-use crate::terminal::view::{ScrollTarget, scroll_target, synthetic_key};
+use crate::terminal::view::{ScrollTarget, synthetic_key};
 
 actions!(
     vibest,
@@ -337,7 +337,12 @@ fn action_with(name: &str, args: &Map<String, Value>) -> Option<Box<dyn Action>>
             let px = args.get("px")?.as_f64()? as f32;
             ResizePane { side, px }.boxed_clone()
         }
-        "terminal.scroll" => terminal::Scroll(scroll_target(&args.clone().into()).ok()?).boxed_clone(),
+        "terminal.scroll" => {
+            let lines = whole("lines").and_then(|lines| isize::try_from(lines).ok());
+            let pages = args.get("pages").and_then(Value::as_f64);
+            let target = lines.map(ScrollTarget::Lines).xor(pages.map(ScrollTarget::Pages));
+            terminal::Scroll(target?).boxed_clone()
+        }
         "terminal.send-key" => {
             let key = text("keys")?;
             synthetic_key(key).ok()?;

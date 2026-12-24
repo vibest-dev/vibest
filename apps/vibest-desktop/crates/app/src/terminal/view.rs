@@ -1488,7 +1488,7 @@ impl TerminalView {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ScrollTarget {
     Lines(isize),
     Pages(f64),
