@@ -11,7 +11,7 @@ mod widths;
 
 use std::sync::Arc;
 
-use rune::{CloseResponse, ColorScheme, Tx};
+use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
@@ -102,6 +102,12 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                 keeper.write(&app[&STORE], &app[&FRAME].place);
             }
         })
+}
+
+/// Hears a key that nothing in the page took: not an open menu or dialog, nor the field that is typed in, which Escape
+/// leaves first.
+pub fn on_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    event.key == Key::Escape && event.mods == Mods::NONE && app[&STORE].leave()
 }
 
 /// Hears that the window got or lost the keyboard.

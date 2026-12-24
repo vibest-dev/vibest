@@ -583,6 +583,17 @@ impl Store {
         }
     }
 
+    /// Goes from Attention, Automation or Settings back to the project that was open before. False on a project's page.
+    pub fn leave(&mut self) -> bool {
+        let is_over = matches!(self.page, Page::Attention | Page::Automation | Page::Settings);
+        if is_over {
+            let last = self.recent.first().filter(|key| self.group_of(key).is_some());
+            let page = last.cloned().map_or(Page::Home, Page::Project);
+            self.open(page);
+        }
+        is_over
+    }
+
     /// Hides an attention item that was answered here.
     pub fn answered(&mut self, ask: AskKey) {
         self.answered.insert(ask);

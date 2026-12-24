@@ -60,6 +60,7 @@ pub fn run() {
         .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
+        on_key: Some(shell::on_key),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)
     };
     let window = rune::App::new(spec);
