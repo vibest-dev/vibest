@@ -134,6 +134,7 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
     }
     let session = s.clone();
     card.hover(p.hover)
+        .focusable(true)
         .on_press(move |app: &mut App| open_session(app, &session))
 }
 
@@ -155,6 +156,7 @@ fn issue_tag(issue: &IssueInfo, agent: &str, p: &Palette) -> El {
         .hover(hover_fill(p))
         .child(status_icon(issue.status, TAG_ICON, p))
         .child(text(format!("I-{}", issue.number)).font(META).color(p.muted))
+        .focusable(true)
         .on_press(move |app: &mut App| app[&STORE].show_issue(&issue_id))
 }
 
