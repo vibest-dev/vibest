@@ -15,13 +15,7 @@ const handlers = SearchIndexRpcs.toLayer(
 
     return SearchIndexRpcs.of({
       known: ({ sessions }) => index.known(sessions),
-      read: ({ current, turns }) =>
-        Effect.ensuring(
-          index.read(current, turns),
-          Effect.sync(() => {
-            if (process.env.BENCH_GC === "1") Bun.gc(true)
-          }),
-        ),
+      read: ({ current, turns }) => index.read(current, turns),
       copies: ({ sessions }) => index.copies(sessions),
       newest: ({ query, sessions, among }) => index.newest(query, sessions, among),
     })

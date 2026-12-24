@@ -103,7 +103,6 @@ const watch = (pid: number, socket: string) => {
   const pauses: Array<number> = []
   const began = performance.now()
   let memory = 0
-  const timeline: Array<number> = []
   let on = true
 
   const pinging = (async () => {
@@ -122,10 +121,7 @@ const watch = (pid: number, socket: string) => {
   const weighing = (async () => {
     while (on) {
       const { stdout } = await run("/", ["ps", "-o", "rss=", "-p", String(pid)], {})
-      const mb = Number(stdout.trim()) / 1_000
-      const slot = Math.floor((performance.now() - began) / 5_000)
-      timeline[slot] = Math.max(timeline[slot] ?? 0, Math.round(mb))
-      memory = Math.max(memory, mb)
+      memory = Math.max(memory, Number(stdout.trim()) / 1_000)
       await Bun.sleep(100)
     }
   })()
@@ -133,15 +129,6 @@ const watch = (pid: number, socket: string) => {
   return async () => {
     on = false
     await Promise.all([pinging, weighing])
-    const print = process.platform === "darwin" ? (await run("/", ["footprint", String(pid)], {})).stdout : ""
-    console.log(`timeline ${timeline.join(" ")}`)
-    console.log(
-      print
-        .split("\n")
-        .filter((line) => /footprint/i.test(line))
-        .map((line) => `footprint ${line}`)
-        .join("\n"),
-    )
 
     return `longest_pause_while_starting_ms=${Math.max(...starting).toFixed(0)} longest_pause_after_ms=${Math.max(...pauses).toFixed(0)} pauses_over_50_ms=${pauses.filter((ms) => ms > 50).length} p99_pause_ms=${quantile(pauses, 99).toFixed(1)} most_memory_mb=${memory.toFixed(0)}`
   }
