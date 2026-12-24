@@ -26,6 +26,6 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\")",
-    "any(.elements[]; .key == \"tabs-away\")"
+    "any(.elements[]; .key == \"tabs-away\" and .label == \"1 tab put away\")"
   ]
 }
