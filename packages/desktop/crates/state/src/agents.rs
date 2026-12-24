@@ -60,10 +60,12 @@ pub fn agent_after(agents: &[&Session], shown: Option<(&ProjectGroup, &Session)>
     }
 }
 
-/// Whether the agent of a session was left. It stays listed until its machine is read again, and can go on later.
+/// Whether the agent of a session was left. It stays listed until its machine is read again, and can go on later. One
+/// that has not begun its first task is not left: its folder is still being set up, and its terminal comes after that.
 fn is_left(session: &Session) -> bool {
     let session = &session.session;
-    let works = session.execution.as_ref().is_some_and(|last| last.outcome.is_none());
+    let last = session.execution.as_ref();
+    let works = last.map_or(session.task.is_some(), |last| last.outcome.is_none());
     matches!(session.state, SessionState::Open) && session.terminal.is_none() && !works
 }
 
