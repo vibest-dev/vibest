@@ -19,6 +19,13 @@ impl Store {
         self.cores.place(&self.session_at(pane)?.session)?.ok()
     }
 
+    /// What the program of a terminal wrote, when a fixture is played: nothing if that says nothing of it. None when no
+    /// fixture is played.
+    pub fn recorded(&self, place: &Place) -> Option<String> {
+        let wrote = self.recorded.as_ref()?.get(&place.address);
+        Some(wrote.cloned().unwrap_or_default())
+    }
+
     /// The address of a pane's terminal in the herdr-core of this computer; None when it is in another one.
     pub fn address_of(&self, pane: &str) -> Option<String> {
         let place = self.place_of(pane)?;

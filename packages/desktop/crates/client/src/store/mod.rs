@@ -9,6 +9,7 @@
 
 mod agents;
 mod launch;
+mod links;
 mod machine_kinds;
 mod needs;
 mod panel;
@@ -96,6 +97,8 @@ pub enum Event {
     TerminalOpened,
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
+    /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
+    LinkOpened,
     /// Something the person asked for did not work.
     Failed { title: String, refusal: Refusal },
 }
@@ -160,6 +163,8 @@ pub struct Store {
     sidebar_width: f32,
     /// Whether the person can see the window.
     visible: bool,
+    /// What the programs of the terminals of a played fixture wrote, by address.
+    pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
     pictures: HashMap<PaneId, String>,
     /// The panes over all others, the last one in front.
@@ -218,6 +223,7 @@ impl Store {
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
+            recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
             resets: None,
@@ -241,9 +247,10 @@ impl Store {
         });
     }
 
-    /// Whether something came since the last `poll`.
+    /// Whether something came since the last `poll`, or there is something to tell.
     pub fn has_news(&self) -> bool {
-        self.snapshots.has_changed().unwrap_or(false) || self.heard.is_new() || !self.changes.is_empty()
+        let has_come = self.snapshots.has_changed().unwrap_or(false) || self.heard.is_new() || !self.changes.is_empty();
+        has_come || !self.events.is_empty()
     }
 
     /// Takes what came since the last time.
