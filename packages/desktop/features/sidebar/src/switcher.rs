@@ -1,233 +1,188 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/switcher.rs at 281337fb5; changed: Rune's
+//! elements, and it is state that the kernel's layer draws.
+//!
 //! The project switcher: a card for each project while Control is held, the one opened last before this one chosen first.
 //! Tab goes on to the next card, letting go of Control opens the chosen one, and Escape opens none.
 
-use std::time::Duration;
-
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::dialog::DialogEntrance;
-use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
-use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    KeyDownEvent, ModifiersChangedEvent, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled,
-    Window, div, px, transparent_black,
-};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Mods, Tx, WakeKey, col, el, row, text};
+use rune_kit::{Kit, KitCx as _, popover};
+use vibest_client::store::{Page, STORE};
+use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::switcher::{SwitcherCard, first_pick, step_pick, switcher_cards};
+use vibest_ui::style::{BODY, INLINE_GAP, META, RADIUS};
+use vibest_ui::theme::Palette;
 
-use super::Opens;
-use crate::store::{Page, Store};
-use crate::style::{BODY, META, RADIUS, palette, scaled, zoom};
-use crate::ui::parts::{color, id, tile};
-use crate::{glass, keys};
+use super::name;
+use super::projects::{TILE, tile};
 
-pub const OPEN: Opens = Some(|store, window, cx| open(store, false, window, cx));
-/// The same, going back.
-pub const OPEN_BACK: Opens = Some(|store, window, cx| open(store, true, window, cx));
+const CARD_WIDTH: f32 = 200.0;
+const CARD_HEIGHT: f32 = 140.0;
+const CARD_PAD: f32 = 10.0;
+const CARD_GAP: f32 = 6.0;
+const GAP: f32 = 12.0;
+const PADDING: f32 = 16.0;
+/// A short Ctrl-Tab goes to the project before this one, and shows no cards. In seconds.
+const SHOW_DELAY: f64 = 0.3;
+const WAKE: WakeKey = WakeKey::new(0x7669_6265_7377_6368);
 
-const CARD_WIDTH: f32 = 200.;
-const CARD_HEIGHT: f32 = 140.;
-const GAP: f32 = 12.;
-const PADDING: f32 = 16.;
-const TILE: f32 = 22.;
-/// A short Ctrl-Tab goes to the project before this one, and shows no cards.
-const SHOW_DELAY: Duration = Duration::from_millis(300);
-
-struct Switcher {
-    store: Entity<Store>,
+struct Open {
     cards: Vec<SwitcherCard>,
     pick: usize,
-    shown: bool,
-    /// Was drawn once: it hears the Control key from then on.
-    drawn: bool,
-    done: bool,
-    focus: FocusHandle,
-    scroll: ScrollHandle,
+    since: f64,
+    is_shown: bool,
 }
 
-fn open(store: Entity<Store>, back: bool, window: &mut Window, cx: &mut App) {
-    let now = store.read(cx);
-    let cards = switcher_cards(now.groups(), now.recent(), &now.snapshot().state.replies);
+static SWITCHER: Slot<Option<Open>> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&SWITCHER)
+        .layer(Layer::Switcher, draw)
+        .on_poll(tick)
+        .on_modifiers(|app, held, _| {
+            if !held.ctrl && app[&SWITCHER].is_some() {
+                finish(app, true);
+            }
+        })
+        .command(Command::new("project.switch", "Switch project", |app, tx| go(app, false, tx)).keys(&["ctrl-tab"]))
+        .command(
+            Command::new("project.switch-back", "Switch project, going back", |app, tx| {
+                go(app, true, tx)
+            })
+            .keys(&["ctrl-shift-tab"]),
+        );
+}
+
+/// Opens the switcher, or goes on to its next card.
+fn go(app: &mut App, back: bool, tx: &mut Tx) {
+    if app[&SWITCHER].is_some() {
+        if let Some(open) = &mut app[&SWITCHER] {
+            open.pick = step_pick(open.pick, open.cards.len(), if back { -1 } else { 1 });
+            open.is_shown = true;
+            tx.scroll_into_view(key_of(&open.cards[open.pick]));
+        }
+        return;
+    }
+    let store = &app[&STORE];
+    let cards = switcher_cards(store.groups(), store.recent(), &store.snapshot().state.replies);
     if cards.is_empty() {
         return;
     }
     let keys: Vec<String> = cards.iter().map(|card| card.key.clone()).collect();
-    let pick = first_pick(&keys, now.group().map(|group| group.key.as_str()), back);
-    let switcher = cx.new(|cx| Switcher::new(store, cards, pick, window, cx));
-    let focus = switcher.read(cx).focus.clone();
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let shown = switcher.read(cx);
-        let count = shown.cards.len() as f32;
-        // The surface's own border takes two points.
-        let width = count * (CARD_WIDTH + GAP) - GAP + 2. * PADDING + 2.;
-        glass::surface(dialog, cx)
-            .centered()
-            .entrance(DialogEntrance::None)
-            .overlay(false)
-            .keyboard(false)
-            .close_button(false)
-            .w(px(width * zoom(window)))
-            .p(scaled(PADDING))
-            .opacity(if shown.shown { 1. } else { 0. })
-            .child(switcher.clone())
+    let pick = first_pick(&keys, store.group().map(|group| group.key.as_str()), back);
+    let since = tx.clock();
+    app[&SWITCHER] = Some(Open {
+        cards,
+        pick,
+        since,
+        is_shown: false,
     });
-    // Kit gives the dialog the keyboard when it opens, so the switcher asks for it after that.
-    focus.focus(window, cx);
-}
-
-impl Switcher {
-    fn new(
-        store: Entity<Store>,
-        cards: Vec<SwitcherCard>,
-        pick: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        cx.observe_window_activation(window, |this, window, cx| {
-            if !window.is_window_active() {
-                this.finish(false, window, cx);
-            }
-        })
-        .detach();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SHOW_DELAY).await;
-            let _ = this.update(cx, |this, cx| {
-                this.shown = true;
-                cx.notify();
-            });
-        })
-        .detach();
-        let scroll = ScrollHandle::new();
-        scroll.scroll_to_item(pick);
-        Self {
-            store,
-            cards,
-            pick,
-            shown: false,
-            drawn: false,
-            done: false,
-            focus: cx.focus_handle(),
-            scroll,
-        }
-    }
-
-    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
-        self.pick = step_pick(self.pick, self.cards.len(), by);
-        self.scroll.scroll_to_item(self.pick);
-        self.shown = true;
-        cx.notify();
-    }
-
-    /// Closes the switcher, and with `open` opens the chosen project.
-    fn finish(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.done, true) {
-            return;
-        }
-        window.close_dialog(cx);
-        if open {
-            let page = Page::Project(self.cards[self.pick].key.clone());
-            self.store.update(cx, |store, cx| store.open(page, cx));
-        }
-    }
-
-    fn card(&self, at: usize, card: &SwitcherCard, cx: &Context<Self>) -> AnyElement {
-        let p = palette(cx);
-        let on = at == self.pick;
-        let store = self.store.read(cx);
-        let group = store.group_of(&card.key);
-        let mark = group.map(|group| tile(group, store, TILE));
-        let count = |count: usize, label: &str, tone: Hsla| {
-            (count > 0).then(|| div().text_color(tone).child(format!("{count} {label}")))
-        };
-        let empty = card.blocked + card.done + card.working + card.idle == 0;
-        v_flex()
-            .id(id(format!("switcher-card-{}", card.key)))
-            .flex_none()
-            .w(scaled(CARD_WIDTH))
-            .h(scaled(CARD_HEIGHT))
-            .p(scaled(10.))
-            .gap(scaled(6.))
-            .overflow_hidden()
-            .rounded(scaled(RADIUS))
-            .border_2()
-            .border_color(if on { color(p.accent) } else { transparent_black() })
-            .bg(color(if on { p.selected } else { p.hover }))
-            .text_size(scaled(META))
-            .text_color(color(p.dim))
-            .cursor_pointer()
-            // With Control held a click comes as one of the right button.
-            .on_any_mouse_down(cx.listener(move |this, _, window, cx| {
-                this.pick = at;
-                this.finish(true, window, cx);
-            }))
-            .child(
-                h_flex().flex_none().gap(scaled(8.)).children(mark).child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(scaled(BODY))
-                        .text_color(color(p.foreground))
-                        .child(card.label.clone()),
-                ),
-            )
-            .child(div().flex_none().truncate().child(card.machine.clone()))
-            .child(
-                h_flex()
-                    .flex_none()
-                    .gap(scaled(10.))
-                    .children(count(card.blocked, "need you", color(p.blocked)))
-                    .children(count(card.done, "done", color(p.done)))
-                    .children(count(card.working, "working", color(p.working)))
-                    .children(count(card.idle, "idle", color(p.muted)))
-                    .children(empty.then_some("No sessions")),
-            )
-            .children(
-                card.latest
-                    .clone()
-                    .map(|title| div().flex_none().truncate().text_color(color(p.muted)).child(title)),
-            )
-            .children(
-                card.reply
-                    .clone()
-                    .map(|reply| div().flex_1().min_h_0().overflow_hidden().child(reply)),
-            )
-            .test_support()
-            .into_any_element()
+    tx.wake_at_key(WAKE, since + SHOW_DELAY);
+    // From the palette Control is not held.
+    if !tx.mods().ctrl {
+        finish(app, true);
     }
 }
 
-impl Render for Switcher {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Control can be let go before the first frame, when nothing here hears it yet.
-        if !std::mem::replace(&mut self.drawn, true) && !window.modifiers().control {
-            cx.defer_in(window, |this, window, cx| this.finish(true, window, cx));
-        }
-        let cards: Vec<AnyElement> = self
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(at, card)| self.card(at, card, cx))
-            .collect();
-        h_flex()
-            .id("switcher")
-            .track_focus(&self.focus)
-            .on_action(cx.listener(|this, _: &keys::SwitchProject, _, cx| this.step(1, cx)))
-            .on_action(cx.listener(|this, _: &keys::SwitchProjectBack, _, cx| this.step(-1, cx)))
-            .on_key_down(cx.listener(
-                |this, pressed: &KeyDownEvent, window, cx| match pressed.keystroke.key.as_str() {
-                    "escape" => this.finish(false, window, cx),
-                    "enter" => this.finish(true, window, cx),
-                    _ => {}
-                },
-            ))
-            .on_modifiers_changed(cx.listener(|this, held: &ModifiersChangedEvent, window, cx| {
-                if !held.modifiers.control {
-                    this.finish(true, window, cx);
-                }
-            }))
-            .w_full()
-            .gap(scaled(GAP))
-            .overflow_x_scroll()
-            .track_scroll(&self.scroll)
-            .children(cards)
+fn tick(app: &mut App, now: f64, _: &mut Tx) -> bool {
+    let is_due = |open: &&Open| !open.is_shown && now + 1e-3 >= open.since + SHOW_DELAY;
+    if app[&SWITCHER].as_ref().filter(is_due).is_none() {
+        return false;
     }
+    if let Some(open) = &mut app[&SWITCHER] {
+        open.is_shown = true;
+    }
+    true
+}
+
+/// Closes the switcher, and with `opens` opens the chosen project.
+fn finish(app: &mut App, opens: bool) {
+    let Some(mut open) = app[&SWITCHER].take() else { return };
+    if opens {
+        let project = open.cards.swap_remove(open.pick).key;
+        app[&STORE].open(Page::Project(project));
+    }
+}
+
+fn choose(app: &mut App, at: usize) {
+    if let Some(open) = &mut app[&SWITCHER] {
+        open.pick = at;
+    }
+    finish(app, true);
+}
+
+fn hear(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    match event.key {
+        Key::Escape => finish(app, false),
+        Key::Enter => finish(app, true),
+        _ => return false,
+    }
+    true
+}
+
+fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(open) = &app[&SWITCHER] else { return };
+    let page = row()
+        .key("switcher")
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .center()
+        .px(PADDING)
+        .key_layer(hear);
+    if !open.is_shown {
+        return over.push(page.inert());
+    }
+    let k = cx.kit();
+    let cards = open.cards.iter().enumerate();
+    let cards = cards.map(|(at, shown)| card(app, at, shown, at == open.pick, &k));
+    let cards = row()
+        .shrink()
+        .min_w(0.0)
+        .padding(PADDING)
+        .gap(GAP)
+        .children(cards)
+        .scroll_x();
+    over.push(page.child(popover::raised(&k, cards, RADIUS)));
+}
+
+fn key_of(card: &SwitcherCard) -> String {
+    format!("switcher-{}", card.key)
+}
+
+fn card(app: &App, at: usize, card: &SwitcherCard, on: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let mark = app[&STORE].group_of(&card.key).map(|group| tile(app, group, TILE));
+    let count = |count: usize, label: &str, tone: Color| {
+        (count > 0).then(|| text(format!("{count} {label}")).font(META).color(tone))
+    };
+    let small = |words: &str, tone: Color| text(words).font(META).color(tone).truncate().w_full();
+    let is_empty = card.blocked + card.done + card.working + card.idle == 0;
+    let counts = row()
+        .gap(CARD_PAD)
+        .children(count(card.blocked, "need you", p.blocked))
+        .children(count(card.done, "done", p.done))
+        .children(count(card.working, "working", p.working))
+        .children(count(card.idle, "idle", p.muted))
+        .children(is_empty.then(|| text("No sessions").font(META).color(p.dim)));
+    let title = row()
+        .w_full()
+        .gap(INLINE_GAP)
+        .center_y()
+        .children(mark)
+        .child(name(&card.label, &p).font(BODY));
+    col()
+        .key(key_of(card))
+        .size(CARD_WIDTH, CARD_HEIGHT)
+        .padding(CARD_PAD)
+        .gap(CARD_GAP)
+        .radius(RADIUS)
+        .border(2.0, if on { p.accent } else { Color::TRANSPARENT })
+        .fill(if on { p.selected } else { p.hover })
+        .cursor(Cursor::Pointer)
+        .on_press(move |app: &mut App, _: &mut Tx| choose(app, at))
+        // With Control held macOS sends a click as one of the right button.
+        .on_secondary_press(move |app: &mut App, _, _| choose(app, at))
+        .child(title)
+        .child(small(&card.machine, p.dim))
+        .child(counts)
+        .children(card.latest.as_ref().map(|title| small(title, p.muted)))
+        .children(card.reply.as_ref().map(|reply| small(reply, p.dim)))
 }

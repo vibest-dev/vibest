@@ -18,7 +18,12 @@ const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 
 /// Every part of the app, in the order in which a list shows their commands.
-const PARTS: &[fn(&mut Builder)] = &[vibest_ui::register, shell::register, menu_bar::register];
+const PARTS: &[fn(&mut Builder)] = &[
+    vibest_ui::register,
+    vibest_feature_sidebar::register,
+    shell::register,
+    menu_bar::register,
+];
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
 pub fn run() {
@@ -48,6 +53,7 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
+        .on_modifiers(App::modifiers)
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();

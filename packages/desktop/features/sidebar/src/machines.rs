@@ -1,62 +1,65 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/sidebar/machines.rs at 281337fb5; changed: Rune's
+//! elements.
+//!
 //! The machines in the sidebar that need something before their projects are here.
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div};
+use rune::{El, Tx, col, icon, row, text};
+use rune_kit::Kit;
+use vibest_client::store::STORE;
+use vibest_kernel::App;
 use vibest_state::machine_links::MachineLinkRow;
+use vibest_ui::feedback::copy_button;
+use vibest_ui::parts::{machine_icon, pill};
+use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
+use vibest_ui::theme::Palette;
 
-use super::Sidebar;
-use crate::style::{META, palette, scaled};
-use crate::ui::overlay::machine::command;
-use crate::ui::parts::{color, id, machine_icon, tip};
+use super::{PAD, SIDE};
 
-const LINK_ROW: f32 = 44.;
-
-/// Which list a machine could not say, and why.
-pub fn unread_row(line: String, cx: &App) -> Div {
-    div()
-        .flex_none()
-        .mx(scaled(4.))
-        .px(scaled(8.))
-        .py(scaled(4.))
-        .text_size(scaled(META))
-        .text_color(color(palette(cx).dim))
-        .child(line)
-}
+const LINK_ROW: f32 = 44.0;
 
 /// A machine that is not connected: what it needs, and a button that runs the command for that in a terminal, beside
 /// one that copies it.
-pub fn machine_row(sidebar: &Sidebar, link: MachineLinkRow, cx: &Context<Sidebar>) -> AnyElement {
-    let p = palette(cx);
+pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let help = link.help();
     let about = match &help {
         Some(help) => format!("{} · {}: {}", link.name, link.note, help.line),
         None if link.why.is_empty() => format!("{} · {}", link.name, link.note),
         None => format!("{} · {}", link.name, link.why),
     };
-    let button = help.map(|help| {
-        let name = format!("machine-run-{}", link.environment_id);
-        div()
-            .pt(scaled(4.))
-            .child(command(&name, help.label.into(), help.line, &sidebar.store, cx))
+    let buttons = help.map(|help| {
+        let line = help.line.clone();
+        let run = pill(help.label, false)
+            .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].run_line(line.clone()))
+            .build(k)
+            .key("run");
+        let copy = format!("copy-{}", link.environment_id);
+        row().pt(SIDE).gap(INLINE_GAP).center_y().child(run).child(copy_button(
+            app,
+            &copy,
+            "Copy command",
+            help.line,
+            k,
+        ))
     });
-    let row = h_flex()
-        .id(id(format!("machine-link-{}", link.environment_id)))
-        .flex_none()
-        .min_h(scaled(LINK_ROW))
-        .py(scaled(4.))
-        .mx(scaled(4.))
-        .px(scaled(8.))
-        .gap(scaled(8.))
-        .text_size(scaled(META))
-        .child(machine_icon(sidebar.store.read(cx), &link.environment_id).text_color(color(p.dim)))
+    let kind = app[&STORE].machine_kind(&link.environment_id);
+    row()
+        .key(format!("machine-{}", link.environment_id))
+        .min_h(LINK_ROW)
+        .py(SIDE)
+        .mx(SIDE)
+        .px(PAD)
+        .gap(INLINE_GAP)
+        .center_y()
+        .help(about)
+        .child(icon(machine_icon(kind), INLINE_ICON).color(p.dim))
         .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .child(div().truncate().text_color(color(p.muted)).child(link.name))
-                .child(div().truncate().text_color(color(p.dim)).child(link.note))
-                .children(button),
-        );
-    tip(row, about).test_support().into_any_element()
+            col()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .child(text(link.name).font(META).color(p.muted).truncate().w_full())
+                .child(text(link.note).font(META).color(p.dim).truncate().w_full())
+                .children(buttons),
+        )
 }
