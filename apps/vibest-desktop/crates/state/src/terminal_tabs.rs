@@ -28,7 +28,7 @@ pub fn followed() -> Value {
     json!({ RUNTIME.0: RUNTIME.1 })
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Record {
     /// `t7`, or `studio/t7` on another machine.
     address: String,
@@ -43,7 +43,7 @@ struct Record {
     foreground: Option<Foreground>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Foreground {
     pid: u32,
     name: String,
@@ -60,7 +60,7 @@ impl Foreground {
 }
 
 /// What herdr-core says about its terminals.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct CoreTerminals {
     records: BTreeMap<String, Record>,
     /// The start of a line whose end has not come yet.
