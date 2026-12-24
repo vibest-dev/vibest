@@ -4,6 +4,7 @@ use serde::Deserialize;
 use vibest_api::types::{HarnessInfo, HarnessStatus};
 
 use crate::model::{Watched, cannot_watch, is_connected};
+use crate::watch::{List, why_unread};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -117,6 +118,8 @@ pub struct HarnessView {
     pub harnesses: Vec<Harness>,
     pub loading: bool,
     pub failed: bool,
+    /// What the machine said when it could not list them.
+    pub why: Option<String>,
 }
 
 pub fn harness_view(state: &Watched, environment_id: &str) -> HarnessView {
@@ -129,12 +132,15 @@ pub fn harness_view(state: &Watched, environment_id: &str) -> HarnessView {
             harnesses: list.harnesses.clone(),
             loading: false,
             failed: false,
+            why: None,
         };
     }
-    let failed = cannot_watch(&state.note) || !reachable(state, environment_id);
+    let why = why_unread(state, environment_id, List::Harnesses).map(String::from);
+    let failed = why.is_some() || cannot_watch(&state.note) || !reachable(state, environment_id);
     HarnessView {
         harnesses: vec![],
         loading: !failed,
         failed,
+        why,
     }
 }
