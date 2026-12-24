@@ -78,6 +78,7 @@ impl Window {
         runtime.set_key_platform(KeyPlatform::Mac);
         runtime.frame(0.0);
         let core = cores.recv_timeout(WAIT).expect("a connection");
+        core.send(5, hc::DATA, b"$ ");
         std::fs::remove_file(&socket).ok();
         let mut window = Self {
             runtime,
