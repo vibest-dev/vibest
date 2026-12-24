@@ -42,7 +42,7 @@
     {
       "t": 2.6,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     }
   ],
   "expect": ["all(.elements[]; .key != \"issue-title\")", "all(.elements[]; .text != \"Couldn't update I-1\")"]
