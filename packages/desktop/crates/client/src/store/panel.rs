@@ -135,6 +135,11 @@ impl Store {
         self.show_tab(PanelTab::Issues);
     }
 
+    /// Whether `take_issue` has one to tell.
+    pub fn leads_to_issue(&self) -> bool {
+        self.issue.is_some()
+    }
+
     /// The issue to show, told once.
     pub fn take_issue(&mut self) -> Option<String> {
         self.issue.take()

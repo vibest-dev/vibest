@@ -74,16 +74,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
+    let mode = store.panel_mode();
+    let is_full = store.project().is_some() && mode.is_full();
     let first = first_bar(app, cx);
+    let first = match is_full {
+        true => vibest_feature_project::tabs(app, cx, first),
+        false => first,
+    };
     let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
-    let main = match (store.page(), store.project().and(Some(store.panel_mode()))) {
-        (Page::Attention | Page::Automation | Page::Settings, _) | (_, Some(PanelMode::Panel)) => main.child(first),
+    let main = match (store.page(), store.project().and(Some(mode))) {
+        (Page::Attention | Page::Automation | Page::Settings, _) => main.child(first),
+        (_, Some(PanelMode::Panel)) => main.child(first).children(vibest_feature_project::page(app, cx)),
         // The panel's tabs stand over the conversation then.
         (_, Some(PanelMode::Chat)) => main.child(first).child(vibest_feature_panes::view(app, cx, bar())),
         _ => main.child(vibest_feature_panes::view(app, cx, first)),
     };
     let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
-    if store.project().is_none() || store.panel_mode().is_full() {
+    if store.project().is_none() || is_full {
         return page;
     }
     let sidebar = store.sidebar_open().then(|| store.sidebar_width());
@@ -98,13 +105,13 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             }),
         )
-        .child(pane(&p).w(wide).child(bar()));
-    page.child(sliding(
-        "panel",
-        store.panel_mode() == PanelMode::Split,
-        GAP + wide,
-        panel,
-    ))
+        .child(
+            pane(&p)
+                .w(wide)
+                .child(vibest_feature_project::tabs(app, cx, bar()))
+                .children(vibest_feature_project::page(app, cx)),
+        );
+    page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
 }
 
 /// What opens beside a page and goes again. Its room moves the page, while what is in it keeps its width, pinned to the

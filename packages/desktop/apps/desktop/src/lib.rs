@@ -22,6 +22,7 @@ const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 const PARTS: &[fn(&mut Builder)] = &[
     vibest_ui::register,
     vibest_feature_sidebar::register,
+    vibest_feature_project::register,
     vibest_feature_panes::register,
     shell::register,
     menu_bar::register,
