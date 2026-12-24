@@ -5,7 +5,8 @@
 //! Changed by vibest: connects to the core's Unix socket instead of through `hc connect`, so no hc binary is needed and
 //! no core is started; `put` is the call `hc put` makes; the oldest core is the one vibest itself works with; Windows and
 //! starting terminals are left out, and the event stream only hears the terminals with given labels; an attach nobody
-//! waits for any more detaches (`Unclaimed`).
+//! waits for any more detaches (`Unclaimed`); a stream goes into a function of whoever follows it, so a terminal's
+//! worker hears it in the same queue as the person's typing.
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use base64::Engine as _;
@@ -17,7 +18,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 const HEADER: usize = 9;
@@ -36,7 +37,11 @@ const SIZE_CONTROL: u8 = 7;
 
 pub enum Stream {
     Data(Vec<u8>),
-    SizeControl { cols: u16, rows: u16, leads: bool },
+    SizeControl {
+        cols: u16,
+        rows: u16,
+        leads: bool,
+    },
     /// The core ended the stream; the payload says why (e.g. the program exited).
     Closed(Value),
     /// The connection to the core dropped. The program is most likely still
@@ -44,13 +49,16 @@ pub enum Stream {
     Lost,
 }
 
+/// Takes a stream's items in order, on the reader's thread: it must not block, nor call the core.
+pub type Sink = Box<dyn Fn(Stream) + Send>;
+
 #[derive(Default)]
 struct Routes {
     closed: bool,
     automatic_input: HashSet<u32>,
     replies: HashMap<u64, mpsc::Sender<Result<Value, Value>>>,
-    streams: HashMap<u32, async_channel::Sender<Stream>>,
-    /// Frames for a channel whose attach reply hasn't been handled yet.
+    streams: HashMap<u32, Sink>,
+    /// Frames for a channel nobody follows yet.
     early: HashMap<u32, Vec<Stream>>,
 }
 
@@ -63,12 +71,23 @@ pub const USES: &[&str] = &["terminal.attach"];
 pub struct RpcError(pub Value);
 
 impl RpcError {
-    pub fn kind(&self) -> Option<&str> { self.0.pointer("/data/kind").and_then(Value::as_str) }
+    pub fn kind(&self) -> Option<&str> {
+        self.0.pointer("/data/kind").and_then(Value::as_str)
+    }
 }
 impl std::fmt::Display for RpcError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0.get("message").and_then(Value::as_str).unwrap_or("core call failed"))?;
-        if let Some(hint) = self.0.pointer("/data/hint").and_then(Value::as_str) { write!(f, " ({hint})")?; }
+        write!(
+            f,
+            "{}",
+            self.0
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("core call failed")
+        )?;
+        if let Some(hint) = self.0.pointer("/data/hint").and_then(Value::as_str) {
+            write!(f, " ({hint})")?;
+        }
         Ok(())
     }
 }
@@ -90,13 +109,25 @@ pub enum Mismatch {
 }
 
 /// The oldest core this app works with: vibest's own minimum.
+#[expect(
+    clippy::expect_used,
+    reason = "the file is part of this repository, and the tests read it"
+)]
 pub fn core_min() -> String {
-    let pin: Value = serde_json::from_str(include_str!("../../../../../packages/herdr-core-sdk/schema/hc-version.json")).expect("hc-version.json is JSON");
-    pin["minimum"].as_str().expect("hc-version.json names a minimum").to_owned()
+    let pin: Value = serde_json::from_str(include_str!("../../../../herdr-core-sdk/schema/hc-version.json"))
+        .expect("hc-version.json is JSON");
+    pin["minimum"]
+        .as_str()
+        .expect("hc-version.json names a minimum")
+        .to_owned()
 }
 
 fn semver(v: &str) -> (u64, u64, u64) {
-    let mut p = v.trim().trim_start_matches("hc ").split(['.', '-']).map(|n| n.parse::<u64>().unwrap_or(0));
+    let mut p = v
+        .trim()
+        .trim_start_matches("hc ")
+        .split(['.', '-'])
+        .map(|n| n.parse::<u64>().unwrap_or(0));
     (p.next().unwrap_or(0), p.next().unwrap_or(0), p.next().unwrap_or(0))
 }
 
@@ -106,13 +137,31 @@ pub fn check(hello: &Value) -> Result<(), Mismatch> {
     if generation > GENERATION {
         return Err(Mismatch::Newer { generation });
     }
-    let have = hello.get("version").and_then(Value::as_str).unwrap_or("0.0.0").to_owned();
+    let have = hello
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("0.0.0")
+        .to_owned();
     if generation < GENERATION || semver(&have) < semver(&core_min()) {
         return Err(Mismatch::TooOld { have, need: core_min() });
     }
-    let methods: Vec<&str> = hello.get("methods").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
-    let missing: Vec<String> = USES.iter().filter(|m| !methods.contains(m)).map(|m| m.to_string()).collect();
-    if missing.is_empty() { Ok(()) } else { Err(Mismatch::Missing(missing)) }
+    let methods: Vec<&str> = hello
+        .get("methods")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let missing: Vec<String> = USES
+        .iter()
+        .filter(|m| !methods.contains(m))
+        .map(|m| m.to_string())
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(Mismatch::Missing(missing))
+    }
 }
 
 pub struct Core {
@@ -122,44 +171,52 @@ pub struct Core {
     writer: mpsc::Sender<Vec<u8>>,
     routes: Arc<Mutex<Routes>>,
     next_id: AtomicU64,
-    /// Closes when the connection to the core drops.
-    lost: async_channel::Receiver<()>,
 }
 
+fn lock(routes: &Mutex<Routes>) -> MutexGuard<'_, Routes> {
+    routes.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A terminal this client is a viewer of. Its stream waits for [`Core::follow`].
+#[derive(Clone)]
 pub struct Attached {
     pub size_control: bool,
     pub channel: u32,
-    pub stream: async_channel::Receiver<Stream>,
     pub terminal: Value,
 }
 
 /// An event stream: `Data` carries lines of JSON, cut anywhere.
 pub struct Events {
     pub channel: u32,
-    pub stream: async_channel::Receiver<Stream>,
     pub snapshot: Value,
 }
 
 /// An attach on its way to whoever asked for it. Dropped unclaimed, it leaves no viewer behind.
 pub struct Unclaimed {
     core: Arc<Core>,
-    attached: Option<Attached>,
+    attached: Attached,
+    claimed: bool,
 }
 
 impl Unclaimed {
     pub fn new(core: Arc<Core>, attached: Attached) -> Self {
-        Self { core, attached: Some(attached) }
+        Self {
+            core,
+            attached,
+            claimed: false,
+        }
     }
 
-    pub fn claim(mut self) -> Attached {
-        self.attached.take().expect("an attach is claimed once")
+    pub fn claim(mut self) -> (Arc<Core>, Attached) {
+        self.claimed = true;
+        (self.core.clone(), self.attached.clone())
     }
 }
 
 impl Drop for Unclaimed {
     fn drop(&mut self) {
-        if let Some(attached) = &self.attached {
-            self.core.detach(attached.channel);
+        if !self.claimed {
+            self.core.detach(self.attached.channel);
         }
     }
 }
@@ -176,11 +233,12 @@ pub fn encode(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
 pub fn read_frame(r: &mut impl Read) -> Option<(u32, u8, Vec<u8>)> {
     let mut h = [0u8; HEADER];
     r.read_exact(&mut h).ok()?;
-    let channel = u32::from_le_bytes(h[0..4].try_into().unwrap());
-    let len = u32::from_le_bytes(h[5..9].try_into().unwrap()) as usize;
+    let [c0, c1, c2, c3, kind, l0, l1, l2, l3] = h;
+    let channel = u32::from_le_bytes([c0, c1, c2, c3]);
+    let len = u32::from_le_bytes([l0, l1, l2, l3]) as usize;
     let mut payload = vec![0; len];
     r.read_exact(&mut payload).ok()?;
-    Some((channel, h[4], payload))
+    Some((channel, kind, payload))
 }
 
 fn read_hello(stdin: &mut impl Write, stdout: &mut impl BufRead) -> Result<Value> {
@@ -193,7 +251,9 @@ fn read_hello(stdin: &mut impl Write, stdout: &mut impl BufRead) -> Result<Value
 impl Core {
     /// Connects to the core listening on `socket` and switches to framed mode.
     pub fn connect(socket: &Path) -> Result<Arc<Core>> {
-        Core::open(UnixStream::connect(socket).with_context(|| format!("no herdr-core answers at {}", socket.display()))?)
+        Core::open(
+            UnixStream::connect(socket).with_context(|| format!("no herdr-core answers at {}", socket.display()))?,
+        )
     }
 
     /// As `connect`, on a stream that is already open.
@@ -213,30 +273,32 @@ impl Core {
                 }
             }
             // The core is dropped and everything it sent is out, such as the detach of the last terminal.
-            let _ = stdin.shutdown(Shutdown::Both);
+            stdin.shutdown(Shutdown::Both).ok();
         })?;
 
         let routes = Arc::new(Mutex::new(Routes::default()));
-        let (lost_tx, lost) = async_channel::bounded::<()>(1);
         let core = Arc::new(Core {
             hello: hello.get("result").cloned().unwrap_or(Value::Null),
             writer,
             routes: routes.clone(),
             next_id: AtomicU64::new(1),
-            lost,
         });
         std::thread::Builder::new().name("hc-reader".into()).spawn(move || {
-            let _lost_tx = lost_tx;
             while let Some((channel, kind, payload)) = read_frame(&mut reader) {
-                let mut r = routes.lock().unwrap();
+                let mut r = lock(&routes);
                 if channel == 0 {
-                    let Ok(msg) = serde_json::from_slice::<Value>(&payload) else { continue };
-                    let Some(id) = msg.get("id").and_then(Value::as_u64) else { continue };
+                    let Ok(msg) = serde_json::from_slice::<Value>(&payload) else {
+                        continue;
+                    };
+                    let Some(id) = msg.get("id").and_then(Value::as_u64) else {
+                        continue;
+                    };
                     if let Some(tx) = r.replies.remove(&id) {
-                        let _ = tx.send(match msg.get("error") {
+                        let reply = match msg.get("error") {
                             Some(e) => Err(e.clone()),
                             None => Ok(msg.get("result").cloned().unwrap_or(Value::Null)),
-                        });
+                        };
+                        tx.send(reply).ok();
                     }
                     continue;
                 }
@@ -252,9 +314,7 @@ impl Core {
                 };
                 let closing = matches!(item, Stream::Closed(_));
                 match r.streams.get(&channel) {
-                    Some(tx) => {
-                        let _ = tx.try_send(item);
-                    }
+                    Some(sink) => sink(item),
                     None => r.early.entry(channel).or_default().push(item),
                 }
                 if closing {
@@ -263,30 +323,26 @@ impl Core {
                 }
             }
             // The core went away: tell every pane, and fail calls still waiting.
-            let mut r = routes.lock().unwrap();
+            let mut r = lock(&routes);
             r.closed = true;
             r.automatic_input.clear();
-            for (_, tx) in r.streams.drain() {
-                let _ = tx.try_send(Stream::Lost);
+            for (_, sink) in r.streams.drain() {
+                sink(Stream::Lost);
             }
             for (_, tx) in r.replies.drain() {
-                let _ = tx.send(Err(json!({"message": "lost the core"})));
+                tx.send(Err(json!({"message": "lost the core"}))).ok();
             }
         })?;
         Ok(core)
     }
 
-    /// Resolves once the connection to the core is gone.
-    pub async fn closed(&self) {
-        let _ = self.lost.recv().await;
-    }
-
+    /// Whether the connection to the core is gone.
     pub fn is_closed(&self) -> bool {
-        self.lost.is_closed()
+        lock(&self.routes).closed
     }
 
     fn send(&self, channel: u32, kind: u8, payload: &[u8]) {
-        let _ = self.writer.send(encode(channel, kind, payload));
+        self.writer.send(encode(channel, kind, payload)).ok();
     }
 
     pub fn call(&self, method: &str, params: Value) -> Result<Value> {
@@ -297,8 +353,10 @@ impl Core {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::channel();
         {
-            let mut routes = self.routes.lock().unwrap();
-            if routes.closed { bail!("{method}: lost the core"); }
+            let mut routes = lock(&self.routes);
+            if routes.closed {
+                bail!("{method}: lost the core");
+            }
             routes.replies.insert(id, tx);
         }
         let req = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
@@ -307,37 +365,64 @@ impl Core {
             Ok(Ok(v)) => Ok(v),
             Ok(Err(e)) => Err(anyhow::Error::new(RpcError(e)).context(method.to_owned())),
             Err(_) => {
-                self.routes.lock().unwrap().replies.remove(&id);
+                lock(&self.routes).replies.remove(&id);
                 Err(anyhow!("{method}: no reply from core"))
-            },
+            }
         }
     }
 
     /// Copies a local file beside a terminal, on the terminal's machine, and returns its path there.
     pub fn put(&self, terminal: &str, file: &Path) -> Result<String> {
         let cannot_read = || format!("cannot read {}", file.display());
-        if std::fs::metadata(file).with_context(cannot_read)?.len() > MAX_PUT { bail!("at most {} MB per file", MAX_PUT >> 20); }
+        if std::fs::metadata(file).with_context(cannot_read)?.len() > MAX_PUT {
+            bail!("at most {} MB per file", MAX_PUT >> 20);
+        }
         let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(file).with_context(cannot_read)?);
         let name = file.file_name().unwrap_or_default().to_string_lossy();
-        let result = self.call_timeout("terminal.put", json!({"terminal": terminal, "name": name, "data": data}), PUT_TIMEOUT)?;
-        result["path"].as_str().map(str::to_owned).ok_or_else(|| anyhow!("terminal.put returned no path: {result}"))
+        let result = self.call_timeout(
+            "terminal.put",
+            json!({"terminal": terminal, "name": name, "data": data}),
+            PUT_TIMEOUT,
+        )?;
+        result["path"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| anyhow!("terminal.put returned no path: {result}"))
     }
 
     /// Follows the terminals with these labels, forwarded remote ones too: the events and the terminals there are now.
-    pub fn subscribe(&self, labels: Value) -> Result<Events> {
+    pub fn subscribe(&self, labels: Value, sink: Sink) -> Result<Events> {
         let snapshot = self.call("events.subscribe", json!({"labels": labels}))?;
-        let channel = snapshot["channel"].as_u64().ok_or_else(|| anyhow!("subscription returned no channel"))? as u32;
-        let (tx, stream) = async_channel::unbounded();
-        let mut r = self.routes.lock().unwrap();
-        for item in r.early.remove(&channel).unwrap_or_default() { let _ = tx.try_send(item); }
-        if !r.closed { r.streams.insert(channel, tx); }
-        drop(r);
+        let channel = snapshot["channel"]
+            .as_u64()
+            .ok_or_else(|| anyhow!("subscription returned no channel"))? as u32;
+        self.follow(channel, sink);
         self.credit(channel, 1024 * 1024);
-        Ok(Events { channel, stream, snapshot })
+        Ok(Events { channel, snapshot })
+    }
+
+    /// Hands a channel's stream to `sink`, from its first item on.
+    pub fn follow(&self, channel: u32, sink: Sink) {
+        let mut r = lock(&self.routes);
+        let mut over = false;
+        for item in r.early.remove(&channel).unwrap_or_default() {
+            over |= matches!(item, Stream::Closed(_));
+            sink(item);
+        }
+        if over {
+            return;
+        }
+        if r.closed {
+            sink(Stream::Lost);
+        } else {
+            r.streams.insert(channel, sink);
+        }
     }
 
     pub fn supports_size_control(&self) -> bool {
-        self.hello["features"].as_array().is_some_and(|features| features.iter().any(|f| f == "size_control"))
+        self.hello["features"]
+            .as_array()
+            .is_some_and(|features| features.iter().any(|f| f == "size_control"))
     }
 
     pub fn attach(&self, terminal: &str, cols: u16, rows: u16, display: Value, resumed: bool) -> Result<Attached> {
@@ -348,7 +433,10 @@ impl Core {
             params["resumed"] = resumed.into();
         }
         let channel_of = |result: &Value| {
-            result["channel"].as_u64().map(|ch| ch as u32).ok_or_else(|| anyhow!("attach returned no channel"))
+            result["channel"]
+                .as_u64()
+                .map(|ch| ch as u32)
+                .ok_or_else(|| anyhow!("attach returned no channel"))
         };
         let mut result = self.call("terminal.attach", params.clone())?;
         let mut channel = channel_of(&result)?;
@@ -362,20 +450,24 @@ impl Core {
             result = active?;
             channel = channel_of(&result)?;
         }
-        let (tx, rx) = async_channel::unbounded();
-        let mut r = self.routes.lock().unwrap();
-        let mut closed = r.closed;
-        for item in r.early.remove(&channel).unwrap_or_default() {
-            closed |= matches!(item, Stream::Closed(_));
-            let _ = tx.try_send(item);
-        }
-        if !closed {
-            r.streams.insert(channel, tx);
-        }
-        if !closed && self.hello["features"].as_array().is_some_and(|features| features.iter().any(|f| f == "automatic_input")) && result["automatic_input"] == true {
+        let mut r = lock(&self.routes);
+        let over = r.closed
+            || r.early
+                .get(&channel)
+                .is_some_and(|items| items.iter().any(|item| matches!(item, Stream::Closed(_))));
+        if !over
+            && self.hello["features"]
+                .as_array()
+                .is_some_and(|features| features.iter().any(|f| f == "automatic_input"))
+            && result["automatic_input"] == true
+        {
             r.automatic_input.insert(channel);
         }
-        Ok(Attached { channel, stream: rx, terminal: result["terminal"].clone(), size_control: params["size_control"] == true && result["size_control"] == true })
+        Ok(Attached {
+            channel,
+            terminal: result["terminal"].clone(),
+            size_control: params["size_control"] == true && result["size_control"] == true,
+        })
     }
 
     pub fn input(&self, channel: u32, bytes: &[u8]) {
@@ -387,7 +479,11 @@ impl Core {
     /// Terminal-engine replies are not typing. Older paths require legacy DATA.
     pub fn automatic_input(&self, channel: u32, bytes: &[u8]) {
         if !bytes.is_empty() {
-            let kind = if self.routes.lock().unwrap().automatic_input.contains(&channel) { AUTOMATIC_INPUT } else { DATA };
+            let kind = if lock(&self.routes).automatic_input.contains(&channel) {
+                AUTOMATIC_INPUT
+            } else {
+                DATA
+            };
             self.send(channel, kind, bytes);
         }
     }
@@ -413,13 +509,14 @@ impl Core {
     }
 
     pub fn detach(&self, channel: u32) {
-        let mut routes = self.routes.lock().unwrap();
-        if let Some(stream) = routes.streams.get(&channel) {
-            stream.close();
-        } else if !routes.closed && !routes.early.remove(&channel).is_some_and(|items| items.iter().any(|item| matches!(item, Stream::Closed(_)))) {
+        let mut routes = lock(&self.routes);
+        let over = routes
+            .early
+            .remove(&channel)
+            .is_some_and(|items| items.iter().any(|item| matches!(item, Stream::Closed(_))));
+        if !routes.closed && !over {
             // Discard frames already on the wire until CLOSE acknowledges the detach.
-            let (discard, _) = async_channel::bounded(1);
-            routes.streams.insert(channel, discard);
+            routes.streams.insert(channel, Box::new(|_| {}));
         }
         routes.automatic_input.remove(&channel);
         drop(routes);

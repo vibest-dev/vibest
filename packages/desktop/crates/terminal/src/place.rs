@@ -24,6 +24,16 @@ pub enum Unreachable {
     NoAddress,
 }
 
+impl std::fmt::Display for Unreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Runtime(runtime) => write!(f, "Live terminal needs herdr-core; this session runs in {runtime}."),
+            Self::OtherEnvironment => f.write_str("This session's terminal is on another machine."),
+            Self::NoAddress => f.write_str("herdr-core has no address for this session's terminal."),
+        }
+    }
+}
+
 pub fn place(
     runtime: &str,
     in_other_environment: bool,

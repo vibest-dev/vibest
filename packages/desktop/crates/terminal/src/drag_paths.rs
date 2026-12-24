@@ -25,35 +25,47 @@ fn validate_paths(paths: impl IntoIterator<Item = impl AsRef<str>>) -> Result<()
     if any { Ok(()) } else { Err("No files were dropped") }
 }
 
-pub(super) fn same_machine(paths: &DraggedPaths, target: &str) -> Result<bool, &'static str> {
+pub(crate) fn same_machine(paths: &DraggedPaths, target: &str) -> Result<bool, &'static str> {
     validate_paths(&paths.paths)?;
     match paths.on.as_deref() {
         None => Ok(false),
         Some(source) if target.split_once('/').map(|(machine, _)| machine) == Some(source) => Ok(true),
-        Some(_) => Err("Drop these files into a terminal on their own machine. Copying from another machine is not supported yet."),
+        Some(_) => Err(
+            "Drop these files into a terminal on their own machine. Copying from another machine is not supported yet.",
+        ),
     }
 }
 
-pub(super) fn validate_upload(paths: &[PathBuf]) -> Result<(), &'static str> {
+pub(crate) fn validate_upload(paths: &[PathBuf]) -> Result<(), &'static str> {
     validate_paths(paths.iter().map(|p| p.to_string_lossy()))
 }
 
 /// Why this one item can't be copied to another machine; the rest of a drop still goes.
-pub(super) fn upload_refusal(path: &std::path::Path) -> Option<&'static str> {
+pub(crate) fn upload_refusal(path: &std::path::Path) -> Option<&'static str> {
     path.is_dir().then_some("Copying local folders to another machine is not supported yet. Drop the folder into a terminal on this computer instead.")
 }
 
 /// Paths as the destination shell reads them, with a trailing space, never Enter.
-pub(super) fn quote_paths(paths: impl IntoIterator<Item = String>, target: &str, local_windows: bool) -> Result<String, &'static str> {
+pub(crate) fn quote_paths(
+    paths: impl IntoIterator<Item = String>,
+    target: &str,
+    local_windows: bool,
+) -> Result<String, &'static str> {
     let paths: Vec<_> = paths.into_iter().collect();
     validate_paths(&paths)?;
     // Remote Files and file transfers currently target Unix machines, even from Windows.
     let windows = local_windows && !target.contains('/');
     let quote = |p: String| {
-        if p.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+=:@%~".contains(c) || (!windows && c == ',')) {
+        if p.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-+=:@%~".contains(c) || (!windows && c == ','))
+        {
             return p;
         }
-        if windows { format!("'{}'", p.replace('\'', "''")) } else { format!("'{}'", p.replace('\'', "'\\''")) }
+        if windows {
+            format!("'{}'", p.replace('\'', "''"))
+        } else {
+            format!("'{}'", p.replace('\'', "'\\''"))
+        }
     };
     let mut out = paths.into_iter().map(quote).collect::<Vec<_>>().join(" ");
     out.push(' ');
@@ -65,7 +77,10 @@ mod tests {
     use super::*;
 
     fn paths(on: Option<&str>) -> DraggedPaths {
-        DraggedPaths { paths: vec!["/work/中文 O'Brien/notes.txt".into(), "/work/a folder".into()], on: on.map(str::to_owned) }
+        DraggedPaths {
+            paths: vec!["/work/中文 O'Brien/notes.txt".into(), "/work/a folder".into()],
+            on: on.map(str::to_owned),
+        }
     }
 
     #[test]
@@ -117,13 +132,22 @@ mod tests {
             for target in ["t1", "remote/t1"] {
                 let text = quote_paths(files.paths.clone(), target, local_windows).unwrap();
                 let apostrophe = if local_windows && target == "t1" { "''" } else { "'\\''" };
-                assert_eq!(text, format!("'/work/中文 O{apostrophe}Brien/notes.txt' '/work/a folder' "));
-                let mut vt = crate::terminal::vt::Vt::new(80, 24);
+                assert_eq!(
+                    text,
+                    format!("'/work/中文 O{apostrophe}Brien/notes.txt' '/work/a folder' ")
+                );
+                let mut vt = crate::vt::tests::engine(80, 24);
                 for bracketed in [false, true] {
-                    if bracketed { vt.write(b"\x1b[?2004h"); }
+                    if bracketed {
+                        vt.write(b"\x1b[?2004h");
+                    }
                     let bytes = vt.paste_bytes(&text);
                     assert!(!bytes.contains(&b'\r') && !bytes.contains(&b'\n'));
-                    let expected = if bracketed { format!("\x1b[200~{text}\x1b[201~").into_bytes() } else { text.as_bytes().to_vec() };
+                    let expected = if bracketed {
+                        format!("\x1b[200~{text}\x1b[201~").into_bytes()
+                    } else {
+                        text.as_bytes().to_vec()
+                    };
                     assert_eq!(bytes, expected);
                 }
             }
@@ -132,18 +156,43 @@ mod tests {
 
     #[test]
     fn control_characters_are_rejected_at_the_shared_paste_boundary() {
-        for path in ["/work/a\nb", "/work/a\rb", "/work/\x1b[201~", "/work/\tfile", "/work/\x7ffile", ""] {
-            let files = DraggedPaths { paths: vec![path.into()], on: None };
+        for path in [
+            "/work/a\nb",
+            "/work/a\rb",
+            "/work/\x1b[201~",
+            "/work/\tfile",
+            "/work/\x7ffile",
+            "",
+        ] {
+            let files = DraggedPaths {
+                paths: vec![path.into()],
+                on: None,
+            };
             assert!(same_machine(&files, "t1").is_err(), "{path:?}");
             assert!(validate_upload(&[PathBuf::from(path)]).is_err(), "{path:?}");
             for target in ["t1", "remote/t1"] {
                 for local_windows in [false, true] {
-                    assert!(quote_paths(files.paths.clone(), target, local_windows).is_err(), "{path:?}");
-                    assert!(quote_paths(vec!["/work/safe.txt".into(), path.into()], target, local_windows).is_err(), "{path:?}");
+                    assert!(
+                        quote_paths(files.paths.clone(), target, local_windows).is_err(),
+                        "{path:?}"
+                    );
+                    assert!(
+                        quote_paths(vec!["/work/safe.txt".into(), path.into()], target, local_windows).is_err(),
+                        "{path:?}"
+                    );
                 }
             }
         }
-        assert!(same_machine(&DraggedPaths { paths: vec![], on: None }, "t1").is_err());
+        assert!(
+            same_machine(
+                &DraggedPaths {
+                    paths: vec![],
+                    on: None
+                },
+                "t1"
+            )
+            .is_err()
+        );
         assert!(quote_paths(vec![], "t1", false).is_err());
         assert!(validate_upload(&[]).is_err());
     }
@@ -152,9 +201,14 @@ mod tests {
     fn folder_uploads_are_refused_one_by_one() {
         struct Scratch(PathBuf);
         impl Drop for Scratch {
-            fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+            fn drop(&mut self) {
+                std::fs::remove_dir_all(&self.0).ok();
+            }
         }
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let root = Scratch(std::env::temp_dir().join(format!("herdr-paths-{}-{stamp}", std::process::id())));
         std::fs::create_dir(&root.0).unwrap();
         let file = root.0.join("O'Brien 中文.txt");
