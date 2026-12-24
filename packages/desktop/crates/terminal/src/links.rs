@@ -1,10 +1,9 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/links.rs), Apache-2.0.
-//! Changed by vibest: WSL, Windows, the rules of herdr-app's mods and opening are gone, and a match says the line it names.
+//! Changed by vibest: WSL, Windows, the links that mods take and opening are gone, and a file is told as it is written.
 //!
 //! Links in terminal text: Ghostty's URL and file path pattern, and what a match points to.
 
 use fancy_regex::Regex;
-use std::num::NonZeroU32;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -81,10 +80,13 @@ pub fn terminal_address<'a>(word: &str, source: &str, live: impl IntoIterator<It
     live.into_iter().any(|a| a == address).then_some(address)
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// What a link leads to.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
-    Url(String),
-    File(PathBuf),
+    /// What the system opens.
+    Url,
+    /// A path or a `file:` address.
+    File,
 }
 
 fn has_scheme(link: &str) -> bool {
@@ -95,43 +97,22 @@ fn has_scheme(link: &str) -> bool {
     })
 }
 
-/// A spelling selected by the native detector or supplied by OSC 8.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Resolved {
-    pub native: Option<Target>,
-    /// The line, and the column, that the text names after the file.
-    pub place: Option<(u32, Option<u32>)>,
-}
-
-/// What a link opens. File paths count only when they exist here; relative
+/// What a link leads to. Paths count only when they exist here, so never for a terminal on another machine; relative
 /// ones need the terminal's folder.
-pub fn resolve(link: &str, cwd: Option<&Path>, remote: bool) -> Resolved {
-    let (native, spelling) = if has_scheme(link) {
-        let native = existing_file_url(link, remote).map_or_else(|| Target::Url(link.to_owned()), Target::File);
-        (Some(native), link)
-    } else if let Some((path, spelling)) = local_file(link, cwd, remote) {
-        (Some(Target::File(path)), spelling)
-    } else {
-        (None, without_suffix(link, true))
-    };
-    let place = matches!(native, Some(Target::File(_)))
-        .then(|| place(link, spelling))
-        .flatten();
-    Resolved { native, place }
+pub fn resolve(link: &str, cwd: Option<&Path>, remote: bool) -> Option<Target> {
+    if has_scheme(link) {
+        let file = link.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
+        return Some(if file { Target::File } else { Target::Url });
+    }
+    (!remote && is_file(link, cwd)).then_some(Target::File)
 }
 
-fn local_file<'a>(link: &'a str, cwd: Option<&Path>, remote: bool) -> Option<(PathBuf, &'a str)> {
-    let full = expand_file(link, cwd)?;
-    if full.exists() {
-        return Some((full, link));
-    }
-    let full = full.to_str()?;
-    let bare = without_suffix(full, !remote);
-    if bare == full {
-        return None;
-    }
-    let path = PathBuf::from(bare);
-    path.exists().then(|| (path, without_suffix(link, !remote)))
+fn is_file(link: &str, cwd: Option<&Path>) -> bool {
+    let Some(full) = expand_file(link, cwd) else {
+        return false;
+    };
+    let bare = full.to_str().map(without_suffix);
+    full.exists() || bare.is_some_and(|bare| Path::new(bare).exists())
 }
 
 fn expand_file(link: &str, cwd: Option<&Path>) -> Option<PathBuf> {
@@ -152,27 +133,20 @@ fn expand_file(link: &str, cwd: Option<&Path>) -> Option<PathBuf> {
 }
 
 // Plain paths may end in a period, diagnostic coordinates or a line range.
-fn without_suffix(path: &str, ranges: bool) -> &str {
+fn without_suffix(path: &str) -> &str {
     let bare = path.strip_suffix('.').unwrap_or(path);
-    if ranges {
-        if let Some((head, lines)) = bare.rsplit_once("#L")
-            && line_range(lines).is_some()
-        {
-            return head;
-        }
-        return without_colon_suffix(bare);
-    }
-    without_coordinates(bare)
-}
-
-fn without_colon_suffix(path: &str) -> &str {
-    if let Some((head, lines)) = path.rsplit_once(':')
-        && lines.contains('-')
-        && line_range(lines).is_some()
+    if let Some((head, lines)) = bare.rsplit_once("#L")
+        && is_line_range(lines)
     {
         return head;
     }
-    without_coordinates(path)
+    if let Some((head, lines)) = bare.rsplit_once(':')
+        && lines.contains('-')
+        && is_line_range(lines)
+    {
+        return head;
+    }
+    without_coordinates(bare)
 }
 
 fn without_coordinates(mut bare: &str) -> &str {
@@ -185,30 +159,10 @@ fn without_coordinates(mut bare: &str) -> &str {
     bare
 }
 
-/// `5`, `5-12` or `5-L12`: the first line of a range.
-fn line_range(text: &str) -> Option<u32> {
+/// `5`, `5-12` or `5-L12`.
+fn is_line_range(text: &str) -> bool {
     let (start, end) = text.split_once('-').unwrap_or((text, "1"));
-    let end = end.strip_prefix('L').unwrap_or(end);
-    is_number(end).then_some(())?;
-    start.parse::<NonZeroU32>().ok().map(NonZeroU32::get)
-}
-
-/// The `:line[:column]`, `:start-end` or `#Lstart[-end]` that `raw` adds after
-/// the path spelling `bare`. A range gives its first line.
-fn place(raw: &str, bare: &str) -> Option<(u32, Option<u32>)> {
-    let rest = raw.strip_prefix(bare)?;
-    let rest = rest.strip_suffix('.').unwrap_or(rest);
-    if let Some(lines) = rest.strip_prefix("#L") {
-        return line_range(lines).map(|line| (line, None));
-    }
-    let rest = rest.strip_prefix(':')?;
-    if rest.contains('-') {
-        return line_range(rest).map(|line| (line, None));
-    }
-    let (line, column) = rest.split_once(':').unwrap_or((rest, ""));
-    let line = line.parse::<NonZeroU32>().ok()?.get();
-    let column = column.parse::<NonZeroU32>().ok().map(NonZeroU32::get);
-    Some((line, column))
+    is_number(start) && is_number(end.strip_prefix('L').unwrap_or(end))
 }
 
 fn link_variable(name: &str, cwd: Option<&Path>, home: Option<&Path>) -> Option<PathBuf> {
@@ -223,81 +177,15 @@ fn is_number(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn existing_file_url(link: &str, remote: bool) -> Option<PathBuf> {
-    let rest = link.strip_prefix("file://")?;
-    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
-    // Only an empty authority or localhost can name a file here.
-    if !rest.starts_with('/') {
-        return None;
-    }
-    let path = rest.split(['?', '#']).next()?;
-    let exact = file_url_path(&decode_file_url_path(path)?);
-    if exact.exists() {
-        return Some(exact);
-    }
-    if remote {
-        return None;
-    }
-    // Escaped suffix characters belong to the filename.
-    let bare = without_colon_suffix(path);
-    if bare == path {
-        return None;
-    }
-    let file = file_url_path(&decode_file_url_path(bare)?);
-    file.exists().then_some(file)
-}
-
-fn decode_file_url_path(path: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(path.len());
-    let mut i = 0;
-    while i < path.len() {
-        if path.as_bytes()[i] == b'%' {
-            bytes.push(u8::from_str_radix(path.get(i + 1..i + 3)?, 16).ok()?);
-            i += 3;
-        } else {
-            bytes.push(path.as_bytes()[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(bytes).ok()
-}
-
-fn file_url_path(path: &str) -> PathBuf {
-    PathBuf::from(path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn places_come_from_the_suffix_after_the_path() {
-        assert_eq!(place("src/a.rs:12:5", "src/a.rs"), Some((12, Some(5))));
-        assert_eq!(place("src/a.rs:12", "src/a.rs"), Some((12, None)));
-        assert_eq!(place("src/a.rs:12.", "src/a.rs"), Some((12, None)));
-        assert_eq!(place("src/a.rs", "src/a.rs"), None);
-        assert_eq!(place("src/a.rs:7", "src/a.rs:7"), None);
-        assert_eq!(place("src/a.rs:x", "src/a.rs"), None);
-        assert_eq!(place("src/a.rs:4294967296:5", "src/a.rs"), None);
-        assert_eq!(place("src/a.rs:12:4294967296", "src/a.rs"), Some((12, None)));
-        assert_eq!(place("file:///a.rs", "/a.rs"), None);
-        assert_eq!(place("C:/src/a.rs:12:5", "C:/src/a.rs"), Some((12, Some(5))));
-        assert_eq!(place(r"C:\src\a.rs:12:5", r"C:\src\a.rs"), Some((12, Some(5))));
-        assert_eq!(place("C:/src/a.rs", "C:/src/a.rs"), None);
-        assert_eq!(place("src/a.rs:5-12", "src/a.rs"), Some((5, None)));
-        assert_eq!(place("src/a.rs#L42", "src/a.rs"), Some((42, None)));
-        assert_eq!(place("src/a.rs#L5-L12", "src/a.rs"), Some((5, None)));
-        assert_eq!(place("src/a.rs#L5-12.", "src/a.rs"), Some((5, None)));
-        assert_eq!(place("src/a.rs:5-x", "src/a.rs"), None);
-        assert_eq!(place("src/a.rs#Lx", "src/a.rs"), None);
-    }
 
     #[test]
     fn line_ranges_and_anchors_after_a_path_are_not_part_of_it() {
         let dir = std::env::temp_dir().join(format!("herdr-link-ranges-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();
-        let file = Some(Target::File(dir.join("src/main.rs")));
         for link in [
             "src/main.rs:5-12",
             "src/main.rs#L42",
@@ -306,31 +194,13 @@ mod tests {
             "src/main.rs#L5-12.",
         ] {
             assert_eq!(first(&format!("see {link} now")), Some(link), "{link}");
-            assert_eq!(native_target(link, Some(&dir)), file, "{link}");
-            assert_eq!(resolve(link, Some(&dir), true).native, None, "{link}");
+            assert_eq!(resolve(link, Some(&dir), false), Some(Target::File), "{link}");
+            assert_eq!(resolve(link, Some(&dir), true), None, "{link}");
         }
         for link in ["src/main.rs:5-x", "src/main.rs#Lx", "src/main.rs#5"] {
-            assert_eq!(native_target(link, Some(&dir)), None, "{link}");
-        }
-        let slashed = dir.join("src/main.rs").to_string_lossy().replace('\\', "/");
-        let root = if cfg!(windows) { "/" } else { "" };
-        let anchored_uri = format!("file://{root}{slashed}#L5-L12");
-        assert_eq!(native_target(&anchored_uri, None), file);
-        assert_eq!(resolve(&anchored_uri, None, true).native, file);
-        for suffix in [":5-12", ":42"] {
-            let uri = format!("file://{root}{slashed}{suffix}");
-            assert_eq!(native_target(&uri, None), file, "{suffix}");
-            assert_eq!(
-                resolve(&uri, None, true).native,
-                Some(Target::Url(uri.clone())),
-                "{suffix}"
-            );
+            assert_eq!(resolve(link, Some(&dir), false), None, "{link}");
         }
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    fn native_target(link: &str, cwd: Option<&Path>) -> Option<Target> {
-        resolve(link, cwd, false).native
     }
 
     fn first(text: &str) -> Option<&str> {
@@ -532,12 +402,12 @@ mod tests {
             let text = format!("Dashboard: {url}");
             let range = find(&text, text.find(url).unwrap()).unwrap();
             assert_eq!(&text[range.clone()], url);
-            // winver.exe exists on Windows, where it opens as the file.
-            let expected = match url.strip_prefix("file:///") {
-                Some(path) if cfg!(windows) => Target::File(path.replace('/', "\\").into()),
-                _ => Target::Url(url.into()),
+            let expected = if url.starts_with("file:") {
+                Target::File
+            } else {
+                Target::Url
             };
-            assert_eq!(native_target(&text[range], None), Some(expected));
+            assert_eq!(resolve(&text[range], None, false), Some(expected));
         }
     }
 
@@ -551,7 +421,7 @@ mod tests {
             let at = text.find(url).unwrap();
             let range = find(&text, at).unwrap();
             assert_eq!(&text[range.clone()], url);
-            assert_eq!(native_target(&text[range], None), Some(Target::Url(url.into())));
+            assert_eq!(resolve(&text[range], None, false), Some(Target::Url));
         }
     }
 
@@ -637,74 +507,21 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("herdr-links-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();
-        let file = Target::File(dir.join("src/main.rs"));
-        assert_eq!(native_target("src/main.rs", Some(&dir)), Some(file.clone()));
-        assert_eq!(native_target("src/main.rs:42:7", Some(&dir)), Some(file.clone()));
-        assert_eq!(native_target("src/main.rs.", Some(&dir)), Some(file.clone()));
-        assert_eq!(
-            native_target("src/.", Some(&dir)),
-            Some(Target::File(dir.join("src/.")))
-        );
-        assert_eq!(
-            native_target("src/..", Some(&dir)),
-            Some(Target::File(dir.join("src/..")))
-        );
-        assert_eq!(native_target("$PWD/src/main.rs", Some(&dir)), Some(file.clone()));
-        assert_eq!(
-            native_target(dir.join("src/main.rs").to_str().unwrap(), None),
-            Some(file)
-        );
-        assert_eq!(native_target("src/gone.rs", Some(&dir)), None);
-        assert_eq!(native_target("src/main.rs", None), None);
-        assert_eq!(
-            native_target("https://a.com/x", None),
-            Some(Target::Url("https://a.com/x".into()))
-        );
-        #[cfg(unix)]
-        {
-            let dotted = dir.join("src/main.rs.");
-            std::fs::write(&dotted, "").unwrap();
-            assert_eq!(native_target("src/main.rs.", Some(&dir)), Some(Target::File(dotted)));
-        }
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn file_urls_open_as_the_file_they_name() {
-        let dir = std::env::temp_dir().join(format!("herdr-file-urls-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("测试 #1.txt");
-        std::fs::write(&path, "").unwrap();
-        // As programs write them: every byte outside the unreserved set encoded.
-        let slashed = path.to_str().unwrap().replace('\\', "/");
-        let encoded: String = slashed
-            .bytes()
-            .map(|b| {
-                if b.is_ascii_alphanumeric() || b"/-._~:".contains(&b) {
-                    (b as char).to_string()
-                } else {
-                    format!("%{b:02X}")
-                }
-            })
-            .collect();
-        let root = if cfg!(windows) { "/" } else { "" };
-        let file = Some(Target::File(path.clone()));
-        assert_eq!(native_target(&format!("file://{root}{encoded}"), None), file);
-        assert_eq!(native_target(&format!("file://localhost{root}{encoded}"), None), file);
-        assert_eq!(
-            native_target(&format!("file://{root}{}", slashed.replace('#', "%23")), None),
-            file
-        );
-        for url in [
-            format!("file://{root}{encoded}.gone"),
-            format!("file://{root}{encoded}%ZZ"),
-            format!("file://{root}{encoded}%23L5"),
-            format!("file://{root}{encoded}%3A5-12"),
-            format!("file://{root}{encoded}:5%2D12"),
-            format!("file://box{root}{encoded}"),
+        for link in [
+            "src/main.rs",
+            "src/main.rs:42:7",
+            "src/main.rs.",
+            "src/.",
+            "src/..",
+            "$PWD/src/main.rs",
         ] {
-            assert_eq!(native_target(&url, None), Some(Target::Url(url.clone())), "{url}");
+            assert_eq!(resolve(link, Some(&dir), false), Some(Target::File), "{link}");
         }
+        let whole = dir.join("src/main.rs");
+        assert_eq!(resolve(whole.to_str().unwrap(), None, false), Some(Target::File));
+        assert_eq!(resolve(whole.to_str().unwrap(), None, true), None);
+        assert_eq!(resolve("src/gone.rs", Some(&dir), false), None);
+        assert_eq!(resolve("src/main.rs", None, false), None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,0 +1,48 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "POST /api/session/launch": {
+      "sessionId": "ses_000000000002FixtureFixture",
+      "projectId": "prj_000000000001FixtureFixture",
+      "runtime": "hc",
+      "terminal": {
+        "address": "t2"
+      },
+      "location": "t2",
+      "attach": null
+    },
+    "GET /api/session/ses_000000000002FixtureFixture/read 00000000-0000-4000-8000-000000000001": {
+      "text": "$ vibest ls\nentry  working"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "secondary-click",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "tab-menu-split-right"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "harness-pi"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"$ vibest ls\")", "any(.elements[]; .text == \"entry  working\")"]
+}

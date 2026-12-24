@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": 40
+    }
+  ],
+  "expect": ["any(.elements[]; .role == \"terminal\" and .focused)"]
+}

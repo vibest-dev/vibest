@@ -8,6 +8,7 @@
 //! such as a search or a fold, stays in that view.
 
 mod agents;
+mod issues;
 mod launch;
 mod links;
 mod machine_kinds;

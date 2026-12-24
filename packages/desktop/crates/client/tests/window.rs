@@ -13,13 +13,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
+use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::live::Live;
-use vibest_client::store::{Page, Store};
+use vibest_client::store::{Event, Page, Store};
 use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::file_meta::TreeRoot;
@@ -73,6 +74,42 @@ async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Noti
     })
     .await;
     (store, woken)
+}
+
+#[tokio::test]
+async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("h/cards".into()));
+    until(&woken, || {
+        store.poll();
+        store.project().is_some_and(|project| !project.issues.is_empty())
+    })
+    .await;
+    let issue = store.project().unwrap().issues[0].clone();
+    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
+    vibestd.data().answers.insert(change.clone(), json!(issue));
+    store.set_issue_status(&issue, IssueStatus::InReview);
+    until(&woken, || vibestd.asked(&change).len() == 1).await;
+    vibestd.data().answers.remove(&change);
+    store.set_issue_title(&issue, "Cut the film".into());
+    until(&woken, || {
+        store.poll();
+        store
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, Event::Failed { .. }))
+    })
+    .await;
+    let bodies: Vec<Value> = vibestd
+        .asked(&change)
+        .into_iter()
+        .filter_map(|asked| asked.body)
+        .collect();
+    assert_eq!(
+        bodies,
+        [json!({ "status": "in_review" }), json!({ "title": "Cut the film" })]
+    );
 }
 
 #[tokio::test]

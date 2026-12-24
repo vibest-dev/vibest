@@ -42,6 +42,8 @@ pub fn register(app: &mut Builder) {
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
+- A click gives the keyboard to a field or a terminal and to nothing else. When nothing has it, the pane in front gets it:
+  nobody has to give it back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
 - What the window shows is `app[&STORE]` of `crates/client`, and the person's settings and themes are `app[&FILES]`.
   `apps/desktop/src/shell` polls both, tells what did not work, and has the look, the keys, the menu bar and `state.json`
@@ -65,13 +67,15 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 ```
 
 - `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
-  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`.
+  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
+  and the cards of harnesses and programs in `apps`.
 - `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
   `danger` is a `Button` with our look.
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.
 - Something was done, or did not work: `messages::done(app, "Branch copied", tx)`, `messages::failed(app, title, why,
   tx)`. One that stays, does something when it is pressed or has buttons is a `Message` for `messages::show`.
-- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`.
+- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`. To choose
+  from a list by typing: `choose::choose`. A page of its own over the page is a `Layer::Sheet`.
 - A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
   `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
 - Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
@@ -141,11 +145,14 @@ shortest.
 ```
 
 - `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
-  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. A key with a name is written
-  `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
-- `expect` are jq filters over the tree of the page one second after the last step; each has to be true, and Rune may
-  have no `warnings` in it, such as text that runs past its box. An element has
+  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying
+  from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. A key with a name is
+  written `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
+- `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+- On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
+  or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
+  button or a field.
 - `"scene": "question"` starts a script on a story instead of the window's own page. This is how a control is tried before
   a feature uses it.
 - A script may have `programs`, `answers` and `terminals` of its own, which stand on top of those of its fixture: what
@@ -153,8 +160,28 @@ shortest.
   wrote.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
+- `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
   substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
+
+## An agent that operates it
+
+A script shows that something still works. That it works for a person is shown by an agent that operates the client beside
+a real vibestd and herdr-core, on Linux without a screen:
+
+```sh
+VIBEST_HOME=… HC_SOCKET=… vibest-desktop --realtime --inspect-socket /tmp/desktop.sock --size 1280x800 &
+rune inspect --socket /tmp/desktop.sock tree                                                    # what is on the page
+rune inspect --socket /tmp/desktop.sock input '{"type":"tap","key":"issues-search"}'            # the steps of a script
+rune inspect --socket /tmp/desktop.sock wait --text "No issues"
+rune inspect --socket /tmp/desktop.sock snap window.png
+```
+
+- It only has the tree and the picture to go by, which is why everything has a name. A terminal's text is in the picture
+  alone.
+- `rune` is the tool that makes the bundle, see [README.md](README.md).
+- `bash scripts/operate.sh up` brings up a machine for it, with projects, issues and a Pi in it, and `down` takes it away. The
+  skill [operate-desktop](../../.agents/skills/operate-desktop/SKILL.md) says how to work there, what to judge and what to report.
 
 ## Before a pull request
 

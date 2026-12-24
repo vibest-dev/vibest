@@ -1,0 +1,11 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "hide-panel"
+    }
+  ],
+  "expect": ["first(.elements[] | select(.key == \"panel\") | .rect[2]) == 0"]
+}

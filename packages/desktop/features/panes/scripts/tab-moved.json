@@ -1,0 +1,28 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "drag",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
+      "dx": -310,
+      "dur": 0.3
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\") | .rect[0]) < first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[0])",
+    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[0]) < first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0])"
+  ]
+}

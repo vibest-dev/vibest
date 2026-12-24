@@ -1,5 +1,5 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs at 1761c6f50; changed: Rune's elements, and
-//! its kit for the buttons. The project tiles and the rows of tabs are not here.
+//! its kit for the buttons. The project tiles are not here, and of the rows of tabs only the mark.
 //!
 //! The pieces the pages share.
 
@@ -17,7 +17,7 @@ use crate::look::look;
 use crate::motion;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
-    META_MEDIUM, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE,
+    META_MEDIUM, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 
@@ -47,6 +47,16 @@ pub fn bar() -> El {
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
+}
+
+/// The card under the selected tab of a row, whose tabs stand `step` from each other. It slides to the tab that is selected
+/// next; the row gives it a key that says of what the row is, so that another row begins with its mark in place.
+pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
+    raised(el(), p)
+        .size(width, TAB_HEIGHT)
+        .absolute(0.0, 0.0)
+        .offset(at as f32 * step, 0.0)
+        .offset_motion(motion::glide(motion::MEDIUM))
 }
 
 /// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
@@ -183,6 +193,7 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
     col()
+        .key("empty-state")
         .w_full()
         .h_full()
         .center()

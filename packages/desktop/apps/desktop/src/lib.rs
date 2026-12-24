@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
+use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_feature_terminal as terminal;
@@ -23,9 +23,13 @@ const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 /// Every part of the app, in the order in which a list shows their commands.
 const PARTS: &[fn(&mut Builder)] = &[
     vibest_ui::register,
+    vibest_feature_sidebar::register,
+    vibest_feature_project::register,
+    vibest_feature_panes::register,
     shell::register,
     menu_bar::register,
     terminal::register,
+    terminal::panes::register,
 ];
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
@@ -58,10 +62,10 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .modifier_keys()
+        .on_modifiers(App::modifiers)
         .on_ime(terminal::on_ime)
         .on_focus(terminal::on_window_focus)
-        .settle_ready(Duration::from_secs(5), terminal::ready)
+        .settle_ready(Duration::from_secs(5), terminal::panes::ready)
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();
@@ -86,7 +90,16 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
             None => shell::view(app, cx),
         };
+        // The keyboard is in a field that is clicked or in the pane in front, never in a button or in what comes to stand
+        // where the last one was.
+        cx.keyboard_focus_only();
+        cx.no_focus_rescue();
         app.listen(col().w_full().h_full())
+            .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
+                if !is_within {
+                    vibest_feature_panes::focus(app, tx);
+                }
+            })
             .child(page)
             .children(over)
             .children(app.layers(cx))

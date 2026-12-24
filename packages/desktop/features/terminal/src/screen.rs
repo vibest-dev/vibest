@@ -46,13 +46,12 @@ impl Layout {
         let room = |size: f32, padding: f32, cell: f32| ((size - 2.0 * padding) / cell).floor().max(1.0);
         let cols = room(size.0, padding.0, cell_w).max(2.0);
         let rows = room(size.1, padding.1, cell_h);
-        // Rows rarely fill the height exactly: what is left goes above and below.
-        let spare = (size.1 - 2.0 * padding.1 - rows * cell_h).max(0.0);
         let snap = |points: f32| (points * metrics.scale).round() / metrics.scale;
         Self {
             size,
             metrics,
-            origin: (snap(padding.0), snap(padding.1 + (spare / 2.0).floor())),
+            // Rows rarely fill the height exactly. What is left goes below, so that panes side by side begin alike.
+            origin: (snap(padding.0), snap(padding.1)),
             fit: Fit {
                 cols: cols as u16,
                 rows: rows as u16,
@@ -395,7 +394,7 @@ pub(crate) fn preedit(
 }
 
 /// What is said over the screen: why there is none, that another window decides its size, that the core is gone.
-pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), p: &Palette, k: &Kit) -> Vec<El> {
+pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &Palette, k: &Kit) -> Vec<El> {
     let chip = || {
         let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS);
         chip.fill(p.popover).border(1.0, p.border)
@@ -415,7 +414,7 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), p: &Palette, k:
             .child(el().size(6.0, 6.0).radius(3.0).fill(p.accent))
             .child(words)
             .child(fit.build(k).key("fit"));
-        notes.push(along("size", 8.0).justify_end().child(chip));
+        notes.push(along("size", top).justify_end().child(chip));
     }
     let said = |said: &str| chip().child(text(said.to_owned()).font(META).color(p.muted));
     let bottom = size.1 - 34.0;
@@ -436,7 +435,10 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), p: &Palette, k:
             let note = along("status", bottom).justify_end().inert();
             notes.push(note.child(said("Reconnecting to herdr-core…")));
         }
-        Status::Ended(why) => notes.push(along("status", bottom).justify_end().inert().child(said(why))),
+        Status::Ended(_) => {
+            let note = along("status", bottom).justify_end().inert();
+            notes.push(note.child(said("The program has ended.")));
+        }
         Status::Connecting | Status::Live => {}
     }
     notes.extend(

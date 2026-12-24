@@ -1,0 +1,43 @@
+# The Daytona snapshot vibest-desktop, which operate.sh starts from: Rust, Zig, herdr-core, Pi and Rune's command line tool,
+# and the client and vibest compiled in ~/vibest. One package of ghostty is at codeberg.org only, which turns Daytona's
+# addresses away: fetch it on your own machine and put it beside this file. To build the snapshot, in this folder:
+#   curl -fsSL -o translate-c-4e879eb8.tar.gz https://codeberg.org/vancluever/translate-c/archive/4e879eb8aba615de112eabd1231ea6e01920cead.tar.gz
+#   echo "8fb0f5c6a3e8b3bf0e35225d3abc1230bcf6f1fdf162467f1f747ec2fa5eda07  translate-c-4e879eb8.tar.gz" | shasum -a 256 -c
+#   daytona-v0 snapshot create vibest-desktop --dockerfile Dockerfile.desktop --context translate-c-4e879eb8.tar.gz --cpu 4 --memory 8 --disk 10
+#   rm translate-c-4e879eb8.tar.gz
+# It takes a quarter of an hour. The address and the hash are in vendor/ghostty/pkg/translate-c/build.zig.zon.
+FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential ca-certificates curl git jq less lsof openssh-client procps python3 rsync sudo tzdata unzip xz-utils zsh \
+    clang libclang-dev libvulkan1 libwayland-dev libxkbcommon-dev mesa-vulkan-drivers optipng pkg-config \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd -m -s /bin/bash daytona && echo 'daytona ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/daytona
+USER daytona
+WORKDIR /home/daytona
+# 4 processors may be used, nproc says 64. localhost is ::1 first there, the website's build listens on 127.0.0.1.
+ENV HOME=/home/daytona \
+    PATH=/home/daytona/.cargo/bin:/home/daytona/tools/zig:/home/daytona/.local/share/mise/shims:/home/daytona/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    MISE_TRUSTED_CONFIG_PATHS=/home/daytona TURBO_CONCURRENCY=4 GOMAXPROCS=4 NODE_OPTIONS=--dns-result-order=ipv4first CI=1 \
+    CARGO_BUILD_JOBS=4 CARGO_INCREMENTAL=0
+RUN mkdir -p ~/.local/bin ~/tools/hc ~/tools/zig \
+  && curl -fsSL https://github.com/jdx/mise/releases/download/v2026.12.6/mise-v2026.12.6-linux-x64 -o ~/.local/bin/mise && chmod +x ~/.local/bin/mise \
+  && git config --global user.email check@example.com && git config --global user.name check && git config --global init.defaultBranch main
+# The branch the client is worked on.
+RUN git clone -q --depth 1 --branch desktop/rune --recurse-submodules --shallow-submodules https://github.com/vibest-dev/vibest \
+  && cd vibest && mise install && pnpm install --frozen-lockfile
+RUN cd vibest \
+  && curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
+  && zig=$(sed -n 's/^ *ZIG_VERSION: //p' .github/workflows/desktop-rune.yml) \
+  && curl -fsSL "https://ziglang.org/download/$zig/zig-x86_64-linux-$zig.tar.xz" | tar xJ -C ~/tools/zig --strip-components 1 \
+  && hc=$(sed -n 's/^[[:space:]]*hcInstallVersion[[:space:]]*= "\(.*\)"$/\1/p' go/cli/runtimes.go) \
+  && curl -fsSL "https://releases.herdr.dev/core/$hc/herdr-core-linux-x86_64.tar.gz" | tar xz -C ~/tools/hc && ln -s ~/tools/hc/herdr-core ~/.local/bin/hc \
+  && pi=$(sed -n 's/^ *PI_VERSION: \([0-9.]*\).*/\1/p' .github/actions/e2e-tools/action.yml) \
+  && npm install --prefix ~/tools/npm --no-audit --no-fund "@earendil-works/pi-coding-agent@$pi" && ln -s ~/tools/npm/node_modules/.bin/pi ~/.local/bin/pi
+COPY translate-c-4e879eb8.tar.gz /tmp/
+RUN cd vibest/packages/desktop/vendor/ghostty \
+  && hash=$(zig fetch /tmp/translate-c-4e879eb8.tar.gz) && grep -F "\"$hash\"" pkg/translate-c/build.zig.zon
+RUN cd vibest/packages/desktop \
+  && rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2) \
+  && cargo install --locked --quiet --git https://github.com/anomalyco/rune --rev "$rune" rune-cli \
+  && cargo build --locked --quiet -p vibest-desktop
+RUN cd vibest && pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout

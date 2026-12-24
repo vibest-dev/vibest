@@ -1,0 +1,485 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/terminal.rs, ui/session_text.rs and
+//! terminal/{keys,view}.rs at 281337fb5; changed: one tick follows the store for all panes, and a terminal belongs to its
+//! place, so that it goes on as it is when a session starts in it.
+//!
+//! The terminal of a pane, by the key that the store has for the pane: a session's, live while herdr-core runs it in reach
+//! of this window, or one without a session. While it is not live the session's last screen lies over it (`still`).
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::path::PathBuf;
+
+use rune::{Cx, El, Family, OptionAsAlt, RetainedRegion, Tx, Waker, el};
+use rune_kit::KitCx as _;
+use serde_json::{Value, json};
+use vibest_api::Target;
+use vibest_api::types::SessionNeeds;
+use vibest_client::settings::files::FILES;
+use vibest_client::settings::{self, OptionKey};
+use vibest_client::store::{PaneId, STORE, Store};
+use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::model::{Session, is_disconnected};
+use vibest_state::right_clicks;
+use vibest_state::split_layout::terminal_of;
+use vibest_terminal::place::Place;
+use vibest_terminal::session::{Command, Look, Status, Terminal};
+use vibest_terminal::vt::Rgb;
+use vibest_ui::theme::Palette;
+
+use crate::still::{self, Last};
+use crate::{Font, Settings, TERMINALS, Wish, herdr_core};
+
+/// The addresses of the terminals whose programs get the right clicks, as state.json keeps them.
+const RIGHT_CLICKS: &str = "rightClicksToProgram";
+
+#[derive(Default)]
+struct Panes {
+    waker: Option<Waker>,
+    open: BTreeMap<String, Pane>,
+    /// The panes that were drawn and have nothing here yet.
+    asked: RefCell<BTreeSet<String>>,
+    /// How a terminal looks as the window was last drawn, and the size of its cell in device pixels.
+    look: RefCell<Option<(Look, (u32, u32))>>,
+    has_new_look: Cell<bool>,
+    /// The versions of the store and of the person's files that were followed last.
+    followed: Option<(u64, u64)>,
+    /// What the person can see of the panes, as vibestd was last told of it.
+    seen: Vec<Seen>,
+    /// The pane whose terminal takes the keyboard once it is drawn.
+    chosen: Option<String>,
+}
+
+static PANES: Slot<Panes> = Slot::new();
+
+#[derive(Default)]
+pub(crate) struct Pane {
+    /// Its terminal in [`TERMINALS`], attached from the first time the pane is drawn.
+    pub id: Option<String>,
+    pub last: Last,
+    told: Option<Told>,
+    /// Mounted while the pane is drawn.
+    drawn: RetainedRegion,
+    /// It shows its session as it is now.
+    has_picture: bool,
+    /// vibestd was told that the person has looked at what the session finished.
+    is_seen: bool,
+}
+
+/// What a terminal is told of what is around it.
+#[derive(PartialEq)]
+struct Told {
+    id: String,
+    folder: Option<PathBuf>,
+    others: Vec<String>,
+}
+
+#[derive(PartialEq)]
+struct Seen {
+    is_drawn: bool,
+    is_attached: bool,
+    is_reading: bool,
+    in_front: bool,
+}
+
+pub fn register(app: &mut Builder) {
+    app.slot(&PANES)
+        .on_start(|app, waker| app[&PANES].waker = Some(waker))
+        .on_poll(poll)
+        .layer(Layer::Menu, note_look);
+    herdr_core::register(app);
+}
+
+/// The terminal of the pane with this key, in this size. It is opened when it is drawn first, stays attached while the
+/// pane has a place, and is closed after that.
+pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
+    let room = el().size(size.0, size.1);
+    let panes = &app[&PANES];
+    let Some(pane) = panes.open.get(key) else {
+        if panes.asked.borrow_mut().insert(key.to_owned()) {
+            wake(panes);
+        }
+        return room;
+    };
+    let terminal = pane.id.as_ref().map(|id| crate::view(app, cx, id, size));
+    let mark = el().key("drawn").retained(&pane.drawn, |_: &App, _: &mut Cx<App>| el());
+    room.children(terminal)
+        .children(still::view(app, cx, key, pane, size))
+        .child(mark)
+}
+
+/// The person chose the pane with this key: its terminal takes the keyboard.
+pub fn choose(app: &mut App, key: &str) {
+    app[&PANES].chosen = Some(key.to_owned());
+}
+
+/// The number the store knows a pane by.
+pub fn number(key: &str) -> PaneId {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Whether every pane that is drawn shows what it has to show, for `App::settle_ready`.
+pub fn ready(app: &App) -> bool {
+    let panes = &app[&PANES];
+    let reads = panes.open.values().any(|pane| pane.last.is_reading());
+    !reads && panes.asked.borrow().is_empty() && crate::ready(app)
+}
+
+fn wake(panes: &Panes) {
+    if let Some(wake) = &panes.waker {
+        wake();
+    }
+}
+
+/// Whether it shows the screen of its program, also a last one.
+pub(crate) fn is_live(status: &Status) -> bool {
+    matches!(status, Status::Live | Status::Reconnecting | Status::Ended(_))
+}
+
+impl Pane {
+    pub fn status(&self, app: &App) -> Option<Status> {
+        let pane = app[&TERMINALS].open.get(self.id.as_ref()?)?;
+        Some(pane.terminal.peek().status.clone())
+    }
+
+    /// Goes to the terminal its session is in now, and reads the session's screen while it has none in reach.
+    fn follow(&mut self, key: &str, app: &mut App, look: &Look) {
+        self.last.take();
+        let store = &app[&STORE];
+        let session = store.session_at(key);
+        if session.is_none() && terminal_of(key).is_none() {
+            // Its last screen stays.
+            return;
+        }
+        // Nothing is read from a machine that is away, nor for a terminal that is live.
+        let is_live = self.status(app).as_ref().is_some_and(is_live);
+        if let Some(session) = session.filter(|session| !is_live && !is_away(session, store)) {
+            self.last.follow(session, store);
+        }
+        let Some(place) = store.place_of(key) else {
+            // Once its program has ended a session has no terminal. The one it had stays, with the last screen.
+            let has_none = session.is_some_and(|session| session.session.terminal.is_none());
+            if !(is_live && has_none) {
+                (self.id, self.told) = (None, None);
+            }
+            return;
+        };
+        let told = Told {
+            id: id_of(&place, store),
+            folder: folder(key, session, store),
+            others: neighbours(&place, store).map(|(address, _)| address).collect(),
+        };
+        let chosen: BTreeSet<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
+        let to_program = chosen.contains(&place.address);
+        if !app[&TERMINALS].open.contains_key(&told.id) {
+            self.told = None;
+            let wake = app[&PANES].waker.clone();
+            let wake = wake.unwrap_or_else(|| std::sync::Arc::new(|| {}));
+            let terminal = match store.recorded(&place) {
+                Some(wrote) => Terminal::played(wrote.into_bytes(), look.clone(), wake),
+                None => Terminal::new(place, store.cores().connections().clone(), look.clone(), wake),
+            };
+            match terminal {
+                Ok(terminal) => crate::open(app, &told.id, terminal),
+                Err(problem) => eprintln!("{key}: {problem}"),
+            }
+        }
+        if self.told.as_ref() != Some(&told) {
+            crate::send(app, &told.id, Command::Folder(told.folder.clone()));
+            crate::send(app, &told.id, Command::Others(told.others.clone()));
+        }
+        if app[&TERMINALS].right_clicks.contains(&told.id) != to_program {
+            let right_clicks = &mut app[&TERMINALS].right_clicks;
+            match to_program {
+                true => right_clicks.insert(told.id.clone()),
+                false => right_clicks.remove(&told.id),
+            };
+        }
+        self.id = Some(told.id.clone());
+        self.told = Some(told);
+    }
+
+    /// Whether it shows its session as it is now. The last picture of a terminal or of a machine that is away does not
+    /// count, unless the session has no terminal any more.
+    fn shows_now(&self, key: &str, app: &App) -> bool {
+        let store = &app[&STORE];
+        let Some(session) = store.session_at(key).filter(|_| self.drawn.is_mounted()) else {
+            return false;
+        };
+        match self.status(app) {
+            Some(status) if is_live(&status) => status == Status::Live || session.session.terminal.is_none(),
+            _ => self.last.text().is_some() && !is_away(session, store),
+        }
+    }
+}
+
+fn is_away(session: &Session, store: &Store) -> bool {
+    is_disconnected(&store.snapshot().state, session.environment_id())
+}
+
+/// The id of the terminal at a place: its address in the core of this computer, with the socket for another one.
+fn id_of(place: &Place, store: &Store) -> String {
+    match *place == store.cores().at(&place.address) {
+        true => place.address.clone(),
+        false => format!("{} {}", place.socket.display(), place.address),
+    }
+}
+
+/// Where relative paths in a terminal start: the folder it is in now, or that of its session. Paths on another machine
+/// lead nowhere here.
+fn folder(key: &str, session: Option<&Session>, store: &Store) -> Option<PathBuf> {
+    let here = store.address_of(key).filter(|address| !address.contains('/'));
+    let now = here.and_then(|address| Some(PathBuf::from(store.terminals()?.folder(&address)?)));
+    now.or_else(|| {
+        let session = session.filter(|session| session.local)?;
+        Some(PathBuf::from(session.session.directory.as_str()))
+    })
+}
+
+fn sessions(store: &Store) -> impl Iterator<Item = &Session> {
+    store.groups().iter().flat_map(|group| &group.sessions)
+}
+
+/// The other sessions in the core of this terminal, each with the address of its terminal.
+fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (String, &'a Session)> {
+    sessions(store).filter_map(move |session| {
+        let there = store.cores().place(&session.session)?.ok()?;
+        (there.socket == place.socket && there.address != place.address).then_some((there.address, session))
+    })
+}
+
+/// The person's settings for terminals. The zoom is the interface's: a terminal has a size of its own.
+fn settings(of: &settings::Settings) -> Settings {
+    let usual = Settings::default();
+    let zoom = of.zoom as f32;
+    Settings {
+        font: Font {
+            family: Family::intern(&of.terminal_font),
+            size: of.terminal_font_size as f32 / zoom,
+            weight: of.terminal_font_weight.into(),
+            bold: of.terminal_font_weight_bold.into(),
+            ligatures: of.terminal_ligatures,
+            line_height: of.terminal_line_height as f32,
+            cell_width: of.terminal_cell_width as f32,
+        },
+        option_as_alt: match of.option_key {
+            // ponytail: Rune does not say which keyboard is in use, so Auto takes each one for a US keyboard.
+            OptionKey::Auto | OptionKey::On => OptionAsAlt::Both,
+            OptionKey::Off => OptionAsAlt::None,
+            OptionKey::Left => OptionAsAlt::Left,
+            OptionKey::Right => OptionAsAlt::Right,
+        },
+        minimum_contrast: of.terminal_minimum_contrast as f32,
+        clipboard_write: of.clipboard_write,
+        copy_on_select: of.copy_on_select,
+        right_to_left: of.terminal_right_to_left,
+        scroll_speed: of.terminal_scroll_speed as f32,
+        padding: (usual.padding.0 / zoom, usual.padding.1 / zoom),
+        opacity: usual.opacity,
+        scrollbar: of.terminal_scrollbar,
+    }
+}
+
+/// Notes how a terminal looks now, for those that are opened next. It draws nothing.
+fn note_look(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) {
+    let terminals = &app[&TERMINALS];
+    let scale = cx.env().scale;
+    let (width, height) = terminals.metrics(scale).cell;
+    let pixels = |points: f32| (points * scale).round().max(1.0) as u32;
+    let look = terminals.settings.look(&cx.kit().ext::<Palette>());
+    let look = Some((look, (pixels(width), pixels(height))));
+    let panes = &app[&PANES];
+    if *panes.look.borrow() != look {
+        panes.look.replace(look);
+        panes.has_new_look.set(true);
+        wake(panes);
+    }
+}
+
+/// What a program is told that asks for the colours as it starts, before its terminal is drawn.
+fn display((look, cell): &(Look, (u32, u32))) -> Value {
+    let hex = |Rgb(r, g, b): Rgb| format!("#{r:02x}{g:02x}{b:02x}");
+    let theme = &look.theme;
+    json!({ "fg": hex(theme.fg), "bg": hex(theme.bg), "cursor": hex(theme.cursor), "cell": [cell.0, cell.1] })
+}
+
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    let look = app[&PANES].look.borrow().clone();
+    // The first frame says how terminals look.
+    let Some(look) = look else { return false };
+    if app[&PANES].has_new_look.take() {
+        app[&STORE].set_display(display(&look));
+    }
+    grant(app);
+    let now = (app.version(&STORE), app.version(&FILES));
+    let panes = &app[&PANES];
+    let has_read = panes.open.values().any(|pane| pane.last.has_news());
+    let has_news = panes.followed != Some(now) || has_read || !panes.asked.borrow().is_empty();
+    if has_news {
+        let settings = settings(app[&FILES].settings());
+        crate::set(app, settings);
+        follow(app, &look.0);
+        app[&PANES].followed = Some(now);
+    }
+    mark_seen(app, has_news);
+    give_keyboard(app, tx);
+    has_news
+}
+
+/// Has every pane go to the terminal its session is in now. A pane that is not drawn stays as long as it has a place.
+fn follow(app: &mut App, look: &Look) {
+    let ids = |panes: &BTreeMap<String, Pane>| -> BTreeSet<String> {
+        panes.values().filter_map(|pane| pane.id.clone()).collect()
+    };
+    let mut panes = std::mem::take(&mut app[&PANES].open);
+    let before = ids(&panes);
+    panes.retain(|key, pane| {
+        let stays = pane.drawn.is_mounted() || app[&STORE].has_place(key);
+        if !stays {
+            app[&STORE].forget_pane(number(key));
+        }
+        stays
+    });
+    for key in app[&PANES].asked.take() {
+        panes.entry(key).or_default();
+    }
+    for (key, pane) in &mut panes {
+        pane.follow(key, app, look);
+    }
+    for id in before.difference(&ids(&panes)) {
+        crate::close(app, id);
+    }
+    app[&PANES].open = panes;
+}
+
+/// The pane that has a terminal.
+fn key_of(app: &App, id: &str) -> Option<String> {
+    let mut panes = app[&PANES].open.iter();
+    let (key, _) = panes.find(|(_, pane)| pane.id.as_deref() == Some(id))?;
+    Some(key.clone())
+}
+
+/// Does what the person asked for in a terminal that is not in the terminal itself.
+fn grant(app: &mut App) {
+    if app[&TERMINALS].wishes.is_empty() {
+        return;
+    }
+    for (id, wish) in std::mem::take(&mut app[&TERMINALS].wishes) {
+        let Some(key) = key_of(app, &id) else { continue };
+        let store = &app[&STORE];
+        let Some(place) = store.place_of(&key) else { continue };
+        match wish {
+            Wish::File(link) => {
+                let (folder, machine) = store.folder_of(&key).unzip();
+                store.open_link(machine.flatten(), folder, link);
+            }
+            Wish::Terminal(address) => {
+                let other = neighbours(&place, store).find(|(there, _)| *there == address);
+                let other = other.map(|(_, session)| (session.environment_id().to_owned(), session.id().to_owned()));
+                // ponytail: this goes to its tab; the look into it over the panes comes with the frame of the window.
+                if let Some((environment_id, session_id)) = other {
+                    app[&STORE].open_session(&environment_id, &session_id);
+                }
+            }
+            Wish::RightClicks(to_program) => {
+                let chosen = store.kept(RIGHT_CLICKS).unwrap_or_default();
+                let chosen = right_clicks::after(chosen, place.address, to_program, |address| is_there(address, store));
+                app[&STORE].keep(RIGHT_CLICKS, chosen);
+            }
+        }
+    }
+}
+
+/// Whether a terminal can still be there. One that no core speaks of yet may be.
+fn is_there(address: &str, store: &Store) -> bool {
+    let mut places = sessions(store).filter_map(|session| store.cores().place(&session.session)?.ok());
+    places.any(|place| place.address == address) || store.terminals().is_none_or(|core| core.folder(address).is_some())
+}
+
+/// Says which panes show their session as it is now, and tells vibestd once that the person has looked at what a session
+/// finished.
+fn mark_seen(app: &mut App, has_news: bool) {
+    let in_front = app[&TERMINALS].in_front;
+    let seen = |pane: &Pane| Seen {
+        is_drawn: pane.drawn.is_mounted(),
+        is_attached: pane.status(app) == Some(Status::Live),
+        is_reading: pane.last.is_reading(),
+        in_front,
+    };
+    let seen: Vec<Seen> = app[&PANES].open.values().map(seen).collect();
+    if !has_news && seen == app[&PANES].seen {
+        return;
+    }
+    app[&PANES].seen = seen;
+
+    let panes = app[&PANES].open.iter();
+    let pictures = panes.map(|(key, pane)| (key.clone(), pane.has_picture, pane.shows_now(key, app)));
+    let pictures: Vec<_> = pictures.filter(|(_, before, now)| before != now).collect();
+    for (key, _, now) in pictures {
+        app[&STORE].set_picture(number(&key), now.then(|| key.clone()));
+        if let Some(pane) = app[&PANES].open.get_mut(&key) {
+            pane.has_picture = now;
+        }
+    }
+
+    let store = &app[&STORE];
+    let looks: BTreeSet<PaneId> = store.looked_at(in_front).into_iter().map(|(pane, _)| pane).collect();
+    let is_done = |session: &&Session| session.session.needs == Some(Some(SessionNeeds::Look));
+    let mut marks = vec![];
+    for (key, pane) in &app[&PANES].open {
+        let session = store.session_at(key).filter(is_done);
+        let session = session.filter(|_| looks.contains(&number(key)));
+        // While a text is read again, the one on screen is from before the end of the turn.
+        let is_old = pane.last.is_reading() && pane.status(app) != Some(Status::Live);
+        if let Some(session) = session.filter(|_| !pane.is_seen && !is_old) {
+            let (client, id) = (store.client().clone(), session.id().to_owned());
+            let to = Target::environment(session.environment_id());
+            // Without an answer it stays done until the person comes back to it.
+            let mark = async move { client.session_mark_seen(&to, &id).await.is_ok() };
+            store.work().start(mark).detach();
+        }
+        let is_seen = session.is_some() && (pane.is_seen || !is_old);
+        if is_seen != pane.is_seen {
+            marks.push((key.clone(), is_seen));
+        }
+    }
+    for (key, is_seen) in marks {
+        if let Some(pane) = app[&PANES].open.get_mut(&key) {
+            pane.is_seen = is_seen;
+        }
+    }
+}
+
+/// Gives the terminal of the chosen pane the keyboard once it is drawn.
+fn give_keyboard(app: &mut App, tx: &mut Tx) {
+    let panes = &app[&PANES];
+    let chosen = panes.chosen.as_ref().and_then(|key| panes.open.get(key));
+    let Some(chosen) = chosen.filter(|pane| pane.drawn.is_mounted()) else {
+        return;
+    };
+    let id = chosen.id.clone();
+    app[&PANES].chosen = None;
+    if let Some(id) = id {
+        tx.focus(crate::key(&id), false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_terminal_has_the_size_the_person_set_whatever_the_zoom_is() {
+        let of = settings::Settings {
+            zoom: 1.25,
+            terminal_font_size: 15.0,
+            option_key: OptionKey::Left,
+            ..settings::Settings::default()
+        };
+        let settings = settings(&of);
+        assert_eq!(settings.font.size, 12.0);
+        assert_eq!(settings.option_as_alt, OptionAsAlt::Left);
+    }
+}

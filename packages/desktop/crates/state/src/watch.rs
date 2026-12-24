@@ -83,6 +83,12 @@ fn gone(s: &SessionInfo) -> bool {
     matches!(s.state, SessionState::Stopped | SessionState::Archived)
 }
 
+/// Whether the agent of a session was left. vibestd lists it no more, though it calls it open: it can go on later.
+fn is_left(s: &SessionInfo) -> bool {
+    let works = s.execution.as_ref().is_some_and(|last| last.outcome.is_none());
+    matches!(s.state, SessionState::Open) && s.terminal.is_none() && !works
+}
+
 fn with_status(sessions: &mut [Session], status: &SessionStatus) {
     for s in sessions
         .iter_mut()
@@ -268,7 +274,7 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
-            if gone(s) {
+            if gone(s) || is_left(s) {
                 state.sessions.retain(|each| !each.is(&s.environment_id, &s.session_id));
             } else {
                 let prev = state
@@ -523,5 +529,27 @@ mod tests {
             0
         ));
         assert_eq!(state.projects.len(), 1);
+    }
+
+    #[test]
+    fn a_session_is_listed_until_its_agent_was_left() {
+        let mut state = empty_state("");
+        let mut listed_after = |terminal: Value, execution: Value| {
+            let session = json!({
+                "sessionId": "ses_000000000001FixtureFixture",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "projectId": "prj_000000000001FixtureFixture",
+                "parentSessionId": null, "title": "entry", "agent": "general", "harness": "pi",
+                "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": terminal,
+                "to": [], "task": null, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
+            });
+            apply_event(&mut state, &event("session.updated", json!({ "session": session })), 0);
+            state.sessions.len()
+        };
+        let task = |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });
+        assert_eq!(listed_after(Value::Null, task(Value::Null)), 1, "it starts with a task");
+        let terminal = json!({ "runtime": "hc", "target": { "address": "t1" } });
+        assert_eq!(listed_after(terminal, task(json!("completed"))), 1);
+        assert_eq!(listed_after(Value::Null, task(json!("completed"))), 0);
     }
 }
