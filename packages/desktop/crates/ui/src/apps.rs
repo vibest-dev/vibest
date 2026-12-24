@@ -183,7 +183,9 @@ const DOT: f32 = 10.0;
 
 fn dot(badge: Badge) -> El {
     el().key("badge")
-        .pin(None, None, Some(-3.0), Some(-3.0))
+        .pin(None, None, Some(0.0), Some(0.0))
+        // Out of the corner, where it is no part of the tile's size.
+        .offset(3.0, 3.0)
         .size(DOT, DOT)
         .radius(DOT / 2.0)
         .fill(badge.state)

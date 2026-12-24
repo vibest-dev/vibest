@@ -43,7 +43,7 @@
     {
       "t": 2.6,
       "type": "key",
-      "name": "left",
+      "name": "ArrowLeft",
       "logo": true,
       "alt": true,
       "shift": true
