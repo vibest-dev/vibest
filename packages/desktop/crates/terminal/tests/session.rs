@@ -19,7 +19,6 @@ use serde_json::{Value, json};
 use vibest_terminal::cores::Cores;
 use vibest_terminal::hc;
 use vibest_terminal::keys::{Key, Mods};
-use vibest_terminal::links::Target;
 use vibest_terminal::place::Place;
 use vibest_terminal::pointer::{At, Button};
 use vibest_terminal::session::{Command, Event, Fit, Look, Screen, Status, Terminal};
@@ -257,10 +256,7 @@ fn command_click_follows_the_link_under_the_pointer() {
     });
     assert_eq!(pane.until(|screen| !screen.link.is_empty()).link, [(0, 4, 22)]);
     pane.press(65.0, cmd);
-    let Event::Open(link) = pane.heard() else {
-        panic!("not a link");
-    };
-    assert_eq!(link.native, Some(Target::Url("https://example.com".into())));
+    assert_eq!(pane.heard(), Event::Url("https://example.com".into()));
 }
 
 #[test]
