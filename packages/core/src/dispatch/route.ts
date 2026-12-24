@@ -92,8 +92,10 @@ const make = Effect.gen(function* () {
         message: "--project names a project of another environment; give --environment too",
       })
 
-    if (input.base !== undefined && input.worktreeSessionId !== undefined)
-      return yield* refused("--base does not go with --worktree: that session's directory is already on a commit")
+    if (input.worktreeBase !== undefined && input.worktreeSessionId !== undefined)
+      return yield* refused(
+        "--worktree-base does not go with --worktree: that session's directory is used as it is, so no new worktree starts",
+      )
 
     const ends = yield* endpoints(parent.projectId, input)
     const all = [...ends.from, ...ends.to, ...ends.with]
@@ -113,7 +115,7 @@ const make = Effect.gen(function* () {
       provider: input.provider,
       model: input.model,
       env: input.env,
-      base: input.base,
+      worktreeBase: input.worktreeBase,
       agent: input.agent,
       worktree:
         input.worktreeSessionId === undefined ? undefined : yield* sessionStore.resolveSession(input.worktreeSessionId),

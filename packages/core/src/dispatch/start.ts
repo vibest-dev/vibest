@@ -235,7 +235,7 @@ export const make = Effect.gen(function* () {
 
       if (base !== undefined && folders)
         return yield* new ExecutionAllocationFailed({
-          message: `--base ${base}: this project has several repositories; leave --base out`,
+          message: `--worktree-base ${base}: this project has several repositories; leave --worktree-base out`,
         })
 
       const commit =
@@ -243,7 +243,11 @@ export const make = Effect.gen(function* () {
           ? pin.commit
           : yield* git
               .startCommit(root, base)
-              .pipe(Effect.mapError((e) => new ExecutionAllocationFailed({ message: `--base ${base}: ${e.message}` })))
+              .pipe(
+                Effect.mapError(
+                  (e) => new ExecutionAllocationFailed({ message: `--worktree-base ${base}: ${e.message}` }),
+                ),
+              )
 
       const cwd = yield* undoUnlessOwned(reserveWorktree(root, listed !== undefined), owned, (reserved) =>
         fs.remove(reserved, { recursive: true }),

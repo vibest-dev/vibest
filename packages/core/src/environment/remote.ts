@@ -104,7 +104,7 @@ const make = Effect.gen(function* () {
               )
           : git
               .startCommit(path, base)
-              .pipe(Effect.mapError((e) => new EnvironmentFailed({ message: `--base ${base}: ${e.message}` })))
+              .pipe(Effect.mapError((e) => new EnvironmentFailed({ message: `--worktree-base ${base}: ${e.message}` })))
 
         const identity = yield* repositoryIdentity(remote)
 
@@ -113,7 +113,7 @@ const make = Effect.gen(function* () {
 
       if (base !== undefined && folders !== undefined && folders.length > 1)
         return yield* new EnvironmentFailed({
-          message: `--base ${base}: this project has several repositories; leave --base out`,
+          message: `--worktree-base ${base}: this project has several repositories; leave --worktree-base out`,
         })
 
       const only = repositories[0]
@@ -304,7 +304,7 @@ const make = Effect.gen(function* () {
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
 
       const start = {
-        ...(yield* pin(from.project, input.base)),
+        ...(yield* pin(from.project, input.worktreeBase)),
         ...(input.projectId !== undefined && { projectId: input.projectId }),
       }
 
