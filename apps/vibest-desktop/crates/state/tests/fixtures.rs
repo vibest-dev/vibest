@@ -57,7 +57,7 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
     let sidebar: Vec<Value> = groups
         .iter()
         .map(|group| {
-            let mark = project_mark(&group.label);
+            let mark = project_mark(&group.name);
             let members: Vec<Value> = group
                 .members
                 .iter()
@@ -217,6 +217,34 @@ fn rust_port_computes_what_the_typescript_code_computed() {
             );
         }
     }
+}
+
+#[test]
+fn a_project_says_its_machine_or_folder_while_another_has_its_name() {
+    let machines = include_str!("../../../../../packages/state/fixtures/machines.json");
+    let fixture: Fixture = serde_json::from_str(machines).unwrap();
+    let mut state = run(&fixture.steps);
+    let notes = state.projects.iter().find(|p| p.project.directory == "/Users/me/notes");
+    let notes = notes.unwrap().clone();
+    let there = state.environments[0].environment_id.to_string();
+    let copy = |environment_id: &str, directory: &str| {
+        let mut copy = notes.clone();
+        copy.environment_id = environment_id.into();
+        copy.project.directory = directory.into();
+        copy
+    };
+    let named = |state: &Watched| -> Vec<(String, Option<String>)> {
+        let groups = project_groups(state).into_iter().filter(|group| group.name == "notes");
+        groups.map(|group| (group.label, group.machine)).collect()
+    };
+    let far = ("notes".to_string(), Some("mac-mini".to_string()));
+
+    state.projects.push(copy(&there, "/Users/me/notes"));
+    assert_eq!(named(&state), [("notes".into(), None), far.clone()]);
+
+    state.projects.push(copy(&notes.environment_id, "/Users/me/old/notes"));
+    let [first, second] = ["…/me/notes", "…/old/notes"].map(|folder| (folder.to_string(), None));
+    assert_eq!(named(&state), [first, far, second]);
 }
 
 #[test]

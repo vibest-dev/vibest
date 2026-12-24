@@ -23,6 +23,7 @@ use crate::style::{
     scaled,
 };
 use crate::ui::parts::{color, harness_label, harness_tile, icon, machine_icon, tile};
+use crate::ui::sidebar::projects::machine_note;
 
 const WIDTH: f32 = 720.;
 const ROWS: usize = 3;
@@ -242,7 +243,7 @@ impl Render for StartPage {
         let heading = h_flex()
             .pb(scaled(4.))
             .gap(scaled(INLINE_GAP))
-            .child(tile(&group.label, store.favicon(group), 24.))
+            .child(tile(&group.name, store.favicon(group), 24.))
             .child(
                 div()
                     .flex_none()
@@ -250,6 +251,7 @@ impl Render for StartPage {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(group.label.clone()),
             )
+            .children(machine_note(group, cx))
             .children(folder.map(|folder| {
                 div()
                     .flex_1()

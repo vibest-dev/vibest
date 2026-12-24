@@ -1,8 +1,10 @@
-//! project-groups.ts: projects merged by repository across machines, as the sidebar lists them.
+//! project-groups.ts: projects merged by repository across machines, as the sidebar lists them. It names projects that
+//! are called the same in its own way.
 
 use std::collections::HashSet;
 
 use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, session_key};
+use crate::project_card::folder_end;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectMember {
@@ -14,10 +16,29 @@ pub struct ProjectMember {
 pub struct ProjectGroup {
     pub key: String,
     pub label: String,
+    /// The label, or the folder's name where the label is a path: what its mark is made from.
+    pub name: String,
+    /// The machine that stands after the label while a project of the same name is on another one; None for this one.
+    pub machine: Option<String>,
     pub members: Vec<ProjectMember>,
     /// The sessions no listed session started.
     pub tops: Vec<Session>,
     pub sessions: Vec<Session>,
+}
+
+impl ProjectGroup {
+    /// The label with the machine, for a line of text.
+    pub fn full_name(&self) -> String {
+        match &self.machine {
+            Some(machine) => format!("{} · {machine}", self.label),
+            None => self.label.clone(),
+        }
+    }
+
+    fn shares_machine(&self, other: &ProjectGroup) -> bool {
+        let has = |place: &EnvironmentPlace| other.members.iter().any(|member| member.place == *place);
+        self.members.iter().any(|member| has(&member.place))
+    }
 }
 
 pub fn group_key(p: &Project) -> String {
@@ -65,11 +86,8 @@ fn label_of(key: &str, p: &Project) -> String {
     }
 }
 
-fn owner_and_name(key: &str, p: &Project) -> String {
-    let Some(single) = single_identity(key, p) else {
-        return p.project.directory.clone();
-    };
-    let parts: Vec<&str> = single.split('/').filter(|s| !s.is_empty()).collect();
+fn owner_and_name(identity: &str) -> String {
+    let parts: Vec<&str> = identity.split('/').filter(|s| !s.is_empty()).collect();
     parts[parts.len().saturating_sub(2)..].join("/")
 }
 
@@ -155,19 +173,37 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
             let mut tops: Vec<Session> = sessions.iter().filter(|s| !started_by_listed(s)).cloned().collect();
             tops.sort_by(steady);
             sessions.sort_by(by_recent);
+            let label = label_of(&key, &members[0].project);
             ProjectGroup {
-                label: label_of(&key, &members[0].project),
                 key,
+                name: label.clone(),
+                label,
+                machine: None,
                 members,
                 tops,
                 sessions,
             }
         })
         .collect();
-    let labels: Vec<String> = groups.iter().map(|g| g.label.clone()).collect();
-    for g in &mut groups {
-        if labels.iter().filter(|label| **label == g.label).count() > 1 {
-            g.label = owner_and_name(&g.key, &g.members[0].project);
+    let same_name = |g: &ProjectGroup| {
+        let others = groups.iter().filter(|other| other.key != g.key && other.name == g.name);
+        let (near, far): (Vec<_>, Vec<_>) = others.partition(|other| g.shares_machine(other));
+        (!near.is_empty(), !far.is_empty())
+    };
+    let same_names: Vec<(bool, bool)> = groups.iter().map(same_name).collect();
+    for (g, (near, far)) in groups.iter_mut().zip(same_names) {
+        let ProjectMember { place, project } = &g.members[0];
+        if far {
+            g.machine = place.label.clone();
+        }
+        if near {
+            match single_identity(&g.key, project) {
+                Some(identity) => {
+                    g.label = owner_and_name(identity);
+                    g.name = g.label.clone();
+                }
+                None => g.label = folder_end(&project.project.directory),
+            }
         }
     }
     groups

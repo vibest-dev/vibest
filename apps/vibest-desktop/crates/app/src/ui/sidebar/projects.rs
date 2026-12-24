@@ -25,7 +25,7 @@ use crate::glass;
 use crate::live::now;
 use crate::settings::{self, Marks};
 use crate::store::{Page, Store};
-use crate::style::{META, RADIUS, hex, palette, scaled};
+use crate::style::{INLINE_GAP, META, RADIUS, hex, palette, scaled};
 use crate::terminals;
 use crate::ui::overlay::confirm::confirm;
 use crate::ui::overlay::toast;
@@ -112,7 +112,7 @@ impl Sidebar {
     fn archive(&mut self, key: &str, force: bool, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let Some(group) = store.group_of(key) else { return };
-        let (key, label) = (key.to_string(), group.label.clone());
+        let (key, name) = (key.to_string(), group.full_name());
         let members = group.members.clone();
         let client = store.client().clone();
         let input = ProjectArchiveInput {
@@ -135,7 +135,7 @@ impl Sidebar {
                     }
                     let sidebar = cx.entity();
                     confirm(
-                        confirm_title("Archive", &label),
+                        confirm_title("Archive", &name),
                         "It still has live sessions. Archive them too?",
                         "Archive",
                         move |window, cx| sidebar.update(cx, |this, cx| this.archive(&key, true, window, cx)),
@@ -231,7 +231,7 @@ fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> 
         .child(
             h_flex()
                 .gap(scaled(8.))
-                .child(tile(&group.label, store.favicon(group), TILE))
+                .child(tile(&group.name, store.favicon(group), TILE))
                 .child(title(group.label.clone(), cx))
                 .children(status_word(group_status(group), cx)),
         )
@@ -253,10 +253,20 @@ fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> 
         )
 }
 
+/// The machine after a project's name, while another machine has a project of that name.
+pub fn machine_note(group: &ProjectGroup, cx: &App) -> Option<Div> {
+    let note = div()
+        .min_w_0()
+        .truncate()
+        .text_size(scaled(META))
+        .text_color(color(palette(cx).dim));
+    group.machine.clone().map(|machine| note.child(machine))
+}
+
 /// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
 fn mark(group: &ProjectGroup, store: &Store, cx: &App) -> AnyElement {
     match settings::get(cx).project_marks {
-        Marks::Letter => tile(&group.label, store.favicon(group), TILE).into_any_element(),
+        Marks::Letter => tile(&group.name, store.favicon(group), TILE).into_any_element(),
         Marks::Color => h_flex()
             .id(id(format!("project-dot-{}", group.key)))
             .flex_none()
@@ -266,7 +276,7 @@ fn mark(group: &ProjectGroup, store: &Store, cx: &App) -> AnyElement {
                 div()
                     .size(scaled(DOT))
                     .rounded_full()
-                    .bg(hex(project_mark(&group.label).color)),
+                    .bg(hex(project_mark(&group.name).color)),
             )
             .test_support()
             .into_any_element(),
@@ -293,7 +303,7 @@ pub fn project_row(
             .child(format!("⌃{}", at + 1));
         Some(number.test_support().into_any_element())
     } else if sidebar.hovered.as_ref() == Some(&key) {
-        let label = format!("New session in {}", group.label);
+        let label = format!("New session in {}", group.full_name());
         let button = icon_button(format!("new-session-{key}"), "plus", &label, false, cx);
         let button = button.on_click(new_session(store, &key));
         Some(button.test_support().into_any_element())
@@ -302,7 +312,14 @@ pub fn project_row(
     };
     let row = row(format!("project-{key}"), on, cx)
         .child(mark(group, store.read(cx), cx))
-        .child(title(group.label.clone(), cx))
+        .child(
+            h_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(scaled(INLINE_GAP))
+                .child(title(group.label.clone(), cx).flex_initial())
+                .children(machine_note(group, cx)),
+        )
         .children(end)
         .on_hover(cx.listener({
             let key = key.clone();

@@ -1,11 +1,14 @@
 //! panel-data.ts: what the side panel reads of a project, and what it says while it cannot.
 
 use serde::Deserialize;
+use serde_json::json;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoStatus, IssueInfo, ProjectFolder};
 
 use crate::focus::{AgentCard, AgentCards, FocusItem, FocusKind, agent_cards, merge_issues};
 use crate::groups::{ProjectGroup, ProjectMember};
-use crate::model::{IssueUpdate, Session, Watched, is_connected, locale_compare, login_command, millis};
+use crate::model::{
+    EnvironmentPlace, IssueUpdate, Session, Watched, environment_down, is_connected, locale_compare, millis,
+};
 use crate::panel_tabs::{FileProject, PanelFile};
 use crate::watch::pending_environments;
 
@@ -83,6 +86,17 @@ pub const NO_PROJECT: &str = "No vibest project selected.";
 pub const LOADING: &str = "Loading…";
 pub const ISSUES_NOT_LOADED: &str = "Couldn't load issues";
 
+/// Why the folder of a project cannot be read.
+pub fn folder_unavailable(state: &Watched, place: &EnvironmentPlace) -> String {
+    let invited = |each: &&EnvironmentInfo| {
+        each.environment_id.as_str() == place.environment_id && json!(each.target)["type"] == "iroh"
+    };
+    environment_down(state, &place.environment_id).unwrap_or_else(|| match state.environments.iter().find(invited) {
+        Some(machine) => format!("Files are read over SSH; {} has none", machine.name.as_str()),
+        None => "Folder unavailable".into(),
+    })
+}
+
 /// What the overview says instead of the project; None once there is something to show.
 pub fn overview_unknown(member: Option<&ProjectMember>, bundle: Option<&ProjectBundle>) -> Option<&'static str> {
     if member.is_none() {
@@ -112,19 +126,6 @@ pub fn focus_card_target(item: &FocusItem) -> Option<FocusTarget<'_>> {
     match item.session.as_ref().filter(|session| session.address.is_some()) {
         Some(session) => Some(FocusTarget::Session(session)),
         None => (item.kind == FocusKind::Issue).then_some(FocusTarget::Issues),
-    }
-}
-
-/// The state of a machine that is not connected and why, or the command that signs in.
-pub fn environment_note(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> String {
-    let name = environment.name.as_str();
-    if environment.status == EnvironmentInfoStatus::NeedsLogin {
-        return format!("{name} needs a login: run {}", login_command(environments, environment));
-    }
-    let status = environment.status.to_string().replace('_', " ");
-    match environment.why.as_deref() {
-        None | Some("") => format!("{name} · {status}"),
-        Some(why) => format!("{name} · {status} · {why}"),
     }
 }
 

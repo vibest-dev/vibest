@@ -28,6 +28,8 @@ fn shop() -> [ProjectGroup; 1] {
     [ProjectGroup {
         key: "shop".into(),
         label: "shop".into(),
+        name: "shop".into(),
+        machine: None,
         members: vec![member("here", None, SHOP), member("there", Some("studio"), STUDIO_SHOP)],
         tops: vec![],
         sessions: vec![],
