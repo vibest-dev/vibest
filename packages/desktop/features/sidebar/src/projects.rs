@@ -396,7 +396,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
-    let agents = text(agents.join(" · ")).font(META).color(p.dim);
+    let agents = text(agents.join(" · ")).font(META).color(p.dim).wrap();
     let body = col()
         .w_full()
         .padding(CARD_PAD)
@@ -468,7 +468,7 @@ pub fn project_row(app: &App, at: usize, group: &ProjectGroup, k: &Kit) -> El {
         let project = group.key.clone();
         let start = icon_button(&icons::PLUS, &label, false)
             .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open_start(&project, None));
-        Some(start.build(k).key("new-session"))
+        Some(start.build(k).key("project-new"))
     } else {
         status_word(project_status(&group.sessions, 0), &p)
     };

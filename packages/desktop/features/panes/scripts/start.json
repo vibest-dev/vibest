@@ -39,7 +39,7 @@
     {
       "t": 2.1,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     }
   ],
   "expect": ["any(.elements[]; .key == \"tab-start\" and .itemSelected)", "any(.elements[]; .text == \"Starting Pi…\")"]

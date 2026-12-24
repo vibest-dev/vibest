@@ -15,23 +15,22 @@
     },
     {
       "t": 1.1,
-      "type": "tap",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+      "focus_key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     },
     {
       "t": 1.6,
       "type": "key",
-      "name": "right"
+      "name": "ArrowRight"
     },
     {
       "t": 2.1,
       "type": "key",
-      "name": "right"
+      "name": "ArrowRight"
     },
     {
       "t": 2.6,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     }
   ],
   "expect": [
