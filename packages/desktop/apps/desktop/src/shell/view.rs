@@ -91,7 +91,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
         (_, Some(PanelMode::Panel)) => hears_clicks(main.child(first).children(panel_page(app, cx))),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => main.child(first).child(conversation(cx, bar())),
+        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(conversation(cx, bar())),
         _ => main.child(conversation(cx, first)),
     };
     let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
