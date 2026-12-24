@@ -72,11 +72,20 @@ const host = (env: Record<string, string> = SESSION, launch?: number) => {
     answer: (_r: Request): Answer | Promise<Answer> => ({ status: 204 }),
     submit: async (_text: string): Promise<{ text: string; drop?: undefined } | { drop: string }> => ({ text: "x" }),
     box: "",
+    rateLimits: undefined as ReadonlyArray<{ kind: string; percentUsed: number; resetsAt?: string }> | undefined,
   }
 
   const $ = {
     env: { get: async (name: string) => env[name] },
-    session: { id: async () => state.conversation, cwd: async () => "/work" },
+    session: {
+      id: async () => state.conversation,
+      cwd: async () => "/work",
+      usage: async () => {
+        if (state.rateLimits === undefined) throw new Error("no usage in this test")
+
+        return { rateLimits: state.rateLimits }
+      },
+    },
     plugin: { name: "vibest", root: "/p" },
     http: {
       fetch: async (url: string, init: { socketPath: string; headers: Record<string, string>; body: string }) => {
@@ -298,6 +307,34 @@ describe("Claude plugin requests", () => {
     assert.deepStrictEqual(reported[2]!.body, { type: "input", text: "next" })
   })
 
+  it("an execution end carries the plan's usage windows, and an API error with one used up is a usage limit", async () => {
+    const h = host(WORKER)
+    const resetsAt = "2026-12-24T03:00:00Z"
+    await h.start()
+    h.state.rateLimits = [{ kind: "five_hour", percentUsed: 42, resetsAt }]
+    await h.executionComplete({ reason: "answer", answer: "done" })
+    await settle()
+    h.state.rateLimits = [{ kind: "five_hour", percentUsed: 100, resetsAt }]
+    await h.executionComplete({ reason: "error", answer: "" })
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body),
+      [
+        {
+          type: "execution.end",
+          reply: "done",
+          rateLimits: [{ kind: "five_hour", percentUsed: 42, resetsAt }],
+        },
+        {
+          type: "execution.end",
+          reply: "",
+          failure: "usage limit reached",
+          rateLimits: [{ kind: "five_hour", percentUsed: 100, resetsAt }],
+        },
+      ],
+    )
+  })
+
   it("an execution end is interrupted after an abort and names the failure of a refusal or an API error; only a person's prompt is reported", async () => {
     const h = host(WORKER)
     await h.start()
@@ -486,7 +523,7 @@ describe("Claude plugin inbox", () => {
     assert.strictEqual(await h.draw(), "drawn", "draws nothing of its own")
 
     const first = [
-      `Message from @General · Upgrade (ses_6b8b00e4111141118111111111 on ${environmentId})`,
+      "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
       "hello",
       "",
       "Message from Vibest",

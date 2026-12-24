@@ -104,6 +104,8 @@ export type SessionColumns = {
   readonly lReply: string | null
   readonly lFailure: string | null
   readonly lFailureKind: string | null
+  readonly needsLook: number
+  readonly asks: number
 }
 
 export type Live = {
@@ -186,6 +188,8 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   process: processOf(row),
   openExecution: openExecutionOf(row),
   lastExecution: lastExecutionOf(row),
+  needsLook: row.needsLook === 1,
+  asks: row.asks === 1,
 })
 
 const currentOf = (row: ProcessColumns): Current => {
@@ -265,6 +269,12 @@ export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
 
 export const observable = isLiveSession
 
+export const markSeen = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], id: string) =>
+  sql`SELECT 1 FROM session WHERE id = ${id} AND needs_look = 1`.pipe(
+    Effect.flatMap((rows) => (rows.length === 0 ? Effect.void : publish(SessionEvent.Seen, { sessionId: id }))),
+    Effect.asVoid,
+  )
+
 export const fromOldProcess = (sql: SqlClient.SqlClient, id: string, process: number | undefined) =>
   Effect.map(currentProcessId(sql, id), (current) => process !== undefined && process !== current)
 
@@ -319,7 +329,8 @@ export const sessionSql = (
     page?: PageRequest,
   ) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id, s.agent, s.title,
-        s.created_at, s.ended_at, s.active_at, s.parent_session_id,
+        s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
+        EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
         p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
         p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
@@ -716,7 +727,10 @@ export const sessionSql = (
       const current = yield* findSession(Session.Id.make(id))
 
       if (current === undefined) return
+      const lookedAtInTerminal = current.status === "done" && status === "idle"
       yield* bus.afterCommit(remember({ ...current, status }))
+
+      if (lookedAtInTerminal) yield* markSeen(sql, publish, id)
       yield* publish(SessionChanged, { sessionId: id })
     })
 

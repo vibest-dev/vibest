@@ -55,6 +55,7 @@ import { SessionStore } from "../session/store.ts"
 import { copyIncluded, mainCheckout } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
+import { WorktreeSetup } from "../worktree/setup.ts"
 import { Admission } from "./admission.ts"
 import * as HandoffFlow from "./handoff.ts"
 import * as Start from "./start.ts"
@@ -98,6 +99,7 @@ export interface RunInput {
   readonly runtime?: string | undefined
   readonly parentSessionId?: string | undefined
   readonly request?: string | undefined
+  readonly worktreeBase?: string | undefined
   readonly commit?: string | undefined
   readonly folders?: ReadonlyArray<PinnedFolder> | undefined
   readonly origin?: RemoteStart | undefined
@@ -136,6 +138,7 @@ export const make = Effect.gen(function* () {
   const { transaction } = yield* Bus.Service
   const self = yield* Identity.Service
   const secrets = yield* Secret.Service
+  const setup = yield* WorktreeSetup.Service
   const reactor = yield* Reactor.make
   const lock = yield* Semaphore.make(1)
   const { worktreeOf } = launcher
@@ -178,29 +181,43 @@ export const make = Effect.gen(function* () {
         ),
       )
 
+  const setUp = (id: Session.Id) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (
+        session === undefined ||
+        (yield* sessionStore.isRoot(id)) ||
+        (yield* inboxStore.untakenTask(id)) === undefined ||
+        (yield* sessionStore.earlierInDirectory(id)) !== undefined
+      )
+        return
+      const { root, cwd } = yield* launcher.locate(session)
+      yield* setup.run({ sessionId: id, projectId: session.projectId, checkout: root, directory: cwd })
+    })
+
   const launch = (id: Session.Id, process: number, now: StartNow | undefined) =>
     Effect.suspend(() => {
       const leave = drain.track(`start ${id}`)
 
-      return locks
-        .withLock(id)(
-          Effect.gen(function* () {
-            const session = yield* sessionStore.getSession(id)
+      const start = Effect.gen(function* () {
+        const session = yield* sessionStore.getSession(id)
 
-            if (session === undefined || archived(session) || session.process?.id !== process) return
-            const h = yield* runtimes.route(session.choice.runtime)
-            yield* runtimes.online(h)
-            yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
-              launcher.start(h, session, { text, onHandover }, now),
-            )
-          }),
+        if (session === undefined || archived(session) || session.process?.id !== process) return
+        const h = yield* runtimes.route(session.choice.runtime)
+        yield* runtimes.online(h)
+        yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
+          launcher.start(h, session, { text, onHandover }, now),
         )
-        .pipe(
-          Effect.onError((cause) => failStart(id, process, cause)),
-          Effect.ensuring(endUnplaced(id, process)),
-          Effect.ensuring(leave),
-          Reactor.logFailure(`start ${id}`),
-        )
+      })
+
+      return setUp(id).pipe(
+        Effect.andThen(locks.withLock(id)(start)),
+        Effect.onError((cause) => failStart(id, process, cause)),
+        Effect.ensuring(endUnplaced(id, process)),
+        Effect.ensuring(leave),
+        Reactor.logFailure(`start ${id}`),
+      )
     })
 
   const unresumable = (session: SessionRow, resume: string | undefined) =>
@@ -399,7 +416,7 @@ export const make = Effect.gen(function* () {
       )
 
       const task = sessionEnvelope(senderId, decision.prompt, {
-        environmentId: input.origin?.environmentId ?? self.id,
+        environmentId: input.origin?.environmentId,
         attachments: files,
       })
 
@@ -413,7 +430,11 @@ export const make = Effect.gen(function* () {
 
             const cwd =
               shared === undefined
-                ? yield* prepare(root, { commit: input.commit, folders: input.folders }, handedOver)
+                ? yield* prepare(
+                    root,
+                    { base: input.worktreeBase, commit: input.commit, folders: input.folders },
+                    handedOver,
+                  )
                 : shared
 
             if (
@@ -624,6 +645,7 @@ export const node = LayerNode.make({
     SessionLive.node,
     IssueStore.node,
     WorktreeLocation.node,
+    WorktreeSetup.node,
     PlatformNode.secureRandom,
     PlatformNode.fileSystem,
     PlatformNode.layout,

@@ -11,8 +11,6 @@ import { installSh, out, workDir } from "./update.ts"
 
 const filesHost = (w: World, cwd: string, home: string): UpdateHost => ({
   exec: async (command, args, options) => {
-    if (command === "vibest") return { code: 0, stdout: `vibest v${buildVersion}\n`, stderr: "" }
-
     const ran = await w.run(cwd, [command, ...args], { timeoutMs: options?.timeout ?? 30_000 })
 
     return { code: ran.code, stdout: ran.stdout, stderr: ran.stderr }
@@ -30,7 +28,7 @@ const checks: Array<Check> = [
   {
     id: "U22",
     title:
-      "the release asset vibest-herdr-app-layout-<version>.tar.gz holds vibest's mods, layout, themes and keys.json, and the sidebar's update installs it from a release folder: checksum checked, vibest items replaced whole, dropped ones deleted, keys merged keeping the person's, settings.json untouched",
+      "the release asset vibest-herdr-app-layout-<version>.tar.gz holds vibest's mods, layout, themes and keys.json and carries its version, and the sidebar's update installs it from a release folder: checksum checked, vibest items replaced whole, dropped ones deleted, keys merged keeping the person's, settings.json untouched",
     run: async (w) => {
       const root = await workDir(w, "u22-pack")
       const release = path.join(root, `v${buildVersion}`)
@@ -68,15 +66,17 @@ const checks: Array<Check> = [
         JSON.stringify({ "layout:vibest": { "ctrl-tab": "mine.switch" } }),
       )
 
-      const result = await updateMods(filesHost(w, root, home), `file://${root}`)
+      const result = await updateMods(filesHost(w, root, home), buildVersion, `file://${root}`)
 
       expect(result.step === "done", `the update failed: ${result.error}`)
       const mods = await fs.readdir(path.join(home, "mods"))
       const sidebar = await fs.readdir(path.join(home, "mods", "vibest-sidebar"))
+      const footer = await fs.readFile(path.join(home, "mods", "vibest-sidebar-footer", "main.js"), "utf8")
       const keys = JSON.parse(await fs.readFile(path.join(home, "keys.json"), "utf8"))
 
       expect(!mods.includes("vibest-gone") && mods.includes("mine"), `mods after the update: ${mods.join(" ")}`)
       expect(sidebar.includes("main.js") && !sidebar.includes("stale.js"), `the sidebar mod holds ${sidebar.join(" ")}`)
+      expect(footer.includes(`"${buildVersion}"`), `the installed layout does not carry its version ${buildVersion}`)
       expect(
         (await fs.readFile(path.join(home, "settings.json"), "utf8")) === '{"theme":"mine"}',
         "settings.json changed",
@@ -86,11 +86,11 @@ const checks: Array<Check> = [
         `keys.json after the update: ${JSON.stringify(keys)}`,
       )
       await fs.writeFile(path.join(release, "SHA256SUMS"), `${"0".repeat(64)}  ${name}\n`)
-      const refused = await updateMods(filesHost(w, root, home), `file://${root}`)
+      const refused = await updateMods(filesHost(w, root, home), buildVersion, `file://${root}`)
 
       expect(refused.error === "the checksum does not match", `a wrong checksum gave ${refused.step}: ${refused.error}`)
 
-      const missing = await updateMods(filesHost(w, root, home), `file://${path.join(root, "none")}`)
+      const missing = await updateMods(filesHost(w, root, home), buildVersion, `file://${path.join(root, "none")}`)
 
       expect(missing.error === "the download failed", `a missing release gave ${missing.step}: ${missing.error}`)
     },

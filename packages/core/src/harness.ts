@@ -78,8 +78,8 @@ const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
 const setupArgv = (id: string) => ["vibest", "harness", "setup", id]
 
-const tooOld = (id: string, installed: string, { min }: PluginHarness.HarnessVersion) =>
-  `${id} ${installed} is too old (requires >= ${min}). Run ${upgradeArgv(id).join(" ")}`
+const tooOld = (id: string, installed: string, { min, beforeUpdate }: PluginHarness.HarnessVersion) =>
+  `${id} ${installed} is too old (requires >= ${min}). ${beforeUpdate === undefined ? "" : `${beforeUpdate} `}Run ${upgradeArgv(id).join(" ")}`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([

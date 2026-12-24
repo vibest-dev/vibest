@@ -15,8 +15,8 @@ use http_body_util::Full;
 use hyper::{Request, Response, body::Incoming, service::service_fn};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
-use tokio::net::UnixListener;
-use vibest_api::{Client, Error, PROTOCOL, Target, TranscriptQuery, types::*};
+use tokio::{net::UnixListener, runtime::Handle};
+use vibest_api::{Client, Error, Location, PROTOCOL, Socket, Target, TranscriptQuery, types::*};
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("samples.json")).unwrap()
@@ -80,7 +80,7 @@ struct Seen {
 
 type Route = fn(&str, &str) -> (u16, &'static str, String);
 
-/// A fake vibestd: answers each request from `route(method, path)` and records what it was sent.
+/// A fake vibestd: answers each request from `route(method, path with its query)` and records what it was sent.
 async fn fake(route: Route) -> (Client, Arc<Mutex<Vec<Seen>>>) {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let socket: PathBuf = std::env::temp_dir().join(format!(
@@ -100,10 +100,11 @@ async fn fake(route: Route) -> (Client, Arc<Mutex<Vec<Seen>>>) {
                 let service = service_fn(move |request: Request<Incoming>| {
                     let log = log.clone();
                     async move {
-                        let (status, content_type, body) = route(request.method().as_str(), request.uri().path());
+                        let uri = request.uri().to_string();
+                        let (status, content_type, body) = route(request.method().as_str(), &uri);
                         log.lock().unwrap().push(Seen {
                             method: request.method().to_string(),
-                            uri: request.uri().to_string(),
+                            uri,
                             headers: request.headers().clone(),
                         });
                         let response = Response::builder()
@@ -120,7 +121,7 @@ async fn fake(route: Route) -> (Client, Arc<Mutex<Vec<Seen>>>) {
             });
         }
     });
-    (Client::new(socket), seen)
+    (Client::new(Socket::new(socket, Handle::current())), seen)
 }
 
 fn answer(key: &str) -> String {
@@ -128,31 +129,33 @@ fn answer(key: &str) -> String {
 }
 
 #[tokio::test]
-async fn sends_protocol_and_target_headers() {
+async fn sends_protocol_and_target_headers_and_reads_every_page_of_a_listing() {
     let (client, seen) = fake(|method, path| match (method, path) {
         ("GET", "/api/server/ping") => (200, "application/json", answer("GET /api/server/ping")),
-        ("GET", "/api/issue") => (200, "application/json", answer("GET /api/issue")),
+        ("GET", "/api/issue?limit=500") => {
+            let mut first = samples()["answers"]["GET /api/issue"].clone();
+            first["cursor"]["next"] = "next page".into();
+            (200, "application/json", first.to_string())
+        }
+        ("GET", "/api/issue?limit=500&cursor=next%20page") => (200, "application/json", answer("GET /api/issue")),
         _ => (404, "application/json", "{}".into()),
     })
     .await;
     client.server_ping().await.unwrap();
-    let target = Target {
-        environment_id: Some("981fde06-f4b0-4c6f-be1b-ee0aa9d668cc".into()),
-        project_id: Some("prj_000000000001TestTestTestTe".into()),
-    };
-    let issues = client.issue_list(&target, Some("next page")).await.unwrap();
-    assert_eq!(issues.data.len(), 2);
+    let target = Target::project("981fde06-f4b0-4c6f-be1b-ee0aa9d668cc", "prj_000000000001TestTestTestTe");
+    let issues = client.issue_list(&target).await.unwrap();
+    assert_eq!(issues.len(), 4);
 
     let seen = seen.lock().unwrap();
     assert_eq!(seen[0].headers["vibest-protocol"], PROTOCOL);
     assert!(seen[0].headers.get("vibest-environment-id").is_none());
-    assert_eq!(seen[1].uri, "/api/issue?limit=500&cursor=next%20page");
+    assert_eq!(seen.len(), 3);
     assert_eq!(
-        seen[1].headers["vibest-environment-id"],
+        seen[2].headers["vibest-environment-id"],
         "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc"
     );
-    assert_eq!(seen[1].headers["vibest-project-id"], "prj_000000000001TestTestTestTe");
-    assert!(seen[1].headers.get("vibest-session-id").is_none());
+    assert_eq!(seen[2].headers["vibest-project-id"], "prj_000000000001TestTestTestTe");
+    assert!(seen[2].headers.get("vibest-session-id").is_none());
 }
 
 #[tokio::test]
@@ -161,7 +164,7 @@ async fn posts_json_and_reads_transcript_pages() {
         ("POST", "/api/session/ses_000000000001TestTestTestTe/send") => {
             (200, "application/json", answer("POST /api/session/{sessionId}/send"))
         }
-        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/transcript") => {
+        ("GET", "/api/experimental/session/ses_000000000001TestTestTestTe/transcript?after=a1") => {
             let mut page = samples()["answers"]["GET /api/experimental/session/{sessionId}/transcript"].clone();
             let parts = page["messages"][1]["parts"].as_array_mut().unwrap();
             parts.push(serde_json::json!({ "type": "invented", "x": 1 }));
@@ -198,6 +201,37 @@ async fn posts_json_and_reads_transcript_pages() {
 }
 
 #[tokio::test]
+async fn reads_and_finds_files_by_their_place() {
+    let (client, seen) = fake(|_, path| match path {
+        "/api/fs/read?location%5Bfolder%5D=prj_1&path=artifacts%2Fa%20plan.md" => {
+            (200, "application/octet-stream", "# Plan\n".into())
+        }
+        "/api/fs/find?limit=500&location%5Bsession%5D=ses_1&query=plan" => {
+            let entry = serde_json::json!({ "path": "docs/plan.md", "type": "file", "size": 7, "modifiedAt": 1 });
+            let page = serde_json::json!({
+                "data": [entry],
+                "cursor": {},
+                "location": { "directory": "/work", "project": { "id": "prj_1", "directory": "/work" } },
+            });
+            (200, "application/json", page.to_string())
+        }
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let target = Target::environment("981fde06-f4b0-4c6f-be1b-ee0aa9d668cc");
+    let folder = Location::Folder("prj_1".into());
+    let text = client.fs_read(&target, &folder, "artifacts/a plan.md").await.unwrap();
+    assert_eq!(text, "# Plan\n");
+    let worktree = Location::Session("ses_1".into());
+    let found = client.fs_find(&target, &worktree, "plan").await.unwrap();
+    assert_eq!(found[0].path, "docs/plan.md");
+    assert_eq!(
+        seen.lock().unwrap()[1].headers["vibest-environment-id"],
+        "981fde06-f4b0-4c6f-be1b-ee0aa9d668cc"
+    );
+}
+
+#[tokio::test]
 async fn answers_the_error_tag() {
     let (client, _) = fake(|_, _| {
         (
@@ -207,7 +241,7 @@ async fn answers_the_error_tag() {
         )
     })
     .await;
-    match client.session_list(&Target::default(), None).await {
+    match client.session_list(&Target::default()).await {
         Err(Error::Api {
             status, tag, action, ..
         }) => {
@@ -220,9 +254,21 @@ async fn answers_the_error_tag() {
     }
 }
 
+/// The window awaits its calls on GPUI's executor, which knows nothing of tokio.
+#[tokio::test]
+async fn a_call_can_be_awaited_outside_the_runtime_of_its_connection() {
+    let (client, _) = fake(|_, _| (200, "application/json", answer("GET /api/server/ping"))).await;
+    let ping = tokio::task::spawn_blocking(move || {
+        let bare = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        bare.block_on(client.server_ping())
+    });
+    assert_eq!(ping.await.unwrap().unwrap().version, "test");
+}
+
 #[tokio::test]
 async fn a_missing_socket_is_a_connect_error() {
-    let client = Client::new(std::env::temp_dir().join("vibest-api-no-such.sock"));
+    let socket = std::env::temp_dir().join("vibest-api-no-such.sock");
+    let client = Client::new(Socket::new(socket, Handle::current()));
     assert!(matches!(client.server_ping().await, Err(Error::Connect(_))));
 }
 

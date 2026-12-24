@@ -3,6 +3,89 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.6
+
+The web UI and the herdr-app layout now show which agents need you, which finished while you were away, and why one stopped. A new worktree can start at any branch and run a setup command before its agent starts. If you use Pi, check its version before you upgrade.
+
+### New
+
+- **Finished or already seen:** The web UI and the herdr-app layout mark an agent **Needs you** when it waits for your answer, **Done** when it finished and you have not looked yet, and **Error** when it failed. Opening a finished or failed agent, or writing to it, clears the mark in both places. The result of an agent that another agent started normally goes to that agent, so it is not marked for you.
+- **Why an agent stopped:** Until you look at the agent, the project's Overview says that it stopped with an error and why, such as `usage limit reached`. In the web UI, the agent's own page keeps showing the reason until the agent starts on something new.
+- **Used quota:** The sidebar of the web UI (`vibest web`) shows how much of your Claude plan is used, such as `5h 42%` and `7d 13%`, and when a used-up window resets. Claude Code gives these numbers each time an agent finishes a turn. The other coding agents give none.
+- **Start from another branch:** Tell your agent which branch the next agent should start from. It runs `vibest run --worktree-base origin/main -- "<task>"`, which fetches that branch and starts the new worktree there. A local branch, a tag or a commit works too. Without the option, a new worktree starts at the commit your checkout is on, as before. It does not work together with `--worktree`, or in a project of several repositories.
+- **Setup command:** Name a command that runs in each new worktree before its agent starts, for example to install dependencies:
+
+  ```json
+  { "worktree": { "setup": "pnpm install" } }
+  ```
+
+  Put it in `.vibest/vibest.json` in a repository, or in `~/.vibest/vibest.json` for every repository that names none. Only one of them runs, and Vibest does not ask before it runs a repository's command. If the command fails, the agent does not start, and the agent that started it gets the exit code and the last lines of the output.
+
+### Fixed
+
+- On a machine without a coding agent, `vibest` says so first and names the ones it can use. Before, it first offered to install herdr-core. It also finds a coding agent that you installed while Vibest was running.
+- `vibest doctor` no longer reports a coding agent you have not installed as an issue when another one is ready, unless it is your default.
+- When `vibest` is not on your `PATH` after the install, the script prints the line to paste for zsh, bash or fish.
+- Starting an agent in a repository without a commit now says that it has no commit yet.
+- When Claude reaches its usage limit, the agent that gave it the task is told so, with the time the limit resets. Before, it only heard of an API error.
+
+### Upgrade
+
+- **From 0.0.5 or 0.0.4:** Run `vibest upgrade` in your own terminal. Vibest updates its database on the first start; you do nothing. After that, 0.0.5 and older cannot open the database, so you cannot go back. Agents that finished before the upgrade count as seen.
+- **Pi:** Vibest now needs Pi 0.84.3 or newer. Check yours with `pi --version`. If it is older, run `vibest harness upgrade pi` before you upgrade Vibest, and update Node.js before that if it is older than 22.19. With an older Pi no Pi agent starts, and `vibest` and `vibest doctor` tell you what to run. Your sessions are kept.
+- **Other coding agents:** The smallest versions are the same as in 0.0.5: Claude Code 2.1.333, Antigravity 1.5.20 and OpenCode 2.4.5. Vibest now also checks them when you open an earlier session again.
+- **Connected environments:** 0.0.4, 0.0.5 and 0.0.6 connect to each other, so you can upgrade them one at a time: `vibest environment upgrade <name>`. Agents on an environment that is not upgraded yet are shown as before.
+- **herdr-app layout:** With the 0.0.5 layout, click **Update layout** at the bottom of the sidebar after the upgrade. The 0.0.4 layout keeps working but does not offer the update. To get the new one, run:
+
+  ```sh
+  curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.6/vibest-herdr-app-layout-0.0.6.tar.gz | tar -xz -C ~/.config/herdr-app layouts mods themes
+  ```
+
+- **Scripts and HTTP clients:** `vibest ls` and the HTTP API give each session a new optional field `needs`: `answer`, `look` or `null`. `session.run` takes an optional `worktreeBase`, and `session.markSeen` is new. No default changed.
+
+### Breaking changes
+
+- Pi older than 0.84.3 no longer starts, also for sessions you already have. See Upgrade.
+- In `vibest ls`, the HTTP API and the plugin API, `execution.summary` of a failed agent is now the first line of its error, not of its reply. Read the reply with `vibest result <id>`.
+
+## 0.0.5
+
+You can now name an environment instead of typing its UUID, and three more providers can run decision models. Two command-line flags changed: read the breaking changes before you upgrade scripts.
+
+### New
+
+- **Environment names:** Wherever a command takes an environment, use its name: `vibest environment upgrade mini`, `vibest run --environment mini -- "<task>"`. If several environments have that name, vibest asks which one in a terminal and otherwise lists them and changes nothing. UUIDs still work.
+- **Decision models:** Vibest can call the decision models of OpenAI, Google Vertex and Azure OpenAI, besides the ten providers it already knew.
+- **Messages between agents:** A message names the environment of its sender only when it came from another one.
+- **herdr-app layout:** The Automation page lists what runs next first and folds what is finished. The Upgrade button of a machine is one small icon.
+- **Several installs:** When a machine has more than one vibest, `vibest environment upgrade` shows the version of each and a removal command that works there, also for installs that belong to root.
+- **README in Chinese:** See [README.zh-CN.md](https://github.com/vibest-dev/vibest/blob/main/README.zh-CN.md).
+
+### Fixed
+
+- Vibest could send a provider's account ID or resource name as its API key, for example `CLOUDFLARE_ACCOUNT_ID` for Cloudflare Workers AI. It now sends only variables that hold a key.
+- The command that `vibest upgrade` prints when it has no permission to write now works with `sudo`.
+- In the herdr-app layout, **Update layout** works when vibest was installed with bun, or with npm under mise, nvm or fnm.
+
+### Upgrade
+
+- **From 0.0.4:** Run `vibest upgrade` in your own terminal. The database does not change.
+- **Connected environments:** 0.0.4 and 0.0.5 connect to each other, so you can upgrade them one at a time: `vibest environment upgrade <name>`.
+- **herdr-app layout:** The 0.0.4 layout keeps working but does not offer this update. From 0.0.5 on, **Update layout** appears whenever a newer layout is available. To get the new layout this time, run:
+
+  ```sh
+  curl -fsSL https://github.com/vibest-dev/vibest/releases/download/v0.0.5/vibest-herdr-app-layout-0.0.5.tar.gz | tar -xz -C ~/.config/herdr-app layouts mods themes
+  ```
+
+### Breaking changes
+
+- Replace `--environment-id` with `--environment` on every command except `vibest api`.
+- `vibest api` passes values on exactly as you give them. Give absolute paths (`--directory "$PWD/repo"`), and pass `callerEnv` to `vibest api session.run` yourself: `--data '{"callerEnv":{}}'`.
+- `vibest project clone` with `--environment` needs an absolute `--directory`.
+- HTTP clients: a path that is relative or starts with `~` is refused with `InvalidRequest`, and a `vibest-directory` header that is not an absolute path with `InvalidCaller`.
+- Messages from the same environment no longer carry `<environment-id>`. Scripts that read these messages must not expect it.
+- Some key variables that the provider catalog does not list, such as `CLOUDFLARE_API_TOKEN` or `VERCEL_OIDC_TOKEN`, are used only when the provider's `env` in `vibest.json` names them.
+
 ## 0.0.4
 
 Machines are now called environments, and you can connect two of them without SSH. The first `vibest` guides you through setup, `vibest web` opens a web UI, and a message sent with `--steer` reaches a working Claude, Pi or OpenCode agent without stopping it (agy and Grok are still interrupted). Several defaults, commands and JSON fields changed: read the breaking changes before you upgrade scripts or plugins.

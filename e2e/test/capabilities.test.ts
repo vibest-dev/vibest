@@ -61,12 +61,20 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "CFG2",
     "packages/core/test/worktree-location.test.ts, the worktree.directory tests in worktree-group.test.ts and the Pi trust test",
   ],
+  [
+    "CFG4",
+    "packages/core/test/worktree-setup.test.ts, packages/schema/test/config.test.ts and packages/cli/test/integration/sessions/sessions-setup.test.ts",
+  ],
   ["CFG3", "go/cli/config_test.go and the config cases of go/cli/testdata/argv_parity.jsonl"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
   [
     "S89",
     "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
+  ],
+  [
+    "S94",
+    "Git.startCommit in packages/core/test/git.test.ts, worktree-group.test.ts, machines-remote.test.ts and go/cli/core_run_test.go",
   ],
   ["H10", "agent tier"],
   ["H11", "agent tier"],
@@ -80,6 +88,18 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H20", "needs opencode installed"],
   ["H22", "needs opencode installed"],
   ["H21", "agent tier"],
+  [
+    "S91",
+    "apps/vibest-desktop/crates/terminal/tests/{hc,place}.rs and apps/vibest-desktop/crates/app/tests/{terminal,ui}.rs",
+  ],
+  [
+    "H26",
+    "packages/harness-claude/test/plugin.test.ts, packages/plugin-harnesses/test/adapters.test.ts, packages/cli/test/integration/server/subscriptions.test.ts, sessions-limits.test.ts and apps/vibest-web/test/usage.test.tsx",
+  ],
+  [
+    "S92",
+    "packages/core/test/session-needs.test.ts, event-stream.test.ts, packages/state/test/inbox.test.ts, apps/vibest-web/test/agent.test.tsx and apps/vibest-mobile/test/screens.test.tsx",
+  ],
   [
     "H25",
     "packages/core/test/harness-upgrade.test.ts, go/cli/harness_upgrade_test.go and isolated herdr-app acceptance; no check runs a real installer",

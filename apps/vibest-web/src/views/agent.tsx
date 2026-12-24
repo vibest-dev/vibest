@@ -2,12 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
+import { useMarkSeen } from "@vibest/app-api/seen"
 import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
+import { failureOf, relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import {
+  Alert,
+  AlertDescription,
   AlertDialog,
   AlertDialogClose,
   AlertDialogDescription,
@@ -16,6 +19,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
   AlertDialogTrigger,
+  AlertTitle,
   Button,
   ChatFold,
   ChatLine,
@@ -43,6 +47,7 @@ import { Predicate } from "effect"
 import {
   ArchiveIcon,
   BrainIcon,
+  CircleAlertIcon,
   FilePenIcon,
   GitBranchIcon,
   GlobeIcon,
@@ -51,7 +56,7 @@ import {
   SquareIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import type * as React from "react"
 
 import { NotFound, StatusWord } from "./common.tsx"
@@ -255,8 +260,8 @@ function AgentSummary({ card, member }: AgentProps) {
   const snapshot = detail.data?.reply
   const fromGet = snapshot !== undefined && snapshot !== null && snapshot.text !== null ? snapshot.text : null
 
-  const reply =
-    live && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? latestReply(s, undefined))
+  const listed = failureOf(s) === null ? latestReply(s, undefined) : null
+  const reply = live && (snapshot?.endedAt ?? 0) < live.reply.created ? live.reply.reply : (fromGet ?? listed)
 
   const task = detail.data?.session.task ?? s.task
 
@@ -641,6 +646,7 @@ function Conversation({
   title,
   header,
   summary,
+  failure,
   readOnly,
   delegation,
 }: {
@@ -648,16 +654,39 @@ function Conversation({
   title: string
   header: (edits: Edits) => React.ReactNode
   summary: React.ReactNode
+  failure: string | null
   readOnly: boolean
   delegation: Delegation
 }) {
   const chat = useConversation(where, title, readOnly, summary, delegation)
 
+  const footer =
+    failure === null ? (
+      chat.footer
+    ) : (
+      <Stack gap="sm">
+        <Alert variant="error">
+          <CircleAlertIcon />
+          <AlertTitle>Stopped with an error</AlertTitle>
+          {failure === "" ? null : <AlertDescription>{failure}</AlertDescription>}
+        </Alert>
+        {chat.footer}
+      </Stack>
+    )
+
   return (
-    <ChatView footer={chat.footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
+    <ChatView footer={footer} header={header(chat.edits)} onScroll={chat.onScroll} scrollRef={chat.scroller}>
       {chat.body}
     </ChatView>
   )
+}
+
+const pageShown = () => document.visibilityState === "visible"
+
+const onPageShown = (listener: () => void) => {
+  document.addEventListener("visibilitychange", listener)
+
+  return () => document.removeEventListener("visibilitychange", listener)
 }
 
 export function AgentView({
@@ -691,6 +720,8 @@ export function AgentView({
     if (found) rememberProject(projectId)
   }, [found, projectId])
 
+  useMarkSeen(card?.session.session, useSyncExternalStore(onPageShown, pageShown))
+
   if (!found) return note === "" ? <NotFound /> : null
 
   if (!card)
@@ -709,6 +740,7 @@ export function AgentView({
         sessions: found.group.sessions,
         memberOf: (s) => ownerOf(found.group, s.session),
       }}
+      failure={failureOf(card.session.session)}
       key={sessionId}
       readOnly={card.session.session.state === "archived"}
       summary={<AgentSummary card={card} member={member} />}

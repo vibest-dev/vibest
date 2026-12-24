@@ -260,3 +260,67 @@ it.effect("Git.layer makes a list through an alias wait for the same repository'
     assert.deepStrictEqual(calls, ["add", "list"])
   }).pipe(Effect.provide(files)),
 )
+
+it.effect(
+  "Git.addWorktree says that the repository has no commit yet, and keeps git's words for any other failure",
+  () =>
+    Effect.gen(function* () {
+      const repo = yield* tempDirectory("vibest-unborn-")
+
+      const refusalWith = (head: FakeSpawner.Process) => {
+        const { spawner } = FakeSpawner.make((call) => {
+          if (call.args[1] === "worktree") return { exitCode: 128, stderr: "fatal: invalid reference: HEAD" }
+
+          return call.args.includes("--git-common-dir") ? { stdout: repo } : head
+        })
+
+        return Git.Service.use((git) => Effect.flip(git.addWorktree(repo, `${repo}/added`))).pipe(
+          Effect.provide(Git.layer),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        )
+      }
+
+      const unborn = yield* refusalWith({ exitCode: 1 })
+      assert.strictEqual(unborn.message, `${repo} has no commit yet`)
+      assert.strictEqual(unborn.action, "Make one, then run vibest again.")
+      assert.strictEqual((yield* refusalWith({ stdout: "aaaaaaa\n" })).message, "fatal: invalid reference: HEAD")
+    }).pipe(Effect.provide(files), Effect.scoped),
+)
+
+it.effect("Git.startCommit fetches a branch of a remote first and reads a local branch as it is", () =>
+  Effect.gen(function* () {
+    const repo = yield* tempDirectory("vibest-base-")
+
+    const { spawner, calls } = FakeSpawner.make((call) => {
+      const line = call.args.slice(1).join(" ")
+
+      if (line === "remote") return { stdout: "origin\n" }
+
+      if (line === "rev-parse --path-format=absolute --git-common-dir") return { stdout: repo }
+
+      if (line.startsWith("fetch ")) return {}
+
+      if (line.endsWith(" refs/remotes/origin/feat/x^{commit}")) return { stdout: "aaaaaaa\n" }
+
+      return line.endsWith(" main^{commit}") ? { stdout: "bbbbbbb\n" } : { exitCode: 1 }
+    })
+
+    const git = yield* Git.Service.pipe(
+      Effect.provide(Git.layer),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    )
+
+    const fetches = () => calls.filter((call) => call.args[1] === "fetch").map((call) => call.args.slice(2).join(" "))
+
+    assert.strictEqual(yield* git.startCommit(repo, "main"), "bbbbbbb")
+    assert.deepStrictEqual(fetches(), [])
+    assert.strictEqual(yield* git.startCommit(repo, "origin/feat/x"), "aaaaaaa")
+    assert.deepStrictEqual(fetches(), [
+      "--quiet --no-tags --no-write-fetch-head -- origin +refs/heads/feat/x:refs/remotes/origin/feat/x",
+    ])
+    assert.include(
+      (yield* Effect.flip(git.startCommit(repo, "feat/x"))).message,
+      "has no branch or commit feat/x; name a branch of a remote with the remote, such as origin/feat/x",
+    )
+  }).pipe(Effect.provide(files), Effect.scoped),
+)

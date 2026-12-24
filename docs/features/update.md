@@ -43,10 +43,14 @@ any release since 0.0.2-beta.17 ends with the tables of a new one (`packages/cor
 
 ## U5. A usage limit fails the execution
 
-When a harness hits its usage limit, that execution ends failed with failure kind `limit` and, when the harness's
-usage reading reports one, the time the limit resets. The creator gets one notice naming the limit and its reset time.
-Nothing else starts: the same harness process stays in its pane, and the next message to the session resumes it on
+When a harness hits its usage limit, that execution ends failed with failure kind `limit` and, when the harness
+reports one ([H26](harnesses.md#h26-used-quota-and-reset-times)), the time the limit resets: the last one when several windows are used up. The creator gets one notice naming the limit and its reset time.
+Vibest starts nothing else: the same harness process stays in its pane, and the next message to the session resumes it on
 the same harness. Moving the work to another harness or login is the creator's decision, or a plugin's.
+
+Claude Code can go on by itself: on a claude.ai plan it waits in the open session and continues the task after a reset
+less than 24 hours away. That is Claude Code's own setting, "Continue automatically at usage limit" in its `/config`, on
+by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset.
 
 ## U6. Restarting agents onto another vibest
 
@@ -83,7 +87,9 @@ release use this checkout built as `99.0.0`.
 
 `install.sh` installs the newest stable release; when there is none it installs nothing and its message names
 `--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. A first
-install ends with `Run vibest in a Git repository to start.`; one that replaces a version does not print it. Checked by
+install ends with `Run vibest in a Git repository to start.`; one that replaces a version does not print it. While its
+bin folder is not on `PATH`, it prints the line that adds it for the person's zsh, bash or fish and says to open a new
+terminal; it never writes a shell file itself. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.
 
 ## U12. This vibest replaces an older release's vibestd
@@ -163,9 +169,21 @@ later `vibest server restart --yes` restarts that agent if it is eligible (U23).
 Each release carries `vibest-herdr-app-layout-<version>.tar.gz`, listed in its `SHA256SUMS`: vibest's herdr-app mods
 (`mods/vibest-*`), layout (`layouts/vibest.*`), themes (`themes/vibest-*`) and `keys.json`, built from the same
 commit as that release's vibestd, so they send the protocol it accepts. Neither `install.sh`, npm nor `vibest upgrade`
-touches the herdr-app home. When vibestd refuses the mods' protocol, the sidebar notes "The vibest layout needs updating
-to match vibest" and shows an Update layout button in its footer, next to Settings. Clicking it reads `vibest --version`,
-downloads that release's archive and `SHA256SUMS`, checks the checksum, replaces every `vibest-*` mod, `vibest.*`
-layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the archive no longer has and merges the
-archive's `keys.json` keeping the person's bindings; herdr-app reloads the mods. It never touches `settings.json` or
-anything not named vibest. While it runs the button shows progress; a failure shows one short line under it. A first install comes from herdr.dev (`herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout`, the repository vibest-dev/vibest-herdr-app-layout, which each release updates); a copy older than the installed vibest shows the same note and button.
+touches the herdr-app home. The archive's mods carry that release's version; mods built from the repository carry none.
+
+The sidebar shows an Update layout button in its footer, next to Settings, when the running vibestd is newer than the
+installed layout or refuses its protocol. The first is the ordinary case after `vibest upgrade`: the button appears once
+the new vibestd answers, without a restart of herdr-app, and its tooltip names both versions ("Layout 0.0.5, vibest
+0.0.6"). For a refusal the sidebar also notes "The vibest layout needs updating to match vibest". An accepted layout as
+new as vibestd or newer, or one without a version, shows no button. vibestd's version is the one it says itself, in
+`server.ping` or in its refusal; no `vibest` has to be on `PATH`.
+
+Clicking the button downloads the archive and `SHA256SUMS` of the running vibestd's release, checks the checksum,
+replaces every `vibest-*` mod, `vibest.*` layout and `vibest-*` theme in the herdr-app home whole, deletes the ones the
+archive no longer has and merges the archive's `keys.json` keeping the person's bindings; herdr-app reloads the mods. It
+never touches `settings.json` or anything not named vibest. While it runs the button shows progress; a failure shows one
+short line beside it.
+
+A first install comes from herdr.dev (`herdr.dev/layouts/vibest-dev/vibest-herdr-app-layout`, the repository
+vibest-dev/vibest-herdr-app-layout, which each release updates); a copy older than the running vibestd shows the same
+button.

@@ -1,40 +1,43 @@
 //! The herdr-app vibest palettes (crate::theme) as GPUI Kit's light and dark themes, so Kit components draw in the same
-//! colours, whichever mode the system switches to; and the sizes the herdr-app vibest layout uses
-//! (apps/vibest-herdr-app-layout/src/shared/tokens.ts, text-size.ts, metrics.ts).
+//! colours, whichever mode the system switches to; and the sizes the herdr-app vibest layout uses (build.rs).
 
 use std::rc::Rc;
 
 use gpui_kit::component::{Theme as Kit, ThemeConfig, ThemeMode};
-use gpui_kit::{App, Hsla, Window, rgba};
+use gpui_kit::{App, FontWeight, Hsla, Rems, Window, rems, rgba};
 use serde_json::json;
+use vibest_state::model::ThemeColor;
 
+use crate::glass;
 use crate::theme::{DARK, LIGHT, Palette, Rgba};
 
-pub const TITLE: f32 = 18.;
-pub const SECTION: f32 = 13.;
-pub const BODY: f32 = 14.;
-pub const META: f32 = 12.;
+include!(concat!(env!("OUT_DIR"), "/numbers.rs"));
 
-pub const RADIUS: f32 = 8.;
-pub const RADIUS_SMALL: f32 = 4.;
-/// A pane's gap to the window edge and to the pane beside it.
-pub const EDGE: f32 = 6.;
-pub const CARD_INSET_X: f32 = 12.;
-pub const CARD_INSET_Y: f32 = 6.;
-pub const CONTROL_INSET_X: f32 = 8.;
-pub const SECTION_GAP: f32 = 8.;
-pub const CARD_STACK_GAP: f32 = 4.;
-pub const INLINE_GAP: f32 = 8.;
-pub const INLINE_GAP_TIGHT: f32 = 4.;
-pub const ROW_HEIGHT: f32 = 24.;
-pub const TAB_HEIGHT: f32 = 28.;
-pub const HEADING_HEIGHT: f32 = 28.;
-pub const CARD_ROW_HEIGHT: f32 = 36.;
-pub const HIT_BOX: f32 = 24.;
-pub const CHROME_ICON: f32 = 16.;
-pub const INLINE_ICON: f32 = 14.;
-/// The terminal's font, present on every Mac.
-pub const MONO: &str = "Menlo";
+/// Between the window's panes: herdr-app draws a divider within a gap, and adds the two.
+pub const GAP: f32 = PANE_GAP + DIVIDER;
+
+/// The interface's font and the terminal's; assets::fonts has their files.
+pub const SANS: &str = "Geist";
+pub const MONO: &str = "Geist Mono";
+/// The terminal's text size and weight, herdr-app's defaults.
+pub const TERMINAL: f32 = 14.;
+pub const TERMINAL_WEIGHT: FontWeight = FontWeight::MEDIUM;
+/// The file of MONO at TERMINAL_WEIGHT, for its line height and underline: CoreText does not find a bundled font by name.
+pub const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/GeistMono-Medium.ttf");
+
+/// The text size GPUI counts a rem as, without zoom.
+const REM: f32 = 16.;
+
+/// A size of the interface in points, which follows the zoom. In `px`, which does not, stay hairlines, shadows, the
+/// room of the traffic lights and the terminal's text.
+pub fn scaled(points: f32) -> Rems {
+    rems(points / REM)
+}
+
+/// How far the interface is zoomed: what the window measures in pixels is this much more than its points.
+pub fn zoom(window: &Window) -> f32 {
+    f32::from(window.rem_size()) / REM
+}
 
 pub fn color(c: Rgba) -> Hsla {
     rgba(c.0).into()
@@ -47,6 +50,19 @@ pub fn hex(c: &str) -> Hsla {
     ))
 }
 
+/// A colour the shared state names, such as a file kind's.
+pub fn themed(c: ThemeColor, p: &Palette) -> Hsla {
+    color(match c {
+        ThemeColor::Ansi1 => p.ansi[1],
+        ThemeColor::Ansi2 => p.ansi[2],
+        ThemeColor::Ansi3 => p.ansi[3],
+        ThemeColor::Ansi4 => p.ansi[4],
+        ThemeColor::Ansi5 => p.ansi[5],
+        ThemeColor::Ansi6 => p.ansi[6],
+        ThemeColor::Muted => p.muted,
+    })
+}
+
 /// The palette of the mode Kit draws in.
 pub fn palette(cx: &App) -> &'static Palette {
     match Kit::global(cx).is_dark() {
@@ -55,8 +71,8 @@ pub fn palette(cx: &App) -> &'static Palette {
     }
 }
 
-/// Kit's theme file for one mode: palette colours under Kit's keys. Primary buttons are solid ink on paper, as
-/// herdr-app's action pills.
+/// Kit's theme file for one mode: the fonts, and palette colours under Kit's keys. Primary buttons are solid ink on
+/// paper, as herdr-app's action pills.
 pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     let h = |c: Rgba| format!("#{:08x}", c.0);
     let colors = json!({
@@ -96,6 +112,8 @@ pub fn config(p: &Palette, mode: ThemeMode) -> ThemeConfig {
     serde_json::from_value(json!({
         "name": format!("vibest {}", if mode.is_dark() { "dark" } else { "light" }),
         "mode": mode,
+        "font.family": SANS,
+        "mono_font.family": MONO,
         "radius": RADIUS as usize,
         "radius.lg": RADIUS as usize,
         "colors": colors,
@@ -114,6 +132,7 @@ pub fn apply(window: &mut Window, cx: &mut App) {
     window
         .observe_window_appearance(|window, cx| Kit::sync_system_appearance(Some(window), cx))
         .detach();
+    glass::install(window, cx);
 }
 
 /// Switches between light and dark (the settings button).

@@ -39,7 +39,7 @@ const unknown = answers(
 const updated = answers(
   "withFeedIssues",
   (i: { bundle: ProjectBundle; projectId: string; updates: readonly IssueUpdate[] }) =>
-    withFeedIssues(i.bundle, i.projectId, i.updates)?.issues,
+    withFeedIssues(i.bundle, i.projectId, i.updates)?.issues.map(({ issueId, status }) => ({ issueId, status })),
 )
 
 const agents = answers("steadyAgents", (i: { scenario: Scenario; project: string }) =>
@@ -92,7 +92,7 @@ const reading: ProjectBundle = {
 const loaded = loadedBundle(reading, { issues: [issue(1, 1, "todo", [])], info: null, notes: "# Notes" }, 5)
 
 const mini = environmentOf(MINI, "mac-mini", "unreachable", "ssh timed out")
-const vps = environmentOf("vps", "vps", "needs_login", "ssh refused the key")
+const vps = environmentOf("00000000-0000-4000-8000-000000000004", "vps", "needs_login", "ssh refused the key")
 const devbox = environmentOf(DEVBOX, "devbox", "unreachable", "devbox runs an older vibest")
 
 export const panelData = () => [

@@ -32,6 +32,10 @@ export const Execution = Schema.Struct({
 
 export type Execution = typeof Execution.Type
 
+export const Needs = Schema.Literals(["answer", "look"]).annotate({ identifier: "SessionNeeds" })
+
+export type Needs = typeof Needs.Type
+
 export const Info = Schema.Struct({
   ...Ref.fields,
   projectId: ProjectId,
@@ -49,6 +53,10 @@ export const Info = Schema.Struct({
   task: Schema.NullOr(Schema.String),
   execution: Schema.NullOr(Execution),
   state: State,
+  needs: Schema.optional(Schema.NullOr(Needs)).annotateKey({
+    description:
+      "What the session needs from the user: an answer (a permission prompt or an open attention item), a look (it finished and nobody has looked yet) or, when null, nothing. A vibestd that does not keep it leaves it out",
+  }),
   createdAt: Schema.Number,
   activeAt: Schema.Number,
 }).annotate({ identifier: "SessionInfo" })
@@ -167,10 +175,9 @@ const PREVIEW = 120
 const titledSender = (agent: string) => (agent === "" ? "" : `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`)
 
 const sessionHead = (sender: SessionActor) => {
-  const identity = `${sender.sessionId} on ${sender.environmentId}`
   const label = [sender.agent ? `@${titledSender(sender.agent)}` : "", sender.title].filter(Boolean).join(" · ")
 
-  return label ? `Message from ${label} (${identity})` : `Message from ${identity}`
+  return label ? `Message from ${label} (${sender.sessionId})` : `Message from ${sender.sessionId}`
 }
 
 export const senderHead = (sender: Detail["sender"]) => {
@@ -182,7 +189,7 @@ export const senderHead = (sender: Detail["sender"]) => {
     case "plugin":
       return `Message from Vibest · ${sender.plugin}`
     case "unresolved":
-      return `Message from ${sender.sessionId} on ${sender.environmentName ?? "an unknown environment"} (unresolved)`
+      return `Message from ${sender.sessionId} (unresolved)`
     case "session":
       return sessionHead(sender)
   }
@@ -639,6 +646,7 @@ export const RunInput = Schema.Struct({
   agent: Schema.optional(Schema.String),
   callerEnv: Schema.Record(Schema.String, Schema.String),
   runtimeSessionId: Schema.optional(Schema.String),
+  worktreeBase: Schema.optional(Schema.NonEmptyString),
   worktreeSessionId: Schema.optional(Schema.String),
   splitSessionId: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),

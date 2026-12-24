@@ -1,6 +1,6 @@
 //! vibest-model.ts and project-status.ts.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use vibest_api::types::{
     EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionInfo,
 };
@@ -85,14 +85,15 @@ pub fn shown_status(s: &Session) -> AgentStatus {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct TurnReply {
     pub id: String,
     pub created: i64,
     pub reply: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionReply {
     pub environment_id: String,
     pub session_id: String,
@@ -138,6 +139,23 @@ pub fn hc_machine(environment: &EnvironmentInfo) -> Option<String> {
         .clone()
 }
 
+/// Whether another machine has the same name.
+fn shares_name(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> bool {
+    environments
+        .iter()
+        .any(|each| each.environment_id != environment.environment_id && each.name == environment.name)
+}
+
+/// The command that signs in on a machine.
+pub fn login_command(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> String {
+    let name = if shares_name(environments, environment) {
+        environment.environment_id.as_str()
+    } else {
+        environment.name.as_str()
+    };
+    format!("vibest environment login {name}")
+}
+
 pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPlace {
     if state.local_environment_id.as_deref() == Some(environment_id) {
         return EnvironmentPlace {
@@ -157,14 +175,10 @@ pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPl
             machine: None,
         };
     };
-    let duplicate = state
-        .environments
-        .iter()
-        .any(|each| each.environment_id.as_str() != environment_id && each.name.as_str() == environment.name.as_str());
     let name = environment.name.as_str();
     EnvironmentPlace {
         environment_id: environment_id.into(),
-        label: Some(if duplicate {
+        label: Some(if shares_name(&state.environments, environment) {
             format!("{name} ({environment_id})")
         } else {
             name.into()
@@ -173,16 +187,37 @@ pub fn environment_place(state: &Watched, environment_id: &str) -> EnvironmentPl
     }
 }
 
+/// machine-icons.ts detectedKind: what kind of machine an environment is, for its icon.
+pub fn machine_kind(state: &Watched, environment_id: &str) -> EnvironmentInfoKind {
+    if state.local_environment_id.as_deref() == Some(environment_id) {
+        return state.local_kind.unwrap_or(EnvironmentInfoKind::Desktop);
+    }
+    state
+        .environments
+        .iter()
+        .find(|e| e.environment_id.as_str() == environment_id)
+        .and_then(|e| e.kind)
+        .unwrap_or(EnvironmentInfoKind::Server)
+}
+
 pub fn is_connected(environment: &EnvironmentInfo) -> bool {
     environment.status == EnvironmentInfoStatus::Connected
 }
 
-/// Another machine that is not connected now: its rows stay, marked, and cannot be answered.
-pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
-    state
+/// Why another machine is not connected now, None while it is.
+pub fn environment_down(state: &Watched, environment_id: &str) -> Option<String> {
+    let environment = state
         .environments
         .iter()
-        .any(|e| e.environment_id.as_str() == environment_id && !is_connected(e))
+        .find(|e| e.environment_id.as_str() == environment_id && !is_connected(e))?;
+    let status = || environment.status.to_string().replace('_', " ");
+    let why = environment.why.clone();
+    Some(why.unwrap_or_else(|| format!("{} is {}", environment.name.as_str(), status())))
+}
+
+/// Another machine that is not connected now: its rows stay, marked, and cannot be answered.
+pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
+    environment_down(state, environment_id).is_some()
 }
 
 fn rank(status: AgentStatus) -> u8 {
@@ -243,6 +278,19 @@ pub fn status_tone(status: AgentStatus) -> &'static str {
         AgentStatus::Done => "done",
         AgentStatus::Unknown => "unknown",
     }
+}
+
+/// A colour of the terminal theme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeColor {
+    Ansi1,
+    Ansi2,
+    Ansi3,
+    Ansi4,
+    Ansi5,
+    Ansi6,
+    Muted,
 }
 
 pub fn relative_time(at: Option<i64>, now: i64) -> String {

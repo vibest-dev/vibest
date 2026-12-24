@@ -200,6 +200,21 @@ describe("vibest.sock", () => {
         "--worktree takes a prefix",
       )
 
+      const based = yield* Effect.flip(
+        spawner["server.session"]["session.run"]({
+          payload: {
+            agent: "general",
+            callerEnv: {},
+            harness: "pi",
+            prompt: "beside it",
+            worktreeSessionId: id,
+            worktreeBase: "origin/main",
+          },
+        }),
+      )
+
+      assert.include(based.message, "so no new worktree starts")
+
       const refused = yield* Effect.flip(
         spawner["server.session"]["session.run"]({
           payload: {
@@ -728,7 +743,7 @@ describe("vibest.sock", () => {
       const sent = yield* latestSend(launch.sessionId)
       assert.strictEqual(
         sent!.text,
-        `<vibest-agent-message>\n<session-id>${id}</session-id>\n<environment-id>${(yield* Identity.Service).id}</environment-id>\n<message>\nhalf way\n</message>\n</vibest-agent-message>`,
+        `<vibest-agent-message>\n<session-id>${id}</session-id>\n<message>\nhalf way\n</message>\n</vibest-agent-message>`,
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       assert.deepStrictEqual(

@@ -380,6 +380,26 @@ describe("HarnessAdapter", () => {
     }
   })
 
+  it("claude's execution end gives the usage windows Claude Code reports", () => {
+    assert.deepStrictEqual(
+      run(claude.executionEnd!)({
+        type: "execution.end",
+        reply: "done",
+        rateLimits: [
+          { kind: "five_hour", percentUsed: 100, resetsAt: "2026-12-24T03:00:00Z" },
+          { kind: "seven_day", percentUsed: 12.5 },
+        ],
+      }),
+      {
+        reply: "done",
+        limits: [
+          { window: "5h", percent: 100, status: "limited", resetAt: Date.parse("2026-12-24T03:00:00Z") },
+          { window: "7d", percent: 12.5, status: "available", resetAt: null },
+        ],
+      },
+    )
+  })
+
   it("claude and pi read a typed prompt and a taken batch's report as the execution it started", () => {
     for (const prompt of [ADAPTERS.claude.prompt!, ADAPTERS.pi.prompt!]) {
       assert.deepStrictEqual(prompt({ type: "input", text: "look here" }), { text: "look here" })

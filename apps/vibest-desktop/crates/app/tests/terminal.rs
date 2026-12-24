@@ -1,0 +1,227 @@
+//! The terminal view attached to a core on the other end of a socket pair: no hc, no real socket path.
+
+#[path = "../../terminal/tests/fake_core/mod.rs"]
+mod fake_core;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use fake_core::FakeCore;
+use gpui_kit::base::Root;
+use gpui_kit::{
+    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window,
+    div, px, size,
+};
+use serde_json::json;
+use vibest_desktop::terminal::{self, TerminalView};
+use vibest_terminal::hc;
+
+const CHANNEL: u32 = 7;
+
+struct Pane(Option<Entity<TerminalView>>);
+
+impl Render for Pane {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().children(self.0.clone())
+    }
+}
+
+/// Lets the core's threads and the view's clock run until `done`.
+fn until(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done(cx) {
+        assert!(Instant::now() < deadline, "the terminal never got there");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.run_until_parked();
+    }
+}
+
+fn next(core: &FakeCore, wanted: u8) -> Vec<u8> {
+    loop {
+        let (channel, kind, payload) = core.received();
+        assert_eq!(channel, CHANNEL);
+        if kind == wanted {
+            return payload;
+        }
+    }
+}
+
+fn first_row(view: &TerminalView) -> String {
+    let rows = view.text_rows(0, 1).rows;
+    rows.iter()
+        .flat_map(|row| &row.cells)
+        .map(|c| c.text.as_str())
+        .collect()
+}
+
+/// A window with an attached, focused terminal.
+fn attached(cx: &mut TestAppContext) -> (FakeCore, Entity<Pane>, &mut VisualTestContext) {
+    cx.executor().allow_parking();
+    let (core, fake) = FakeCore::open(&["automatic_input"], |request| {
+        assert_eq!(request["method"], "terminal.attach");
+        assert_eq!(request["params"]["terminal"], "t1");
+        Ok(json!({"channel": CHANNEL, "automatic_input": true, "terminal": {"title": "zsh"}}))
+    });
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        terminal::init(cx);
+    });
+    let mut pane = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| TerminalView::attach_with_mode(core, "t1".into(), (80, 24), true, cx));
+        view.read(cx).focus_handle().clone().focus(window, cx);
+        let root = cx.new(|_| Pane(Some(view)));
+        pane = Some(root.clone());
+        Root::new(root, window, cx)
+    });
+    let pane = pane.unwrap();
+    let title =
+        |cx: &mut VisualTestContext| pane.read_with(cx, |pane, cx| pane.0.as_ref().unwrap().read(cx).title == "zsh");
+    until(cx, title);
+    (fake, pane, cx)
+}
+
+#[gpui_kit::test]
+fn bytes_from_the_core_become_cells_and_keys_go_back(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    core.send(CHANNEL, hc::DATA, "\x1b[31mhello\x1b[0m 世界".as_bytes());
+    until(cx, |cx| {
+        view.read_with(cx, |view, _| first_row(view).starts_with("hello 世界"))
+    });
+    assert_eq!(next(&core, hc::CREDIT), 21u32.to_le_bytes());
+
+    for (keys, bytes) in [
+        ("x", "x"),
+        ("enter", "\r"),
+        ("escape", "\x1b"),
+        ("tab", "\t"),
+        ("shift-tab", "\x1b[Z"),
+        ("ctrl-c", "\x03"),
+        ("alt-b", "\x1bb"),
+        ("alt-left", "\x1bb"),
+        ("cmd-left", "\x01"),
+        ("cmd-backspace", "\x15"),
+        ("ctrl-v", "\x16"),
+    ] {
+        cx.simulate_keystrokes(keys);
+        assert_eq!(String::from_utf8(next(&core, hc::DATA)).unwrap(), bytes, "{keys}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_programs_question_is_answered_apart_from_typing(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    // A 1x1 kitty image whose program asks whether it arrived.
+    core.send(
+        CHANNEL,
+        hc::DATA,
+        concat!(
+            "ready\r\n\x1b_Ga=T,f=100,i=7,q=0;",
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+            "\x1b\\"
+        )
+        .as_bytes(),
+    );
+    until(cx, |cx| {
+        view.read_with(cx, |view, _| first_row(view).starts_with("ready"))
+    });
+    let answer = String::from_utf8(next(&core, hc::AUTOMATIC_INPUT)).unwrap();
+    assert!(answer.contains("i=7") && answer.contains("OK"), "{answer:?}");
+}
+
+#[gpui_kit::test]
+fn a_resized_pane_resizes_the_terminal_and_a_closed_one_detaches(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let resized = |width: f32, height: f32| {
+        cx.simulate_resize(size(px(width), px(height)));
+        cx.run_until_parked();
+        let grid = next(&core, hc::RESIZE);
+        (
+            u16::from_le_bytes([grid[0], grid[1]]),
+            u16::from_le_bytes([grid[2], grid[3]]),
+        )
+    };
+    let (large, small) = (resized(960., 640.), resized(480., 320.));
+    assert!(small.0 < large.0 && small.1 < large.1, "{small:?} {large:?}");
+
+    pane.update(cx, |pane, cx| {
+        pane.0 = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|_, _| {});
+    assert!(next(&core, hc::CLOSE).is_empty());
+}
+
+#[gpui_kit::test]
+fn a_pane_that_goes_while_its_terminal_attaches_leaves_no_viewer(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let asked = Arc::new(AtomicBool::new(false));
+    let seen = asked.clone();
+    let (core, fake) = FakeCore::open(&[], move |_| {
+        seen.store(true, Ordering::Relaxed);
+        Ok(json!({"channel": CHANNEL}))
+    });
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        terminal::init(cx);
+    });
+    let (pane, cx) = cx.add_window_view(|_, _| Pane(None));
+    pane.update(cx, |pane, cx| {
+        let view =
+            |cx: &mut Context<TerminalView>| TerminalView::attach_with_mode(core, "t1".into(), (80, 24), true, cx);
+        pane.0 = Some(cx.new(view));
+        cx.notify();
+    });
+    while !asked.load(Ordering::Relaxed) {
+        assert!(cx.executor().tick(), "the view never asks for its terminal");
+    }
+    pane.update(cx, |pane, cx| {
+        pane.0 = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(next(&fake, hc::CLOSE).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_last_screen_stays_until_the_terminal_is_back(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    let shows =
+        |cx: &mut VisualTestContext, text: &str| view.read_with(cx, |view, _| first_row(view).starts_with(text));
+    let lost = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.lost);
+    core.send(CHANNEL, hc::DATA, b"before");
+    until(cx, |cx| shows(cx, "before"));
+    drop(core);
+    until(cx, lost);
+
+    let refusal = json!({"code": -32000, "message": "mini is away", "data": {"kind": "unavailable"}});
+    let (away, _fake) = FakeCore::open(&[], move |_| Err(refusal.clone()));
+    view.update(cx, |view, cx| view.reattach(away, cx));
+    until(cx, lost);
+    assert!(shows(cx, "before"));
+
+    let (back, fake) = FakeCore::open(&[], |_| Ok(json!({"channel": CHANNEL})));
+    view.update(cx, |view, cx| view.reattach(back, cx));
+    until(cx, |cx| view.read_with(cx, |view, _| view.is_attached()));
+    fake.send(CHANNEL, hc::DATA, b"after");
+    until(cx, |cx| shows(cx, "after"));
+}
+
+#[gpui_kit::test]
+fn find_opens_over_the_terminal_and_escape_gives_the_keys_back(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    cx.simulate_keystrokes("cmd-f");
+    assert!(cx.debug_bounds("find-bar").is_some());
+    assert!(view.update_in(cx, |view, window, _| !view.focus_handle().is_focused(window)));
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("find-bar").is_none());
+    cx.simulate_keystrokes("x");
+    assert_eq!(next(&core, hc::DATA), b"x");
+}

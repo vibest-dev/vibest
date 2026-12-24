@@ -1,10 +1,12 @@
 //! harness-list.ts.
 
+use serde::Deserialize;
 use vibest_api::types::{HarnessInfo, HarnessStatus};
 
 use crate::model::{Watched, cannot_watch, is_connected};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Availability {
     Available,
     Missing,
@@ -23,9 +25,20 @@ impl Availability {
             Availability::Plugin => "plugin",
         }
     }
+
+    /// Why the harness cannot start.
+    pub fn problem(self) -> Option<&'static str> {
+        match self {
+            Availability::Available => None,
+            Availability::Missing => Some("Not installed"),
+            Availability::Outdated => Some("Needs an update"),
+            Availability::Setup => Some("Needs setup"),
+            Availability::Plugin => Some("Plugin isn't working"),
+        }
+    }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Harness {
     pub id: String,
     pub availability: Availability,

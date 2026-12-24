@@ -134,7 +134,7 @@ const home = Effect.gen(function* () {
 }).pipe(Effect.provide(services), Effect.orDie)
 
 describe("subscription polls and the usage list over fake CLIs", () => {
-  it.effect("Claude reports its login with no usage limits", () =>
+  it.effect("Claude's login keeps the usage limits its sessions report, and Pi's its own", () =>
     Effect.gen(function* () {
       const dir = yield* home
 
@@ -192,7 +192,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           row.limits[0]?.percent,
         ]),
         [
-          ["claude", "", "subscription", "max", undefined, undefined],
+          ["claude", "", "subscription", "max", undefined, 1],
           ["pi", "anthropic", "none", undefined, undefined, undefined],
           ["pi", "custom-proxy", "none", undefined, undefined, undefined],
           ["pi", "example-proxy", "api_key", undefined, undefined, 7],
@@ -211,7 +211,7 @@ describe("subscription polls and the usage list over fake CLIs", () => {
     }).pipe(Effect.provide(services)),
   )
 
-  it.effect("a poll reports no usage limits and replaces a plugin's limits; a hung CLI keeps the last limits", () =>
+  it.effect("limits last until their reset or until Claude is on no plan; a hung CLI keeps them", () =>
     Effect.gen(function* () {
       const dir = yield* home
 
@@ -226,25 +226,32 @@ describe("subscription polls and the usage list over fake CLIs", () => {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
             harness: "claude",
-            limits: [{ window: "5h", percent: 1, status: "available", resetAt: 5 }],
+            limits: [
+              { window: "5h", percent: 1, status: "available", resetAt: 5 },
+              { window: "7d", percent: 2, status: "available", resetAt: 9 },
+            ],
           })
           yield* subs.poll
+          yield* TestClock.adjust(5)
 
           return yield* subs.list
         }),
       )
 
-      assert.deepStrictEqual(listed.find((row) => row.harness === "claude")?.limits, [])
+      assert.deepStrictEqual(
+        listed.find((row) => row.harness === "claude")?.limits.map((limit) => limit.window),
+        ["7d"],
+      )
       assert.strictEqual(listed.find((row) => row.harness === "claude")?.error, undefined)
       assert.notInclude(JSON.stringify({ logs: fresh.logs, listed }), CLAUDE_SECRET)
 
-      const denied = fakeEnvironment({
+      const keyed = fakeEnvironment({
         installed: ["claude"],
         home: dir,
-        commands: { "claude auth status --json": claudeStatus },
+        commands: { "claude auth status --json": JSON.stringify({ loggedIn: true, authMethod: "api_key" }) },
       })
 
-      const kept = yield* denied.provide(
+      const dropped = yield* keyed.provide(
         Effect.gen(function* () {
           const subs = yield* Subscriptions.Service
           yield* subs.report({
@@ -257,10 +264,8 @@ describe("subscription polls and the usage list over fake CLIs", () => {
         }),
       )
 
-      assert.strictEqual(kept.error, undefined)
-      assert.deepStrictEqual(kept.limits, [])
-      assert.strictEqual(kept.account.plan, "max")
-      assert.notInclude(JSON.stringify(kept) + JSON.stringify(denied.logs), CLAUDE_SECRET)
+      assert.strictEqual(dropped.account.type, "api_key")
+      assert.deepStrictEqual(dropped.limits, [])
 
       const hung = fakeEnvironment({
         installed: ["claude"],

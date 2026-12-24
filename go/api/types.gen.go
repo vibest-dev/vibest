@@ -120,6 +120,7 @@ var EndpointSessionGet = Endpoint{ID: "session.get", Method: "GET", Path: "/api/
 var EndpointSessionArchive = Endpoint{ID: "session.archive", Method: "POST", Path: "/api/session/{sessionId}/archive", SSE: false, JSON: true}
 var EndpointSessionHandoff = Endpoint{ID: "session.handoff", Method: "POST", Path: "/api/session/{sessionId}/handoff", SSE: false, JSON: true}
 var EndpointSessionInterrupt = Endpoint{ID: "session.interrupt", Method: "POST", Path: "/api/session/{sessionId}/interrupt", SSE: false, JSON: true}
+var EndpointSessionMarkSeen = Endpoint{ID: "session.markSeen", Method: "POST", Path: "/api/session/{sessionId}/mark-seen", SSE: false, JSON: true}
 var EndpointSessionRead = Endpoint{ID: "session.read", Method: "GET", Path: "/api/session/{sessionId}/read", SSE: false, JSON: true}
 var EndpointSessionSend = Endpoint{ID: "session.send", Method: "POST", Path: "/api/session/{sessionId}/send", SSE: false, JSON: true}
 var EndpointSessionStop = Endpoint{ID: "session.stop", Method: "POST", Path: "/api/session/{sessionId}/stop", SSE: false, JSON: true}
@@ -241,6 +242,7 @@ var AllEndpoints = []Endpoint{
 	EndpointSessionArchive,
 	EndpointSessionHandoff,
 	EndpointSessionInterrupt,
+	EndpointSessionMarkSeen,
 	EndpointSessionRead,
 	EndpointSessionSend,
 	EndpointSessionStop,
@@ -345,6 +347,7 @@ var RouteSessionGet = Route[SessionGetResponse]{EndpointSessionGet}
 var RouteSessionArchive = Route[SessionArchiveResponse]{EndpointSessionArchive}
 var RouteSessionHandoff = Route[SessionHandoffResponse]{EndpointSessionHandoff}
 var RouteSessionInterrupt = Route[SessionInterruptResponse]{EndpointSessionInterrupt}
+var RouteSessionMarkSeen = Route[SessionMarkSeenResponse]{EndpointSessionMarkSeen}
 var RouteSessionRead = Route[SessionReadResponse]{EndpointSessionRead}
 var RouteSessionSend = Route[SessionSendResponse]{EndpointSessionSend}
 var RouteSessionStop = Route[SessionStopResponse]{EndpointSessionStop}
@@ -544,6 +547,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteSessionHandoff.Decode(data)
 	case "session.interrupt":
 		return true, RouteSessionInterrupt.Decode(data)
+	case "session.markSeen":
+		return true, RouteSessionMarkSeen.Decode(data)
 	case "session.read":
 		return true, RouteSessionRead.Decode(data)
 	case "session.send":
@@ -7330,6 +7335,7 @@ type SessionInfo struct {
 	Task            *string              `json:"task" vibest:"nullable"`
 	Execution       *SessionExecution    `json:"execution" vibest:"nullable"`
 	State           SessionState         `json:"state"`
+	Needs           *SessionNeeds        `json:"needs,omitzero"`
 	CreatedAt       Float                `json:"createdAt"`
 	ActiveAt        Float                `json:"activeAt"`
 }
@@ -7442,6 +7448,19 @@ func (v SessionLog) MarshalJSON() ([]byte, error) {
 }
 
 func (v *SessionLog) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionNeeds string
+
+const SessionNeedsAnswer SessionNeeds = "answer"
+const SessionNeedsLook SessionNeeds = "look"
+
+func (v SessionNeeds) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionNeeds", variants: []string{"answer", "look"}}
+}
+
+func (v *SessionNeeds) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -7639,6 +7658,7 @@ type SessionRunInput struct {
 	Agent             *string                    `json:"agent,omitzero"`
 	CallerEnv         map[string]string          `json:"callerEnv"`
 	RuntimeSessionId  *string                    `json:"runtimeSessionId,omitzero"`
+	WorktreeBase      *string                    `json:"worktreeBase,omitzero"`
 	WorktreeSessionId *string                    `json:"worktreeSessionId,omitzero"`
 	SplitSessionId    *string                    `json:"splitSessionId,omitzero"`
 	Runtime           *string                    `json:"runtime,omitzero"`
@@ -11914,6 +11934,8 @@ type SessionHandoffRequest = SessionHandoffInput
 type SessionHandoffResponse = SessionAck
 
 type SessionInterruptResponse = SessionAck
+
+type SessionMarkSeenResponse = SessionAck
 
 type SessionReadQuery struct {
 	Lines *string `json:"lines,omitzero"`

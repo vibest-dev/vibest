@@ -128,6 +128,10 @@ export const Renamed = Event.durable({
 
 export type Renamed = Event.Payload<typeof Renamed>
 
+export const Seen = Event.durable({ type: "session.seen", ...options, schema: Base })
+
+export type Seen = Event.Payload<typeof Seen>
+
 const directoryChanged = { ...Base, directory: Text }
 
 export const DirectoryChanged = Event.durable({
@@ -504,6 +508,7 @@ export const Durable = Event.inventory(
   Created,
   HandedOff,
   Renamed,
+  Seen,
   DirectoryChanged,
   Archived,
   Linked,

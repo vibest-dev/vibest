@@ -133,6 +133,18 @@ describe("harness minimum version", () => {
     },
   )
 
+  it.effect("says what to do before the update", () => {
+    const w = world({ ...versioned, version: { min: "1.5.0", beforeUpdate: "Update Node.js first." } })
+    w.install("1.4.9")
+
+    return Effect.gen(function* () {
+      assert.strictEqual(
+        (yield* Effect.flip(startable("versioned", null))).message,
+        "versioned 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade versioned",
+      )
+    }).pipe(Effect.provide(w.layer))
+  })
+
   it.effect("announces a harness outdated since vibestd started once an upgrade makes it available", () => {
     const w = world()
     w.install("1.4.9")

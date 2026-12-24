@@ -1,16 +1,41 @@
-//! A pure port of `@vibest/state` (packages/state): the event.subscribe reducer, its model, project grouping, agent
-//! cards, the Overview focus, project marks and harness lists, with no GPUI and no IO. Wire values are the generated
-//! `vibest_api::types`. packages/state/fixtures/*.json, computed by the TypeScript code, are its tests
-//! (tests/fixtures.rs): both implementations must compute the same projections.
+//! A pure port of `@vibest/state` (packages/state) with no GPUI and no IO: the event.subscribe reducer with its model,
+//! project grouping, agent cards, the Overview focus, project marks and harness lists, and the logic behind each page,
+//! a module for each file there. Wire values are the generated `vibest_api::types`. packages/state/fixtures/*.json and
+//! fixtures/logic/*.json, computed by the TypeScript code, are its tests (tests/fixtures.rs, tests/logic): both
+//! implementations must give the same answers.
 //!
 //! Not ported, as only herdr-app uses them: the published view strings (`published`, `viewOf`, `placed`, `kindsOf`),
-//! mark choices (`chosenMark`) and project favicons.
+//! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
 
+pub mod attention;
+pub mod automations;
+pub mod branch;
+pub mod changes;
+pub mod confirm_text;
+mod cron_text;
+pub mod file_meta;
 pub mod focus;
+pub mod git_refs;
 pub mod groups;
 pub mod harness;
+pub mod issues;
+pub mod library;
+pub mod machine_links;
 pub mod mark;
 pub mod model;
+pub mod panel_data;
+pub mod panel_state;
+pub mod panel_tabs;
+pub mod project_card;
+pub mod project_page;
+pub mod project_tabs;
+pub mod pulls;
+pub mod split_layout;
+pub mod start;
+pub mod switcher;
+pub mod terminal_tabs;
 pub mod watch;
+pub mod worktrees;
+pub mod zoom;
 
 pub use model::*;

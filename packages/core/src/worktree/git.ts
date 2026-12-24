@@ -14,6 +14,7 @@ export const GIT_CONCURRENCY = 16
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   args: Schema.Array(Schema.String),
   message: Schema.String,
+  action: Schema.optionalKey(Schema.String),
 }) {}
 
 const SHA = /^[0-9a-f]{7,64}$/
@@ -47,6 +48,7 @@ export interface Interface {
   readonly clone: (url: string, dest: string) => Stream.Stream<string, GitError>
   readonly addWorktree: (root: string, path: string, commit?: string) => Effect.Effect<void, GitError>
   readonly head: (dir: string) => Effect.Effect<string, GitError>
+  readonly startCommit: (root: string, base: string) => Effect.Effect<string, GitError>
   readonly hasCommit: (dir: string, commit: string) => Effect.Effect<boolean>
   readonly removeWorktree: (root: string, path: string) => Effect.Effect<void, GitError>
   readonly linkedWorktrees: (root: string) => Effect.Effect<ReadonlyArray<string>, GitError>
@@ -70,6 +72,8 @@ export const layer = Layer.effect(
       gitSemaphore.withPermits(1)(
         Host.capture("git", ["--no-optional-locks", ...args], {
           cwd,
+          env: { GIT_TERMINAL_PROMPT: "0" },
+          extendEnv: true,
           ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
         }).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -237,9 +241,54 @@ export const layer = Layer.effect(
         git(root, "worktree", "add", "--detach", worktree, ...(commit === undefined ? [] : [commit])).pipe(
           Effect.asVoid,
           oneWorktreeChangeAtATime(root),
+          Effect.catchTag("GitError", (e) =>
+            Effect.flatMap(tryGit(root, "rev-parse", "--verify", "--quiet", "HEAD"), (head) =>
+              Effect.fail(
+                head === undefined
+                  ? new GitError({
+                      args: e.args,
+                      message: `${root} has no commit yet`,
+                      action: "Make one, then run vibest again.",
+                    })
+                  : e,
+              ),
+            ),
+          ),
         ),
       ),
       head: Effect.fn("Git.head")((dir) => git(dir, "rev-parse", "HEAD")),
+      startCommit: Effect.fn("Git.startCommit")(function* (root, base) {
+        const [remote] = (yield* git(root, "remote"))
+          .split("\n")
+          .filter((name) => name !== "" && base.startsWith(`${name}/`))
+          .sort((a, b) => b.length - a.length)
+
+        const revision = remote === undefined ? base : `refs/remotes/${base}`
+
+        if (remote !== undefined)
+          yield* git(
+            root,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--",
+            remote,
+            `+refs/heads/${base.slice(remote.length + 1)}:${revision}`,
+          ).pipe(oneWorktreeChangeAtATime(root))
+
+        const args = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`]
+
+        return yield* git(root, ...args).pipe(
+          Effect.mapError(
+            () =>
+              new GitError({
+                args,
+                message: `${root} has no branch or commit ${base}; name a branch of a remote with the remote, such as origin/${base}`,
+              }),
+          ),
+        )
+      }),
       hasCommit: Effect.fn("Git.hasCommit")((dir, commit) =>
         SHA.test(commit)
           ? git(dir, "cat-file", "-e", `${commit}^{commit}`).pipe(

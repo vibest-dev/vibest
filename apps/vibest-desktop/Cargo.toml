@@ -1,9 +1,14 @@
 [workspace]
+exclude = ["vendor"]
 resolver = "3"
-members = ["crates/api", "crates/app", "crates/state"]
+members = ["crates/api", "crates/app", "crates/ghostty-sys", "crates/state", "crates/terminal"]
 
 [workspace.package]
 edition = "2024"
 license = "Apache-2.0"
 publish = false
 rust-version = "1.100.1"
+
+# GPUI's Metal renderer with frosted glass: vendor/gpui_platform_apple/VIBEST.md.
+[patch.crates-io]
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }

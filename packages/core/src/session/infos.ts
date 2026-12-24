@@ -44,7 +44,7 @@ const executionOf = (row: SessionRow): SessionSchema.Execution | null => {
     : {
         executionId: last.id,
         outcome: last.outcome,
-        summary: Text.firstLine(last.reply?.trim() ?? ""),
+        summary: Text.firstLine(last.failure?.message.trim() || last.reply?.trim() || ""),
         endedAt: last.endedAt,
       }
 }
@@ -59,6 +59,14 @@ export const stateOf = (row: SessionRow, waiting: boolean): SessionSchema.State 
         : row.process?.endReason === "stopped"
           ? "stopped"
           : "open"
+
+export const needsOf = (row: SessionRow): SessionSchema.Needs | null => {
+  if (archived(row)) return null
+
+  if (row.status === "blocked" || row.asks) return "answer"
+
+  return row.needsLook && row.openExecution === null ? "look" : null
+}
 
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
@@ -165,6 +173,7 @@ export const make = Effect.gen(function* () {
                 task: taskOf(briefs.get(row.id)?.task ?? null),
                 execution: executionOf(row),
                 state: stateOf(row, waiting.has(row.id)),
+                needs: needsOf(row),
                 createdAt: row.createdAt,
                 activeAt: row.lastActiveAt,
               }
