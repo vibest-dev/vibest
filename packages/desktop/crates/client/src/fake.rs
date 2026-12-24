@@ -159,8 +159,8 @@ impl FakeVibestd {
     }
 
     /// A state fixture's inventory, lists, issues and attention, any `answers` it adds, and its events on one stream that
-    /// stays open; a fixture with no events is a vibestd that is not running. An event of its `after` that the client cannot
-    /// read is a panic: it would end the stream without a word.
+    /// stays open; a fixture with no events is a vibestd that is not running. An event of its `after` that the client
+    /// cannot read is a panic: it would end the stream without a word.
     pub fn from_state_fixture(fixture: &Value) -> Self {
         let none = page(&json!([]));
         let mut answers: HashMap<String, Value> = HashMap::from([
