@@ -114,6 +114,7 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
         .radius(RADIUS)
         .hover_fill(p.hover)
         .label(words)
+        .focusable(true)
         .help(format!("Copy {label}"))
         .child(text(words).font(BODY).color(tone).truncate().shrink().min_w(0.0))
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.as_str()))

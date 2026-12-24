@@ -344,6 +344,7 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
         .radius(RADIUS)
         .hover_fill(hover_fill(p))
         .expanded(!group.folded)
+        .focusable(true)
         .children((!is_board).then(|| chevron(!group.folded, p)))
         .child(status_icon(group.status, CHROME_ICON, p))
         .child(text(issue_label(group.status)).font(BODY_MEDIUM).color(p.foreground))

@@ -236,13 +236,17 @@ fn image(shown: &Shown, p: &Palette) -> El {
     }
     // As large as it is, unless there is less room.
     let [wide, high] = image.intrinsic_size().unwrap_or_default();
-    page.label("Open image").role("button").on_press(picture::open).child(
-        el().w_full()
-            .h_full()
-            .max_w(wide)
-            .max_h(high)
-            .pixels_fit(image.pixels(), SurfaceFit::Fit),
-    )
+    page.label("Open image")
+        .role("button")
+        .focusable(true)
+        .on_press(picture::open)
+        .child(
+            el().w_full()
+                .h_full()
+                .max_w(wide)
+                .max_h(high)
+                .pixels_fit(image.pixels(), SurfaceFit::Fit),
+        )
 }
 
 /// The language of a file for the code view, by its name.

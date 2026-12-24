@@ -138,7 +138,8 @@ impl Cores {
                     Fix::Start | Fix::Update => Ok(wrote),
                 }
             })
-            .await?;
+            .await
+            .map_err(reason)?;
             cores.version().await.map_err(|refusal| refusal.why)
         }))
     }
@@ -200,6 +201,16 @@ impl Cores {
     }
 }
 
+/// Why `hc` failed, and what it advises: it writes them as JSON, for its output is no terminal.
+fn reason(wrote: String) -> String {
+    let said = wrote.lines().find_map(|line| {
+        let said: Value = serde_json::from_str(line).ok()?;
+        let (message, hint) = (said["error"]["message"].as_str()?, said["error"]["hint"].as_str()?);
+        Some(format!("{message}\n{hint}"))
+    });
+    said.unwrap_or(wrote)
+}
+
 /// Whether the shell that would start herdr-core finds it now. The shell itself is asked only once, for it is slow to
 /// start and a missing core is looked for again and again.
 fn is_installed(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> bool {
@@ -240,6 +251,13 @@ mod tests {
         assert_eq!(newest(&named).await, Ok("0.1.23".into()));
         let offline = exec(json!({ "words": ["curl"], "code": 6, "stderr": "Could not resolve host" }));
         assert_eq!(newest(&offline).await, Err("Could not resolve host".into()));
+    }
+
+    #[test]
+    fn a_failure_of_herdr_core_is_told_in_its_words() {
+        let wrote = r#"{"error":{"hint":"check your connection","kind":"unavailable","message":"cannot download it"}}"#;
+        assert_eq!(reason(wrote.into()), "cannot download it\ncheck your connection");
+        assert_eq!(reason("sh: hc: not found".into()), "sh: hc: not found");
     }
 
     #[tokio::test]
