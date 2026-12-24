@@ -145,6 +145,7 @@ fn header(app: &App, cx: &mut Cx<App>) -> El {
 /// A row of the sidebar; `on` while it is the one on screen.
 fn line(on: bool, p: &Palette) -> El {
     let line = row()
+        .focusable(true)
         .focus_selected(on)
         .h(ROW)
         .mx(SIDE)
