@@ -20,19 +20,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
-use vibest_state::chat::Chat;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry, session_tab_key};
 use vibest_state::split_layout::{SplitLayout, Splits};
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
 
-use crate::conversation::Conversation;
+use crate::conversation::{Conversation, Readable};
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
@@ -119,8 +118,10 @@ pub struct Store {
     resets: Option<(i64, Task<()>)>,
     /// What the views keep in state.json, by name.
     kept: Saved,
-    /// The conversations that can be shown, by the key of their session's tab.
+    /// The conversations that were shown, by the key of their session's tab.
     conversations: HashMap<String, Entity<Conversation>>,
+    /// The sessions whose conversation vibestd could read, by the key of their tab.
+    readable: HashSet<String>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -155,6 +156,7 @@ impl Store {
             resets: None,
             kept: Saved::new(),
             conversations: HashMap::new(),
+            readable: HashSet::new(),
         };
         store.derive();
         store
@@ -247,6 +249,16 @@ impl Store {
     }
 
     pub fn set(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
+        let sessions = &snapshot.state.sessions;
+        let listed = |key: &String| {
+            sessions
+                .iter()
+                .any(|s| session_tab_key(s.environment_id(), s.id()) == *key)
+        };
+        self.conversations.retain(|key, _| listed(key));
+        for conversation in self.conversations.values() {
+            conversation.update(cx, |conversation, cx| conversation.hear(&snapshot, cx));
+        }
         self.snapshot = snapshot;
         self.derive();
         self.follow(cx);
@@ -443,31 +455,46 @@ impl Store {
         layout.recent().find_map(|pane| session_of(group, pane))
     }
 
-    pub fn set_chats(&mut self, chats: HashMap<String, Chat>, cx: &mut Context<Self>) {
-        let chats = chats.into_iter();
-        self.conversations = chats
-            .map(|(tab, chat)| (tab, cx.new(|_| Conversation::new(chat))))
-            .collect();
-        cx.notify();
-    }
-
     pub fn conversation(&self, pane: &str) -> Option<&Entity<Conversation>> {
         self.conversations.get(pane)
     }
 
-    /// Whether a session's pane shows its conversation, as it does until the person chose its terminal.
-    pub fn shows_chat(&self, pane: &str) -> bool {
-        let in_terminal = || self.kept::<Vec<String>>(IN_TERMINAL).unwrap_or_default();
-        self.conversations.contains_key(pane) && !in_terminal().iter().any(|key| key == pane)
+    /// The conversation of a session's pane, which starts to read it the first time.
+    pub fn open_conversation(&mut self, pane: &str, cx: &mut Context<Self>) -> Option<Entity<Conversation>> {
+        if let Some(conversation) = self.conversations.get(pane) {
+            return Some(conversation.clone());
+        }
+        let mut sessions = self.snapshot.state.sessions.iter();
+        let session = sessions.find(|s| session_tab_key(s.environment_id(), s.id()) == pane)?;
+        let (environment_id, session_id) = (session.environment_id().to_string(), session.id().to_string());
+        let (client, snapshot) = (self.client.clone(), self.snapshot.clone());
+        let conversation = cx.new(|cx| Conversation::new(client, &environment_id, &session_id, &snapshot, cx));
+        let key = pane.to_string();
+        cx.subscribe(&conversation, move |store, _, Readable(readable), cx| {
+            if *readable {
+                store.readable.insert(key.clone());
+            } else {
+                store.readable.remove(&key);
+            }
+            cx.notify();
+        })
+        .detach();
+        self.conversations.insert(pane.into(), conversation.clone());
+        Some(conversation)
     }
 
-    /// The pane of the tab on screen that has a conversation: the one with the keyboard, or the one that had it last.
+    /// Whether a session's pane shows its conversation: once vibestd could read it, until the person chose its terminal.
+    pub fn shows_chat(&self, pane: &str) -> bool {
+        let in_terminal = || self.kept::<Vec<String>>(IN_TERMINAL).unwrap_or_default();
+        self.readable.contains(pane) && !in_terminal().iter().any(|key| key == pane)
+    }
+
+    /// The pane of the tab on screen that can show a conversation: the one with the keyboard, or the one that had it
+    /// last.
     pub fn chat_pane(&self) -> Option<String> {
         let layout = self.splits.of(&self.tab()?.key());
         let mut panes = layout.recent();
-        panes
-            .find(|pane| self.conversations.contains_key(*pane))
-            .map(str::to_string)
+        panes.find(|pane| self.readable.contains(*pane)).map(str::to_string)
     }
 
     /// Changes that pane between its conversation and its terminal.

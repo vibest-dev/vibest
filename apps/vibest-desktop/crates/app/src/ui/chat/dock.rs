@@ -2,19 +2,22 @@
 //! the messages that wait, and the field the person writes in.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, IndentInline, InputEvent, MoveDown, MoveUp, Textarea, TextareaState};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, EventEmitter, Focusable as _, FontWeight,
-    InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Task, Window, div,
+    AnyElement, App, AppContext as _, ClipboardEntry, ClipboardItem, Context, Div, Entity, EventEmitter,
+    Focusable as _, FontWeight, Image, InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent,
+    ParentElement, PathPromptOptions, Render, StatefulInteractiveElement, Styled, Task, Window, div,
 };
-use vibest_api::types::SessionState;
+use vibest_api::types::{SessionSendInputFilesItem, SessionState};
 use vibest_state::chat::{ChatTask, Sender, TaskState, Waiting};
 use vibest_state::model::{AgentStatus, Session, environment_down, shown_status};
 use vibest_state::project_tabs::session_tab_key;
@@ -22,7 +25,7 @@ use vibest_state::project_tabs::session_tab_key;
 use super::line::TEXT_LINE;
 use super::request::RequestCard;
 use super::step::{task, tasks_done};
-use crate::conversation::Conversation;
+use crate::conversation::{Conversation, Draft};
 use crate::glass;
 use crate::store::Store;
 use crate::style::{
@@ -59,6 +62,11 @@ pub struct Dock {
     stopped: Option<Task<()>>,
     /// The first of what the agent asks.
     request: Option<Entity<RequestCard>>,
+    /// The files and pictures that go with the message.
+    // ponytail: a draft keeps only its text over a restart.
+    files: Vec<SessionSendInputFilesItem>,
+    /// How many pictures were pasted, for their names.
+    pasted: usize,
 }
 
 /// The person sent a message.
@@ -109,6 +117,8 @@ impl Dock {
             keeping: None,
             stopped: None,
             request: None,
+            files: vec![],
+            pasted: 0,
         };
         dock.follow_request(window, cx);
         dock
@@ -129,7 +139,7 @@ impl Dock {
     /// answered the keyboard is back in the field.
     fn follow_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
-        let first = self.conversation.read(cx).chat().requests.first().cloned();
+        let first = self.conversation.read(cx).requests().first().cloned();
         let shown = self.request.as_ref().map(|card| card.read(cx).id().to_string());
         if shown.as_deref() == first.as_ref().map(|request| request.request_id.as_str()) {
             return;
@@ -163,18 +173,98 @@ impl Dock {
         environment_down(&store.snapshot().state, self.session(store)?.environment_id())
     }
 
+    /// Whether there is nothing to send.
+    fn empty(&self, cx: &App) -> bool {
+        self.field.read(cx).value().trim().is_empty() && self.files.is_empty()
+    }
+
+    /// Sends what is written and attached; what vibestd does not take comes back to the field.
     fn send(&mut self, at_once: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.field.read(cx).value();
-        let typed = typed.trim();
-        if typed.is_empty() || self.away(cx).is_some() {
+        if self.empty(cx) || self.away(cx).is_some() {
             return;
         }
-        self.conversation
-            .update(cx, |conversation, cx| conversation.send(typed.into(), at_once, cx));
+        let text = self.field.read(cx).value().trim().to_string();
+        let files = std::mem::take(&mut self.files);
+        let sending = self.conversation.update(cx, |conversation, cx| {
+            conversation.send(text.clone(), files.clone(), at_once, cx)
+        });
         self.earlier = None;
         self.put(String::new(), window, cx);
         self.save_draft(cx);
         cx.emit(Sent);
+        cx.spawn_in(window, async move |this, cx| {
+            if sending.await.is_err() {
+                let _ = this.update_in(cx, |this, window, cx| this.put_back((text, files), window, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Puts a message back into the field, in front of what is written there.
+    fn put_back(&mut self, (text, files): Draft, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.field.read(cx).value().to_string();
+        let texts = [text, typed].into_iter().filter(|text| !text.trim().is_empty());
+        self.files.splice(0..0, files);
+        self.put(texts.collect::<Vec<_>>().join("\n\n"), window, cx);
+        self.save_draft(cx);
+        self.focus(window, cx);
+    }
+
+    /// Asks for files to go with the message.
+    fn pick_files(&mut self, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let _ = this.update(cx, |this, cx| this.attach(paths, cx));
+        })
+        .detach();
+    }
+
+    /// Attaches files that were picked, dropped or pasted.
+    pub fn attach(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let reading = cx.background_spawn(async move {
+            let files = paths.into_iter().filter_map(|path| {
+                let name = path.file_name()?.to_string_lossy().into_owned();
+                let content = BASE64.encode(std::fs::read(&path).ok()?);
+                Some(SessionSendInputFilesItem { content, name })
+            });
+            files.collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let files = reading.await;
+            let _ = this.update(cx, |this, cx| {
+                this.files.extend(files);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn attach_picture(&mut self, picture: &Image, cx: &mut Context<Self>) {
+        self.pasted += 1;
+        let name = format!("pasted-{}.{}", self.pasted, picture.format().extension());
+        let content = BASE64.encode(picture.bytes());
+        self.files.push(SessionSendInputFilesItem { content, name });
+        cx.notify();
+    }
+
+    /// A pasted picture or copied files go with the message; a text is written.
+    fn paste(&mut self, item: &ClipboardItem, cx: &mut Context<Self>) -> bool {
+        let mut taken = false;
+        for entry in item.entries() {
+            match entry {
+                ClipboardEntry::Image(picture) => self.attach_picture(picture, cx),
+                ClipboardEntry::ExternalPaths(paths) => self.attach(paths.paths().to_vec(), cx),
+                _ => continue,
+            }
+            taken = true;
+        }
+        taken
     }
 
     fn put(&self, text: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -260,18 +350,14 @@ impl Dock {
 
     /// Takes a waiting message back into the field, in front of what is written there.
     fn take_back(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let taken = self
+        let taking = self
             .conversation
             .update(cx, |conversation, cx| conversation.take_back(id, cx));
-        let Some(taken) = taken else { return };
-        let typed = self.field.read(cx).value();
-        let text = match typed.trim().is_empty() {
-            true => taken.text,
-            false => format!("{}\n\n{typed}", taken.text),
-        };
-        self.put(text, window, cx);
-        self.save_draft(cx);
-        self.focus(window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(taken) = taking.await else { return };
+            let _ = this.update_in(cx, |this, window, cx| this.put_back(taken, window, cx));
+        })
+        .detach();
     }
 
     /// A floating card of the dock.
@@ -290,8 +376,7 @@ impl Dock {
     fn note(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let p = palette(cx);
         let session = self.session(self.store.read(cx))?;
-        let asks =
-            self.conversation.read(cx).chat().requests.is_empty() && shown_status(session) == AgentStatus::Blocked;
+        let asks = self.conversation.read(cx).requests().is_empty() && shown_status(session) == AgentStatus::Blocked;
         let says = match self.away(cx) {
             Some(why) => format!("{why}. What you write stays here."),
             None if session.session.state == SessionState::Stopped => {
@@ -455,7 +540,7 @@ impl Dock {
     /// Sends, and while the agent works says how, or stops it when there is nothing to send.
     fn button(&self, cx: &Context<Self>) -> Button {
         let working = self.conversation.read(cx).chat().working();
-        let empty = self.field.read(cx).value().trim().is_empty();
+        let empty = self.empty(cx);
         let button = Button::new("chat-send").primary().small();
         if self.stopped.is_some() && empty {
             return button.label("Stopped").disabled(true);
@@ -492,12 +577,24 @@ impl Dock {
                 .child(harness_tile(harness, HARNESS_TILE, None, color(p.background)))
                 .child(model.unwrap_or_else(|| harness_label(harness).into()))
         });
+        let files = self.files.iter().enumerate();
+        let files = (!self.files.is_empty()).then(|| {
+            h_flex()
+                .flex_wrap()
+                .gap(scaled(INLINE_GAP_TIGHT))
+                .children(files.map(|(at, file)| self.attachment(at, &file.name, cx)))
+        });
+        let dock = cx.entity().downgrade();
+        let add = icon_button("chat-attach", "plus", "Add files", false, cx)
+            .on_click(cx.listener(|this, _, _, cx| this.pick_files(cx)));
         self.card(cx)
             .px(scaled(CARD_INSET_X))
             .py(scaled(INLINE_GAP))
             .gap(scaled(INLINE_GAP))
+            .children(files)
             .child(
                 Textarea::new(&self.field)
+                    .on_paste(move |item, _, cx| dock.update(cx, |dock, cx| dock.paste(item, cx)).unwrap_or(false))
                     .appearance(false)
                     .bordered(false)
                     .aria_label("Message")
@@ -509,9 +606,34 @@ impl Dock {
             .child(
                 h_flex()
                     .justify_between()
-                    .child(div().children(agent))
+                    .child(h_flex().gap(scaled(INLINE_GAP)).child(add).children(agent))
                     .child(self.button(cx)),
             )
+            .into_any_element()
+    }
+
+    /// A file that goes with the message, to take away again.
+    fn attachment(&self, at: usize, name: &str, cx: &Context<Self>) -> AnyElement {
+        let p = palette(cx);
+        let remove = icon_button(format!("attachment-remove-{at}"), "x", "Remove", false, cx).on_click(cx.listener(
+            move |this, _, _, cx| {
+                this.files.remove(at);
+                cx.notify();
+            },
+        ));
+        h_flex()
+            .id(id(format!("attachment-{at}")))
+            .min_w_0()
+            .pl(scaled(CONTROL_INSET_X))
+            .gap(scaled(INLINE_GAP_TIGHT))
+            .rounded(scaled(RADIUS))
+            .border_1()
+            .border_color(color(p.border))
+            .text_size(scaled(META))
+            .child(icon("file-text", INLINE_ICON).text_color(color(p.muted)))
+            .child(div().min_w_0().truncate().child(name.to_string()))
+            .child(remove)
+            .test_support()
             .into_any_element()
     }
 }

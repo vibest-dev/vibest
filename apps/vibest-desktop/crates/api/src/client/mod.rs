@@ -21,7 +21,7 @@ use serde_json::Value;
 use crate::transport::{Body, Request, Response, Transport};
 use crate::types::PageCursor;
 
-pub use event::Events;
+pub use event::{Events, LiveText};
 pub use files::Location;
 pub use session::TranscriptQuery;
 

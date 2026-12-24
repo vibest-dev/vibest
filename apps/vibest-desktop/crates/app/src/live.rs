@@ -15,6 +15,7 @@ use vibest_api::types::{
 };
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
+use vibest_state::project_tabs::session_tab_key;
 use vibest_state::watch::{
     ListOrder, ListRead, Lists, RECONNECTING, apply_event, empty_state, lists_read, with_inventory,
 };
@@ -36,6 +37,14 @@ pub enum Problem {
     Refused { message: String, action: Option<String> },
 }
 
+/// How often something of a session changed, which its conversation reads again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    pub transcript: u64,
+    pub queue: u64,
+    pub requests: u64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
     pub state: Watched,
@@ -47,6 +56,10 @@ pub struct Snapshot {
     /// What each harness has used of its limits, by environment id.
     pub usage: HashMap<String, Vec<UsagePageDataItem>>,
     pub problem: Option<Problem>,
+    /// What changed of each session, by the key of its tab.
+    pub heard: HashMap<String, Heard>,
+    /// How often each machine connected, by environment id: what it said before may be missing.
+    pub connections: HashMap<String, u64>,
 }
 
 impl Default for Snapshot {
@@ -58,6 +71,8 @@ impl Default for Snapshot {
             automations: HashMap::new(),
             usage: HashMap::new(),
             problem: None,
+            heard: HashMap::new(),
+            connections: HashMap::new(),
         }
     }
 }
@@ -220,7 +235,9 @@ impl Live {
                         changed |= apply_event(&mut self.snapshot.state, event, now());
                     }
                     if let Some(read) = arrival.read {
+                        *self.snapshot.connections.entry(read.environment_id.clone()).or_default() += 1;
                         self.read(read, &mut reads);
+                        changed = true;
                     }
                     changed
                 }
@@ -312,6 +329,11 @@ impl Live {
         }
     }
 
+    fn hear(&mut self, environment_id: &str, session_id: &str) -> &mut Heard {
+        let key = session_tab_key(environment_id, session_id);
+        self.snapshot.heard.entry(key).or_default()
+    }
+
     /// Applies an event to the rows read beside the state: whether it changed them.
     fn apply_rows(&mut self, event: &Event, reads: &mut Reads) -> bool {
         match event {
@@ -363,6 +385,30 @@ impl Live {
                 self.snapshot.attention.remove(e.data.environment_id.as_str());
                 self.snapshot.automations.remove(e.data.environment_id.as_str());
                 self.snapshot.usage.remove(e.data.environment_id.as_str());
+                true
+            }
+            Event::SessionTranscriptChanged(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).transcript += 1;
+                true
+            }
+            Event::SessionRequestChanged(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).requests += 1;
+                true
+            }
+            Event::SessionInboxEnqueued(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
+                true
+            }
+            Event::SessionInboxDelivered(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
+                true
+            }
+            Event::SessionInboxFailed(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
+                true
+            }
+            Event::SessionInboxDropped(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).queue += 1;
                 true
             }
             _ => false,

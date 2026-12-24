@@ -34,6 +34,8 @@ const INSIDE: f32 = 22.;
 const OWN_WIDTH: f32 = 0.8;
 /// The lines a long message folds to: the person's, and another agent's.
 const OWN_LINES: usize = 12;
+/// How a message sent from here looks until the conversation has it.
+const SENDING: f32 = 0.6;
 const OTHER_LINES: usize = 6;
 /// About as many letters as a line of a message has.
 const LETTERS: usize = 80;
@@ -50,6 +52,11 @@ pub(super) struct Strip {
 
 impl ChatView {
     pub(super) fn line(&mut self, at: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        // The first line in sight asks for the older ones.
+        if at == 0 {
+            self.conversation
+                .update(cx, |conversation, cx| conversation.read_older(cx));
+        }
         let Some(row) = self.rows.all().get(at).cloned() else {
             return div().into_any_element();
         };
@@ -76,7 +83,7 @@ impl ChatView {
                 answer,
             } => ended(key, *milliseconds, *outcome, result, answer.as_deref(), p),
             Line::Working { started_at } => {
-                let says = match self.conversation.read(cx).chat().requests.is_empty() {
+                let says = match self.conversation.read(cx).requests().is_empty() {
                     true => ShimmerText::new("Working").id("chat-working").into_any_element(),
                     false => h_flex()
                         .id("chat-asks")
@@ -236,6 +243,7 @@ impl ChatView {
             .w_full()
             .items_end()
             .pt(scaled(SECTION_GAP))
+            .when(message.sending, |el| el.opacity(SENDING))
             .child(
                 raised(v_flex(), p)
                     .max_w(relative(OWN_WIDTH))

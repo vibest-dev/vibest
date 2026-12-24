@@ -109,14 +109,26 @@ impl TabPanes {
         let store = self.store.read(cx);
         let layout = store.shown_layout();
         let shown = layout.as_ref().map(SplitLayout::shown).unwrap_or_default();
+        // A session's pane reads its conversation, and shows it once vibestd could read it.
+        for (key, _) in &shown {
+            self.store.update(cx, |store, cx| store.open_conversation(key, cx));
+        }
         let shows_chat = |key: &str| self.store.read(cx).shows_chat(key);
         let (chats, shown): (Vec<_>, Vec<_>) = shown.into_iter().map(|(key, _)| key).partition(|key| shows_chat(key));
+        // The keyboard goes along between a session's conversation and its terminal.
+        let hidden = |(key, chat): (&String, &Entity<ChatView>)| {
+            !chats.contains(&key.as_str()) && chat.read(cx).has_focus(window, cx)
+        };
+        let covered = |(key, pane): (&String, &Entity<TerminalPane>)| {
+            chats.contains(&key.as_str()) && pane.read(cx).has_focus(window, cx)
+        };
+        self.wants_keyboard |= self.chats.iter().any(hidden) || self.panes.iter().any(covered);
         for (hidden, pane) in &self.panes {
             if !shown.contains(&hidden.as_str()) {
                 pane.update(cx, |pane, cx| pane.hide(cx));
             }
         }
-        for key in chats {
+        for &key in &chats {
             let Some(conversation) = self.store.read(cx).conversation(key).cloned() else {
                 continue;
             };
@@ -128,6 +140,14 @@ impl TabPanes {
             if self.wants_keyboard && layout.as_ref().is_some_and(|layout| layout.focused() == key) {
                 chat.update(cx, |chat, cx| chat.focus(window, cx));
                 self.wants_keyboard = false;
+            }
+        }
+        // Only the conversations on screen follow what their agent is writing.
+        let visible = self.store.read(cx).visible();
+        for key in self.chats.keys() {
+            let on = visible && chats.contains(&key.as_str());
+            if let Some(conversation) = self.store.read(cx).conversation(key).cloned() {
+                conversation.update(cx, |conversation, cx| conversation.follow_live(on, cx));
             }
         }
         for key in shown {

@@ -1,6 +1,8 @@
 //! Sessions: lists, a session's screen, last reply and transcript, and messages to it.
 
-use super::{Client, Error, Target, encode, knows};
+use hyper::Method;
+
+use super::{Client, Error, Target, encode, json_body, knows};
 use crate::PART_KINDS;
 use crate::types::*;
 
@@ -72,6 +74,16 @@ impl Client {
             .await
     }
 
+    /// Stops the session's turn; the session goes on.
+    pub async fn session_interrupt(&self, target: &Target, session_id: &str) -> Result<SessionAck, Error> {
+        self.post(
+            format!("/api/session/{}/interrupt", encode(session_id)),
+            target,
+            None::<&()>,
+        )
+        .await
+    }
+
     pub async fn session_stop(&self, target: &Target, session_id: &str) -> Result<SessionAck, Error> {
         self.post(format!("/api/session/{}/stop", encode(session_id)), target, None::<&()>)
             .await
@@ -85,6 +97,52 @@ impl Client {
             None::<&()>,
         )
         .await
+    }
+
+    /// `experimental.session.queue`: the messages that wait for the session, the next one first.
+    pub async fn session_queue(&self, target: &Target, session_id: &str) -> Result<SessionQueue, Error> {
+        self.get(
+            format!("/api/experimental/session/{}/queue", encode(session_id)),
+            target,
+        )
+        .await
+    }
+
+    /// `experimental.session.takeBack`: takes a waiting message back before the session gets it.
+    pub async fn session_take_back(
+        &self,
+        target: &Target,
+        session_id: &str,
+        message_id: i64,
+    ) -> Result<SessionTakenBack, Error> {
+        let path = format!("/api/experimental/session/{}/queue/{message_id}", encode(session_id));
+        self.json(Method::DELETE, path, target, None).await
+    }
+
+    /// `experimental.session.requests`: what the agent asks and waits for, the first one first.
+    pub async fn session_requests(&self, target: &Target, session_id: &str) -> Result<SessionRequests, Error> {
+        self.get(
+            format!("/api/experimental/session/{}/request", encode(session_id)),
+            target,
+        )
+        .await
+    }
+
+    /// `experimental.session.answer`: answers what the agent asks.
+    pub async fn session_answer(
+        &self,
+        target: &Target,
+        session_id: &str,
+        request_id: &str,
+        answer: &SessionRequestAnswer,
+    ) -> Result<(), Error> {
+        let path = format!(
+            "/api/experimental/session/{}/request/{}",
+            encode(session_id),
+            encode(request_id)
+        );
+        self.send(Method::POST, path, target, Some(json_body(answer)?)).await?;
+        Ok(())
     }
 
     pub async fn session_archive(

@@ -21,7 +21,12 @@ use gpui_kit::{
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
     Styled, Window, div, px,
 };
-use vibest_state::transcript::{Answer, Asked, Effect, Offer, Question, Request, ToolKind};
+use vibest_api::types::{
+    SessionAsked as Asked, SessionPermissionRequest, SessionPermissionRequestKind as ToolKind, SessionPlanRequest,
+    SessionQuestionRequest, SessionRequest, SessionRequestAnswer as Answer, SessionRequestAnswerChoices,
+    SessionRequestAnswerChoicesType, SessionRequestAnswerOption, SessionRequestAnswerOptionType,
+    SessionRequestOption as Offer, SessionRequestOptionEffect as Effect, SessionRequestQuestion as Question,
+};
 
 use super::step::{code, patch, patched};
 use crate::conversation::Conversation;
@@ -37,7 +42,7 @@ const PLAN_HEIGHT: f32 = 560.;
 
 pub struct RequestCard {
     conversation: Entity<Conversation>,
-    request: Request,
+    request: SessionRequest,
     focus: FocusHandle,
     /// What the agent should do instead, sent with a no.
     instead: Entity<InputState>,
@@ -49,12 +54,12 @@ pub struct RequestCard {
 impl RequestCard {
     pub fn new(
         conversation: Entity<Conversation>,
-        request: Request,
+        request: SessionRequest,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let says = match request.asked {
-            Asked::Plan { .. } => "Or say what to change",
+            Asked::PlanRequest(_) => "Or say what to change",
             _ => "Or tell the agent what to do instead",
         };
         let instead = cx.new(|cx| InputState::new(window, cx).placeholder(says));
@@ -65,7 +70,9 @@ impl RequestCard {
         })
         .detach();
         let questions = match &request.asked {
-            Asked::Question { questions } => Some(questionnaire(questions, window, cx)),
+            Asked::QuestionRequest(SessionQuestionRequest { questions, .. }) => {
+                Some(questionnaire(questions, window, cx))
+            }
             _ => None,
         };
         if let Some(questions) = &questions {
@@ -83,21 +90,20 @@ impl RequestCard {
                         .chain(own)
                         .collect::<Vec<_>>()
                 });
-                this.answer(
-                    Answer::Choices {
-                        choices: choices.collect(),
-                    },
-                    cx,
-                );
+                let choices = SessionRequestAnswerChoices {
+                    choices: choices.collect(),
+                    type_: SessionRequestAnswerChoicesType::Choices,
+                };
+                this.answer(Answer::Choices(choices), cx);
             })
             .detach();
         }
         let diff = match &request.asked {
-            Asked::Permission {
+            Asked::PermissionRequest(SessionPermissionRequest {
                 kind: ToolKind::Edit,
                 detail,
                 ..
-            } => patch(detail, cx),
+            }) => patch(detail, cx),
             _ => None,
         };
         Self {
@@ -129,22 +135,27 @@ impl RequestCard {
 
     fn offers(&self) -> &[Offer] {
         match &self.request.asked {
-            Asked::Permission { options, .. } | Asked::Plan { options, .. } => options,
-            Asked::Question { .. } => &[],
+            Asked::PermissionRequest(SessionPermissionRequest { options, .. })
+            | Asked::PlanRequest(SessionPlanRequest { options, .. }) => options,
+            Asked::QuestionRequest(_) => &[],
         }
     }
 
     /// Takes an offer. A no takes along what the person wrote instead.
     fn take(&mut self, option_id: String, cx: &mut Context<Self>) {
         let offer = self.offers().iter().find(|offer| offer.option_id == option_id);
-        let denies = offer.is_some_and(|offer| offer.effect == Effect::Deny);
+        let denies = offer.is_some_and(|offer| matches!(offer.effect, Effect::Deny));
         let instead = self.instead.read(cx).value().trim().to_string();
         let text = (denies && !instead.is_empty()).then_some(instead);
-        self.answer(Answer::Offer { option_id, text }, cx);
+        let type_ = SessionRequestAnswerOptionType::Option;
+        self.answer(
+            Answer::Option(SessionRequestAnswerOption { option_id, text, type_ }),
+            cx,
+        );
     }
 
     fn deny(&mut self, cx: &mut Context<Self>) {
-        let no = self.offers().iter().find(|offer| offer.effect == Effect::Deny);
+        let no = self.offers().iter().find(|offer| matches!(offer.effect, Effect::Deny));
         if let Some(no) = no.map(|offer| offer.option_id.clone()) {
             self.take(no, cx);
         }
@@ -164,7 +175,7 @@ impl RequestCard {
         }
         let offers = self.offers();
         let taken = match keystroke.key.as_str() {
-            "enter" => offers.iter().find(|offer| offer.effect == Effect::Allow),
+            "enter" => offers.iter().find(|offer| matches!(offer.effect, Effect::Allow)),
             key => key.parse::<usize>().ok().and_then(|n| offers.get(n.checked_sub(1)?)),
         };
         if let Some(option_id) = taken.map(|offer| offer.option_id.clone()) {
@@ -175,7 +186,7 @@ impl RequestCard {
 
     /// The offers as buttons; the narrowest yes is the solid one.
     fn offered(&self, options: &[Offer], cx: &Context<Self>) -> impl IntoElement {
-        let solid = options.iter().position(|offer| offer.effect == Effect::Allow);
+        let solid = options.iter().position(|offer| matches!(offer.effect, Effect::Allow));
         let buttons = options.iter().enumerate().map(|(at, offer)| {
             let button = Button::new(id(format!("request-option-{}", offer.option_id)))
                 .small()
@@ -303,7 +314,7 @@ fn told(facts: &[String], p: &Palette) -> Option<Div> {
 impl Render for RequestCard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette(cx);
-        let open = self.conversation.read(cx).chat().requests.len();
+        let open = self.conversation.read(cx).requests().len();
         let hint = match self.has_focus(window, cx) {
             true => "Escape to write",
             false => "Tab to answer",
@@ -315,15 +326,18 @@ impl Render for RequestCard {
             .child(div().children((open > 1).then(|| format!("1 of {open}"))))
             .child(div().id("request-hint").child(hint).test_support());
         let body = match &self.request.asked {
-            Asked::Permission {
+            Asked::PermissionRequest(SessionPermissionRequest {
                 kind,
                 title,
                 detail,
                 facts,
                 options,
-            } => self.permission(*kind, title, detail, facts, options, cx),
-            Asked::Question { questions } => self.questions(questions, cx),
-            Asked::Plan { plan, facts, options } => self.plan(plan, facts, options, cx),
+                ..
+            }) => self.permission(*kind, title, detail, facts, options, cx),
+            Asked::QuestionRequest(SessionQuestionRequest { questions, .. }) => self.questions(questions, cx),
+            Asked::PlanRequest(SessionPlanRequest {
+                plan, facts, options, ..
+            }) => self.plan(plan, facts, options, cx),
         };
         v_flex()
             .id("chat-request")
