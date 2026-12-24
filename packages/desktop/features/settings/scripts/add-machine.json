@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-machine"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Add a machine\")",
+    "any(.elements[]; .key == \"machine-name\")",
+    "any(.elements[]; .key == \"machine-from\")",
+    "any(.elements[]; .text == \"user@host, user@host:port, or a Host of your SSH config.\")"
+  ]
+}

@@ -199,6 +199,16 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// Whether it is for the program, which may still be to come.
+    pub fn is_typed(&self) -> bool {
+        matches!(
+            self,
+            Self::Key(_) | Self::Text(_) | Self::Paste(_) | Self::PasteImage(_)
+        )
+    }
+}
+
 pub(crate) enum Message {
     Window(Command),
     /// From the attach with this number.

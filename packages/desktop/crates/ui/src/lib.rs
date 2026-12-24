@@ -6,8 +6,10 @@
 #![forbid(unsafe_code)]
 
 pub mod apps;
+pub mod changed;
 pub mod choose;
 pub mod dialog;
+pub mod drag;
 pub mod feedback;
 pub mod icons;
 pub mod look;
@@ -16,6 +18,7 @@ pub mod motion;
 pub mod parts;
 pub mod stories;
 pub mod style;
+pub mod tab_row;
 pub mod theme;
 pub mod tile;
 

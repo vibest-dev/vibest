@@ -1,0 +1,85 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "POST /api/environment": {
+      "environment": {
+        "name": "box",
+        "environmentId": "00000000-0000-4000-8000-000000000004",
+        "target": {
+          "type": "ssh",
+          "destination": "me@box"
+        },
+        "status": "connected"
+      },
+      "notes": [
+        {
+          "message": "Its projects come in a moment."
+        }
+      ]
+    }
+  },
+  "after": {
+    "POST /api/environment": [
+      {
+        "type": "environment.updated",
+        "data": {
+          "environment": {
+            "name": "box",
+            "environmentId": "00000000-0000-4000-8000-000000000004",
+            "target": {
+              "type": "ssh",
+              "destination": "me@box"
+            },
+            "status": "connected"
+          }
+        },
+        "eventId": "evt_0000000000f7FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-machine"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "box"
+    },
+    {
+      "t": 2.21,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 2.71,
+      "type": "type",
+      "text": "me@box"
+    },
+    {
+      "t": 3.42,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Added box\")",
+    "any(.elements[]; .text == \"Its projects come in a moment.\")",
+    "all(.elements[]; .key != \"machine-name\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Connected · me@box\"))"
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "actual size"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 2.1,
+      "type": "type",
+      "text": "zoom window"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 3.1,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 3.6,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"choices-option-zoom.reset\" and .itemSelected)",
+    "any(.elements[]; .text == \"Recent\")"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000023FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000024FixtureFixture\")",
+    "all(.elements[]; .key != \"ask-att_000000000021FixtureFixture\")",
+    "any(.elements[]; .text == \"Decisions, reviews and blockers your agents are waiting on, in every project.\")",
+    "any(.elements[]; .text == \"No session asked this, so there is no one to answer. Resolve it when it is done.\")"
+  ]
+}

@@ -13,5 +13,5 @@
       "name": "Enter"
     }
   ],
-  "expect": ["any(.elements[]; .text == \"Shell was chosen\")", "all(.elements[]; .key != \"choose-field\")"]
+  "expect": ["any(.elements[]; .text == \"Shell was chosen\")", "all(.elements[]; .key != \"choices-field\")"]
 }

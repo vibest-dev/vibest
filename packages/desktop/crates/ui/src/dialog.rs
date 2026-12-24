@@ -66,6 +66,21 @@ pub fn rename(
     });
 }
 
+/// Asks for the name of something new. Without one nothing is made.
+pub fn create(app: &mut App, title: impl Into<String>, on_name: impl FnOnce(&mut App, String, &mut Tx) + 'static) {
+    app[&ASKED] = Some(Asked {
+        title: title.into(),
+        text: None,
+        name: Some(TextEdit::default()),
+        yes: "Create",
+        answer: Box::new(|app, name, tx| {
+            if !name.is_empty() {
+                on_name(app, name, tx);
+            }
+        }),
+    });
+}
+
 /// Closes a question before its answer is carried out, so that the keyboard is back where it was.
 fn answer(app: &mut App, tx: &mut Tx) {
     if let Some(asked) = app[&ASKED].take() {

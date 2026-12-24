@@ -3,7 +3,9 @@
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus, SessionNeeds};
 
 use crate::groups::{ProjectGroup, ProjectMember};
-use crate::model::{AgentStatus, Session, Watched, is_busy, is_disconnected, millis, project_status, shown_status};
+use crate::model::{
+    AgentStatus, Session, Watched, failure, is_busy, is_disconnected, millis, project_status, shown_status,
+};
 
 /// Issues read from the project merged with newer `issue.updated` events.
 pub fn merge_issues(own: &[IssueInfo], updates: &[IssueInfo]) -> Vec<IssueInfo> {
@@ -142,16 +144,18 @@ fn headline_of(status: AgentStatus, needs_you: usize, to_review: usize, working:
 }
 
 fn agent_item(card: &AgentCard, title: String) -> FocusItem {
+    let issues: Vec<String> = card.issues.iter().map(|issue| format!("I-{}", issue.number)).collect();
+    let issues = issues.join(" ");
+    let detail = match failure(&card.session) {
+        None => issues,
+        Some(why) if issues.is_empty() => why.into(),
+        Some(why) => format!("{why} · {issues}"),
+    };
     FocusItem {
         id: card.session.key(),
         kind: FocusKind::Session,
         title,
-        detail: card
-            .issues
-            .iter()
-            .map(|issue| format!("I-{}", issue.number))
-            .collect::<Vec<_>>()
-            .join(" "),
+        detail,
         session: Some(card.session.clone()),
     }
 }
@@ -204,10 +208,13 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
             session,
         }
     });
-    let stuck = all
-        .iter()
-        .filter(|card| quiet(card, Quiet::Stuck))
-        .map(|card| agent_item(card, format!("{} is waiting for you", card.session.session.title)));
+    let stuck = all.iter().filter(|card| quiet(card, Quiet::Stuck)).map(|card| {
+        let why = match failure(&card.session) {
+            Some(_) => "stopped with an error",
+            None => "is waiting for you",
+        };
+        agent_item(card, format!("{} {why}", card.session.session.title))
+    });
     let needs_you: Vec<FocusItem> = asked.chain(stuck).collect();
     let to_review: Vec<FocusItem> = issues
         .iter()
@@ -263,12 +270,16 @@ pub fn open_attention<'g, 'a>(
     open
 }
 
-/// What a session needs from the person, as vibestd says. One that does not keep it leaves it to the terminal's status.
+/// What a session needs from the person, as vibestd says; one that failed waits as one with a question does. A vibestd
+/// that does not keep it leaves it to the terminal's status.
 pub fn needs(session: &Session) -> Option<SessionNeeds> {
-    session.session.needs.unwrap_or_else(|| match shown_status(session) {
-        AgentStatus::Done => Some(SessionNeeds::Look),
-        status => waits_for_you(status).then_some(SessionNeeds::Answer),
-    })
+    let status = shown_status(session);
+    match session.session.needs {
+        Some(Some(SessionNeeds::Look)) if status == AgentStatus::Error => Some(SessionNeeds::Answer),
+        Some(needs) => needs,
+        None if status == AgentStatus::Done => Some(SessionNeeds::Look),
+        None => waits_for_you(status).then_some(SessionNeeds::Answer),
+    }
 }
 
 /// What needs the person: a session, or an attention item for which no session waits.

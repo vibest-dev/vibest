@@ -1,0 +1,31 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "answers": {
+    "POST /api/attention/resolve": {
+      "_tag": "AttentionNotFound",
+      "message": "a1 is already resolved"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "resolve-att_00000000001fFixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "resolve-att_00000000001fFixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Couldn't resolve the request\")",
+    "any(.elements[]; .text == \"a1 is already resolved\")",
+    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\")"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-marks-trigger"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"project-marks-option-Letter\")",
+    "any(.elements[]; .key == \"project-marks-option-Color\")"
+  ]
+}

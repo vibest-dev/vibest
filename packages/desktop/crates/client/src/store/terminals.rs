@@ -115,6 +115,14 @@ impl Store {
         });
     }
 
+    /// Takes the terminals of a fixture as those that herdr-core lists.
+    pub(crate) fn play_terminals(&self, records: &Value) {
+        self.heard.change(|terminals| {
+            terminals.replace(&json!({ "terminals": records }));
+            true
+        });
+    }
+
     /// Takes what herdr-core says now.
     pub(super) fn take_terminals(&mut self) {
         self.heard.is_new.store(false, Ordering::Release);
@@ -205,10 +213,13 @@ impl Store {
             params["line"] = format!("trap : INT; {line}; exec \"${{SHELL:-/bin/sh}}\" -l").into();
         }
         let environment_id = place.environment_id.clone();
+        self.opens();
         self.ask("terminal.run", params, NOT_OPENED, move |store, record| {
+            store.opening = false;
             if let Some(address) = record["address"].as_str() {
-                store.events.push(Event::TerminalOpened);
-                show(store, terminal_tab_key(&environment_id, address));
+                let key = terminal_tab_key(&environment_id, address);
+                store.events.push(Event::TerminalOpened(key.clone()));
+                show(store, key);
             }
         });
     }

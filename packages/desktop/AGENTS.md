@@ -42,8 +42,8 @@ pub fn register(app: &mut Builder) {
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
-- A click gives the keyboard to a field or a terminal and to nothing else. When nothing has it, the pane in front gets it:
-  nobody has to give it back.
+- A click gives the keyboard to a field, a terminal or a row of a list that is walked with the arrows, and to nothing
+  else. When nothing has it, the pane in front gets it: nobody has to give it back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
 - What the window shows is `app[&STORE]` of `crates/client`, and the person's settings and themes are `app[&FILES]`.
   `apps/desktop/src/shell` polls both, tells what did not work, and has the look, the keys, the menu bar and `state.json`
@@ -155,9 +155,10 @@ shortest.
   button or a field.
 - `"scene": "question"` starts a script on a story instead of the window's own page. This is how a control is tried before
   a feature uses it.
-- A script may have `programs`, `answers` and `terminals` of its own, which stand on top of those of its fixture: what
-  git, gh and other programs write, what vibestd answers to a call, and what the program in the terminal of an address
-  wrote.
+- A script may have `programs`, `answers`, `after`, `core` and `terminals` of its own, which stand on top of those of
+  its fixture: what git, gh and other programs write, what vibestd answers to a call, the events that a call brings, the
+  terminals that herdr-core lists, and what the program in the terminal of an address wrote. An answer of herdr-core stands
+  in `answers` too: `"terminal.run": { "afterMs": 500, "result": {} }`.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.

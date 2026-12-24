@@ -81,8 +81,11 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             let terminals = Terminals {
                 view: panes::pane,
                 choose: panes::choose,
+                wait: panes::wait,
+                is_waiting: panes::is_waiting,
             };
             vibest_feature_panes::join(&mut app, terminals);
+            vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
             app
         })
         .transparent(true)
@@ -100,6 +103,12 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         })
 }
 
+/// Hears that the window got or lost the keyboard.
+pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
+    vibest_feature_terminal::on_window_focus(app, on, tx);
+    vibest_feature_alerts::on_window_focus(app, on);
+}
+
 /// Takes what came from other threads and from the person's files, and has the window follow it.
 fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if app[&FILES].has_news() {
@@ -114,7 +123,7 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 Event::CoreAnswers => herdr_core::answers(app, tx),
                 Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
                 Event::LinkOpened => vibest_feature_panes::close_look(app),
-                Event::TerminalOpened => {}
+                Event::TerminalOpened(key) => panes::opened(app, key),
             }
         }
     }

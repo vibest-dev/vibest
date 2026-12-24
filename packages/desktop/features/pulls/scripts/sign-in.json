@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "programs": [
+    {
+      "words": ["gh"],
+      "code": 4
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item4",
+      "wait_s": 2
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"prs-note\" and .text == \"Run gh auth login on this machine\")"]
+}

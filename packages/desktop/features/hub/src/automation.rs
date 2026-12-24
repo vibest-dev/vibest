@@ -1,0 +1,372 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/automation.rs at aa0908a79; changed: Rune's elements,
+//! and what the person does is a job that a tick takes the answer of.
+//!
+//! The Automation page (herdr-app vibest-hub): every automation, the active ones first, and beside them the selected one
+//! with what it does and how it went.
+
+use std::collections::BTreeSet;
+
+use rune::{Color, El, Tx, col, row, spacer, text};
+use rune_kit::Kit;
+use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
+use vibest_api::{Error, Target};
+use vibest_client::live::now;
+use vibest_client::store::STORE;
+use vibest_client::work::Job;
+use vibest_kernel::{App, Slot};
+use vibest_state::attention::project_of;
+use vibest_state::automations::{
+    AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
+    has_failed, next_run, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
+};
+use vibest_state::model::{environment_place, is_disconnected, millis};
+use vibest_state::watch::List;
+use vibest_ui::parts::{icon_button, pill, raised};
+use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, SECTION};
+use vibest_ui::theme::Palette;
+use vibest_ui::{icons, messages};
+
+use crate::{empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet, tile};
+
+/// Code and output scroll past this height (herdr-app vibest-hub CODE_MAX).
+const CODE_MAX: f32 = 420.0;
+const ROW_GAP: f32 = 2.0;
+const ROW_PAD: f32 = 8.0;
+
+const TITLE: &str = "Automation";
+const ABOUT: &str = "Scheduled and event-driven runs your agents set up, in every project.";
+
+/// (environment id, automation id)
+type Key = (String, String);
+
+pub(crate) static AUTOMATION: Slot<Automation> = Slot::new();
+
+#[derive(Default)]
+pub(crate) struct Automation {
+    selected: Option<Key>,
+    /// The sections that show all their rows.
+    unfolded: BTreeSet<&'static str>,
+    sent: Vec<Sent>,
+}
+
+/// What a person does with an automation.
+#[derive(Clone, Copy)]
+enum Step {
+    Pause,
+    Resume,
+    RunNow,
+}
+
+impl Step {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Pause => "pause",
+            Self::Resume => "resume",
+            Self::RunNow => "run",
+        }
+    }
+}
+
+/// A step that vibestd has not answered yet.
+struct Sent {
+    key: Key,
+    name: String,
+    step: Step,
+    job: Job<Result<AutomationInfo, Error>>,
+}
+
+fn is_sent(app: &App, key: &Key) -> bool {
+    app[&AUTOMATION].sent.iter().any(|sent| sent.key == *key)
+}
+
+fn take(app: &mut App, step: Step, key: Key, project_id: &str, name: String) {
+    if is_sent(app, &key) {
+        return;
+    }
+    let store = &app[&STORE];
+    let (client, to, id) = (
+        store.client().clone(),
+        Target::project(&key.0, project_id),
+        key.1.clone(),
+    );
+    let job = store.work().start(async move {
+        match step {
+            Step::Pause => client.automation_pause(&to, &id).await,
+            Step::Resume => client.automation_resume(&to, &id).await,
+            Step::RunNow => client.automation_run_now(&to, &id).await,
+        }
+    });
+    app[&AUTOMATION].sent.push(Sent { key, name, step, job });
+}
+
+pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    let mut has_changed = false;
+    while let Some(at) = app[&AUTOMATION].sent.iter().position(|sent| sent.job.is_ready()) {
+        let Sent {
+            name, step, mut job, ..
+        } = app[&AUTOMATION].sent.remove(at);
+        if let Some(Err(error)) = job.take() {
+            let failed = format!("Couldn't {} {name}", step.verb());
+            messages::failed(app, failed, error.message(), tx);
+        }
+        has_changed = true;
+    }
+    has_changed
+}
+
+pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
+    let now = now();
+    let automations = app[&STORE].snapshot().automations.iter();
+    let all: Vec<PlacedAutomation> = automations
+        .flat_map(|(environment_id, list)| list.iter().map(move |info| (environment_id.as_str(), info)))
+        .collect();
+    let chosen = app[&AUTOMATION]
+        .selected
+        .as_ref()
+        .and_then(|(environment_id, automation_id)| {
+            let mut all = all.iter();
+            all.find(|(at, info)| at == environment_id && info.automation_id.as_str() == automation_id)
+        });
+    let body = match all.is_empty() {
+        true => empty(
+            app,
+            &List::Automations,
+            "No automations yet. Agents create them with vibest automation.",
+            &k.ext::<Palette>(),
+        ),
+        false => {
+            let sections = automation_sections(all.iter().copied(), now).into_iter();
+            let list = sections.map(|section| section_of(app, section, now, k)).collect();
+            let detail = chosen.map(|item| detail(app, *item, now, k));
+            list_and_detail("automation", list, detail, k)
+        }
+    };
+    page(app, bar, (TITLE, ABOUT), &List::Automations, body, k)
+}
+
+/// The automations of one kind under its name. A long one shows the rest after a click.
+fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let AutomationSection { title, shown, items } = section;
+    let count = items.len();
+    let is_open = app[&AUTOMATION].unfolded.contains(title);
+    let folds = shown.filter(|shown| count > *shown);
+    let rows = folds.filter(|_| !is_open).unwrap_or(count);
+    let fold = folds.map(|_| {
+        let words = if is_open { "Show less" } else { "Show all" };
+        row()
+            .key(format!("automation-fold-{}", title.to_lowercase()))
+            .px(CARD_INSET_X)
+            .py(ROW_PAD)
+            .radius(RADIUS)
+            .hover_fill(p.hover)
+            .child(text(words).font(META).color(p.muted))
+            .on_press(move |app: &mut App| {
+                let unfolded = &mut app[&AUTOMATION].unfolded;
+                if !unfolded.remove(title) {
+                    unfolded.insert(title);
+                }
+            })
+    });
+    let (above, below) = if is_open { (fold, None) } else { (None, fold) };
+    let head = row()
+        .gap(INLINE_GAP)
+        .center_y()
+        .px(CARD_INSET_X)
+        .pb(INLINE_GAP_TIGHT)
+        .child(text(title).font(SECTION).color(p.foreground))
+        .child(note(count.to_string(), &p));
+    let items = items.into_iter().take(rows);
+    col()
+        .w_full()
+        .gap(ROW_GAP)
+        .child(head)
+        .children(above)
+        .children(items.map(|item| list_row(app, item, now, k)))
+        .children(below)
+}
+
+fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let state = &store.snapshot().state;
+    let group = project_of(store.groups(), environment_id, &info.project_id);
+    let is_away = is_disconnected(state, environment_id);
+    let key: Key = (environment_id.into(), info.automation_id.to_string());
+    let is_on = app[&AUTOMATION].selected.as_ref() == Some(&key);
+    let facts = [
+        Some(group.map_or("Unknown project", |group| &group.label).to_string()),
+        environment_place(state, environment_id).label,
+        Some(trigger_label(&info.trigger)),
+    ];
+    let facts: Vec<String> = facts.into_iter().flatten().collect();
+    let (words, tone) = match is_away {
+        true => ("Disconnected".into(), p.dim),
+        false if has_failed(info, now) => (automation_now(info, now), p.blocked),
+        false => (automation_now(info, now), p.dim),
+    };
+    let how = text(words).font(META).color(tone);
+    let name = text(info.name.to_string()).font(BODY);
+    let name = name.color(if is_away { p.dim } else { p.foreground }).truncate();
+    let names = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(ROW_GAP)
+        .child(name)
+        .child(note(facts.join(" · "), &p).truncate());
+    let row = row()
+        .key(format!("automation-{}", key.1))
+        .w_full()
+        .center_y()
+        .gap(CARD_INSET_X)
+        .px(CARD_INSET_X)
+        .py(ROW_PAD)
+        .children(group.map(|group| tile(app, group)))
+        .child(names)
+        .child(row().shrink_by(0.0).child(how));
+    let row = match is_on {
+        true => raised(row, &p),
+        false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
+    };
+    row.on_press(move |app: &mut App| app[&AUTOMATION].selected = (!is_on).then(|| key.clone()))
+}
+
+fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let state = &store.snapshot().state;
+    let group = project_of(store.groups(), environment_id, &info.project_id);
+    let machine = environment_place(state, environment_id)
+        .label
+        .unwrap_or_else(|| "This machine".into());
+    let is_away = is_disconnected(state, environment_id);
+    let id = info.automation_id.as_str();
+    let creator = creator_of(info, environment_id, group);
+    let block = |name: &str, words: &str, language: &str| {
+        let name = format!("automation-{name}-{id}");
+        scrolled(name, &fenced(words, language), CODE_MAX, k)
+    };
+    let json = |value: &serde_json::Value| serde_json::to_string_pretty(value).unwrap_or_default();
+
+    let is_active = info.status == AutomationStatus::Active;
+    let next = if info.retry_at.is_some() {
+        "Next retry"
+    } else {
+        "Next run"
+    };
+    let when = [
+        Some(trigger_with_zone(info)),
+        match &info.trigger {
+            AutomationTrigger::Cron(trigger) => Some(format!("Cron {}", trigger.cron)),
+            _ => None,
+        },
+        (is_active && !is_away).then(|| format!("{next} {}", next_run(info, now))),
+        ends(info).map(|at| format!("Ends {at}")),
+    ];
+    let when = when.into_iter().flatten().map(|words| line(words, &p).wrap().w_full());
+    let what = match &info.action {
+        AutomationStoredAction::ActionPrompt(action) => {
+            let words = prose(format!("automation-prompt-{id}"), &action.prompt, k);
+            part("Prompt", words, &p)
+        }
+        AutomationStoredAction::StoredActionCode(action) => {
+            let file = action
+                .code_file
+                .as_ref()
+                .map(|file| note(file.to_string(), &p).truncate());
+            let args = action.code_args.as_ref();
+            let args = args.map(|args| [note("Arguments", &p), block("args", &json(args), "json")]);
+            let code = col()
+                .w_full()
+                .gap(INLINE_GAP)
+                .children(file)
+                .child(block("code", &action.code, "js"))
+                .children(args.into_iter().flatten());
+            part("Code", code, &p)
+        }
+    };
+    let last = match (&info.last_run_at, info.last_outcome) {
+        (None, _) => "Hasn't run yet".into(),
+        (Some(at), None) => ago(millis(at) as i64, now),
+        (Some(at), Some(outcome)) => format!("{} · {outcome}", ago(millis(at) as i64, now)),
+    };
+    let output = info.last_output.as_deref().filter(|words| !words.is_empty());
+    let last = col()
+        .w_full()
+        .gap(INLINE_GAP)
+        .child(line(last, &p))
+        .child(note(run_counts(info), &p))
+        .children(output.map(|output| block("output", output, "")));
+    let status = if is_away {
+        "disconnected"
+    } else {
+        status_text(info.status)
+    };
+    let close = icon_button(&icons::X, "Close details", false)
+        .on_press(|app: &mut App| app[&AUTOMATION].selected = None)
+        .build(k)
+        .key("automation-close");
+    let name = text(info.name.to_string()).font(SECTION);
+    let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
+    let head = heading(app, group, &format!("{machine} · {status}"), &p);
+    let head = col()
+        .w_full()
+        .gap(INLINE_GAP)
+        .child(head.child(spacer()).child(close))
+        .child(name)
+        .child(actions(app, (environment_id, info), is_away, k));
+    let place = target_text(info, creator.as_ref().map(|creator| creator.name.as_str()));
+    let place = place.map(|place| part("Where", line(place, &p).wrap().w_full(), &p));
+    let saved = info.state.as_ref();
+    let saved = saved.map(|saved| part("Saved state", block("state", &json(saved), "json"), &p));
+    let creator = creator.filter(|creator| creator.opens.is_none()).map(|creator| {
+        let words = format!("{} · can't be opened", creator.name);
+        part("Created by", line(words, &p).wrap().w_full(), &p)
+    });
+    let created = ago(millis(&info.created_at) as i64, now);
+    sheet(&p)
+        .child(head)
+        .child(part("When", col().w_full().gap(ROW_GAP).children(when), &p))
+        .children(place)
+        .child(what)
+        .child(part("Last run", last, &p))
+        .children(saved)
+        .children(creator)
+        .child(note(format!("Created {created} · {id}"), &p))
+}
+
+/// What a person can do with it, and the way to the session that created it.
+fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k: &Kit) -> El {
+    let key: Key = (environment_id.into(), info.automation_id.to_string());
+    let is_blocked = is_away || is_sent(app, &key);
+    let action = |name: &str, label: &str, step: Step, is_off: bool| {
+        let id = format!("automation-{name}-{}", key.1);
+        let (key, project_id, title) = (key.clone(), info.project_id.to_string(), info.name.to_string());
+        pill(label, false)
+            .disabled(is_off)
+            .on_press(move |app: &mut App| take(app, step, key.clone(), &project_id, title.clone()))
+            .build(k)
+            .key(id)
+    };
+    let toggle = match info.status {
+        AutomationStatus::Active => Some(action("pause", "Pause", Step::Pause, is_blocked)),
+        AutomationStatus::Paused => Some(action("resume", "Resume", Step::Resume, is_blocked)),
+        AutomationStatus::Done => None,
+    };
+    let is_done = info.status == AutomationStatus::Done;
+    let group = project_of(app[&STORE].groups(), environment_id, &info.project_id);
+    let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
+    let open = creator.map(|session| {
+        let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
+        pill("Open creator session", false)
+            .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
+            .build(k)
+            .key(format!("automation-open-{}", key.1))
+    });
+    row()
+        .gap(INLINE_GAP_TIGHT)
+        .children(toggle)
+        .child(action("run", "Run now", Step::RunNow, is_blocked || is_done))
+        .children(open)
+}

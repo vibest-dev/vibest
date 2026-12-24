@@ -27,7 +27,9 @@ pub const MONO: &str = "Geist Mono";
 const BLUR: f32 = 24.0;
 /// How much of the colour behind it glass covers with its own: over pure white and over pure black, text in the
 /// foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
-pub const COVER: f32 = 0.82;
+const COVER: f32 = 0.82;
+/// The same for the window's frame, which is large and always there: only a hint of what is behind the window shows.
+pub const FRAME_COVER: f32 = 0.93;
 
 /// How the interface looks, as the person set it.
 #[derive(Clone)]
@@ -125,6 +127,14 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
     })
 }
 
+/// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit
+/// gives it the fill of what is under the pointer, which is faint here.
+pub fn for_list(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.c.hover = k.c.pressed;
+    k
+}
+
 /// Rune's kit in the colours, sizes and times of the client. What floats covers this much of what is behind it.
 fn kit(p: &Palette, cover: f32) -> Kit {
     let seed = PaletteSeed {
@@ -192,7 +202,7 @@ fn kit(p: &Palette, cover: f32) -> Kit {
     m.popup_row = Some(PopupRowMetrics {
         height: MENU_ROW,
         radius: RADIUS_SMALL,
-        selected_fill: Some(p.selected),
+        selected_fill: None,
     });
     m.popup_backdrop = Some(match cover < 1.0 {
         true => PopupBackdrop::frosted(BLUR, cover),
@@ -210,6 +220,8 @@ fn kit(p: &Palette, cover: f32) -> Kit {
     let menu = MenuMetrics {
         padding: 5.0,
         standard_padding: 5.0,
+        border_width: 1.0,
+        border_color: Some(p.border),
         ..MenuMetrics::kit(&k)
     };
     let keybind = KeybindMetrics {
@@ -276,12 +288,12 @@ mod tests {
 
     use super::*;
 
-    /// The WCAG contrast ratio of a text on a colour that covers `behind` this much, mixed as a browser mixes colours.
-    fn contrast(text: Color, surface: Color, behind: Color) -> f32 {
+    /// The WCAG contrast ratio of a text on a colour that covers this much of `behind`, mixed as a browser mixes colours.
+    fn contrast(text: Color, surface: Color, cover: f32, behind: Color) -> f32 {
         let part = |c: Color, at: usize| u8::from_str_radix(&c.hex()[at..at + 2], 16).unwrap();
         let mixed = [1, 3, 5].map(|at| {
             let (over, under) = (f32::from(part(surface, at)), f32::from(part(behind, at)));
-            (over * COVER + under * (1.0 - COVER)).round() as u8
+            (over * cover + under * (1.0 - cover)).round() as u8
         });
         let [r, g, b] = mixed;
         let mixed = hex(&format!("#{r:02x}{g:02x}{b:02x}")).unwrap();
@@ -292,10 +304,10 @@ mod tests {
     #[test]
     fn text_on_glass_is_readable() {
         for p in [&*LIGHT, &*DARK] {
-            for surface in [p.popover, p.chrome] {
+            for (surface, cover) in [(p.popover, COVER), (p.chrome, FRAME_COVER)] {
                 for behind in [Color::WHITE, Color::BLACK] {
-                    let text = contrast(p.foreground, surface, behind);
-                    let muted = contrast(p.muted, surface, behind);
+                    let text = contrast(p.foreground, surface, cover, behind);
+                    let muted = contrast(p.muted, surface, cover, behind);
                     assert!(text >= 7.0, "text on {} over {}: {text}", surface.hex(), behind.hex());
                     assert!(
                         muted >= 3.0,

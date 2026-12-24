@@ -1,11 +1,12 @@
-//! From apps/vibest-desktop/crates/app/src/ui/live_terminal.rs and herdr_core.rs; changed: without their views, over the
-//! connections of vibest-terminal, and what helps is a job.
+//! From apps/vibest-desktop/crates/app/src/ui/live_terminal.rs at 45a199e35 and herdr_core.rs; changed: without their
+//! views, over the connections of vibest-terminal, and what helps is a job.
 //!
 //! herdr-core on this computer for all but the terminals themselves: where a session's terminal is, what a person does
 //! when there is no core, and calls. They install it, start it or update it.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use serde_json::Value;
 use vibest_api::types::SessionInfo;
@@ -14,6 +15,7 @@ use vibest_terminal::cores::{Cores as Connections, Env, INSTALL, START, UPDATE};
 use vibest_terminal::hc::Core;
 use vibest_terminal::place::{Place, Unreachable, place};
 
+use crate::exec::{Command, Exec};
 use crate::work::{Job, Work, blocking};
 
 /// What helps when no herdr-core answers, or one that is too old.
@@ -59,8 +61,26 @@ impl Fix {
     }
 }
 
-/// Runs a line in the person's shell on this computer, or says what stood in the way. Blocks until it has ended.
-pub type Shell = fn(&str) -> Result<(), String>;
+/// Where herdr-core's newest release stands; `hc update` reads it too, and takes that release at once.
+const NEWEST: &str = "https://releases.herdr.dev/core/latest.json";
+
+/// The version of the newest herdr-core there is.
+pub async fn newest(exec: &Exec) -> Result<String, String> {
+    let asked = exec.run(Command::new(None, None, &["curl", "-fsSL", NEWEST])).await?;
+    if !asked.ok() {
+        return Err(asked.stderr);
+    }
+    let release: Value = serde_json::from_slice(&asked.stdout).map_err(|error| error.to_string())?;
+    let version = release["version"].as_str().map(String::from);
+    version.ok_or_else(|| format!("{NEWEST} names no version"))
+}
+
+/// Runs a line in the person's shell on this computer. Answers what it wrote as errors, or what stood in the way. Blocks
+/// until it has ended.
+pub type Shell = fn(&str) -> Result<String, String>;
+
+/// Has the shell say where it looks for programs, marked, for its start files can write too.
+const ASK_FOLDERS: &str = "printf 'vibest-path[%s]' \"$PATH\" >&2";
 
 #[derive(Clone)]
 pub struct Cores {
@@ -68,6 +88,8 @@ pub struct Cores {
     /// None runs nothing: a played fixture and the tests.
     shell: Option<Shell>,
     connections: Connections,
+    /// What a played fixture answers in place of a core.
+    played: Arc<Value>,
 }
 
 impl Cores {
@@ -77,13 +99,24 @@ impl Cores {
             env,
             shell: None,
             connections: Connections::new(env),
+            played: Arc::default(),
         }
     }
 
     /// Lets the person install, start and update the core from the window.
     pub fn with_shell(self, shell: Shell) -> Self {
+        let folders = OnceLock::new();
         Self {
             shell: Some(shell),
+            connections: self.connections.with_installed(move || is_installed(shell, &folders)),
+            ..self
+        }
+    }
+
+    /// Plays the answers of a fixture, `{ "terminal.run": { "afterMs": 500, "result": {} } }`.
+    pub fn played(self, answers: Value) -> Self {
+        Self {
+            played: Arc::new(answers),
             ..self
         }
     }
@@ -99,10 +132,10 @@ impl Cores {
         let (cores, shell) = (self.clone(), self.shell?);
         Some(work.start(async move {
             blocking(move || {
-                shell(fix.line())?;
+                let wrote = shell(fix.line())?;
                 match fix {
                     Fix::Install => shell(Fix::Start.line()),
-                    Fix::Start | Fix::Update => Ok(()),
+                    Fix::Start | Fix::Update => Ok(wrote),
                 }
             })
             .await?;
@@ -113,7 +146,7 @@ impl Cores {
     /// The version of the core of this computer, or why there is none. It has a connection of its own: the open ones can
     /// still be those of the core before an update.
     pub async fn version(&self) -> Result<String, Refusal> {
-        let own = Connections::new(self.env);
+        let own = self.connections.afresh();
         let core = blocking(move || own.local()).await?;
         Ok(core.hello["version"].as_str().unwrap_or_default().into())
     }
@@ -152,6 +185,12 @@ impl Cores {
 
     /// Asks the core of this computer.
     pub async fn ask(&self, method: &'static str, params: Value) -> Result<Value, Refusal> {
+        let played = &self.played[method];
+        if let Some(result) = played.get("result") {
+            let after = played["afterMs"].as_u64().unwrap_or_default();
+            tokio::time::sleep(Duration::from_millis(after)).await;
+            return Ok(result.clone());
+        }
         let cores = self.clone();
         blocking(move || {
             let answer = cores.local()?.call(method, params);
@@ -159,6 +198,19 @@ impl Cores {
         })
         .await
     }
+}
+
+/// Whether the shell that would start herdr-core finds it now. The shell itself is asked only once, for it is slow to
+/// start and a missing core is looked for again and again.
+fn is_installed(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> bool {
+    let folders = folders.get_or_init(|| {
+        let said = shell(ASK_FOLDERS).unwrap_or_default();
+        let path = said
+            .split_once("vibest-path[")
+            .and_then(|(_, path)| path.split_once(']'));
+        std::env::split_paths(path.map_or("", |(path, _)| path)).collect()
+    });
+    folders.iter().any(|folder| folder.join("hc").is_file())
 }
 
 fn out_of_reach(why: Unreachable) -> String {
@@ -173,12 +225,33 @@ fn out_of_reach(why: Unreachable) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
-    #[test]
-    fn a_computer_without_a_core_is_offered_to_install_one() {
-        let nowhere = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/herdr-core/default.sock".into()));
-        let refusal = nowhere.local().err().expect("no core is there");
-        assert_eq!(Fix::of(&refusal), Some(Fix::Install));
+    fn folder() -> PathBuf {
+        std::env::temp_dir().join(format!("vibest-programs-{}", std::process::id()))
+    }
+
+    #[tokio::test]
+    async fn the_newest_herdr_core_is_the_one_its_releases_name() {
+        let exec = |answer: Value| Exec::played(&json!([answer]));
+        let named = exec(json!({ "words": ["curl", NEWEST], "stdout": "{\"version\":\"0.1.23\",\"generation\":1}" }));
+        assert_eq!(newest(&named).await, Ok("0.1.23".into()));
+        let offline = exec(json!({ "words": ["curl"], "code": 6, "stderr": "Could not resolve host" }));
+        assert_eq!(newest(&offline).await, Err("Could not resolve host".into()));
+    }
+
+    #[tokio::test]
+    async fn a_herdr_core_that_never_ran_is_started_and_not_installed_again() {
+        let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/core.sock".into()));
+        let cores = cores.with_shell(|_| Ok(format!("Welcome!\nvibest-path[/nowhere:{}]", folder().display())));
+        let fix = async || Fix::of(&cores.version().await.unwrap_err());
+        assert_eq!(fix().await, Some(Fix::Install));
+        // Its installer puts the program there and starts nothing.
+        std::fs::create_dir_all(folder()).unwrap();
+        std::fs::write(folder().join("hc"), "").unwrap();
+        assert_eq!(fix().await, Some(Fix::Start));
+        std::fs::remove_dir_all(folder()).unwrap();
     }
 }

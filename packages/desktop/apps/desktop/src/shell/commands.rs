@@ -20,8 +20,10 @@ pub fn register(app: &mut Builder) {
             .when(|app| app[&STORE].group().is_some()),
         // The kernel leaves it its keys whatever keys.json says.
         Command::new("keys.reset", "Bring the usual keys back", |app, tx| {
-            let said = app[&FILES].reset_keys();
-            messages::done(app, said, tx);
+            match app[&FILES].reset_keys() {
+                Ok(said) => messages::done(app, said, tx),
+                Err(why) => messages::failed(app, "Couldn't bring the usual keys back", why, tx),
+            }
         })
         .keys(&["ctrl-alt-shift-escape"]),
         Command::new("zoom.in", "Zoom in", |app, _| app[&FILES].zoom_by(1)).keys(&["cmd-=", "cmd-+"]),

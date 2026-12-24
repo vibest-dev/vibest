@@ -111,10 +111,10 @@ fn panes(app: &mut Builder) {
         })
         .keys(&["cmd-d"]),
         Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)).keys(&["cmd-shift-d"]),
-        Command::new("pane.split-right-with", "Split right with…", |app, _| {
+        Command::new(new_menu::RIGHT_WITH, "Split right with…", |app, _| {
             new_menu::split_with(app, Side::Right);
         }),
-        Command::new("pane.split-down-with", "Split down with…", |app, _| {
+        Command::new(new_menu::DOWN_WITH, "Split down with…", |app, _| {
             new_menu::split_with(app, Side::Down);
         }),
         Command::new("pane.rename", "Rename pane", |app, _| split::rename(app, None)),

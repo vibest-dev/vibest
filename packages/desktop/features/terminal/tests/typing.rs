@@ -19,7 +19,9 @@ use rune::{
     AppSpec, Cx, El, Env, Ime, Key, KeyEvent, KeyPlatform, Mods, OptionAsAlt, PhysicalInput, PhysicalKeyCode, Runtime,
 };
 use serde_json::json;
-use vibest_feature_terminal::{Settings, key, on_ime, on_window_focus, open, ready, register, set, view};
+use vibest_feature_terminal::{
+    NEXT, Settings, hand_over, key, next, on_ime, on_window_focus, open, ready, register, set, view,
+};
 use vibest_kernel::App;
 use vibest_terminal::cores::Cores;
 use vibest_terminal::hc;
@@ -31,7 +33,66 @@ const SIZE: (f32, f32) = (400.0, 300.0);
 const WAIT: Duration = Duration::from_secs(10);
 
 fn page(app: &App, cx: &mut Cx<App>) -> El {
-    app.listen(view(app, cx, "t7", SIZE))
+    app.listen(view(app, cx, "t7", SIZE).child(next()))
+}
+
+/// A window on a Mac, which has no terminal yet.
+fn runtime(settings: Settings) -> Runtime<App> {
+    let mut app = App::new(&[vibest_ui::register, register]);
+    set(&mut app, settings);
+    let keymap = app.keymap();
+    let spec = AppSpec {
+        poll: Some(App::poll),
+        ..AppSpec::without_init("typing", SIZE, page)
+    };
+    let mut runtime = rune::App::new_with(spec, move || app)
+        .keymap(keymap)
+        .on_ime(on_ime)
+        .on_focus(on_window_focus)
+        .headless_runtime(SIZE, Env::new(true, 2.0));
+    runtime.set_key_platform(KeyPlatform::Mac);
+    runtime
+}
+
+/// A terminal, and the core it attaches to once it is drawn.
+struct Program {
+    terminal: Terminal,
+    cores: mpsc::Receiver<FakeCore>,
+    woken: mpsc::Receiver<()>,
+}
+
+fn program(name: &str, settings: &Settings) -> Program {
+    let socket = std::env::temp_dir().join(format!("vibest-{}-{name}.sock", std::process::id()));
+    std::fs::remove_file(&socket).ok();
+    let listener = UnixListener::bind(&socket).unwrap();
+    let place = Place {
+        socket: socket.clone(),
+        address: "t7".into(),
+    };
+    let (connected, cores) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        std::fs::remove_file(&socket).ok();
+        connected
+            .send(FakeCore::serve(stream, &[], |_| Ok(json!({"channel": 5}))))
+            .ok();
+    });
+    let (wake, woken) = mpsc::sync_channel(1);
+    let wake = Arc::new(move || {
+        wake.try_send(()).ok();
+    });
+    let terminal = Terminal::new(place, Cores::new(|_| None), settings.look(&DARK), wake).unwrap();
+    Program { terminal, cores, woken }
+}
+
+/// What the program reads next.
+fn typed(core: &FakeCore) -> String {
+    loop {
+        let (_, kind, bytes) = core.received();
+        if kind == hc::DATA {
+            return String::from_utf8(bytes).unwrap();
+        }
+    }
 }
 
 struct Window {
@@ -41,53 +102,21 @@ struct Window {
 }
 
 impl Window {
-    /// A window on a Mac, whose terminal is attached and has the keyboard.
+    /// A window whose terminal is attached and has the keyboard.
     fn open(settings: Settings) -> Self {
-        let socket = std::env::temp_dir().join(format!("vibest-{}-window.sock", std::process::id()));
-        std::fs::remove_file(&socket).ok();
-        let listener = UnixListener::bind(&socket).unwrap();
-        let (connected, cores) = mpsc::channel();
-        std::thread::spawn(move || {
-            let (stream, _) = listener.accept().unwrap();
-            connected
-                .send(FakeCore::serve(stream, &[], |_| Ok(json!({"channel": 5}))))
-                .ok();
-        });
-
-        let place = Place {
-            socket: socket.clone(),
-            address: "t7".into(),
-        };
-        let (wake, woken) = mpsc::sync_channel(1);
-        let wake = Arc::new(move || {
-            wake.try_send(()).ok();
-        });
-        let terminal = Terminal::new(place, Cores::new(|_| None), settings.look(&DARK), wake).unwrap();
-        let mut app = App::new(&[vibest_ui::register, register]);
-        set(&mut app, settings);
-        open(&mut app, "t7", terminal);
-        let keymap = app.keymap();
-        let spec = AppSpec {
-            poll: Some(App::poll),
-            ..AppSpec::without_init("typing", SIZE, page)
-        };
-        let mut runtime = rune::App::new_with(spec, move || app)
-            .keymap(keymap)
-            .on_ime(on_ime)
-            .on_focus(on_window_focus)
-            .headless_runtime(SIZE, Env::new(true, 2.0));
-        runtime.set_key_platform(KeyPlatform::Mac);
+        let program = program("window", &settings);
+        let mut runtime = runtime(settings);
+        open(&mut runtime.state, "t7", program.terminal);
         runtime.frame(0.0);
-        let core = cores.recv_timeout(WAIT).expect("a connection");
+        let core = program.cores.recv_timeout(WAIT).expect("a connection");
         core.send(5, hc::DATA, b"$ ");
-        std::fs::remove_file(&socket).ok();
         let mut window = Self {
             runtime,
             core,
             clock: 0.0,
         };
         while !ready(&window.runtime.state) {
-            woken.recv_timeout(WAIT).expect("a screen");
+            program.woken.recv_timeout(WAIT).expect("a screen");
             window.frame();
         }
         window.runtime.click(&key("t7"));
@@ -123,14 +152,8 @@ impl Window {
         self.frame();
     }
 
-    /// What the program reads next.
     fn typed(&self) -> String {
-        loop {
-            let (_, kind, bytes) = self.core.received();
-            if kind == hc::DATA {
-                return String::from_utf8(bytes).unwrap();
-            }
-        }
+        typed(&self.core)
     }
 }
 
@@ -177,4 +200,29 @@ fn what_a_person_types_and_composes_reaches_the_program() {
     window.hold(PhysicalKeyCode::AltRight, true);
     window.press(Key::Text("@".into()), Mods::ALT, PhysicalKeyCode::KeyL, Some('l'));
     assert_eq!(window.typed(), "@");
+}
+
+#[test]
+fn what_is_typed_before_a_terminal_is_there_reaches_its_program_in_order() {
+    let settings = Settings::default();
+    let program = program("next", &settings);
+    let mut runtime = runtime(settings);
+    runtime.frame(0.0);
+    runtime.click(&key(NEXT));
+    runtime.frame(0.016);
+    for (key, physical, base, at) in [
+        (Key::Text("l".into()), PhysicalKeyCode::KeyL, Some('l'), 0.032),
+        (Key::Text("s".into()), PhysicalKeyCode::KeyS, Some('s'), 0.048),
+        (Key::Enter, PhysicalKeyCode::Enter, None, 0.064),
+    ] {
+        let mods = Mods::NONE;
+        runtime.key_with(KeyEvent { key, mods }, physical, base);
+        runtime.frame(at);
+    }
+    open(&mut runtime.state, "t7", program.terminal);
+    hand_over(&runtime.state, "t7");
+    runtime.invalidate();
+    runtime.frame(0.08);
+    let core = program.cores.recv_timeout(WAIT).expect("a connection");
+    assert_eq!([typed(&core), typed(&core), typed(&core)], ["l", "s", "\r"]);
 }

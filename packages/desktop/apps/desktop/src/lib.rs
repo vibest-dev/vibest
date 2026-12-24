@@ -13,6 +13,10 @@ use std::time::Duration;
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
+use vibest_feature_alerts as alerts;
+use vibest_feature_finder as finder;
+use vibest_feature_hub as hub;
+use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::{look, stories};
@@ -25,8 +29,15 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_ui::register,
     vibest_feature_sidebar::register,
     vibest_feature_project::register,
+    vibest_feature_changes::register,
+    vibest_feature_files::register,
+    vibest_feature_pulls::register,
     vibest_feature_panes::register,
     shell::register,
+    finder::register,
+    hub::register,
+    settings::register,
+    alerts::register,
     menu_bar::register,
     terminal::register,
     terminal::panes::register,
@@ -37,9 +48,16 @@ pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
-        scenes: [stories::STORIES, shell::STORIES, terminal::stories::STORIES]
-            .concat()
-            .leak(),
+        scenes: [
+            stories::STORIES,
+            shell::STORIES,
+            finder::STORIES,
+            hub::STORIES,
+            settings::STORIES,
+            terminal::stories::STORIES,
+        ]
+        .concat()
+        .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)
@@ -64,7 +82,7 @@ pub fn run() {
         .tab_visits_controls(true)
         .on_modifiers(App::modifiers)
         .on_ime(terminal::on_ime)
-        .on_focus(terminal::on_window_focus)
+        .on_focus(shell::on_focus)
         .settle_ready(Duration::from_secs(5), terminal::panes::ready)
         .keep_running();
     menu_bar::attach(window.handle());
@@ -90,8 +108,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
             None => shell::view(app, cx),
         };
-        // The keyboard is in a field that is clicked or in the pane in front, never in a button or in what comes to stand
-        // where the last one was.
+        // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes
+        // to stand where the last one was.
         cx.keyboard_focus_only();
         cx.no_focus_rescue();
         app.listen(col().w_full().h_full())
