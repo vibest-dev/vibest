@@ -1,22 +1,5 @@
 {
   "fixture": "../state/fixtures/focus.json",
-  "answers": {
-    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
-      "data": [
-        {
-          "attentionId": "att_000000000002FixtureFixture",
-          "projectId": "prj_00000000000cFixtureFixture",
-          "sessionId": "ses_00000000001fFixtureFixture",
-          "issueId": null,
-          "summary": "Which branch?",
-          "createdAt": 1,
-          "updatedAt": 1,
-          "resolvedAt": null
-        }
-      ],
-      "cursor": {}
-    }
-  },
   "after": {
     "GET /api/session/ses_00000000001fFixtureFixture": [
       {
@@ -29,7 +12,7 @@
             "git": null
           }
         },
-        "eventId": "evt_0000000000f13FixtureFixture",
+        "eventId": "evt_0000000000fdFixtureFixture",
         "createdAt": 1799999999000,
         "environmentId": "00000000-0000-4000-8000-000000000001"
       }

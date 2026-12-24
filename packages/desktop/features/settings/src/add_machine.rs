@@ -246,7 +246,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let doing = form
         .sent
         .is_some()
-        .then(|| text("Connecting…").font(META).color(p.muted));
+        .then(|| text("Connecting…").font(META).color(p.muted).key("machine-doing"));
     let asked = form.asked();
     let refusal = form.refusal.as_ref().filter(|refusal| refusal.asked == asked);
     let refusal = refusal.map(|Refusal { why, help, .. }| {
@@ -256,6 +256,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .role("alert");
         let help = help.clone().map(|line| command(app, "install", "Install", line, &k));
         col()
+            .key("machine-refusal")
             .w_full()
             .gap(INLINE_GAP)
             .items_start()
@@ -266,6 +267,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let no = large("Cancel").variant(ButtonVariant::Outline).on_press(close);
     let yes = solid(large("Add")).disabled(form.sent.is_some()).on_press(add);
     let buttons = row()
+        .key("machine-buttons")
         .w_full()
         .justify_end()
         .gap(INLINE_GAP)
