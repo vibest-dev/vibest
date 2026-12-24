@@ -13,12 +13,13 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
+use vibest_api::types::IssueStatus;
 use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::live::Live;
-use vibest_client::store::{Page, Store};
+use vibest_client::store::{Event, Page, Store};
 use vibest_client::work::Work;
 use vibest_state::file_meta::TreeRoot;
 
@@ -49,9 +50,12 @@ async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
         .expect("it never came");
 }
 
-/// The store over a played vibestd, once its projects are there.
 async fn store() -> Store {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    store_over(&FakeVibestd::from_state_fixture(&fixture("focus"))).await.0
+}
+
+/// The store over a played vibestd, once its projects are there, and what wakes it.
+async fn store_over(vibestd: &FakeVibestd) -> (Store, Arc<Notify>) {
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
     let (live, snapshots) = Live::new(
@@ -70,7 +74,38 @@ async fn store() -> Store {
         !store.groups().is_empty()
     })
     .await;
-    store
+    (store, woken)
+}
+
+#[tokio::test]
+async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd).await;
+    store.open(Page::Project("h/cards".into()));
+    let issue = store.project().unwrap().issues[0].clone();
+    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
+    vibestd.data().answers.insert(change.clone(), json!(issue));
+    store.set_issue_status(&issue, IssueStatus::InReview);
+    until(&woken, || vibestd.asked(&change).len() == 1).await;
+    vibestd.data().answers.remove(&change);
+    store.set_issue_title(&issue, "Cut the film".into());
+    until(&woken, || {
+        store.poll();
+        store
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, Event::Failed { .. }))
+    })
+    .await;
+    let bodies: Vec<Value> = vibestd
+        .asked(&change)
+        .into_iter()
+        .filter_map(|asked| asked.body)
+        .collect();
+    assert_eq!(
+        bodies,
+        [json!({ "status": "in_review" }), json!({ "title": "Cut the film" })]
+    );
 }
 
 #[tokio::test]
