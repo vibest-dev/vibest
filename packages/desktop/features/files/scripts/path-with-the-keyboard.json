@@ -105,6 +105,21 @@
     {
       "t": 5.1,
       "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 5.6,
+      "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 6.1,
+      "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 6.6,
+      "type": "key",
       "name": "Enter"
     }
   ],
