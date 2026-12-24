@@ -67,11 +67,12 @@ fn not_live(app: &mut App) {
             why: "Live terminal needs herdr-core, and none answers at /tmp/fresh/.local/state/herdr-core/default/default.sock.".into(),
             fix: Some(Fix::Install.line()),
         };
-        let none = still::placeholder(app, cx, &none, size);
+        let narrow = (130.0, 440.0);
+        let none = still::placeholder(app, cx, &none, narrow);
         let k = cx.kit();
         let p = k.ext::<Palette>();
         let page = col().w_full().h_full().padding(24.0).gap(24.0).fill(p.canvas);
-        page.children([last, none].map(|pane| el().size(size.0, size.1).child(pane)))
+        page.children([(last, size), (none, narrow)].map(|(pane, size)| el().size(size.0, size.1).child(pane)))
     });
 }
 
