@@ -381,7 +381,7 @@ impl Worker {
         if self.vt.search_progress().complete {
             find.busy = false;
             if let Some(older) = find.step.take() {
-                self.changed |= self.vt.search_navigate(older);
+                self.changed |= self.vt.search_navigate(!older);
             }
         }
     }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::el;
+use rune::{PointerPress, el};
 use rune_kit::KitCx as _;
 use vibest_kernel::App;
 use vibest_terminal::session::Terminal;
@@ -10,6 +10,7 @@ use vibest_ui::stories::{Story, show};
 use vibest_ui::theme::{DARK, Palette};
 
 use crate::input::Preedit;
+use crate::menu::Asked;
 use crate::{TERMINALS, open, view};
 
 const SHELL: &str = concat!(
@@ -50,9 +51,22 @@ fn play(app: &mut App, output: &str) {
     });
 }
 
+fn history(app: &mut App) {
+    let lines: Vec<_> = (1..=200).map(|at| format!("line {at}")).collect();
+    play(app, &lines.join("\r\n"));
+}
+
 pub const STORIES: &[Story] = &[
     ("terminal", |app| play(app, SHELL)),
     ("terminal-program", |app| play(app, PROGRAM)),
+    ("terminal-history", history),
+    ("terminal-menu", |app| {
+        play(app, SHELL);
+        app[&TERMINALS].menu = Some(Asked {
+            id: "story".into(),
+            at: PointerPress { x: 200.0, y: 120.0 },
+        });
+    }),
     ("terminal-composing", |app| {
         play(app, SHELL);
         app[&TERMINALS].preedit = Some(Preedit {

@@ -395,7 +395,7 @@ pub(crate) fn preedit(
 }
 
 /// What is said over the screen: why there is none, that another window decides its size, that the core is gone.
-pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), p: &Palette, k: &Kit) -> Vec<El> {
+pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &Palette, k: &Kit) -> Vec<El> {
     let chip = || {
         let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS);
         chip.fill(p.popover).border(1.0, p.border)
@@ -415,7 +415,7 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), p: &Palette, k:
             .child(el().size(6.0, 6.0).radius(3.0).fill(p.accent))
             .child(words)
             .child(fit.build(k).key("fit"));
-        notes.push(along("size", 8.0).justify_end().child(chip));
+        notes.push(along("size", top).justify_end().child(chip));
     }
     let said = |said: &str| chip().child(text(said.to_owned()).font(META).color(p.muted));
     let bottom = size.1 - 34.0;
