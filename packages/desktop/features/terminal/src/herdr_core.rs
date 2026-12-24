@@ -76,7 +76,9 @@ pub(crate) fn help(app: &App, fix: Fix, k: &Kit) -> El {
         .wrap_anywhere()
         .shrink()
         .min_w(0.0);
+    // The buttons go below a command that leaves them no room.
     row()
+        .flex_wrap()
         .center_y()
         .gap(INLINE_GAP)
         .child(line)
