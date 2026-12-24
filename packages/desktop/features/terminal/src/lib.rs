@@ -44,7 +44,7 @@ use find::Find;
 use ime::{ImeSyncEvent, ImeSyncState, apply_ime_effects};
 use input::{Held, Preedit};
 pub use metrics::Font;
-use metrics::Metrics;
+use metrics::{Loaded, Metrics};
 use rows::Rows;
 use screen::{Colors, Layout};
 
@@ -140,7 +140,7 @@ impl Pane {
     fn new(terminal: Terminal) -> Self {
         Self {
             terminal,
-            title: String::new(),
+            title: "Terminal".to_owned(),
             find: Find::default(),
             look: RefCell::default(),
             fit: Cell::default(),
@@ -207,8 +207,8 @@ impl Pane {
 pub struct Terminals {
     open: BTreeMap<String, Pane>,
     settings: Settings,
-    /// The last font that was measured, at a scale and with the fonts there were.
-    metrics: Cell<Option<(Font, f32, u64, Metrics)>>,
+    /// The last font that was measured, at a scale and with the fonts that were loaded.
+    metrics: Cell<Option<(Font, f32, Loaded, Metrics)>>,
     /// The terminal with the keyboard.
     keyboard: Option<String>,
     /// What an input method is composing in it.
@@ -243,14 +243,15 @@ impl Terminals {
     }
 
     fn metrics(&self, scale: f32) -> Metrics {
-        let (font, epoch) = (self.settings.font, rune::text::font_epoch());
-        if let Some((known, at, fonts, metrics)) = self.metrics.get()
-            && (known, at, fonts) == (font, scale, epoch)
+        let font = self.settings.font;
+        if let Some((known, at, fonts @ Some(_), metrics)) = self.metrics.get()
+            && (known, at, fonts) == (font, scale, rune::text::metrics_stamp())
         {
             return metrics;
         }
         let metrics = Metrics::new(&font, scale);
-        self.metrics.set(Some((font, scale, epoch, metrics)));
+        self.metrics
+            .set(Some((font, scale, rune::text::metrics_stamp(), metrics)));
         metrics
     }
 }
@@ -361,7 +362,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
 
     let caret = caret(terminals, pane, id, &now, &layout, &colors);
     let top = if pane.find.open { find::BELOW } else { 8.0 };
-    let terminal = pointer(room.key(format!("pane-{id}")), id, layout.origin)
+    let room = room.key(format!("pane-{id}")).label(pane.title.as_str());
+    let terminal = pointer(room, id, layout.origin)
         .child(screen)
         .child(scrollbar)
         .children(caret)

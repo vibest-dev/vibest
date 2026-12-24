@@ -80,7 +80,7 @@ pub fn close_pane(app: &mut App, pane: Option<&str>) {
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let room = el().key(ROOM).w_full().grow(1.0).shrink().min_h(0.0);
     // Half of the gap between two panes stands at every side of each.
-    let page = |room: El| col().padding(EDGE - GAP / 2.0).child(room);
+    let page = |room: El| col().key("splits").padding(EDGE - GAP / 2.0).child(room);
     let store = &app[&STORE];
     let Some((group, tab)) = store.group().zip(store.tab()) else {
         return page(room);
