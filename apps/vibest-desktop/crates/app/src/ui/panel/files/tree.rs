@@ -19,6 +19,7 @@ use vibest_state::file_meta::{FolderEntry, dirty_folder_marks, filter_repo_files
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
+use super::super::no_folder;
 use super::folder::{Folder, PER_FOLDER};
 use super::menu::tree_actions;
 use super::status::{status_color, status_letter};
@@ -267,7 +268,7 @@ impl FileTree {
     fn all(&self, cx: &App) -> AnyElement {
         let folder = self.folder.read(cx);
         let message = match folder.entries("") {
-            _ if folder.root().cwd.is_none() => "No folder".into(),
+            _ if folder.root().cwd.is_none() => no_folder(self.store.read(cx)).unwrap_or_else(|| "No folder".into()),
             _ if folder.problem().is_some() => folder.problem().unwrap_or_default().to_string(),
             None => "Loading files…".into(),
             Some([]) => "No files".into(),

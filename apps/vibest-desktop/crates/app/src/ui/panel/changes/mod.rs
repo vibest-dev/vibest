@@ -13,9 +13,9 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    WeakEntity, Window, div, uniform_list,
+    AnyElement, App, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, WeakEntity, Window, div, uniform_list,
 };
 use vibest_api::Target as At;
 use vibest_state::changes::{
@@ -29,6 +29,7 @@ use vibest_state::worktrees::OwnerSession;
 use self::comments::Comments;
 use self::read::{Read, read};
 use super::files::{on_screen, status_color, status_letter};
+use super::no_folder;
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{
@@ -424,9 +425,11 @@ impl Changes {
     }
 
     /// Why there are no files.
-    fn note(&self) -> SharedString {
+    fn note(&self, cx: &App) -> SharedString {
         match (&self.target, &self.problem, &self.read) {
-            (None, ..) => "Open a project to see its changes".into(),
+            (None, ..) => no_folder(self.store.read(cx))
+                .unwrap_or_else(|| "Open a project to see its changes".into())
+                .into(),
             (_, Some(problem), None) => format!("Can't read this branch's changes. {}", problem.trim()).into(),
             (_, _, None) => "Loading changes…".into(),
             (_, _, Some(read)) if read.base.is_none() => NO_BASE.into(),
@@ -661,7 +664,7 @@ impl Render for Changes {
                 .px(scaled(EDGE + INLINE_GAP))
                 .py(scaled(10.))
                 .text_color(color(p.dim))
-                .child(self.note());
+                .child(self.note(cx));
             return page.child(note).children(self.comments_bar(cx));
         }
         let file = self

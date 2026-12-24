@@ -85,7 +85,7 @@ fn toast(news: News, session: &Session, store: &Entity<Store>, cx: &App) -> Noti
     let (environment_id, session_id) = (session.environment_id().to_string(), session.id().to_string());
     let mut groups = store.read(cx).groups().iter();
     let group = groups.find(|group| group.sessions.iter().any(|s| s.is(&environment_id, &session_id)));
-    let project = group.map(|group| group.label.clone()).unwrap_or_default();
+    let project = group.map(|group| group.full_name()).unwrap_or_default();
     let name = &session.session.title;
     let toast = match news {
         News::NeedsYou => Notification::warning(project).title(format!("{name} needs you")),

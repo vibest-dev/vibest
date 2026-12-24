@@ -201,6 +201,8 @@ impl Render for Sidebar {
             let project = ProjectGroup {
                 key: group.key.clone(),
                 label: group.label.clone(),
+                name: group.name.clone(),
+                machine: group.machine.clone(),
                 members: group.members.clone(),
                 tops: vec![],
                 sessions: vec![],

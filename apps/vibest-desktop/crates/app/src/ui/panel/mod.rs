@@ -23,6 +23,7 @@ use gpui_kit::{
     Styled, Window, div, linear_color_stop, linear_gradient, relative,
 };
 use vibest_state::model::Session;
+use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{
     ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, PanelTabSize, active_panel_tab, file_name, move_tab, tab_closable,
@@ -81,6 +82,13 @@ fn glyph(tab: PanelTab) -> &'static str {
         PanelTab::Changes => "git-compare",
         PanelTab::Prs => "mods/vibest-agents/pull-request.svg",
     }
+}
+
+/// Why the project on screen has no folder to read; None when it has one.
+fn no_folder(store: &Store) -> Option<String> {
+    let place = &store.project()?.member.place;
+    let none = store.project_place().is_none();
+    none.then(|| folder_unavailable(&store.snapshot().state, place))
 }
 
 /// The tabs the project on screen can have: those that are built, and pull requests only with a repository on GitHub.
@@ -457,7 +465,7 @@ impl Render for PanelTabs {
         let (chat, full) = (mode == PanelMode::Chat, mode.is_full());
         let (project, title) = store
             .group()
-            .map(|group| (group.key.clone(), group.label.clone()))
+            .map(|group| (group.key.clone(), group.full_name()))
             .unwrap_or_default();
         let offered = offered(store);
         let open: Vec<PanelTab> = panel
