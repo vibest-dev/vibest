@@ -102,11 +102,12 @@ that there is none.
 Agents shows the agents under the open conversation, each under the one that started it: the pinned ones first, then the
 newest. The chevron on a card folds those under it away; the card then says how many they are, and how many of them need
 you. A fold stays as you left it, after a restart too, and the settings say how the others start. A card opens its
-session, over the page, and an issue on it leads to Issues.
+session, over the page, and an issue on it shows that issue in Issues.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
-matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the
-artifact, pull request, link or session it leads to. Its icon sets the status, and Rename in its menu changes the title.
+matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. Each project has a search
+and a filter of its own, here and in the list of pull requests. An issue opens the artifact, pull request, session or
+link it leads to. Its icon sets the status, and Rename in its menu changes the title.
 
 ## Files, Library and Changes
 

@@ -198,6 +198,38 @@ fn issues_are_found_by_their_words_and_their_status(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn each_project_has_its_own_search_for_issues(cx: &mut TestAppContext) {
+    let (window, _vibestd, ids) = open_issues(cx);
+    let searched = |cx: &mut TestAppContext| {
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, _| window.try_find("issues-found").is_some())
+            .unwrap()
+    };
+    click(cx, window, "issues-search");
+    write(cx, window, "issue 2");
+    click(cx, window, "project-h/focus");
+    click(cx, window, "tab-issues");
+    assert!(!searched(cx));
+    click(cx, window, "project-h/cards");
+    assert!(searched(cx));
+    assert_eq!(shown(cx, window, &ids), [false, true, false]);
+}
+
+#[gpui_kit::test]
+fn an_issue_with_only_a_link_opens_it(cx: &mut TestAppContext) {
+    let mut state = fixture("focus");
+    let issue = &mut state["issues"].as_object_mut().unwrap().values_mut().next().unwrap()[1];
+    issue["sessions"] = json!([]);
+    issue["artifacts"] = json!(["https://example.com/plan"]);
+    let card = format!("issue-{}", issue["issueId"].as_str().unwrap());
+    let (window, _) = open_window(cx, snapshot_from(&state));
+    click(cx, window, "project-h/cards");
+    click(cx, window, "tab-issues");
+    click(cx, window, card);
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/plan"));
+}
+
+#[gpui_kit::test]
 fn an_issue_gets_another_status_and_another_title(cx: &mut TestAppContext) {
     let (window, vibestd, ids) = open_issues(cx);
     let change = format!("PATCH /api/issue/{}", ids[0]);
@@ -301,9 +333,16 @@ fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestA
     let (window, store) = open_window(cx, snapshot.clone());
     click(cx, window, format!("project-{}", group.key));
     click(cx, window, tab(top));
+    // Also one that the last search left out.
+    click(cx, window, "tab-issues");
+    click(cx, window, "issues-search");
+    write(cx, window, "no such issue");
+    let issue = [issue_id.clone()];
+    assert_eq!(shown(cx, window, &issue), [false]);
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-issue-{}-{issue_id}", agent.key()));
     cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Issues)));
+    assert_eq!(shown(cx, window, &issue), [true]);
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-{}", agent.key()));
     if peek::OPEN.is_some() {

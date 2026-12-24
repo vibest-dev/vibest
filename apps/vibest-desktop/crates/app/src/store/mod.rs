@@ -105,6 +105,8 @@ pub struct Store {
     visible: bool,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    /// The issue that Issues shows next, when something led to it.
+    issue: Option<String>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -135,6 +137,7 @@ impl Store {
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
             kept: Saved::new(),
+            issue: None,
         };
         store.derive();
         store
@@ -608,6 +611,17 @@ impl Store {
 
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
         self.open_item(PanelItem::Tab(tab), true, cx);
+    }
+
+    /// Shows this issue in Issues.
+    pub fn show_issue(&mut self, issue_id: &str, cx: &mut Context<Self>) {
+        self.issue = Some(issue_id.into());
+        self.show_tab(PanelTab::Issues, cx);
+    }
+
+    /// The issue to show, told once.
+    pub fn take_issue(&mut self) -> Option<String> {
+        self.issue.take()
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

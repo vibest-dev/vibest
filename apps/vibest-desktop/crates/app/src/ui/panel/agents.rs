@@ -61,12 +61,13 @@ fn card_attribute(text: impl Into<String>, p: &Palette) -> Div {
         .child(text.into())
 }
 
-/// An issue the agent works on; a click shows Issues.
+/// An issue the agent works on; a click shows it in Issues.
 fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) -> AnyElement {
     let p = palette(cx);
     let hover = hover_fill(p);
+    let issue_id = issue.issue_id.to_string();
     h_flex()
-        .id(id(format!("agent-issue-{agent}-{}", issue.issue_id.as_str())))
+        .id(id(format!("agent-issue-{agent}-{issue_id}")))
         .flex_none()
         .h(scaled(TAG_HEIGHT))
         .px(scaled(TAG_INSET_X))
@@ -76,9 +77,9 @@ fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) ->
         .text_size(scaled(META))
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
-        .on_click(Store::on(store, |store, cx| {
+        .on_click(Store::on(store, move |store, cx| {
             cx.stop_propagation();
-            store.show_tab(PanelTab::Issues, cx);
+            store.show_issue(&issue_id, cx);
         }))
         .child(status_icon(issue.status, TAG_ICON, p))
         .child(format!("I-{}", issue.number))
