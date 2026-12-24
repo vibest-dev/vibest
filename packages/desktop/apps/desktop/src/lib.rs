@@ -59,7 +59,6 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .modifier_keys()
         .on_ime(terminal::on_ime)
         .on_focus(terminal::on_window_focus)
         .settle_ready(Duration::from_secs(5), terminal::panes::ready)
