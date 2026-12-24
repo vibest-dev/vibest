@@ -150,8 +150,9 @@ shortest.
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
 - `"scene": "question"` starts a script on a story instead of the window's own page. This is how a control is tried before
   a feature uses it.
-- A script may have `programs` and `answers` of its own, which stand on top of those of its fixture: what git, gh and
-  other programs write, and what vibestd answers to a call.
+- A script may have `programs`, `answers` and `terminals` of its own, which stand on top of those of its fixture: what
+  git, gh and other programs write, what vibestd answers to a call, and what the program in the terminal of an address
+  wrote.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain

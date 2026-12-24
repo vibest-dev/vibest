@@ -8,10 +8,12 @@ mod shell;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
+use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::{look, stories};
 
@@ -19,14 +21,21 @@ const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 
 /// Every part of the app, in the order in which a list shows their commands.
-const PARTS: &[fn(&mut Builder)] = &[vibest_ui::register, shell::register, menu_bar::register];
+const PARTS: &[fn(&mut Builder)] = &[
+    vibest_ui::register,
+    shell::register,
+    menu_bar::register,
+    terminal::register,
+];
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
 pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
-        scenes: [stories::STORIES, shell::STORIES].concat().leak(),
+        scenes: [stories::STORIES, shell::STORIES, terminal::stories::STORIES]
+            .concat()
+            .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)
@@ -49,6 +58,10 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
+        .modifier_keys()
+        .on_ime(terminal::on_ime)
+        .on_focus(terminal::on_window_focus)
+        .settle_ready(Duration::from_secs(5), terminal::ready)
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();
