@@ -25,7 +25,7 @@
 //! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
 //!   them. `change`, `zoom_by`, `use_theme`, `change_keys` and `reset_keys` write the person's files.
 //! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`],
-//!   [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
+//!   [`library_page::LibraryPage`] for the Library, [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
 //! - [`saved::Keeper`] keeps state.json. [`a2ui`]: the forms of Attention.
@@ -47,6 +47,7 @@ pub mod files_page;
 pub mod folder;
 pub mod github;
 pub mod issue_links;
+pub mod library_page;
 pub mod live;
 pub mod model;
 pub mod notes;
