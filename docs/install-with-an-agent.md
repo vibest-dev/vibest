@@ -103,6 +103,8 @@ vibest project add
 herdr-app do layout.switch --name vibest
 ```
 
+If the last command finds no Herdr window, ask the person to open the Herdr app, and run it again.
+
 ## 6. Tell the person what to do next
 
 Tell the person what fits, in their language and in a few lines.
@@ -114,7 +116,7 @@ In the Herdr app:
 
    > Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
 
-3. `cmd-shift-l` on macOS, or `ctrl-shift-l` on Linux, shows the next layout: press it until their own is back.
+3. Settings, the gear at the bottom left, lists every layout under **Look**. One click there brings their own back, and Vibest again.
 4. If the sidebar says `Not connected to vibest`, for example after a restart of the computer, run `vibest server start` in a terminal.
 
 In a terminal:
