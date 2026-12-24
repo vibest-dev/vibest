@@ -416,6 +416,7 @@ fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
         .focusable(true)
         .landmark_entry()
         .no_focus_ring()
+        .role("terminal")
         .label(title)
         .on_focus_change(move |app: &mut App, on: bool, _: &mut Tx| {
             let terminals = &mut app[&TERMINALS];
