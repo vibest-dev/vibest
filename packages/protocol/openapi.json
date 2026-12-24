@@ -43155,6 +43155,17 @@
               }
             ]
           },
+          "worktreeBase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "worktreeSessionId": {
             "anyOf": [
               {

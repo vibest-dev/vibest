@@ -61,12 +61,20 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "CFG2",
     "packages/core/test/worktree-location.test.ts, the worktree.directory tests in worktree-group.test.ts and the Pi trust test",
   ],
+  [
+    "CFG4",
+    "packages/core/test/worktree-setup.test.ts, packages/schema/test/config.test.ts and packages/cli/test/integration/sessions/sessions-setup.test.ts",
+  ],
   ["CFG3", "go/cli/config_test.go and the config cases of go/cli/testdata/argv_parity.jsonl"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
   [
     "S89",
     "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
+  ],
+  [
+    "S94",
+    "Git.startCommit in packages/core/test/git.test.ts, worktree-group.test.ts, machines-remote.test.ts and go/cli/core_run_test.go",
   ],
   ["H10", "agent tier"],
   ["H11", "agent tier"],

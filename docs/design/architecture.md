@@ -404,5 +404,8 @@ The vibest install itself is not in `~/.vibest` (or `VIBEST_HOME`) ([distributio
 - **A session's worktree is detached**, one per repository: no branch is created, so a leftover branch cannot fail it.
   `.worktreeinclude` (gitignore syntax, the Claude Code convention) copies only files git ignores both in the main checkout
   and in the worktree, so a copy never shows up as an untracked change.
+- **A repository's setup command is read from the checkout** ([CFG4](../features/config.md#cfg4-a-setup-command-for-new-worktrees)),
+  not from the new worktree, so a branch that `--worktree-base` names cannot bring its own. It runs outside the session's lock,
+  so a long install holds up neither a message to the session nor its archive.
 - **A multi-repository Project holds independent copies**: no shared git objects, the source's branch and origin, and no
   uncommitted changes. Deleting or moving the source does not break it.

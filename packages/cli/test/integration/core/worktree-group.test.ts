@@ -360,3 +360,23 @@ describe("worktree.directory in vibest.json", () => {
     }),
   )
 })
+
+describe("the commit a new worktree starts at", () => {
+  test(
+    "the checkout's own commit, or the one --worktree-base names; an unknown one refuses the run",
+    Effect.gen(function* () {
+      const sessions = yield* CoreSession.Service
+      const fake = yield* FakeGit
+      const repo = yield* makeRepository
+      yield* fake.update(repo, { head: "aaaaaaa", bases: { "origin/next": "bbbbbbb" } })
+      const input = yield* runInput(repo)
+      const own = yield* sessions.run(input)
+      const named = yield* sessions.run({ ...input, worktreeBase: "origin/next" })
+      assert.strictEqual(yield* fake.git.head(yield* directoryOf(own.sessionId)), "aaaaaaa")
+      assert.strictEqual(yield* fake.git.head(yield* directoryOf(named.sessionId)), "bbbbbbb")
+      const refused = yield* Effect.flip(sessions.run({ ...input, worktreeBase: "nope" }))
+      assert.strictEqual(refused._tag, "ExecutionAllocationFailed")
+      assert.include(refused.message, "--worktree-base nope: ")
+    }),
+  )
+})

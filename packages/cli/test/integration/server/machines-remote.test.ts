@@ -93,6 +93,24 @@ describe("vibest run --environment and remote sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
+  it.effect("--worktree-base is read in the calling environment, and the other one starts at that commit", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* twoMachines()
+      const next = "fedcba9876543210fedcba9876543210fedcba98"
+      yield* (yield* a.run(FakeGit)).update(a.directory, { bases: { "origin/next": next } })
+      yield* (yield* b.run(FakeGit)).update(b.directory, { commits: [next] })
+      yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", environmentId: b.id, worktreeBase: "origin/next", prompt: "x", callerEnv: {} },
+        }),
+      )
+      assert.deepStrictEqual(
+        b.runs.map((run) => run.commit),
+        [next],
+      )
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
   it.effect("List gives each environment 3 s: a silent one holds nothing up and keeps its line state", () =>
     Effect.gen(function* () {
       const { net, a, asEntry } = yield* twoMachines()

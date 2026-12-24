@@ -200,6 +200,21 @@ describe("vibest.sock", () => {
         "--worktree takes a prefix",
       )
 
+      const based = yield* Effect.flip(
+        spawner["server.session"]["session.run"]({
+          payload: {
+            agent: "general",
+            callerEnv: {},
+            harness: "pi",
+            prompt: "beside it",
+            worktreeSessionId: id,
+            worktreeBase: "origin/main",
+          },
+        }),
+      )
+
+      assert.include(based.message, "so no new worktree starts")
+
       const refused = yield* Effect.flip(
         spawner["server.session"]["session.run"]({
           payload: {
