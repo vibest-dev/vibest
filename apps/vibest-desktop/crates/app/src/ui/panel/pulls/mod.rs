@@ -21,6 +21,7 @@ use self::github::GitHub;
 use self::list::Menu;
 use self::page::Section;
 use super::files::{change_panel, on_screen};
+use super::no_folder;
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{INLINE_GAP_TIGHT, INLINE_ICON, palette, scaled, themed};
@@ -30,6 +31,8 @@ use crate::ui::parts::icon;
 pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Pulls::new(store, window, cx)).into());
 
 const REFRESH: Duration = Duration::from_secs(60);
+const NO_GITHUB: &str =
+    "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests.";
 
 /// What was asked from GitHub, and why the last question had no answer.
 struct Asked<T> {
@@ -84,8 +87,8 @@ enum Patch {
         _task: Task<()>,
     },
     Read(Entity<DiffState>),
-    /// GitHub gave none, and the files are listed.
-    Missing,
+    /// Why GitHub gave none; the files are listed.
+    Missing(SharedString),
 }
 
 /// The page of one pull request.
@@ -269,6 +272,16 @@ impl Pulls {
         cx.notify();
     }
 
+    /// Asks at once, also for a diff that GitHub did not give.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let page = self.pull.as_ref().and_then(|pull| self.pages.get_mut(&pull.url));
+        if let Some(page) = page.filter(|page| matches!(page.patch, Patch::Missing(_))) {
+            page.patch = Patch::Unread;
+            self.read_patch(cx);
+        }
+        self.ask(true, cx);
+    }
+
     fn answer_list(&mut self, project: &str, answer: Result<PullList, String>, cx: &mut Context<Self>) {
         let states = match &answer {
             Ok(list) => list.rows.iter().map(|row| (row.url.clone(), row.state)).collect(),
@@ -315,7 +328,8 @@ fn size(detail: &PullDetail) -> (usize, Option<String>, u64, u64) {
 impl Render for Pulls {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(repositories) = self.project.as_ref().map(|(_, github)| github.repositories.len()) else {
-            return list::note("Select a GitHub project to see pull requests", cx).into_any_element();
+            let why = no_folder(self.store.read(cx)).unwrap_or_else(|| NO_GITHUB.into());
+            return list::note(why, cx).into_any_element();
         };
         match self.pull.clone() {
             Some(pull) => self.page(&pull, window, cx),

@@ -142,7 +142,8 @@ impl Pulls {
                     false,
                     cx,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.ask(true, cx))),
+                .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
+                .test_support(),
             )
     }
 
@@ -234,16 +235,17 @@ impl Pulls {
             let patch = github.diff(&exec, &pull.repository, pull.tab.number).await;
             let parse = async move {
                 let options = DiffParseOptions::new().truncated_hunks(true);
-                DiffFile::parse_with(&patch.ok()?, options)
-                    .ok()
-                    .filter(|files| !files.is_empty())
+                match DiffFile::parse_with(&patch?, options) {
+                    Ok(files) if !files.is_empty() => Ok(files),
+                    _ => Err("Cannot preview this diff".to_string()),
+                }
             };
             let files = cx.background_executor().spawn(parse).await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(page) = this.pages.get_mut(&pull.url) {
                     page.patch = match files {
-                        Some(files) => Patch::Read(cx.new(|cx| DiffState::new(files, cx))),
-                        None => Patch::Missing,
+                        Ok(files) => Patch::Read(cx.new(|cx| DiffState::new(files, cx))),
+                        Err(problem) => Patch::Missing(problem.into()),
                     };
                 }
                 cx.notify();
@@ -266,9 +268,14 @@ impl Pulls {
                 .into_any_element();
         }
         let p = palette(cx);
-        let empty = |text: &'static str| {
+        let line = |text: SharedString| {
             let row = div().px(scaled(CONTROL_INSET_X)).text_color(color(p.muted)).child(text);
-            vec![row.into_any_element()]
+            row.into_any_element()
+        };
+        let empty = |text: &'static str| vec![line(text.into())];
+        let missing = match patch {
+            Patch::Missing(why) => Some(line(why.clone())),
+            _ => None,
         };
         let (rows, more) = match shown {
             Section::Description if detail.body.trim().is_empty() => (empty("No description provided."), None),
@@ -278,10 +285,9 @@ impl Pulls {
             }
             Section::Changes if detail.files.is_empty() => (empty("No changed files."), None),
             Section::Changes => (
-                detail
-                    .files
-                    .iter()
-                    .map(|file| file_row("pull-file", file, cx))
+                missing
+                    .into_iter()
+                    .chain(detail.files.iter().map(|file| file_row("pull-file", file, cx)))
                     .collect(),
                 shown_of(detail.files.len(), detail.file_count, "files"),
             ),

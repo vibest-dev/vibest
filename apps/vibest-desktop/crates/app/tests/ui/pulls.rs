@@ -1,7 +1,7 @@
 //! The PRs page, on a GitHub played from memory.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui_kit::base::Root;
@@ -12,7 +12,9 @@ use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, counted, fixture, frame, groups_of, no_start, open_with, snapshot_from, until, with_screens};
+use crate::{
+    click, counted, fixture, frame, groups_of, no_start, open_with, snapshot_from, snapshot_of, until, with_screens,
+};
 
 const ROW: &str = "pull-https://github.com/shop/web/pull/12";
 const TAB: &str = "tab-file-:https://github.com/shop/web/pull/12";
@@ -181,6 +183,46 @@ fn the_diff_goes_with_the_tab(cx: &mut TestAppContext) {
         })
         .unwrap();
     }
+}
+
+#[gpui_kit::test]
+fn a_refresh_reads_a_diff_again_that_github_did_not_give(cx: &mut TestAppContext) {
+    let (github, refused) = (github(), Arc::new(AtomicBool::new(true)));
+    let refuses = refused.clone();
+    let exec = Exec::fake(move |command| {
+        let diff = command.argv.last().is_some_and(|last| last.starts_with("repos/"));
+        match diff && refuses.load(Ordering::Relaxed) {
+            true => Output {
+                code: Some(1),
+                ..Output::default()
+            },
+            false => github(command),
+        }
+    });
+    let (window, _) = open_pulls(cx, exec);
+    shows(cx, window, "prs-group-Open");
+    click(cx, window, "prs-group-Open");
+    shows(cx, window, ROW);
+    click(cx, window, ROW);
+    shows(cx, window, "pull-section-Changes");
+    click(cx, window, "pull-section-Changes");
+    shows(cx, window, "pull-file-app/view.go");
+    refused.store(false, Ordering::Relaxed);
+    click(cx, window, "pull-refresh");
+    until(cx, window, |window| !window.find_all("source").is_empty());
+}
+
+#[gpui_kit::test]
+fn a_project_that_is_not_on_github_says_so(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_with(cx, &vibestd, snapshot, no_start(), Exec::fake(github()));
+    store.update(cx, |store, cx| store.show_tab(PanelTab::Prs, cx));
+    until(cx, window, |window| {
+        let note = window.try_find("prs-note");
+        let says = note.and_then(|note| note.label().map(String::from));
+        says.is_some_and(|says| says.starts_with("No repository of this project has a GitHub remote."))
+    });
 }
 
 #[gpui_kit::test]

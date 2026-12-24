@@ -28,7 +28,7 @@ use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{
     ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, PanelTabSize, active_panel_tab, file_name, move_tab, tab_closable,
 };
-use vibest_state::pulls::{PullState, github_repositories};
+use vibest_state::pulls::PullState;
 
 use super::Slot;
 use super::overlay::peek;
@@ -89,17 +89,6 @@ fn no_folder(store: &Store) -> Option<String> {
     let place = &store.project()?.member.place;
     let none = store.project_place().is_none();
     none.then(|| folder_unavailable(&store.snapshot().state, place))
-}
-
-/// The tabs the project on screen can have: those that are built, and pull requests only with a repository on GitHub.
-fn offered(store: &Store) -> Vec<PanelTab> {
-    let github = store
-        .project()
-        .is_some_and(|data| !github_repositories(&data.member.project.project.repositories).is_empty());
-    ALL_TABS
-        .into_iter()
-        .filter(|tab| slot(*tab).is_some() && (github || *tab != PanelTab::Prs))
-        .collect()
 }
 
 /// Changes the panel of the project on screen.
@@ -467,14 +456,13 @@ impl Render for PanelTabs {
             .group()
             .map(|group| (group.key.clone(), group.full_name()))
             .unwrap_or_default();
-        let offered = offered(store);
         let open: Vec<PanelTab> = panel
             .open
             .iter()
             .copied()
-            .filter(|tab| *tab != PanelTab::Overview && offered.contains(tab))
+            .filter(|tab| *tab != PanelTab::Overview)
             .collect();
-        let closed: Vec<PanelTab> = offered.into_iter().filter(|tab| !panel.open.contains(tab)).collect();
+        let closed: Vec<PanelTab> = ALL_TABS.into_iter().filter(|tab| !panel.open.contains(tab)).collect();
         let shown = match &panel.active {
             PanelItem::Tab(tab) => Some(*tab),
             PanelItem::File(_) => None,

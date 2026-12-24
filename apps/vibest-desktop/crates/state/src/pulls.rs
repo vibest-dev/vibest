@@ -111,6 +111,30 @@ impl Blocker {
     }
 }
 
+/// How far the checks and the review of an open pull request are when they do not block it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    ChecksRunning,
+    ChecksPassed,
+    NotReviewed,
+    Approved,
+}
+
+impl Progress {
+    pub fn label(self) -> &'static str {
+        match self {
+            Progress::ChecksRunning => "Checks running",
+            Progress::ChecksPassed => "Checks passed",
+            Progress::NotReviewed => "Not reviewed",
+            Progress::Approved => "Approved",
+        }
+    }
+
+    pub fn is_done(self) -> bool {
+        matches!(self, Progress::ChecksPassed | Progress::Approved)
+    }
+}
+
 const ROW: &str = "fragment Row on PullRequest {
   number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
@@ -227,13 +251,34 @@ struct ListedPull {
     commits: Nodes<CommitNode<Checked<RollupState>>>,
 }
 
+/// What the checks of the last commit say together; None without any.
+fn checks(pull: &ListedPull) -> Option<&str> {
+    let checks = pull.commits.nodes.first()?.commit.status_check_rollup.as_ref()?;
+    Some(&checks.state)
+}
+
+fn progress(pull: &ListedPull) -> Vec<Progress> {
+    if !matches!(pull.state, GitHubState::Open) {
+        return vec![];
+    }
+    let checks = match checks(pull) {
+        Some("SUCCESS") => Some(Progress::ChecksPassed),
+        Some("PENDING" | "EXPECTED") => Some(Progress::ChecksRunning),
+        _ => None,
+    };
+    let review = match pull.review_decision.as_deref() {
+        Some("APPROVED") => Some(Progress::Approved),
+        Some("REVIEW_REQUIRED") => Some(Progress::NotReviewed),
+        _ => None,
+    };
+    checks.into_iter().chain(review).collect()
+}
+
 fn blockers(pull: &ListedPull) -> Vec<Blocker> {
-    let checks = pull.commits.nodes.first();
-    let checks = checks.and_then(|node| node.commit.status_check_rollup.as_ref());
     [
         (
             Blocker::Checks,
-            checks.is_some_and(|checks| ["FAILURE", "ERROR"].contains(&checks.state.as_str())),
+            checks(pull).is_some_and(|state| ["FAILURE", "ERROR"].contains(&state)),
         ),
         (Blocker::Conflicts, pull.mergeable == "CONFLICTING"),
         (
@@ -266,6 +311,8 @@ pub struct PullRow {
     /// In milliseconds.
     pub updated_at: i64,
     pub blockers: Vec<Blocker>,
+    #[serde(skip)]
+    pub progress: Vec<Progress>,
     /// The session that works on its branch.
     pub agent: Option<String>,
 }
@@ -334,6 +381,7 @@ pub fn pull_rows(json: &str, repositories: &[GitHubRepository], owners: &[OwnerS
                 state: pull_state(pull.state, pull.is_draft),
                 updated_at: time(&pull.updated_at),
                 blockers: blockers(&pull),
+                progress: progress(&pull),
                 agent: agent(&pull.head_ref_name),
                 url: pull.url,
                 number: pull.number,

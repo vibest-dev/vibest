@@ -188,10 +188,15 @@ impl Pulls {
             false => format!("#{}", pull.number),
         };
         let about = std::iter::once(number).chain(pull.agent.clone()).collect::<Vec<_>>();
-        let blockers = pull
+        let states = pull
             .blockers
             .iter()
-            .map(|blocker| div().flex_none().text_color(color(p.ansi[1])).child(blocker.label()));
+            .map(|blocker| (blocker.label(), p.ansi[1]))
+            .chain(pull.progress.iter().map(|at| {
+                let tone = if at.is_done() { p.ansi[2] } else { p.ansi[3] };
+                (at.label(), tone)
+            }))
+            .map(|(label, tone)| div().flex_none().text_color(color(tone)).child(label));
         let item = PanelItem::File(PanelFile {
             path: pull.url.clone(),
             on: self.project.as_ref().and_then(|(_, github)| github.on.clone()),
@@ -238,8 +243,9 @@ impl Pulls {
                             .gap(scaled(INLINE_GAP))
                             .text_size(scaled(META))
                             .text_color(color(p.dim))
+                            .overflow_hidden()
                             .child(div().min_w_0().truncate().child(about.join(" · ")))
-                            .children(blockers),
+                            .children(states),
                     ),
             )
             .child(line_counts(pull.additions, pull.deletions, BODY, cx))
