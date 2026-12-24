@@ -13,7 +13,7 @@ use vibest_state::machine_links::{MachineLinkRow, machine_link_rows};
 use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
-use crate::settings::{self, Settings, files};
+use crate::settings::{self, files};
 use crate::sound;
 use crate::store::Store;
 use crate::ui::overlay::machine::command;
