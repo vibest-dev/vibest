@@ -87,6 +87,19 @@ fn terminal_search_covers_scrollback_and_its_state_is_per_terminal() {
 }
 
 #[test]
+fn a_match_in_the_history_is_shown_below_the_find_bar() {
+    let mut vt = engine(32, 12);
+    for line in 0..100 {
+        vt.write(format!("line {line} of the list\r\n").as_bytes());
+    }
+    vt.start_search("line 42 of");
+    finish_search(&mut vt);
+    assert!(vt.search_navigate(false));
+    assert_eq!(vt.search_spans.len(), 1);
+    assert_eq!((vt.search_spans[0].row, vt.search_spans[0].selected), (6, true));
+}
+
+#[test]
 fn terminal_search_highlights_both_cells_of_a_wide_character() {
     let spans = |cols: u16, text: &str, query: &str| {
         let mut vt = engine(cols, 3);
