@@ -15,21 +15,22 @@ mod draw;
 mod find;
 mod ime;
 mod input;
+mod menu;
 mod metrics;
 mod rows;
 mod screen;
 pub mod stories;
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rune::{
     Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels, PointerButton,
-    PointerEvent, RetainedRegion, Tx, WheelEvent, el,
+    PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
-use vibest_kernel::{App, Builder, Slot};
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_terminal::drag_paths::DraggedPaths;
 use vibest_terminal::links::Target;
 use vibest_terminal::pointer::{At, Button, Turn};
@@ -212,6 +213,9 @@ pub struct Terminals {
     /// What an input method is composing in it.
     preedit: Option<Preedit>,
     option: Cell<Held>,
+    /// The terminals whose program gets the right clicks.
+    right_clicks: BTreeSet<String>,
+    menu: Option<menu::Asked>,
 }
 
 impl Terminals {
@@ -239,7 +243,7 @@ impl Terminals {
 pub static TERMINALS: Slot<Terminals> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    commands::register(app.slot(&TERMINALS).on_poll(poll));
+    commands::register(app.slot(&TERMINALS).on_poll(poll).layer(Layer::Menu, menu::draw));
 }
 
 fn has_keyboard(app: &App) -> bool {
@@ -414,11 +418,12 @@ fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
 
 /// What the whole pane hears.
 fn pointer(pane: El, id: &str, origin: (f32, f32)) -> El {
-    let ids: [String; 6] = std::array::from_fn(|_| id.to_owned());
-    let [types, presses, turns, moves, leaves, drops] = ids;
+    let ids: [String; 7] = std::array::from_fn(|_| id.to_owned());
+    let [types, presses, asks, turns, moves, leaves, drops] = ids;
     pane.pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, &types, event, tx))
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| menu::open(app, &asks, at, tx))
         .on_wheel(move |app: &mut App, event: WheelEvent, tx: &mut Tx| {
             let turn = match event.ticks {
                 Some(y) => Turn::Notches {
@@ -487,6 +492,7 @@ fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mu
     };
     let at = at(origin, drag.x, drag.y);
     let mods = input::mods(tx.mods(), tx.key_platform());
+    let menu = button == Button::Right && !menu::is_for_program(app, id, tx.mods());
     let command = match drag.phase {
         Phase::Down => Command::Press {
             button,
@@ -501,7 +507,9 @@ fn pressed(app: &mut App, id: &str, origin: (f32, f32), drag: &mut Drag, tx: &mu
         },
         Phase::Up => Command::Release { button, at, mods },
     };
-    send(app, id, command);
+    if !menu {
+        send(app, id, command);
+    }
     let key = key(id);
     if drag.phase == Phase::Down && tx.focused() != Some(key.as_str()) {
         tx.focus(key, false);
