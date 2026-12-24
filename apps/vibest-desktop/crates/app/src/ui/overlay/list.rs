@@ -10,13 +10,12 @@ use gpui_kit::{
     Action, AnyElement, App, AppContext as _, Div, InteractiveElement, KeyDownEvent, ParentElement, SharedString,
     Styled, Window, div, px, transparent_black,
 };
+use vibest_state::find::fit;
 
 use crate::glass;
 use crate::keys::{CloseTab, OpenGoTo, OpenPalette, OpenShortcuts};
 
 const WIDTH: f32 = 560.;
-/// More than the letters of any words are worth, so that a name goes before them.
-const NAME: f32 = 1000.;
 
 type Does = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -75,30 +74,6 @@ impl Row {
         self.here = here;
         self
     }
-
-    fn fit(&self, typed: &str) -> Option<f32> {
-        let name = fit(typed, &self.name).map(|score| score + NAME);
-        name.or_else(|| fit(typed, &format!("{} {}", self.name, self.words)))
-    }
-}
-
-/// How well a text fits what is typed, None when it does not: it has the letters of each typed word in their order. It
-/// fits better the more of them stand together or start a word, and the shorter it is.
-fn fit(typed: &str, text: &str) -> Option<f32> {
-    let text: Vec<char> = text.to_lowercase().chars().collect();
-    let score = typed.split_whitespace().map(|word| {
-        let (mut from, mut together, mut score) = (0, 0., 0.);
-        for letter in word.to_lowercase().chars() {
-            let skipped = text[from..].iter().position(|other| *other == letter)?;
-            let at = from + skipped;
-            let starts = at == 0 || !text[at - 1].is_alphanumeric();
-            together = if skipped == 0 && at > 0 { together + 3. } else { 0. };
-            score += together + if starts { 6. } else { 0. } - skipped.min(6) as f32;
-            from = at + 1;
-        }
-        Some(score)
-    });
-    Some(score.sum::<Option<f32>>()? - text.len() as f32 / 50.)
 }
 
 /// Rows under a heading.
@@ -114,7 +89,9 @@ fn listed(sections: &[Section], typed: &str) -> Vec<(Option<SharedString>, Vec<R
             .collect();
     }
     let rows = sections.iter().flat_map(|(_, rows)| rows);
-    let mut rows: Vec<(f32, &Row)> = rows.filter_map(|row| Some((row.fit(typed)?, row))).collect();
+    let mut rows: Vec<(f32, &Row)> = rows
+        .filter_map(|row| Some((fit(typed, &row.name, &row.words)?, row)))
+        .collect();
     rows.sort_by(|(a, _), (b, _)| b.total_cmp(a));
     vec![(None, rows.into_iter().map(|(_, row)| row.clone()).collect())]
 }
@@ -203,37 +180,4 @@ fn gives_way<A: Action + Default>(room: Div, own: &dyn Action) -> Div {
             window.dispatch_action(other.boxed_clone(), cx);
         }
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn found(typed: &str, names: &[(&str, &str)]) -> Vec<String> {
-        let rows = names.iter().map(|(name, words)| {
-            let row = Row::new(name, |_, _| None, |_, _| None, |_, _| {});
-            row.words(*words)
-        });
-        let listed = listed(&[("".into(), rows.collect())], typed);
-        listed
-            .into_iter()
-            .flat_map(|(_, rows)| rows)
-            .map(|row| row.name)
-            .collect()
-    }
-
-    #[test]
-    fn a_row_is_found_by_its_letters_and_by_other_words() {
-        let commands = [
-            ("Zoom pane", "fullscreen"),
-            ("Close pane", ""),
-            ("Close tab", ""),
-            ("Fullscreen notes", ""),
-        ];
-        assert_eq!(found("cltb", &commands), ["Close tab"]);
-        assert_eq!(found("pane close", &commands), ["Close pane"]);
-        assert_eq!(found("fullscreen", &commands), ["Fullscreen notes", "Zoom pane"]);
-        assert_eq!(found("", &commands).len(), 4);
-        assert!(found("xyz", &commands).is_empty());
-    }
 }

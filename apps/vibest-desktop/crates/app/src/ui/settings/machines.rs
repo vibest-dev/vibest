@@ -8,8 +8,8 @@ use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::{App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window};
 use serde_json::{Value, json};
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
-use vibest_state::machine_links::{Help, MachineLinkRow, advice, away, machine_link_rows};
-use vibest_state::model::{hc_machine, is_connected};
+use vibest_state::machine_links::{Help, MachineCore, MachineLinkRow, advice, away, core_of, machine_link_rows};
+use vibest_state::model::is_connected;
 
 use super::{group, page as page_of};
 use crate::herdr_core::{Fix, button};
@@ -43,7 +43,7 @@ pub fn page(store: &Entity<Store>, known: &[Value], cx: &App) -> SettingPage {
         let id = environment.environment_id.as_str();
         let at = links.iter().position(|link| link.environment_id == id);
         let core = core_of(environment, known, version.as_deref());
-        let stops = core.as_ref().and_then(|core| core.stops(environment.name.as_str()));
+        let stops = core.as_ref().and_then(|core| stops(core, environment.name.as_str()));
         let link = at.map(|at| links.swap_remove(at));
         std::iter::once(row(store, environment, link, core)).chain(stops)
     });
@@ -77,54 +77,13 @@ fn here(store: &Entity<Store>, id: String, core: Option<Result<String, Refusal>>
     SettingItem::new("This computer", field).description(says)
 }
 
-/// The herdr-core of a machine, as the one of this computer knows it.
-struct MachineCore {
-    /// What this computer calls the machine.
-    name: String,
-    version: String,
-    /// It is older than the one of this computer, which can give it its own.
-    older: bool,
-    /// The account whose agents end when its last login does.
-    stops: Option<String>,
-}
-
-fn core_of(environment: &EnvironmentInfo, known: &[Value], here: Option<&str>) -> Option<MachineCore> {
-    let name = hc_machine(environment)?;
-    let core = known.iter().find(|machine| machine["name"] == name.as_str())?;
-    let version = core["version"].as_str().unwrap_or_default().to_string();
-    let numbers = |version: &str| -> Vec<u64> {
-        let numbers = version.split(['.', '-']);
-        numbers.map_while(|number| number.parse().ok()).collect()
-    };
-    // The account is a word of a command, never more.
-    let plain = |user: &&str| user.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
-    let account = core["logout_linger_user"].as_str().filter(plain);
-    Some(MachineCore {
-        older: here.is_some_and(|here| numbers(&version) < numbers(here)),
-        stops: account
-            .filter(|_| core["keeps_running_after_logout"] == false)
-            .map(String::from),
-        name,
-        version,
-    })
-}
-
-impl MachineCore {
-    fn update(&self) -> Option<Help> {
-        self.older.then(|| Help {
-            name: "update-core",
-            label: "Update herdr-core".into(),
-            line: format!("hc machine update {}", self.name),
-        })
-    }
-
-    fn stops(&self, name: &str) -> Option<SettingItem> {
-        let line = format!("sudo loginctl enable-linger -- {}", self.stops.as_ref()?);
-        let about = format!("Its server ends your programs with your last login. Run this on {name} once:\n{line}");
-        let name = format!("linger-{}", self.name);
-        let field = SettingField::<SharedString>::render(move |_, _, cx| copy(&name, line.clone(), cx).test_support());
-        Some(SettingItem::new("Its agents stop when you disconnect", field).description(about))
-    }
+/// What to do about a machine that ends the agents with the last login.
+fn stops(core: &MachineCore, machine: &str) -> Option<SettingItem> {
+    let line = core.linger()?;
+    let about = format!("Its server ends your programs with your last login. Run this on {machine} once:\n{line}");
+    let name = format!("linger-{}", core.name);
+    let field = SettingField::<SharedString>::render(move |_, _, cx| copy(&name, line.clone(), cx).test_support());
+    Some(SettingItem::new("Its agents stop when you disconnect", field).description(about))
 }
 
 /// The icon of a machine, which opens a menu with the others.

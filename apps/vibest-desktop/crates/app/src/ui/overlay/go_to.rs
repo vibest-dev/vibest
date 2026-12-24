@@ -4,9 +4,9 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::{Action, AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
-use vibest_state::focus::waits_for_you;
+use vibest_state::focus::urgency;
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{AgentStatus, shown_status, status_label_of};
+use vibest_state::model::{shown_status, status_label_of};
 use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::terminal_of;
 
@@ -31,16 +31,6 @@ fn place(name: &str, cx: &App) -> AnyElement {
         .text_color(color(palette(cx).dim))
         .child(name.to_string())
         .into_any_element()
-}
-
-/// What needs the person comes first, then what works.
-fn rank(status: AgentStatus) -> u8 {
-    match status {
-        status if waits_for_you(status) => 0,
-        AgentStatus::Done => 1,
-        AgentStatus::Working => 2,
-        _ => 3,
-    }
 }
 
 fn project_row(store: &Entity<Store>, group: &ProjectGroup, here: bool) -> Row {
@@ -112,7 +102,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
                 Some(tab) => closes(row, &store, &group.key, tab),
                 None => row,
             };
-            sessions.push((rank(status), row));
+            sessions.push((urgency(status), row));
         }
         let layouts = tabs.iter().map(|tab| (tab, shown.splits().of(&tab.key())));
         let panes = layouts.flat_map(|(tab, layout)| {
@@ -156,7 +146,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
             });
         }
     }
-    sessions.sort_by_key(|(rank, _)| *rank);
+    sessions.sort_by_key(|(urgency, _)| *urgency);
     let sessions = sessions.into_iter().map(|(_, row)| row).collect();
     let more = [
         more("New session…", "square-pen", NewSession, window, cx),

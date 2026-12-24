@@ -119,6 +119,16 @@ pub fn waits_for_you(status: AgentStatus) -> bool {
     matches!(status, AgentStatus::Blocked | AgentStatus::Error)
 }
 
+/// The place of a session among others: what needs the person first, then what is done, then what works.
+pub fn urgency(status: AgentStatus) -> u8 {
+    match status {
+        status if waits_for_you(status) => 0,
+        AgentStatus::Done => 1,
+        AgentStatus::Working => 2,
+        _ => 3,
+    }
+}
+
 fn headline_of(status: AgentStatus, needs_you: usize, to_review: usize, working: usize) -> String {
     if waits_for_you(status) {
         format!("{needs_you} waiting for you")

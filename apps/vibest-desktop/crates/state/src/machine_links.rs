@@ -1,9 +1,10 @@
 //! machine-links.ts: the machines that need something before their projects are here.
 
 use serde::Serialize;
+use serde_json::Value;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoStatus};
 
-use crate::model::login_command;
+use crate::model::{hc_machine, login_command};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Upgrade {
@@ -47,6 +48,56 @@ impl MachineLinkRow {
                 line: upgrade.argv.join(" "),
             })
         })
+    }
+}
+
+/// The herdr-core of a machine, as the one of this computer knows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MachineCore {
+    /// What this computer calls the machine.
+    pub name: String,
+    pub version: String,
+    /// It is older than the one of this computer, which can give it its own.
+    older: bool,
+    /// The account whose agents end when its last login does.
+    stops: Option<String>,
+}
+
+/// `known` is what the herdr-core of this computer says of its machines, `here` its own version.
+pub fn core_of(environment: &EnvironmentInfo, known: &[Value], here: Option<&str>) -> Option<MachineCore> {
+    let name = hc_machine(environment)?;
+    let core = known.iter().find(|machine| machine["name"] == name.as_str())?;
+    let version = core["version"].as_str().unwrap_or_default().to_string();
+    let numbers = |version: &str| -> Vec<u64> {
+        let numbers = version.split(['.', '-']);
+        numbers.map_while(|number| number.parse().ok()).collect()
+    };
+    // The account is a word of a command, never more.
+    let plain = |user: &&str| user.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    let account = core["logout_linger_user"].as_str().filter(plain);
+    Some(MachineCore {
+        older: here.is_some_and(|here| numbers(&version) < numbers(here)),
+        stops: account
+            .filter(|_| core["keeps_running_after_logout"] == false)
+            .map(String::from),
+        name,
+        version,
+    })
+}
+
+impl MachineCore {
+    pub fn update(&self) -> Option<Help> {
+        self.older.then(|| Help {
+            name: "update-core",
+            label: "Update herdr-core".into(),
+            line: format!("hc machine update {}", self.name),
+        })
+    }
+
+    /// The command, run once on the machine, that keeps its agents after the last login.
+    pub fn linger(&self) -> Option<String> {
+        let account = self.stops.as_ref()?;
+        Some(format!("sudo loginctl enable-linger -- {account}"))
     }
 }
 
@@ -130,6 +181,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_machine_is_offered_the_newer_core_of_this_computer() {
+        let environment = json!({
+            "name": "studio", "environmentId": "00000000-0000-4000-8000-000000000002", "status": "connected",
+            "target": { "type": "ssh", "destination": "studio" }, "here": [{ "runtime": "hc", "as": "studio-hc" }],
+        });
+        let environment: EnvironmentInfo = serde_json::from_value(environment).unwrap();
+        let known = [json!({
+            "name": "studio-hc", "version": "0.9.10", "keeps_running_after_logout": false, "logout_linger_user": "me",
+        })];
+        let line = |here: &str| {
+            core_of(&environment, &known, Some(here))?
+                .update()
+                .map(|help| help.line)
+        };
+        assert_eq!(line("0.10.0"), Some("hc machine update studio-hc".into()));
+        assert_eq!(line("0.9.10"), None);
+        assert_eq!(line("0.9.9"), None);
+        let core = core_of(&environment, &known, None).unwrap();
+        assert_eq!(core.linger(), Some("sudo loginctl enable-linger -- me".into()));
+        assert_eq!(core_of(&environment, &[], None), None);
+    }
 
     #[test]
     fn an_upgrade_names_its_target_and_takes_no_word_of_the_reason() {
