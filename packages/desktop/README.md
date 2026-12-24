@@ -12,6 +12,7 @@ cargo run
 cargo run -- --fixture ../state/fixtures/focus.json                      # without a vibestd
 cargo run -- --fixture ../state/fixtures/focus.json --snap window.png    # a picture, without a window
 cargo test --workspace
+bash scripts/play.sh                                                     # the scripts of all pages, without a window
 ```
 
 `cargo run -- --help` lists what else Rune can do without a window: scenes, scripts and videos.

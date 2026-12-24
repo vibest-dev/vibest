@@ -46,8 +46,6 @@ features = [
   "ico",
   "jpeg",
   "keys-overlay",
-  "metal-backend",
-  "metal-wgsl-compiler",
   "native-file-dialog",
   "png",
   "svg",
@@ -57,6 +55,9 @@ features = [
   "tt-hinting",
   "webp",
 ]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler"] }
 
 [lints]
 workspace = true

@@ -1,0 +1,5 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [],
+  "expect": ["any(.elements[]; .text // \"\" | startswith(\"Agents ordered by their own status\"))"]
+}
