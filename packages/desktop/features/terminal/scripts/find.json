@@ -21,12 +21,12 @@
     {
       "t": 0.9,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     },
     {
       "t": 1.2,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     }
   ],
   "expect": ["any(.elements[]; .key == \"terminal-story-find\" and .focused)", "any(.elements[]; .text == \"2 / 11\")"]
