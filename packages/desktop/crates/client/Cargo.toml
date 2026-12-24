@@ -8,8 +8,21 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+base64.workspace = true
+bytes.workspace = true
+http-body-util.workspace = true
+notify.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
 vibest-api.workspace = true
+vibest-kernel.workspace = true
 vibest-state.workspace = true
+vibest-terminal.workspace = true
+vibest-ui.workspace = true
+
+[dev-dependencies]
+rune.workspace = true
 
 [lints]
 workspace = true

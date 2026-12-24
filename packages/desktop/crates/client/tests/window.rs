@@ -1,0 +1,134 @@
+//! What the window shows, without a window: the store and the folder of Files over a fixture played from memory.
+
+#![allow(
+    clippy::disallowed_methods,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test reads its fixture, and ends where something is not as it should be"
+)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::runtime::Handle;
+use tokio::sync::Notify;
+use vibest_client::cores::Cores;
+use vibest_client::exec::Exec;
+use vibest_client::fake::FakeVibestd;
+use vibest_client::folder::Folder;
+use vibest_client::live::Live;
+use vibest_client::store::{Page, Store};
+use vibest_client::work::Work;
+use vibest_state::file_meta::TreeRoot;
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/../../../../packages/state/fixtures/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// What the jobs of a window run on, and what they wake.
+fn work() -> (Work, Arc<Notify>) {
+    let woken = Arc::new(Notify::new());
+    let wake = woken.clone();
+    (Work::new(Handle::current(), Arc::new(move || wake.notify_one())), woken)
+}
+
+/// Ticks as the window does, each time something wakes it, until `tick` says that it is done.
+async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
+    let ticks = async {
+        while !tick() {
+            woken.notified().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), ticks)
+        .await
+        .expect("it never came");
+}
+
+/// The store over a played vibestd, once its projects are there.
+async fn store() -> Store {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
+    let (work, woken) = work();
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    tokio::spawn(live.run());
+    let cores = Cores::new(|_| None);
+    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(&json!([])), work);
+    until(&woken, || {
+        if store.has_news() {
+            store.poll();
+        }
+        !store.groups().is_empty()
+    })
+    .await;
+    store
+}
+
+#[tokio::test]
+async fn the_window_comes_back_as_it_was() {
+    let mut before = store().await;
+    let last = before.groups().last().unwrap().key.clone();
+    before.open(Page::Project(last.clone()));
+    before.set_sidebar_width(300.);
+    before.keep("agentFolds", ["a"]);
+    let mut after = store().await;
+    after.restore(before.saved());
+    assert_eq!(after.page(), &Page::Project(last));
+    assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
+    assert_eq!(after.saved(), before.saved());
+}
+
+#[tokio::test]
+async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
+    let mut store = store().await;
+    let first = store.groups()[0].key.clone();
+    let file = json!({
+        "page": { "project": first },
+        "tabs": store.saved()["tabs"],
+        "splits": store.saved()["splits"],
+        "panels": store.saved()["panels"],
+        "panelMode": "hidden",
+        "mainShare": 0.5,
+        "sidebarOpen": false,
+        "sidebarWidth": 300.0,
+        "agentFolds": { "a": true },
+        "of a later version": [1],
+    });
+    store.restore(file.as_object().unwrap().clone());
+    assert_eq!(store.page(), &Page::Project(first));
+    assert!(!store.sidebar_open());
+    assert_eq!(Value::Object(store.saved()), file);
+}
+
+#[tokio::test]
+async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
+    let (work, woken) = work();
+    let exec = Exec::played(&json!([
+        { "words": ["sh", "files", "/work/"], "stdout": "d\0src\0f\0README.md\0" },
+        { "words": ["sh", "files", "/work/src"], "stdout": "f\0main.rs\0" },
+        { "words": ["git", "rev-parse"], "stdout": "/work\n" },
+        { "words": ["git", "status"], "stdout": " M src/main.rs\0" },
+    ]));
+    let mut folder = Folder::new(exec, work);
+    // On another machine, so that nothing here is watched.
+    folder.follow(TreeRoot {
+        key: "mini".into(),
+        on: Some("mini".into()),
+        cwd: Some("/work".into()),
+        ..TreeRoot::default()
+    });
+    until(&woken, || folder.poll()).await;
+    let names = |folder: &Folder, of: &str| -> Vec<String> {
+        let entries = folder.entries(of).unwrap_or_default().iter();
+        entries.map(|entry| entry.name.clone()).collect()
+    };
+    assert_eq!(names(&folder, ""), ["src", "README.md"]);
+    assert!(folder.mark("src/main.rs").is_some());
+    folder.open("src");
+    until(&woken, || folder.poll()).await;
+    assert_eq!(names(&folder, "src"), ["main.rs"]);
+}
