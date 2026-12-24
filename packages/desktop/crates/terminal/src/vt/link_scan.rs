@@ -93,6 +93,8 @@ fn word_range(text: &str, at: usize) -> std::ops::Range<usize> {
 pub enum LinkScan {
     Plain,
     Joined,
+    /// Nothing was found, and what only looks like a link will do.
+    Unresolved,
 }
 
 /// A link found in the terminal: what it says, and where it shows.
@@ -232,6 +234,7 @@ impl Vt {
             None if fresh => hit,
             None => self.link_in(&text, &spots, top, at, &mut find, LinkScan::Plain),
         }
+        .or_else(|| self.link_in(&text, &spots, top, at, &mut find, LinkScan::Unresolved))
     }
 
     /// Whether the terminal wrapped screen row `y` onto the next.

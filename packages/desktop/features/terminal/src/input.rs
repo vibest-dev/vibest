@@ -3,7 +3,7 @@
 // Changed by vibest: a key becomes the word our engine has for it, and Option is Alt on the sides the person says.
 //! What a person types, as a terminal hears it.
 
-use rune::{Ime, Key, KeyEvent, KeyPlatform, Modifier, Mods, OptionAsAlt};
+use rune::{Ime, Key, KeyEvent, KeyPlatform, Mods, OptionAsAlt, PhysicalInput, PhysicalKeyCode};
 use vibest_terminal::keys;
 use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::Command;
@@ -26,16 +26,19 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    pub fn hear(&mut self, key: &Key) {
-        match key {
-            Key::Modifier {
-                modifier: Modifier::AltLeft,
+    pub fn hear(&mut self, input: &PhysicalInput) {
+        match input {
+            PhysicalInput::Key {
+                key: PhysicalKeyCode::AltLeft,
                 pressed,
+                ..
             } => self.left = *pressed,
-            Key::Modifier {
-                modifier: Modifier::AltRight,
+            PhysicalInput::Key {
+                key: PhysicalKeyCode::AltRight,
                 pressed,
+                ..
             } => self.right = *pressed,
+            PhysicalInput::FocusLost => *self = Self::default(),
             _ => {}
         }
     }
@@ -152,11 +155,10 @@ mod tests {
 
     #[test]
     fn option_is_alt_on_the_sides_the_person_says() {
-        let mut right = Held::default();
-        right.hear(&Key::Modifier {
-            modifier: Modifier::AltRight,
-            pressed: true,
-        });
+        let right = Held {
+            left: false,
+            right: true,
+        };
         // A German keyboard has "@" on L.
         let at = |setting| typed("@", 'l', Mods::ALT, setting, right);
         for setting in [OptionAsAlt::None, OptionAsAlt::Left] {

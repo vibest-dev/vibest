@@ -17,6 +17,17 @@ use super::{PAD, SIDE};
 
 const LINK_ROW: f32 = 44.0;
 
+/// Which list a machine could not say, and why.
+pub fn unread_row(line: String, k: &Kit) -> El {
+    text(line)
+        .font(META)
+        .color(k.ext::<Palette>().dim)
+        .wrap()
+        .mx(SIDE)
+        .px(PAD)
+        .py(SIDE)
+}
+
 /// A machine that is not connected: what it needs, and a button that runs the command for that in a terminal, beside
 /// one that copies it.
 pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
