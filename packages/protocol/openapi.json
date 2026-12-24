@@ -43506,18 +43506,21 @@
             "$ref": "#/components/schemas/SessionChatFacts"
           },
           {
-            "type": "object",
-            "properties": {
-              "outcome": {
-                "$ref": "#/components/schemas/SessionChatOutcome"
-              }
-            },
-            "required": [
-              "outcome"
-            ],
-            "additionalProperties": false
+            "$ref": "#/components/schemas/SessionChatEnded"
           }
         ]
+      },
+      "SessionChatEnded": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/SessionChatOutcome"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "additionalProperties": false
       },
       "SessionChatOutcome": {
         "type": "object",

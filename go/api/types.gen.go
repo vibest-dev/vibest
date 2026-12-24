@@ -7460,6 +7460,18 @@ func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionChatEnded struct {
+	Outcome SessionChatOutcome `json:"outcome"`
+}
+
+func (v SessionChatEnded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatEnded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionChatFacts struct {
 	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
 	Effort           *string              `json:"effort" vibest:"nullable"`
@@ -7530,29 +7542,17 @@ func (v *SessionChatOutcome) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type SessionChatReportOutcome struct {
-	Outcome SessionChatOutcome `json:"outcome"`
-}
-
-func (v SessionChatReportOutcome) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
-}
-
-func (v *SessionChatReportOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatReport struct {
 	SessionChatFacts *SessionChatFacts
-	Outcome          *SessionChatReportOutcome
+	SessionChatEnded *SessionChatEnded
 }
 
 func (v SessionChatReport) MarshalJSON() ([]byte, error) {
 	switch {
 	case v.SessionChatFacts != nil:
 		return json.Marshal(v.SessionChatFacts)
-	case v.Outcome != nil:
-		return json.Marshal(v.Outcome)
+	case v.SessionChatEnded != nil:
+		return json.Marshal(v.SessionChatEnded)
 	}
 	return nil, emptyEnum("SessionChatReport")
 }
