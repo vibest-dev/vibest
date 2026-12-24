@@ -16,10 +16,14 @@ if [ $# -eq 0 ]; then
 fi
 mkdir -p captures
 failed=0
-# Texts that run past their box and the like, and what a person can click or type into without a key or a name.
-faults='.warnings + [.accessibility | recurse(.children[]?)
-  | select((.actions // []) | any(. == "click" or . == "context-menu" or . == "set-value"))
-  | select(.key == null or (.name // "") == "") | {role, key, name}]'
+# Texts that run past their box and the like, what a person can click or type into without a key or a name, and buttons that
+# Tab passes by, but for the four that the kit makes so.
+faults='.warnings + [.accessibility | recurse(.children[]?) | (.actions // []) as $can
+  | select($can | any(. == "click" or . == "context-menu" or . == "set-value"))
+  | select(.key == null or (.name // "") == "" or (.role == "button" and (.disabled | not)
+      and ($can | any(. == "click") and all(. != "focus"))
+      and (.key | IN("increment", "decrement", "plus", "toggle") | not)))
+  | {role, key, name, can: $can}]'
 faultless() {
   [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; failed=1; }
 }

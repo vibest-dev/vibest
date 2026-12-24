@@ -63,7 +63,6 @@
     "any(.elements[]; .key == \"pull-section-Description\")",
     "any(.elements[]; (.text // \"\") | contains(\"it counts them now\"))",
     "any(.elements[]; .key == \"tab-file-:https://github.com/acme/vibest/pull/31\")",
-    "any(.elements[]; (.text // \"\") | contains(\"fix/cart\"))",
-    "all(.elements[] | select(.role == \"button\" and (.path | contains(\"/prs/\")) and (.disabled | not)); .focusable)"
+    "any(.elements[]; (.text // \"\") | contains(\"fix/cart\"))"
   ]
 }

@@ -83,9 +83,5 @@
       "wait_s": 2
     }
   ],
-  "expect": [
-    "any(.elements[]; .key == \"file-image\")",
-    "all(.elements[]; .key != \"image-preview-zoom-level\")",
-    "all(.elements[] | select(.role == \"button\" and (.path | contains(\"/files/\")) and (.disabled | not)); .focusable)"
-  ]
+  "expect": ["any(.elements[]; .key == \"file-image\")", "all(.elements[]; .key != \"image-preview-zoom-level\")"]
 }

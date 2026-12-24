@@ -68,7 +68,6 @@
   "expect": [
     "any(.elements[]; .key == \"changed-src/main.rs\")",
     "any(.elements[]; .key == \"changed-notes.txt\")",
-    "any(.elements[]; (.text // \"\") | contains(\"Uncommitted changes (2)\"))",
-    "all(.elements[] | select(.role == \"button\" and (.path | contains(\"/files/\")) and (.disabled | not)); .focusable)"
+    "any(.elements[]; (.text // \"\") | contains(\"Uncommitted changes (2)\"))"
   ]
 }

@@ -76,7 +76,6 @@
     "any(.elements[]; (.text // \"\") | contains(\"Plan\"))",
     "any(.elements[]; (.text // \"\") | contains(\"30 MB\"))",
     "any(.elements[]; .key == \"library:notes.md\")",
-    "[.elements[].key | select(. == \"library:artifacts/first.md\" or . == \"library:artifacts/second.md\")] == [\"library:artifacts/first.md\", \"library:artifacts/second.md\"]",
-    "all(.elements[] | select(.role == \"button\" and (.path | contains(\"/library/\")) and (.disabled | not)); .focusable)"
+    "[.elements[].key | select(. == \"library:artifacts/first.md\" or . == \"library:artifacts/second.md\")] == [\"library:artifacts/first.md\", \"library:artifacts/second.md\"]"
   ]
 }
