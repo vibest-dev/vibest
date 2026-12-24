@@ -1,11 +1,12 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/sidebar/mod.rs at 281337fb5; changed: Rune's elements,
 //! and the project on screen is scrolled to by a tick.
 //!
-//! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, and the
-//! settings button. The project switcher is here too.
+//! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, the used
+//! limits and the settings button. The project switcher is here too.
 
 #![forbid(unsafe_code)]
 
+mod limits;
 mod machines;
 mod projects;
 mod switcher;
@@ -16,6 +17,7 @@ use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::machine_links::machine_link_rows;
+use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{beside_lights, icon_button};
 use vibest_ui::style::{
@@ -76,7 +78,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         hub(app, Page::Attention, "Attention", store.attention_count(), &p),
         hub(app, Page::Automation, "Automation", store.automation_count(), &p),
     ];
-    let none = is_connected && store.groups().is_empty();
+    let unread: Vec<String> = [List::Projects, List::Sessions]
+        .iter()
+        .filter(|_| is_connected)
+        .flat_map(|list| unread_lines(state, list))
+        .collect();
+    let none = is_connected && store.groups().is_empty() && unread.is_empty() && !is_reading(state, &List::Projects);
     let empty = none.then(|| {
         text("No vibest projects yet.")
             .font(BODY)
@@ -107,13 +114,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(heading(&state.note, &k))
         .children(empty)
         .children(rows)
-        .children(links);
+        .children(links)
+        .children(unread.into_iter().map(|line| machines::unread_row(line, &k)));
     col()
         .w_full()
         .h_full()
         .child(header(app, cx))
         .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
         .child(list)
+        .children(limits::limits(app, &k))
         .child(footer(&k))
 }
 
