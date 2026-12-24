@@ -187,6 +187,7 @@
     "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Helper A\")",
     "any(.elements[]; .key == \"comments-send\" and .disabled)",
     "any(.elements[]; .text == \"Why cut?\")",
-    "any(.elements[]; .text == \"src/film.rs, line 2\")"
+    "any(.elements[]; .text == \"src/film.rs, line 2\")",
+    "all(.elements[] | select(.role == \"button\" and (.path | contains(\"/changes/\")) and (.disabled | not) and .key != \"plus\"); .focusable)"
   ]
 }
