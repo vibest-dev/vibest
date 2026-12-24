@@ -2,8 +2,9 @@
 
 use std::sync::Arc;
 
-use rune::{PointerPress, el};
+use rune::{PointerPress, col, el};
 use rune_kit::KitCx as _;
+use vibest_client::cores::{Fix, Refusal};
 use vibest_kernel::App;
 use vibest_terminal::session::Terminal;
 use vibest_ui::stories::{Story, show};
@@ -11,7 +12,7 @@ use vibest_ui::theme::{DARK, Palette};
 
 use crate::input::Preedit;
 use crate::menu::Asked;
-use crate::{TERMINALS, open, view};
+use crate::{TERMINALS, open, still, view};
 
 const SHELL: &str = concat!(
     "\x1b[1mbold\x1b[0m \x1b[2mfaint\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munder\x1b[0m \x1b[4:3;58;5;1mcurly\x1b[0m ",
@@ -56,10 +57,29 @@ fn history(app: &mut App) {
     play(app, &lines.join("\r\n"));
 }
 
+/// Panes whose terminals are not live: one with the last screen of its session, one with nothing to show.
+fn not_live(app: &mut App) {
+    show(app, |app, cx, _| {
+        let size = (520.0, 220.0);
+        let away = Refusal::from("mini is offline.".to_owned());
+        let last = still::screen(app, cx, "$ git status\nnothing to commit", Some(&away), size);
+        let none = Refusal {
+            why: "No herdr-core is running on this computer.".into(),
+            fix: Some(Fix::Start.line()),
+        };
+        let none = still::placeholder(app, cx, &none, size);
+        let k = cx.kit();
+        let p = k.ext::<Palette>();
+        let page = col().w_full().h_full().padding(24.0).gap(24.0).fill(p.canvas);
+        page.children([last, none].map(|pane| el().size(size.0, size.1).child(pane)))
+    });
+}
+
 pub const STORIES: &[Story] = &[
     ("terminal", |app| play(app, SHELL)),
     ("terminal-program", |app| play(app, PROGRAM)),
     ("terminal-history", history),
+    ("terminal-not-live", not_live),
     ("terminal-menu", |app| {
         play(app, SHELL);
         app[&TERMINALS].menu = Some(Asked {

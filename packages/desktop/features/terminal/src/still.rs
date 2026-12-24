@@ -116,7 +116,7 @@ fn without_session(key: &str, store: &Store) -> Refusal {
 }
 
 /// The screen as it was last read, set as the live terminal sets it, and why it is not live.
-fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refusal>, size: (f32, f32)) -> El {
+pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refusal>, size: (f32, f32)) -> El {
     let terminals = &app[&TERMINALS];
     let metrics = terminals.metrics(cx.env().scale);
     let k = cx.kit();
@@ -150,7 +150,7 @@ fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refusal>, size: 
 }
 
 /// A pane with nothing to show.
-fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32, f32)) -> El {
+pub(crate) fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let words = text(why.why.clone())
