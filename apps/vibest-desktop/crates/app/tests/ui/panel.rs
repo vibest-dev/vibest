@@ -10,6 +10,8 @@ use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle, Windo
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
+use vibest_desktop::live::Snapshot;
+use vibest_desktop::settings::{self, Helpers};
 use vibest_desktop::store::{Store, pane_of};
 use vibest_desktop::ui::overlay::peek;
 use vibest_state::groups::group_agents;
@@ -18,8 +20,8 @@ use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{
-    click, fixture, frame, groups_of, no_start, open_on, open_window, open_with, press, snapshot_from, snapshot_of,
-    tab, until, with_screens,
+    click, fixture, frame, groups_of, no_start, open_on, open_window, open_with, press, read_of, snapshot_from,
+    snapshot_of, tab, until, with_screens,
 };
 
 const DEFAULT: [PanelTab; 3] = [PanelTab::Overview, PanelTab::Agents, PanelTab::Issues];
@@ -196,6 +198,38 @@ fn issues_are_found_by_their_words_and_their_status(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn each_project_has_its_own_search_for_issues(cx: &mut TestAppContext) {
+    let (window, _vibestd, ids) = open_issues(cx);
+    let searched = |cx: &mut TestAppContext| {
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, _| window.try_find("issues-found").is_some())
+            .unwrap()
+    };
+    click(cx, window, "issues-search");
+    write(cx, window, "issue 2");
+    click(cx, window, "project-h/focus");
+    click(cx, window, "tab-issues");
+    assert!(!searched(cx));
+    click(cx, window, "project-h/cards");
+    assert!(searched(cx));
+    assert_eq!(shown(cx, window, &ids), [false, true, false]);
+}
+
+#[gpui_kit::test]
+fn an_issue_with_only_a_link_opens_it(cx: &mut TestAppContext) {
+    let mut state = fixture("focus");
+    let issue = &mut state["issues"].as_object_mut().unwrap().values_mut().next().unwrap()[1];
+    issue["sessions"] = json!([]);
+    issue["artifacts"] = json!(["https://example.com/plan"]);
+    let card = format!("issue-{}", issue["issueId"].as_str().unwrap());
+    let (window, _) = open_window(cx, snapshot_from(&state));
+    click(cx, window, "project-h/cards");
+    click(cx, window, "tab-issues");
+    click(cx, window, card);
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/plan"));
+}
+
+#[gpui_kit::test]
 fn an_issue_gets_another_status_and_another_title(cx: &mut TestAppContext) {
     let (window, vibestd, ids) = open_issues(cx);
     let change = format!("PATCH /api/issue/{}", ids[0]);
@@ -299,9 +333,16 @@ fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestA
     let (window, store) = open_window(cx, snapshot.clone());
     click(cx, window, format!("project-{}", group.key));
     click(cx, window, tab(top));
+    // Also one that the last search left out.
+    click(cx, window, "tab-issues");
+    click(cx, window, "issues-search");
+    write(cx, window, "no such issue");
+    let issue = [issue_id.clone()];
+    assert_eq!(shown(cx, window, &issue), [false]);
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-issue-{}-{issue_id}", agent.key()));
     cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Issues)));
+    assert_eq!(shown(cx, window, &issue), [true]);
     click(cx, window, "tab-agents");
     click(cx, window, format!("agent-{}", agent.key()));
     if peek::OPEN.is_some() {
@@ -446,6 +487,97 @@ fn agents_lists_those_under_the_open_conversation(cx: &mut TestAppContext) {
                 assert_eq!(shown, under.contains(session), "{}", session.key());
             }
         }
+    })
+    .unwrap();
+}
+
+/// Helper B started the Reviewer and Helper A, and Helper A started Helper D, which waits for the person.
+fn helpers_of_helpers() -> Arc<Snapshot> {
+    let mut state = fixture("focus");
+    let sessions = &mut state["steps"][2]["lists"]["sessions"];
+    let ids = [0, 1].map(|at| sessions[at]["sessionId"].clone());
+    let [helper, lead] = ids;
+    sessions[0]["parentSessionId"] = lead;
+    sessions[3]["parentSessionId"] = helper;
+    snapshot_from(&state)
+}
+
+fn titled(snapshot: &Snapshot, title: &str) -> Session {
+    let mut sessions = snapshot.state.sessions.iter();
+    let of_project = |s: &&Session| s.session.project_id.as_str() == CARDS;
+    sessions
+        .find(|s| of_project(s) && s.session.title == title)
+        .unwrap()
+        .clone()
+}
+
+/// Opens Agents under Helper B.
+fn open_helpers(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+) -> (WindowHandle<Root>, Entity<Store>) {
+    let lead = titled(&snapshot, "Helper B");
+    let groups = groups_of(&snapshot);
+    let group = groups.iter().find(|group| group.sessions.contains(&lead)).unwrap();
+    let (window, store) = open_on(cx, vibestd, snapshot, no_start());
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(&lead));
+    click(cx, window, "tab-agents");
+    (window, store)
+}
+
+#[gpui_kit::test]
+fn agents_stand_under_the_one_that_started_them(cx: &mut TestAppContext) {
+    let snapshot = helpers_of_helpers();
+    let [helper, asks, reviewer] = ["Helper A", "Helper D", "Reviewer"].map(|title| titled(&snapshot, title));
+    let (window, store) = open_helpers(cx, &with_screens(&snapshot), snapshot);
+    let left = |cx: &mut TestAppContext, agent: &Session| {
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, _| {
+            let card = window.try_find(format!("agent-{}", agent.key()))?;
+            Some(card.bounds().left())
+        })
+        .unwrap()
+    };
+    assert!(left(cx, &helper).unwrap() < left(cx, &asks).unwrap());
+    assert_eq!(left(cx, &reviewer), left(cx, &helper));
+    // They start folded when the settings say so, until the person opens one, which is kept for the next start.
+    cx.update(|cx| settings::change(cx, |settings| settings.helpers = Helpers::Folded));
+    assert_eq!(left(cx, &asks), None);
+    assert!(left(cx, &helper).is_some());
+    click(cx, window, format!("agent-fold-{}", helper.key()));
+    assert!(left(cx, &asks).is_some());
+    let kept = store.read_with(cx, |store, _| store.saved()["agentFolds"].clone());
+    assert_eq!(kept, json!({ (helper.key()): false }));
+}
+
+#[gpui_kit::test]
+fn a_helper_leads_back_to_the_agent_that_started_it(cx: &mut TestAppContext) {
+    let snapshot = helpers_of_helpers();
+    let [lead, helper, asks] = ["Helper B", "Helper A", "Helper D"].map(|title| titled(&snapshot, title));
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_helpers(cx, &vibestd, snapshot);
+    let shown = |cx: &TestAppContext| store.read_with(cx, |store, _| store.session().unwrap().id().to_string());
+    // From the look at a helper to the look at the one that started it, and from there to the conversation.
+    click(cx, window, format!("agent-{}", asks.key()));
+    until(cx, window, |window| window.try_find("peek-back").is_some());
+    click(cx, window, "peek-back");
+    until(cx, window, |window| {
+        !vibestd.asked(&read_of(&helper)).is_empty() && window.try_find("peek-back").is_some()
+    });
+    click(cx, window, "peek-back");
+    until(cx, window, |window| window.try_find("peek-back").is_none());
+    assert_eq!(shown(cx), lead.id());
+    // From its tab.
+    store.update(cx, |store, cx| {
+        store.open_session(helper.environment_id(), helper.id(), cx)
+    });
+    click(cx, window, "back-to-starter");
+    frame(cx, window);
+    assert_eq!(shown(cx), lead.id());
+    cx.update_window(window.into(), |_, window, _| {
+        assert!(window.try_find("back-to-starter").is_none());
     })
     .unwrap();
 }

@@ -44,6 +44,8 @@ use crate::ui::parts::{Chevron, hover_fill, icon, icon_button, id, pane_text, sm
 /// A column of the board; a folded one has the plain width.
 const BOARD_COLUMN: f32 = COLUMN_WIDTH + 48.;
 const LIST_GAP: f32 = 2.;
+/// The frames that scroll to a card: a list that was not on screen knows its room only after its first one.
+const REVEAL: u8 = 2;
 
 pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Issues::new(store, window, cx)).into());
 
@@ -83,12 +85,16 @@ pub struct Issues {
     flipped: HashSet<String>,
     /// Which match of the search is the current one.
     hit: usize,
-    /// The next frame scrolls to the current match.
-    reveal: bool,
+    /// How many frames still scroll to the current match, or to the marked card.
+    reveal: u8,
+    /// The issue that something led to; its card is marked until the person looks for others or leaves the page.
+    marked: Option<String>,
     /// The issue whose title is being changed.
     editing: Option<String>,
     /// The project the rest is of, by environment and id.
     project: (String, String),
+    /// The search and the statuses the other projects were left with.
+    left: HashMap<(String, String), (String, HashSet<IssueStatus>)>,
     links: Links,
     reads: Reads,
     /// The issues on screen by status: one whose status changes goes and comes, and a fold lets go of its own.
@@ -103,7 +109,8 @@ impl Issues {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search issues"));
         let rename = cx.new(|cx| InputState::new(window, cx));
-        cx.observe(&store, |issues, _, cx| issues.changed(cx)).detach();
+        cx.observe_in(&store, window, |issues, _, window, cx| issues.followed(window, cx))
+            .detach();
         cx.subscribe(&search, |issues, _, event: &InputEvent, cx| match event {
             InputEvent::Change => issues.searched(cx),
             InputEvent::PressEnter { shift, .. } => issues.step(*shift, cx),
@@ -127,9 +134,11 @@ impl Issues {
             statuses: HashSet::new(),
             flipped: HashSet::new(),
             hit: 0,
-            reveal: false,
+            reveal: 0,
+            marked: None,
             editing: None,
             project: Default::default(),
+            left: HashMap::new(),
             links: Links::default(),
             reads: Reads::default(),
             moves: Rows::default(),
@@ -140,8 +149,56 @@ impl Issues {
                 .map(|status| (status, ScrollHandle::new()))
                 .collect(),
         };
-        issues.changed(cx);
+        issues.followed(window, cx);
         issues
+    }
+
+    /// The store changed: another project comes with its own search, and something may have led to an issue.
+    fn followed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
+            self.marked = None;
+            return self.changed(cx);
+        };
+        let member = &data.member;
+        let project = (member.place.environment_id.clone(), member.project.id().to_string());
+        if self.project != project {
+            let words = self.search.read(cx).value().to_string();
+            let before = std::mem::replace(&mut self.project, project);
+            self.left.insert(before, (words, std::mem::take(&mut self.statuses)));
+            let (words, statuses) = self.left.remove(&self.project).unwrap_or_default();
+            self.search.update(cx, |search, cx| search.set_value(words, window, cx));
+            self.statuses = statuses;
+            self.flipped.clear();
+            self.hit = 0;
+            self.marked = None;
+            self.editing = None;
+            self.links = Links::default();
+            self.reads = Reads::default();
+        }
+        if let Some(issue_id) = self.store.update(cx, |store, _| store.take_issue()) {
+            self.show(issue_id, window, cx);
+        }
+        self.changed(cx);
+    }
+
+    /// Scrolls to an issue and marks it, also one that the search, the statuses or a fold leave out.
+    fn show(&mut self, issue_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let issues = self.store.read(cx).project().map_or(&[][..], |data| &data.issues);
+        let issue = issues.iter().find(|issue| issue.issue_id.as_str() == issue_id);
+        let Some(status) = issue.map(|issue| issue.status) else {
+            return;
+        };
+        self.search.update(cx, |search, cx| search.set_value("", window, cx));
+        self.statuses.clear();
+        let (key, folded) = self.filter(cx).fold(status, false);
+        if folded {
+            self.toggle(&key, cx);
+        }
+        // The cards are there at once, so that this one has its place.
+        self.moves = Rows::default();
+        self.marked = Some(issue_id);
+        self.reveal = REVEAL;
     }
 
     fn filter(&self, cx: &Context<Self>) -> IssueFilter {
@@ -167,14 +224,7 @@ impl Issues {
             self.moves = Rows::default();
             return;
         };
-        let member = &data.member;
-        let project = (member.place.environment_id.clone(), member.project.id().to_string());
-        if self.project != project {
-            self.project = project.clone();
-            self.editing = None;
-            self.links = Links::default();
-            self.reads = Reads::default();
-        }
+        let project = self.project.clone();
         let sessions = &store.snapshot().state.sessions;
         let links = self.links.of(sessions);
         let results = issue_results(&data.issues, &links, &filter);
@@ -258,14 +308,15 @@ impl Issues {
     fn searched(&mut self, cx: &mut Context<Self>) {
         self.flipped.clear();
         self.hit = 0;
-        self.reveal = true;
+        self.reveal = REVEAL;
+        self.marked = None;
         self.changed(cx);
     }
 
     fn step(&mut self, back: bool, cx: &mut Context<Self>) {
         if self.hits > 0 {
             self.hit = (self.hit + if back { self.hits - 1 } else { 1 }) % self.hits;
-            self.reveal = true;
+            self.reveal = REVEAL;
             cx.notify();
         }
     }
@@ -299,7 +350,8 @@ impl Issues {
             self.statuses.insert(status);
         }
         self.hit = 0;
-        self.reveal = true;
+        self.reveal = REVEAL;
+        self.marked = None;
         self.changed(cx);
     }
 
@@ -604,6 +656,10 @@ impl Issues {
             relative_time(Some(millis(&issue.updated_at) as i64), now())
         );
         let hover = color(if board { p.selected } else { p.hover });
+        let marked = self.marked.as_ref() == Some(&issue_id);
+        // A card without a file, a pull request or a session opens its first link.
+        let target = row.target.as_ref().and_then(opens);
+        let target = target.or_else(|| row.chips.iter().find_map(|chip| opens(&chip.target)));
         let (own, issues) = (issue.clone(), cx.entity());
         let card = v_flex()
             .id(id(format!("issue-{issue_id}")))
@@ -620,14 +676,12 @@ impl Issues {
             .when(board, |card| {
                 card.bg(color(p.background)).border_1().border_color(color(p.border))
             })
+            .when(marked, |card| card.bg(color(p.selected)))
             .hover(move |s| s.bg(hover))
-            .when_some(
-                row.target.as_ref().and_then(opens).filter(|_| !editing),
-                |card, target| {
-                    card.cursor_pointer()
-                        .on_click(cx.listener(move |this, _, window, cx| this.open(target.clone(), window, cx)))
-                },
-            )
+            .when_some(target.filter(|_| !editing), |card, target| {
+                card.cursor_pointer()
+                    .on_click(cx.listener(move |this, _, window, cx| this.open(target.clone(), window, cx)))
+            })
             .child(
                 h_flex()
                     .gap(scaled(INLINE_GAP_TIGHT))
@@ -908,10 +962,13 @@ impl Render for Issues {
         if self.hit >= self.hits {
             self.hit = 0;
         }
-        let found = std::mem::take(&mut self.reveal)
-            .then(|| results.hits.get(self.hit))
-            .flatten();
-        let current = found.map(|issue| issue.issue_id.as_str());
+        let reveal = self.reveal > 0;
+        self.reveal = self.reveal.saturating_sub(1);
+        if self.reveal > 0 {
+            window.request_animation_frame();
+        }
+        let hit = results.hits.get(self.hit).map(|issue| issue.issue_id.as_str());
+        let current = self.marked.as_deref().or(hit).filter(|_| reveal);
         let board = filter.view == IssuesView::Board;
         let groups = &results.groups;
         let content = match groups.iter().any(|group| group.count > 0) {

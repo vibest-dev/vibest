@@ -5,7 +5,8 @@ use gpui_kit::{App, SharedString};
 
 use super::{choice, group, named, number, option, page as page_of, switch};
 use crate::settings::{
-    self, CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, Marks, SCROLL_SPEED, ThemeName, files,
+    self, CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, Helpers, LINE_HEIGHT, Marks, SCROLL_SPEED,
+    ThemeName, files,
 };
 
 pub fn page(fonts: &[String], cx: &App) -> SettingPage {
@@ -55,6 +56,13 @@ pub fn page(fonts: &[String], cx: &App) -> SettingPage {
                 |s, marks| s.project_marks = marks,
             )
             .description("A dot in the project's color, or its icon or letters."),
+            choice(
+                "Helpers",
+                &[(Helpers::Show, "Show"), (Helpers::Folded, "Folded")],
+                |s| s.helpers,
+                |s, helpers| s.helpers = helpers,
+            )
+            .description("How the agents under an agent start in Agents. What you folded or opened stays so."),
         ],
     );
     let text = group(

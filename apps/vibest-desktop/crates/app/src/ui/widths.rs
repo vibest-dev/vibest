@@ -19,6 +19,16 @@ impl Widths {
             panel => self.main + GAP + panel,
         }
     }
+
+    /// These widths on their way to `to`, of which `part` is done.
+    pub fn toward(&self, to: &Widths, part: f32) -> Widths {
+        let at = |from: f32, to: f32| from * (1. - part) + to * part;
+        Widths {
+            sidebar: at(self.sidebar, to.sidebar),
+            main: at(self.main, to.main),
+            panel: at(self.panel, to.panel),
+        }
+    }
 }
 
 /// `sidebar` is the width the person chose for it, None while it is hidden; `share` is the conversation's part of the

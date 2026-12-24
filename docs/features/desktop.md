@@ -36,7 +36,8 @@ session stops the agents it started too: then it asks first and names them.
 
 A session can be looked at without leaving the page: its terminal stands over the window and takes the keyboard. Buttons
 there open it as a tab, keep it beside or below the pane that has the keyboard, pin it and stop it; another or `cmd-w`
-closes the look. A right-click on an agent's card offers the same.
+closes the look. A right-click on an agent's card offers the same. The bar over the terminal of a helper, there and in
+its tab, has the name of the agent that started it; a click leads back to that one.
 
 Closing the window hides the app and what runs in it goes on; `cmd-q` quits. The panel reads files and git only while
 the window can be seen. The next start shows the same page, tabs, panel, widths and window place, from
@@ -109,13 +110,18 @@ something done or copied pops in. With "Reduce motion" on in System Settings not
 
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
-open the sessions that wait for you. Agents lists the agents under the open conversation, the pinned ones first
-and then the newest; a card opens its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
-time the page is shown, or that there is none.
+open the sessions that wait for you. Notes shows the project's `notes.md`, read again each time the page is shown, or
+that there is none.
+
+Agents shows the agents under the open conversation, each under the one that started it: the pinned ones first, then the
+newest. The chevron on a card folds those under it away; the card then says how many they are, and how many of them need
+you. A fold stays as you left it, after a restart too, and the settings say how the others start. A card opens its
+session, over the page, and an issue on it shows that issue in Issues.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
-matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the
-artifact, pull request, link or session it leads to. Its icon sets the status, and Rename in its menu changes the title.
+matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. Each project has a search
+and a filter of its own, here and in the list of pull requests. An issue opens the artifact, pull request, session or
+link it leads to. Its icon sets the status, and Rename in its menu changes the title.
 
 ## Files, Library and Changes
 

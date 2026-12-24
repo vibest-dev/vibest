@@ -23,7 +23,8 @@ use crate::store::{PanelMode, Store, session_of};
 use crate::style::{CHROME_ICON, INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled, zoom};
 use crate::terminals;
 use crate::ui::parts::{
-    Reveal, TabMark, bar, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text, tip, tone,
+    Reveal, TabMark, back_button, bar, color, harness_label, icon, icon_button, id, machine_icon, menu_button,
+    tab_text, tip, tone,
 };
 use crate::ui::shell::first_bar;
 use crate::ui::workspace::{new_menu, tab_menu};
@@ -350,6 +351,17 @@ impl Render for Tabs {
                 None,
             ))
         });
+        let starter = store
+            .session()
+            .and_then(|session| store.snapshot().state.starter(session));
+        let back = starter.map(|starter| {
+            let (environment_id, session_id) = (starter.environment_id().to_string(), starter.id().to_string());
+            back_button("back-to-starter", starter, cx)
+                .on_click(Store::on(&self.store, move |store, cx| {
+                    store.open_session(&environment_id, &session_id, cx);
+                }))
+                .test_support()
+        });
         let show_panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
             icon_button("show-panel", "panel-right", "Show panel", false, cx)
                 .on_click(Store::on(&self.store, |store, cx| {
@@ -389,6 +401,7 @@ impl Render for Tabs {
             .children(add)
             .children(away)
             .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
+            .children(back)
             .children(show_panel)
     }
 }

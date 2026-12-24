@@ -173,6 +173,12 @@ impl CoreTerminals {
             .collect()
     }
 
+    /// Whether the agent of this session is pinned.
+    pub fn pinned(&self, session_id: &str) -> bool {
+        let of_session = |record: &&Record| record.label(SESSION) == Some(session_id);
+        self.records.values().filter(of_session).any(Record::is_pinned)
+    }
+
     /// The program in a terminal that is not its shell: closing the terminal ends it.
     pub fn program(&self, address: &str) -> Option<&str> {
         let record = self.records.get(address)?;
@@ -187,9 +193,8 @@ impl CoreTerminals {
     }
 
     /// Whether the person pinned a terminal. None for one the core does not list.
-    pub fn pinned(&self, address: &str) -> Option<bool> {
-        let record = self.records.get(address)?;
-        Some(record.label(PINNED).is_some_and(|pin| !pin.is_empty()))
+    pub fn terminal_pinned(&self, address: &str) -> Option<bool> {
+        self.records.get(address).map(Record::is_pinned)
     }
 
     /// The folder that what runs in a terminal is in.
@@ -227,6 +232,10 @@ impl Record {
     /// The project it belongs to, when it is one of Vibest.
     fn project(&self) -> Option<&str> {
         self.label(PROJECT).filter(|_| self.label(RUNTIME.0) == Some(RUNTIME.1))
+    }
+
+    fn is_pinned(&self) -> bool {
+        self.label(PINNED).is_some_and(|pinned| !pinned.is_empty())
     }
 
     /// Whether it is a project's terminal without a session.

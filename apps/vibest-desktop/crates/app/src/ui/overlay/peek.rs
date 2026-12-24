@@ -14,8 +14,9 @@ use vibest_state::split_layout::Side;
 
 use crate::keys::CloseTab;
 use crate::store::{Store, pane_of};
-use crate::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, META, RADIUS, palette, scaled};
-use crate::ui::parts::{color, harness_tile, icon_button, pill, status_word, tone};
+use crate::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, RADIUS, palette, scaled};
+use crate::ui::panel::open_session;
+use crate::ui::parts::{back_button, color, harness_tile, icon_button, pill, status_word, tone};
 use crate::ui::workspace::tab_menu::{self, keep_label, open_label};
 use crate::ui::workspace::terminal::TerminalPane;
 use crate::{glass, terminals};
@@ -70,12 +71,14 @@ struct Peek {
 
 impl Render for Peek {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sessions = &self.store.read(cx).snapshot().state.sessions;
+        let state = &self.store.read(cx).snapshot().state;
         let (environment_id, session_id) = (self.session.environment_id(), self.session.id());
-        let listed = sessions.iter().find(|s| s.is(environment_id, session_id)).cloned();
-        let parent = self.session.parent.as_deref();
-        let parent = parent.and_then(|parent| sessions.iter().find(|s| s.is(environment_id, parent)));
-        let from = parent.map(|parent| format!("from {}", parent.session.title));
+        let listed = state
+            .sessions
+            .iter()
+            .find(|s| s.is(environment_id, session_id))
+            .cloned();
+        let starter = state.starter(&self.session).cloned();
         let runs = listed.is_some();
         if let Some(session) = listed {
             self.session = session;
@@ -127,6 +130,18 @@ impl Render for Peek {
                 })
                 .test_support()
         });
+        let back = starter.map(|starter| {
+            let store = self.store.clone();
+            back_button("peek-back", &starter, cx)
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let shown = store.read(cx).session();
+                    if shown.is_none_or(|shown| shown.key() != starter.key()) {
+                        open_session(&store, &starter, window, cx);
+                    }
+                })
+                .test_support()
+        });
         let close = icon_button("peek-close", "x", "Close", false, cx)
             .on_click(|_, window, cx| window.close_dialog(cx))
             .test_support();
@@ -152,15 +167,7 @@ impl Render for Peek {
                     .child(session.session.title.clone()),
             )
             .children(status.and_then(|status| status_word(status, cx)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(scaled(META))
-                    .text_color(color(p.muted))
-                    .children(from),
-            )
+            .child(h_flex().flex_1().min_w_0().children(back))
             .children(keeps.into_iter().flatten())
             .children(pin)
             .children(stop)

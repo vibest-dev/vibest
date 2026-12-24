@@ -120,6 +120,18 @@ fn events_keep_the_terminals_up_to_date() {
 }
 
 #[test]
+fn an_agent_is_pinned_by_a_label_of_its_terminal() {
+    let mut terminals = CoreTerminals::default();
+    let mut of_session = labels(SHOP);
+    of_session["vibest.session"] = "ses_1".into();
+    terminals.put(&record("t1", 1, of_session.clone()));
+    assert!(!terminals.pinned("ses_1"));
+    of_session["herdr.pinned"] = "1".into();
+    assert!(notice(&mut terminals, "labels", "t1", json!({ "labels": of_session })));
+    assert!(terminals.pinned("ses_1"));
+}
+
+#[test]
 fn a_command_line_that_runs_before_the_shell_is_a_program() {
     let mut terminals = CoreTerminals::default();
     let mut updating = record("t1", 1, labels(SHOP));

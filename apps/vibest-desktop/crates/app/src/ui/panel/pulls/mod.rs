@@ -72,7 +72,7 @@ impl<T> Asked<T> {
 #[derive(Default)]
 struct ProjectPulls {
     list: Asked<PullList>,
-    /// What the filter menu chose; the words are in the search field, which is one for every project.
+    /// The words of its search, and what the filter menu chose.
     filter: PullFilter,
     folds: Folds,
 }
@@ -126,6 +126,7 @@ pub struct Pulls {
     pages: HashMap<String, PullPage>,
     /// The project on screen, and the links of the pull requests that have a tab there.
     open: (String, Vec<String>),
+    /// Has the words of the shown project.
     search: Entity<InputState>,
     menu: Option<Menu>,
     asking: Option<Task<()>>,
@@ -136,12 +137,12 @@ impl Pulls {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Pulls {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search pull requests"));
         let changes = [
-            cx.observe(&store, |this, _, cx| this.locate(cx)),
-            cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    for list in this.lists.values_mut() {
-                        list.folds.search.clear();
-                    }
+            cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
+            cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
+                let words = search.read(cx).value().to_string();
+                if let (InputEvent::Change, Some(list)) = (event, this.list_mut()) {
+                    list.filter.query = words;
+                    list.folds.search.clear();
                     cx.notify();
                 }
             }),
@@ -159,13 +160,13 @@ impl Pulls {
             asking: None,
             _changes: changes,
         };
-        pulls.locate(cx);
+        pulls.locate(window, cx);
         pulls
     }
 
     /// Shows the pull request the panel has open, else the list of the project. GitHub is asked only while the page is on
     /// screen.
-    fn locate(&mut self, cx: &mut Context<Self>) {
+    fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_closed(cx);
         let store = self.store.read(cx);
         if !on_screen(store, PanelTab::Prs) {
@@ -193,9 +194,15 @@ impl Pulls {
         });
         let key = |project: &Option<(String, GitHub)>| project.as_ref().map(|(key, _)| key.clone());
         let url = |pull: &Option<Pull>| pull.as_ref().map(|pull| pull.url.clone());
-        let same = key(&project) == key(&self.project) && url(&pull) == url(&self.pull);
+        let same_project = key(&project) == key(&self.project);
+        let same = same_project && url(&pull) == url(&self.pull);
         self.project = project;
         self.pull = pull;
+        if !same_project {
+            let words = self.shown_list().map(|list| list.filter.query.clone());
+            self.search
+                .update(cx, |search, cx| search.set_value(words.unwrap_or_default(), window, cx));
+        }
         if !same {
             self.menu = None;
         }

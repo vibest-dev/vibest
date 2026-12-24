@@ -23,7 +23,7 @@ impl Store {
 
     /// Whether the person pinned what runs in a pane. None when that cannot be pinned here.
     pub fn pinned(&self, pane: &str) -> Option<bool> {
-        self.terminals.as_ref()?.pinned(&self.address_of(pane)?)
+        self.terminals.as_ref()?.terminal_pinned(&self.address_of(pane)?)
     }
 
     /// Whether a session has a tab or a pane.
@@ -87,14 +87,8 @@ impl Store {
 
     /// The session that started the one in a pane.
     pub fn parent_of(&self, pane: &str) -> Option<&Session> {
-        self.groups.iter().find_map(|group| {
-            let helper = session_of(group, pane)?;
-            let parent = helper.parent.as_deref()?;
-            group
-                .sessions
-                .iter()
-                .find(|session| session.is(helper.environment_id(), parent))
-        })
+        let helper = self.groups.iter().find_map(|group| session_of(group, pane))?;
+        self.snapshot().state.starter(helper)
     }
 
     /// Takes the tab or the pane of a helper away and shows the session that started it. The helper runs on.
