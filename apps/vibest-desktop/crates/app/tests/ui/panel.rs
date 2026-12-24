@@ -392,7 +392,8 @@ fn a_helper_is_kept_beside_the_conversation_and_sent_back(cx: &mut TestAppContex
     let card = format!("agent-{}", helper.key());
     choose(cx, card.clone(), "open");
     choose(cx, format!("tab-{pane}"), "put-away");
-    click(cx, window, tab(main));
+    // Beside the panel, not all tabs are in sight.
+    store.update(cx, |store, cx| store.select_tab(&group.key, &pane_of(main), cx));
     store.read_with(cx, |store, _| assert!(store.has_place(&pane)));
     choose(cx, card, "send-back");
     store.read_with(cx, |store, _| {
