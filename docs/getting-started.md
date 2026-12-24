@@ -1,6 +1,6 @@
 # Getting started
 
-You need macOS or Linux, a Git repository with at least one commit, and one of these coding agents, installed and signed in: Claude Code, Pi, Antigravity (`agy`), Grok Build or OpenCode. Agents run shell commands without asking you first, so pick a repository where you would let an agent work alone.
+You need macOS or Linux, a Git repository with at least one commit, and one of these coding agents, installed and signed in: Claude Code, Pi 0.84.3 or newer, Antigravity (`agy`), Grok Build or OpenCode. Agents run shell commands without asking you first, so pick a repository where you would let an agent work alone.
 
 ## Install and open Vibest
 
@@ -12,11 +12,20 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 
 Or do it yourself:
 
-1. Install Vibest. If it says to add `~/.local/bin` to your PATH, do that and open a new terminal.
+1. Install Vibest.
 
    ```sh
    curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
    ```
+
+   If your terminal does not find `vibest` afterwards, paste the line for your shell and open a new terminal:
+
+   | Shell         | Line                                                             |
+   | ------------- | ---------------------------------------------------------------- |
+   | zsh           | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`        |
+   | bash on Linux | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc`       |
+   | bash on macOS | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bash_profile` |
+   | fish          | `fish_add_path "$HOME/.local/bin"`                               |
 
 2. Run `vibest` in a Git repository to start.
 
