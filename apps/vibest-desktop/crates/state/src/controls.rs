@@ -187,6 +187,19 @@ mod tests {
     }
 
     #[test]
+    fn the_model_the_agent_runs_is_the_current_choice() {
+        let models: Vec<HarnessModel> = serde_json::from_value(json!([
+            { "modelId": "m1", "name": "One", "default": true }, { "modelId": "m2", "name": "Two", "default": false }
+        ]))
+        .unwrap();
+        let settings = settings(&chat(), &models);
+        assert_eq!(settings[0].value, "One");
+        let current: Vec<bool> = settings[0].options.iter().map(|choice| choice.current).collect();
+        assert_eq!(current, [true, false]);
+        assert_eq!(settings[1].options.len(), 2, "the effort can be changed");
+    }
+
+    #[test]
     fn a_change_says_what_became_of_it() {
         let asked = |status: &str, text: Option<&str>| -> SessionChatAsked {
             serde_json::from_value(json!({ "controlId": "c1", "status": status, "text": text,
