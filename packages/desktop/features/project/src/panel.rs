@@ -379,6 +379,7 @@ fn close_slot(item: &PanelItem, name: &str, count: usize, closable: bool, k: &Ki
             .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
             .build(k)
             .key(format!("{name}-close"))
+            .focus_group_item(false)
             .group_opacity(0.0, 1.0)
             .absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0)
     });
