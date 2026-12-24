@@ -114,7 +114,8 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let yes = Button::new(asked.yes).control_size(rune_kit::ControlSize::Large);
     let yes = match asked.name {
         Some(_) => solid(yes).on_press(answer).build(&k),
-        None => danger(yes, &k).on_press(answer).build(&k).default_button(),
+        // It has the keyboard: Enter presses the button that has it.
+        None => danger(yes, &k).on_press(answer).build(&k).default_button().autofocus(),
     };
     let no = Button::new("Cancel")
         .variant(ButtonVariant::Outline)

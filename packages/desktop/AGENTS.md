@@ -153,8 +153,8 @@ shortest.
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
 - On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
   or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
-  button or a field. Tab reaches every button (`.focusable(true)` on what is not one of the kit's), and beside a terminal
-  somebody always has the keyboard.
+  button or a field. Tab reaches every button (`.focusable(true)` on what is not one of the kit's), where Enter and Space
+  press it, and beside a terminal somebody always has the keyboard.
 - `"scene": "question"` starts a script on a story instead of the window's own page. This is how a control is tried before
   a feature uses it.
 - A script may have `programs`, `answers`, `after`, `core` and `terminals` of its own, which stand on top of those of
