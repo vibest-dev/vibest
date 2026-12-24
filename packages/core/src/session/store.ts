@@ -47,7 +47,15 @@ import { type ObservedEnd } from "./replies.ts"
 import { carrierSql } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
-import { isLiveSession, allocateExecution, currentProcessId, openExecution, sessionSql, wasTaken } from "./sql.ts"
+import {
+  isLiveSession,
+  allocateExecution,
+  currentProcessId,
+  markSeen,
+  openExecution,
+  sessionSql,
+  wasTaken,
+} from "./sql.ts"
 import type { Input } from "./transition.ts"
 
 export * as SessionStore from "./store.ts"
@@ -493,6 +501,8 @@ export const make = Effect.gen(function* () {
 
     setStatus: Effect.fn("SessionStore.setStatus")(setStatus, tx, Effect.orDie),
 
+    markSeen: Effect.fn("SessionStore.markSeen")((id: string) => markSeen(sql, publish, id), tx, Effect.orDie),
+
     placeProcess: Effect.fn("SessionStore.placeProcess")((id: string, terminal: TerminalTarget, candidate?: number) =>
       tx(session.placeProcess(id, terminal, undefined, undefined, candidate)).pipe(Effect.orDie),
     ),
@@ -842,6 +852,7 @@ export const make = Effect.gen(function* () {
             })
 
             if (verdict.kind !== "typed") return undefined
+            yield* markSeen(sql, publish, id)
 
             return { execution: verdict.execution, allocated: verdict.allocated }
           }),

@@ -1,5 +1,5 @@
 use serde_json::json;
-use vibest_state::agent_tree::agent_tree;
+use vibest_state::agent_tree::{AgentFolds, agent_tree};
 use vibest_state::focus::AgentCard;
 use vibest_state::model::{AgentStatus, Session};
 
@@ -65,6 +65,17 @@ fn a_pinned_agent_comes_first_in_its_level() {
         shown(&[2], &[]),
         [(1, 0, 3, 1), (2, 1, 1, 1), (3, 2, 0, 0), (4, 1, 0, 0)]
     );
+}
+
+#[test]
+fn an_agent_is_folded_as_the_person_left_it_and_else_as_the_settings_say() {
+    let [first, second, ..] = agents().map(|card| card.session);
+    let mut folds = AgentFolds::default();
+    folds.set(&first.key(), false);
+    assert!(!folds.is_folded(&first, true));
+    assert!(folds.is_folded(&second, true));
+    let kept = serde_json::to_value(&folds).unwrap();
+    assert_eq!(kept, json!({ first.key(): false }));
 }
 
 #[test]

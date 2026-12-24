@@ -1,0 +1,144 @@
+import { assert, describe, it } from "@effect/vitest"
+import { AttentionStore } from "@vibest/core/attention/store"
+import { Bus, equalToReplay } from "@vibest/core/bus"
+import { Database } from "@vibest/core/database/database"
+import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { memorySqlite } from "@vibest/core/fakes/sqlite"
+import { InboxStore } from "@vibest/core/inbox/store"
+import { ProjectStore } from "@vibest/core/project/store"
+import { Projectors } from "@vibest/core/reactor"
+import { RemoteStore } from "@vibest/core/remote/store"
+import { needsOf } from "@vibest/core/session/infos"
+import { SessionLive } from "@vibest/core/session/live"
+import { SessionStore } from "@vibest/core/session/store"
+import { Session } from "@vibest/schema/session"
+import { Effect, Layer } from "effect"
+import { SqlClient } from "effect/sql"
+
+const LEAD = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
+const HELPER = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
+const lead = { type: "session", environmentId: testIdentity.id, sessionId: LEAD } as const
+
+const memory = () =>
+  AttentionStore.layer.pipe(
+    Layer.provideMerge(Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer)),
+    Layer.provideMerge(Database.layer),
+    Layer.provide(Projectors.layer),
+    Layer.provideMerge(Bus.layer),
+    Layer.provide(SessionLive.layer),
+    Layer.provide(testIdentityLayer),
+    Layer.provideMerge(memorySqlite),
+  )
+
+const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
+
+const needs = (id: Session.Id) =>
+  Effect.flatMap(SessionStore.Service, (sessions) =>
+    Effect.map(sessions.getSession(id), (row) => (row === undefined ? undefined : needsOf(row))),
+  )
+
+const finish = (id: Session.Id, at: number, reply: string) =>
+  Effect.flatMap(SessionStore.Service, (sessions) =>
+    sessions.endObserved(id, {
+      harness: "pi",
+      at,
+      status: "completed",
+      reply,
+      failure: undefined,
+      limited: false,
+      conversation: undefined,
+      needsReady: false,
+    }),
+  )
+
+const typed = (id: Session.Id, at: number) =>
+  Effect.flatMap(SessionStore.Service, (sessions) => sessions.startObserved(id, "go on", at))
+
+const setup = Effect.gen(function* () {
+  const sessions = yield* SessionStore.Service
+  const project = yield* projectOf("/r")
+  yield* sessions.insertSession(session(LEAD), project)
+  yield* sessions.insertSession(session(HELPER), project, { parentSessionId: LEAD })
+
+  return { sessions, project, attention: yield* AttentionStore.Service, inbox: yield* InboxStore.Service }
+})
+
+const replays = Effect.gen(function* () {
+  assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
+})
+
+describe("what a session needs from the user", () => {
+  it.effect("a finished session needs a look until the user looks at it or writes to it", () =>
+    Effect.gen(function* () {
+      const { sessions, inbox } = yield* setup
+
+      yield* typed(LEAD, 10)
+      assert.isNull(yield* needs(LEAD))
+      yield* finish(LEAD, 20, "Done")
+      assert.strictEqual(yield* needs(LEAD), "look")
+
+      yield* sessions.markSeen(LEAD)
+      assert.isNull(yield* needs(LEAD))
+
+      yield* typed(LEAD, 30)
+      yield* finish(LEAD, 40, "Done again")
+      assert.strictEqual(yield* needs(LEAD), "look")
+      yield* inbox.sendOnce(LEAD, "thanks")
+      assert.isNull(yield* needs(LEAD))
+      yield* replays
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("an execution that ends without a word leaves the session as it was", () =>
+    Effect.gen(function* () {
+      yield* setup
+      yield* typed(LEAD, 10)
+      yield* finish(LEAD, 20, "")
+      assert.isNull(yield* needs(LEAD))
+      yield* replays
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("a subagent's result is its starter's to read, unless the user wrote to the subagent", () =>
+    Effect.gen(function* () {
+      const { sessions, inbox } = yield* setup
+      const task = (yield* inbox.sendOnce(HELPER, "look into it", lead))?.row
+      assert.isDefined(task)
+      const execution = (yield* sessions.startExecution(HELPER, 10)).execution
+      yield* sessions.acceptExecution(HELPER, execution)
+      yield* inbox.setInboxStatus(HELPER, [task!.id], "delivered", "pending", execution)
+      yield* finish(HELPER, 20, "Found it")
+      assert.isNull(yield* needs(HELPER))
+
+      yield* typed(HELPER, 30)
+      yield* finish(HELPER, 40, "Here is more")
+      assert.strictEqual(yield* needs(HELPER), "look")
+      yield* replays
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("an open attention item needs an answer, until it is resolved", () =>
+    Effect.gen(function* () {
+      const { project, attention } = yield* setup
+      const { attentionId } = yield* attention.open(project, LEAD, { summary: "pick a name" }, lead)
+      assert.strictEqual(yield* needs(LEAD), "answer")
+      yield* attention.resolve(project, { attentionId }, { type: "user" })
+      assert.isNull(yield* needs(LEAD))
+      yield* replays
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("looking at the finished agent in its terminal counts as seen", () =>
+    Effect.gen(function* () {
+      const { sessions } = yield* setup
+      yield* typed(LEAD, 10)
+      yield* finish(LEAD, 20, "Done")
+      yield* sessions.setStatus(LEAD, "done")
+      assert.strictEqual(yield* needs(LEAD), "look")
+      yield* sessions.setStatus(LEAD, "idle")
+      assert.isNull(yield* needs(LEAD))
+      yield* replays
+    }).pipe(Effect.provide(memory())),
+  )
+})

@@ -121,6 +121,14 @@ fn the_tab_of_a_session_that_ended_stays_until_it_is_closed() {
 }
 
 #[test]
+fn closing_takes_a_tab_that_was_put_away_too() {
+    let (mut tabs, helper) = (three_sessions(), session_tab_key("mac", "h"));
+    tabs.put_away("shop", &helper);
+    tabs.close("shop", &helper);
+    assert!(tabs.by_project["shop"].entry(&helper).is_none());
+}
+
+#[test]
 fn a_session_keeps_the_name_of_its_tab() {
     let mut tabs = three_sessions();
     let key = session_tab_key("mac", "a");

@@ -25,18 +25,7 @@ export const INBOX_LABEL: Readonly<Record<InboxGroup, string>> = {
   idle: "Idle",
 }
 
-export const inboxGroup = (status: AgentStatus, seen: boolean): InboxGroup =>
-  INBOX[status] === "done" && seen ? "idle" : INBOX[status]
-
-export interface AskOf {
-  readonly environmentId: string
-  readonly sessionId: string | null
-}
-
-export const agentInbox = (session: VibestSession, seen: boolean, asks: readonly AskOf[]): InboxGroup =>
-  asks.some((ask) => ask.sessionId === session.session.sessionId && ask.environmentId === session.session.environmentId)
-    ? "needs-you"
-    : inboxGroup(shownStatus(session), seen)
+export const agentInbox = (session: VibestSession): InboxGroup => INBOX[shownStatus(session)]
 
 export const inboxRank = (group: InboxGroup): number => INBOX_ORDER.indexOf(group)
 

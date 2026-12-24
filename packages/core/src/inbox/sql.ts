@@ -20,7 +20,7 @@ import {
 } from "../database/rows.ts"
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
-import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
+import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -263,6 +263,8 @@ export const queueSend = (
       yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
     else if (sender.type === "user")
       yield* resolveOpenAttention(sql, publish, sql`session_id = ${recipient}`, "replied", sender)
+
+    if (sender.type === "user") yield* markSeen(sql, publish, recipient)
 
     return (yield* inboxIn(sql, recipient, [id]))[0]!
   })
