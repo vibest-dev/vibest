@@ -5,6 +5,7 @@
 mod fake_core;
 
 use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -912,6 +913,11 @@ fn the_menu_of_a_terminal_starts_with_paste_while_nothing_is_selected(cx: &mut T
     assert_eq!(typed.unwrap().2, b"pasted");
 }
 
+/// Where the shell of the next test finds herdr-core.
+fn programs() -> PathBuf {
+    std::env::temp_dir().join(format!("vibest-started-{}", std::process::id()))
+}
+
 #[gpui_kit::test]
 fn a_herdr_core_that_does_not_run_is_started_from_the_pane(cx: &mut TestAppContext) {
     static RAN: Mutex<Vec<String>> = Mutex::new(vec![]);
@@ -919,11 +925,16 @@ fn a_herdr_core_that_does_not_run_is_started_from_the_pane(cx: &mut TestAppConte
     let snapshot = snapshot_of("machines");
     let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("started")));
     let cores = cores.with_shell(|line| {
+        if line.contains("$PATH") {
+            return Ok(format!("vibest-path[{}]", programs().display()));
+        }
         RAN.lock().unwrap().push(line.into());
         // It goes on after the line has ended.
         std::mem::forget(default_core("started", vec![]));
-        Ok(())
+        Ok(String::new())
     });
+    std::fs::create_dir_all(programs()).unwrap();
+    std::fs::write(programs().join("hc"), "").unwrap();
     let (window, _) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), cores);
     until(cx, window, |window| window.try_find("fix-herdr-core").is_some());
     click(cx, window, "fix-herdr-core");
@@ -937,6 +948,7 @@ fn a_herdr_core_that_does_not_run_is_started_from_the_pane(cx: &mut TestAppConte
         (told, window.try_find("failed").is_some())
     });
     assert_eq!(told.unwrap(), (1, false), "which one runs");
+    std::fs::remove_dir_all(programs()).unwrap();
 }
 
 #[gpui_kit::test]

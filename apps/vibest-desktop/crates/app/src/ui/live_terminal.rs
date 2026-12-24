@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::base::motion::{Transition, transition};
@@ -49,8 +49,12 @@ impl From<String> for Refusal {
 /// Reads an environment variable.
 pub type Env = fn(&str) -> Option<String>;
 
-/// Runs a line in the person's shell on this computer, or says what stood in the way. Blocks until it has ended.
-pub type Shell = fn(&str) -> Result<(), String>;
+/// Runs a line in the person's shell on this computer. Answers what it wrote as errors, or what stood in the way. Blocks
+/// until it has ended.
+pub type Shell = fn(&str) -> Result<String, String>;
+
+/// Has the shell say where it looks for programs, marked, for its start files can write too.
+const ASK_FOLDERS: &str = "printf 'vibest-path[%s]' \"$PATH\" >&2";
 
 /// How the last try to reach each core ended, by its socket.
 type Tries = HashMap<PathBuf, Result<Arc<Core>, Refusal>>;
@@ -61,6 +65,8 @@ pub struct Cores {
     env: Env,
     /// None runs nothing: a played fixture and the tests.
     shell: Option<Shell>,
+    /// The folders where the shell looks for programs.
+    folders: Arc<OnceLock<Vec<PathBuf>>>,
     open: Arc<Mutex<Tries>>,
 }
 
@@ -70,6 +76,7 @@ impl Cores {
         Self {
             env,
             shell: None,
+            folders: Arc::default(),
             open: Arc::default(),
         }
     }
@@ -124,7 +131,7 @@ impl Cores {
         {
             return Ok(core.clone());
         }
-        let core = connect(socket);
+        let core = self.connect(socket);
         open.insert(socket.to_owned(), core.clone());
         core
     }
@@ -139,14 +146,33 @@ impl Cores {
 
     /// The same from a connection of its own: the open ones can still be those of the core before an update. Blocks.
     pub fn ask_version(&self) -> Result<String, Refusal> {
-        connect(&default_socket(self.env)).map(|core| version_of(&core))
+        self.connect(&default_socket(self.env)).map(|core| version_of(&core))
     }
-}
 
-fn connect(socket: &Path) -> Result<Arc<Core>, Refusal> {
-    let core = Core::connect(socket).map_err(|_| no_answer(socket))?;
-    hc::check(&core.hello).map_err(too_different)?;
-    Ok(core)
+    fn connect(&self, socket: &Path) -> Result<Arc<Core>, Refusal> {
+        let core = Core::connect(socket).map_err(|_| Refusal {
+            why: format!(
+                "Live terminal needs herdr-core, and none answers at {}.",
+                socket.display()
+            ),
+            fix: Some(if self.is_installed() { Fix::Start } else { Fix::Install }),
+        })?;
+        hc::check(&core.hello).map_err(too_different)?;
+        Ok(core)
+    }
+
+    /// Whether the shell that would start herdr-core finds it now. The shell itself is asked only once, for it is slow to
+    /// start and a missing core is looked for again and again.
+    fn is_installed(&self) -> bool {
+        let folders = self.folders.get_or_init(|| {
+            let said = self.shell.and_then(|shell| shell(ASK_FOLDERS).ok()).unwrap_or_default();
+            let path = said
+                .split_once("vibest-path[")
+                .and_then(|(_, path)| path.split_once(']'));
+            std::env::split_paths(path.map_or("", |(path, _)| path)).collect()
+        });
+        folders.iter().any(|folder| folder.join("hc").is_file())
+    }
 }
 
 fn version_of(core: &Core) -> String {
@@ -160,18 +186,6 @@ fn out_of_reach(why: Unreachable) -> String {
         }
         Unreachable::OtherEnvironment => "This session's terminal is on another machine.".into(),
         Unreachable::NoAddress => "herdr-core has no address for this session's terminal.".into(),
-    }
-}
-
-/// herdr-core makes the folder of its socket when it first starts.
-fn no_answer(socket: &Path) -> Refusal {
-    let installed = socket.parent().is_some_and(Path::is_dir);
-    Refusal {
-        why: format!(
-            "Live terminal needs herdr-core, and none answers at {}.",
-            socket.display()
-        ),
-        fix: Some(if installed { Fix::Start } else { Fix::Install }),
     }
 }
 
@@ -427,5 +441,27 @@ impl Render for LiveTerminal {
                     })
             })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder() -> PathBuf {
+        std::env::temp_dir().join(format!("vibest-programs-{}", std::process::id()))
+    }
+
+    #[test]
+    fn a_herdr_core_that_never_ran_is_started_and_not_installed_again() {
+        let cores = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/core.sock".into()));
+        let cores = cores.with_shell(|_| Ok(format!("Welcome!\nvibest-path[/nowhere:{}]", folder().display())));
+        let fix = || cores.ask_version().unwrap_err().fix;
+        assert_eq!(fix(), Some(Fix::Install));
+        // Its installer puts the program there and starts nothing.
+        std::fs::create_dir_all(folder()).unwrap();
+        std::fs::write(folder().join("hc"), "").unwrap();
+        assert_eq!(fix(), Some(Fix::Start));
+        std::fs::remove_dir_all(folder()).unwrap();
     }
 }
