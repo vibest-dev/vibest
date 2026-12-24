@@ -15,7 +15,9 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use fake_core::FakeCore;
-use rune::{AppSpec, Cx, El, Env, Ime, Key, KeyEvent, KeyPlatform, Mods, OptionAsAlt, PhysicalKeyCode, Runtime};
+use rune::{
+    AppSpec, Cx, El, Env, Ime, Key, KeyEvent, KeyPlatform, Mods, OptionAsAlt, PhysicalInput, PhysicalKeyCode, Runtime,
+};
 use serde_json::json;
 use vibest_feature_terminal::{Settings, key, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::App;
@@ -71,7 +73,6 @@ impl Window {
         };
         let mut runtime = rune::App::new_with(spec, move || app)
             .keymap(keymap)
-            .modifier_keys()
             .on_ime(on_ime)
             .on_focus(on_window_focus)
             .headless_runtime(SIZE, Env::new(true, 2.0));
@@ -101,6 +102,19 @@ impl Window {
 
     fn press(&mut self, key: Key, mods: Mods, physical: PhysicalKeyCode, base: Option<char>) {
         self.runtime.key_with(KeyEvent { key, mods }, physical, base);
+        self.frame();
+    }
+
+    /// Presses or lets go of an Option key.
+    fn hold(&mut self, key: PhysicalKeyCode, pressed: bool) {
+        self.runtime.physical_input(PhysicalInput::Key {
+            key,
+            mods: Mods::ALT,
+            pressed,
+            repeat: false,
+            text: None,
+            consumed_mods: Mods::NONE,
+        });
         self.frame();
     }
 
@@ -150,4 +164,17 @@ fn what_a_person_types_and_composes_reaches_the_program() {
     assert_eq!(window.typed(), "\x1bl");
     window.press(Key::Enter, Mods::NONE, PhysicalKeyCode::Enter, None);
     assert_eq!(window.typed(), "\r");
+
+    let settings = Settings {
+        option_as_alt: OptionAsAlt::Left,
+        ..Settings::default()
+    };
+    set(&mut window.runtime.state, settings);
+    window.hold(PhysicalKeyCode::AltLeft, true);
+    window.press(Key::Text("l".into()), Mods::ALT, PhysicalKeyCode::KeyL, Some('l'));
+    assert_eq!(window.typed(), "\x1bl");
+    window.hold(PhysicalKeyCode::AltLeft, false);
+    window.hold(PhysicalKeyCode::AltRight, true);
+    window.press(Key::Text("@".into()), Mods::ALT, PhysicalKeyCode::KeyL, Some('l'));
+    assert_eq!(window.typed(), "@");
 }

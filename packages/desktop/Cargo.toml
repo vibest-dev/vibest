@@ -42,10 +42,9 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 ttf-parser = "0.25"
 unicode-bidi = "0.3"
-# What both clients share. It stays in the present client's folder until that goes.
-ghostty-sys = { path = "../../apps/vibest-desktop/crates/ghostty-sys" }
-vibest-api = { path = "../../apps/vibest-desktop/crates/api" }
-vibest-state = { path = "../../apps/vibest-desktop/crates/state" }
+ghostty-sys = { path = "crates/ghostty-sys" }
+vibest-api = { path = "crates/api" }
+vibest-state = { path = "crates/state" }
 vibest-client = { path = "crates/client" }
 vibest-kernel = { path = "crates/kernel" }
 vibest-terminal = { path = "crates/terminal" }

@@ -1,0 +1,49 @@
+//! A pure port of `@vibest/state` (packages/state) without drawing or IO: the event.subscribe reducer with its model,
+//! project grouping, agent cards, the Overview focus, project marks and harness lists, and the logic behind each page,
+//! a module for each file there. Wire values are the generated `vibest_api::types`. packages/state/fixtures/*.json and
+//! fixtures/logic/*.json, computed by the TypeScript code, are its tests (tests/fixtures.rs, tests/logic): both
+//! implementations must give the same answers.
+//!
+//! Not ported, as only herdr-app uses them: the published view strings (`published`, `viewOf`, `placed`, `kindsOf`),
+//! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
+
+pub mod agent_tree;
+pub mod agents;
+pub mod attention;
+pub mod automations;
+pub mod branch;
+pub mod changes;
+pub mod comments;
+pub mod confirm_text;
+mod cron_text;
+pub mod file_links;
+pub mod file_meta;
+pub mod find;
+pub mod focus;
+pub mod git_refs;
+pub mod groups;
+pub mod harness;
+pub mod issue_search;
+pub mod issues;
+pub mod library;
+pub mod machine_links;
+pub mod mark;
+pub mod model;
+pub mod panel_data;
+pub mod panel_state;
+pub mod panel_tabs;
+pub mod project_card;
+pub mod project_page;
+pub mod project_tabs;
+pub mod pulls;
+pub mod right_clicks;
+pub mod split_layout;
+pub mod start;
+pub mod switcher;
+pub mod terminal_tabs;
+pub mod usage;
+pub mod watch;
+pub mod worktrees;
+pub mod zoom;
+
+pub use model::*;

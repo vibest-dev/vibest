@@ -34,6 +34,8 @@ const SEARCH_MAX: f32 = 320.0;
 const PAGE: &str = "issues";
 const SEARCH: &str = "issues-search";
 const FILTER: &str = "issues-filter";
+/// The field with the title that is changed.
+pub(crate) const TITLE: &str = "issue-title";
 
 /// What the open menu is of.
 #[derive(Clone, Debug, PartialEq)]
@@ -176,9 +178,11 @@ fn clear_search(app: &mut App, tx: &mut Tx) {
     tx.focus(SEARCH, false);
 }
 
-pub(crate) fn start_rename(app: &mut App, issue_id: &str) {
+fn start_rename(app: &mut App, issue_id: &str, tx: &mut Tx) {
     let title = issue(&app[&STORE], issue_id).map(|issue| issue.title.to_string());
     app[&ISSUES].rename = title.map(|title| (issue_id.to_string(), TextEdit::new(title)));
+    // The menu that closes takes the keyboard along, so the field asks for it.
+    tx.focus_when_shown(TITLE, false);
 }
 
 pub(crate) fn save_title(app: &mut App) {
@@ -369,7 +373,7 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
             .scroll(ScrollSpec { stick_bottom: false })
             .children(cards);
         col()
-            .key(format!("issues-column-{}", group.status))
+            .key(format!("issues-open-{}", group.status))
             .w(BOARD_COLUMN)
             .max_h_full()
             .padding(CARD_STACK_GAP)
@@ -380,7 +384,11 @@ fn board(app: &App, groups: &[IssueGroup], k: &Kit, p: &Palette) -> El {
     });
     let folded = (!folded.is_empty()).then(|| {
         let folded = folded.into_iter().map(|group| heading(group, true, p));
-        col().w(COLUMN_WIDTH).gap(CARD_STACK_GAP).children(folded)
+        col()
+            .key("issues-folded")
+            .w(COLUMN_WIDTH)
+            .gap(CARD_STACK_GAP)
+            .children(folded)
     });
     row()
         .key("issues-board")
@@ -439,7 +447,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             Menu::new("issue-menu")
                 .at(*x, *y)
                 .item(status.key("status").submenu_entries(entries))
-                .item(rename.on_select(move |app: &mut App| start_rename(app, &renamed)))
+                .item(rename.on_select_tx(move |app: &mut App, tx: &mut Tx| start_rename(app, &renamed, tx)))
         }
     };
     menu.open_state(&issues.menu, |app: &mut App| &mut app[&ISSUES].menu)

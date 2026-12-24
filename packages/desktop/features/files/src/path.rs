@@ -105,7 +105,6 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .label("Files of this folder")
         .max_width(WIDTH)
         .open(true)
-        .close_on_select(false)
         .on_close(|app: &mut App| with_page(app, |page, _| page.close_list()));
     if let Some(up) = page.up() {
         let item = MenuItem::new(file_name(&listed.folder))
