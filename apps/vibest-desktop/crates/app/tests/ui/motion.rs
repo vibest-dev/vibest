@@ -12,7 +12,7 @@ use vibest_desktop::style::{EDGE, GAP};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::panel_tabs::PanelTab;
 
-use crate::{click, fixture, frame, groups_of, open_window, snapshot_from, snapshot_of, tab};
+use crate::{click, fixture, frame, groups_of, open_window, snapshot_from, snapshot_of, tab, until};
 
 fn drawn(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> bool {
     cx.update_window(window.into(), |_, window, cx| {
@@ -96,6 +96,47 @@ fn the_sidebar_and_the_panel_slide_and_turn_round_on_their_way(cx: &mut TestAppC
         assert!(window.try_find("panel-edge").is_none())
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn the_panes_beside_one_that_moves_go_with_it_and_leave_no_hole(cx: &mut TestAppContext) {
+    let there = snapshot_of("focus");
+    let groups = groups_of(&there);
+    let (key, top) = groups
+        .iter()
+        .find_map(|group| Some((&group.key, group.tops.first()?)))
+        .unwrap();
+    let (window, store) = open_window(cx, there.clone());
+    click(cx, window, format!("project-{key}"));
+    click(cx, window, tab(top));
+    until(cx, window, |window| window.try_find("terminal").is_some());
+    cx.update(|cx| cx.set_reduce_motion(false));
+    frame(cx, window);
+    let screen = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, _| window.find("terminal").bounds())
+            .unwrap()
+    };
+    let inset = |cx: &mut TestAppContext| screen(cx).left() - left(cx, window, "page");
+
+    let (beside, from) = (inset(cx), left(cx, window, "panel-edge"));
+    let row = left(cx, window, "attention");
+    store.update(cx, Store::toggle_sidebar);
+    frames(cx, window, 2);
+    let between = left(cx, window, "panel-edge");
+    assert!((inset(cx) - beside).abs() < px(1.));
+    assert_eq!(left(cx, window, "attention"), row, "the page goes over the sidebar");
+    frames(cx, window, 30);
+    let to = left(cx, window, "panel-edge");
+    assert!(to < between && between < from, "{to:?} {between:?} {from:?}");
+
+    store.update(cx, |store, cx| store.set_panel_mode(PanelMode::Hidden, cx));
+    frames(cx, window, 30);
+    let whole = screen(cx).size.width;
+    store.update(cx, |store, cx| store.set_panel_mode(PanelMode::Split, cx));
+    frames(cx, window, 2);
+    assert_eq!(screen(cx).size.width, whole, "the panel slides over it");
+    frames(cx, window, 30);
+    assert!(screen(cx).size.width < whole);
 }
 
 #[gpui_kit::test]

@@ -4,11 +4,13 @@
 //! A view reads the store in `render` and observes it; it changes the store only through these methods. What belongs to
 //! one view alone, such as a search or a fold, stays in that view.
 
+mod agents;
 mod launch;
 mod machine_kinds;
 mod project;
 
 use std::collections::{HashMap, HashSet};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -18,16 +20,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
+use vibest_state::agents::Statuses;
+pub use vibest_state::agents::pane_of;
+use vibest_state::changes::{Target, target_of};
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::{PanelItem, PanelState, Panels, project_panel};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::project_tabs::{LiveSession, LiveSessions, PROJECT_TABS_MAX, ProjectTabs, TabEntry};
-use vibest_state::split_layout::{SplitLayout, Splits};
+use vibest_state::split_layout::{Side, SplitLayout, Splits, environment_of, terminal_of};
 use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
-use vibest_state::worktrees::{ProjectPlace, place_in};
+use vibest_state::worktrees::{Place, ProjectPlace, place_in};
 
 use crate::exec::Exec;
 use crate::live::Snapshot;
@@ -35,6 +40,7 @@ use crate::saved::{self, Saved};
 use crate::style::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 use crate::ui::live_terminal::Cores;
 
+pub use launch::Beside;
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,8 +100,18 @@ pub struct Store {
     splits: Splits,
     /// What herdr-core says about its terminals; None until it did.
     terminals: Option<CoreTerminals>,
+    /// What the sessions, also those that ended, and the programs of the terminals are called, by the key of a pane.
+    titles: HashMap<String, String>,
+    /// What brings a tab back that was put away.
+    statuses: Statuses,
     start: Option<launch::Start>,
+    /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
+    seats: Vec<(String, Beside)>,
     panels: Panels,
+    /// The lines to show of a file that was just opened.
+    lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    /// The branch picked on the Changes page of each project, by `Place.project`.
+    picks: HashMap<String, String>,
     panel_mode: PanelMode,
     /// The conversation's share of the room it has beside the panel.
     main_share: f32,
@@ -105,6 +121,8 @@ pub struct Store {
     visible: bool,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    /// The issue that Issues shows next, when something led to it.
+    issue: Option<String>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -127,14 +145,20 @@ impl Store {
             tabs: ProjectTabs::default(),
             splits: Splits::default(),
             terminals: None,
+            titles: HashMap::new(),
+            statuses: Statuses::default(),
             start: None,
+            seats: vec![],
             panels: Panels::new(),
+            lines: None,
+            picks: HashMap::new(),
             panel_mode: PanelMode::Split,
             main_share: 1. / (1. + PANEL_WEIGHT),
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
             kept: Saved::new(),
+            issue: None,
         };
         store.derive();
         store
@@ -230,6 +254,7 @@ impl Store {
         self.snapshot = snapshot;
         self.derive();
         self.follow(cx);
+        self.take_seats(cx);
         cx.notify();
     }
 
@@ -253,8 +278,18 @@ impl Store {
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
         let mut live = self.live_sessions();
+        let terminals = live.terminals.iter().flatten();
+        self.titles
+            .extend(terminals.map(|terminal| (terminal.key(), terminal.title.clone())));
+        // A pane has the name of its session also after that ended.
+        let sessions = live.sessions.iter();
+        self.titles
+            .extend(sessions.map(|session| (session.key(), session.title.clone())));
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
+        let terminals = self.terminals.as_ref();
+        self.statuses
+            .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
         self.offer_start();
         self.derive_project();
     }
@@ -391,6 +426,14 @@ impl Store {
             .map_or(&[], |list| list.entries.as_slice())
     }
 
+    /// The tabs of a project that the person put away.
+    pub fn away(&self, project: &str) -> &[TabEntry] {
+        self.tabs
+            .by_project
+            .get(project)
+            .map_or(&[], |list| list.away.as_slice())
+    }
+
     /// The tab on screen; None while the start page is, and in a project without tabs.
     pub fn tab(&self) -> Option<&TabEntry> {
         let group = self.group().filter(|_| self.start().is_none())?;
@@ -411,6 +454,28 @@ impl Store {
         Some(self.splits.of(&tab.key()))
     }
 
+    /// What a pane is called: by the person, else by its session or its program.
+    pub fn pane_title<'a>(&'a self, layout: &'a SplitLayout, pane: &str) -> &'a str {
+        let session = || self.groups.iter().find_map(|group| session_of(group, pane));
+        layout
+            .name(pane)
+            .or_else(|| Some(session()?.session.title.as_str()))
+            .or_else(|| self.titles.get(pane).map(String::as_str))
+            .unwrap_or_default()
+    }
+
+    /// The place on this side of the pane with the keyboard.
+    pub fn beside(&self, side: Side) -> Option<Beside> {
+        let (project, tab) = (self.group()?.key.clone(), self.tab()?.key());
+        let pane = self.splits.of(&tab).focused().to_string();
+        Some(Beside {
+            project,
+            tab,
+            pane,
+            side,
+        })
+    }
+
     /// The conversation on screen: of the pane with the keyboard, else of the one in its tab that had it last.
     pub fn session(&self) -> Option<&Session> {
         let group = self.group()?;
@@ -422,6 +487,32 @@ impl Store {
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let place = launch::place_of(self.member()?);
         place_in(self.group()?, self.followed(), None, Some(&place))
+    }
+
+    /// The folder whose files and changes the panel shows: the one a terminal without a session is in while it has the
+    /// keyboard, else the one of the project on screen.
+    pub fn work_place(&self) -> Option<Place> {
+        self.terminal_place().or_else(|| Some(self.project_place()?.place))
+    }
+
+    /// What the Changes page is about: that folder, or the branch that was picked for its project.
+    pub fn changes_target(&self) -> Option<Target> {
+        Some(target_of(self.work_place()?, &self.picks))
+    }
+
+    fn terminal_place(&self) -> Option<Place> {
+        let group = self.group()?;
+        let layout = self.splits.of(&self.tab()?.key());
+        let pane = layout.recent().next()?;
+        let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
+        let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
+        let page = launch::place_of(group.members.iter().find(there)?);
+        let place = place_in(group, None, None, Some(&page))?.place;
+        Some(Place {
+            key: json!([place.project, folder]).to_string(),
+            wanted: folder.into(),
+            ..place
+        })
     }
 
     /// The panel of the project on screen.
@@ -495,6 +586,7 @@ impl Store {
             environment_id: environment_id.into(),
             session_id: session_id.into(),
             title: session.session.title.clone(),
+            name: None,
             top_level: group.tops.iter().any(|top| top.is(environment_id, session_id)),
             running: true,
         };
@@ -539,6 +631,24 @@ impl Store {
         cx.notify();
     }
 
+    /// Shows the tab that is about to get another pane.
+    pub fn show_place(&mut self, to: &Beside, cx: &mut Context<Self>) {
+        if self.tab().is_none_or(|tab| tab.key() != to.tab) {
+            self.select_tab(&to.project, &to.tab, cx);
+        }
+    }
+
+    /// Puts a session or a terminal beside a pane, where it has the keyboard, instead of in a tab of its own.
+    pub fn seat(&mut self, pane: &str, to: &Beside, cx: &mut Context<Self>) {
+        self.change_splits(
+            |splits| splits.change(&to.tab, |layout| layout.split(&to.pane, to.side, pane)),
+            cx,
+        );
+        if self.tab().is_some_and(|tab| tab.key() == to.tab) {
+            cx.emit(TerminalChosen);
+        }
+    }
+
     fn activate(&mut self, project: String, entry: TabEntry, cx: &mut Context<Self>) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();
@@ -554,9 +664,41 @@ impl Store {
 
     /// Shows an open tab, by its key.
     pub fn select_tab(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
-        if let Some(entry) = self.tabs(project).iter().find(|entry| entry.key() == key).cloned() {
+        let list = self.tabs.by_project.get(project);
+        if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
             self.activate(project.into(), entry, cx);
         }
+    }
+
+    /// Moves a tab to this place in the row, from 0.
+    pub fn place_tab(&mut self, project: &str, key: &str, to: usize, cx: &mut Context<Self>) {
+        self.tabs.place(project, key, to);
+        cx.notify();
+    }
+
+    /// Moves the tab on screen by `by` places in the row, and on at its other end.
+    pub fn move_tab(&mut self, by: isize, cx: &mut Context<Self>) {
+        let Some((project, key)) = self.group().zip(self.tab()).map(|(g, tab)| (g.key.clone(), tab.key())) else {
+            return;
+        };
+        let tabs = self.tabs(&project);
+        if let Some(at) = tabs.iter().position(|tab| tab.key() == key) {
+            let to = (at as isize + by).rem_euclid(tabs.len() as isize) as usize;
+            self.place_tab(&project, &key, to, cx);
+        }
+    }
+
+    /// Takes a tab out of the row until the person chooses it again, or something in it waits for them. What is in it
+    /// runs on.
+    pub fn put_away(&mut self, project: &str, key: &str, cx: &mut Context<Self>) {
+        let shown = self.tab().is_some_and(|tab| tab.key() == key);
+        self.tabs.put_away(project, key);
+        self.offer_start();
+        self.derive_project();
+        if shown {
+            cx.emit(TerminalChosen);
+        }
+        cx.notify();
     }
 
     /// Shows the tab that is `by` places further in the row, and goes on at its other end.
@@ -585,7 +727,7 @@ impl Store {
         cx.notify();
     }
 
-    /// Gives a terminal's tab the person's name for it; None takes it back.
+    /// Gives a tab the person's name for it; None takes it back.
     pub fn rename_tab(&mut self, project: &str, key: &str, name: Option<String>, cx: &mut Context<Self>) {
         self.tabs.rename(project, key, name);
         cx.notify();
@@ -606,8 +748,45 @@ impl Store {
         cx.notify();
     }
 
+    /// Opens a file at these lines.
+    pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>, cx: &mut Context<Self>) {
+        self.lines = lines.map(|lines| (file.clone(), lines));
+        self.open_item(PanelItem::File(file), false, cx);
+    }
+
+    /// The lines this file was opened at, told once.
+    pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
+        let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
+        Some(lines.1)
+    }
+
     pub fn show_tab(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
         self.open_item(PanelItem::Tab(tab), true, cx);
+    }
+
+    /// Shows the changes of the folder the panel works in, also when a branch was picked before.
+    pub fn show_changes(&mut self, cx: &mut Context<Self>) {
+        if let Some(place) = self.work_place() {
+            self.picks.remove(&place.project);
+        }
+        self.show_tab(PanelTab::Changes, cx);
+        cx.notify();
+    }
+
+    pub fn pick_branch(&mut self, project: String, key: String, cx: &mut Context<Self>) {
+        self.picks.insert(project, key);
+        cx.notify();
+    }
+
+    /// Shows this issue in Issues.
+    pub fn show_issue(&mut self, issue_id: &str, cx: &mut Context<Self>) {
+        self.issue = Some(issue_id.into());
+        self.show_tab(PanelTab::Issues, cx);
+    }
+
+    /// The issue to show, told once.
+    pub fn take_issue(&mut self) -> Option<String> {
+        self.issue.take()
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

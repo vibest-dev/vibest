@@ -76,6 +76,10 @@ impl Session {
     pub fn active_at(&self) -> f64 {
         millis(&self.session.active_at)
     }
+
+    pub fn started(&self, other: &Session) -> bool {
+        self.environment_id() == other.environment_id() && other.parent.as_deref() == Some(self.id())
+    }
 }
 
 pub fn shown_status(s: &Session) -> AgentStatus {
@@ -119,6 +123,13 @@ pub struct Watched {
     pub harnesses: Vec<HarnessList>,
     pub issues: Vec<IssueUpdate>,
     pub replies: Vec<SessionReply>,
+}
+
+impl Watched {
+    /// The session that started this one; None once it is archived.
+    pub fn starter(&self, session: &Session) -> Option<&Session> {
+        self.sessions.iter().find(|each| each.started(session))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,14 +245,13 @@ pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
 
 /// The agents a session started that run in herdr-core, those further down first.
 pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a Session> {
-    let own = |s: &&Session| s.environment_id() == parent.environment_id() && s.parent.as_deref() == Some(parent.id());
     let runs = |s: &Session| {
         s.session
             .terminal
             .as_ref()
             .is_some_and(|terminal| terminal.runtime.as_str() == "hc")
     };
-    let own = sessions.iter().filter(own);
+    let own = sessions.iter().filter(|s| parent.started(s));
     own.flat_map(|s| {
         let further = running_agents(sessions, s).into_iter();
         further.chain(Some(s).filter(|s| runs(s)))

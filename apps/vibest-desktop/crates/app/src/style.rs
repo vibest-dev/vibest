@@ -135,7 +135,7 @@ fn config(p: &Palette, mode: ThemeMode, look: &Look) -> ThemeConfig {
         "sidebar.accent.foreground": h(p.foreground),
         "sidebar.border": h(p.border),
         "list.hover.background": h(p.hover),
-        "list.active.background": h(p.selected),
+        "list.active.background": h(p.hover),
         "title_bar.background": h(p.chrome),
         "title_bar.border": h(p.border),
         "window.border": h(p.border),

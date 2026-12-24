@@ -1,8 +1,10 @@
 //! The Files page: the open file, its path and actions, and the folder it is in.
 
 mod breadcrumbs;
+pub mod drag;
 mod empty;
 pub mod folder;
+pub mod link;
 mod menu;
 mod preview;
 mod status;
@@ -20,7 +22,6 @@ use gpui_kit::{
 use vibest_state::file_meta::{TreeRoot, tree_root};
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-use vibest_state::worktrees::ProjectPlace;
 
 use self::breadcrumbs::Breadcrumbs;
 use self::folder::{Folder, Reread};
@@ -57,7 +58,7 @@ impl Files {
         let exec = store.read(cx).exec().clone();
         let folder = cx.new(|_| Folder::new(exec.clone()));
         let tree = cx.new(|cx| FileTree::new(store.clone(), folder.clone(), window, cx));
-        let path = cx.new(|_| Breadcrumbs::new(store.clone(), exec.clone()));
+        let path = cx.new(|cx| Breadcrumbs::new(store.clone(), exec.clone(), cx));
         let preview = cx.new(|_| Preview::new(exec));
         let changes = [
             cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
@@ -89,8 +90,8 @@ impl Files {
         }
         let file = store.panel().visible_file().cloned();
         let source = store.panel().md_source;
-        let root = tree_root(file.as_ref(), || match store.project_place() {
-            Some(ProjectPlace { place, .. }) => TreeRoot {
+        let root = tree_root(file.as_ref(), || match store.work_place() {
+            Some(place) => TreeRoot {
                 key: place.key,
                 cwd: Some(place.wanted),
                 on: place.on,
@@ -103,9 +104,15 @@ impl Files {
         self.tree.update(cx, |tree, cx| tree.show(file.as_ref(), cx));
         self.path
             .update(cx, |path, cx| path.show(file.as_ref(), cwd.as_deref(), cx));
+        let lines = file
+            .as_ref()
+            .and_then(|file| self.store.update(cx, |store, _| store.take_lines(file)));
         self.preview.update(cx, |preview, cx| {
             preview.show_source(source, cx);
             preview.show(file.as_ref(), window, cx);
+            if let Some(lines) = lines {
+                preview.go_to(lines, cx);
+            }
         });
         self.file = file;
         cx.notify();
@@ -138,9 +145,7 @@ impl Files {
                     .into_any_element()
             }
             None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
-                .on_click(Store::on(&self.store, |store, cx| {
-                    store.show_tab(PanelTab::Changes, cx)
-                }))
+                .on_click(Store::on(&self.store, Store::show_changes))
                 .test_support()
                 .into_any_element(),
         };

@@ -19,6 +19,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FileProject, PanelFile, PanelTab, file_name};
 use vibest_state::worktrees::out_of_reach;
 
+use super::files::drag::draggable;
 use super::no_folder;
 use crate::store::Store;
 use crate::style::{BODY, CARD_INSET_X, INLINE_ICON, META, RADIUS, color, palette, scaled};
@@ -166,9 +167,9 @@ impl Library {
         }));
     }
 
-    fn open_file(&self, path: &str, cx: &mut Context<Self>) {
-        let Some(project) = &self.project else { return };
-        let file = PanelFile {
+    fn file(&self, path: &str) -> Option<PanelFile> {
+        let project = self.project.as_ref()?;
+        Some(PanelFile {
             path: format!("{}/{path}", self.directory),
             on: project.on.clone(),
             project: Some(FileProject {
@@ -176,9 +177,14 @@ impl Library {
                 label: project.label.clone(),
             }),
             ..PanelFile::default()
-        };
-        self.store
-            .update(cx, |store, cx| store.open_item(PanelItem::File(file), false, cx));
+        })
+    }
+
+    fn open_file(&self, path: &str, cx: &mut Context<Self>) {
+        if let Some(file) = self.file(path) {
+            self.store
+                .update(cx, |store, cx| store.open_item(PanelItem::File(file), false, cx));
+        }
     }
 
     /// One of the newest files, as a small page.
@@ -226,6 +232,10 @@ impl Library {
                     .text_color(color(p.muted))
                     .child(format!("{kind} · {}", modified_date(entry.modified))),
             );
+        let card = match self.file(&entry.path) {
+            Some(file) => draggable(card, &file),
+            None => card,
+        };
         tip(card, entry.path.clone()).test_support()
     }
 
@@ -292,6 +302,10 @@ impl Library {
                 }
                 cx.notify();
             }));
+        let row = match self.file(&entry.path) {
+            Some(file) => draggable(row, &file),
+            None => row,
+        };
         tip(row, entry.path.clone()).test_support()
     }
 }

@@ -54,9 +54,7 @@ pub fn group_key(p: &Project) -> String {
 
 /// The agents a session started, each followed by those it started itself (groupAgents).
 pub fn group_agents(group: &ProjectGroup, parent: &Session) -> Vec<Session> {
-    let started =
-        |s: &&Session| s.environment_id() == parent.environment_id() && s.parent.as_deref() == Some(parent.id());
-    let agents = group.sessions.iter().filter(started);
+    let agents = group.sessions.iter().filter(|s| parent.started(s));
     agents
         .flat_map(|s| std::iter::once(s.clone()).chain(group_agents(group, s)))
         .collect()

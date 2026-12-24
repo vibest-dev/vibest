@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::confirm_text::{TitledPane, TitledTab, thread_title};
 use crate::groups::{ProjectGroup, ProjectMember};
+use crate::model::AgentStatus;
 use crate::project_tabs::LiveTerminal;
 
 const RUNTIME: (&str, &str) = ("vibest.runtime", "hc");
@@ -15,12 +16,19 @@ const PROJECT: &str = "vibest.project";
 const SESSION: &str = "vibest.session";
 /// Shows the terminal in herdr-app, in the space Vibest's layout has for the project.
 const SPACE: &str = "herdr.space";
+/// The person keeps the terminal in front of the others; herdr-app reads it too.
+const PINNED: &str = "herdr.pinned";
 
 const SHELLS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"];
 
 /// The labels of a new terminal of the project.
 pub fn labels(project_id: &str) -> Value {
     json!({ RUNTIME.0: RUNTIME.1, PROJECT: project_id, SPACE: format!("vibest-{project_id}") })
+}
+
+/// The label that pins a terminal, and the one that takes the pin away.
+pub fn pin(pinned: bool) -> Value {
+    json!({ PINNED: if pinned { "1" } else { "" } })
 }
 
 /// The labels to follow: those of every terminal of Vibest.
@@ -41,6 +49,8 @@ struct Record {
     title: String,
     pid: Option<u32>,
     foreground: Option<Foreground>,
+    #[serde(default)]
+    status: Value,
 }
 
 #[derive(Deserialize)]
@@ -120,6 +130,11 @@ impl CoreTerminals {
                 let runs_other = record.argv() != before.1.as_deref();
                 return record.folder() != before.0 || (record.is_plain() && runs_other);
             }
+            ("status", Some(record)) => {
+                let before = record.status();
+                record.status = data["status"].clone();
+                return record.is_plain() && record.status() != before;
+            }
             _ => return false,
         }
         true
@@ -166,6 +181,12 @@ impl CoreTerminals {
             .collect()
     }
 
+    /// Whether the agent of this session is pinned.
+    pub fn pinned(&self, session_id: &str) -> bool {
+        let of_session = |record: &&Record| record.label(SESSION) == Some(session_id);
+        self.records.values().filter(of_session).any(Record::is_pinned)
+    }
+
     /// The program in a terminal that is not its shell: closing the terminal ends it.
     pub fn program(&self, address: &str) -> Option<&str> {
         let record = self.records.get(address)?;
@@ -177,6 +198,16 @@ impl CoreTerminals {
     /// What runs in a terminal now, its shell too: the program and its arguments.
     pub fn argv(&self, address: &str) -> Option<&[String]> {
         self.records.get(address)?.argv()
+    }
+
+    /// Whether the person pinned a terminal. None for one the core does not list.
+    pub fn terminal_pinned(&self, address: &str) -> Option<bool> {
+        self.records.get(address).map(Record::is_pinned)
+    }
+
+    /// What the program in a terminal says it is doing: `Unknown` when it says nothing.
+    pub fn status(&self, address: &str) -> Option<AgentStatus> {
+        Some(self.records.get(address)?.status())
     }
 
     /// The folder that what runs in a terminal is in.
@@ -214,6 +245,14 @@ impl Record {
     /// The project it belongs to, when it is one of Vibest.
     fn project(&self) -> Option<&str> {
         self.label(PROJECT).filter(|_| self.label(RUNTIME.0) == Some(RUNTIME.1))
+    }
+
+    fn status(&self) -> AgentStatus {
+        decode(&self.status["state"]).unwrap_or(AgentStatus::Unknown)
+    }
+
+    fn is_pinned(&self) -> bool {
+        self.label(PINNED).is_some_and(|pinned| !pinned.is_empty())
     }
 
     /// Whether it is a project's terminal without a session.

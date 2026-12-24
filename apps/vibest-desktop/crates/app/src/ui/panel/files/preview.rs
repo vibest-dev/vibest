@@ -1,20 +1,24 @@
 //! The open file of the Files page: code, formatted Markdown or an image, or why it cannot be shown.
 
+use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{Editor, EditorState};
+use gpui_kit::component::input::{
+    Editor, EditorState, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle,
+};
 use gpui_kit::component::text::TextView;
 use gpui_kit::{
     AppContext as _, Context, Entity, Image, ImageFormat, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Task,
-    Window, div, img,
+    Window, div, img, px,
 };
 use vibest_state::file_meta::markdown_document;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use crate::exec::{Command, Exec, Output};
-use crate::style::{BODY, MONO, TERMINAL, color, palette, scaled};
+use crate::style::{BODY, TERMINAL, color, palette, scaled};
+use crate::terminal::look;
 use crate::ui::overlay::image;
 use crate::ui::parts::id;
 
@@ -22,6 +26,8 @@ use crate::ui::parts::id;
 const MAX_CHARS: usize = 400_000;
 const MISSING: i32 = 3;
 const READ: &str = r#"[ -e "$1" ] || exit 3; cat "$1""#;
+/// Reads what is shown of a text: a character has at most four bytes.
+const READ_START: &str = r#"[ -e "$1" ] || exit 3; head -c 1600004 "$1""#;
 
 enum Shown {
     Message(SharedString),
@@ -47,6 +53,9 @@ pub struct Preview {
     /// Markdown as it is written.
     source: bool,
     wrap: bool,
+    /// The lines to go to as soon as the text is there.
+    lines: Option<RangeInclusive<usize>>,
+    mark: Option<RangeDecorationCollection>,
     reading: Option<Task<()>>,
 }
 
@@ -58,6 +67,8 @@ impl Preview {
             shown: Shown::Message("".into()),
             source: false,
             wrap: true,
+            lines: None,
+            mark: None,
             reading: None,
         }
     }
@@ -68,6 +79,7 @@ impl Preview {
             return;
         }
         self.file = file.cloned();
+        self.lines = None;
         self.reading = None;
         cx.notify();
         let Some(file) = file else {
@@ -82,6 +94,40 @@ impl Preview {
         self.read(window, cx);
     }
 
+    /// Marks these lines of the file and scrolls to them.
+    pub fn go_to(&mut self, lines: RangeInclusive<usize>, cx: &mut Context<Self>) {
+        self.lines = Some(lines);
+        cx.notify();
+    }
+
+    fn mark_lines(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Shown::Text { code, .. }, Some(lines), true) = (&self.shown, &self.lines, self.is_code()) else {
+            return;
+        };
+        // Where a line is, is known once the text was drawn.
+        let Some(height) = code.read(cx).line_height() else {
+            return window.request_animation_frame();
+        };
+        if let Some(mark) = self.mark.take() {
+            mark.dispose(cx);
+        }
+        let marked = color(palette(cx).selection);
+        self.mark = Some(code.update(cx, |code, cx| {
+            let text = code.value();
+            let range = range_of(&text, lines);
+            code.set_selected_range(range.start..range.start, cx);
+            let first = (lines.start() - 1).min(text.matches('\n').count());
+            let rows = code.display_map().buffer_line_to_display_row_range(first);
+            let above = height * rows.map_or(0, |rows| rows.start) as f32;
+            // The lines before the first one say where it is.
+            code.set_scroll_y_f64((code.input_bounds().size.height / 3. - above).into(), cx);
+            // A selection is seen only where the keyboard is, and that stays in the terminal.
+            let mark = RangeDecoration::new(range).with_style(RangeDecorationStyle::Fill);
+            code.create_range_decorations_collection(vec![mark.with_color(marked)], cx)
+        }));
+        self.lines = None;
+    }
+
     /// Reads the file again, which may have changed.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.reading.is_none() {
@@ -93,9 +139,13 @@ impl Preview {
         let Some(PanelFile { path, on, .. }) = self.file.clone() else {
             return;
         };
+        let script = match image_format(&path) {
+            Some(_) => READ,
+            None => READ_START,
+        };
         let read = self
             .exec
-            .run(Command::new(on.as_deref(), None, &["sh", "-c", READ, "files", &path]));
+            .run(Command::new(on.as_deref(), None, &["sh", "-c", script, "files", &path]));
         self.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let content = read.await.and_then(|output| content(&path, output));
             let _ = this.update_in(cx, |this, window, cx| {
@@ -128,7 +178,6 @@ impl Preview {
                         EditorState::new(window, cx)
                             .language(language(path))
                             .line_number(true)
-                            .folding(false)
                             .soft_wrap(self.wrap)
                             .default_value(text)
                     }),
@@ -176,7 +225,8 @@ impl Preview {
 }
 
 impl Render for Preview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.mark_lines(window, cx);
         let p = palette(cx);
         // Each kind scrolls by itself.
         let page = |kind: &str| div().id(id(format!("file-{kind}"))).size_full().min_h_0();
@@ -225,8 +275,8 @@ impl Render for Preview {
                     .readonly(true)
                     .appearance(false)
                     .bordered(false)
-                    .font_family(MONO)
-                    .text_size(scaled(TERMINAL))
+                    .font_family(look::terminal_font())
+                    .text_size(px(look::font_size()))
                     .size_full(),
             ),
         };
@@ -252,7 +302,7 @@ fn language(path: &str) -> &str {
     }
 }
 
-fn image_format(path: &str) -> Option<ImageFormat> {
+pub(super) fn image_format(path: &str) -> Option<ImageFormat> {
     let (_, extension) = file_name(path).rsplit_once('.')?;
     match extension.to_lowercase().as_str() {
         "png" => Some(ImageFormat::Png),
@@ -278,6 +328,12 @@ fn content(path: &str, output: Output) -> Result<Content, String> {
     }
 }
 
+/// Whole lines of a text, by their numbers from 1.
+fn range_of(text: &str, lines: &RangeInclusive<usize>) -> Range<usize> {
+    let end_of = |count: usize| text.split_inclusive('\n').take(count).map(str::len).sum();
+    end_of(lines.start() - 1)..end_of(*lines.end())
+}
+
 fn cut(mut text: String) -> String {
     if let Some((end, _)) = text.char_indices().nth(MAX_CHARS) {
         text.truncate(end);
@@ -296,6 +352,14 @@ mod tests {
             stdout: stdout.into(),
             ..Output::default()
         }
+    }
+
+    #[test]
+    fn lines_are_marked_whole() {
+        let text = "one\ntwo\nthree";
+        assert_eq!(&text[range_of(text, &(2..=2))], "two\n");
+        assert_eq!(&text[range_of(text, &(2..=9))], "two\nthree");
+        assert_eq!(range_of(text, &(9..=9)), text.len()..text.len());
     }
 
     #[test]

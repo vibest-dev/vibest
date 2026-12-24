@@ -1,17 +1,19 @@
 //! The path of the open file. Each part lists its folder, from which another file can be opened.
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
+    Render, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
 };
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, breadcrumb_menus};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 
+use super::super::cursor::{Cursor, Pressed};
 use super::folder::{PER_FOLDER, list_folder};
 use crate::exec::Exec;
 use crate::store::Store;
@@ -28,6 +30,12 @@ struct Listed {
     _reading: Task<()>,
 }
 
+impl Listed {
+    fn path(&self, entry: &FolderEntry) -> String {
+        format!("{}/{}", self.folder.trim_end_matches('/'), entry.name)
+    }
+}
+
 pub struct Breadcrumbs {
     store: Entity<Store>,
     exec: Exec,
@@ -35,16 +43,19 @@ pub struct Breadcrumbs {
     /// The folder the file is shown in.
     cwd: Option<String>,
     listed: Option<Listed>,
+    /// Of the listed folder: a path, and whether it is a folder.
+    cursor: Cursor<(String, bool)>,
 }
 
 impl Breadcrumbs {
-    pub fn new(store: Entity<Store>, exec: Exec) -> Breadcrumbs {
+    pub fn new(store: Entity<Store>, exec: Exec, cx: &App) -> Breadcrumbs {
         Breadcrumbs {
             store,
             exec,
             file: None,
             cwd: None,
             listed: None,
+            cursor: Cursor::new(cx),
         }
     }
 
@@ -80,6 +91,7 @@ impl Breadcrumbs {
             entries: None,
             _reading: reading,
         });
+        self.cursor.at = None;
         cx.notify();
     }
 
@@ -97,15 +109,59 @@ impl Breadcrumbs {
         }
     }
 
-    /// What is in the listed folder. `top` is the folder of the first part, above which nothing is listed.
-    fn menu(&self, top: &str, cx: &mut Context<Self>) -> AnyElement {
+    fn crumbs(&self) -> Vec<Breadcrumb> {
+        let file = self.file.as_ref();
+        file.map(|file| breadcrumb_menus(file, self.cwd.as_deref()))
+            .unwrap_or_default()
+    }
+
+    /// The folder over the listed one; None over the folder of the first part.
+    fn up(&self) -> Option<String> {
+        let listed = self.listed.as_ref()?;
+        let top = self.crumbs().into_iter().next()?.directory;
+        (listed.folder != top).then(|| parent(&listed.folder).to_string())
+    }
+
+    fn entries(&self) -> &[FolderEntry] {
+        let entries = self.listed.as_ref().and_then(|listed| listed.entries.as_ref());
+        let entries = entries.and_then(|entries| entries.as_deref().ok()).unwrap_or_default();
+        &entries[..entries.len().min(PER_FOLDER)]
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(listed) = &self.listed else { return };
+        let inside = self.entries().iter().map(|entry| (listed.path(entry), entry.dir));
+        let rows: Vec<(String, bool)> = self.up().map(|up| (up, true)).into_iter().chain(inside).collect();
+        match self.cursor.press(event, &rows, window) {
+            None => return,
+            Some(Pressed::Moved(_)) => {}
+            Some(Pressed::Chosen((path, dir))) => self.choose(path, dir, cx),
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Lists a folder, or opens a file.
+    fn choose(&mut self, path: String, dir: bool, cx: &mut Context<Self>) {
+        let part = self.listed.as_ref().map(|listed| listed.part.clone());
+        match (dir, part) {
+            (true, Some(part)) => self.list(part, path, cx),
+            (true, None) => {}
+            (false, _) => self.open(path, cx),
+        }
+    }
+
+    /// What is in the listed folder.
+    fn menu(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(listed) = &self.listed else {
             return div().into_any_element();
         };
         let p = palette(cx);
         let hover = color(p.hover);
-        let row = |name: String| -> Stateful<gpui_kit::Div> {
-            h_flex()
+        let row = |name: String, path: String, dir: bool| -> Stateful<Div> {
+            let at = (path, dir);
+            self.cursor
+                .mark(h_flex(), &at, window, cx)
                 .id(id(name))
                 .h(scaled(28.))
                 .flex_none()
@@ -114,44 +170,43 @@ impl Breadcrumbs {
                 .rounded(scaled(RADIUS))
                 .cursor_pointer()
                 .hover(move |row| row.bg(hover))
+                .on_click(cx.listener(move |this, _, _, cx| this.choose(at.0.clone(), at.1, cx)))
         };
-        let up = (listed.folder != top).then(|| {
-            let (part, folder) = (listed.part.clone(), parent(&listed.folder).to_string());
-            row("file-path-up".into())
+        let up = self.up().map(|folder| {
+            row("file-path-up".into(), folder, true)
                 .child(icon("chevron-left", INLINE_ICON))
                 .child(file_name(&listed.folder).to_string())
-                .on_click(cx.listener(move |this, _, _, cx| this.list(part.clone(), folder.clone(), cx)))
+                .test_support()
         });
-        let (message, entries): (SharedString, &[FolderEntry]) = match &listed.entries {
-            None => ("Loading…".into(), &[]),
-            Some(Err(problem)) => (problem.clone().into(), &[]),
-            Some(Ok(entries)) if entries.is_empty() => ("Empty folder".into(), &[]),
-            Some(Ok(entries)) => ("".into(), entries.as_slice()),
+        let message: SharedString = match &listed.entries {
+            None => "Loading…".into(),
+            Some(Err(problem)) => problem.clone().into(),
+            Some(Ok(entries)) if entries.is_empty() => "Empty folder".into(),
+            Some(Ok(_)) => "".into(),
         };
-        let rows: Vec<_> = entries
+        let rows: Vec<_> = self
+            .entries()
             .iter()
-            .take(PER_FOLDER)
             .map(|entry| {
-                let path = format!("{}/{}", listed.folder.trim_end_matches('/'), entry.name);
+                let path = listed.path(entry);
                 let glyph = match entry.dir {
                     true => icon("folder", INLINE_ICON)
                         .text_color(color(p.muted))
                         .into_any_element(),
                     false => file_glyph(&entry.name, p).into_any_element(),
                 };
-                let (part, dir) = (listed.part.clone(), entry.dir);
-                row(format!("file-path-{path}"))
-                    .when(path == listed.part, |row| row.bg(color(p.selected)))
+                row(format!("file-path-{path}"), path.clone(), entry.dir)
+                    .when(path == listed.part, |row| row.bg(hover))
                     .child(glyph)
                     .child(div().flex_1().min_w_0().truncate().child(entry.name.clone()))
-                    .on_click(cx.listener(move |this, _, _, cx| match dir {
-                        true => this.list(part.clone(), path.clone(), cx),
-                        false => this.open(path.clone(), cx),
-                    }))
+                    .test_support()
             })
             .collect();
         v_flex()
             .id("file-path-folder")
+            .track_focus(&self.cursor.focus)
+            .track_scroll(&self.cursor.scroll)
+            .on_key_down(cx.listener(Self::key))
             .w(scaled(300.))
             .max_h(scaled(320.))
             .overflow_y_scroll()
@@ -164,7 +219,7 @@ impl Breadcrumbs {
             .into_any_element()
     }
 
-    fn part(&self, at: usize, crumb: Breadcrumb, top: String, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn part(&self, at: usize, crumb: Breadcrumb, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = palette(cx);
         let this = cx.entity();
         let open = self.listed.as_ref().is_some_and(|listed| listed.part == crumb.path);
@@ -197,23 +252,16 @@ impl Breadcrumbs {
                         false => this.close(cx),
                     }))
                     .trigger(trigger)
-                    .content(move |_, _, cx| this.update(cx, |this, cx| this.menu(&top, cx))),
+                    .track_focus(&self.cursor.focus)
+                    .content(move |_, window, cx| this.update(cx, |this, cx| this.menu(window, cx))),
             )
     }
 }
 
 impl Render for Breadcrumbs {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let crumbs = match &self.file {
-            Some(file) => breadcrumb_menus(file, self.cwd.as_deref()),
-            None => vec![],
-        };
-        let top = crumbs.first().map(|crumb| crumb.directory.clone()).unwrap_or_default();
-        let parts: Vec<_> = crumbs
-            .into_iter()
-            .enumerate()
-            .map(|(at, crumb)| self.part(at, crumb, top.clone(), cx))
-            .collect();
+        let crumbs = self.crumbs().into_iter().enumerate();
+        let parts: Vec<_> = crumbs.map(|(at, crumb)| self.part(at, crumb, cx)).collect();
         h_flex()
             .id("file-path")
             .flex_1()

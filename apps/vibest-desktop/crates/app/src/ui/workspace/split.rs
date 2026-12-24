@@ -1,33 +1,40 @@
 //! The terminals of the tab on screen, side by side when it is split: which of them has the keyboard, the dividers that
-//! are dragged to give them other sizes, and the grip that moves one to another place in the tab (herdr-app
+//! are dragged to give them other sizes, and the drag that moves one to another place in the tab (herdr-app
 //! src/window/pane_drag.rs).
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::{WindowExt as _, h_flex, v_flex};
+use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
+use gpui_kit::component::{WindowExt as _, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Action, AnyElement, App, AppContext as _, Bounds, Context, CursorStyle, Div, DragMoveEvent, Empty, Entity,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
-    StatefulInteractiveElement, Styled, Task, Window, div, px, relative,
+    Action, AnyElement, App, AppContext as _, Bounds, Context, Div, DragMoveEvent, Empty, Entity, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Size, StatefulInteractiveElement,
+    Styled, Task, Window, div, px, relative,
 };
 use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
 
+use super::new_menu;
+use super::pane_head::{Branches, Head, hover_group};
 use super::terminal::{TerminalPane, place_of};
 use crate::store::{Store, TerminalChosen};
-use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled};
+use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled, zoom};
 use crate::ui::parts::{color, id};
-use crate::{keys, terminals};
+use crate::{keys, settings, terminals};
 
 pub struct TabPanes {
     store: Entity<Store>,
+    branches: Entity<Branches>,
     /// Each pane shown so far, by its key, until it goes. Hidden ones stay attached.
     panes: HashMap<String, Entity<TerminalPane>>,
     /// The keyboard is for the next pane that can take it: after a start, when the person chose one, and when the one
     /// that had it is gone. It is not once the person is in a field or a dialog.
     wants_keyboard: bool,
     dragged: Option<Dragged>,
+    /// The room of the panes, as the last frame drew it.
+    room: Rc<Cell<Size<Pixels>>>,
     _following: Task<()>,
 }
 
@@ -49,12 +56,16 @@ impl TabPanes {
             this.choose(window, cx);
         })
         .detach();
+        let branches = cx.new(|cx| Branches::new(store.clone(), cx));
+        cx.observe(&branches, |_, _, cx| cx.notify()).detach();
         let mut panes = Self {
             _following: terminals::follow(&store, cx),
             store,
+            branches,
             panes: HashMap::new(),
             wants_keyboard: true,
             dragged: None,
+            room: Rc::default(),
         };
         panes.follow(window, cx);
         panes
@@ -74,7 +85,9 @@ impl TabPanes {
     /// started goes on as the session's.
     fn close_gone(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
         let store = self.store.read(cx);
-        let tabs = store.groups().iter().flat_map(|group| store.tabs(&group.key));
+        // What is in a tab that was put away stays as it is.
+        let groups = store.groups().iter();
+        let tabs = groups.flat_map(|group| store.tabs(&group.key).iter().chain(store.away(&group.key)));
         let open: HashSet<String> = tabs
             .flat_map(|tab| {
                 let layout = store.splits().of(&tab.key());
@@ -158,6 +171,22 @@ impl TabPanes {
         self.arrange(|shown| shown.toggle_zoom(layout.focused()), window, cx);
     }
 
+    /// Moves the divider nearest the pane with the keyboard to that side.
+    fn resize(&mut self, to: &keys::ResizePane, window: &Window, cx: &mut Context<Self>) {
+        let Some(layout) = self.split(cx) else {
+            return cx.propagate();
+        };
+        let room = self.room.get();
+        let along = match to.side {
+            Side::Left | Side::Right => room.width,
+            Side::Up | Side::Down => room.height,
+        };
+        let by = to.px * zoom(window) / f32::from(along).max(1.);
+        self.store.update(cx, |store, cx| {
+            store.arrange_panes(|shown| shown.resize(layout.focused(), to.side, by), cx);
+        });
+    }
+
     /// A pane has the keyboard once it is clicked.
     fn press(&mut self, pane: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.split(cx).is_some_and(|layout| layout.focused() != pane) {
@@ -216,13 +245,26 @@ impl TabPanes {
         let go = |side: Side, swap: bool| {
             move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| this.go(side, swap, window, cx)
         };
+        let split_with = |side: Side| {
+            move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                new_menu::split_with(&this.store, side, window, cx);
+            }
+        };
         let el = on::<keys::SplitRight>(el, split(Side::Right), cx);
         let el = on::<keys::SplitDown>(el, split(Side::Down), cx);
-        let el = on::<keys::ClosePane>(
+        let el = on::<keys::SplitRightWith>(el, split_with(Side::Right), cx);
+        let el = on::<keys::SplitDownWith>(el, split_with(Side::Down), cx);
+        let el = on::<keys::RenamePane>(
             el,
-            |this, window, cx| terminals::close_pane(&this.store, window, cx),
+            |this, window, cx| terminals::rename_pane(&this.store, None, window, cx),
             cx,
         );
+        let el = on::<keys::ClosePane>(
+            el,
+            |this, window, cx| terminals::close_pane(&this.store, None, window, cx),
+            cx,
+        );
+        let el = el.on_action(cx.listener(|this, by: &keys::ResizePane, window, cx| this.resize(by, window, cx)));
         let el = on::<keys::ZoomPane>(el, Self::zoom, cx);
         let el = on::<keys::PaneLeft>(el, go(Side::Left, false), cx);
         let el = on::<keys::PaneRight>(el, go(Side::Right, false), cx);
@@ -238,21 +280,52 @@ impl TabPanes {
 impl Render for TabPanes {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let store = self.store.read(cx);
-        let Some(tab) = store.tab() else {
+        let Some((group, tab)) = store.group().zip(store.tab()) else {
             return div().into_any_element();
         };
         let layout = store.splits().of(&tab.key());
+        // A helper goes back under the session that started it.
+        let helper = Some(layout.focused()).filter(|pane| store.parent_of(pane).is_some());
+        let helper = helper.map(String::from);
         let movable = layout.is_split() && layout.zoomed().is_none();
         let dragged = self.dragged.as_ref();
+        let fade = settings::get(cx).pane_fade as f32;
         let panes = layout.shown().into_iter().map(|(key, area)| {
             let held = dragged.is_some_and(|dragged| dragged.pane == key);
             let pressed = key.to_string();
             let press = cx.listener(move |this, _: &MouseDownEvent, window, cx| this.press(&pressed, window, cx));
+            let head = layout.is_split().then(|| {
+                let head = Head {
+                    store: &self.store,
+                    branches: self.branches.read(cx),
+                    group,
+                    tab,
+                    layout: &layout,
+                    pane: key,
+                    held,
+                };
+                head.draw(cx)
+            });
+            // The pointer goes through it.
+            let fade = (fade > 0. && layout.focused() != key).then(|| {
+                div()
+                    .id(id(format!("pane-faded-{key}")))
+                    .absolute()
+                    .inset_0()
+                    .bg(color(palette(cx).background).opacity(fade))
+                    .test_support()
+            });
+            let terminal = div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .children(self.panes.get(key).cloned())
+                .children(fade);
             place(area)
                 .id(id(format!("pane-{key}")))
+                .group(hover_group(key))
                 .capture_any_mouse_down(press)
-                .children(self.panes.get(key).cloned())
-                .children(movable.then(|| grip(key, held, cx)))
+                .child(v_flex().size_full().children(head).child(terminal))
                 .test_support()
                 .into_any_element()
         });
@@ -284,13 +357,17 @@ impl Render for TabPanes {
                         cx.notify();
                     }
                 }),
-            );
-        Self::actions(div(), cx)
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .child(room)
-            .into_any_element()
+            )
+            .on_prepaint({
+                let room = self.room.clone();
+                move |bounds, _, _| room.set(bounds.size)
+            });
+        let actions = Self::actions(div(), cx).when_some(helper, |el, helper| {
+            el.on_action(Store::on::<keys::SendBack, _>(&self.store, move |store, cx| {
+                store.send_back(&helper, cx);
+            }))
+        });
+        actions.relative().flex_1().min_h_0().child(room).into_any_element()
     }
 }
 
@@ -300,13 +377,8 @@ struct DraggedDivider {
     after: usize,
 }
 
-/// What a drag on the grip of a pane carries.
-struct DraggedPane(String);
-
-/// The room in which a pane shows its grip, and the grip.
-const GRIP_ROOM: f32 = 18.;
-const GRIP_WIDTH: f32 = 28.;
-const DOT: f32 = 2.;
+/// What a drag on the line over a pane carries.
+pub(super) struct DraggedPane(pub String);
 
 /// The place of a pane, with its half of the gaps.
 fn place(area: Area) -> Div {
@@ -364,63 +436,6 @@ fn divider(divider: Divider) -> AnyElement {
         .occlude()
         .on_drag(DraggedDivider { path, after }, |_, _, _, cx| cx.new(|_| Empty))
         .test_support()
-        .into_any_element()
-}
-
-/// The handle of a pane, at the middle of its top while the pointer is there or it is dragged.
-fn grip(pane: &str, dragged: bool, cx: &App) -> AnyElement {
-    let p = palette(cx);
-    let (dot, held) = (color(p.dim), color(p.foreground));
-    let (top, handle) = (format!("grip-room-{pane}"), format!("grip-{pane}"));
-    let dots = || {
-        let dots = (0..3).map(|_| {
-            div()
-                .size(scaled(DOT))
-                .rounded_full()
-                .bg(if dragged { held } else { dot })
-                .group_hover(handle.clone(), move |s| s.bg(held))
-        });
-        h_flex().gap(scaled(3.)).children(dots)
-    };
-    let grip = v_flex()
-        .id(id(handle.clone()))
-        .group(handle.clone())
-        .w(scaled(GRIP_WIDTH))
-        .h_full()
-        .items_center()
-        .justify_center()
-        .gap(scaled(3.))
-        .rounded(scaled(RADIUS_SMALL))
-        .bg(color(p.background).opacity(0.85))
-        .hover({
-            let hover = color(p.hover);
-            move |s| s.bg(hover)
-        })
-        .cursor(if dragged {
-            CursorStyle::ClosedHand
-        } else {
-            CursorStyle::OpenHand
-        })
-        // The terminal below does not hear the press.
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children([dots(), dots()])
-        .on_drag(DraggedPane(pane.to_string()), |_, _, _, cx| cx.new(|_| Empty))
-        .test_support();
-    h_flex()
-        .id(id(top.clone()))
-        .group(top.clone())
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .h(scaled(GRIP_ROOM))
-        .justify_center()
-        .child(
-            div()
-                .h_full()
-                .when(!dragged, |el| el.invisible().group_hover(top, |s| s.visible()))
-                .child(grip),
-        )
         .into_any_element()
 }
 

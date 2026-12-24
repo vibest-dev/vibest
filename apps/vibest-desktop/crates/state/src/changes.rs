@@ -1,6 +1,7 @@
 //! changes.ts and changed-files.ts: the branches, changed files and diff lines of the Changes page.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -149,6 +150,11 @@ fn worktree_option(worktree: &Worktree, owners: &[OwnerSession], label: Option<&
     }
 }
 
+/// A branch of a repository, wherever it is checked out.
+pub fn branch_key(repository: &str, branch: &str) -> String {
+    format!("{repository}#{branch}")
+}
+
 fn named(repository: Option<&str>, branch: &str) -> String {
     repository.map_or(branch.into(), |repository| format!("{repository} · {branch}"))
 }
@@ -162,7 +168,7 @@ pub fn repository_options(list: &RepositoryBranches, owners: &[OwnerSession]) ->
         .iter()
         .filter(|branch| !checked_out.contains(branch.as_str()))
         .map(|branch| BranchOption {
-            key: format!("{}#{branch}", list.path),
+            key: branch_key(&list.path, branch),
             path: list.path.clone(),
             reference: Some(branch.clone()),
             name: named(label, branch),
@@ -173,6 +179,13 @@ pub fn repository_options(list: &RepositoryBranches, owners: &[OwnerSession]) ->
         .map(|worktree| worktree_option(worktree, owners, label))
         .chain(branches)
         .collect()
+}
+
+/// The worktree a folder is in; the innermost, as one may be in another.
+pub fn worktree_of(options: &[BranchOption], folder: &str) -> Option<String> {
+    let holds = |option: &&BranchOption| Path::new(folder).starts_with(&option.path);
+    let held = options.iter().filter(holds);
+    Some(held.max_by_key(|option| option.path.len())?.path.clone())
 }
 
 /// The option the person picked, else the worktree of the folder `wanted`, else the first.
@@ -213,7 +226,7 @@ pub fn target_of(place: Place, picks: &HashMap<String, String>) -> Target {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupKind {
     Staged,
@@ -251,7 +264,20 @@ pub fn file_groups(staged: Vec<ChangedFile>, unstaged: Vec<ChangedFile>, commits
     groups
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// How many files go into a commit, and whether they are staged already: what is staged, or everything when nothing is.
+pub fn files_to_commit(groups: &[FileGroup]) -> Option<(usize, bool)> {
+    let count = |kind: GroupKind| {
+        let group = groups.iter().find(|group| group.kind == kind);
+        group.map_or(0, |group| group.files.len())
+    };
+    match (count(GroupKind::Staged), count(GroupKind::Unstaged)) {
+        (0, 0) => None,
+        (0, all) => Some((all, false)),
+        (staged, _) => Some((staged, true)),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Selection {
     pub group: GroupKind,
     pub path: String,

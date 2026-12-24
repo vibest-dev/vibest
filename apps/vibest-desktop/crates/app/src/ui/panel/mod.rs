@@ -4,6 +4,7 @@
 
 pub mod agents;
 pub mod changes;
+mod cursor;
 pub mod files;
 pub mod issues;
 pub mod library;
@@ -28,7 +29,7 @@ use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
 use vibest_state::panel_tabs::{
     ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, PanelTabSize, active_panel_tab, file_name, move_tab, tab_closable,
 };
-use vibest_state::pulls::{PullState, github_repositories};
+use vibest_state::pulls::PullState;
 
 use super::Slot;
 use super::overlay::peek;
@@ -63,7 +64,7 @@ pub fn slot(tab: PanelTab) -> Slot {
 }
 
 /// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
-fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
+pub fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
     let (environment_id, session_id) = (session.environment_id(), session.id());
     match peek::OPEN.filter(|_| session.parent.is_some()) {
         Some(peek) => peek(store.clone(), environment_id, session_id, window, cx),
@@ -91,17 +92,6 @@ fn no_folder(store: &Store) -> Option<String> {
     none.then(|| folder_unavailable(&store.snapshot().state, place))
 }
 
-/// The tabs the project on screen can have: those that are built, and pull requests only with a repository on GitHub.
-fn offered(store: &Store) -> Vec<PanelTab> {
-    let github = store
-        .project()
-        .is_some_and(|data| !github_repositories(&data.member.project.project.repositories).is_empty());
-    ALL_TABS
-        .into_iter()
-        .filter(|tab| slot(*tab).is_some() && (github || *tab != PanelTab::Prs))
-        .collect()
-}
-
 /// Changes the panel of the project on screen.
 fn change(store: &Entity<Store>, change: impl FnOnce(&mut PanelState), cx: &mut App) {
     store.update(cx, |store, cx| {
@@ -118,6 +108,9 @@ pub struct Panel {
     pages: HashMap<PanelTab, AnyView>,
     /// Has the keyboard after a click in the panel, so that its keys are the panel's.
     focus: FocusHandle,
+    /// Around the page, whose lists have a focus of their own.
+    page_focus: FocusHandle,
+    shown: Option<PanelTab>,
 }
 
 impl Panel {
@@ -128,6 +121,8 @@ impl Panel {
             tabs,
             pages: HashMap::new(),
             focus: cx.focus_handle(),
+            page_focus: cx.focus_handle(),
+            shown: None,
         }
     }
 
@@ -137,6 +132,10 @@ impl Panel {
             PanelItem::Tab(tab) => *tab,
             file => panel_child(file),
         };
+        // The keyboard stays in the panel when the page that had it goes.
+        if self.shown.replace(tab) != Some(tab) && self.page_focus.contains_focused(window, cx) {
+            self.page_focus.focus(window, cx);
+        }
         if let Some(page) = self.pages.get(&tab) {
             return Some((tab, page.clone()));
         }
@@ -155,11 +154,9 @@ impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.page(window, cx).map(|(tab, page)| {
             let fade = Animation::new(motion::FAST);
-            v_flex().flex_1().min_h_0().child(page).with_animation(
-                id(format!("page-{}", tab.label())),
-                fade,
-                |page, at| page.opacity(at),
-            )
+            let page = v_flex().track_focus(&self.page_focus).flex_1().min_h_0().child(page);
+            let name = id(format!("page-{}", tab.label()));
+            page.with_animation(name, fade, |page, at| page.opacity(at))
         });
         pane(cx)
             .flex_1()
@@ -255,33 +252,35 @@ impl PanelTabs {
             .group(group)
             .when(dragged.is_some() && dragged == built_in, |body| body.opacity(0.6))
             .child(glyph)
-            .child(
-                // One line high: the word wraps out of sight when the name takes the room.
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h(scaled(HIT_BOX))
-                    .line_height(scaled(HIT_BOX))
-                    .gap_x(scaled(INLINE_GAP))
-                    .flex_wrap()
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .max_w_full()
-                            .truncate()
-                            .when(preview, |title| title.italic())
-                            .child(title),
-                    )
-                    .when(preview && !size.compact, |text| {
-                        text.child(
+            .when(!size.compact, |body| {
+                body.child(
+                    // One line high: the word wraps out of sight when the name takes the room.
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h(scaled(HIT_BOX))
+                        .line_height(scaled(HIT_BOX))
+                        .gap_x(scaled(INLINE_GAP))
+                        .flex_wrap()
+                        .overflow_hidden()
+                        .child(
                             div()
-                                .flex_none()
-                                .text_size(scaled(META))
-                                .text_color(color(p.muted))
-                                .child("Preview"),
+                                .max_w_full()
+                                .truncate()
+                                .when(preview, |title| title.italic())
+                                .child(title),
                         )
-                    }),
-            )
+                        .when(preview, |text| {
+                            text.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(scaled(META))
+                                    .text_color(color(p.muted))
+                                    .child("Preview"),
+                            )
+                        }),
+                )
+            })
             .children(slot)
             .when_some(built_in, |body, tab| {
                 body.on_drag(tab, |_, _, _, cx| cx.new(|_| Empty))
@@ -467,14 +466,13 @@ impl Render for PanelTabs {
             .group()
             .map(|group| (group.key.clone(), group.full_name()))
             .unwrap_or_default();
-        let offered = offered(store);
         let open: Vec<PanelTab> = panel
             .open
             .iter()
             .copied()
-            .filter(|tab| *tab != PanelTab::Overview && offered.contains(tab))
+            .filter(|tab| *tab != PanelTab::Overview)
             .collect();
-        let closed: Vec<PanelTab> = offered.into_iter().filter(|tab| !panel.open.contains(tab)).collect();
+        let closed: Vec<PanelTab> = ALL_TABS.into_iter().filter(|tab| !panel.open.contains(tab)).collect();
         let shown = match &panel.active {
             PanelItem::Tab(tab) => Some(*tab),
             PanelItem::File(_) => None,
@@ -491,7 +489,9 @@ impl Render for PanelTabs {
         let conversation = full.then(|| {
             let body = tab_body("tab-chat", &title, size, chat, p)
                 .child(icon("terminal", INLINE_ICON))
-                .child(div().flex_initial().min_w_0().truncate().child(title.clone()))
+                .when(!size.compact, |body| {
+                    body.child(div().flex_initial().min_w_0().truncate().child(title.clone()))
+                })
                 .on_click(Store::on(&self.store, |store, cx| {
                     store.set_panel_mode(PanelMode::Chat, cx);
                 }));

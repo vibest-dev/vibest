@@ -41,7 +41,7 @@ fn open(window: &mut Window, cx: &mut App) {
 }
 
 /// A row of a list: its name between what stands before it and what stands at its end.
-pub(super) fn row(
+pub fn row(
     name: &str,
     before: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
     end: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
@@ -59,7 +59,7 @@ pub(super) fn row(
 
 /// Opens a list to choose from by typing. `on_pick` gets the place of the chosen row once the list is gone and the
 /// keyboard is back where it was.
-pub(super) fn choose(
+pub fn choose(
     placeholder: &'static str,
     groups: Vec<CommandGroup>,
     on_pick: impl Fn(IndexPath, &mut Window, &mut App) + 'static,

@@ -230,6 +230,18 @@ impl Node {
             Node::Split { parts, .. } => parts.iter().any(|part| part.node.holds(pane)),
         }
     }
+
+    /// The way to a pane: the part to take at each level.
+    fn way(&self, pane: &str) -> Option<Vec<usize>> {
+        match self {
+            Node::Pane(id) => (id == pane).then(Vec::new),
+            Node::Split { parts, .. } => parts.iter().enumerate().find_map(|(at, part)| {
+                let mut way = part.node.way(pane)?;
+                way.insert(0, at);
+                Some(way)
+            }),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -239,6 +251,9 @@ pub struct SplitLayout {
     /// Every pane, in the order in which they had the keyboard; the last one has it now.
     used: Vec<String>,
     zoomed: bool,
+    /// What the person calls a pane.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    names: BTreeMap<String, String>,
 }
 
 impl SplitLayout {
@@ -247,6 +262,7 @@ impl SplitLayout {
             root: Node::Pane(pane.to_owned()),
             used: vec![pane.to_owned()],
             zoomed: false,
+            names: BTreeMap::new(),
         }
     }
 
@@ -262,6 +278,19 @@ impl SplitLayout {
     /// The panes in the order in which they had the keyboard, the last one first.
     pub fn recent(&self) -> impl Iterator<Item = &str> {
         self.used.iter().rev().map(String::as_str)
+    }
+
+    /// What the person calls a pane.
+    pub fn name(&self, pane: &str) -> Option<&str> {
+        self.names.get(pane).map(String::as_str)
+    }
+
+    /// Gives a pane the person's name for it; None takes it back.
+    pub fn give_name(&mut self, pane: &str, name: Option<String>) {
+        self.names.remove(pane);
+        if let Some(name) = name.filter(|_| self.root.holds(pane)) {
+            self.names.insert(pane.to_owned(), name);
+        }
     }
 
     pub fn is_split(&self) -> bool {
@@ -317,6 +346,7 @@ impl SplitLayout {
         if self.root.remove(pane) {
             self.zoomed &= self.focused() != pane && self.is_split();
             self.used.retain(|used| used != pane);
+            self.names.remove(pane);
         }
         true
     }
@@ -385,6 +415,9 @@ impl SplitLayout {
             self.root.swap(pane, to);
             let used = self.used.iter_mut().filter(|used| *used == pane);
             used.for_each(|used| *used = to.to_owned());
+            if let Some(name) = self.names.remove(pane) {
+                self.names.insert(to.to_owned(), name);
+            }
         }
     }
 
@@ -394,6 +427,35 @@ impl SplitLayout {
             self.root.insert(target, side, pane);
             self.focus(pane);
         }
+    }
+
+    /// Moves the divider nearest a pane to that side by a share of the tab, whichever side of the pane it is on. Nothing
+    /// moves while one pane fills the tab, nor when the pane has no other beside it that way.
+    pub fn resize(&mut self, pane: &str, side: Side, by: f32) {
+        let Some(way) = self.root.way(pane).filter(|_| !self.zoomed) else {
+            return;
+        };
+        let dividers = self.dividers();
+        let nearest = (0..way.len()).rev().find_map(|level| {
+            let part = way[level];
+            let after = |after: Option<usize>| {
+                let mut there = dividers
+                    .iter()
+                    .filter(|d| d.axis == side.axis() && d.path == way[..level]);
+                there.find(|divider| Some(divider.after) == after)
+            };
+            let (before, behind) = (part.checked_sub(1), Some(part));
+            let [first, second] = if side.after() {
+                [behind, before]
+            } else {
+                [before, behind]
+            };
+            after(first).or_else(|| after(second))
+        });
+        let Some(divider) = nearest else { return };
+        let (start, end) = divider.split.along(divider.axis);
+        let to = start + divider.at * (end - start) + if side.after() { by } else { -by };
+        self.place_divider(&divider.path, divider.after, to, to);
     }
 
     /// Puts the divider after a part of the split at `path` to a point of the tab.
@@ -445,6 +507,12 @@ impl Splits {
         }
     }
 
+    /// The tab a pane is in, when that is split.
+    pub fn tab_of(&self, pane: &str) -> Option<&str> {
+        let (tab, _) = self.0.iter().find(|(_, layout)| layout.root.holds(pane))?;
+        Some(tab)
+    }
+
     /// Gives a pane the keyboard; another one that fills the tab gives way. The tab it is in, when that is split.
     pub fn reveal(&mut self, pane: &str) -> Option<&str> {
         let (tab, layout) = self.0.iter_mut().find(|(_, layout)| layout.root.holds(pane))?;
@@ -454,6 +522,7 @@ impl Splits {
     }
 
     /// Follows what runs. A pane goes with its terminal, and a tab whose first pane is gone goes on as the one used last.
+    /// The pane of a session that ended stays until the person closes it.
     /// The other panes of a tab leave `live`, so that none gets a tab of its own.
     pub fn settle(&mut self, tabs: &mut ProjectTabs, live: &mut LiveSessions) {
         let Some(terminals) = live.terminals.take() else { return };
@@ -484,6 +553,9 @@ impl Splits {
             panes.cloned().collect::<Vec<_>>()
         };
         let beside: HashSet<String> = self.0.iter().flat_map(others).collect();
+        for list in tabs.by_project.values_mut() {
+            list.entries.retain(|entry| !beside.contains(&entry.key()));
+        }
         live.sessions.retain(|session| !beside.contains(&session.key()));
         if let Some(terminals) = &mut live.terminals {
             terminals.retain(|terminal| !beside.contains(&terminal.key()));
@@ -537,23 +609,14 @@ pub fn environment_of(pane: &str) -> Option<&str> {
     Some(place.split_once([':', '/'])?.0)
 }
 
-/// Whether what ran in a pane is gone. A machine that is away or still being read may have it.
+/// Whether the terminal in a pane is gone. A machine that is away or still being read may have it.
 fn has_ended(pane: &str, live: &LiveSessions) -> bool {
-    let Some(environment_id) = environment_of(pane) else {
-        return true;
-    };
-    let pending = live.pending_environments.as_ref();
-    if live.down_environments.contains(environment_id) || pending.is_none_or(|pending| pending.contains(environment_id))
-    {
+    let (Some(_), Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
         return false;
-    }
-    let sessions = live
-        .sessions
-        .iter()
-        .filter(|session| session.running)
-        .map(LiveSession::key);
-    let mut running = sessions.chain(live.terminals.iter().flatten().map(LiveTerminal::key));
-    !running.any(|key| key == pane)
+    };
+    let mut listed = live.terminals.iter().flatten().map(LiveTerminal::key);
+    let unread = live.down_environments.contains(environment_id) || live.is_pending(environment_id);
+    !unread && !listed.any(|key| key == pane)
 }
 
 /// The tab that what runs in a pane would have if it were alone.
@@ -571,12 +634,12 @@ fn hand_over(tabs: &mut ProjectTabs, tab: &str, to: TabEntry) {
     for list in tabs.by_project.values_mut().filter(|list| list.entry(tab).is_some()) {
         // A session that was listed before herdr-core named it has a tab already.
         list.entries.retain(|entry| entry.key() != new);
+        list.away.retain(|entry| entry.key() != new);
         list.mru.retain(|key| *key != new);
-        for entry in list.entries.iter_mut().filter(|entry| entry.key() == tab) {
+        let entries = list.entries.iter_mut().chain(&mut list.away);
+        for entry in entries.filter(|entry| entry.key() == tab) {
             let mut to = to.clone();
-            if let (TabEntry::Terminal { name: given, .. }, TabEntry::Terminal { name, .. }) = (&mut *entry, &mut to) {
-                *name = given.take();
-            }
+            *to.names().1 = entry.names().1.take();
             *entry = to;
         }
         let keys = list.mru.iter_mut().chain(&mut list.active_key);

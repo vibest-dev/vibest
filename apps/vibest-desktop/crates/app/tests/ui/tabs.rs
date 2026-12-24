@@ -51,6 +51,12 @@ fn choose(cx: &mut TestAppContext, window: WindowHandle<Root>, tab: &str, row: &
     frame(cx, window);
 }
 
+/// The keys of the tabs of a project, in the order of the row.
+fn row(cx: &mut TestAppContext, store: &Entity<Store>, group: &ProjectGroup) -> Vec<String> {
+    let keys = |store: &Store| store.tabs(&group.key).iter().map(|tab| tab.key()).collect();
+    store.read_with(cx, |store, _| keys(store))
+}
+
 /// The sessions vibestd was asked to stop, in order.
 fn stopped(vibestd: &FakeVibestd) -> Vec<String> {
     let requests = vibestd.data().requests.clone();
@@ -162,6 +168,105 @@ fn a_terminals_menu_closes_the_other_tabs_that_can_close(cx: &mut TestAppContext
         keys.contains(&session_tab_key(main.environment_id(), main.id())),
         "a running main session keeps its tab"
     );
+}
+
+#[gpui_kit::test]
+fn a_tab_is_dragged_and_named(cx: &mut TestAppContext) {
+    let (_, group, window, store) = open(cx);
+    let [first, second] = [0, 1].map(|at| {
+        let top = &group.tops[at];
+        session_tab_key(top.environment_id(), top.id())
+    });
+    assert_eq!(row(cx, &store, &group), [first.clone(), second.clone()]);
+    cx.update_window(window.into(), |_, window, cx| {
+        window.drag_to(format!("tab-{second}"), format!("tab-{first}"), cx);
+    })
+    .unwrap();
+    assert_eq!(row(cx, &store, &group), [second, first.clone()]);
+
+    cx.update_window(window.into(), |_, window, cx| {
+        window.double_click(format!("tab-{first}"), cx);
+    })
+    .unwrap();
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, cx| window.input("release", cx))
+        .unwrap();
+    press(cx, window, "enter");
+    frame(cx, window);
+    store.read_with(cx, |store, _| {
+        let shown = store.tab().unwrap();
+        assert_eq!((shown.key(), shown.label()), (first, "release"));
+    });
+}
+
+#[gpui_kit::test]
+fn a_tab_is_put_away_and_chosen_again(cx: &mut TestAppContext) {
+    let (_, group, window, store) = open(cx);
+    let before = row(cx, &store, &group);
+    let key = before[0].clone();
+    choose(cx, window, &format!("tab-{key}"), "put-away");
+    assert_eq!(row(cx, &store, &group), before[1..]);
+    click(cx, window, "tabs-away");
+    frame(cx, window);
+    click(cx, window, format!("listed-{key}"));
+    frame(cx, window);
+    assert_eq!(row(cx, &store, &group).len(), before.len());
+    store.read_with(cx, |store, _| {
+        assert_eq!(store.tab().unwrap().key(), key);
+        assert!(store.away(&group.key).is_empty());
+    });
+}
+
+#[gpui_kit::test]
+fn a_terminal_that_was_put_away_comes_back_once_it_needs_the_person(cx: &mut TestAppContext) {
+    let (_, group, _, store) = open(cx);
+    let home = &group.members[0];
+    let key = terminal_tab_key(&home.place.environment_id, "t90");
+    let says = |cx: &mut TestAppContext, status: Value| {
+        let record = json!({
+            "address": "t90", "state": "live", "created_ms": 1, "cwd": "/",
+            "labels": labels(home.project.id()), "status": status,
+        });
+        store.update(cx, |store, cx| {
+            let put = |terminals: &mut CoreTerminals| {
+                terminals.put(&record);
+                true
+            };
+            store.change_terminals(put, cx);
+        });
+    };
+    says(cx, Value::Null);
+    store.update(cx, |store, cx| store.put_away(&group.key, &key, cx));
+    assert!(!row(cx, &store, &group).contains(&key));
+    says(cx, json!({ "state": "blocked" }));
+    assert!(row(cx, &store, &group).contains(&key));
+}
+
+#[gpui_kit::test]
+fn the_tabs_that_do_not_fit_are_listed_at_their_end(cx: &mut TestAppContext) {
+    let (_, group, window, store) = open(cx);
+    let home = &group.members[0];
+    store.update(cx, |store, cx| {
+        let put = |terminals: &mut CoreTerminals| {
+            for at in 0..12 {
+                terminals.put(&json!({
+                    "address": format!("t{}", 90 + at), "state": "live", "created_ms": at, "cwd": "/",
+                    "labels": labels(home.project.id()),
+                }));
+            }
+            true
+        };
+        store.change_terminals(put, cx);
+    });
+    until(cx, window, |window| window.try_find("tabs-after").is_some());
+    click(cx, window, "tabs-after");
+    frame(cx, window);
+    let last = terminal_tab_key(&home.place.environment_id, "t101");
+    click(cx, window, format!("listed-{last}"));
+    until(cx, window, |window| {
+        window.try_find("tabs-before").is_some() && window.try_find("tabs-after").is_none()
+    });
+    store.read_with(cx, |store, _| assert_eq!(store.tab().unwrap().key(), last));
 }
 
 #[gpui_kit::test]

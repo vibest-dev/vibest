@@ -24,7 +24,7 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
-use crate::keys::{ClosePane, RenamePane, SplitDown, SplitRight, ZoomPane};
+use crate::keys::{ClosePane, RenamePane, SendBack, SplitDown, SplitRight, ZoomPane};
 use crate::live::RETRY;
 use crate::motion;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
@@ -172,6 +172,11 @@ pub struct RightClicks {
 }
 
 impl EventEmitter<RightClicks> for LiveTerminal {}
+
+/// The person followed a path or a `file:` address in the text: the link as it is written, with its line.
+pub struct FileLink(pub String);
+
+impl EventEmitter<FileLink> for LiveTerminal {}
 
 pub struct LiveTerminal {
     place: Place,
@@ -346,6 +351,7 @@ impl LiveTerminal {
                 }
                 TerminalEvent::Ended => cx.notify(),
                 TerminalEvent::Peek(address) => cx.emit(Named(address.clone())),
+                TerminalEvent::File(link) => cx.emit(FileLink(link.clone())),
                 _ => {}
             }),
             _changes: cx.observe(&view, Self::settle),
@@ -408,21 +414,22 @@ impl Render for LiveTerminal {
                 });
                 // A look at a terminal has no panes around it.
                 let in_tab = window.is_action_available_in(&SplitRight, &focus, cx);
-                let renames = window.is_action_available_in(&RenamePane, &focus, cx);
+                let helper = window.is_action_available_in(&SendBack, &focus, cx);
                 menu.action_context(focus.clone())
                     .menu_with_enable("Copy", Box::new(keys::Copy), shown.read(cx).selection().is_some())
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
                     .menu("Find…", Box::new(keys::Find))
                     .separator()
-                    .when(renames, |menu| menu.menu("Rename pane", Box::new(RenamePane)))
                     .when(in_tab, |menu| {
-                        menu.menu("Split right", Box::new(SplitRight))
+                        menu.menu("Rename pane", Box::new(RenamePane))
+                            .menu("Split right", Box::new(SplitRight))
                             .menu("Split down", Box::new(SplitDown))
                             .when(in_split, |menu| menu.menu("Zoom pane", Box::new(ZoomPane)))
                             .separator()
                     })
                     .item(to_other)
+                    .when(helper, |menu| menu.menu("Send back", Box::new(SendBack)))
                     .when(plain, |menu| {
                         menu.separator().menu("Close terminal", Box::new(ClosePane))
                     })

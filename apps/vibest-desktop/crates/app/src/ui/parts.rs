@@ -22,7 +22,7 @@ use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::mark::project_mark;
-use vibest_state::model::{AgentStatus, status_label_of, status_tone};
+use vibest_state::model::{AgentStatus, Session, status_label_of, status_tone};
 use vibest_state::panel_tabs::{PANEL_TAB_GAP, PanelTabSize, PanelTabStrip, panel_tab_size, panel_tab_strip};
 
 use crate::assets;
@@ -36,6 +36,8 @@ use crate::style::{
     hex, palette, scaled, themed,
 };
 use crate::theme::Palette;
+
+const BACK_WIDTH: f32 = 180.;
 
 /// Blank title-bar room: drags the window, and a double click zooms it as the system title bar would.
 pub fn drag_area() -> Div {
@@ -146,6 +148,8 @@ pub fn tab_text<E: IntoElement + InteractiveElement + Styled>(tab: E, on: bool, 
             false => s.bg(hover).text_color(foreground),
         })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // The menu of a tab gives the keyboard back to where it was.
+        .on_mouse_down(MouseButton::Right, |_, window, _| window.prevent_default())
 }
 
 pub fn id(name: impl Into<String>) -> ElementId {
@@ -222,6 +226,30 @@ pub fn glyph_button(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(glyph);
     tip(button, label.to_string())
+}
+
+/// In the bar over a helper's terminal: the way back to the agent that started it.
+pub fn back_button(name: impl Into<String>, starter: &Session, cx: &App) -> Stateful<Div> {
+    let p = palette(cx);
+    let (hover, foreground) = (color(p.hover), color(p.foreground));
+    let title = &starter.session.title;
+    let button = h_flex()
+        .id(id(name))
+        .flex_initial()
+        .min_w(scaled(HIT_BOX))
+        .max_w(scaled(BACK_WIDTH))
+        .h(scaled(HIT_BOX))
+        .px(scaled(INLINE_GAP_TIGHT))
+        .gap(scaled(INLINE_GAP_TIGHT))
+        .rounded(scaled(RADIUS))
+        .text_size(scaled(META))
+        .text_color(color(p.muted))
+        .hover(move |s| s.bg(hover).text_color(foreground))
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(icon("chevron-left", INLINE_ICON))
+        .child(div().min_w_0().truncate().child(title.clone()));
+    tip(button, format!("Back to {title}"))
 }
 
 /// An icon button that opens a menu, with Kit's `dropdown_menu`.

@@ -134,6 +134,22 @@ fn a_divider_goes_where_it_is_dragged_and_leaves_both_panes_some_room() {
     assert_eq!(places(&layout)[1], ("b", [70, 0, 30, 10]));
 }
 
+#[test]
+fn the_keyboard_moves_the_divider_nearest_the_pane() {
+    let mut layout = three();
+    layout.resize("c", Side::Left, 0.1);
+    layout.resize("a", Side::Left, 0.1);
+    layout.resize("c", Side::Up, 0.2);
+    let wide = [("a", [0, 0, 30, 100]), ("b", [30, 0, 70, 30]), ("c", [30, 30, 70, 70])];
+    assert_eq!(places(&layout), wide);
+    layout.resize("a", Side::Down, 0.1);
+    assert_eq!(places(&layout), wide, "nothing is above or below it");
+    layout.toggle_zoom("b");
+    layout.resize("b", Side::Down, 0.1);
+    layout.toggle_zoom("b");
+    assert_eq!(places(&layout), wide, "one pane fills the tab");
+}
+
 /// What runs in the project "shop": its main session s1 and these terminals.
 fn live(terminals: &[&str]) -> LiveSessions {
     LiveSessions {
@@ -178,6 +194,7 @@ fn only_a_running_main_session_keeps_its_own_pane() {
         environment_id: "e1".into(),
         session_id: "s1".into(),
         title: String::new(),
+        name: None,
         top_level,
         running,
     };
@@ -245,7 +262,10 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
 
     let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
     follow(&mut splits, &mut tabs, live(&all));
-    splits.change(&t1, |layout| layout.split(&t1, Side::Right, &t2));
+    splits.change(&t1, |layout| {
+        layout.split(&t1, Side::Right, &t2);
+        layout.give_name(&t2, Some("review".into()));
+    });
     let row = follow(&mut splits, &mut tabs, listed(&all));
     assert_eq!(row, [SESSION, &t1, &t3, &s2], "herdr-core did not name it yet");
     for _ in 0..2 {
@@ -257,6 +277,7 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
         places(&layout),
         [(t1.as_str(), [0, 0, 50, 100]), (s2.as_str(), [50, 0, 50, 100])]
     );
+    assert_eq!(layout.name(&s2), Some("review"));
     for (zoomed, chosen) in [(&t1, &s2), (&s2, &t1)] {
         splits.change(&t1, |layout| layout.toggle_zoom(zoomed));
         assert_eq!(splits.reveal(chosen), Some(t1.as_str()));
@@ -267,6 +288,28 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
 
     let row = follow(&mut splits, &mut tabs, named(listed(&["t2", "t3"])));
     assert_eq!(row, [SESSION, &s2, &t3], "the tab goes on as the session");
+}
+
+#[test]
+fn a_session_that_ended_keeps_its_pane_until_it_is_closed() {
+    let t1 = terminal_tab_key("e1", "t1");
+    let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
+    follow(&mut splits, &mut tabs, live(&["t1"]));
+    splits.change(SESSION, |layout| layout.split(SESSION, Side::Right, &t1));
+    let ended = || LiveSessions {
+        sessions: vec![],
+        ..live(&["t1"])
+    };
+    assert_eq!(follow(&mut splits, &mut tabs, ended()), [SESSION]);
+    assert!(splits.of(SESSION).is_split());
+    splits.change(SESSION, |layout| {
+        layout.close(SESSION);
+    });
+    assert_eq!(
+        follow(&mut splits, &mut tabs, ended()),
+        [t1.as_str()],
+        "the tab goes on as the terminal"
+    );
 }
 
 #[test]
@@ -284,6 +327,7 @@ fn a_pane_names_its_machine_and_its_terminal() {
 fn a_layout_comes_back_from_its_text() {
     let mut layout = three();
     layout.toggle_zoom("b");
+    layout.give_name("c", Some("server".into()));
     let text = serde_json::to_string(&layout).unwrap();
     assert_eq!(serde_json::from_str::<SplitLayout>(&text).unwrap(), layout);
 }

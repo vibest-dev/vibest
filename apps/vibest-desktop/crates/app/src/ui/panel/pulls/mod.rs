@@ -11,16 +11,18 @@ use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
-    Task, Window, div,
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
+    SharedString, Styled as _, Subscription, Task, Window, div,
 };
 use vibest_state::panel_tabs::{FilePull, PanelTab};
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
 
 use self::github::GitHub;
-use self::list::Menu;
+use self::list::{Entry, Menu, Row};
 use self::page::Section;
+use super::cursor::{Cursor, Pressed};
 use super::files::{change_panel, on_screen};
+use super::no_folder;
 use crate::exec::Exec;
 use crate::store::Store;
 use crate::style::{INLINE_GAP_TIGHT, INLINE_ICON, palette, scaled, themed};
@@ -30,6 +32,8 @@ use crate::ui::parts::icon;
 pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Pulls::new(store, window, cx)).into());
 
 const REFRESH: Duration = Duration::from_secs(60);
+const NO_GITHUB: &str =
+    "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests.";
 
 /// What was asked from GitHub, and why the last question had no answer.
 struct Asked<T> {
@@ -72,7 +76,7 @@ impl<T> Asked<T> {
 #[derive(Default)]
 struct ProjectPulls {
     list: Asked<PullList>,
-    /// What the filter menu chose; the words are in the search field, which is one for every project.
+    /// The words of its search, and what the filter menu chose.
     filter: PullFilter,
     folds: Folds,
 }
@@ -84,8 +88,8 @@ enum Patch {
         _task: Task<()>,
     },
     Read(Entity<DiffState>),
-    /// GitHub gave none, and the files are listed.
-    Missing,
+    /// Why GitHub gave none; the files are listed.
+    Missing(SharedString),
 }
 
 /// The page of one pull request.
@@ -126,8 +130,11 @@ pub struct Pulls {
     pages: HashMap<String, PullPage>,
     /// The project on screen, and the links of the pull requests that have a tab there.
     open: (String, Vec<String>),
+    /// Has the words of the shown project.
     search: Entity<InputState>,
+    cursor: Cursor<Row>,
     menu: Option<Menu>,
+    menu_cursor: Cursor<Entry>,
     asking: Option<Task<()>>,
     _changes: [Subscription; 2],
 }
@@ -136,12 +143,12 @@ impl Pulls {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Pulls {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search pull requests"));
         let changes = [
-            cx.observe(&store, |this, _, cx| this.locate(cx)),
-            cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    for list in this.lists.values_mut() {
-                        list.folds.search.clear();
-                    }
+            cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
+            cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
+                let words = search.read(cx).value().to_string();
+                if let (InputEvent::Change, Some(list)) = (event, this.list_mut()) {
+                    list.filter.query = words;
+                    list.folds.search.clear();
                     cx.notify();
                 }
             }),
@@ -155,17 +162,19 @@ impl Pulls {
             pages: HashMap::new(),
             open: Default::default(),
             search,
+            cursor: Cursor::new(cx),
             menu: None,
+            menu_cursor: Cursor::new(cx),
             asking: None,
             _changes: changes,
         };
-        pulls.locate(cx);
+        pulls.locate(window, cx);
         pulls
     }
 
     /// Shows the pull request the panel has open, else the list of the project. GitHub is asked only while the page is on
     /// screen.
-    fn locate(&mut self, cx: &mut Context<Self>) {
+    fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.forget_closed(cx);
         let store = self.store.read(cx);
         if !on_screen(store, PanelTab::Prs) {
@@ -193,9 +202,15 @@ impl Pulls {
         });
         let key = |project: &Option<(String, GitHub)>| project.as_ref().map(|(key, _)| key.clone());
         let url = |pull: &Option<Pull>| pull.as_ref().map(|pull| pull.url.clone());
-        let same = key(&project) == key(&self.project) && url(&pull) == url(&self.pull);
+        let same_project = key(&project) == key(&self.project);
+        let same = same_project && url(&pull) == url(&self.pull);
         self.project = project;
         self.pull = pull;
+        if !same_project {
+            let words = self.shown_list().map(|list| list.filter.query.clone());
+            self.search
+                .update(cx, |search, cx| search.set_value(words.unwrap_or_default(), window, cx));
+        }
         if !same {
             self.menu = None;
         }
@@ -269,6 +284,16 @@ impl Pulls {
         cx.notify();
     }
 
+    /// Asks at once, also for a diff that GitHub did not give.
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let page = self.pull.as_ref().and_then(|pull| self.pages.get_mut(&pull.url));
+        if let Some(page) = page.filter(|page| matches!(page.patch, Patch::Missing(_))) {
+            page.patch = Patch::Unread;
+            self.read_patch(cx);
+        }
+        self.ask(true, cx);
+    }
+
     fn answer_list(&mut self, project: &str, answer: Result<PullList, String>, cx: &mut Context<Self>) {
         let states = match &answer {
             Ok(list) => list.rows.iter().map(|row| (row.url.clone(), row.state)).collect(),
@@ -299,6 +324,30 @@ impl Pulls {
         self.tell(states, cx);
     }
 
+    /// The keys of the list; left and right go through the parts of an open pull request.
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let step = match event.keystroke.key.as_str() {
+            "left" => -1,
+            "right" => 1,
+            _ => 0,
+        };
+        if self.pull.is_some() {
+            if step == 0 || event.keystroke.modifiers.modified() || !self.cursor.focus.is_focused(window) {
+                return;
+            }
+            self.step_section(step, cx);
+        } else {
+            let rows = self.rows();
+            match self.cursor.press(event, &rows, window) {
+                None => return,
+                Some(Pressed::Moved(_)) => {}
+                Some(Pressed::Chosen(row)) => self.choose(row, false, cx),
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     /// The tabs of the open pull requests show their state.
     fn tell(&self, states: HashMap<String, PullState>, cx: &mut Context<Self>) {
         change_panel(&self.store, |panel| panel.set_pull_states(&states), cx);
@@ -315,12 +364,19 @@ fn size(detail: &PullDetail) -> (usize, Option<String>, u64, u64) {
 impl Render for Pulls {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(repositories) = self.project.as_ref().map(|(_, github)| github.repositories.len()) else {
-            return list::note("Select a GitHub project to see pull requests", cx).into_any_element();
+            let why = no_folder(self.store.read(cx)).unwrap_or_else(|| NO_GITHUB.into());
+            return list::note(why, cx).into_any_element();
         };
-        match self.pull.clone() {
+        let page = match self.pull.clone() {
             Some(pull) => self.page(&pull, window, cx),
-            None => self.list(repositories > 1, cx),
-        }
+            None => self.list(repositories > 1, window, cx),
+        };
+        div()
+            .size_full()
+            .track_focus(&self.cursor.focus)
+            .on_key_down(cx.listener(Self::key))
+            .child(page)
+            .into_any_element()
     }
 }
 

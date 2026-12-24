@@ -1,6 +1,8 @@
-//! The panel's Agents (herdr-app vibest-agents agents-panel.ts): those under the open conversation.
+//! The panel's Agents (herdr-app vibest-agents agents-panel.ts): those under the open conversation, each under the one
+//! that started it.
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -8,7 +10,8 @@ use gpui_kit::{
     Render, StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_api::types::IssueInfo;
-use vibest_state::focus::{AgentCard, first_branch};
+use vibest_state::agent_tree::{AgentFolds, AgentRow, agent_tree};
+use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, is_busy, relative_time, shown_status, status_label};
@@ -19,6 +22,7 @@ use super::open_session;
 use crate::live::now;
 use crate::model::label_of;
 use crate::motion::Rows;
+use crate::settings::{self, Helpers};
 use crate::store::Store;
 use crate::style::{
     BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, META, PANEL_INSET, RADIUS_SMALL,
@@ -27,16 +31,23 @@ use crate::style::{
 use crate::theme::Palette;
 use crate::ui::Slot;
 use crate::ui::feedback::connection_note;
-use crate::ui::parts::{card, color, harness_tile, hover_fill, id, status_icon, tone, working_mark};
+use crate::ui::parts::{
+    Chevron, card, color, glyph_button, harness_tile, hover_fill, icon, id, status_icon, tone, working_mark,
+};
+use crate::ui::workspace::tab_menu;
 
 const AGENT_TILE: f32 = 20.;
+/// How much further in an agent stands than the one that started it.
+const INDENT: f32 = 16.;
 const TAG_ICON: f32 = 12.;
+/// The name of the folds in state.json.
+const FOLDS: &str = "agentFolds";
 
 pub const VIEW: Slot = Some(|store, _, cx| cx.new(|cx| Agents::new(store, cx)).into());
 
 pub struct Agents {
     store: Entity<Store>,
-    rows: Rows<AgentCard>,
+    rows: Rows<AgentRow>,
 }
 
 fn card_attribute(text: impl Into<String>, p: &Palette) -> Div {
@@ -49,12 +60,13 @@ fn card_attribute(text: impl Into<String>, p: &Palette) -> Div {
         .child(text.into())
 }
 
-/// An issue the agent works on; a click shows Issues.
+/// An issue the agent works on; a click shows it in Issues.
 fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) -> AnyElement {
     let p = palette(cx);
     let hover = hover_fill(p);
+    let issue_id = issue.issue_id.to_string();
     h_flex()
-        .id(id(format!("agent-issue-{agent}-{}", issue.issue_id.as_str())))
+        .id(id(format!("agent-issue-{agent}-{issue_id}")))
         .flex_none()
         .h(scaled(TAG_HEIGHT))
         .px(scaled(TAG_INSET_X))
@@ -64,9 +76,9 @@ fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) ->
         .text_size(scaled(META))
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
-        .on_click(Store::on(store, |store, cx| {
+        .on_click(Store::on(store, move |store, cx| {
             cx.stop_propagation();
-            store.show_tab(PanelTab::Issues, cx);
+            store.show_issue(&issue_id, cx);
         }))
         .child(status_icon(issue.status, TAG_ICON, p))
         .child(format!("I-{}", issue.number))
@@ -74,8 +86,50 @@ fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) ->
         .into_any_element()
 }
 
-fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx: &App) -> AnyElement {
+/// Folds and unfolds the agents under one.
+fn fold_button(row: &AgentRow, store: &Entity<Store>, cx: &App) -> AnyElement {
+    let (key, folded) = (row.card.session.key(), row.folded);
+    let label = match folded {
+        true => "Show the agents under it",
+        false => "Hide the agents under it",
+    };
+    glyph_button(format!("agent-fold-{key}"), Chevron { open: !folded }, label, false, cx)
+        .size(scaled(AGENT_TILE))
+        .on_click(Store::on(store, move |store, cx| {
+            cx.stop_propagation();
+            let mut folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();
+            folds.set(&key, !folded);
+            store.keep(FOLDS, folds, cx);
+        }))
+        .test_support()
+        .into_any_element()
+}
+
+/// What a folded agent says of those under it: how many they are, and how many of them wait for the person.
+fn folded_words(row: &AgentRow, cx: &App) -> Vec<Div> {
+    if !row.folded {
+        return vec![];
+    }
     let p = palette(cx);
+    let under = match row.under {
+        1 => "1 agent".to_string(),
+        count => format!("{count} agents"),
+    };
+    let mut words = vec![card_attribute(under, p).flex_none()];
+    if row.waiting > 0 {
+        let waiting = match row.waiting {
+            1 => "1 needs you".to_string(),
+            count => format!("{count} need you"),
+        };
+        let word = card_attribute(waiting, p).flex_none();
+        words.push(word.text_color(tone(AgentStatus::Blocked, cx)));
+    }
+    words
+}
+
+fn agent_card(row: &AgentRow, group: &ProjectGroup, store: &Entity<Store>, cx: &App) -> AnyElement {
+    let p = palette(cx);
+    let item = &row.card;
     let s = &item.session;
     let status = shown_status(s);
     let issues: Vec<AnyElement> = item
@@ -84,18 +138,18 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
         .map(|issue| issue_tag(issue, &s.key(), store, cx))
         .collect();
     let branch = first_branch(&s.branch);
-    let from = item.started_by.as_ref().map(|from| format!("from {from}"));
     let machine = (!s.local).then(|| {
         let id = s.environment_id();
         label_of(group, id).unwrap_or(id).to_string()
     });
-    let placed = !issues.is_empty() || !branch.is_empty() || from.is_some() || machine.is_some();
+    let placed = row.folded || !issues.is_empty() || !branch.is_empty() || machine.is_some();
     card(format!("agent-{}", s.key()), p)
         .text_color(color(p.muted))
         .gap(scaled(CARD_PART_GAP))
         .child(
             h_flex()
                 .gap(scaled(INLINE_GAP))
+                .when(row.under > 0, |line| line.child(fold_button(row, store, cx)))
                 .child(harness_tile(&s.session.harness, AGENT_TILE, None, color(p.selected)))
                 .child(
                     div()
@@ -107,6 +161,9 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
                         .text_color(color(if is_busy(status) { p.foreground } else { p.muted }))
                         .child(s.session.title.clone()),
                 )
+                .when(row.pinned, |line| {
+                    line.child(icon("pin", TAG_ICON).text_color(color(p.dim)))
+                })
                 .children(item.role.clone().map(|role| card_attribute(role, p)))
                 .child(div().flex_1())
                 .child(
@@ -130,9 +187,9 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
             el.child(
                 h_flex()
                     .gap(scaled(INLINE_GAP))
+                    .children(folded_words(row, cx))
                     .children(issues)
                     .when(!branch.is_empty(), |row| row.child(card_attribute(branch, p)))
-                    .children(from.map(|from| card_attribute(from, p)))
                     .children(machine.map(|machine| {
                         div()
                             .flex_none()
@@ -152,6 +209,7 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
                 .on_click(move |_, window, cx| open_session(&store, &session, window, cx))
         })
         .test_support()
+        .context_menu(tab_menu::of_agent(store, &group.key, s))
         .into_any_element()
 }
 
@@ -188,18 +246,25 @@ impl Render for Agents {
         let p = palette(cx);
         let store = self.store.read(cx);
         let state = &store.snapshot().state;
+        let folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();
+        let start_folded = settings::get(cx).helpers == Helpers::Folded;
+        let is_folded = |s: &Session| folds.is_folded(s, start_folded);
+        let is_pinned = |s: &Session| store.terminals().is_some_and(|core| core.pinned(s.id()));
         let (cards, offline): (Vec<Div>, Vec<String>) = match store.group().zip(store.project()) {
             Some((group, data)) => (
                 self.rows
                     .follow(
                         store.session().filter(|_| state.note.is_empty()).map(Session::key),
-                        data.agents.iter().map(|item| (item.session.key(), item.clone())),
+                        agent_tree(&data.agents, is_pinned, is_folded)
+                            .into_iter()
+                            .map(|row| (row.card.session.key(), row)),
                         cx,
                     )
                     .iter()
                     .map(|row| {
                         let card = agent_card(&row.item, group, &self.store, cx);
-                        row.draw(CARD_STACK_GAP, card, window, cx)
+                        let place = div().pl(scaled(row.item.depth as f32 * INDENT)).child(card);
+                        row.draw(CARD_STACK_GAP, place.into_any_element(), window, cx)
                     })
                     .collect(),
                 project_offline_environments(group, &state.environments)

@@ -15,10 +15,10 @@ use crate::ui::live_terminal::Cores;
 /// Why no program runs.
 pub const NO_CORE: &str = "Vibest reads files and git through herdr-core, and none answers";
 
-/// How long a program may run.
+/// How long a program may run, unless it is given more.
 const LIMIT: Duration = Duration::from_secs(60);
 /// The core answers a little after the program's limit.
-const ANSWER: Duration = Duration::from_secs(70);
+const ANSWER: Duration = Duration::from_secs(10);
 
 const READ_ONLY: &[&str] = &[
     "git",
@@ -29,13 +29,15 @@ const READ_ONLY: &[&str] = &[
     "diff.autoRefreshIndex=false",
 ];
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     /// The machine of herdr-core; None for this computer.
     pub on: Option<String>,
     /// Where it starts; None for the home folder.
     pub cwd: Option<String>,
     pub argv: Vec<String>,
+    /// How long it may run; the core ends it after ten minutes at most.
+    pub limit: Duration,
 }
 
 impl Command {
@@ -44,6 +46,7 @@ impl Command {
             on: on.map(String::from),
             cwd: cwd.map(String::from),
             argv: argv.iter().map(|arg| arg.to_string()).collect(),
+            limit: LIMIT,
         }
     }
 }
@@ -114,13 +117,19 @@ fn call(cores: &Cores, command: &Command) -> Result<Output, String> {
     let result = cores
         .local()
         .map_err(|_| NO_CORE.to_string())?
-        .call_timeout("machine.exec", params(command), ANSWER)
+        .call_timeout("machine.exec", params(command), command.limit + ANSWER)
         .map_err(|error| format!("{error:#}"))?;
+    if result["timed_out"] == true {
+        return Err(format!(
+            "The program took more than {} seconds",
+            command.limit.as_secs()
+        ));
+    }
     output(&result)
 }
 
 fn params(command: &Command) -> Value {
-    let mut params = json!({ "argv": command.argv, "timeout": LIMIT.as_secs() });
+    let mut params = json!({ "argv": command.argv, "timeout": command.limit.as_secs() });
     if let Some(on) = &command.on {
         params["on"] = on.as_str().into();
     }
@@ -131,9 +140,6 @@ fn params(command: &Command) -> Value {
 }
 
 fn output(result: &Value) -> Result<Output, String> {
-    if result["timed_out"] == true {
-        return Err(format!("The program took more than {} seconds", LIMIT.as_secs()));
-    }
     let bytes = |field: &str| {
         STANDARD
             .decode(result[field].as_str().unwrap_or_default())

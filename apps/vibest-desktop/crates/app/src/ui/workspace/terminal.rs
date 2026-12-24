@@ -22,8 +22,9 @@ use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
 };
 use crate::terminal::{look, view::cell_size};
-use crate::ui::live_terminal::{LiveTerminal, Named, Refusal, RightClicks};
+use crate::ui::live_terminal::{FileLink, LiveTerminal, Named, Refusal, RightClicks};
 use crate::ui::overlay::{peek, toast};
+use crate::ui::panel::files::link;
 use crate::ui::parts::{color, icon, pill};
 use crate::ui::session_text::SessionText;
 
@@ -130,6 +131,24 @@ impl TerminalPane {
         });
     }
 
+    /// The folder its terminal is in now, where relative paths in it start.
+    fn folder(&self, place: &Place, store: &Store) -> Option<String> {
+        let told = store
+            .terminals()
+            .filter(|_| *place == store.cores().at(&place.address))
+            .and_then(|terminals| terminals.folder(&place.address));
+        let folder = told.or_else(|| Some(self.session(store)?.session.directory.as_str()))?;
+        Some(folder.into())
+    }
+
+    /// Opens the file of a link in the text of its terminal.
+    fn open_file(&self, link: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.place(cx) else { return };
+        let folder = self.folder(place, self.store.read(cx));
+        let machine = place.address.rsplit_once('/').map(|(machine, _)| machine.into());
+        link::open(&self.store, machine, folder.as_deref(), link, window, cx);
+    }
+
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         let store = self.store.read(cx);
@@ -149,16 +168,11 @@ impl TerminalPane {
         let right_clicks: Vec<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
         let others = place.iter().flat_map(|place| neighbours(place, store));
         let others: Vec<String> = others.map(|(address, _)| address).collect();
-        // Relative paths in a terminal start in the folder it is in now; paths on another machine lead nowhere here.
-        let here = place
+        // It looks for the files of its text only on this computer.
+        let folder = place
             .as_ref()
-            .filter(|place| !place.address.contains('/') && **place == cores.at(&place.address));
-        let folder = here
-            .and_then(|place| store.terminals()?.folder(&place.address))
-            .or_else(|| {
-                let session = session.as_ref().filter(|session| session.local)?;
-                Some(session.session.directory.as_str())
-            })
+            .filter(|place| !place.address.contains('/'))
+            .and_then(|place| self.folder(place, store))
             .map(PathBuf::from);
         let had_keyboard = self.has_focus(window, cx);
         self.live = self
@@ -175,6 +189,10 @@ impl TerminalPane {
             .detach();
             cx.subscribe(&terminal, |this, _, chosen: &RightClicks, cx| {
                 this.send_right_clicks(chosen.to_program, cx);
+            })
+            .detach();
+            cx.subscribe_in(&terminal, window, |this, _, FileLink(link): &FileLink, window, cx| {
+                this.open_file(link, window, cx);
             })
             .detach();
             self.live = Some(terminal);
@@ -236,7 +254,6 @@ impl TerminalPane {
 
     /// The session's screen as it was last read, set as the live terminal sets it, and why it is not live.
     fn still(&self, session: &Session, window: &Window, cx: &App) -> Vec<AnyElement> {
-        let p = palette(cx);
         let store = self.store.read(cx);
         let away = environment_down(&store.snapshot().state, session.environment_id());
         let why = match store.cores().place(&session.session) {
@@ -258,43 +275,7 @@ impl TerminalPane {
             let why = why.or(unread.map(Refusal::from));
             return why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect();
         };
-        let [x, y] = look::get().terminal_padding;
-        let line = cell_size(window).height;
-        let screen = v_flex()
-            .id("terminal")
-            .flex_1()
-            .min_h_0()
-            .px(px(x))
-            .py(px(y))
-            .overflow_y_scroll()
-            .font_family(MONO)
-            .text_size(px(look::font_size()))
-            .line_height(line)
-            .font_weight(FontWeight(look::get().font_weight.into()))
-            .text_color(color(p.foreground))
-            .children(
-                text.trim_end()
-                    .lines()
-                    .map(|text| div().h(line).whitespace_nowrap().child(text.to_string())),
-            )
-            .test_support();
-        let why = why.map(|why: Refusal| {
-            v_flex()
-                .id("terminal-not-live")
-                .flex_none()
-                .gap(scaled(INLINE_GAP))
-                .px(scaled(CARD_INSET_X))
-                .py(scaled(CARD_INSET_Y))
-                .border_t_1()
-                .border_color(color(p.border))
-                .text_size(scaled(META))
-                .text_color(color(p.muted))
-                .child(why.why)
-                .children(why.fix.map(|fix| command(fix, cx)))
-                .test_support()
-                .into_any_element()
-        });
-        std::iter::once(screen.into_any_element()).chain(why).collect()
+        last_screen(text, why, window, cx)
     }
 }
 
@@ -323,6 +304,48 @@ fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (S
         let there = store.cores().place(&session.session)?.ok()?;
         (there.socket == place.socket && there.address != place.address).then_some((there.address, session))
     })
+}
+
+/// The last text of a screen, set as the live terminal sets it, and why it is not live.
+fn last_screen(text: &str, why: Option<Refusal>, window: &Window, cx: &App) -> Vec<AnyElement> {
+    let [x, y] = look::get().terminal_padding;
+    let line = cell_size(window).height;
+    let p = palette(cx);
+    let screen = v_flex()
+        .id("terminal")
+        .flex_1()
+        .min_h_0()
+        .px(px(x))
+        .py(px(y))
+        .overflow_y_scroll()
+        .font_family(MONO)
+        .text_size(px(look::font_size()))
+        .line_height(line)
+        .font_weight(FontWeight(look::get().font_weight.into()))
+        .text_color(color(p.foreground))
+        .children(
+            text.trim_end()
+                .lines()
+                .map(|text| div().h(line).whitespace_nowrap().child(text.to_string())),
+        )
+        .test_support();
+    let why = why.map(|why: Refusal| {
+        v_flex()
+            .id("terminal-not-live")
+            .flex_none()
+            .gap(scaled(INLINE_GAP))
+            .px(scaled(CARD_INSET_X))
+            .py(scaled(CARD_INSET_Y))
+            .border_t_1()
+            .border_color(color(p.border))
+            .text_size(scaled(META))
+            .text_color(color(p.muted))
+            .child(why.why)
+            .children(why.fix.map(|fix| command(fix, cx)))
+            .test_support()
+            .into_any_element()
+    });
+    std::iter::once(screen.into_any_element()).chain(why).collect()
 }
 
 /// A command that helps, and a button that copies it.
@@ -390,7 +413,10 @@ impl Render for TerminalPane {
                     Some(_) => self.refusal(cx),
                     None => Some(self.without_session(store)),
                 };
-                why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect()
+                match self.screen.read(cx).last() {
+                    Some(text) => last_screen(text, why, window, cx),
+                    None => why.map(|why| placeholder("Terminal", &why, cx)).into_iter().collect(),
+                }
             }
         };
         let live = self.live.clone();

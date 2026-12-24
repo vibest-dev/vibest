@@ -1,17 +1,32 @@
 //! What git says about the branch the Changes page shows.
 
+use std::collections::{BTreeMap, HashMap, HashSet};
+
 use vibest_state::changes::{
     BranchOption, ChangedFile, Commits, FileGroup, FileStatus, GroupKind, RepositoryBranches, Selection, Target,
-    changed_files, file_groups, repository_options, shown_branch, untracked_files,
+    branch_key, changed_files, file_groups, repository_options, shown_branch, untracked_files, worktree_of,
 };
 use vibest_state::git_refs::{BASE_REFS, compare_base};
 use vibest_state::worktrees::{Repository, parse_worktrees};
 
 use crate::exec::{Command, Exec};
 
-/// The files git does not know, each with its lines. Git ends with 1 for every file that is not empty.
-const UNTRACKED: &str = "git ls-files --others --exclude-standard -z |
-  xargs -0 -n 1 git -c core.quotepath=false diff --no-index --numstat -- /dev/null 2>/dev/null; true";
+/// The files git does not know, the first 500 with their lines: git starts anew for each. It ends with 1 for every file
+/// that is not empty.
+const UNTRACKED: &str = "new() { git ls-files --others --exclude-standard -z | tr '\\0' '\\n'; }
+  new | head -n 500 | tr '\\n' '\\0' |
+    xargs -0 -n 1 git -c core.quotepath=false diff --no-index --numstat -- /dev/null 2>/dev/null
+  new | sed -n '501,$s|^|0\t0\t/dev/null => |p'; true";
+
+/// The patches of files git does not know. The first argument is how git shows a patch.
+const FRESH: &str =
+    r#"how=$1; shift; for file do git -c core.quotepath=false diff --no-index $how -- /dev/null "$file"; done; true"#;
+
+/// Stands for what a file that git does not know is compared with.
+const NEW: &str = "/dev/null";
+
+/// How git shows a patch, whatever the person has set: with the whole hashes of both sides, which tell its version.
+const PATCH: &str = "--no-ext-diff --no-textconv --no-color --full-index --src-prefix=a/ --dst-prefix=b/";
 
 #[derive(Clone, Debug)]
 pub struct Read {
@@ -80,8 +95,11 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     for repository in &place.repositories {
         lists.push(branches(exec, on, repository).await?);
     }
-    let options: Vec<_> = lists.iter().flat_map(|list| repository_options(list, &[])).collect();
-    let branch = shown_branch(&options, Some(&place.wanted), target.picked.as_deref())
+    let options = options_of(&lists);
+    // A terminal may be in any folder of a worktree.
+    let worktree = worktree_of(&options, &place.wanted);
+    let wanted = worktree.as_deref().unwrap_or(&place.wanted);
+    let branch = shown_branch(&options, Some(wanted), target.picked.as_deref())
         .ok_or("The project has no repository")?
         .clone();
     let git = Git {
@@ -133,6 +151,10 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     })
 }
 
+fn options_of(lists: &[RepositoryBranches]) -> Vec<BranchOption> {
+    lists.iter().flat_map(|list| repository_options(list, &[])).collect()
+}
+
 async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Result<RepositoryBranches, String> {
     let git = Git {
         exec,
@@ -152,31 +174,80 @@ async fn branches(exec: &Exec, on: Option<&str>, repository: &Repository) -> Res
 }
 
 impl Read {
+    pub fn options(&self) -> Vec<BranchOption> {
+        options_of(&self.lists)
+    }
+
+    /// The same for a branch at every read, on whichever machine it is and wherever it is checked out; for a commit
+    /// without a branch, the same for its folder.
+    pub fn key(&self) -> String {
+        let checked_out = self.lists.iter().find_map(|list| {
+            let tree = list.worktrees.iter().find(|tree| tree.path == self.branch.key)?;
+            Some(branch_key(&list.path, tree.branch.as_ref()?))
+        });
+        let branch = checked_out.unwrap_or_else(|| self.branch.key.clone());
+        format!("{}:{branch}", self.on.as_deref().unwrap_or_default())
+    }
+
     pub fn file(&self, selection: &Selection) -> Option<&ChangedFile> {
         let group = self.groups.iter().find(|group| group.kind == selection.group)?;
         group.files.iter().find(|file| file.path == selection.path)
     }
 
-    /// The patch of one file.
-    pub async fn patch(&self, exec: &Exec, selection: &Selection) -> Result<String, String> {
-        let Some(file) = self.file(selection) else {
-            return Ok(String::new());
-        };
-        let plain = ["--no-ext-diff", "--no-textconv", "--no-color"];
-        if file.fresh {
-            let new = ["git", "diff", "--no-index"];
-            let argv = [&new[..], &plain, &["--", "/dev/null", &file.path]].concat();
-            let command = Command::new(self.on.as_deref(), Some(&self.branch.path), &argv);
-            return Ok(exec.run(command).await?.text());
+    /// The patches of these files, each asked for with the others of its group. Empty for a file that is not changed.
+    pub async fn patches(&self, exec: &Exec, files: HashSet<Selection>) -> Result<HashMap<Selection, String>, String> {
+        let mut asked: BTreeMap<Vec<&str>, Vec<&Selection>> = BTreeMap::new();
+        for selection in &files {
+            if let Some(file) = self.file(selection) {
+                asked.entry(self.against(selection, file)).or_default().push(selection);
+            }
         }
-        let against: Vec<&str> = match (selection.group, &self.range) {
+        let mut patches: HashMap<Selection, String> = HashMap::new();
+        for (against, files) in asked {
+            let paths = files.iter().map(|file| file.path.as_str());
+            let text = if against == [NEW] {
+                let argv: Vec<&str> = ["sh", "-c", FRESH, "sh", PATCH].into_iter().chain(paths).collect();
+                let command = Command::new(self.on.as_deref(), Some(&self.branch.path), &argv);
+                exec.run(command).await?.text()
+            } else {
+                let mut args = vec!["-c", "core.quotepath=false", "diff"];
+                args.extend(against);
+                args.extend(PATCH.split(' ').chain(["--no-renames", "--"]).chain(paths));
+                exec.git(self.on.as_deref(), &self.branch.path, &args).await?
+            };
+            for patch in split_patches(&text) {
+                let is = |file: &&&Selection| patch.starts_with(&format!("diff --git a/{0} b/{0}\n", file.path));
+                if let Some(file) = files.iter().find(is) {
+                    patches.insert((*file).clone(), patch.into());
+                }
+            }
+        }
+        for file in files {
+            patches.entry(file).or_default();
+        }
+        Ok(patches)
+    }
+
+    /// What git compares a file with.
+    fn against(&self, selection: &Selection, file: &ChangedFile) -> Vec<&str> {
+        match (selection.group, &self.range) {
+            _ if file.fresh => vec![NEW],
             // Both sides of a conflict, as they are in the file.
             _ if file.status == FileStatus::Conflicted => vec!["HEAD"],
             (GroupKind::Staged, _) => vec!["--cached"],
             (GroupKind::Commits, Some([from, tip])) => vec![from, tip],
             (GroupKind::Unstaged | GroupKind::Commits, _) => vec![],
-        };
-        let args = [&["diff"][..], &against, &plain, &["--no-renames", "--", &file.path]].concat();
-        exec.git(self.on.as_deref(), &self.branch.path, &args).await
+        }
     }
+}
+
+/// The patch of each file in what git wrote for several.
+fn split_patches(text: &str) -> impl Iterator<Item = &str> {
+    let starts = text.match_indices("diff --git ").map(|(at, _)| at);
+    let mut starts: Vec<usize> = starts
+        .filter(|at| *at == 0 || text.as_bytes()[at - 1] == b'\n')
+        .collect();
+    starts.push(text.len());
+    let pairs: Vec<(usize, usize)> = starts.windows(2).map(|pair| (pair[0], pair[1])).collect();
+    pairs.into_iter().map(|(start, end)| &text[start..end])
 }

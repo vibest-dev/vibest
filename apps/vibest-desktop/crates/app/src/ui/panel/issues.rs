@@ -19,6 +19,7 @@ use vibest_api::types::{IssueInfo, IssueStatus, IssueUpdateInput};
 use vibest_api::{Location, Target};
 use vibest_state::file_meta::heading;
 use vibest_state::focus::{ISSUE_ORDER, is_closed_issue, issue_label};
+use vibest_state::issue_search::IssueSearch;
 use vibest_state::issues::{
     IssueChip, IssueFilter, IssueGroup, IssueLinks, IssueRow, IssueTarget, IssueText, PastSession, issue_results,
 };
@@ -44,6 +45,8 @@ use crate::ui::parts::{Chevron, hover_fill, icon, icon_button, id, pane_text, sm
 /// A column of the board; a folded one has the plain width.
 const BOARD_COLUMN: f32 = COLUMN_WIDTH + 48.;
 const LIST_GAP: f32 = 2.;
+/// The frames that scroll to a card: a list that was not on screen knows its room only after its first one.
+const REVEAL: u8 = 2;
 
 pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Issues::new(store, window, cx)).into());
 
@@ -77,18 +80,12 @@ pub struct Issues {
     store: Entity<Store>,
     search: Entity<InputState>,
     rename: Entity<InputState>,
-    /// Empty shows every status.
-    statuses: HashSet<IssueStatus>,
-    /// The groups a click opened or folded during this search; those without one are the project's.
-    flipped: HashSet<String>,
-    /// Which match of the search is the current one.
-    hit: usize,
-    /// The next frame scrolls to the current match.
-    reveal: bool,
+    /// What the search looks for, and which project the rest is of.
+    looked: IssueSearch,
+    /// How many frames still scroll to the current match, or to the marked card.
+    reveal: u8,
     /// The issue whose title is being changed.
     editing: Option<String>,
-    /// The project the rest is of, by environment and id.
-    project: (String, String),
     links: Links,
     reads: Reads,
     /// The issues on screen by status: one whose status changes goes and comes, and a fold lets go of its own.
@@ -103,7 +100,8 @@ impl Issues {
     pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search issues"));
         let rename = cx.new(|cx| InputState::new(window, cx));
-        cx.observe(&store, |issues, _, cx| issues.changed(cx)).detach();
+        cx.observe_in(&store, window, |issues, _, window, cx| issues.followed(window, cx))
+            .detach();
         cx.subscribe(&search, |issues, _, event: &InputEvent, cx| match event {
             InputEvent::Change => issues.searched(cx),
             InputEvent::PressEnter { shift, .. } => issues.step(*shift, cx),
@@ -124,12 +122,9 @@ impl Issues {
             store,
             search,
             rename,
-            statuses: HashSet::new(),
-            flipped: HashSet::new(),
-            hit: 0,
-            reveal: false,
+            looked: IssueSearch::default(),
+            reveal: 0,
             editing: None,
-            project: Default::default(),
             links: Links::default(),
             reads: Reads::default(),
             moves: Rows::default(),
@@ -140,22 +135,48 @@ impl Issues {
                 .map(|status| (status, ScrollHandle::new()))
                 .collect(),
         };
-        issues.changed(cx);
+        issues.followed(window, cx);
         issues
     }
 
-    fn filter(&self, cx: &Context<Self>) -> IssueFilter {
-        let panel = self.store.read(cx).panel();
-        let query = self.search.read(cx).value().trim().to_string();
-        IssueFilter {
-            flipped: match query.is_empty() {
-                true => panel.flipped.iter().cloned().collect(),
-                false => self.flipped.clone(),
-            },
-            query,
-            statuses: self.statuses.clone(),
-            view: panel.issues_view,
+    /// The store changed: another project comes with its own search, and something may have led to an issue.
+    fn followed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
+            self.looked.marked = None;
+            return self.changed(cx);
+        };
+        let member = &data.member;
+        let project = (member.place.environment_id.clone(), member.project.id().to_string());
+        if self.looked.enter(project) {
+            let words = self.looked.query.clone();
+            self.search.update(cx, |search, cx| search.set_value(words, window, cx));
+            self.editing = None;
+            self.links = Links::default();
+            self.reads = Reads::default();
         }
+        if let Some(issue_id) = self.store.update(cx, |store, _| store.take_issue()) {
+            self.show(issue_id, window, cx);
+        }
+        self.changed(cx);
+    }
+
+    /// Scrolls to an issue and marks it.
+    fn show(&mut self, issue_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let issues = self.store.read(cx).project().map_or(&[][..], |data| &data.issues);
+        let issue = issues.iter().find(|issue| issue.issue_id.as_str() == issue_id);
+        let Some(issue) = issue.cloned() else {
+            return;
+        };
+        change(&self.store, |panel| self.looked.lead_to(&issue, panel), cx);
+        self.search.update(cx, |search, cx| search.set_value("", window, cx));
+        // The cards are there at once, so that this one has its place.
+        self.moves = Rows::default();
+        self.reveal = REVEAL;
+    }
+
+    fn filter(&self, cx: &Context<Self>) -> IssueFilter {
+        self.looked.filter(self.store.read(cx).panel())
     }
 
     /// What is shown changed: draws it, and reads what its links point at.
@@ -167,14 +188,7 @@ impl Issues {
             self.moves = Rows::default();
             return;
         };
-        let member = &data.member;
-        let project = (member.place.environment_id.clone(), member.project.id().to_string());
-        if self.project != project {
-            self.project = project.clone();
-            self.editing = None;
-            self.links = Links::default();
-            self.reads = Reads::default();
-        }
+        let project = self.looked.project.clone();
         let sessions = &store.snapshot().state.sessions;
         let links = self.links.of(sessions);
         let results = issue_results(&data.issues, &links, &filter);
@@ -226,7 +240,7 @@ impl Issues {
                     state: found.session.state,
                 };
                 let _ = this.update(cx, |issues, cx| {
-                    if issues.project == project {
+                    if issues.looked.project == project {
                         issues.links.past.insert(key, past);
                         issues.changed(cx);
                     }
@@ -245,7 +259,7 @@ impl Issues {
                 let text = String::from_utf8_lossy(&text);
                 let heading = heading(&text).unwrap_or_default().to_string();
                 let _ = this.update(cx, |issues, cx| {
-                    if issues.project == project {
+                    if issues.looked.project == project {
                         issues.links.headings.insert(path, heading);
                         issues.changed(cx);
                     }
@@ -256,32 +270,20 @@ impl Issues {
     }
 
     fn searched(&mut self, cx: &mut Context<Self>) {
-        self.flipped.clear();
-        self.hit = 0;
-        self.reveal = true;
+        self.looked.search(&self.search.read(cx).value());
+        self.reveal = REVEAL;
         self.changed(cx);
     }
 
     fn step(&mut self, back: bool, cx: &mut Context<Self>) {
-        if self.hits > 0 {
-            self.hit = (self.hit + if back { self.hits - 1 } else { 1 }) % self.hits;
-            self.reveal = true;
-            cx.notify();
-        }
+        self.looked.step(back, self.hits);
+        self.reveal = REVEAL;
+        cx.notify();
     }
 
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
-        if !self.search.read(cx).value().trim().is_empty() {
-            if !self.flipped.remove(key) {
-                self.flipped.insert(key.into());
-            }
-            return self.changed(cx);
-        }
-        let flip = |panel: &mut PanelState| match panel.flipped.iter().position(|each| each == key) {
-            Some(at) => drop(panel.flipped.remove(at)),
-            None => panel.flipped.push(key.into()),
-        };
-        change(&self.store, flip, cx);
+        change(&self.store, |panel| self.looked.toggle(key, panel), cx);
+        self.changed(cx);
     }
 
     fn toggle_view(&mut self, cx: &mut Context<Self>) {
@@ -295,11 +297,8 @@ impl Issues {
     }
 
     fn toggle_status(&mut self, status: IssueStatus, cx: &mut Context<Self>) {
-        if !self.statuses.remove(&status) {
-            self.statuses.insert(status);
-        }
-        self.hit = 0;
-        self.reveal = true;
+        self.looked.toggle_status(status);
+        self.reveal = REVEAL;
         self.changed(cx);
     }
 
@@ -336,7 +335,7 @@ impl Issues {
 
     fn save(&mut self, issue: &IssueInfo, change: Value, window: &mut Window, cx: &mut Context<Self>) {
         let client = self.store.read(cx).client().clone();
-        let (environment_id, project_id) = &self.project;
+        let (environment_id, project_id) = &self.looked.project;
         let target = Target::project(environment_id, project_id);
         let (issue_id, number) = (issue.issue_id.to_string(), issue.number);
         let input: IssueUpdateInput = serde_json::from_value(change).expect("a change of an issue");
@@ -370,7 +369,7 @@ impl Issues {
         }
         let (label, machine) = (group.label.clone(), place.machine.clone());
         let client = store.client().clone();
-        let (environment_id, project_id) = &self.project;
+        let (environment_id, project_id) = &self.looked.project;
         let target = Target::project(environment_id, project_id);
         let store = self.store.clone();
         cx.spawn_in(window, async move |_, cx| {
@@ -402,7 +401,7 @@ impl Issues {
 
     /// Chooses the statuses to show; none chosen shows them all.
     fn filter_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let (statuses, issues) = (self.statuses.clone(), cx.entity());
+        let (statuses, issues) = (self.looked.statuses.clone(), cx.entity());
         let p = palette(cx);
         let tint = color(if statuses.is_empty() { p.muted } else { p.accent });
         Button::new("issues-filter")
@@ -548,7 +547,7 @@ impl Issues {
             .text_color(color(p.muted))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(mark)
-            .child(highlighted(&chip.label, self.hit, p))
+            .child(highlighted(&chip.label, self.looked.hit, p))
             .when_some(opens(&chip.target), |link, target| {
                 link.cursor_pointer()
                     .hover(move |s| s.bg(selected).text_color(foreground))
@@ -592,7 +591,7 @@ impl Issues {
                 .justify_center()
                 .text_size(scaled(BODY))
                 .when(closed, |label| label.text_color(color(p.muted)))
-                .child(highlighted(&row.title, self.hit, p).when(closed, |title| title.line_through()))
+                .child(highlighted(&row.title, self.looked.hit, p).when(closed, |title| title.line_through()))
                 .when(!row.subtitle.is_empty(), |label| {
                     label.child(small(row.subtitle, p).truncate())
                 }),
@@ -604,6 +603,8 @@ impl Issues {
             relative_time(Some(millis(&issue.updated_at) as i64), now())
         );
         let hover = color(if board { p.selected } else { p.hover });
+        let marked = self.looked.marked.as_ref() == Some(&issue_id);
+        let target = row.opens().as_ref().and_then(opens);
         let (own, issues) = (issue.clone(), cx.entity());
         let card = v_flex()
             .id(id(format!("issue-{issue_id}")))
@@ -620,14 +621,12 @@ impl Issues {
             .when(board, |card| {
                 card.bg(color(p.background)).border_1().border_color(color(p.border))
             })
+            .when(marked, |card| card.bg(color(p.selected)))
             .hover(move |s| s.bg(hover))
-            .when_some(
-                row.target.as_ref().and_then(opens).filter(|_| !editing),
-                |card, target| {
-                    card.cursor_pointer()
-                        .on_click(cx.listener(move |this, _, window, cx| this.open(target.clone(), window, cx)))
-                },
-            )
+            .when_some(target.filter(|_| !editing), |card, target| {
+                card.cursor_pointer()
+                    .on_click(cx.listener(move |this, _, window, cx| this.open(target.clone(), window, cx)))
+            })
             .child(
                 h_flex()
                     .gap(scaled(INLINE_GAP_TIGHT))
@@ -786,7 +785,7 @@ impl Issues {
         let p = palette(cx);
         let found = (!self.search.read(cx).value().is_empty()).then(|| match self.hits {
             0 => "0 of 0".to_string(),
-            hits => format!("{} of {hits}", self.hit + 1),
+            hits => format!("{} of {hits}", self.looked.hit + 1),
         });
         let search = h_flex()
             .flex_1()
@@ -905,13 +904,16 @@ impl Render for Issues {
             group.folded |= folding.contains(&group.key);
         }
         self.hits = results.hits.len();
-        if self.hit >= self.hits {
-            self.hit = 0;
+        if self.looked.hit >= self.hits {
+            self.looked.hit = 0;
         }
-        let found = std::mem::take(&mut self.reveal)
-            .then(|| results.hits.get(self.hit))
-            .flatten();
-        let current = found.map(|issue| issue.issue_id.as_str());
+        let reveal = self.reveal > 0;
+        self.reveal = self.reveal.saturating_sub(1);
+        if self.reveal > 0 {
+            window.request_animation_frame();
+        }
+        let hit = results.hits.get(self.looked.hit).map(|issue| issue.issue_id.as_str());
+        let current = self.looked.marked.as_deref().or(hit).filter(|_| reveal);
         let board = filter.view == IssuesView::Board;
         let groups = &results.groups;
         let content = match groups.iter().any(|group| group.count > 0) {

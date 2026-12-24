@@ -6,7 +6,7 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::{App, ClipboardItem, Entity};
 use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::PanelFile;
 
 use super::change_panel;
 use super::preview::Preview;
@@ -51,10 +51,10 @@ pub fn file_actions(
     let store = store.clone();
     let menu = menu
         .item(item("Show changes", "git-compare", move |cx| {
-            store.update(cx, |store, cx| store.show_tab(PanelTab::Changes, cx));
+            store.update(cx, Store::show_changes);
         }))
         .separator();
-    path_actions(menu, file, relative_file_path(file, cwd), "Copy path")
+    path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
 }
 
 /// The menu of a file or folder in the tree.
@@ -70,10 +70,16 @@ pub fn tree_actions(menu: PopupMenu, file: PanelFile, path: &str, folder: bool, 
             .separator()
         }
     };
-    path_actions(menu, &file, Some(path), "Copy full path")
+    path_actions(menu, &file, folder, Some(path), "Copy full path")
 }
 
-fn path_actions(menu: PopupMenu, file: &PanelFile, relative: Option<&str>, label: &'static str) -> PopupMenu {
+fn path_actions(
+    menu: PopupMenu,
+    file: &PanelFile,
+    folder: bool,
+    relative: Option<&str>,
+    label: &'static str,
+) -> PopupMenu {
     let menu = match relative {
         Some(relative) if !relative.is_empty() => menu.item(copy("Copy relative path", "files", relative)),
         _ => menu,
@@ -83,6 +89,17 @@ fn path_actions(menu: PopupMenu, file: &PanelFile, relative: Option<&str>, label
         return menu;
     }
     let path = PathBuf::from(&file.path);
+    let menu = match folder {
+        true => menu,
+        false => {
+            let path = path.clone();
+            menu.item(item(
+                "Open in default app",
+                "mods/vibest-prs/external-link.svg",
+                move |cx| cx.open_with_system(&path),
+            ))
+        }
+    };
     menu.item(item("Reveal in Finder", "folder", move |cx| cx.reveal_path(&path)))
 }
 

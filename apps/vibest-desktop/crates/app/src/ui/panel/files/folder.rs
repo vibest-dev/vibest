@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::time::Duration;
 
 use gpui_kit::{Context, EventEmitter, Task};
 use vibest_state::changes::FileStatus;
@@ -48,6 +49,8 @@ pub struct Folder {
     /// Why the folder cannot be shown.
     problem: Option<String>,
     reading: Option<Task<()>>,
+    /// How long the last read took.
+    took: Duration,
     finding: Option<Task<()>>,
     following: Option<Task<()>>,
 }
@@ -70,6 +73,7 @@ impl Folder {
             searched: false,
             problem: None,
             reading: None,
+            took: Duration::ZERO,
             finding: None,
             following: None,
         }
@@ -129,21 +133,21 @@ impl Folder {
             self.files = None;
             self.finding = None;
             self.reading = None;
+            self.took = Duration::ZERO;
             self.problem = None;
         }
         let here = self.root.cwd.clone().filter(|_| self.root.on.is_none());
         self.following = Some(cx.spawn(async move |this, cx| {
             let watch = here.and_then(|folder| Watch::new(Path::new(&folder)));
             loop {
-                let read = this.update(cx, |this, cx| {
+                let took = this.update(cx, |this, cx| {
                     if this.reading.is_none() {
                         this.refresh(cx);
                     }
+                    this.took
                 });
-                if read.is_err() {
-                    return;
-                }
-                due(watch.as_ref(), cx.background_executor()).await;
+                let Ok(took) = took else { return };
+                due(watch.as_ref(), took, cx.background_executor()).await;
             }
         }));
         cx.notify();
@@ -169,6 +173,7 @@ impl Folder {
             .collect();
         folders.sort_by_key(|folder| self.entries.contains_key(folder));
         self.reading = Some(cx.spawn(async move |this, cx| {
+            let start = cx.background_executor().now();
             for folder in folders {
                 let listed = list(&exec, &root, &folder).await;
                 let _ = this.update(cx, |this, cx| this.listed(folder, listed, cx));
@@ -178,7 +183,9 @@ impl Folder {
                 true => Some(find(&exec, &root).await),
                 false => None,
             };
+            let took = cx.background_executor().now() - start;
             let _ = this.update(cx, |this, cx| {
+                this.took = took;
                 this.marks = marks;
                 if this.searched && files.is_some() {
                     this.files = files;
