@@ -1,142 +1,62 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/notes.rs at 983752110; changed: Rune's elements and
+//! the Markdown of its kit, and the notes are read by crates/client.
+//!
 //! The panel's Notes: the project's notes.md as formatted text.
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::text::TextView;
-use gpui_kit::component::v_flex;
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div,
-};
-use vibest_api::{Error, Location, Target};
-use vibest_state::model::is_disconnected;
+use rune::{Cx, El, Tx, col, text};
+use rune_kit::{KitCx as _, Markdown};
+use vibest_client::notes::Notes;
+use vibest_client::store::STORE;
+use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::parts::pane_text;
+use vibest_ui::style::META;
+use vibest_ui::theme::Palette;
 
-use crate::store::Store;
-use crate::style::{BODY, META, PANEL_INSET, color, palette, scaled};
-use crate::ui::Slot;
-use crate::ui::parts::{id, pane_text};
-
-pub const VIEW: Slot = Some(|store, _, cx| cx.new(|cx| Notes::new(store, cx)).into());
+use crate::{PANEL_INSET, scrolls};
 
 const LOAD_FAILED: &str = "Couldn't load notes";
 
-/// What was asked for: the environment and the project, when that changed last, and whether its machine is away.
-type Asked = (String, String, i64, bool);
+pub(crate) static NOTES: Slot<Notes> = Slot::new();
 
-pub struct Notes {
-    store: Entity<Store>,
-    /// None while the page is not shown, so that showing it reads the notes again.
-    asked: Option<Asked>,
-    /// The notes read last and the project they are of; empty when it has none.
-    text: Option<(String, SharedString)>,
-    failed: bool,
+pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+    let has_news = app[&NOTES].has_news(&app[&STORE]);
+    if has_news {
+        let mut notes = std::mem::take(&mut app[&NOTES]);
+        notes.poll(&app[&STORE]);
+        app[&NOTES] = notes;
+    }
+    has_news
 }
 
-impl Notes {
-    pub fn new(store: Entity<Store>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&store, |notes, _, cx| notes.follow(cx)).detach();
-        let mut notes = Self {
-            store,
-            asked: None,
-            text: None,
-            failed: false,
-        };
-        notes.follow(cx);
-        notes
-    }
-
-    fn follow(&mut self, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        let member = store
-            .project()
-            .filter(|_| store.shows(PanelTab::Notes))
-            .map(|data| &data.member);
-        let asked = member.map(|member| {
-            let environment_id = member.place.environment_id.clone();
-            let away = is_disconnected(&store.snapshot().state, &environment_id);
-            (
-                environment_id,
-                member.project.id().to_string(),
-                member.project.changed_at,
-                away,
-            )
-        });
-        if self.asked == asked {
-            return;
-        }
-        self.asked = asked.clone();
-        self.failed = false;
-        let Some((environment_id, project_id, ..)) = asked.clone() else {
-            return;
-        };
-        let client = store.client().clone();
-        cx.spawn(async move |this, cx| {
-            let target = Target::environment(&environment_id);
-            let folder = Location::Folder(project_id.clone());
-            let read = client.fs_read(&target, &folder, "notes.md").await;
-            let _ = this.update(cx, |notes, cx| {
-                if notes.asked != asked {
-                    return;
-                }
-                match read {
-                    Ok(bytes) => notes.text = Some((project_id, String::from_utf8_lossy(&bytes).into_owned().into())),
-                    Err(Error::Api { tag, .. }) if tag == "FileNotFound" => {
-                        notes.text = Some((project_id, SharedString::default()))
-                    }
-                    Err(_) => notes.failed = true,
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-}
-
-impl Render for Notes {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = palette(cx);
-        let say = |text: &'static str| -> AnyElement { pane_text(text, p).into_any_element() };
-        let Some(member) = self.store.read(cx).project().map(|data| &data.member) else {
-            return say(NO_PROJECT);
-        };
-        let text = self
-            .text
-            .as_ref()
-            .filter(|(project_id, _)| project_id == member.project.id());
-        match text {
-            None if self.failed => say(LOAD_FAILED),
-            None => say(LOADING),
-            Some((_, text)) if text.trim().is_empty() => say(if self.failed { LOAD_FAILED } else { "No notes yet." }),
-            Some((project_id, text)) => v_flex()
-                .size_full()
-                .min_h_0()
-                .when(self.failed, |page| {
-                    page.child(
-                        div()
-                            .px(scaled(PANEL_INSET))
-                            .pt(scaled(PANEL_INSET))
-                            .text_size(scaled(META))
-                            .text_color(color(p.dim))
-                            .child(LOAD_FAILED),
-                    )
-                })
-                .child(
-                    div()
-                        .id("notes")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .test_support()
-                        .px(scaled(20.))
-                        .py(scaled(16.))
-                        .text_size(scaled(BODY))
-                        .text_color(color(p.foreground))
-                        .child(TextView::markdown(id(format!("notes-{project_id}")), text.clone()).selectable(true)),
-                )
-                .into_any_element(),
-        }
-    }
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let Some(data) = app[&STORE].project() else {
+        return pane_text(NO_PROJECT, &p);
+    };
+    let (project_id, notes) = (data.member.project.id(), &app[&NOTES]);
+    let has_failed = notes.has_failed();
+    let words = match notes.of(project_id) {
+        Some(words) if !words.trim().is_empty() => words,
+        _ if has_failed => return pane_text(LOAD_FAILED, &p),
+        None => return pane_text(LOADING, &p),
+        Some(_) => return pane_text("No notes yet.", &p),
+    };
+    let failed = has_failed.then(|| {
+        let failed = text(LOAD_FAILED).font(META).color(p.dim);
+        col().px(PANEL_INSET).pt(PANEL_INSET).child(failed)
+    });
+    let words = Markdown::new(words)
+        .key(format!("notes-{project_id}"))
+        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
+        .build(&k);
+    let page = col().key("notes").px(20.0).py(16.0).child(words);
+    col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .children(failed)
+        .child(scrolls(page, &k))
 }
