@@ -37,40 +37,52 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-prs",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "prs-search",
+      "key": "panel-add-item4",
       "wait_s": 2
     },
     {
       "t": 1.6,
+      "type": "tap",
+      "key": "prs-search",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
       "type": "type",
       "text": "no such title"
     },
     {
-      "t": 2.1,
+      "t": 2.6,
       "type": "tap",
       "key": "project-github.com/me/vibest",
       "wait_s": 2
     },
     {
-      "t": 2.6,
+      "t": 3.1,
       "type": "tap",
-      "key": "tab-prs",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
-      "t": 3.1,
+      "t": 3.6,
+      "type": "tap",
+      "key": "panel-add-item4",
+      "wait_s": 2
+    },
+    {
+      "t": 4.1,
       "type": "tap",
       "key": "prs-group-Merged",
       "wait_s": 2
     },
     {
-      "t": 3.6,
+      "t": 4.6,
       "type": "tap",
       "key": "project-github.com/acme/vibest",
       "wait_s": 2

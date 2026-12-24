@@ -41,23 +41,29 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-prs",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "prs-group-Open",
+      "key": "panel-add-item4",
       "wait_s": 2
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "pull-https://github.com/acme/vibest/pull/31",
+      "key": "prs-group-Open",
       "wait_s": 2
     },
     {
       "t": 2.1,
+      "type": "tap",
+      "key": "pull-https://github.com/acme/vibest/pull/31",
+      "wait_s": 2
+    },
+    {
+      "t": 2.6,
       "type": "tap",
       "key": "pull-section-Changes",
       "wait_s": 2
