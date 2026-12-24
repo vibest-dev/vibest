@@ -35,7 +35,7 @@ jobs:
           TRIAL_OUT: ${{ runner.temp }}/out/bun
         run: |
           failed=0
-          for agent in claude pi opencode; do
+          for agent in claude pi opencode grok; do
             timeout 900 bun trial/oar/trial.ts "$agent" || failed=1
           done
           exit $failed

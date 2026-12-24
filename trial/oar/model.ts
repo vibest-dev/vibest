@@ -171,7 +171,10 @@ export const scriptedModel = () => {
 
       const answer =
         s.run !== undefined
-          ? toolCall(id, tools.includes("shell") ? "shell" : "bash", { command: s.run, description: "trial" })
+          ? toolCall(id, ["shell", "bash", "run_terminal_command"].find((t) => tools.includes(t)) ?? "bash", {
+              command: s.run,
+              description: "trial",
+            })
           : s.tool !== undefined
             ? toolCall(id, s.tool, s.input as never)
             : reply(s.say ?? "ok")

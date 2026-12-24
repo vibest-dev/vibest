@@ -4,7 +4,7 @@ import http from "node:http"
 
 import type { InstallationSnapshot, Runtime, Session, SessionOptions } from "@botiverse/oar"
 
-export type Agent = "claude" | "pi" | "opencode"
+export type Agent = "claude" | "pi" | "opencode" | "grok"
 
 export interface HostConfig {
   readonly agent: Agent
@@ -18,6 +18,7 @@ export type Loaders = Partial<Record<Agent, (config?: HostConfig) => Promise<Run
 
 export const loadClaude = async () => (await import("@botiverse/oar/runtimes/claude")).claudeRuntime as Runtime
 export const loadOpencode = async () => (await import("@botiverse/oar/runtimes/opencode")).opencodeRuntime as Runtime
+export const loadGrok = async () => (await import("@botiverse/oar/runtimes/grok")).grokRuntime as Runtime
 
 const failure = (error: unknown) =>
   error instanceof Error
@@ -45,8 +46,9 @@ const run = async (config: HostConfig, loaders: Loaders) => {
   }
 
   const { promptAndWait } = await import("@botiverse/oar/observe")
-  session.events((event) => line({ kind: "event", event }), { cursor: { afterSeq: -1 } } as never)
-  session.rawEvents((record) => fs.appendFileSync(`${config.log}.raw`, `${JSON.stringify(record)}\n`), { afterSeq: -1 } as never)
+  const cursor = { sessionId: session.id, afterSeq: -1 }
+  session.events((event) => line({ kind: "event", event }), { cursor })
+  session.rawEvents((record) => fs.appendFileSync(`${config.log}.raw`, `${JSON.stringify(record)}\n`), cursor)
 
   const operations: Record<string, (...args: Array<never>) => unknown> = {
     info: () => ({

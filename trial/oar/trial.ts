@@ -5,6 +5,7 @@ import type { Event, RawEvent, SessionOptions } from "@botiverse/oar"
 
 import { claudeShadow, FAKE_ANTHROPIC_KEY, piShadow, piTrust } from "../../e2e/src/world/shadow.ts"
 import { claude, claudeMenuKey } from "../../packages/plugin-harnesses/src/claude.ts"
+import { grok } from "../../packages/plugin-harnesses/src/grok.ts"
 import { opencode } from "../../packages/plugin-harnesses/src/opencode.ts"
 import { pi } from "../../packages/plugin-harnesses/src/pi.ts"
 import { harnessArgv, harnessEnv, type LaunchInput } from "../../packages/plugin/src/builtin/harness.ts"
@@ -19,7 +20,7 @@ const hostCommand = process.env.TRIAL_HOST!.split(" ")
 const pluginDir = path.join(process.env.TRIAL_PLUGINS!, agent)
 const out = process.env.TRIAL_OUT!
 const root = path.join("/tmp/oar", path.basename(out), agent)
-const definition = { claude, pi, opencode }[agent]
+const definition = { claude, pi, opencode, grok }[agent]
 const model = scriptedModel()
 const url = agent === "claude" ? model.url : `${model.url}/v1`
 
@@ -82,11 +83,29 @@ const place = async (name: string) => {
 
   if (agent === "claude") {
     await claudeShadow(config, "first-run")
-    Object.assign(env, { CLAUDE_CONFIG_DIR: config, ANTHROPIC_BASE_URL: url, ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY })
+    Object.assign(env, {
+      CLAUDE_CONFIG_DIR: config,
+      ANTHROPIC_BASE_URL: url,
+      ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
+      DISABLE_AUTOUPDATER: "1",
+    })
   } else if (agent === "pi") {
     await piShadow(config, "first-run", { fake: { baseUrl: url, models: ["m", "m2"] } })
     await piTrust(config, cwd)
     env.PI_CODING_AGENT_DIR = config
+  } else if (agent === "grok") {
+    // Grok's hooks need the vibest CLI; without this they do nothing.
+    delete env.VIBEST_SESSION_ID
+    fs.mkdirSync(config, { recursive: true })
+    Object.assign(env, { GROK_HOME: config, GROK_DISABLE_AUTOUPDATER: "1", XAI_API_KEY: "fake", XAI_BASE_URL: "" })
+    const models = ["m", "m2"].map(
+      (m) =>
+        `[model.${m}]\nmodel = "${m}"\nbase_url = "${url}"\napi_key = "fake"\napi_backend = "chat_completions"\ncontext_window = 128000\nmax_completion_tokens = 1000\n`,
+    )
+    fs.writeFileSync(
+      path.join(config, "config.toml"),
+      `[cli]\nauto_update = false\nuse_leader = false\n[features]\nremote_fetch = false\ntelemetry = false\n[telemetry]\ntrace_upload = false\n[models]\ndefault = "m"\n${models.join("")}`,
+    )
   } else {
     fs.mkdirSync(path.join(config, "opencode"), { recursive: true })
     for (const kind of ["DATA", "STATE", "CACHE"]) env[`XDG_${kind}_HOME`] = path.join(dir, kind.toLowerCase())
@@ -120,6 +139,7 @@ const [firstModel, secondModel] = {
   claude: ["sonnet", "haiku"],
   pi: ["fake/m", "fake/m2"],
   opencode: ["fake/m", "fake/m2"],
+  grok: ["m", "m2"],
 }[agent] as [string, string]
 
 // ---- the OAR host
@@ -181,7 +201,7 @@ const startHost = async (
   const ready = await until(
     "the host's session",
     () => {
-      const failed = lines<Line>(log).find((l) => l.kind === "open-failed")
+      const failed = lines<Line>(log).find((l) => l.kind === "open-failed" || l.kind === "uncaught")
 
       if (failed) throw new Error(`OAR did not open the session: ${JSON.stringify(failed.error)}`)
 
@@ -380,7 +400,7 @@ const launch = (p: Place, id: string, resume: boolean, message?: string) => {
   const input: LaunchInput = {
     projectDir: p.cwd,
     systemPrompt: "A trial session.",
-    provider: agent === "claude" ? null : "fake",
+    provider: agent === "pi" || agent === "opencode" ? "fake" : null,
     model: agent === "claude" ? null : "m",
     harnessSessionId: id,
     resume,
@@ -780,6 +800,8 @@ const points: Record<string, () => Promise<void>> = {
 }
 
 for (const [name, run] of Object.entries(points)) {
+  if (agent === "grok" && !["1", "2", "6"].includes(name)) continue
+
   try {
     await run()
   } catch (e) {
@@ -787,7 +809,7 @@ for (const [name, run] of Object.entries(points)) {
   }
 }
 
-for (const [name, screen] of Object.entries(screens)) console.log(`\n==== ${agent}: ${name}\n${screen}`)
+for (const [name, screen] of Object.entries(screens)) console.log(`\n==== ${agent}: ${name}\n${screen.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n")}`)
 fs.writeFileSync(path.join(out, `${agent}.json`), JSON.stringify({ results, costs, screens }, null, 2))
 fs.writeFileSync(path.join(out, `${agent}.requests.json`), JSON.stringify(model.asked, null, 2))
 

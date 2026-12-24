@@ -1,6 +1,6 @@
 import type { Runtime } from "@botiverse/oar"
 
-import { loadClaude, loadOpencode, runHost } from "./host.ts"
+import { loadClaude, loadGrok, loadOpencode, runHost } from "./host.ts"
 
 const at = process.argv.indexOf("oar-host")
 
@@ -9,6 +9,7 @@ else
   await runHost(process.argv.slice(at + 1), {
     claude: loadClaude,
     opencode: loadOpencode,
+    grok: loadGrok,
     pi: async (config) =>
       (await import("@botiverse/oar/runtimes/pi")).createPiRuntime({
         execution: "subprocess",

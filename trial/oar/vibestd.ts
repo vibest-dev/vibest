@@ -38,7 +38,7 @@ export const fakeVibestd = (home: string) => {
 
       if (route.endsWith("/ready")) return Response.json({ processId: 1 })
 
-      if (route === "/api/server/ping") return Response.json({ protocol: PROTOCOL, version: "0.0.0", kind: "local" })
+      if (route === "/api/server/ping") return Response.json({ protocol: PROTOCOL, version: "0.0.0" })
 
       if (route === "/api/inbox/wait") {
         if (offered) await Bun.sleep(25_000)

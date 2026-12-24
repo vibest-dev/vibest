@@ -43,7 +43,7 @@ export const openTerminal = (argv: ReadonlyArray<string>, options: { cwd: string
 
   const shows = (marker: string, ms = 60_000) =>
     until(`"${marker}" on the screen`, () => squeeze(read()).includes(squeeze(marker)), ms).catch((e: Error) => {
-      throw new Error(`${e.message}; exit ${child.exitCode}; its screen:\n${read().slice(-3000)}`)
+      throw new Error(`${e.message}; exit ${child.exitCode}; its screen:\n${read().replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").slice(-3000)}`)
     })
 
   return {
