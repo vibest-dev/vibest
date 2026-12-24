@@ -86,19 +86,19 @@ fn has_scheme(link: &str) -> bool {
     })
 }
 
-/// What a link leads to. Paths count only when they exist here; relative
+/// What a link leads to. Paths count only when they exist here, so never for a terminal on another machine; relative
 /// ones need the terminal's folder.
 pub fn resolve(link: &str, cwd: Option<&Path>, remote: bool) -> Option<Target> {
     if has_scheme(link) {
         let file = link.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"));
         return Some(if file { Target::File } else { Target::Url });
     }
-    is_file(link, cwd, remote).then_some(Target::File)
+    (!remote && is_file(link, cwd)).then_some(Target::File)
 }
 
-fn is_file(link: &str, cwd: Option<&Path>, remote: bool) -> bool {
+fn is_file(link: &str, cwd: Option<&Path>) -> bool {
     let Some(full) = expand_file(link, cwd) else { return false };
-    let bare = full.to_str().map(|full| without_suffix(full, !remote));
+    let bare = full.to_str().map(without_suffix);
     full.exists() || bare.is_some_and(|bare| Path::new(bare).exists())
 }
 
@@ -116,27 +116,20 @@ fn expand_file(link: &str, cwd: Option<&Path>) -> Option<PathBuf> {
 }
 
 // Plain paths may end in a period, diagnostic coordinates or a line range.
-fn without_suffix(path: &str, ranges: bool) -> &str {
+fn without_suffix(path: &str) -> &str {
     let bare = path.strip_suffix('.').unwrap_or(path);
-    if ranges {
-        if let Some((head, lines)) = bare.rsplit_once("#L")
-            && is_line_range(lines)
-        {
-            return head;
-        }
-        return without_colon_suffix(bare);
+    if let Some((head, lines)) = bare.rsplit_once("#L")
+        && is_line_range(lines)
+    {
+        return head;
     }
-    without_coordinates(bare)
-}
-
-fn without_colon_suffix(path: &str) -> &str {
-    if let Some((head, lines)) = path.rsplit_once(':')
+    if let Some((head, lines)) = bare.rsplit_once(':')
         && lines.contains('-')
         && is_line_range(lines)
     {
         return head;
     }
-    without_coordinates(path)
+    without_coordinates(bare)
 }
 
 fn without_coordinates(mut bare: &str) -> &str {
@@ -400,7 +393,9 @@ mod tests {
         for link in ["src/main.rs", "src/main.rs:42:7", "src/main.rs.", "src/.", "src/..", "$PWD/src/main.rs"] {
             assert_eq!(resolve(link, Some(&dir), false), Some(Target::File), "{link}");
         }
-        assert_eq!(resolve(dir.join("src/main.rs").to_str().unwrap(), None, false), Some(Target::File));
+        let whole = dir.join("src/main.rs");
+        assert_eq!(resolve(whole.to_str().unwrap(), None, false), Some(Target::File));
+        assert_eq!(resolve(whole.to_str().unwrap(), None, true), None);
         assert_eq!(resolve("src/gone.rs", Some(&dir), false), None);
         assert_eq!(resolve("src/main.rs", None, false), None);
         std::fs::remove_dir_all(dir).unwrap();
