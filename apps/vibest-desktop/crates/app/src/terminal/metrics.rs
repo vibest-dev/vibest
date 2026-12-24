@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn an_installed_font_has_its_own_tables() {
-        let head = ttf_parser::head::Table::parse(installed("Menlo", *b"head").unwrap());
+        let head = ttf_parser::head::Table::parse(installed("Courier New", *b"head").unwrap());
         assert_eq!(head.unwrap().units_per_em, 2048);
         assert!(installed("No such font", *b"head").is_none());
     }
