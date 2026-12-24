@@ -142,7 +142,7 @@ fn without_project(store: &Store, k: &Kit) -> El {
         );
     }
     if !state.note.is_empty() || is_reading(state, &List::Projects) {
-        return col();
+        return col().key("no-project");
     }
     let unread = unread_lines(state, &List::Projects);
     if !unread.is_empty() {
@@ -152,6 +152,7 @@ fn without_project(store: &Store, k: &Kit) -> El {
         app.run("project.add", tx);
     });
     col()
+        .key("no-project")
         .center()
         .gap(INLINE_GAP)
         .child(empty_state("No projects", "Add the folder you work in.", &p).h_fit())
