@@ -95,9 +95,13 @@ something done or copied pops in. With "Reduce motion" on in System Settings not
 
 Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
 upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
-open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
-its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
-time the page is shown, or that there is none.
+open the sessions that wait for you. Notes shows the project's `notes.md`, read again each time the page is shown, or
+that there is none.
+
+Agents shows the agents under the open conversation, each under the one that started it, the newest first. The chevron on
+a card folds those under it away; the card then says how many they are, and how many of them need you. "Show finished"
+under the list adds the quiet ones, which show without it while an agent under them is not finished. A card opens its
+session, over the page, and an issue on it leads to Issues.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
 matches and counts them, and enter and shift-enter walk them; the filter keeps some statuses. An issue opens the

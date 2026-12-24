@@ -10,10 +10,11 @@ use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle, Windo
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
+use vibest_desktop::live::Snapshot;
 use vibest_desktop::store::Store;
 use vibest_desktop::ui::overlay::peek;
 use vibest_state::groups::group_agents;
-use vibest_state::model::environment_place;
+use vibest_state::model::{Session, environment_place};
 use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_tabs::PanelTab;
 
@@ -300,6 +301,7 @@ fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestA
     click(cx, window, format!("project-{}", group.key));
     click(cx, window, tab(top));
     click(cx, window, "tab-agents");
+    click(cx, window, "agents-finished");
     click(cx, window, format!("agent-issue-{}-{issue_id}", agent.key()));
     cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Issues)));
     click(cx, window, "tab-agents");
@@ -398,6 +400,8 @@ fn agents_lists_those_under_the_open_conversation(cx: &mut TestAppContext) {
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click("tab-agents", cx);
+        window.render_frame(cx);
+        window.click("agents-finished", cx);
         for top in &group.tops {
             window.render_frame(cx);
             window.click(tab(top), cx);
@@ -411,6 +415,66 @@ fn agents_lists_those_under_the_open_conversation(cx: &mut TestAppContext) {
         }
     })
     .unwrap();
+}
+
+/// Helper B started the Reviewer and Helper A, and Helper A started Helper D, which waits for the person.
+fn helpers_of_helpers() -> Arc<Snapshot> {
+    let mut state = fixture("focus");
+    let sessions = &mut state["steps"][2]["lists"]["sessions"];
+    let ids = [0, 1].map(|at| sessions[at]["sessionId"].clone());
+    let [helper, lead] = ids;
+    sessions[0]["parentSessionId"] = lead;
+    sessions[3]["parentSessionId"] = helper;
+    snapshot_from(&state)
+}
+
+fn titled(snapshot: &Snapshot, title: &str) -> Session {
+    let mut sessions = snapshot.state.sessions.iter();
+    let of_project = |s: &&Session| s.session.project_id.as_str() == CARDS;
+    sessions
+        .find(|s| of_project(s) && s.session.title == title)
+        .unwrap()
+        .clone()
+}
+
+/// Opens Agents under Helper B.
+fn open_helpers(
+    cx: &mut TestAppContext,
+    vibestd: &FakeVibestd,
+    snapshot: Arc<Snapshot>,
+) -> (WindowHandle<Root>, Entity<Store>) {
+    let lead = titled(&snapshot, "Helper B");
+    let groups = groups_of(&snapshot);
+    let group = groups.iter().find(|group| group.sessions.contains(&lead)).unwrap();
+    let (window, store) = open_on(cx, vibestd, snapshot, no_start());
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(&lead));
+    click(cx, window, "tab-agents");
+    (window, store)
+}
+
+#[gpui_kit::test]
+fn agents_stand_under_the_one_that_started_them(cx: &mut TestAppContext) {
+    let snapshot = helpers_of_helpers();
+    let [helper, asks, finished] = ["Helper A", "Helper D", "Reviewer"].map(|title| titled(&snapshot, title));
+    let (window, _) = open_helpers(cx, &with_screens(&snapshot), snapshot);
+    let left = |cx: &mut TestAppContext, agent: &Session| {
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, _| {
+            let card = window.try_find(format!("agent-{}", agent.key()))?;
+            Some(card.bounds().left())
+        })
+        .unwrap()
+    };
+    assert!(left(cx, &helper).unwrap() < left(cx, &asks).unwrap());
+    assert_eq!(left(cx, &finished), None);
+    click(cx, window, "agents-finished");
+    assert_eq!(left(cx, &finished), left(cx, &helper));
+    click(cx, window, format!("agent-fold-{}", helper.key()));
+    assert_eq!(left(cx, &asks), None);
+    assert!(left(cx, &helper).is_some());
+    click(cx, window, format!("agent-fold-{}", helper.key()));
+    assert!(left(cx, &asks).is_some());
 }
 
 #[gpui_kit::test]
