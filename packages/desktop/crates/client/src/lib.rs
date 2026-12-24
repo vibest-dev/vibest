@@ -50,6 +50,7 @@ pub mod issue_links;
 pub mod live;
 pub mod model;
 pub mod notes;
+pub mod preview;
 pub mod saved;
 pub mod settings;
 pub mod sound;
