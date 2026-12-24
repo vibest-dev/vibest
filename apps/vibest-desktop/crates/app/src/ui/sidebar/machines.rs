@@ -2,10 +2,7 @@
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::{
-    AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    div,
-};
+use gpui_kit::{AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use vibest_state::machine_links::MachineLinkRow;
 
 use super::Sidebar;

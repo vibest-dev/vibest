@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use fake_core::FakeCore;
 use gpui_kit::base::Root;
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::{Theme, ThemeMode, WindowExt as _};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AppContext as _, Bounds, ClipboardItem, Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext,

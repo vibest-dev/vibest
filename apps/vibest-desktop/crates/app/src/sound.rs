@@ -30,8 +30,11 @@ fn file(sound: &str) -> PathBuf {
     }
 }
 
+/// Which of the person's sounds.
+pub type Which = fn(&Settings) -> &str;
+
 /// Plays one of the person's sounds, and the usual one in place of a file that is gone or cannot be played.
-pub fn play(which: fn(&Settings) -> &str, cx: &App) {
+pub fn play(which: Which, cx: &App) {
     let usual = Settings::default();
     let files = [which(settings::get(cx)), which(&usual)].map(file);
     std::thread::spawn(move || {

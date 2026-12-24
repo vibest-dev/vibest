@@ -52,14 +52,16 @@ pub type Env = fn(&str) -> Option<String>;
 /// Runs a line in the person's shell on this computer, or says what stood in the way. Blocks until it has ended.
 pub type Shell = fn(&str) -> Result<(), String>;
 
+/// How the last try to reach each core ended, by its socket.
+type Tries = HashMap<PathBuf, Result<Arc<Core>, Refusal>>;
+
 /// The window's connections to herdr-core, one for each socket.
 #[derive(Clone)]
 pub struct Cores {
     env: Env,
     /// None runs nothing: a played fixture and the tests.
     shell: Option<Shell>,
-    /// How the last try ended.
-    open: Arc<Mutex<HashMap<PathBuf, Result<Arc<Core>, Refusal>>>>,
+    open: Arc<Mutex<Tries>>,
 }
 
 impl Cores {

@@ -68,7 +68,7 @@ fn tell(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut W
     let looking: Vec<&str> = looking.map(|(_, pane)| pane).collect();
     let news = news(before, after, &looking);
     let settings = settings::get(cx);
-    let sounds: [(News, fn(&Settings) -> &str); 2] = [
+    let sounds: [(News, sound::Which); 2] = [
         (News::NeedsYou, |settings| &settings.sound_needs_you),
         (News::Finished, |settings| &settings.sound_finished),
     ];
