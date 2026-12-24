@@ -1,0 +1,49 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Which branch?",
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "after": {
+    "GET /api/session/ses_00000000001fFixtureFixture": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000029FixtureFixture",
+            "status": "blocked",
+            "git": null
+          }
+        },
+        "eventId": "evt_0000000000f12FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"message-00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")",
+    "any(.elements[]; .text == \"Runner needs you\")"
+  ]
+}

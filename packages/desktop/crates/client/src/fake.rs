@@ -4,12 +4,18 @@
 //! (`--fixture`) plays a state fixture (packages/state/fixtures/*.json) through it.
 
 use std::collections::{HashMap, VecDeque};
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use bytes::Bytes;
+use http_body::{Body, Frame};
+use http_body_util::channel::{Channel, Sender};
 use http_body_util::{BodyExt, Full};
 use serde_json::{Map, Value, json};
 use vibest_api::{Client, Error, Request, Response, Sending, Transport};
+
+/// How many times something is sent on an open stream before it is read.
+const WAITING: usize = 64;
 
 /// What one subscription to the events answers.
 #[derive(Clone, Debug)]
@@ -32,6 +38,10 @@ pub struct FakeData {
     /// What a call without an answer of its own gets: fixture mode refuses it. In a test it is None, and such a call
     /// fails the test.
     pub otherwise: Option<Value>,
+    /// The events that a call brings on the open stream, by the same keys as `answers`.
+    pub after: HashMap<String, Vec<Value>>,
+    /// The stream that is open now.
+    stream: Option<Sender<Bytes>>,
     /// Every request, in order.
     pub requests: Vec<Request>,
 }
@@ -58,22 +68,21 @@ pub fn page(rows: &Value) -> Value {
     json!({ "data": rows, "cursor": {} })
 }
 
-fn response(status: u16, text: String, open: bool) -> Response {
-    let text = Full::new(Bytes::from(text));
-    let body = match open {
-        true => text
-            .with_trailers(std::future::pending())
-            .map_err(|never| match never {})
-            .boxed_unsync(),
-        false => text.map_err(|never| match never {}).boxed_unsync(),
-    };
+fn response(status: u16, body: impl Body<Data = Bytes, Error = Infallible> + Send + 'static) -> Response {
+    let body = body.map_err(|never| match never {}).boxed_unsync();
     Response { status, body }
+}
+
+/// Events as they stand on the stream.
+fn written(events: &[Value]) -> Frame<Bytes> {
+    let events: String = events.iter().map(|event| format!("data: {event}\n\n")).collect();
+    Frame::data(events.into())
 }
 
 fn answer(value: &Value) -> Response {
     let status = if value["_tag"].is_string() { 409 } else { 200 };
     let text = value.as_str().map_or_else(|| value.to_string(), String::from);
-    response(status, text, false)
+    response(status, Full::new(Bytes::from(text)))
 }
 
 impl FakeData {
@@ -91,17 +100,23 @@ impl FakeData {
         if route == "GET /api/event" {
             return match self.streams.pop_front() {
                 Some(Stream::Events { events, open }) => {
-                    let text = events.iter().map(|event| format!("data: {event}\n\n")).collect();
-                    Ok(response(200, text, open))
+                    let (mut stream, body) = Channel::new(WAITING);
+                    stream.try_send(written(&events)).ok();
+                    self.stream = open.then_some(stream);
+                    Ok(response(200, body))
                 }
                 Some(Stream::Refused(error)) => Ok(answer(&error)),
                 None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
             };
         }
         let asked = format!("{} {}", request.method, request.path);
-        let known = [&asked, &project, &environment, &route]
-            .into_iter()
-            .find_map(|key| self.answers.get(key));
+        let calls = [&asked, &project, &environment, &route];
+        if let Some(events) = calls.iter().find_map(|call| self.after.get(*call))
+            && let Some(stream) = &mut self.stream
+        {
+            stream.try_send(written(events)).ok();
+        }
+        let known = calls.iter().find_map(|call| self.answers.get(*call));
         match known.or(self.otherwise.as_ref()) {
             Some(known) => Ok(answer(known)),
             None => panic!(
@@ -200,6 +215,8 @@ impl FakeVibestd {
         for (key, value) in fixture["answers"].as_object().into_iter().flatten() {
             answers.insert(key.clone(), value.clone());
         }
+        let after = fixture["after"].as_object().into_iter().flatten();
+        let after = after.map(|(call, events)| (call.clone(), events.as_array().cloned().unwrap_or_default()));
         let streams = match events.is_empty() {
             true => VecDeque::new(),
             false => VecDeque::from([Stream::Events { events, open: true }]),
@@ -207,6 +224,7 @@ impl FakeVibestd {
         Self(Arc::new(Mutex::new(FakeData {
             streams,
             answers,
+            after: after.collect(),
             ..FakeData::default()
         })))
     }
@@ -264,6 +282,27 @@ mod tests {
         let vibestd = FakeVibestd::default();
         let client = vibestd.client();
         drop(tokio::spawn(async move { client.harness_list(&Target::default()).await }).await);
+    }
+
+    #[tokio::test]
+    async fn what_a_call_changes_comes_on_the_open_stream() {
+        let connected = |stream: &str| {
+            json!({
+                "type": "server.connected", "data": { "stream": stream }, "createdAt": 1,
+                "eventId": "evt_000000000001FixtureFixture",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+            })
+        };
+        let vibestd = FakeVibestd::from_state_fixture(&json!({
+            "steps": [{ "event": connected("first") }],
+            "answers": { "GET /api/harness": page(&json!([])) },
+            "after": { "GET /api/harness": [connected("second")] },
+        }));
+        let client = vibestd.client();
+        let mut events = client.event_subscribe().await.unwrap();
+        assert_eq!(json!(events.next().await.unwrap().unwrap())["data"]["stream"], "first");
+        client.harness_list(&Target::default()).await.unwrap();
+        assert_eq!(json!(events.next().await.unwrap().unwrap())["data"]["stream"], "second");
     }
 
     #[test]

@@ -31,6 +31,7 @@ for file; do
     settings: ((.[0].settings // {}) + (.[1].settings // {})),
     programs: ((.[1].programs // []) + (.[0].programs // [])),
     answers: ((.[0].answers // {}) + (.[1].answers // {})),
+    after: ((.[0].after // {}) + (.[1].after // {})),
     terminals: ((.[0].terminals // {}) + (.[1].terminals // {}))
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")

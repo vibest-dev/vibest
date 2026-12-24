@@ -379,6 +379,7 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]
@@ -2252,6 +2253,7 @@ version = "0.0.0"
 dependencies = [
  "base64",
  "bytes",
+ "http-body",
  "http-body-util",
  "notify",
  "rune",
