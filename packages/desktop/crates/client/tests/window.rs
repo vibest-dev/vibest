@@ -7,7 +7,7 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -17,6 +17,7 @@ use tokio::sync::Notify;
 use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::changes_page::ChangesPage;
+use vibest_client::checkout::Checkout;
 use vibest_client::cores::Cores;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
@@ -193,6 +194,37 @@ async fn the_window_comes_back_as_it_was() {
     assert_eq!(after.page(), &Page::Project(last));
     assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
     assert_eq!(after.saved(), before.saved());
+}
+
+#[tokio::test]
+async fn a_hidden_window_reads_nothing() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    let exec = Exec::fake(move |command| {
+        if command.argv.iter().any(|word| word == "status") {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        Output {
+            code: Some(0),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_item(PanelItem::Tab(PanelTab::Overview), true);
+    store.set_visible(false);
+    let mut checkout = Checkout::default();
+    checkout.poll(&store);
+    assert!(!checkout.has_news(&store));
+    assert_eq!(asked.load(Ordering::Relaxed), 0);
+    store.set_visible(true);
+    until(&woken, || {
+        checkout.poll(&store);
+        checkout.said(&store).is_some()
+    })
+    .await;
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

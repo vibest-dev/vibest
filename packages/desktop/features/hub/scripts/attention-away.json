@@ -1,0 +1,39 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "answers": {
+    "GET /api/environment": {
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "guests": [],
+      "cursor": {},
+      "data": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "unreachable",
+          "why": "mac-mini does not answer"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-att_000000000023FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"mac-mini is disconnected. Answer when it is back.\")",
+    "all(.elements[]; .key != \"resolve-att_000000000023FixtureFixture\")",
+    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\")"
+  ]
+}

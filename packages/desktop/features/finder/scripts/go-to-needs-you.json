@@ -1,0 +1,15 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    }
+  ],
+  "expect": [
+    "[.elements[].key // \"\" | select(startswith(\"choices-option-session:\"))][0] == \"choices-option-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\"",
+    "any(.elements[]; .key == \"choices-option-session.new\")"
+  ]
+}
