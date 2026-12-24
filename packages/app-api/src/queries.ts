@@ -9,6 +9,8 @@ export const attentionKey = (environmentId: string, projectId: string) =>
 
 export const automationsKey = (environmentId: string) => ["automations", environmentId] as const
 
+export const usageKey = (environmentId: string) => ["usage", environmentId] as const
+
 export const issueKey = (environmentId: string, issueId: string) => ["issue", environmentId, issueId] as const
 
 export const sessionKey = (environmentId: string, sessionId: string) => ["session", environmentId, sessionId] as const
@@ -38,6 +40,7 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
+        void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
 
         return
       case "attention.updated": {
@@ -70,6 +73,7 @@ export const invalidateFor =
         return
       case "session.updated":
         void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.session.sessionId) })
+        void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
 
         return
       case "session.removed":

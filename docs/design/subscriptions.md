@@ -17,22 +17,21 @@ The shape is [`Subscription`](../../packages/schema/src/subscription.ts); an ada
   that is fine when a harness offers none. An API-key login has none; such an Agent only learns of a limit when
   its execution fails (failure kind `limit`, no reset time).
 - vibestd **polls** the adapters, which needs no running agent. A builtin plugin may also **report** a row's limits
-  (`subscription.report`); none does today. A user plugin cannot.
-- vibestd keeps the rows in memory, one per `(harness, provider)`. It polls as it starts, or at the
+  (`subscription.report`), and the limits an `executionEnd` returns are reported the same way (Claude Code). A user plugin cannot.
+- vibestd keeps the rows in memory, one per `(harness, provider)`, and leaves out a window whose reset has passed. It polls as it starts, or at the
   first read once a harness is registered. A read a minute or more after the last poll began starts the next one in the
   background, one at a time. Routing takes the stored rows at once; `experimental.usage.list` waits up to 10 s, for the
   first poll only. Nothing polls while nobody reads. A CLI
   read runs with stdin closed and stderr discarded, for at most 10 s. A defect in a poll is not a failed read either:
   the row stays, and its message carries no token.
-- vibest does not read a harness credential file or keychain item, and it does not call a usage API. Claude reports a login and no usage
-  limits.
+- vibest does not read a harness credential file or keychain item, and it does not call a usage API.
 
 ## Claude Code
 
-|       | Source                                                                                                                                              | Fields                                                                                                                                        | Freshness                       |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Login | `claude auth status --json` (`--json` is the default)                                                                                               | `loggedIn`, `authMethod` (`claude.ai`), `apiProvider` (`firstParty`), `subscriptionType` (`max`); also `email`, `orgId`, `orgName` (not kept) | live, local, no network, ~0.5 s |
-| Usage | none. vibest does not read Claude's OAuth token, `~/.claude/.credentials.json`, or the Anthropic usage API. `limits` stays `[]` (unknown, not full) | —                                                                                                                                             | —                               |
+|       | Source                                                                                                                                                                                                                                                                                                                               | Fields                                                                                                                                        | Freshness                             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Login | `claude auth status --json` (`--json` is the default)                                                                                                                                                                                                                                                                                | `loggedIn`, `authMethod` (`claude.ai`), `apiProvider` (`firstParty`), `subscriptionType` (`max`); also `email`, `orgId`, `orgName` (not kept) | live, local, no network, ~0.5 s       |
+| Usage | Claude Code's mod API: `$.session.usage()`, which vibest's Claude integration reads at the end of each main turn and sends with the execution end. A poll of the login keeps these limits while the account is a subscription. vibest does not read Claude's OAuth token, `~/.claude/.credentials.json`, or the Anthropic usage API. | `rateLimits`: `kind` (`five_hour`, `seven_day`), `percentUsed`, `resetsAt`                                                                    | the last API response of that session |
 
 Failure modes: not signed in (`loggedIn: false`); API key, `apiKeyHelper`, Bedrock or Vertex (`authMethod` other
 than `claude.ai` is an API-key login, with no windows). A failed `claude auth status` keeps the last row.
