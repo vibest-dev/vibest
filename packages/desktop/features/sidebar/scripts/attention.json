@@ -1,7 +1,7 @@
 {
   "fixture": "../state/fixtures/attention.json",
   "answers": {
-    "GET /api/automation": {
+    "GET /api/automation 00000000-0000-4000-8000-000000000001": {
       "data": [
         {
           "automationId": "aut_000000000001FixtureFixture",
