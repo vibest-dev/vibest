@@ -1,4 +1,5 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query"
+import type { Subscription } from "@vibest/schema/subscription"
 import {
   type AgentCard,
   agentCards,
@@ -18,7 +19,7 @@ import { useMemo } from "react"
 
 import type { VibestAutomation } from "./api.ts"
 import { useApp, useLive } from "./context.ts"
-import { attentionKey, automationsKey, issuesKey } from "./queries.ts"
+import { attentionKey, automationsKey, issuesKey, usageKey } from "./queries.ts"
 
 export const useGroups = (): readonly ProjectGroup[] => {
   const state = useLive((s) => s)
@@ -266,6 +267,29 @@ export const useAutomations = (): { readonly loading: boolean; readonly automati
       loading: results.some((r) => r.isPending),
       automations: results.flatMap((r) => r.data ?? []),
     }),
+  })
+}
+
+export interface PlacedUsage extends Subscription {
+  readonly environmentId: string
+  readonly machine: string | null
+}
+
+export const useUsage = (): readonly PlacedUsage[] => {
+  const { api } = useApp()
+  const machines = [...new Map(useGroups().flatMap((g) => g.members.map((m) => [m.environmentId, m.label] as const)))]
+
+  return useQueries({
+    queries: machines.map(([environmentId]) => ({
+      queryKey: usageKey(environmentId),
+      queryFn: () => api.usage(environmentId),
+    })),
+    combine: (results) =>
+      machines.flatMap(([environmentId, machine], i) =>
+        (results[i]?.data ?? [])
+          .filter((usage) => usage.limits.length > 0)
+          .map((usage) => ({ ...usage, environmentId, machine })),
+      ),
   })
 }
 
