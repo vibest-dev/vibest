@@ -1,10 +1,17 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/icons/programs.rs at 03220b032; changed: Rune's icons.
+//!
 //! The programs people run in a terminal, and the way from a command line to a row.
 
-use super::{ROWS, Row, find, row};
+use rune::Icon;
+
+use super::{ROWS, Row, find, row, row_of};
 
 macro_rules! glyph {
     ($file:literal) => {
-        include_bytes!(concat!("../../assets/programs/", $file, ".svg"))
+        Icon::svg(
+            concat!("programs/", $file),
+            include_str!(concat!("../../assets/apps/programs/", $file, ".svg")),
+        )
     };
 }
 
@@ -33,7 +40,7 @@ const INTERPRETERS: &[&str] = &[
     "sudo", "nice", "time", "watch", "nodemon",
 ];
 
-/// In the colours of herdr-app (defaults/programs.json): a brand's own, else a dark card.
+/// In a brand's own colour, else on a dark card.
 #[rustfmt::skip]
 pub static PROGRAMS: [Row; 107] = [
     row("pig", "PiG", &[], glyph!("pig"), "#1c1d21", "#ffffff"),
@@ -145,11 +152,6 @@ pub static PROGRAMS: [Row; 107] = [
     row("pacman", "pacman", &["yay", "paru"], glyph!("pacman"), "#1793d1", "#ffffff"),
 ];
 
-/// A row that is there: the shell's, and the one of a program without a row.
-fn own(id: &str) -> &'static Row {
-    find(id).expect(id)
-}
-
 /// The name a command is known by: its file, without the dash of a login shell.
 fn name_of(command: &str) -> &str {
     let file = command.rsplit('/').next().unwrap_or(command);
@@ -180,7 +182,7 @@ fn script(word: &str) -> Option<&'static Row> {
 /// What a terminal runs, by the command line of its foreground process.
 pub fn program(argv: &[String]) -> &'static Row {
     let [command, args @ ..] = argv else {
-        return own("shell");
+        return row_of("shell");
     };
     let command = name_of(command);
     if has(SHELLS, command) {
@@ -194,7 +196,7 @@ pub fn program(argv: &[String]) -> &'static Row {
             {
                 program(started)
             }
-            _ => own("shell"),
+            _ => row_of("shell"),
         };
     }
     let started = match has(INTERPRETERS, command) {
@@ -204,5 +206,5 @@ pub fn program(argv: &[String]) -> &'static Row {
             .find_map(|word| script(word)),
         false => None,
     };
-    started.or_else(|| find(command)).unwrap_or_else(|| own("program"))
+    started.or_else(|| find(command)).unwrap_or_else(|| row_of("program"))
 }

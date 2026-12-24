@@ -10,6 +10,7 @@ use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
 
+use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
 use crate::dialog;
 use crate::feedback::copy_button;
 use crate::icons;
@@ -19,7 +20,8 @@ use crate::parts::{
     solid, status_icon, status_word,
 };
 use crate::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, META, META_MEDIUM, ROW_HEIGHT, TITLE,
+    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM,
+    ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 
@@ -60,6 +62,7 @@ pub const STORIES: &[Story] = &[
     ("menu", |app| show(app, menu)),
     ("list", |app| show(app, list)),
     ("marks", |app| show(app, marks)),
+    ("apps", |app| show(app, app_icons)),
     ("text", |app| show(app, words)),
     ("empty", |app| {
         show(app, |_, cx, _| {
@@ -340,6 +343,44 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
         group("Folds", &k, vec![chevron(false, &p), chevron(true, &p)]),
         group("Waiting", &k, vec![Loader::new().build(&k)]),
+    ])
+}
+
+fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let badge = |state, waits| {
+        Some(Badge {
+            state,
+            ring: p.background,
+            waits,
+        })
+    };
+    let stack = |names: &[&str], badge| {
+        let cards: Vec<apps::Card> = names.iter().map(|name| (name.to_string(), row_of(name))).collect();
+        apps::stack(&cards, 32.0, badge, &k)
+    };
+    let programs = PROGRAMS.chunks(18).map(|part| {
+        let tiles = part.iter().map(|app| apps::tile(app, 24.0, None, &k));
+        row().gap(INLINE_GAP).children(tiles)
+    });
+    page(vec![
+        group(
+            "Harnesses",
+            &k,
+            ROWS.iter().map(|app| apps::tile(app, 32.0, None, &k)).collect(),
+        ),
+        group("Programs", &k, vec![col().gap(INLINE_GAP).children(programs)]),
+        group(
+            "The programs of a tab, and its state",
+            &k,
+            vec![
+                stack(&["claude"], badge(p.working, false)),
+                stack(&["claude", "vim"], badge(p.blocked, true)),
+                stack(&["vite", "shell", "claude", "psql"], None),
+            ],
+        ),
+        group("In a row", &k, vec![apps::tile(row_of("codex"), INLINE_ICON, None, &k)]),
     ])
 }
 
