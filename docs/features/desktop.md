@@ -152,8 +152,7 @@ A page each for the look, the keyboard, the alerts and the machines. A change sh
 restart. The files are in `desktop` in the vibest home, are read again when you change them, and hold only what differs
 from the usual:
 
-- `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks, how helpers start in
-  Agents, and sounds.
+- `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
 - `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
   in the terminal.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
