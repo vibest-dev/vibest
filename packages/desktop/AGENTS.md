@@ -45,6 +45,11 @@ pub fn register(app: &mut Builder) {
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
+- What the window shows is `app[&STORE]` of `crates/client`, and the person's settings and themes are `app[&FILES]`.
+  `apps/desktop/src/shell` polls both, tells what did not work, and has the look, the keys, the menu bar and `state.json`
+  follow them. A feature only reads them and calls their methods.
+- The first bar of a page (`shell/view.rs`) is made by the shell, which knows about the traffic lights and the hidden
+  sidebar. It hands it to the feature that draws the page, which puts its own buttons in it.
 
 ## Drawing with `crates/ui`
 
@@ -122,7 +127,7 @@ which `apps/desktop` gives to Rune. `cargo run -- --scene buttons --theme dark` 
 ## Scripts
 
 What a person can do on a page has a script beside the feature, `features/<name>/scripts/<what>.json`, which plays without a
-window, on Linux too. `bash scripts/play.sh <file>` plays one; [`apps/desktop/scripts/fixture.json`](apps/desktop/scripts/fixture.json) is the
+window, on Linux too. `bash scripts/play.sh <file>` plays one; [`apps/desktop/scripts/panel.json`](apps/desktop/scripts/panel.json) is the
 shortest.
 
 ```json
@@ -131,14 +136,15 @@ shortest.
   "events": [
     { "t": 0.1, "type": "tap", "key": "issues-search" },
     { "t": 0.3, "type": "type", "text": "tabs" },
-    { "t": 0.6, "type": "key", "name": "enter" }
+    { "t": 0.6, "type": "key", "name": "Enter" }
   ],
   "expect": ["any(.elements[]; .key == \"issue-I-7\" and .focused)"]
 }
 ```
 
 - `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
-  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
+  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays. A key with a name is written
+  `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true, and Rune may
   have no `warnings` in it, such as text that runs past its box. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.

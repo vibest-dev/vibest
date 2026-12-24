@@ -1,0 +1,94 @@
+//! Work off the window's thread. The window never waits: it starts a job, is woken when the job has ended, and takes what
+//! the job found on its next tick.
+
+use std::sync::Arc;
+
+use tokio::runtime::Handle;
+use tokio::sync::oneshot;
+use tokio::task::AbortHandle;
+
+/// Wakes the window from any thread. Rune's `Waker` is one.
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
+/// Cheap to clone. Its jobs run where vibestd is watched.
+#[derive(Clone)]
+pub struct Work {
+    runtime: Handle,
+    wake: Wake,
+}
+
+impl Work {
+    pub fn new(runtime: Handle, wake: Wake) -> Self {
+        Self { runtime, wake }
+    }
+
+    /// Starts work that ends with what it found, such as a call of `vibest_api::Client` or a program of `Exec`.
+    pub fn start<T: Send + 'static>(&self, work: impl Future<Output = T> + Send + 'static) -> Job<T> {
+        let (done, answer) = oneshot::channel();
+        let wake = self.wake.clone();
+        let task = self.runtime.spawn(async move {
+            if done.send(work.await).is_ok() {
+                wake();
+            }
+        });
+        Job {
+            answer,
+            task: Some(task.abort_handle()),
+        }
+    }
+
+    pub(crate) fn wake(&self) -> Wake {
+        self.wake.clone()
+    }
+
+    /// Starts work that goes on by itself and wakes the window when it has something to say.
+    pub(crate) fn follow(&self, work: impl FnOnce(Wake) -> BoxedWork) {
+        drop(self.runtime.spawn(work(self.wake.clone())));
+    }
+}
+
+type BoxedWork = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// Work that was started, for the one who waits for its answer. Dropped, it stops, unless its maker says otherwise.
+#[must_use = "a job may stop when it is dropped; see detach"]
+pub struct Job<T> {
+    answer: oneshot::Receiver<T>,
+    task: Option<AbortHandle>,
+}
+
+impl<T> Job<T> {
+    /// A job that nothing stops, and where its answer goes.
+    pub(crate) fn answered() -> (oneshot::Sender<T>, Self) {
+        let (done, answer) = oneshot::channel();
+        (done, Self { answer, task: None })
+    }
+
+    /// Whether `take` gives something. A slot is read for this and changed only then.
+    pub fn is_ready(&self) -> bool {
+        !self.answer.is_empty()
+    }
+
+    /// What the work found, once: None while it runs, and after it was taken.
+    pub fn take(&mut self) -> Option<T> {
+        self.answer.try_recv().ok()
+    }
+
+    /// Lets the work go on to its end, and what it finds go.
+    pub fn detach(mut self) {
+        self.task = None;
+    }
+}
+
+impl<T> Drop for Job<T> {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+
+/// Runs what blocks its thread on one that may be blocked.
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.unwrap_or_else(|error| std::panic::resume_unwind(error.into_panic()))
+}

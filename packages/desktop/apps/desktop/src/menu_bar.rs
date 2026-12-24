@@ -10,24 +10,31 @@ use rune::{AppHandle, MenuItem, Shortcut, Tx};
 use vibest_kernel::{App, Builder, Slot};
 
 const LINE: &str = "";
+/// Where the app's own menu has Quit, after the item that shows the other apps again.
+const QUIT: &str = "quit";
 
 /// The commands of each menu. The menu without a title is the app's own.
 const MENUS: &[(&str, &[&str])] = &[
     ("", &["settings.open"]),
+    (QUIT, &[LINE, "app.restart"]),
     (
         "File",
         &[
             "session.new",
+            "tab.new-terminal",
+            "project.add",
             LINE,
             "pane.split-right",
             "pane.split-down",
             LINE,
             "tab.rename",
+            "pane.rename",
             LINE,
             "pane.close",
             "tab.close",
         ],
     ),
+    ("Edit", &[LINE, "terminal.find"]),
     (
         "View",
         &[
@@ -42,7 +49,23 @@ const MENUS: &[(&str, &[&str])] = &[
             "palette.open",
         ],
     ),
-    ("Window", &["go-to.open", "tab.next", "tab.previous", "project.switch"]),
+    (
+        "Window",
+        &[
+            LINE,
+            "go-to.open",
+            "go-to.needs-you",
+            "tab.next",
+            "tab.previous",
+            LINE,
+            "project.next",
+            "project.previous",
+            "project.switch",
+            LINE,
+            "agent.next",
+            "agent.previous",
+        ],
+    ),
     ("Help", &["shortcuts.open"]),
 ];
 
@@ -124,6 +147,7 @@ fn menu_item(item: &Item) -> MenuItem<App> {
     };
     let shown = match item.menu {
         "" => shown,
+        QUIT => shown.after("unhideAllApplications:"),
         menu => shown.menu(menu),
     };
     match &item.key {

@@ -1,0 +1,184 @@
+//! From apps/vibest-desktop/crates/app/src/ui/live_terminal.rs and herdr_core.rs; changed: without their views, over the
+//! connections of vibest-terminal, and what helps is a job.
+//!
+//! herdr-core on this computer for all but the terminals themselves: where a session's terminal is, what a person does
+//! when there is no core, and calls. They install it, start it or update it.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::Value;
+use vibest_api::types::SessionInfo;
+pub use vibest_terminal::cores::Refusal;
+use vibest_terminal::cores::{Cores as Connections, Env, INSTALL, START, UPDATE};
+use vibest_terminal::hc::Core;
+use vibest_terminal::place::{Place, Unreachable, place};
+
+use crate::work::{Job, Work, blocking};
+
+/// What helps when no herdr-core answers, or one that is too old.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fix {
+    Install,
+    Start,
+    Update,
+}
+
+impl Fix {
+    /// What helps against a refusal.
+    pub fn of(refusal: &Refusal) -> Option<Self> {
+        let all = [Self::Install, Self::Start, Self::Update];
+        all.into_iter().find(|fix| refusal.fix == Some(fix.line()))
+    }
+
+    /// The command that does it.
+    pub fn line(self) -> &'static str {
+        match self {
+            Self::Install => INSTALL,
+            Self::Start => START,
+            Self::Update => UPDATE,
+        }
+    }
+
+    /// The words on its button.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Install => "Install",
+            Self::Start => "Start",
+            Self::Update => "Update",
+        }
+    }
+
+    /// What to say while it is done.
+    pub fn doing(self) -> &'static str {
+        match self {
+            Self::Install => "Installing herdr-core…",
+            Self::Start => "Starting herdr-core…",
+            Self::Update => "Updating herdr-core. Its terminals keep running.",
+        }
+    }
+}
+
+/// Runs a line in the person's shell on this computer, or says what stood in the way. Blocks until it has ended.
+pub type Shell = fn(&str) -> Result<(), String>;
+
+#[derive(Clone)]
+pub struct Cores {
+    env: Env,
+    /// None runs nothing: a played fixture and the tests.
+    shell: Option<Shell>,
+    connections: Connections,
+}
+
+impl Cores {
+    /// `env` says where the default core listens.
+    pub fn new(env: Env) -> Self {
+        Self {
+            env,
+            shell: None,
+            connections: Connections::new(env),
+        }
+    }
+
+    /// Lets the person install, start and update the core from the window.
+    pub fn with_shell(self, shell: Shell) -> Self {
+        Self {
+            shell: Some(shell),
+            ..self
+        }
+    }
+
+    /// Whether the window runs what helps, or only shows the command.
+    pub fn can_fix(&self) -> bool {
+        self.shell.is_some()
+    }
+
+    /// Does what helps, and answers which version runs then, or what stood in the way. None where the window runs
+    /// nothing. The terminals look for their core themselves.
+    pub fn fix(&self, fix: Fix, work: &Work) -> Option<Job<Result<String, String>>> {
+        let (cores, shell) = (self.clone(), self.shell?);
+        Some(work.start(async move {
+            blocking(move || {
+                shell(fix.line())?;
+                match fix {
+                    Fix::Install => shell(Fix::Start.line()),
+                    Fix::Start | Fix::Update => Ok(()),
+                }
+            })
+            .await?;
+            cores.version().await.map_err(|refusal| refusal.why)
+        }))
+    }
+
+    /// The version of the core of this computer, or why there is none. It has a connection of its own: the open ones can
+    /// still be those of the core before an update.
+    pub async fn version(&self) -> Result<String, Refusal> {
+        let own = Connections::new(self.env);
+        let core = blocking(move || own.local()).await?;
+        Ok(core.hello["version"].as_str().unwrap_or_default().into())
+    }
+
+    /// The connections, for terminals to attach through.
+    pub fn connections(&self) -> &Connections {
+        &self.connections
+    }
+
+    /// The person's home folder; None where their own files are left alone.
+    pub fn home(&self) -> Option<PathBuf> {
+        (self.env)("HOME").map(PathBuf::from)
+    }
+
+    /// Where a session's terminal is, or why this window cannot show it; None while the session has none.
+    pub fn place(&self, session: &SessionInfo) -> Option<Result<Place, String>> {
+        let terminal = session.terminal.as_ref()?;
+        let target = terminal
+            .target
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        let found = place(&terminal.runtime, terminal.environment_id.is_some(), &target, self.env);
+        Some(found.map_err(out_of_reach))
+    }
+
+    /// Where the core of this computer has a terminal.
+    pub fn at(&self, address: &str) -> Place {
+        self.connections.at(address)
+    }
+
+    /// The core of this computer, connecting when there is no connection yet. Blocks.
+    pub(crate) fn local(&self) -> Result<Arc<Core>, Refusal> {
+        self.connections.local()
+    }
+
+    /// Asks the core of this computer.
+    pub async fn ask(&self, method: &'static str, params: Value) -> Result<Value, Refusal> {
+        let cores = self.clone();
+        blocking(move || {
+            let answer = cores.local()?.call(method, params);
+            answer.map_err(|error| Refusal::from(error.root_cause().to_string()))
+        })
+        .await
+    }
+}
+
+fn out_of_reach(why: Unreachable) -> String {
+    match why {
+        Unreachable::Runtime(runtime) => {
+            format!("Live terminal needs herdr-core; this session runs in {runtime}.")
+        }
+        Unreachable::OtherEnvironment => "This session's terminal is on another machine.".into(),
+        Unreachable::NoAddress => "herdr-core has no address for this session's terminal.".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_computer_without_a_core_is_offered_to_install_one() {
+        let nowhere = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/herdr-core/default.sock".into()));
+        let refusal = nowhere.local().err().expect("no core is there");
+        assert_eq!(Fix::of(&refusal), Some(Fix::Install));
+    }
+}

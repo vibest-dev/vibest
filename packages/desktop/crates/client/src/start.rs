@@ -1,0 +1,134 @@
+//! From apps/vibest-desktop/crates/app/src/main.rs; changed: without the window, and what cannot start says why.
+//!
+//! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
+//! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, and
+//! its `terminals` are what the programs in them wrote, by address.
+
+use std::fs::File;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use tokio::sync::Notify;
+use vibest_api::{Client, Socket};
+
+use crate::cores::Cores;
+use crate::exec::Exec;
+use crate::fake::{self, FakeVibestd};
+use crate::live::{Live, RETRY, now};
+use crate::saved::{self, Saved};
+use crate::settings::files::Files;
+use crate::store::Store;
+use crate::work::{Wake, Work};
+
+/// What the window is made of. A fixture leaves the person's own files alone.
+pub struct Started {
+    /// The window as it was when the app was closed.
+    pub store: Store,
+    /// Where the window was; None at the first start.
+    pub place: Option<saved::Place>,
+    /// Keeps state.json from now on.
+    pub keeper: Option<saved::Keeper>,
+    /// The settings, the keys and the themes.
+    pub files: Files,
+    /// Starts vibest on this computer.
+    pub start_vibest: Arc<dyn Fn() + Send + Sync>,
+}
+
+/// `wake` is called from other threads when `Store::poll` or a job has something new. The text of an error is for the
+/// person who started the app.
+pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
+    let fixture = fixture.map(read).transpose()?;
+    // A fixture names terminals and folders that are not on this machine.
+    let played = fixture.is_some();
+    let cores = match played {
+        true => Cores::new(|_| None),
+        false => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
+    };
+    let exec = match &fixture {
+        Some(fixture) => Exec::played(&fixture["programs"]),
+        None => Exec::core(cores.clone()),
+    };
+    let recorded = fixture
+        .as_ref()
+        .map(|fixture| serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+    let runtime = runtime.map_err(|error| error.to_string())?;
+    let client = match fixture {
+        Some(fixture) => {
+            let vibestd = FakeVibestd::from_state_fixture(&fixture);
+            vibestd.data().otherwise = Some(json!({
+                "_tag": "NoAnswer",
+                "message": "The fixture has no answer to this.",
+            }));
+            vibestd.client()
+        }
+        None => {
+            let path = Socket::default_path().ok_or("Neither HOME nor VIBEST_HOME is set.")?;
+            Client::new(Socket::new(path, runtime.handle().clone()))
+        }
+    };
+    let again = Arc::new(Notify::new());
+    let (live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
+    let work = Work::new(runtime.handle().clone(), wake);
+    std::thread::spawn(move || runtime.block_on(live.run()));
+    let folder = saved::folder().filter(|_| !played);
+    let state = folder.as_ref().map(|folder| folder.join("state.json"));
+    let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
+    let place = saved::take_place(&mut saved);
+    let files = Files::new(folder, &work);
+    let mut store = Store::new(snapshots, client, cores, exec, work);
+    store.recorded = recorded;
+    store.restore(saved);
+    Ok(Started {
+        store,
+        place,
+        keeper: state.map(saved::Keeper::new),
+        files,
+        start_vibest: Arc::new(move || {
+            if played {
+                return;
+            }
+            let again = again.clone();
+            std::thread::spawn(move || {
+                // The window goes on saying that vibest is not running when this fails.
+                shell("vibest server start").ok();
+                again.notify_one();
+            });
+        }),
+    })
+}
+
+fn read(fixture: &Path) -> Result<Value, String> {
+    let wrong = |error: &dyn std::fmt::Display| format!("{}: {error}", fixture.display());
+    let text = std::fs::read_to_string(fixture).map_err(|error| wrong(&error))?;
+    let mut fixture = serde_json::from_str(&text).map_err(|error| wrong(&error))?;
+    fake::as_of(&mut fixture, now());
+    Ok(fixture)
+}
+
+/// Runs a line in the person's shell, or says what it wrote last.
+fn shell(line: &str) -> Result<(), String> {
+    let var = |name| std::env::var(name).unwrap_or_default();
+    let shell = Some(var("SHELL")).filter(|shell| !shell.is_empty());
+    // A file, for a pipe would stay open as long as a server that the line starts.
+    let said = std::env::temp_dir().join(format!("vibest-desktop-{}.log", std::process::id()));
+    let log = File::create(&said).map_err(|error| error.to_string())?;
+    // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
+    let status = Command::new(shell.as_deref().unwrap_or("/bin/sh"))
+        .args(["-lic", line])
+        // Where herdr-core installs itself, which a shell need not know.
+        .env("PATH", format!("{}:{}/.local/bin", var("PATH"), var("HOME")))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(log)
+        .status();
+    let wrote = std::fs::read_to_string(&said).unwrap_or_default();
+    std::fs::remove_file(said).ok();
+    if status.map_err(|error| error.to_string())?.success() {
+        return Ok(());
+    }
+    let wrote: Vec<&str> = wrote.lines().filter(|line| !line.trim().is_empty()).collect();
+    Err(wrote[wrote.len().saturating_sub(3)..].join("\n"))
+}
