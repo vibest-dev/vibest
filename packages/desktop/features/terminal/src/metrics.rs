@@ -34,6 +34,10 @@ impl Default for Font {
     }
 }
 
+/// The fonts Rune has loaded (`rune::text::metrics_stamp`): none while it still loads one of this machine, and measures
+/// another in its place.
+pub(crate) type Loaded = Option<(u64, u64)>;
+
 /// How a font is drawn on a screen of this scale.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Metrics {
