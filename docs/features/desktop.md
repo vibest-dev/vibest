@@ -160,8 +160,8 @@ behind a page over the whole window counts as one you do not see.
 
 ## Machines
 
-The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, the
-reason. There you connect a machine, remove it, and choose its icon. A machine is added over SSH or with an invite code
-from it. When it has no vibest or an older one, or needs a login, a button runs the command for that in a terminal and
-another copies it. When this computer has the older vibest, the button says that it upgrades this computer. The client
-starts no upgrade by itself.
+The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, what
+helps. What ssh or the network said stands in the log of vibestd. There you connect a machine, remove it, and choose its
+icon. A machine is added over SSH or with an invite code from it. When it has no vibest or an older one, or needs a
+login, a button runs the command for that in a terminal and another copies it. When this computer has the older vibest,
+the button says that it upgrades this computer. The client starts no upgrade by itself.

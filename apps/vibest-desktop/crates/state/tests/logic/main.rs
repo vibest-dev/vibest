@@ -52,8 +52,15 @@ fn normal(value: Value) -> Value {
     }
 }
 
-/// What only the layout does: Kit's menus move their own selection, and the store decides when a start page closes.
-const ONLY_LAYOUT: [&str; 4] = ["agentRows", "nextMenuHover", "closeStartPage", "projectAfterLastTab"];
+/// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, and a
+/// machine that is away says so without the words of ssh.
+const ONLY_LAYOUT: [&str; 5] = [
+    "agentRows",
+    "nextMenuHover",
+    "closeStartPage",
+    "projectAfterLastTab",
+    "environmentNote",
+];
 
 fn check(module: &str, answer: fn(&str, &Value) -> Value) {
     let path = input::fixtures().join(format!("logic/{}.json", module.replace('_', "-")));
