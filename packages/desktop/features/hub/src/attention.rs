@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rune::{Color, El, ScrollSpec, TextStyle, Tx, col, row, spacer, text};
+use rune::{Color, El, TextStyle, Tx, col, row, spacer, text};
 use rune_kit::Kit;
 use vibest_api::types::{AttentionResolveInput, AttentionResolvePage};
 use vibest_api::{Error, Target};
@@ -28,7 +28,7 @@ use vibest_ui::{icons, messages, motion};
 
 use crate::form::{self, Form};
 use crate::last_reply::LastReply;
-use crate::{PART_GAP, empty, heading, line, list_and_detail, page, part, prose, sheet, tile};
+use crate::{PART_GAP, empty, heading, line, list_and_detail, page, part, prose, scrolled, sheet, tile};
 
 #[cfg(test)]
 mod tests;
@@ -203,7 +203,7 @@ pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
         Some(shown) => {
             let sections = ask_sections(&open);
             let list = sections.iter().map(|section| section_of(app, section, shown, k));
-            list_and_detail("attention", list.collect(), detail(app, shown, k), k)
+            list_and_detail("attention", list.collect(), Some(detail(app, shown, k)), k)
         }
     };
     page(app, bar, (TITLE, ABOUT), &List::Attention, body, k)
@@ -310,7 +310,7 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let head = col()
         .w_full()
         .gap(INLINE_GAP)
-        .child(heading(app, group, &format!("{machine} · {age}"), &p))
+        .child(heading(app, Some(group), &format!("{machine} · {age}"), &p))
         .child(summary);
     let issue = issue_line(store.snapshot(), info, on);
     let issue = issue.map(|issue| part("Issue", line(issue, &p).wrap().w_full(), &p));
@@ -364,12 +364,7 @@ fn asked(app: &App, session: &Session, id: &str, open: Option<El>, k: &Kit) -> E
     let task = task.map(|task| part("Working on", prose(format!("attention-task-{id}"), task, k), &p));
     let reply = app[&ATTENTION].reply.text(session);
     let reply = reply.filter(|reply| !reply.trim().is_empty()).map(|reply| {
-        let said = col()
-            .key(format!("attention-reply-{id}"))
-            .w_full()
-            .max_h(REPLY_MAX)
-            .scroll(ScrollSpec::default())
-            .child(prose(format!("attention-reply-{id}-text"), reply, k));
+        let said = scrolled(format!("attention-reply-{id}"), reply, REPLY_MAX, k);
         part("Last message", said, &p)
     });
     let open = open.map(|open| row().w_full().justify_end().child(open));

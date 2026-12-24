@@ -87,9 +87,8 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let conversation = |cx: &mut Cx<App>, bar: El| vibest_feature_panes::view(app, cx, bar).key("conversation");
     let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
     let main = match (store.page(), store.project().and(Some(mode))) {
-        (Page::Attention, _) => main.child(vibest_feature_hub::view(app, cx, first)),
+        (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
         (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
-        (Page::Automation, _) => main.child(first),
         (_, Some(PanelMode::Panel)) => main.child(first).children(panel_page(app, cx)),
         // The panel's tabs stand over the conversation then.
         (_, Some(PanelMode::Chat)) => main.child(first).child(conversation(cx, bar())),
