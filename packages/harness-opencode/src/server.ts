@@ -296,6 +296,7 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* FiberMap.clear(forms)
             live.clear()
             yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
+            yield* compactionsEnded("failed", "Not confirmed: another conversation was opened")
           }
 
           if (event.prompt.text.trim() === "") return
@@ -320,23 +321,27 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const reporting = yield* Semaphore.make(1)
 
-      const reportChat = (known: {
-        readonly outcome?: Chat.Report["outcome"]
-        readonly messages?: ReadonlyArray<Message>
-      }) =>
+      const send = (payload: Chat.Report) =>
         Effect.gen(function* () {
-          const session = yield* Ref.get(current)
-
-          if (session === undefined) return
-          const facts = yield* Effect.tryPromise(() => factsOf(ctx, session, known.messages))
           const headers = yield* claimHeaders(yield* claim)
-          const payload = { ...facts, ...(known.outcome !== undefined && { outcome: known.outcome }) }
           yield* hookCall(layout.socket, headers, (client) =>
             client["server.hook"]["hook.chat"]({ params: { harness: HARNESS }, payload }),
           )
+        }).pipe(Effect.ignore)
+
+      const reportChat = (known?: ReadonlyArray<Message>) =>
+        Effect.gen(function* () {
+          const session = yield* Ref.get(current)
+
+          if (session !== undefined) yield* send(yield* Effect.tryPromise(() => factsOf(ctx, session, known)))
         }).pipe(Effect.ignore, reporting.withPermit)
 
-      const compacting = yield* Ref.make<string | undefined>(undefined)
+      const compacting = yield* Ref.make<ReadonlyArray<string>>([])
+
+      const compactionsEnded = (status: Chat.Outcome["status"], text: string | null) =>
+        Effect.flatMap(Ref.getAndSet(compacting, []), (asked) =>
+          Effect.forEach(asked, (controlId) => send({ outcome: { controlId, status, text } }), { discard: true }),
+        )
 
       const ordered = ({ controlId, control }: Chat.Order) =>
         Effect.gen(function* () {
@@ -344,33 +349,25 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (session === undefined) return
 
-          if (compacts(control)) yield* Ref.set(compacting, controlId)
+          if (compacts(control)) yield* Ref.update(compacting, (asked) => [...asked, controlId])
 
-          yield* Effect.tryPromise({ try: () => obey(ctx, session, control), catch: messageOf }).pipe(
-            Effect.matchEffect({
-              onSuccess: () =>
-                compacts(control) ? Effect.void : reportChat({ outcome: { controlId, status: "done", text: null } }),
-              onFailure: (text) =>
-                Effect.andThen(
-                  Ref.set(compacting, undefined),
-                  reportChat({ outcome: { controlId, status: "failed", text } }),
-                ),
-            }),
+          const failed = yield* Effect.tryPromise({ try: () => obey(ctx, session, control), catch: messageOf }).pipe(
+            Effect.match({ onSuccess: () => null, onFailure: (text) => text }),
           )
+
+          if (failed === null && compacts(control)) return
+          yield* Ref.update(compacting, (asked) => asked.filter((each) => each !== controlId))
+          yield* reportChat()
+          yield* send({ outcome: { controlId, status: failed === null ? "done" : "failed", text: failed } })
         })
 
-      const compacted = ({ data: { sessionID, error } }: CompactionEvent) =>
+      const compacted = ({ data: { sessionID, reason, error } }: CompactionEvent) =>
         Effect.gen(function* () {
           if (sessionID !== (yield* Ref.get(current))) return
-          const controlId = yield* Ref.getAndSet(compacting, undefined)
+          yield* reportChat()
 
-          if (controlId === undefined) return yield* reportChat({})
-          yield* reportChat({
-            outcome:
-              error === undefined
-                ? { controlId, status: "done", text: null }
-                : { controlId, status: "failed", text: error.message },
-          })
+          if (reason === "manual")
+            yield* compactionsEnded(error === undefined ? "done" : "failed", error?.message ?? null)
         })
 
       const live = liveText(
@@ -422,7 +419,7 @@ const integration = (ctx: Context, sessionId: string) =>
           })
           yield* Ref.set(busy, false)
           yield* takeNext
-          yield* reportChat({ messages })
+          yield* reportChat(messages)
         })
 
       const forms = yield* FiberMap.make<string>()
@@ -513,7 +510,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (isModel(event))
             return Effect.flatMap(Ref.get(current), (session) =>
-              event.data.sessionID === session ? reportChat({}) : Effect.void,
+              event.data.sessionID === session ? reportChat() : Effect.void,
             )
 
           return (isForm(event) ? questioned(event) : ended(event)).pipe(Effect.ignore)
@@ -524,7 +521,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const subscription = withVibest(yield* claim, (client) =>
         client["server.inbox"]["inbox.subscribe"]().pipe(
-          Effect.tap(() => reportChat({})),
+          Effect.tap(() => reportChat()),
           Effect.flatMap((stream) =>
             Stream.runForEach(stream, (signal) => {
               switch (signal.type) {

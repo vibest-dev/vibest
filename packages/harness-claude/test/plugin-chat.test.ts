@@ -31,20 +31,29 @@ describe("Claude plugin chat", () => {
 
     await h.start()
 
-    const reported = () =>
+    const reports = () =>
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/chat")).map((r) => r.body as Chat.Report)
+
+    const reported = () => reports().flatMap((each) => ("outcome" in each ? [] : [each]))
 
     return {
       h,
       reported,
       switchTo: (next: string) => void (model = next),
+      prints: async (text: string, kind = "plugin") => {
+        const row = `<local-command-stdout>${text}</local-command-stdout>`
+        const message = { type: "user", content: [{ type: "text", text: row }] }
+        const append = { door: "command", origin: { kind }, message }
+        await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
+        await settle()
+      },
       ask: async (...given: ReadonlyArray<object>) => {
         orders.push(...given.map((control, i) => ({ controlId: `c${i + 1}`, control })))
         await h.tick()
 
         for (let i = 0; i < given.length; i++) await h.draw()
       },
-      outcomes: () => reported().flatMap(({ outcome }) => (outcome === undefined ? [] : [outcome])),
+      outcomes: () => reports().flatMap((each) => ("outcome" in each ? [each.outcome] : [])),
     }
   }
 
@@ -122,10 +131,8 @@ describe("Claude plugin chat", () => {
   it("a change Claude answers only in the conversation ends with that answer", async () => {
     const said = ["Set effort level to low", "Model switch was blocked by a hook: not here"]
 
-    const { h, ask, outcomes } = await chatting(async () => {
-      const text = `<local-command-stdout>${said.shift()}</local-command-stdout>`
-      const append = { door: "command", message: { type: "user", content: [{ type: "text", text }] } }
-      await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
+    const { ask, outcomes, prints } = await chatting(async () => {
+      await prints(said.shift()!)
 
       return {}
     })
@@ -137,18 +144,44 @@ describe("Claude plugin chat", () => {
     ])
   })
 
+  it("a model is changed only when Claude says so of the one that was picked", async () => {
+    const { h, ask, outcomes, prints } = await chatting(async () => ({}))
+
+    const switched = (requested_model: string) =>
+      h.hooks["classic.PostModelSwitch"]!(h.$, { requested_model }, async (e: HookEvent) => e)
+
+    await ask({ type: "model", provider: null, model: "haiku" })
+    await switched("sonnet")
+    await prints("Set model to Sonnet 5.5", "composer")
+    await prints("Set effort level to low")
+    await h.tick()
+
+    await ask({ type: "model", provider: null, model: "haiku" })
+    await switched("haiku")
+    await h.tick()
+    assert.deepStrictEqual(outcomes(), [
+      { controlId: "c1", status: "failed", text: "Claude did not change it" },
+      { controlId: "c1", status: "done", text: null },
+    ])
+  })
+
+  it("how a change ended is told also when Claude does not say what it runs with", async () => {
+    const { h, ask, outcomes } = await chatting(async () => ({ text: "Set effort level to low" }))
+
+    Object.assign(h.$.session, { usage: () => Promise.reject(new Error("not now")) })
+    await ask({ type: "effort", effort: "low" })
+    assert.deepStrictEqual(outcomes(), [{ controlId: "c1", status: "done", text: null }])
+  })
+
   it("what Claude runs with reaches vibest in the order it changed", async () => {
-    const { h, reported } = await chatting(async () => ({}))
+    const { h, prints, reported } = await chatting(async () => ({}))
     let go = () => {}
 
     Object.assign(h.$.session, { cwd: () => new Promise((resolve) => (go = () => resolve("/work"))) })
     await h.hooks["command.run"]!(h.$, { command: "effort", args: "low" }, async () => ({}))
     await settle()
     Object.assign(h.$.session, { cwd: async () => "/work" })
-    const text = "<local-command-stdout>Set effort level to low</local-command-stdout>"
-    const append = { door: "command", message: { type: "user", content: [{ type: "text", text }] } }
-    await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
-    await settle()
+    await prints("Set effort level to low", "composer")
     go()
     await settle()
     assert.deepStrictEqual(
@@ -171,25 +204,24 @@ describe("Claude plugin chat", () => {
 
   it("answers Claude's question about a new model only for the model the person picked in the chat", async () => {
     let done = () => {}
+    const { h, ask } = await chatting(() => new Promise((resolve) => (done = () => resolve({}))))
 
-    const { h, ask } = await chatting(
-      () => new Promise((resolve) => (done = () => resolve({ text: "Set model to x" }))),
-    )
+    const asked = (requested_model: string, own: HookEvent = {}) =>
+      h.hooks["classic.PreModelSwitch"]!(h.$, { requested_model }, async () => own)
 
-    const asked = (own: HookEvent) => h.hooks["classic.PreModelSwitch"]!(h.$, {}, async () => own)
-
-    assert.deepStrictEqual(await asked({}), {}, "a change in the terminal")
-    await ask({ type: "model", provider: null, model: "x" })
-    assert.deepStrictEqual(await asked({}), { permissionDecision: "allow" })
-    assert.deepStrictEqual(await asked({ permissionDecision: "deny" }), { permissionDecision: "deny" })
-    assert.deepStrictEqual(await asked({ block: "no" }), { block: "no" })
+    assert.deepStrictEqual(await asked("haiku"), {}, "a change in the terminal")
+    await ask({ type: "model", provider: null, model: "haiku" })
+    assert.deepStrictEqual(await asked("haiku"), { permissionDecision: "allow" })
+    assert.deepStrictEqual(await asked("sonnet"), {}, "another change while this one runs")
+    assert.deepStrictEqual(await asked("haiku", { permissionDecision: "deny" }), { permissionDecision: "deny" })
+    assert.deepStrictEqual(await asked("haiku", { block: "no" }), { block: "no" })
     done()
     await settle()
-    assert.deepStrictEqual(await asked({}), {})
+    assert.deepStrictEqual(await asked("haiku"), {}, "the command has returned")
   })
 
   it("a change in the terminal is reported without a turn, and an effort that is not known is not shown", async () => {
-    const { h, reported, switchTo } = await chatting(async () => ({}))
+    const { h, prints, reported, switchTo } = await chatting(async () => ({}))
 
     const effort = async (text?: string) => {
       await h.hooks["command.run"]!(h.$, { command: "effort", args: "" }, async () => ({ text }))
@@ -203,10 +235,7 @@ describe("Claude plugin chat", () => {
     assert.isNull(await effort())
     await effort("Set effort level to low")
 
-    const row = `<local-command-stdout>Set effort level to \u001b[1mmedium\u001b[22m</local-command-stdout>`
-    const append = { door: "command", message: { type: "user", content: [{ type: "text", text: row }] } }
-    await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
-    await settle()
+    await prints("Set effort level to \u001b[1mmedium\u001b[22m", "composer")
     assert.strictEqual(reported().at(-1)!.effort, "medium", "Claude says it only in the conversation")
 
     switchTo("claude-haiku-5-5")

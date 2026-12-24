@@ -49,15 +49,20 @@ const text = Schema.NullOr(Schema.String).annotate({
   description: "What the harness answered, or why it failed; null when it said nothing",
 })
 
-export const Report = Schema.Struct({
-  ...Facts.fields,
-  outcome: Schema.optionalKey(
-    Schema.Struct({ controlId: Schema.String, status: Schema.Literals(["done", "failed"]), text }).annotate({
-      identifier: "SessionChatOutcome",
-      description: "What became of a change that inbox.wait or inbox.subscribe handed over",
-    }),
-  ),
-}).annotate({ identifier: "SessionChatReport" })
+export const Outcome = Schema.Struct({
+  controlId: Schema.String,
+  status: Schema.Literals(["done", "failed"]),
+  text,
+}).annotate({
+  identifier: "SessionChatOutcome",
+  description: "What became of a change that inbox.wait or inbox.subscribe handed over",
+})
+
+export type Outcome = typeof Outcome.Type
+
+export const Report = Schema.Union([Facts, Schema.Struct({ outcome: Outcome })]).annotate({
+  identifier: "SessionChatReport",
+})
 
 export type Report = typeof Report.Type
 

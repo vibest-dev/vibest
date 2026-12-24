@@ -37,6 +37,8 @@ const PRINTED = /<local-command-std(?:out|err)>([^]*?)<\/local-command-std/
 
 const PRINTED_MS = 1000
 
+const MODEL_SET = /^Set model to/
+
 const EFFORT_SET = /^Set effort level to (\w+)/
 
 const EFFORT_KEPT = /^(Couldn't|Not applied|Effort isn't)/
@@ -52,6 +54,17 @@ interface Outcome {
 interface Ended extends Outcome {
   readonly controlId: Json | undefined
 }
+
+interface Change {
+  readonly kind: string
+  readonly to: string
+  readonly heard: () => void
+  running: boolean
+  made: boolean
+  text: string | undefined
+}
+
+const byPerson = (kind: string) => kind === "composer" || kind === "bridge"
 
 function nativeHost($: EngineInterface) {
   return {
@@ -76,7 +89,6 @@ function nativeHost($: EngineInterface) {
     promptBox: async () => (await $.prompt.read()).text,
     abort: (turnId: string) => $.turn.abort({ turnId }),
     run: async (command: string, args: string) => plain((await $.command.run({ command, args })).text),
-    model: () => $.session.model(),
     chat: async () => {
       const [model, { context }, commands] = await Promise.all([$.session.model(), $.session.usage(), $.command.list()])
 
@@ -175,11 +187,10 @@ export function register(on: On) {
   let effort: string | null = null
   const orders: Array<Json> = []
   let ordering = false
-  let switching = false
+  let changing: Change | undefined
   let commandBegan = () => {}
   let chats: Promise<void> = Promise.resolve()
   let printed: string | undefined
-  let commandPrinted = () => {}
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -304,10 +315,11 @@ export function register(on: On) {
   const reportFacts = async (host: Host, outcome: Ended | undefined) => {
     if (!(await identity(host).catch(() => undefined))) return
     const chat = await host.chat().catch(() => undefined)
+    const route = hookRoute("claude", "chat")
 
-    if (chat === undefined) return
-    const facts = { ...chat, effort, efforts: null }
-    await report(host, hookRoute("claude", "chat"), outcome === undefined ? facts : { ...facts, outcome })
+    if (chat !== undefined) await report(host, route, { ...chat, effort, efforts: null })
+
+    if (outcome !== undefined) await report(host, route, { outcome })
   }
 
   const reportChat = (host: Host, outcome?: Ended) => {
@@ -327,22 +339,29 @@ export function register(on: On) {
       return { status: "done", text: (await Promise.race([began, run])) ?? null }
     }
 
-    const before = host.model()
-    const row = new Promise<void>((resolve) => (commandPrinted = resolve))
-    printed = undefined
-    let text = await host.run(kind, String(member(control, kind)))
+    const before = effort
+    let heard = () => {}
 
-    if (text === undefined) {
-      await timeout(row, PRINTED_MS, host.after).catch(() => undefined)
-      text = printed
+    const row = new Promise<void>((resolve) => (heard = resolve))
+
+    const change: Change = {
+      kind,
+      to: String(member(control, kind)),
+      heard,
+      running: true,
+      made: false,
+      text: undefined,
     }
 
-    if (kind === "effort") effort = effortAfter(text, effort)
+    changing = change
 
-    const done =
-      kind === "effort"
-        ? EFFORT_SET.test(text ?? "")
-        : text?.startsWith("Set model to") === true || (await host.model()) !== (await before)
+    const answer = await host.run(kind, change.to).finally(() => (change.running = false))
+
+    if (answer === undefined) await timeout(row, PRINTED_MS, host.after).catch(() => undefined)
+    const text = answer ?? change.text
+
+    if (kind === "effort") effort = effortAfter(text, before)
+    const done = change.made || (kind === "effort" ? EFFORT_SET : MODEL_SET).test(text ?? "")
 
     return done ? { status: "done", text: null } : { status: "failed", text: text ?? "Claude did not change it" }
   }
@@ -351,15 +370,12 @@ export function register(on: On) {
     if (ordering || orders.length === 0) return
     ordering = true
     const order = orders.shift()
-    const control = member(order, "control")
-    switching = member(control, "type") === "model"
 
-    const outcome = await ran(host, control).catch((cause: unknown): Outcome => ({
+    const outcome = await ran(host, member(order, "control")).catch((cause: unknown): Outcome => ({
       status: "failed",
       text: cause instanceof Error ? cause.message : String(cause),
     }))
 
-    switching = false
     ordering = false
 
     if (orders.length > 0) host.redraw()
@@ -602,14 +618,17 @@ export function register(on: On) {
       })
       on("classic.PostModelSwitch", ($, e, next) => {
         effort = null
+
+        if (changing?.kind === "model" && e.requested_model === changing.to) changing.made = true
         void reportChat(nativeHost($))
 
         return next(e)
       })
       on("classic.PreModelSwitch", async (_$, e, next) => {
         const answer = await next(e)
+        const ours = changing?.running === true && changing.kind === "model" && e.requested_model === changing.to
 
-        return switching && answer.block === undefined && answer.permissionDecision === undefined
+        return ours && answer.block === undefined && answer.permissionDecision === undefined
           ? { ...answer, permissionDecision: "allow" }
           : answer
       })
@@ -619,7 +638,11 @@ export function register(on: On) {
 
         if (text !== undefined && e.agentId === undefined) {
           printed = text
-          commandPrinted()
+
+          if (changing !== undefined && !byPerson(e.origin.kind) && text.toLowerCase().includes(changing.kind)) {
+            changing.text ??= text
+            changing.heard()
+          }
 
           if (EFFORT_SET.test(text)) {
             effort = effortAfter(text, effort)

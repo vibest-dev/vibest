@@ -1,4 +1,5 @@
 import { Chat } from "@vibest/schema/chat"
+import { ProcessEvent } from "@vibest/schema/process-event"
 import { Session, type SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Schema } from "effect"
@@ -10,6 +11,7 @@ import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { identifierSequence } from "../identifier.ts"
 import { Inbox } from "../inbox.ts"
+import * as Reactor from "../reactor.ts"
 import { requireSession, SessionStore } from "./store.ts"
 
 export * as SessionChat from "./chat.ts"
@@ -31,6 +33,8 @@ type Known = typeof Known.Type
 
 const same = Schema.toEquivalence(Known)
 
+const STOPPED = { status: "failed", text: "The agent stopped before it was done" } as const
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -39,6 +43,7 @@ export const layer = Layer.effect(
     const harnesses = yield* Harnesses.Service
     const harness = yield* Harness.Service
     const inbox = yield* Inbox.Service
+    const reactor = yield* Reactor.make
     const scope = yield* Effect.scope
     const nextId = yield* identifierSequence("ascending")
     const reported = new Map<string, Known>()
@@ -62,8 +67,19 @@ export const layer = Layer.effect(
         return bus.publish(Session.Event.ChatChanged, { sessionId: id })
       })
 
-    const ended = (known: Known, outcome: Chat.Report["outcome"]) =>
-      known.controls.map((asked) => (asked.controlId === outcome?.controlId ? { ...asked, ...outcome } : asked))
+    const ended = (known: Known, outcome: Chat.Outcome) =>
+      known.controls.map((asked) =>
+        asked.controlId === outcome.controlId && asked.status === "waiting" ? { ...asked, ...outcome } : asked,
+      )
+
+    yield* reactor.on([ProcessEvent.Ended], ({ data }) => {
+      const known = reported.get(data.sessionId)
+
+      if (known?.process !== data.processId) return Effect.void
+      const controls = known.controls.map((asked) => (asked.status === "waiting" ? { ...asked, ...STOPPED } : asked))
+
+      return keep(Session.Id.make(data.sessionId), { ...known, controls })
+    })
 
     const chatOf = Effect.fn("SessionChat.chatOf")(function* (session: SessionRow) {
       const known = knownOf(session)
@@ -79,7 +95,7 @@ export const layer = Layer.effect(
           commands: [],
           terminalCommands: [],
           changes: null,
-          controls: [],
+          controls: reported.get(session.id)?.controls ?? [],
         } satisfies Chat.Info
 
       const { facts, controls } = known
@@ -119,11 +135,12 @@ export const layer = Layer.effect(
       })
 
     return Service.of({
-      report: Effect.fn("SessionChat.report")(function* (id, process, { outcome, ...facts }) {
+      report: Effect.fn("SessionChat.report")(function* (id, process, report) {
         if (process === undefined || process !== (yield* sessionStore.currentProcessId(id))) return
         const known = reported.get(id)
 
-        yield* keep(id, { process, facts, controls: known?.process === process ? ended(known, outcome) : [] })
+        if (!("outcome" in report)) yield* keep(id, { process, facts: report, controls: known?.controls ?? [] })
+        else if (known !== undefined) yield* keep(id, { ...known, controls: ended(known, report.outcome) })
       }),
       read: Effect.fn("SessionChat.read")((id) => Effect.flatMap(requireSession(sessionStore, id), chatOf)),
       control: Effect.fn("SessionChat.control")(function* (id, control) {

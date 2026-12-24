@@ -48,6 +48,7 @@ const chatting = Effect.gen(function* () {
 
   return {
     api,
+    repo,
     id,
     inbox,
     process,
@@ -89,12 +90,9 @@ test(
       controls: [effort, model].map((asked) => ({ controlId: asked.controlId, control: asked.control })),
     })
 
-    yield* report({ ...FACTS, effort: "low", outcome: { controlId: effort.controlId, status: "done", text: null } })
-    yield* report({
-      ...FACTS,
-      effort: "low",
-      outcome: { controlId: model.controlId, status: "failed", text: "No key" },
-    })
+    yield* report({ ...FACTS, effort: "low" })
+    yield* report({ outcome: { controlId: effort.controlId, status: "done", text: null } })
+    yield* report({ outcome: { controlId: model.controlId, status: "failed", text: "No key" } })
     assert.deepInclude(yield* read, {
       model: FACTS.model,
       effort: "low",
@@ -114,22 +112,34 @@ test(
 )
 
 test(
-  "a change belongs to the process it was asked of: the session's next start gets nothing of it",
+  "a change belongs to the process it was asked of: no other session and no later start gets it, and it ends with it",
   Effect.gen(function* () {
-    const { id, inbox, process, report, read, change } = yield* chatting
+    const { repo, id, inbox, process, report, read, change } = yield* chatting
+    const other = yield* runWorking(repo)
     yield* report(FACTS)
-    yield* change(LOW)
+    const low = yield* change(LOW)
+
+    const nothingFor = (session: typeof id, from: number) =>
+      Effect.gen(function* () {
+        const held = yield* Effect.forkChild(inbox.wait(session, from))
+        yield* TestClock.adjust("1 second")
+        assert.isUndefined(held.pollUnsafe())
+        yield* Fiber.interrupt(held)
+      })
+
+    yield* nothingFor(other.id, process)
+    assert.deepInclude(yield* read, { controls: [low] })
+
     const next = yield* nextProcess(id)
+    const controls = [{ ...low, status: "failed", text: "The agent stopped before it was done" }]
+    yield* until(read, (chat) => chat.controls.some(({ status }) => status === "failed"))
+    assert.deepInclude(yield* read, { changes: null, controls })
+    yield* nothingFor(id, next)
 
-    const held = yield* Effect.forkChild(inbox.wait(id, next))
-    yield* TestClock.adjust("1 second")
-    assert.isUndefined(held.pollUnsafe())
-    yield* Fiber.interrupt(held)
-
-    yield* report(FACTS, process)
-    assert.deepInclude(yield* read, { changes: null, controls: [] }, "the ended process says nothing about this one")
+    yield* report({ ...FACTS, effort: "low" }, process)
+    assert.deepInclude(yield* read, { changes: null, controls }, "the ended process says nothing about this one")
     yield* report(FACTS, next)
-    assert.deepInclude(yield* read, { changes: "session", controls: [] })
+    assert.deepInclude(yield* read, { changes: "session", controls })
   }),
   options,
 )

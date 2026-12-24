@@ -218,16 +218,24 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: 
   const commanded = yield* Ref.make<string | undefined>(undefined)
   const reporting = yield* Semaphore.make(1)
 
-  const report = (ctx: ExtensionContext, outcome?: Chat.Report["outcome"]) =>
+  const send = (ctx: ExtensionContext, payload: Chat.Report) =>
+    Effect.gen(function* () {
+      const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
+
+      yield* hookCall(layout.socket, headers, (client) =>
+        client["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload }),
+      )
+    }).pipe(Effect.ignore)
+
+  const report = (ctx: ExtensionContext) =>
     Effect.gen(function* () {
       if (ctx.mode !== "tui") return
       const { model } = ctx
       const usage = ctx.getContextUsage()
       const commands = yield* pi.commands
       const builtin = commands.filter(({ sourceInfo }) => sourceInfo.source === "builtin")
-      const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
-      const payload: Chat.Report = {
+      yield* send(ctx, {
         model: model === undefined ? null : { provider: model.provider, model: model.id },
         effort: model?.reasoning === true ? (ctx.thinkingLevel ?? null) : null,
         efforts: effortsOf(model),
@@ -239,13 +247,11 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: 
             .map(({ name, description }) => ({ name, description: description ?? "" })),
         ],
         terminalCommands: [...TERMINAL_COMMANDS, ...builtin.map(({ name }) => name)],
-        ...(outcome !== undefined && { outcome }),
-      }
-
-      yield* hookCall(layout.socket, headers, (client) =>
-        client["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload }),
-      )
-    }).pipe(Effect.ignore, reporting.withPermit)
+      })
+    }).pipe(
+      Effect.catchCause(() => Effect.void),
+      reporting.withPermit,
+    )
 
   const compact = (ctx: ExtensionContext, instructions: string) =>
     Effect.callback<void, Error>((resume) =>
@@ -289,10 +295,12 @@ const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: 
 
   const ordered = ({ controlId, control }: Chat.Order, ctx: ExtensionContext) =>
     obey(control, ctx).pipe(
-      Effect.matchCauseEffect({
-        onSuccess: () => report(ctx, { controlId, status: "done", text: null }),
-        onFailure: (cause) => report(ctx, { controlId, status: "failed", text: messageOf(Cause.squash(cause)) }),
+      Effect.matchCause({
+        onSuccess: (): Chat.Outcome => ({ controlId, status: "done", text: null }),
+        onFailure: (cause): Chat.Outcome => ({ controlId, status: "failed", text: messageOf(Cause.squash(cause)) }),
       }),
+      Effect.tap(() => report(ctx)),
+      Effect.flatMap((outcome) => send(ctx, { outcome })),
       Effect.andThen(control.type === "command" ? Effect.sleep(TURN_BEGINS) : Effect.void),
     )
 

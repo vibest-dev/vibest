@@ -355,13 +355,14 @@ the efforts it can be set to (empty when they are not known), how full its conte
 `controls` of `experimental.session.chat` says under that id what became of it: `waiting`, `done` or `failed`, with what
 the harness answered or why it failed. The model must be in the harness's own list (`harness.models`); what is not
 offered, and a session that does not run, answers `ControlNotOffered`. A model or effort is changed at once, a command
-runs once the turn has ended. What the harness does not take within 10 seconds has failed. A change belongs to the
-process it was asked of and ends with it.
+runs once the turn has ended. What the harness does not take within 10 seconds has failed, and so has what still waits
+when the process it was asked of ends. Vibest never asks a second time by itself.
 
 `changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
 the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here. The
 views say it in the menu. Claude asks in its terminal before it leaves a model whose cache is still warm; a model picked
-in the chat answers that with yes, unless a hook or a rule of the person decides otherwise.
+in the chat answers that with yes for the switch to that model only, unless a hook or a rule of the person decides
+otherwise.
 
 `commands` are the ones that can be finished in the chat: the person's and the plugins' commands and skills, and
 compacting. `terminalCommands` names the others: they open a dialog, sign in or out, or begin or leave a conversation.
@@ -374,7 +375,8 @@ In the field of the web and the phone:
 - While a change waits the view says so. When it fails the view gives the reason and puts the text back into the field.
 
 Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed; its efforts come from the
-list of models. OpenCode uses a model picked in its terminal from the next prompt on, and the view shows it then. For
+list of models. OpenCode uses a model picked in its terminal from the next prompt on, and the view shows it then; a
+`/compact` that still runs when another conversation is opened there fails as not confirmed. For
 Grok and agy the view shows the model the session started on, and the rest stays in the terminal. vibestd keeps the facts
 in memory.
 

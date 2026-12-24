@@ -794,8 +794,12 @@ describe("pi-vibest", () => {
   test(
     "a change that Pi refuses or fails at is told with its reason, and the next one still reaches Pi",
     Effect.gen(function* () {
-      const { s, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000F"))
+      const { s, ctx, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000F"))
       const said: Array<string | null> = []
+
+      ctx.getContextUsage = () => {
+        throw new Error("no context now")
+      }
 
       for (const control of [
         { type: "model", provider: "zai", model: "locked" },

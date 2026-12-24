@@ -35,7 +35,11 @@ export interface ModelEvent {
 
 export interface CompactionEvent {
   readonly type: "session.compaction.ended" | "session.compaction.failed"
-  readonly data: { readonly sessionID: string; readonly error?: { readonly message: string } }
+  readonly data: {
+    readonly sessionID: string
+    readonly reason: "auto" | "manual"
+    readonly error?: { readonly message: string }
+  }
 }
 
 interface Located {
