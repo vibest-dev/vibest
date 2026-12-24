@@ -149,7 +149,7 @@ impl Changes {
             .border_1()
             .border_color(color(p.border))
             .px(scaled(CONTROL_INSET_X))
-            .on_action(|_: &Escape, window, _| window.blur())
+            .on_action(|_: &Escape, window, cx| window.blur(cx))
             .child(
                 Textarea::new(&self.commit.message)
                     .appearance(false)
