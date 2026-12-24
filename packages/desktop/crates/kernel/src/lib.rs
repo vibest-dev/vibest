@@ -1,266 +1,157 @@
-//! Lightweight Shell Kernel for Rune apps (`opencode-desktop` and other embedder hosts).
+//! From OpenCode, packages/desktop/crates/opencode-kernel/src/lib.rs and feature.rs at 43d7c61db (MIT);
+//! changed: one type of app, commands and layers in its own words, no scheduler and no stack of overlays.
 //!
-//! Unites four orthogonal decoupling registries so features never add fields to the host `App`
-//! struct or edit central switchboards:
-//! - [`StateSlots`]: tracked per-window feature state storage indexed by static [`Slot`] handles.
-//! - [`OverlayStack`]: explicit state machine for modal/popover/sheet/menu/toast dismissal.
-//! - [`LifecycleScheduler`]: 4-phase tick scheduler plus `setup`, `rest`, `visibility`, and `close` hooks.
-//! - [`CommandRegistry`]: unified palette and `/slash` command registration.
+//! What every part of the app shares: its state, its commands with their keys, and the layers over the page.
+//!
+//! A part of the app is a function that gets the [`Builder`] and adds what the part brings. The app itself is an [`App`]:
+//! every handler, view and command gets it, and reads and changes state by slot, as in `app[&TABS]`.
 
 #![forbid(unsafe_code)]
 
-pub mod commands;
-pub mod feature;
-pub mod host;
-pub mod overlay;
-pub mod scheduler;
-pub mod slots;
+mod commands;
+pub mod keys;
+mod slots;
 
-use std::fmt;
+use std::ops::{Index, IndexMut};
+use std::rc::Rc;
 
-/// Writes a formatted diagnostic line to stderr, ignoring I/O errors so a detached or broken
-/// standard error handle (such as on Windows GUI launches) never panics.
-#[doc(hidden)]
-#[inline]
-pub fn __diag_eprintln(args: fmt::Arguments<'_>) {
-    let mut out = std::io::stderr().lock();
-    if std::io::Write::write_fmt(&mut out, args).is_ok() {
-        std::io::Write::write_all(&mut out, b"\n").ok();
+use rune::{Cx, El, Tracked, Tx, Waker};
+
+pub use commands::{Args, Command, Family};
+pub use slots::Slot;
+use slots::StateSlots;
+
+/// Where something that is drawn over the page has its place, from the lowest to the highest. A dialog closes on Escape
+/// and keeps the keyboard through `El::modal`, a menu through `El::on_escape`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Layer {
+    Dialog,
+    Switcher,
+    Menu,
+    Message,
+}
+
+/// Draws something over the page, or nothing while it is closed.
+pub type Draw = fn(&App, &mut Cx<App>) -> Option<El>;
+
+/// Runs at the start of a frame and answers whether it changed anything.
+pub type Poll = fn(&mut App, f64, &mut Tx) -> bool;
+
+/// Runs once, when the window opens. The waker asks for a frame from any thread.
+pub type Start = fn(&mut App, Waker);
+
+#[derive(Default)]
+struct Parts {
+    commands: Vec<Command>,
+    families: Vec<Family>,
+    layers: Vec<(Layer, Draw)>,
+    starts: Vec<Start>,
+    polls: Vec<Poll>,
+}
+
+/// What the parts of the app add themselves to.
+#[derive(Default)]
+pub struct Builder {
+    slots: StateSlots,
+    parts: Parts,
+}
+
+impl Builder {
+    /// Adds a piece of state, which starts as its default.
+    pub fn slot<T: Default + 'static>(&mut self, slot: &'static Slot<T>) -> &mut Self {
+        self.slots.insert(slot, T::default());
+        self
+    }
+
+    /// Adds a command. A list shows the commands in the order they were added.
+    pub fn command(&mut self, command: Command) -> &mut Self {
+        self.parts.commands.push(command);
+        self
+    }
+
+    pub fn family(&mut self, family: Family) -> &mut Self {
+        self.parts.families.push(family);
+        self
+    }
+
+    /// Adds something drawn over the page. In one layer the last one added is on top.
+    pub fn layer(&mut self, layer: Layer, draw: Draw) -> &mut Self {
+        self.parts.layers.push((layer, draw));
+        self
+    }
+
+    pub fn on_start(&mut self, start: Start) -> &mut Self {
+        self.parts.starts.push(start);
+        self
+    }
+
+    pub fn on_poll(&mut self, poll: Poll) -> &mut Self {
+        self.parts.polls.push(poll);
+        self
     }
 }
 
-/// Writes a diagnostic line to stderr without panicking on broken or detached standard handles.
-#[macro_export]
-macro_rules! diag_eprintln {
-    () => {{
-        ::std::io::Write::write_all(&mut ::std::io::stderr(), b"\n").ok();
-    }};
-    ($($arg:tt)*) => {
-        $crate::__diag_eprintln(::std::format_args!($($arg)*))
-    };
+/// The app: the state of all its parts and what they can do.
+pub struct App {
+    slots: StateSlots,
+    parts: Rc<Parts>,
+    keys: Tracked<keys::Bound>,
 }
 
-pub use commands::{CommandEntry, CommandRegistry, CommandTitle, SlashComplete};
-pub use feature::Feature;
-pub use host::{AppEnv, AppFeedback, AppOverlays};
-pub use overlay::{
-    EscapeActionFn, EscapeBand, EscapeLayer, EscapePredicateFn, KeyBand, OverlayDismissFn,
-    OverlayDispatcher, OverlayEffect, OverlayEntry, OverlayEvent, OverlayKeyFn, OverlayKind,
-    OverlayLayer, OverlayRegistration, OverlayRenderFn, OverlayStack, OverlayState,
-};
-pub use scheduler::{
-    CloseFn, LifecycleScheduler, Phase, RestFn, Scheduled, SetupFn, Stage, System, SystemFn,
-    VisibilityFn,
-};
-pub use slots::{Slot, StateSlots};
-
-/// Shell kernel uniting every decoupling registry for host state `S`.
-pub struct Kernel<S> {
-    pub slots: StateSlots,
-    pub overlays: OverlayStack,
-    pub overlay_dispatcher: OverlayDispatcher<S>,
-    pub scheduler: LifecycleScheduler<S>,
-    pub commands: CommandRegistry<S>,
-    features: Vec<&'static str>,
-}
-
-impl<S> Default for Kernel<S> {
-    fn default() -> Self {
-        Self::new()
+impl App {
+    /// Puts the app together from its parts. The commands have their usual keys.
+    pub fn new(features: &[fn(&mut Builder)]) -> Self {
+        let mut builder = Builder::default();
+        for register in features {
+            register(&mut builder);
+        }
+        let Builder { slots, mut parts } = builder;
+        parts.layers.sort_by_key(|(layer, _)| *layer);
+        let mut app = Self {
+            slots,
+            parts: Rc::new(parts),
+            keys: Tracked::default(),
+        };
+        app.bind(&keys::Keys::new());
+        app
     }
-}
 
-impl<S> Kernel<S> {
-    /// Creates an empty kernel with no features registered.
-    pub fn new() -> Self {
-        Self {
-            slots: StateSlots::new(),
-            overlays: OverlayStack::new(),
-            overlay_dispatcher: OverlayDispatcher::new(),
-            scheduler: LifecycleScheduler::new(),
-            commands: CommandRegistry::new(),
-            features: Vec::new(),
+    pub fn start(&mut self, waker: Waker) {
+        for start in &self.parts.clone().starts {
+            start(self, waker.clone());
         }
     }
 
-    /// Starts a [`KernelBuilder`] for assembling features into a [`Kernel`].
-    pub fn builder() -> KernelBuilder<S> {
-        KernelBuilder::new()
+    pub fn poll(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let parts = self.parts.clone();
+        parts
+            .polls
+            .iter()
+            .fold(false, |changed, poll| poll(self, now, tx) | changed)
     }
 
-    /// Identifiers of all features registered into this kernel, in registration order.
-    pub fn features(&self) -> &[&'static str] {
-        &self.features
-    }
-
-    /// Advances the overlay stack state machine and returns effects for the shell to apply.
-    pub fn step_overlay(&mut self, event: OverlayEvent) -> Vec<OverlayEffect> {
-        overlay::step(&mut self.overlays, event)
-    }
-
-    /// Registers a dismiss callback invoked when overlay `id` is dismissed through the kernel.
-    pub fn register_overlay_dismiss(&mut self, id: &'static str, on_dismiss: OverlayDismissFn<S>) {
-        self.overlay_dispatcher.register(id, on_dismiss);
-    }
-
-    /// Approximate heap bytes owned by the kernel's own tables and registries (disjoint from
-    /// per-feature state values stored inside `slots`), deduplicating shared `Arc` tables against
-    /// `seen`.
-    pub fn estimated_bytes(&self, seen: &mut std::collections::HashSet<usize>) -> usize {
-        self.features
-            .capacity()
-            .saturating_mul(size_of::<&'static str>())
-            .saturating_add(self.slots.estimated_bytes())
-            .saturating_add(self.overlays.estimated_bytes())
-            .saturating_add(self.overlay_dispatcher.estimated_bytes(seen))
-            .saturating_add(self.scheduler.estimated_bytes(seen))
-            .saturating_add(self.commands.estimated_bytes())
+    /// What is open over the page, from the lowest to the highest.
+    pub fn layers(&self, cx: &mut Cx<Self>) -> Vec<El> {
+        self.parts
+            .layers
+            .iter()
+            .filter_map(|(_, draw)| draw(self, cx))
+            .collect()
     }
 }
 
-impl<S> fmt::Debug for Kernel<S> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Kernel")
-            .field("features", &self.features)
-            .field("slots", &self.slots)
-            .field("overlays", &self.overlays)
-            .field("overlay_dispatcher", &self.overlay_dispatcher)
-            .field("scheduler", &self.scheduler)
-            .field("commands", &self.commands)
-            .finish()
+/// Reads state. In a view this also draws the region again when the state changes.
+impl<T: 'static> Index<&'static Slot<T>> for App {
+    type Output = T;
+
+    fn index(&self, slot: &'static Slot<T>) -> &T {
+        self.slots.get(slot)
     }
 }
 
-/// Builder for assembling features and registries into a [`Kernel`].
-pub struct KernelBuilder<S> {
-    kernel: Kernel<S>,
-}
-
-impl<S> Default for KernelBuilder<S> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<S> KernelBuilder<S> {
-    /// Creates an empty builder.
-    pub fn new() -> Self {
-        Self { kernel: Kernel::new() }
-    }
-
-    /// Registers a [`Feature`] once (duplicate feature IDs are ignored).
-    pub fn with_feature(&mut self, feature: &dyn Feature<S>) -> &mut Self {
-        let id = feature.id();
-        if self.kernel.features.contains(&id) {
-            return self;
-        }
-        self.kernel.features.push(id);
-        feature.register(self);
-        self
-    }
-
-    /// Declares a named execution stage inside `stage.phase`.
-    pub fn add_stage(&mut self, stage: Stage) -> &mut Self {
-        self.kernel.scheduler.add_stage(stage);
-        self
-    }
-
-    /// Declares multiple execution stages in order.
-    pub fn add_stages(&mut self, stages: &[Stage]) -> &mut Self {
-        self.kernel.scheduler.add_stages(stages);
-        self
-    }
-
-    /// Registers a per-tick system targeting a declared [`Stage`], returning a [`Scheduled`]
-    /// handle for chaining explicit `after` edges.
-    pub fn schedule(&mut self, stage: Stage, name: &'static str, run: SystemFn<S>) -> Scheduled<'_, S> {
-        self.kernel.scheduler.schedule(stage, name, run)
-    }
-
-    /// Registers a pre-built [`System`] targeting a declared [`Stage`].
-    pub fn schedule_system(&mut self, system: System<S>) -> &mut Self {
-        self.kernel.scheduler.schedule_system(system);
-        self
-    }
-
-    /// Registers a one-time window setup hook.
-    pub fn add_setup(&mut self, name: &'static str, f: SetupFn<S>) -> &mut Self {
-        self.kernel.scheduler.add_setup(name, f);
-        self
-    }
-
-    /// Registers an idle/rest eviction hook.
-    pub fn add_rest(&mut self, name: &'static str, f: RestFn<S>) -> &mut Self {
-        self.kernel.scheduler.add_rest(name, f);
-        self
-    }
-
-    /// Registers a window visibility hook.
-    pub fn add_visibility(&mut self, name: &'static str, f: VisibilityFn<S>) -> &mut Self {
-        self.kernel.scheduler.add_visibility(name, f);
-        self
-    }
-
-    /// Registers a window close hook.
-    pub fn add_close(&mut self, name: &'static str, f: CloseFn<S>) -> &mut Self {
-        self.kernel.scheduler.add_close(name, f);
-        self
-    }
-
-    /// Registers a palette or slash command.
-    pub fn add_command(&mut self, entry: CommandEntry<S>) -> &mut Self {
-        self.kernel.commands.push_deferred(entry);
-        self
-    }
-
-    /// Declares visual stacking layers rendered by the host in bottom-to-top order.
-    pub fn add_overlay_layers(&mut self, layers: &[OverlayLayer]) -> &mut Self {
-        self.kernel.overlay_dispatcher.add_layers(layers);
-        self
-    }
-
-    /// Declares key-dispatch bands in execution order (first band runs first).
-    pub fn add_overlay_key_bands(&mut self, bands: &[KeyBand]) -> &mut Self {
-        self.kernel.overlay_dispatcher.add_key_bands(bands);
-        self
-    }
-
-    /// Declares page-Escape dismissal bands in dismissal order (first band dismisses first).
-    pub fn add_escape_bands(&mut self, bands: &[EscapeBand]) -> &mut Self {
-        self.kernel.overlay_dispatcher.add_escape_bands(bands);
-        self
-    }
-
-    /// Registers a full overlay descriptor (render, key dispatch, Escape dismiss, layer).
-    pub fn register_overlay(&mut self, reg: OverlayRegistration<S>) -> &mut Self {
-        self.kernel.overlay_dispatcher.register_overlay(reg);
-        self
-    }
-
-    /// Registers a dismissible page Escape layer targeting a declared [`EscapeBand`].
-    pub fn register_escape_layer(&mut self, layer: EscapeLayer<S>) -> &mut Self {
-        self.kernel.overlay_dispatcher.register_escape_layer(layer);
-        self
-    }
-
-    /// Registers a dismiss callback invoked when overlay `id` is dismissed through the kernel.
-    pub fn register_overlay_dismiss(&mut self, id: &'static str, on_dismiss: OverlayDismissFn<S>) -> &mut Self {
-        self.kernel.register_overlay_dismiss(id, on_dismiss);
-        self
-    }
-
-    /// Registers a tracked state slot seeded with `T::default()` before the window starts.
-    pub fn register_slot<T: Default + 'static>(&mut self, slot: &'static Slot<T>) -> &mut Self {
-        self.kernel.slots.insert(slot, T::default());
-        self
-    }
-
-    /// Finalizes and validates the tick schedule, overlay dispatcher, and command registry and
-    /// returns the assembled [`Kernel`].
-    pub fn build(mut self) -> Kernel<S> {
-        self.kernel.scheduler.resolve();
-        self.kernel.overlay_dispatcher.resolve();
-        self.kernel.commands.resolve();
-        self.kernel
+/// Changes state. What was drawn from it is drawn again, so a poll reads first and changes only what is different.
+impl<T: 'static> IndexMut<&'static Slot<T>> for App {
+    fn index_mut(&mut self, slot: &'static Slot<T>) -> &mut T {
+        self.slots.get_mut(slot)
     }
 }

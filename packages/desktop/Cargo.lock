@@ -2012,6 +2012,8 @@ name = "vibest-kernel"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
