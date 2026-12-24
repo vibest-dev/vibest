@@ -13,11 +13,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{
-    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo, UsagePageDataItem,
+    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, Event, IssueInfo, SessionInfo, SessionNeeds,
+    UsagePageDataItem,
 };
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
+use vibest_state::model::{AgentStatus, Session};
 use vibest_state::watch::{
     List, RECONNECTING, Reads, apply_event, empty_state, environment_of, projects_read, read_ended, sessions_read,
     with_inventory,
@@ -91,6 +93,23 @@ fn terminal_address(session: &SessionInfo) -> Option<String> {
     let address = target.iter().find(|(key, _)| key.as_str() == "address");
     let (_, address) = address.or_else(|| target.iter().next())?;
     Some(address.to_string())
+}
+
+/// What a session needs where its vibestd does not say so (up to 0.0.5): an answer while a question of it is open. Its
+/// terminal says "done" until the next turn begins, so that alone is nothing to look at.
+fn add_needs(session: &mut Session, asks: &[AttentionInfo]) {
+    if session.session.needs.is_some() {
+        return;
+    }
+    let mut open = asks
+        .iter()
+        .filter(|ask| matches!(ask.resolved_at, AttentionInfoResolvedAt::Null));
+    let own = |ask: &AttentionInfo| ask.session_id.as_ref().is_some_and(|id| id.as_str() == session.id());
+    if open.any(own) {
+        session.session.needs = Some(Some(SessionNeeds::Answer));
+    } else if session.status == AgentStatus::Done {
+        session.session.needs = Some(None);
+    }
 }
 
 /// Puts what was read in its place.
@@ -217,6 +236,8 @@ impl Live {
         let mut snapshot = self.snapshot.clone();
         for session in &mut snapshot.state.sessions {
             session.address = terminal_address(&session.session);
+            let asks = snapshot.attention.get(session.environment_id());
+            add_needs(session, asks.map_or(&[], Vec::as_slice));
         }
         self.publish.send_replace(Arc::new(snapshot));
     }

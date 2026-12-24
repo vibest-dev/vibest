@@ -1,0 +1,34 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "after": {
+    "GET /api/session/ses_00000000001fFixtureFixture": [
+      {
+        "type": "attention.updated",
+        "data": {
+          "attention": {
+            "attentionId": "att_0000000000feFixtureFixture",
+            "projectId": "prj_00000000000dFixtureFixture",
+            "sessionId": "ses_000000000029FixtureFixture",
+            "issueId": null,
+            "summary": "Which port?",
+            "ui": null,
+            "createdAt": 1799999999000,
+            "updatedAt": 1799999999000,
+            "resolvedAt": null
+          }
+        },
+        "eventId": "evt_0000000000feFixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"message-1\")", "any(.elements[]; .text == \"Runner needs you\")"]
+}

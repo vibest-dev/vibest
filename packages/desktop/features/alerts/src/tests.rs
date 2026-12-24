@@ -13,6 +13,7 @@ use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Live;
 use vibest_state::model::{AgentStatus, Session, Watched};
 use vibest_state::project_tabs::session_tab_key;
+use vibest_state::watch::List;
 
 /// What the client knows once the sessions of the fixture are listed.
 async fn listed() -> Watched {
@@ -31,6 +32,11 @@ fn is_main(session: &Session) -> bool {
     session.parent.is_none()
 }
 
+fn told(before: &Watched, after: &Watched, looking: &[&str]) -> Vec<News> {
+    let news = news(before, after, looking).into_iter();
+    news.map(|(news, _)| news).collect()
+}
+
 #[tokio::test]
 async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let listed = listed().await;
@@ -44,10 +50,6 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let works = with(None);
     let asks = with(Some(SessionNeeds::Answer));
     let finished = with(Some(SessionNeeds::Look));
-    let told = |before: &Watched, after: &Watched, looking: &[&str]| -> Vec<News> {
-        let news = news(before, after, looking).into_iter();
-        news.map(|(news, _)| news).collect()
-    };
     assert_eq!(told(&works, &asks, &[]), [News::NeedsYou]);
     assert_eq!(told(&works, &finished, &[]), [News::Finished]);
     let mut failed = finished.clone();
@@ -61,4 +63,35 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let pane = session_tab_key(agent.environment_id(), agent.id());
     assert_eq!(told(&works, &asks, &[&pane]), []);
     assert_eq!(told(&works, &finished, &[&pane]), []);
+}
+
+/// A vibestd up to 0.0.5 says nothing of what a session needs; crates/client/src/live.rs adds what can be known.
+#[tokio::test]
+async fn the_end_of_a_turn_and_a_question_are_told_where_vibestd_does_not_say_what_a_session_needs() {
+    let mut listed = listed().await;
+    let environment_id = listed.sessions.iter().find(|session| is_main(session)).unwrap();
+    let environment_id = environment_id.environment_id().to_string();
+    listed.lists.remove(&(environment_id.clone(), List::Attention));
+    let with = |status: AgentStatus, needs: Option<Option<SessionNeeds>>| {
+        let mut state = listed.clone();
+        let session = state.sessions.iter_mut().find(|session| is_main(session)).unwrap();
+        (session.status, session.session.needs) = (status, needs);
+        state
+    };
+    let mut works = with(AgentStatus::Working, None);
+    let done = with(AgentStatus::Done, Some(None));
+    let asks = with(AgentStatus::Working, Some(Some(SessionNeeds::Answer)));
+    assert_eq!(told(&works, &done, &[]), [News::Finished]);
+    assert_eq!(told(&done, &done, &[]), []);
+    assert_eq!(
+        told(&works, &asks, &[]),
+        [],
+        "the questions that were open before are no news"
+    );
+    works.lists.insert((environment_id, List::Attention), Ok(()));
+    assert_eq!(told(&works, &asks, &[]), [News::NeedsYou]);
+
+    // One that says it is believed: its word comes a moment after the terminal's.
+    let works = with(AgentStatus::Working, Some(None));
+    assert_eq!(told(&works, &done, &[]), []);
 }

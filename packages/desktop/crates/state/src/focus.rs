@@ -277,7 +277,6 @@ pub fn needs(session: &Session) -> Option<SessionNeeds> {
     match session.session.needs {
         Some(Some(SessionNeeds::Look)) if status == AgentStatus::Error => Some(SessionNeeds::Answer),
         Some(needs) => needs,
-        None if status == AgentStatus::Done => Some(SessionNeeds::Look),
         None => waits_for_you(status).then_some(SessionNeeds::Answer),
     }
 }

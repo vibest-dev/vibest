@@ -9,8 +9,9 @@ use std::sync::Arc;
 use vibest_api::types::SessionNeeds;
 use vibest_state::focus::needs;
 use vibest_state::machine_links::machine_link_rows;
-use vibest_state::model::{Session, Watched};
+use vibest_state::model::{AgentStatus, Session, Watched};
 use vibest_state::project_tabs::session_tab_key;
+use vibest_state::watch::List;
 
 use crate::live::Snapshot;
 use crate::settings::Settings;
@@ -25,11 +26,15 @@ pub enum News {
 
 /// The news between two states. A session that was not there before is none, so the first listing is silent; a subagent
 /// reports to the session that started it. One the person has in front of them, by the key of its pane, is none either.
+/// The questions of a vibestd that does not say what a session needs are a list of their own: its first is silent too.
 pub fn news<'a>(before: &Watched, after: &'a Watched, looking: &[&str]) -> Vec<(News, &'a Session)> {
     let told = |session: &'a Session| {
         let mut known = before.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
-        Some((news_of(was, session)?, session))
+        let asks = (session.environment_id().to_string(), List::Attention);
+        let is_first = was.session.needs.is_none() && !before.lists.contains_key(&asks);
+        let is_listed = is_first && session.session.needs == Some(Some(SessionNeeds::Answer));
+        Some((news_of(was, session).filter(|_| !is_listed)?, session))
     };
     let main = after.sessions.iter().filter(|session| session.parent.is_none());
     let pane = |session: &Session| session_tab_key(session.environment_id(), session.id());
@@ -39,11 +44,13 @@ pub fn news<'a>(before: &Watched, after: &'a Watched, looking: &[&str]) -> Vec<(
 }
 
 fn news_of(was: &Session, is: &Session) -> Option<News> {
-    let now = needs(is).filter(|now| needs(was) != Some(*now))?;
-    Some(match now {
-        SessionNeeds::Look => News::Finished,
-        SessionNeeds::Answer => News::NeedsYou,
-    })
+    // Where vibestd does not say what a session needs, its terminal says that a turn ended.
+    let has_ended = was.session.needs.is_none() && was.status == AgentStatus::Working && is.status == AgentStatus::Done;
+    match needs(is).filter(|now| needs(was) != Some(*now)) {
+        Some(SessionNeeds::Answer) => Some(News::NeedsYou),
+        Some(SessionNeeds::Look) => Some(News::Finished),
+        None => has_ended.then_some(News::Finished),
+    }
 }
 
 /// A message for the person.

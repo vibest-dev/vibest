@@ -14,9 +14,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
+use vibest_api::types::SessionNeeds;
 use vibest_client::fake::{FakeVibestd, Stream, page};
 use vibest_client::live::{Live, Problem, Snapshot};
+use vibest_state::focus::needs;
 use vibest_state::harness::harness_view;
+use vibest_state::model::{AgentStatus, shown_status};
 use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
 
 const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
@@ -108,6 +111,31 @@ async fn a_session_is_known_by_the_address_of_its_terminal() {
         let terminal = serde_json::to_value(&session.session.terminal).unwrap();
         assert_eq!(session.address.as_deref(), terminal["target"]["address"].as_str());
     }
+}
+
+/// What a session of the fixture focus reads and needs. Its vibestd does not say what a session needs, as those up to
+/// 0.0.5 do not.
+async fn read_and_needed(session_id: &str) -> (AgentStatus, Option<SessionNeeds>) {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let snapshot = until(&mut snapshots, |s| {
+        !s.state.sessions.is_empty() && s.attention.contains_key(LOCAL)
+    })
+    .await;
+    let session = snapshot.state.sessions.iter().find(|s| s.id() == session_id).unwrap();
+    (shown_status(session), needs(session))
+}
+
+#[tokio::test]
+async fn a_session_with_an_open_question_needs_an_answer_also_where_vibestd_does_not_say_so() {
+    let asks = read_and_needed("ses_00000000001fFixtureFixture").await;
+    assert_eq!(asks, (AgentStatus::Blocked, Some(SessionNeeds::Answer)));
+}
+
+#[tokio::test]
+async fn the_done_of_a_terminal_is_idle_and_needs_nobody_where_vibestd_does_not_say_who_has_finished() {
+    let done = read_and_needed("ses_00000000002aFixtureFixture").await;
+    assert_eq!(done, (AgentStatus::Idle, None));
 }
 
 #[tokio::test]
