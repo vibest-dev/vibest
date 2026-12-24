@@ -138,6 +138,8 @@ impl Fit {
 pub enum Command {
     Look(Look),
     Fit(Fit),
+    /// Takes the size back from the window that decides it.
+    TakeSize,
     /// Whether it is on screen. A hidden terminal stays attached, and starts nothing.
     Shown(bool),
     /// Whether it has the keyboard.
