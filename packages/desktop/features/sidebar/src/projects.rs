@@ -283,8 +283,9 @@ fn ask_archive(app: &mut App, project: String, name: &str) {
 }
 
 /// An item of a project's menu, which closes the menu and then does this with the project.
-fn item(label: &str, act: impl Fn(&mut App, &str, &mut Tx) + 'static) -> MenuItem {
-    MenuItem::new(label).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+fn item(name: &str, label: &str, act: impl Fn(&mut App, &str, &mut Tx) + 'static) -> MenuItem {
+    let item = MenuItem::new(label).key(format!("project-menu-{name}"));
+    item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
         if let Some(menu) = app[&SIDEBAR].menu.take() {
             act(app, &menu.project, tx);
         }
@@ -300,25 +301,28 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let mut menu = context_menu("project-menu", el(), Some(open.at))
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
-        .item(item("New session…", |app, project, _| {
+        .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
         }))
         .separator();
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     if let Some(folder) = group.members.first().map(folder) {
-        menu = menu.item(item("Copy path", move |_, _, tx| tx.copy(folder.as_str())));
+        menu = menu.item(item("copy", "Copy path", move |_, _, tx| tx.copy(folder.as_str())));
     }
     if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
-        menu = menu.item(item("Open in Finder", move |app, _, tx| {
+        menu = menu.item(item("finder", "Open in Finder", move |app, _, tx| {
             if let Err(error) = tx.open_path(&folder) {
                 messages::failed(app, "Couldn't open the folder", error.to_string(), tx);
             }
         }));
     }
     if store.tabs(&open.project).iter().any(TabEntry::closable) {
-        menu = menu.item(item("Close extra tabs", |app, project, _| close_extra(app, project)));
+        menu = menu.item(item("close-extra", "Close extra tabs", |app, project, _| {
+            close_extra(app, project)
+        }));
     }
     let colors = MenuItem::new("Color")
+        .key("project-menu-color")
         .submenu(color_items(store.project_color(group)), open.shows_colors)
         .on_submenu(|app: &mut App, shows| {
             if let Some(menu) = &mut app[&SIDEBAR].menu {
@@ -327,7 +331,9 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         });
     menu.item(colors)
         .separator()
-        .item(item("Archive project", |app, project, _| archive(app, project, false)))
+        .item(item("archive", "Archive project", |app, project, _| {
+            archive(app, project, false)
+        }))
         .build_overlay(&cx.kit(), over);
 }
 
@@ -343,9 +349,13 @@ fn close_extra(app: &mut App, project: &str) {
 /// The colours a project can have.
 fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
     let choose = |label: &str, color: Option<&'static str>| {
-        item(label, move |app, project, _| {
-            app[&STORE].choose_project_color(project, color);
-        })
+        item(
+            &label.to_lowercase().replace(' ', "-"),
+            label,
+            move |app, project, _| {
+                app[&STORE].choose_project_color(project, color);
+            },
+        )
     };
     let names = ["Teal", "Orange", "Blue", "Violet", "Green", "Pink"];
     let colors = COLORS.into_iter().zip(names).map(|(color, name)| {

@@ -226,7 +226,8 @@ fn footer(k: &Kit) -> El {
 fn draw_list_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(at) = app[&SIDEBAR].list_menu else { return };
     let item = |label: &str, command: &'static str| {
-        MenuItem::new(label).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+        let item = MenuItem::new(label).key(format!("sidebar-menu-{command}"));
+        item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             app[&SIDEBAR].list_menu = None;
             app.run(command, tx);
         })

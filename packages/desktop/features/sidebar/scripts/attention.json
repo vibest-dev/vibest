@@ -1,0 +1,7 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "events": [],
+  "expect": [
+    "first(.elements[] | select(.key == \"attention\") | .rect) as $row | any(.elements[]; .text == \"5\" and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3])"
+  ]
+}
