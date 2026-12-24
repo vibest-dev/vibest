@@ -20,6 +20,7 @@ for file; do
   out=captures/$(basename "$folder")-$(basename "$file" .json)
   echo "$file"
   jq -s '.[0] + {
+    settings: ((.[0].settings // {}) + (.[1].settings // {})),
     programs: ((.[1].programs // []) + (.[0].programs // [])),
     answers: ((.[0].answers // {}) + (.[1].answers // {}))
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
