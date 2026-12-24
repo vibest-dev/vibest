@@ -71,8 +71,9 @@
     },
     {
       "t": 2.6,
-      "type": "tap",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+      "type": "key",
+      "name": "2",
+      "logo": true
     },
     {
       "t": 3.1,
