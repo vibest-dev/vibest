@@ -125,6 +125,30 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
 }
 
 #[tokio::test]
+async fn a_new_issue_has_its_title_and_leads_to_its_card() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("h/cards".into()));
+    until(&woken, || {
+        store.poll();
+        store.project().is_some_and(|project| !project.issues.is_empty())
+    })
+    .await;
+    let mut made = json!(store.project().unwrap().issues[0]);
+    made["issueId"] = "iss_00000000000aFixtureFixture".into();
+    vibestd.data().answers.insert("POST /api/issue".into(), made);
+    store.create_issue("Cut the film".into());
+    until(&woken, || {
+        store.poll();
+        store.leads_to_issue().is_some()
+    })
+    .await;
+    assert_eq!(store.leads_to_issue(), Some("iss_00000000000aFixtureFixture"));
+    let asked = vibestd.asked("POST /api/issue");
+    assert_eq!(asked[0].body, Some(json!({ "title": "Cut the film" })));
+}
+
+#[tokio::test]
 async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let found = json!([{ "words": ["README.md"], "in": "/work", "stdout": "2\0text\0/work/README.md" }]);
