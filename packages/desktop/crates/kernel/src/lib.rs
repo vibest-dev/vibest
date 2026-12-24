@@ -131,6 +131,16 @@ impl App {
             .fold(false, |changed, poll| poll(self, now, tx) | changed)
     }
 
+    /// Adds a piece of state that has no default, before the window opens.
+    pub fn put<T: 'static>(&mut self, slot: &'static Slot<T>, value: T) {
+        self.slots.insert(slot, value);
+    }
+
+    /// Counts the changes of a slot, for what has to follow it without looking at the value.
+    pub fn version<T: 'static>(&self, slot: &'static Slot<T>) -> u64 {
+        Tracked::version(self.slots.tracked(slot))
+    }
+
     /// What is open over the page, from the lowest to the highest.
     pub fn layers(&self, cx: &mut Cx<Self>) -> Vec<El> {
         let mut open = vec![];

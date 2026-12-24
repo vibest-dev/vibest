@@ -14,7 +14,8 @@ use rune::Tracked;
 const UNASSIGNED: usize = usize::MAX;
 static NEXT_SLOT: AtomicUsize = AtomicUsize::new(0);
 
-/// The place of a piece of state in the app. Keep it in a `static` and add it with [`crate::Builder::slot`].
+/// The place of a piece of state in the app. Keep it in a `static` and add it with [`crate::Builder::slot`], or with
+/// [`crate::App::put`] when it has no default.
 pub struct Slot<T: 'static> {
     index: AtomicUsize,
     // Invariant in `T` and `Sync` whatever `T` is.
@@ -50,7 +51,7 @@ impl<T: 'static> Default for Slot<T> {
 #[cold]
 #[inline(never)]
 fn missing<T>() -> ! {
-    panic!("the slot of {} was not added with Builder::slot", type_name::<T>())
+    panic!("the slot of {} was not added", type_name::<T>())
 }
 
 /// The state of the app, by slot.
@@ -67,6 +68,10 @@ impl StateSlots {
     }
 
     pub fn get<T: 'static>(&self, slot: &'static Slot<T>) -> &T {
+        self.tracked(slot)
+    }
+
+    pub fn tracked<T: 'static>(&self, slot: &'static Slot<T>) -> &Tracked<T> {
         let value = self.0.get(slot.index()).and_then(Option::as_ref);
         match value.and_then(|value| value.downcast_ref::<Tracked<T>>()) {
             Some(value) => value,

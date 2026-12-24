@@ -20,6 +20,13 @@ pub const CONTROL_INSET_X: f32 = 8.0;
 pub const INLINE_GAP: f32 = 8.0;
 pub const INLINE_GAP_TIGHT: f32 = 4.0;
 
+/// The row at the top of a pane, and how far its buttons are from the pane's edge.
+pub const BAR_HEIGHT: f32 = 34.0;
+pub const BAR_PAD: f32 = 6.0;
+/// The row at the top of the sidebar, whose button is level with those of the panes.
+pub const SIDEBAR_HEADER: f32 = 41.0;
+pub const SIDEBAR_HEADER_PAD: f32 = 13.0;
+
 pub const ROW_HEIGHT: f32 = 24.0;
 pub const TAB_HEIGHT: f32 = 28.0;
 pub const MENU_ROW: f32 = 30.0;
