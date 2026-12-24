@@ -99,7 +99,11 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             match event {
                 Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
                 Event::CoreAnswers => herdr_core::answers(app, tx),
-                Event::TerminalChosen => panes::choose(app),
+                Event::TerminalChosen => {
+                    if let Some(layout) = app[&STORE].shown_layout() {
+                        panes::choose(app, layout.focused());
+                    }
+                }
                 Event::TerminalOpened | Event::LinkOpened | Event::OpenOutside(_) => {}
             }
         }

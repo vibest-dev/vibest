@@ -46,8 +46,8 @@ struct Panes {
     followed: Option<(u64, u64)>,
     /// What the person can see of the panes, as vibestd was last told of it.
     seen: Vec<Seen>,
-    /// The pane that the person chose waits for its terminal to take the keyboard.
-    chosen: bool,
+    /// The pane whose terminal takes the keyboard once it is drawn.
+    chosen: Option<String>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -108,9 +108,9 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
         .child(mark)
 }
 
-/// The person chose the pane that the tab on screen has in front: its terminal takes the keyboard.
-pub fn choose(app: &mut App) {
-    app[&PANES].chosen = true;
+/// The person chose the pane with this key: its terminal takes the keyboard.
+pub fn choose(app: &mut App, key: &str) {
+    app[&PANES].chosen = Some(key.to_owned());
 }
 
 /// The number the store knows a pane by.
@@ -450,16 +450,13 @@ fn mark_seen(app: &mut App, has_news: bool) {
 
 /// Gives the terminal of the chosen pane the keyboard once it is drawn.
 fn give_keyboard(app: &mut App, tx: &mut Tx) {
-    if !app[&PANES].chosen {
-        return;
-    }
-    let layout = app[&STORE].shown_layout();
-    let chosen = layout.and_then(|layout| app[&PANES].open.get(layout.focused()));
+    let panes = &app[&PANES];
+    let chosen = panes.chosen.as_ref().and_then(|key| panes.open.get(key));
     let Some(chosen) = chosen.filter(|pane| pane.drawn.is_mounted()) else {
         return;
     };
     let id = chosen.id.clone();
-    app[&PANES].chosen = false;
+    app[&PANES].chosen = None;
     if let Some(id) = id {
         tx.focus(crate::key(&id), false);
     }
