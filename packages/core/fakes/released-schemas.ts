@@ -316,6 +316,16 @@ const ENVIRONMENT_TABLES = [
   `CREATE UNIQUE INDEX outbox_request ON outbox (session_id, request_id) WHERE request_id IS NOT NULL AND type = 'send'`,
 ]
 
+const GUEST_TABLES = [
+  `ALTER TABLE environment ADD COLUMN public_key TEXT`,
+  `CREATE TABLE guest (
+    environment_id TEXT PRIMARY KEY,
+    public_key     TEXT NOT NULL UNIQUE,
+    name           TEXT NOT NULL,
+    created_at     INTEGER NOT NULL
+  ) STRICT`,
+]
+
 const AUTOMATION_TABLES = [
   `CREATE TABLE automation (
     id               TEXT PRIMARY KEY,
@@ -362,6 +372,10 @@ export const RELEASED = {
   "0.0.4-beta.2": {
     tables: [...LOG_TABLES, ...sharedTables(COMPLETED), ...ENVIRONMENT_TABLES, ...AUTOMATION_TABLES],
     migrations: ["20261213000000_environment", "20261214000000_execution_completed"],
+  },
+  "0.0.5": {
+    tables: [...LOG_TABLES, ...sharedTables(COMPLETED), ...ENVIRONMENT_TABLES, ...GUEST_TABLES, ...AUTOMATION_TABLES],
+    migrations: ["20261213000000_environment", "20261214000000_execution_completed", "20261222000000_guest"],
   },
 } as const
 

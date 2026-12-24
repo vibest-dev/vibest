@@ -8,7 +8,8 @@ use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
-use vibest_api::types::SessionState;
+use serde_json::json;
+use vibest_api::types::SessionNeeds;
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
 use vibest_desktop::live::Snapshot;
@@ -19,7 +20,7 @@ use vibest_desktop::theme::Rgba;
 use vibest_state::model::AgentStatus;
 use vibest_state::project_tabs::session_tab_key;
 
-use crate::{click, frame, groups_of, open_window, press, snapshot_of};
+use crate::{click, frame, groups_of, no_start, open_on, open_window, press, snapshot_of, with_screens};
 
 fn folder(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("vibest-{name}-{}", std::process::id()))
@@ -59,22 +60,22 @@ fn a_changed_setting_and_key_are_there_after_a_restart(cx: &mut TestAppContext) 
             settings.zoom = 1.3;
             settings.interface_font = "Helvetica".into();
         });
-        files::give_key("cmd-j", "sidebar.toggle", cx);
+        files::give_key("cmd-e", "sidebar.toggle", cx);
         files::give_key("cmd-b", TERMINAL, cx);
     });
     let written = std::fs::read_to_string(folder.join("keys.json")).unwrap();
     assert_eq!(
         written,
-        "{\n  \"cmd-b\": \"terminal\",\n  \"cmd-j\": \"sidebar.toggle\"\n}\n"
+        "{\n  \"cmd-b\": \"terminal\",\n  \"cmd-e\": \"sidebar.toggle\"\n}\n"
     );
     start(&folder, cx);
     cx.update(|cx| {
         assert_eq!(settings::get(cx).interface_font, "Helvetica");
         assert_eq!(style::look(cx).zoom, 1.3);
-        assert_eq!(keys::bound(cx)["cmd-j"], "sidebar.toggle");
+        assert_eq!(keys::bound(cx)["cmd-e"], "sidebar.toggle");
         // The usual key again is no change.
         files::give_key("cmd-b", "sidebar.toggle", cx);
-        files::give_key("cmd-j", TERMINAL, cx);
+        files::give_key("cmd-e", TERMINAL, cx);
     });
     assert_eq!(std::fs::read_to_string(folder.join("keys.json")).unwrap(), "{}\n");
     std::fs::remove_dir_all(folder).unwrap();
@@ -146,7 +147,7 @@ fn the_keys_stay_when_their_file_has_a_mistake(cx: &mut TestAppContext) {
     let folder = folder("keys");
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join("keys.json");
-    let (wrong, right) = (r#"{ "cmd-j" "sidebar.toggle" }"#, r#"{ "cmd-j": "sidebar.toggle" }"#);
+    let (wrong, right) = (r#"{ "cmd-e" "sidebar.toggle" }"#, r#"{ "cmd-e": "sidebar.toggle" }"#);
     std::fs::write(&file, wrong).unwrap();
     start(&folder, cx);
     let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
@@ -166,7 +167,7 @@ fn the_keys_stay_when_their_file_has_a_mistake(cx: &mut TestAppContext) {
             std::thread::sleep(Duration::from_millis(50));
             cx.run_until_parked();
         }
-        assert_eq!(has("cmd-j", cx).as_deref(), Some("sidebar.toggle"));
+        assert_eq!(has("cmd-e", cx).as_deref(), Some("sidebar.toggle"));
     }
     std::fs::remove_dir_all(folder).unwrap();
 }
@@ -191,8 +192,8 @@ fn a_command_gets_the_keys_that_are_pressed(cx: &mut TestAppContext) {
     let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
     show_page(cx, window, "Keyboard");
     click(cx, window, "add-key-session.new");
-    press(cx, window, "cmd-j");
-    assert_eq!(has("cmd-j", cx).as_deref(), Some("session.new"));
+    press(cx, window, "cmd-e");
+    assert_eq!(has("cmd-e", cx).as_deref(), Some("session.new"));
 
     // The sidebar has this one, so the person is asked.
     click(cx, window, "add-key-session.new");
@@ -203,8 +204,8 @@ fn a_command_gets_the_keys_that_are_pressed(cx: &mut TestAppContext) {
     assert_eq!(has("cmd-b", cx).as_deref(), Some("session.new"));
 
     frame(cx, window);
-    click(cx, window, "drop-key-cmd-j");
-    assert_eq!(has("cmd-j", cx), None);
+    click(cx, window, "drop-key-cmd-e");
+    assert_eq!(has("cmd-e", cx), None);
 }
 
 #[gpui_kit::test]
@@ -213,35 +214,31 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
     let groups = groups_of(&snapshot);
     let there = groups[1..].iter().find(|group| !group.tops.is_empty()).unwrap();
     let agent = &there.tops[0];
-    let with = |status| {
+    let with = |needs| {
         let mut snapshot = Arc::unwrap_or_clone(snapshot.clone());
         let mut sessions = snapshot.state.sessions.iter_mut();
         let session = sessions.find(|session| session.key() == agent.key()).unwrap();
-        session.status = status;
-        session.session.state = SessionState::Running;
+        session.session.needs = Some(needs);
+        session.status = AgentStatus::Idle;
         Arc::new(snapshot)
     };
-    let started = with(AgentStatus::Unknown);
-    let working = with(AgentStatus::Working);
-    let idle = with(AgentStatus::Idle);
+    let working = with(None);
+    let finished = with(Some(SessionNeeds::Look));
     let key = agent.key();
     let pane = session_tab_key(agent.environment_id(), agent.id());
     let told = |before: &Snapshot, after: &Snapshot, looking: &[&str]| {
         let news = news(&before.state, &after.state, looking);
         news.first().map(|(news, _)| *news)
     };
-    let blocked = with(AgentStatus::Blocked);
-    assert_eq!(told(&working, &blocked, &[pane.as_str()]), Some(News::NeedsYou));
-    assert_eq!(told(&blocked, &working, &[]), None);
-    assert_eq!(told(&working, &idle, &[pane.as_str()]), None);
-    // Its harness is ready before it takes the task.
-    for (before, after) in [(&started, &idle), (&idle, &working)] {
-        assert_eq!(told(before, after, &[]), None);
-    }
+    let asks = with(Some(SessionNeeds::Answer));
+    assert_eq!(told(&working, &asks, &[]), Some(News::NeedsYou));
+    assert_eq!(told(&working, &asks, &[pane.as_str()]), None);
+    assert_eq!(told(&asks, &working, &[]), None);
+    assert_eq!(told(&working, &finished, &[pane.as_str()]), None);
 
     let (window, store) = open_window(cx, working);
     cx.update(|cx| settings::change(cx, |settings| settings.sounds = false));
-    store.update(cx, |store, cx| store.set(idle, cx));
+    store.update(cx, |store, cx| store.set(finished, cx));
     frame(cx, window);
     cx.update_window(window.into(), |_, window, cx| {
         assert_eq!(window.notifications(cx).len(), 1);
@@ -256,27 +253,33 @@ fn an_agent_that_finishes_elsewhere_is_told_and_opened(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
-fn an_agent_behind_the_panel_is_told(cx: &mut TestAppContext) {
+fn an_agent_behind_the_panel_is_told_and_not_seen(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
-    let (window, store) = open_window(cx, snapshot.clone());
+    let vibestd = with_screens(&snapshot);
+    let (window, store) = open_on(cx, &vibestd, snapshot.clone(), no_start());
+    let agent = store.read_with(cx, |store, _| store.session().unwrap().clone());
+    let seen = format!("POST /api/session/{}/mark-seen", agent.id());
+    let done = json!({ "sessionId": agent.id() });
+    vibestd.data().answers.insert(seen.clone(), done);
     cx.update_window(window.into(), |_, window, _| window.activate_window())
         .unwrap();
     cx.update(|cx| settings::change(cx, |settings| settings.sounds = false));
-    let agent = store.read_with(cx, |store, _| store.session().unwrap().key());
     let turn = |mode: PanelMode, cx: &mut TestAppContext| {
-        for status in [AgentStatus::Working, AgentStatus::Idle] {
+        for needs in [None, Some(SessionNeeds::Look)] {
             let mut snapshot = Snapshot::clone(&snapshot);
             let mut sessions = snapshot.state.sessions.iter_mut();
-            sessions.find(|session| session.key() == agent).unwrap().status = status;
+            let session = sessions.find(|session| session.key() == agent.key()).unwrap();
+            session.session.needs = Some(needs);
+            session.status = AgentStatus::Idle;
             store.update(cx, |store, cx| {
                 store.set_panel_mode(mode, cx);
                 store.set(Arc::new(snapshot), cx);
             });
             frame(cx, window);
         }
-        cx.update_window(window.into(), |_, window, cx| window.notifications(cx).len())
-            .unwrap()
+        let told = cx.update_window(window.into(), |_, window, cx| window.notifications(cx).len());
+        (told.unwrap(), vibestd.asked(&seen).len())
     };
-    assert_eq!(turn(PanelMode::Split, cx), 0, "it is on screen");
-    assert_eq!(turn(PanelMode::Panel, cx), 1);
+    assert_eq!(turn(PanelMode::Split, cx), (0, 1), "it is on screen");
+    assert_eq!(turn(PanelMode::Panel, cx), (1, 1));
 }

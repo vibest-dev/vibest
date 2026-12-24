@@ -7,12 +7,14 @@
 mod launch;
 mod machine_kinds;
 mod project;
+mod resets;
+mod seen;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use gpui_kit::{App, Context, Entity, EventEmitter, Window};
+use gpui_kit::{App, Context, Entity, EntityId, EventEmitter, Task, Window};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -103,6 +105,12 @@ pub struct Store {
     sidebar_width: f32,
     /// Whether the person can see the window.
     visible: bool,
+    /// The panes that show their session as it is now, each with its key.
+    pictures: HashMap<EntityId, String>,
+    /// The panes over all others, the last one in front.
+    covers: Vec<EntityId>,
+    /// When the next used limit resets, and the wait for it.
+    resets: Option<(i64, Task<()>)>,
     /// What the views keep in state.json, by name.
     kept: Saved,
 }
@@ -134,6 +142,9 @@ impl Store {
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
+            pictures: HashMap::new(),
+            covers: vec![],
+            resets: None,
             kept: Saved::new(),
         };
         store.derive();
@@ -230,6 +241,7 @@ impl Store {
         self.snapshot = snapshot;
         self.derive();
         self.follow(cx);
+        self.follow_resets(cx);
         cx.notify();
     }
 
@@ -411,10 +423,14 @@ impl Store {
         Some(self.splits.of(&tab.key()))
     }
 
-    /// The conversation on screen: of the pane with the keyboard, else of the one in its tab that had it last.
+    /// The conversation on screen.
     pub fn session(&self) -> Option<&Session> {
-        let group = self.group()?;
-        let layout = self.splits.of(&self.tab()?.key());
+        self.session_in(self.group()?, self.tab()?)
+    }
+
+    /// The conversation of a tab: of the pane with the keyboard, else of the one that had it last.
+    pub fn session_in<'g>(&self, group: &'g ProjectGroup, tab: &TabEntry) -> Option<&'g Session> {
+        let layout = self.splits.of(&tab.key());
         layout.recent().find_map(|pane| session_of(group, pane))
     }
 

@@ -10,10 +10,16 @@ pub struct SessionText {
     /// What the session showed when it was read: its activity and status.
     stamp: String,
     text: Option<String>,
+    is_reading: bool,
     _reading: Option<Task<()>>,
 }
 
 impl SessionText {
+    /// The text is from before the session's last change.
+    pub fn is_reading(&self) -> bool {
+        self.is_reading
+    }
+
     pub fn text(&self, session: &Session) -> Option<&str> {
         self.text.as_deref().filter(|_| self.key == session.key())
     }
@@ -35,13 +41,13 @@ impl SessionText {
         if self.key != key {
             self.text = None;
         }
-        (self.key, self.stamp) = (key, stamp);
+        (self.key, self.stamp, self.is_reading) = (key, stamp, true);
         let (client, id) = (client.clone(), session.id().to_string());
         let to = Target::environment(session.environment_id());
         self._reading = Some(cx.spawn(async move |this, cx| {
             let text = read(client, to, id).await;
             let _ = this.update(cx, |this, cx| {
-                this.text = text;
+                (this.text, this.is_reading) = (text, false);
                 cx.notify();
             });
         }));

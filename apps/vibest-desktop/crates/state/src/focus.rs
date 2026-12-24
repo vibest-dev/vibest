@@ -1,9 +1,9 @@
 //! project-focus.ts: agent cards and the Overview focus of one project.
 
-use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus};
+use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus, SessionNeeds};
 
 use crate::groups::{ProjectGroup, ProjectMember};
-use crate::model::{AgentStatus, Session, is_busy, millis, project_status, shown_status};
+use crate::model::{AgentStatus, Session, Watched, is_busy, is_disconnected, millis, project_status, shown_status};
 
 /// Issues read from the project merged with newer `issue.updated` events.
 pub fn merge_issues(own: &[IssueInfo], updates: &[IssueInfo]) -> Vec<IssueInfo> {
@@ -251,6 +251,55 @@ pub fn open_attention<'g, 'a>(
         }
     }
     open
+}
+
+/// What a session needs from the person, as vibestd says. One that does not keep it leaves it to the terminal's status.
+pub fn needs(session: &Session) -> Option<SessionNeeds> {
+    session.session.needs.unwrap_or_else(|| match shown_status(session) {
+        AgentStatus::Done => Some(SessionNeeds::Look),
+        status => waits_for_you(status).then_some(SessionNeeds::Answer),
+    })
+}
+
+/// What needs the person: a session, or an attention item for which no session waits.
+#[derive(Clone, Copy, Debug)]
+pub enum Needed<'a> {
+    Session(&'a Session),
+    Ask(Attention<'a>),
+}
+
+/// Everything that needs the person, over all projects: first what needs an answer, then what is done and not looked at,
+/// each with the longest waiting first. A session waits since its oldest open question, and without one since it was last
+/// active. What is on a machine that is away takes no answer, so it is left out.
+pub fn needed<'a>(state: &Watched, groups: &'a [ProjectGroup], asks: &[OpenAsk<'_, 'a>]) -> Vec<Needed<'a>> {
+    let asks = asks.iter().map(|ask| ask.ask);
+    let asks: Vec<Attention> = asks.filter(|ask| !is_disconnected(state, ask.environment_id)).collect();
+    let since = |session: &Session| {
+        let own = asks.iter().filter(|ask| {
+            let id = ask.info.session_id.as_ref();
+            id.is_some_and(|id| session.is(ask.environment_id, id))
+        });
+        let asked = own.map(|ask| millis(&ask.info.created_at));
+        asked.reduce(f64::min).unwrap_or(session.active_at())
+    };
+    let sessions = groups.iter().flat_map(|group| &group.sessions);
+    let sessions = sessions.filter(|session| !is_disconnected(state, session.environment_id()));
+    let sessions = sessions.filter_map(|session| Some((needs(session)?, session)));
+    let waiting: Vec<&Session> = sessions
+        .clone()
+        .filter(|(needs, _)| *needs == SessionNeeds::Answer)
+        .map(|(_, session)| session)
+        .collect();
+    let asks = asks.iter().copied().filter(|ask| {
+        let id = ask.info.session_id.as_ref();
+        !id.is_some_and(|id| waiting.iter().any(|session| session.is(ask.environment_id, id)))
+    });
+    let asks = asks.map(|ask| (false, millis(&ask.info.created_at), Needed::Ask(ask)));
+    let sessions =
+        sessions.map(|(needs, session)| (needs == SessionNeeds::Look, since(session), Needed::Session(session)));
+    let mut all: Vec<(bool, f64, Needed)> = sessions.chain(asks).collect();
+    all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    all.into_iter().map(|(_, _, needed)| needed).collect()
 }
 
 pub const ISSUE_ORDER: [IssueStatus; 7] = [

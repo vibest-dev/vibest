@@ -10,6 +10,7 @@ mod keys;
 mod library;
 mod machines;
 mod motion;
+mod needs;
 mod overlay;
 mod palette;
 mod panel;

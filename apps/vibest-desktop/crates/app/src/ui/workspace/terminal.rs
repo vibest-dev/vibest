@@ -10,6 +10,8 @@ use gpui_kit::{
     AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
+use vibest_api::Target;
+use vibest_api::types::SessionNeeds;
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_disconnected};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -34,12 +36,18 @@ pub struct TerminalPane {
     live: Option<Entity<LiveTerminal>>,
     screen: Entity<SessionText>,
     on_screen: bool,
+    /// vibestd was told that the person has looked at what the session finished.
+    seen: bool,
 }
 
 impl TerminalPane {
     pub fn new(store: Entity<Store>, key: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let screen = cx.new(|_| SessionText::default());
-        cx.observe(&screen, |_, _, cx| cx.notify()).detach();
+        cx.observe_in(&screen, window, |this, _, window, cx| {
+            cx.notify();
+            this.mark_seen(window, cx);
+        })
+        .detach();
         // A pane that is not on screen catches up once it is again.
         cx.observe_in(&store, window, |this, _, window, cx| {
             if this.on_screen {
@@ -47,12 +55,18 @@ impl TerminalPane {
             }
         })
         .detach();
+        cx.observe_window_activation(window, |this, window, cx| this.mark_seen(window, cx))
+            .detach();
+        let pane = cx.entity_id();
+        cx.on_release(move |this, cx| this.store.update(cx, |store, cx| store.forget_pane(pane, cx)))
+            .detach();
         let mut pane = Self {
             store,
             key,
             live: None,
             screen,
             on_screen: true,
+            seen: false,
         };
         pane.follow(window, cx);
         pane
@@ -80,7 +94,9 @@ impl TerminalPane {
 
     /// It stays attached, and its program hears that the keyboard is gone.
     pub fn hide(&mut self, cx: &mut Context<Self>) {
-        self.on_screen = false;
+        (self.on_screen, self.seen) = (false, false);
+        let pane = cx.entity_id();
+        self.store.update(cx, |store, _| store.set_picture(pane, None));
         if let Some(terminal) = &self.live {
             terminal.update(cx, |terminal, cx| terminal.hide(cx));
         }
@@ -114,8 +130,53 @@ impl TerminalPane {
         }
     }
 
+    /// Whether it shows its session as it is now. The last picture of a terminal or a machine that is away does not count.
+    fn has_picture(&self, cx: &App) -> bool {
+        let store = self.store.read(cx);
+        let Some(session) = self.session(store) else {
+            return false;
+        };
+        match &self.live {
+            Some(terminal) if self.is_live(cx) => terminal.read(cx).is_attached(cx),
+            _ => {
+                let away = is_disconnected(&store.snapshot().state, session.environment_id());
+                !away && self.screen.read(cx).text(session).is_some()
+            }
+        }
+    }
+
+    /// Tells vibestd once that the person has looked at what the session finished.
+    fn mark_seen(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let pane = cx.entity_id();
+        let picture = (self.on_screen && self.has_picture(cx)).then(|| self.key.clone());
+        self.store.update(cx, |store, _| store.set_picture(pane, picture));
+        // While a text is read again, the one on screen is from before the end of the turn.
+        let old = !self.is_live(cx) && self.screen.read(cx).is_reading();
+        let store = self.store.read(cx);
+        let looks = store.looked_at(window).iter().any(|(front, _)| *front == pane);
+        let done = |session: &&Session| session.session.needs == Some(Some(SessionNeeds::Look));
+        let Some(session) = self.session(store).filter(done).filter(|_| looks) else {
+            self.seen = false;
+            return;
+        };
+        if old || std::mem::replace(&mut self.seen, true) {
+            return;
+        }
+        let (client, id) = (store.client().clone(), session.id().to_string());
+        let to = Target::environment(session.environment_id());
+        // Without an answer it stays done until the person comes back to it.
+        cx.spawn(async move |_, _| client.session_mark_seen(&to, &id).await.is_ok())
+            .detach();
+    }
+
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
+        self.refresh(window, cx);
+        self.mark_seen(window, cx);
+    }
+
+    /// Goes to the terminal its session is in now, and reads the session's screen while it has none in reach.
+    fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
         let session = self.session(store).cloned();
         let (client, cores) = (store.client().clone(), store.cores().clone());
@@ -150,6 +211,8 @@ impl TerminalPane {
             && let Some(place) = place
         {
             let terminal = cx.new(|cx| LiveTerminal::new(place, cores, cx));
+            cx.observe_in(&terminal, window, |this, _, window, cx| this.mark_seen(window, cx))
+                .detach();
             cx.subscribe_in(&terminal, window, |this, _, Named(address): &Named, window, cx| {
                 this.peek(address, window, cx);
             })

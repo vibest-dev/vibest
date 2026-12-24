@@ -71,9 +71,12 @@ The button beside the heading asks for a folder and makes it a project on this c
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
 closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
-`ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who works, the newest session
-and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the chosen
-project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
+`ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who is done, who works, the
+newest session and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the
+chosen project, and Escape stays. A short `ctrl-tab` goes to the project before this one and shows no cards.
+
+At the foot stand the used limits of each harness on each machine, such as "5h 42%", and when a used-up one resets.
+Where vibest has no numbers there is nothing, and a limit that has reset is not shown until there is a new number.
 
 Three lists open over the window from any place in it, and Escape closes them. `cmd-shift-p` finds a command by its
 name and runs it, and shows its keys. `cmd-p` goes to a project, a session or an open terminal by its name; the name of
@@ -144,7 +147,7 @@ restart. The files are in `desktop` in the vibest home, are read again when you 
 from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
-- `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
+- `keys.json`: the command of a key, such as `"cmd-e": "sidebar.toggle"`; `"terminal"` gives a key back to the program
   in the terminal.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
@@ -152,11 +155,22 @@ A file with a mistake stays as it is, the window says what is wrong with it, and
 `cmd-+`, `cmd--` and `cmd-0` zoom everything. On the Keyboard page a command takes the keys that are pressed next, and
 asks first when another command has them.
 
-## Alerts
+## What needs you
 
-When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session.
-There is no message about a session you are looking at, and none about an agent that another agent started. A session
-behind a page over the whole window counts as one you do not see.
+Everywhere the client shows a session, you can tell three states apart: it needs an answer, it is done and nobody has
+looked at it yet, or it is idle. A project shows the most urgent state of its sessions, and a tab with several terminals
+that of the one that has the keyboard. A session that is done turns idle once you look at it, on your other devices too:
+its terminal is on screen as it is now, in a window that has the focus. While you look into a session, only that one
+counts, not the ones under it.
+
+`cmd-j` goes to what needs you next, over all projects: first the questions, then what is done and not looked at, each
+with the longest waiting first. A session waits since its oldest open question. Pressed again it goes on, so that a
+question can wait. A question that no session asks opens in Attention. What is on a machine that is not connected is
+left out, since it takes no answer. When nothing needs you a message says so.
+
+When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session,
+and closes a look into another one. There is neither for a session you are looking at, nor for an agent that another
+agent started. A session behind a page over the whole window counts as one you do not see.
 
 ## Machines
 

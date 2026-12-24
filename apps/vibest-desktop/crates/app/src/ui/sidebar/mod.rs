@@ -1,7 +1,8 @@
 //! The sidebar (herdr-app vibest-sidebar-header, vibest-sidebar, vibest-sidebar-footer): the traffic lights and the
-//! sidebar toggle; Attention and Automation with their counts; the projects; the machines that need something; and the
-//! settings button at the bottom.
+//! sidebar toggle; Attention and Automation with their counts; the projects; the machines that need something; the
+//! used limits; and the settings button at the bottom.
 
+mod limits;
 pub mod machines;
 pub mod projects;
 
@@ -279,6 +280,7 @@ impl Render for Sidebar {
                     )
                     .on_prepaint(self.lists.measure(|size| size.height, cx)),
             )
+            .children(limits::limits(self.store.read(cx), cx))
             .child(footer(&self.store, cx))
     }
 }

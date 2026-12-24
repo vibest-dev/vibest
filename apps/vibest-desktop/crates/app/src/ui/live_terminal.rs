@@ -217,6 +217,11 @@ impl LiveTerminal {
         self.live
     }
 
+    /// Whether what it shows comes from its core now.
+    pub fn is_attached(&self, cx: &App) -> bool {
+        self.view().is_some_and(|view| view.read(cx).is_attached())
+    }
+
     pub fn refusal(&self) -> Option<&Refusal> {
         self.refusal.as_ref()
     }
