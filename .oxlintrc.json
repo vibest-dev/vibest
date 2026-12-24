@@ -225,6 +225,7 @@
     "dist",
     "node_modules",
     ".cache",
+    "packages/harness-*/**/skills",
     "packages/herdr-sdk/src/generated",
     "packages/herdr-core-sdk/src/generated",
     "tools/oxlint/anti-slop"

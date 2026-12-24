@@ -1,5 +1,8 @@
 {
   "name": "@vibest/skills",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "lint": "cd .. && oxlint skills"
+  }
 }

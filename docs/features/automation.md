@@ -138,3 +138,19 @@ worktree of its own.
 
 A send names its creator, even after that session is archived, or the user if no session created it. Only Vibest’s
 own notices come from Vibest. No notice goes to a session in another project.
+
+## AUTO14. An agent keeps a pull request going
+
+An agent that is handed a pull request follows the built-in `pull-request` skill. The skill ships a gate, `pr-gate.js`,
+which the agent runs as one code automation per pull request, named `pr-<n>`. Every two minutes the gate reads the
+pull request, its checks, commit statuses, reviews and comments through the read-only `github` MCP server. It wakes the
+agent once per commit for a conflict or, when all checks have finished, for the failed ones; once for each new comment;
+and when every check is green on two readings in a row. It is silent while checks run and ends when the pull request is
+merged or closed.
+
+The agent repairs the failure or the conflict with a new commit and tells the user only that the pull request is ready
+or that it is stuck. The gate counts the repairs: when the pull request still fails after 3 in a row (`tries` in
+`--code-args`), it says so and ends. A green result starts the count again. `vibest automation pause` and `resume` stop and
+continue one pull request without touching the others. The agent never merges, never force-pushes, never makes a check
+pass by skipping it, and writes nothing on the pull request unless asked. It needs `gh` signed in; without the `github`
+MCP server it falls back to a timed prompt.

@@ -257,17 +257,24 @@ func TestSkillLsAndGetExecuteNativelyWithoutExecingCLIOrServer(t *testing.T) {
 	for _, item := range listed.Data {
 		names = append(names, item["name"].(string))
 	}
-	if strings.Join(names, ",") != "a2ui,attention,automation,brainstorm,bug-hunt,core,deep-research,delegate,mcp,pipeline,swarm" {
+	if strings.Join(names, ",") != "a2ui,attention,automation,brainstorm,bug-hunt,core,deep-research,delegate,mcp,pipeline,pull-request,swarm" {
 		t.Error(names)
 	}
 	core := h.run(t, []string{"skill", "get", "core"})
 	if core.Code != 0 || core.Stderr != "" || !strings.HasPrefix(core.Stdout, "---\nname: core\n") || !strings.HasSuffix(core.Stdout, "\n") || strings.HasSuffix(core.Stdout, "\n\n") {
 		t.Errorf("%+v", core.Code)
 	}
+	gate, err := os.ReadFile("../../skills/pull-request/pr-gate.js")
+	if out := h.run(t, []string{"skill", "get", "pull-request", "pr-gate.js"}); err != nil || out.Code != 0 || out.Stdout != string(gate) {
+		t.Errorf("%v %+v", err, out)
+	}
+	if out := h.run(t, []string{"skill", "get", "pull-request", "../core/SKILL.md"}); out.Code != 1 || out.Stderr != "UnknownSkillFile: the skill pull-request has no file \"../core/SKILL.md\"\n" {
+		t.Errorf("%+v", out)
+	}
 	for _, bad := range []string{"nonexistent", "../core", ""} {
 		out := h.run(t, []string{"skill", "get", bad})
 		quoted, _ := json.Marshal(bad)
-		if out.Code != 1 || out.Stdout != "" || out.Stderr != "UnknownSkill: no built-in skill "+string(quoted)+"; the skills are a2ui, attention, automation, brainstorm, bug-hunt, core, deep-research, delegate, mcp, pipeline, swarm\n" {
+		if out.Code != 1 || out.Stdout != "" || out.Stderr != "UnknownSkill: no built-in skill "+string(quoted)+"; the skills are a2ui, attention, automation, brainstorm, bug-hunt, core, deep-research, delegate, mcp, pipeline, pull-request, swarm\n" {
 			t.Errorf("%q: %+v", bad, out)
 		}
 	}

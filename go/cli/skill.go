@@ -22,12 +22,13 @@ func skillCommand() *Command {
 			},
 			{
 				Name:  "get",
-				About: "Print a skill's SKILL.md as Markdown",
+				About: "Print a skill's SKILL.md as Markdown, or a file beside it",
 				Args: []*Arg{
 					{ID: "name", Help: "A built-in skill, as vibest skill ls names it", ValueName: "name", Required: true},
+					{ID: "file", Help: "A file the skill names, printed as it is", ValueName: "file"},
 				},
 				Run:    skillGet,
-				Prints: "plain text: the skill's Markdown",
+				Prints: "plain text: the skill's Markdown, or the file",
 			},
 		},
 	}
@@ -47,6 +48,14 @@ func skillGet(m *Matches) int {
 	skill, ok := findSkill(name)
 	if !ok {
 		return exitText(unknownSkillError(name))
+	}
+	if file, named := m.Value("file"); named {
+		body, ok := skill.File(file)
+		if !ok {
+			return exitText("UnknownSkillFile: the skill " + skill.Name + " has no file " + sock.JSON(file))
+		}
+		WriteStdout(body)
+		return 0
 	}
 	WriteStdoutLine(strings.TrimRightFunc(skill.Body, unicode.IsSpace))
 	return 0
