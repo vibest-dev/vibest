@@ -1,98 +1,69 @@
-//! What answers the person at once: the tick of something done, the shake of something refused, and the word that the
-//! client is connecting again.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/feedback.rs at 1761c6f50; changed: Rune's keyframes,
+//! and the kernel's state for the button that copied last.
+//!
+//! What answers the person at once: the tick of something done, the shake of something refused, and the button that
+//! copies.
 
-use std::f32::consts::PI;
-use std::time::Duration;
+use rune::{Beat, Easing, El, Icon, LoopSpec, Sequence, Tx, WakeKey, icon};
+use vibest_kernel::{App, Slot};
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::base::motion::{Keyframe, Keyframes, SignedDuration, Timing, animate_keyframes};
-use gpui_kit::component::shimmer::ShimmerText;
-use gpui_kit::{
-    AnyElement, App, ClipboardItem, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
-    StatefulInteractiveElement, Styled, Task, Window, div, px,
-};
-use vibest_state::watch::RECONNECTING;
+use crate::icons;
+use crate::motion::POP;
+use crate::parts::icon_button;
+use crate::style::CHROME_ICON;
 
-use crate::motion;
-use crate::style::{CHROME_ICON, scaled};
-use crate::ui::parts::{glyph_button, icon, id};
+const POPS: &[Beat] = &[Beat::new(0.0).scale(0.5), Beat::new(0.24).easing(POP)];
+const SHAKES: &[Beat] = &[
+    Beat::new(0.0),
+    Beat::new(0.05).translate(-3.0, 0.0).easing(Easing::EASE_OUT),
+    Beat::new(0.16).translate(3.0, 0.0),
+    Beat::new(0.27).translate(-3.0, 0.0),
+    Beat::new(0.32),
+];
 
-/// How long the tick of a copy button stays.
-const COPIED: Duration = Duration::from_secs(2);
+/// Says that something was done: it pops in.
+pub fn tick(glyph: &'static Icon) -> El {
+    icon(glyph, CHROME_ICON).looping(LoopSpec::sequence(Sequence::new(POPS)))
+}
 
-/// Says that something was done: it pops in, in the colour of the text around it.
-#[derive(IntoElement)]
-pub struct Tick(pub &'static str);
+/// Shakes its head once it has come in, for something that did not work.
+pub fn shaken(refusal: El) -> El {
+    refusal.looping(LoopSpec::sequence(Sequence::new(SHAKES).delay(0.2)))
+}
 
-impl RenderOnce for Tick {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let grown = motion::POP.sample(once("pop", Timing::new(motion::MEDIUM), window, cx));
-        let size = CHROME_ICON * (0.5 + 0.5 * grown);
-        let tick = div().id("tick").size(scaled(size)).child(icon(self.0, size));
-        div()
-            .flex()
-            .flex_none()
-            .size(scaled(CHROME_ICON))
-            .items_center()
-            .justify_center()
-            .child(tick.test_support())
+/// How long the tick of a button that copies stays, in seconds.
+const COPIED_FOR: f64 = 2.0;
+const WAKE: WakeKey = WakeKey::new(0x7669_6265_636f_7079);
+
+/// The button that copied last, and when its tick goes.
+#[derive(Default)]
+pub(crate) struct Copied(Option<(String, f64)>);
+
+pub(crate) static COPIED: Slot<Copied> = Slot::new();
+
+/// An icon button that copies a text. A tick takes the place of its icon for a while. `name` is its key.
+pub fn copy_button(app: &App, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
+    let ticks = app[&COPIED].0.as_ref().is_some_and(|(copied, _)| copied == name);
+    let button = match ticks {
+        true => rune_kit::IconButton::from_el(tick(&icons::CHECK).color(k.c.icon_base))
+            .variant(rune_kit::IconButtonVariant::GhostMuted)
+            .help("Copied"),
+        false => icon_button(&icons::FILES, label, false),
+    };
+    let copied = name.to_string();
+    let copy = move |app: &mut App, tx: &mut Tx| {
+        tx.copy(words.as_str());
+        let until = tx.clock() + COPIED_FOR;
+        app[&COPIED] = Copied(Some((copied.clone(), until)));
+        tx.wake_at_key(WAKE, until);
+    };
+    button.on_press(copy).build(k).key(name)
+}
+
+pub(crate) fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
+    let over = app[&COPIED].0.as_ref().is_some_and(|(_, until)| *until <= now);
+    if over {
+        app[&COPIED] = Copied(None);
     }
-}
-
-/// An icon button that copies a text. A tick takes the place of its icon for a while.
-#[derive(IntoElement)]
-pub struct CopyButton {
-    pub name: &'static str,
-    pub glyph: &'static str,
-    pub label: &'static str,
-    pub text: String,
-}
-
-impl RenderOnce for CopyButton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        // Ends the tick; None while there is none.
-        let ends = window.use_keyed_state(id(self.name), cx, |_, _| None::<Task<()>>);
-        let (glyph, label) = match ends.read(cx) {
-            Some(_) => (Tick("check").into_any_element(), "Copied"),
-            None => (icon(self.glyph, CHROME_ICON).into_any_element(), self.label),
-        };
-        glyph_button(self.name, glyph, label, false, cx)
-            .on_click(move |_, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(self.text.clone()));
-                ends.update(cx, |ends, cx| {
-                    *ends = Some(cx.spawn(async move |ends, cx| {
-                        cx.background_executor().timer(COPIED).await;
-                        let _ = ends.update(cx, |ends, cx| {
-                            *ends = None;
-                            cx.notify();
-                        });
-                    }));
-                    cx.notify();
-                });
-            })
-            .test_support()
-    }
-}
-
-/// What the client says about its connection. It shimmers while the client tries again.
-pub fn connection_note(note: &str) -> AnyElement {
-    let words = note.to_string();
-    match note == RECONNECTING {
-        true => ShimmerText::new(words)
-            .duration(motion::SHIMMER_SWEEP)
-            .into_any_element(),
-        false => words.into_any_element(),
-    }
-}
-
-/// How far to the side a message is that shakes its head, once it has come in.
-pub fn shaken(window: &mut Window, cx: &mut App) -> Pixels {
-    let timing = Timing::new(motion::SLOW).delay(SignedDuration::positive(motion::BASE));
-    px(-3. * (3. * PI * once("shake", timing, window, cx)).sin())
-}
-
-/// Goes from 0 to 1 after a thing is first drawn, and stays there.
-fn once(thing: &'static str, timing: Timing, window: &mut Window, cx: &mut App) -> f32 {
-    let way = Keyframes::try_new([Keyframe::new(0., 0.), Keyframe::new(1., 1.)]).expect("a start and an end");
-    animate_keyframes(thing, &way, timing, window, cx).value
+    over
 }

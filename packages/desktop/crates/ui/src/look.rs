@@ -1,0 +1,302 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/style.rs and glass.rs at 1761c6f50; changed: the look is
+//! a kit of Rune's in place of a theme of GPUI Kit, and it is put on around the page.
+//!
+//! How the interface looks: the person's colours, fonts and zoom on every control of Rune's kit, and glass under what
+//! floats. With "Reduce transparency" on in System Settings what floats is solid.
+
+use rune::{Color, ColorScheme, Cx, El, Spring, Tx};
+use rune_kit::{
+    BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, FieldMetrics, FocusRingMetrics, IconButtonLook,
+    IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus, PaletteSeed,
+    PopupBackdrop, PopupRowMetrics, StateColors, SwitchLook, TooltipAppearance, TooltipStyle,
+};
+use vibest_kernel::{App, Slot};
+
+use crate::motion;
+use crate::style::{
+    BODY, BODY_MEDIUM, CHROME_ICON, CODE, CONTROL_INSET_X, HIT_BOX, INLINE_ICON, MENU_ROW, META, META_MEDIUM, RADIUS,
+    RADIUS_SMALL,
+};
+use crate::theme::{DARK, LIGHT, Palette};
+
+/// The interface's font and the terminal's; apps/desktop has their files.
+pub const SANS: &str = "Geist";
+pub const MONO: &str = "Geist Mono";
+
+/// How far glass blurs what is behind it: the Gaussian's deviation, in points.
+const BLUR: f32 = 24.0;
+/// How much of the colour behind it glass covers with its own: over pure white and over pure black, text in the
+/// foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
+pub const COVER: f32 = 0.82;
+
+/// How the interface looks, as the person set it.
+#[derive(Clone)]
+pub struct Look {
+    pub mode: ColorScheme,
+    pub zoom: f32,
+    pub sans: String,
+    pub mono: String,
+    pub light: Palette,
+    pub dark: Palette,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            mode: ColorScheme::System,
+            zoom: 1.0,
+            sans: SANS.into(),
+            mono: MONO.into(),
+            light: LIGHT.clone(),
+            dark: DARK.clone(),
+        }
+    }
+}
+
+pub(crate) static LOOK: Slot<Worn> = Slot::new();
+
+/// The look, and the kits made from it.
+pub(crate) struct Worn {
+    look: Look,
+    glass: KitTheme,
+    solid: KitTheme,
+}
+
+impl Default for Worn {
+    fn default() -> Self {
+        Self::new(Look::default())
+    }
+}
+
+impl Worn {
+    fn new(look: Look) -> Self {
+        let theme = |cover| {
+            let (light, dark) = (look.light.clone(), look.dark.clone());
+            KitTheme::new(move |env| kit(if env.dark { &dark } else { &light }, cover))
+        };
+        Self {
+            glass: theme(COVER),
+            solid: theme(1.0),
+            look,
+        }
+    }
+}
+
+pub fn look(app: &App) -> &Look {
+    &app[&LOOK].look
+}
+
+/// Draws the interface with this look from now on.
+pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
+    tx.set_color_scheme(look.mode);
+    tx.set_font_families(look.sans.as_str(), look.mono.as_str());
+    app[&LOOK] = Worn::new(look);
+}
+
+/// Draws the window's page and what lies over it in the look. In it `cx.kit()` is the kit, and `kit.ext::<Palette>()`
+/// has the colours.
+pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) -> El {
+    let worn = &app[&LOOK];
+    cx.zoom(worn.look.zoom);
+    let theme = match cx.system_reduced_transparency() {
+        true => &worn.solid,
+        false => &worn.glass,
+    };
+    cx.with_kit(theme, |cx| {
+        let k = cx.kit();
+        let p = k.ext::<Palette>();
+        let tip = TooltipStyle::from_kit(&k, TooltipAppearance::Compact)
+            .fill(p.popover)
+            .ink(p.foreground)
+            .border(1.0, p.border)
+            .radius(RADIUS)
+            .padding(CONTROL_INSET_X, 4.0)
+            .font(META);
+        cx.help_look(tip.help_look());
+        page(cx)
+    })
+}
+
+/// Rune's kit in the colours, sizes and times of the client. What floats covers this much of what is behind it.
+fn kit(p: &Palette, cover: f32) -> Kit {
+    let seed = PaletteSeed {
+        bg: p.background,
+        fg: p.foreground,
+        accent: p.accent,
+    };
+    let mut k = Kit::from_palette_focus(seed, PaletteFocus::Accent);
+    colors(&mut k, p);
+
+    k.radius.xs = RADIUS_SMALL;
+    (k.radius.sm, k.radius.md, k.radius.lg, k.radius.xl) = (RADIUS, RADIUS, RADIUS, RADIUS);
+    (k.ty.ui, k.ty.ui_medium, k.ty.ui_compact) = (BODY, BODY_MEDIUM, BODY);
+    (k.ty.body, k.ty.body_medium) = (BODY, BODY_MEDIUM);
+    (k.ty.text_small, k.ty.text_small_medium) = (BODY, BODY_MEDIUM);
+    (k.ty.small, k.ty.small_medium) = (META, META_MEDIUM);
+    (k.ty.text_xsmall, k.ty.text_xsmall_medium) = (META, META_MEDIUM);
+    k.ty.mono = CODE;
+    let fade = motion::glide(motion::FAST);
+    k.motion.hover = Some((fade, fade));
+    k.motion.control = Spring::new(motion::BASE, 0.0);
+    k.motion.overlay = Spring::new(motion::BASE, 0.0);
+    k.motion.disclosure = Spring::new(motion::SLOW, 0.0);
+
+    let button = |height, padding_x, icon| ButtonMetrics {
+        height,
+        padding_x,
+        radius: RADIUS,
+        icon,
+    };
+    let square = |size, icon| IconButtonMetrics {
+        size,
+        radius: RADIUS,
+        icon,
+    };
+    let m = &mut k.metrics;
+    m.button = Some(BySize {
+        mini: button(20.0, 6.0, 12.0),
+        small: button(24.0, CONTROL_INSET_X, INLINE_ICON),
+        regular: button(28.0, 10.0, CHROME_ICON),
+        large: button(32.0, 12.0, CHROME_ICON),
+        extra_large: button(36.0, 16.0, CHROME_ICON),
+    });
+    m.icon_button = Some(BySize {
+        mini: square(16.0, 12.0),
+        small: square(20.0, INLINE_ICON),
+        regular: square(HIT_BOX, CHROME_ICON),
+        large: square(28.0, CHROME_ICON),
+        extra_large: square(36.0, 20.0),
+    });
+    m.icon_button_look = Some(IconButtonLook {
+        active_fill: Some(p.selected),
+        active_hover: Some(p.hover),
+        active_ink: Some(p.foreground),
+    });
+    m.focus_ring = Some(FocusRingMetrics::inset(2.0));
+    m.field = Some(FieldMetrics {
+        height: 28.0,
+        large_height: 32.0,
+        padding_x: CONTROL_INSET_X,
+        radius: RADIUS,
+        focus_width: 1.0,
+        focus_offset: -1.0,
+    });
+    m.popup_row = Some(PopupRowMetrics {
+        height: MENU_ROW,
+        radius: RADIUS_SMALL,
+        selected_fill: Some(p.selected),
+    });
+    m.popup_backdrop = Some(match cover < 1.0 {
+        true => PopupBackdrop::frosted(BLUR, cover),
+        false => PopupBackdrop::NONE,
+    });
+    let checkbox = CheckboxColors {
+        fill: p.solid,
+        border: p.solid,
+        mark: p.solid_foreground,
+        unchecked_fill: Some(p.background),
+        unchecked_border: Some(p.border),
+        radius: RADIUS_SMALL,
+        ..CheckboxColors::kit(&k)
+    };
+    let menu = MenuMetrics {
+        padding: 5.0,
+        standard_padding: 5.0,
+        ..MenuMetrics::kit(&k)
+    };
+    let keybind = KeybindMetrics {
+        height: 18.0,
+        padding_x: 4.0,
+        radius: RADIUS_SMALL,
+        border_width: 1.0,
+        border_color: p.border,
+        label: META,
+        fill: Some(p.background),
+        text_color: Some(p.muted),
+    };
+    let badge = BadgeMetrics {
+        height: 20.0,
+        padding_x: 6.0,
+        radius: RADIUS_SMALL,
+        border_width: 0.0,
+    };
+    let switch = SwitchLook::flat(&k);
+    let m = &mut k.metrics;
+    (m.checkbox, m.switch_look) = (Some(checkbox), Some(switch));
+    (m.menu, m.keybind, m.badge) = (Some(menu), Some(keybind), Some(badge));
+    k.extensions.insert(p.clone());
+    k
+}
+
+fn colors(k: &mut Kit, p: &Palette) {
+    let dark = k.dark;
+    let c = &mut k.c;
+    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.chrome, p.chrome, p.background, p.background);
+    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.selected);
+    (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
+    (c.surface_hover, c.surface_raised_hover) = (p.hover, p.hover);
+    (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) = (p.solid, p.solid, p.solid, p.solid);
+    (c.text_base, c.text_strong, c.std_text) = (p.foreground, p.foreground, p.foreground);
+    (c.text_muted, c.text_weak, c.text_faint) = (p.muted, p.muted, p.dim);
+    (c.text_contrast, c.text_inverse, c.text_invert_strong) =
+        (p.solid_foreground, p.solid_foreground, p.solid_foreground);
+    (c.icon_base, c.std_icon_strong, c.icon_muted, c.std_icon) = (p.foreground, p.foreground, p.muted, p.muted);
+    (c.icon_faint, c.icon_weaker) = (p.dim, p.dim);
+    (c.icon_contrast, c.icon_inverse, c.std_icon_invert) = (p.solid_foreground, p.solid_foreground, p.solid_foreground);
+    (c.submit_fg, c.submit_icon) = (p.solid_foreground, p.solid_foreground);
+    (c.text_accent, c.icon_accent, c.border_focus) = (p.accent, p.accent, p.accent);
+    (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.border, p.border, p.dim, p.border);
+    (c.hover, c.pressed) = (p.hover, p.selected);
+    (c.knob, c.knob_on) = (p.background, p.solid_foreground);
+    c.scrim = match dark {
+        true => Color::WHITE.alpha(0.03),
+        false => Color::BLACK.alpha(0.05),
+    };
+    let state = |tone: Color| StateColors {
+        bg: tone.alpha(0.12),
+        fg: tone,
+        border: tone.alpha(0.35),
+        icon: tone,
+    };
+    (c.danger, c.warning) = (state(p.blocked), state(p.blocked));
+    (c.success, c.info) = (state(p.done), state(p.working));
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Color, hex};
+
+    use super::*;
+
+    /// The WCAG contrast ratio of a text on a colour that covers `behind` this much, mixed as a browser mixes colours.
+    fn contrast(text: Color, surface: Color, behind: Color) -> f32 {
+        let part = |c: Color, at: usize| u8::from_str_radix(&c.hex()[at..at + 2], 16).unwrap();
+        let mixed = [1, 3, 5].map(|at| {
+            let (over, under) = (f32::from(part(surface, at)), f32::from(part(behind, at)));
+            (over * COVER + under * (1.0 - COVER)).round() as u8
+        });
+        let [r, g, b] = mixed;
+        let mixed = hex(&format!("#{r:02x}{g:02x}{b:02x}")).unwrap();
+        let (a, b) = (text.luminance(), mixed.luminance());
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn text_on_glass_is_readable() {
+        for p in [&*LIGHT, &*DARK] {
+            for surface in [p.popover, p.chrome] {
+                for behind in [Color::WHITE, Color::BLACK] {
+                    let text = contrast(p.foreground, surface, behind);
+                    let muted = contrast(p.muted, surface, behind);
+                    assert!(text >= 7.0, "text on {} over {}: {text}", surface.hex(), behind.hex());
+                    assert!(
+                        muted >= 3.0,
+                        "muted text on {} over {}: {muted}",
+                        surface.hex(),
+                        behind.hex()
+                    );
+                }
+            }
+        }
+    }
+}
