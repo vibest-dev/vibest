@@ -113,6 +113,9 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let strip = row()
         .key(STRIP)
         .role("tablist")
+        .label("Panel tabs")
+        .focus_group()
+        .no_focus_follows()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
@@ -255,7 +258,8 @@ fn ink(words: El, is_on: bool, p: &Palette) -> El {
 
 /// A tab's look. The mark is under the one of the row that is selected.
 fn look(tab: El, is_on: bool, p: &Palette) -> El {
-    let tab = tab.role("tab").a11y_selected(is_on).radius(RADIUS).hover_group();
+    let tab = tab.role("tab").focusable(true).focus_selected(is_on);
+    let tab = tab.preserve_focus_on_press(true).radius(RADIUS).hover_group();
     if is_on { tab } else { tab.hover_fill(p.hover) }
 }
 

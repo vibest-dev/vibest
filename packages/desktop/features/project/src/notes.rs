@@ -51,7 +51,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .key(format!("notes-{project_id}"))
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .build(&k);
-    let page = col().key("notes").px(20.0).py(16.0).child(words);
+    let page = col().key("notes").label("Notes").px(20.0).py(16.0).child(words);
     col()
         .w_full()
         .grow(1.0)
