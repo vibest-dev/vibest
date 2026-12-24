@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use vibest_api::types::SessionState;
+
 use crate::groups::{ProjectGroup, group_agents};
 use crate::model::{AgentStatus, Session, Watched, environment_down, shown_status};
 use crate::project_tabs::{ProjectTabs, TabEntry, session_tab_key};
@@ -58,20 +60,31 @@ pub fn agent_after(agents: &[&Session], shown: Option<(&ProjectGroup, &Session)>
     }
 }
 
+/// Whether the agent of a session was left. It stays listed until its machine is read again, and can go on later.
+fn is_left(session: &Session) -> bool {
+    let session = &session.session;
+    let works = session.execution.as_ref().is_some_and(|last| last.outcome.is_none());
+    matches!(session.state, SessionState::Open) && session.terminal.is_none() && !works
+}
+
 /// Whether the session in a pane has ended. A machine that is away or still being read may have it.
 pub fn has_ended(state: &Watched, pane: &str) -> bool {
     let (None, Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
         return false;
     };
     let read = pending_environments(state).is_some_and(|pending| !pending.contains(environment_id));
-    read && environment_down(state, environment_id).is_none() && session_in(&state.sessions, pane).is_none()
+    let ended = session_in(&state.sessions, pane).is_none_or(is_left);
+    read && environment_down(state, environment_id).is_none() && ended
 }
 
 /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
 pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, pane: &str) -> Option<AgentStatus> {
     match terminal_of(pane) {
         Some(address) => terminals?.status(address),
-        None => session_in(groups.iter().flat_map(|group| &group.sessions), pane).map(shown_status),
+        None => {
+            let session = session_in(groups.iter().flat_map(|group| &group.sessions), pane);
+            session.filter(|session| !is_left(session)).map(shown_status)
+        }
     }
 }
 

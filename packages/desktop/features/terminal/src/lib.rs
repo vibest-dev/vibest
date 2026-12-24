@@ -214,6 +214,8 @@ pub struct Terminals {
     keyboard: Option<String>,
     /// What an input method is composing in it.
     preedit: Option<Preedit>,
+    /// What was typed for a terminal that is still to be opened.
+    ahead: RefCell<Vec<Command>>,
     option: Cell<Held>,
     /// The terminals whose program gets the right clicks.
     right_clicks: BTreeSet<String>,
@@ -259,6 +261,9 @@ impl Terminals {
 
 pub static TERMINALS: Slot<Terminals> = Slot::new();
 
+/// Has the keyboard in place of a terminal that is still to be opened.
+pub const NEXT: &str = "next";
+
 pub fn register(app: &mut Builder) {
     commands::register(app.slot(&TERMINALS).on_poll(poll).layer(Layer::Menu, menu::draw));
 }
@@ -303,8 +308,25 @@ pub fn key(id: &str) -> String {
 }
 
 fn send(app: &App, id: &str, command: Command) {
-    if let Some(pane) = app[&TERMINALS].open.get(id) {
+    let terminals = &app[&TERMINALS];
+    if let Some(pane) = terminals.open.get(id) {
         pane.terminal.send(command);
+    } else if id == NEXT && command.is_typed() {
+        terminals.ahead.borrow_mut().push(command);
+    }
+}
+
+/// Keeps what is typed for a terminal that is still to be opened, until [`hand_over`]. It shows nothing.
+pub fn next() -> El {
+    let place = el().absolute(0.0, 0.0).size(1.0, 1.0);
+    keyboard(place, NEXT, "New terminal", (0.0, 0.0))
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, NEXT, event, tx))
+}
+
+/// Gives a terminal what was typed before it was there.
+pub fn hand_over(app: &App, id: &str) {
+    for command in app[&TERMINALS].ahead.take() {
+        send(app, id, command);
     }
 }
 

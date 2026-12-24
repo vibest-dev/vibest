@@ -39,6 +39,10 @@ pub struct Terminals {
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
     /// in the same frame asks for its field after it, and the last one gets it.
     pub choose: fn(&mut App, &str, &mut Tx),
+    /// Takes the keyboard for a terminal or an agent that the person asked for, until it is there.
+    pub wait: fn(&mut App, &mut Tx),
+    /// Whether it still waits for one.
+    pub is_waiting: fn(&App) -> bool,
 }
 
 /// What the open menu is of.
@@ -71,10 +75,6 @@ pub(crate) struct Panes {
     menu_of: Option<MenuOf>,
     /// The project and the tab that were last brought into view.
     shown: Option<(String, String)>,
-    /// How many tabs are out of sight before and after what shows of the row.
-    unseen: (usize, usize),
-    /// How wide the row of tabs was last laid out.
-    row: f32,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
@@ -92,6 +92,7 @@ pub(crate) static PANES: Slot<Panes> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PANES)
+        .slot(&tabs::UNSEEN)
         .layer(Layer::Sheet, peek::draw)
         .layer(Layer::Menu, menus)
         .on_poll(poll);
@@ -164,7 +165,10 @@ fn without_project(store: &Store, k: &Kit) -> El {
 
 /// Gives the keyboard to the conversation on screen, which the person chose, or to the session that is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
-    if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
+    let terminals = app[&PANES].terminals;
+    if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
+        (terminals.wait)(app, tx);
+    } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
     } else if let Some((terminals, pane)) = app[&PANES].terminals.zip(typed_into(app)) {
         (terminals.choose)(app, &pane, tx);
@@ -199,10 +203,14 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         tabs::poll(app, tx),
         pane_head::poll(app, now, tx),
     ];
-    // Another terminal takes the keyboard when nothing else on the page has it, and one that is looked into always.
+    // Another terminal takes the keyboard when nothing else on the page has it, also from one that is waited for and
+    // closed before it was there, and one that is looked into always.
     let pane = typed_into(app);
     if app[&PANES].typed_into != pane {
-        if pane.is_some() && (app[&PANES].peek.is_some() || tx.focused().is_none()) {
+        let is_waiting = app[&PANES]
+            .terminals
+            .is_some_and(|terminals| (terminals.is_waiting)(app));
+        if pane.is_some() && (app[&PANES].peek.is_some() || is_waiting || tx.focused().is_none()) {
             focus(app, tx);
         }
         app[&PANES].typed_into = pane;

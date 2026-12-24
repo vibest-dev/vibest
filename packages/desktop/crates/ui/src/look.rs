@@ -220,6 +220,8 @@ fn kit(p: &Palette, cover: f32) -> Kit {
     let menu = MenuMetrics {
         padding: 5.0,
         standard_padding: 5.0,
+        border_width: 1.0,
+        border_color: Some(p.border),
         ..MenuMetrics::kit(&k)
     };
     let keybind = KeybindMetrics {

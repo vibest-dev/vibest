@@ -3,7 +3,7 @@
 use hyper::Method;
 
 use super::{Client, Error, Target, encode, json_body};
-use crate::types::{IssueInfo, IssueResult, IssueUpdateInput};
+use crate::types::{IssueCreateInput, IssueInfo, IssueResult, IssueUpdateInput};
 
 impl Client {
     pub async fn issue_list(&self, target: &Target) -> Result<Vec<IssueInfo>, Error> {
@@ -12,6 +12,10 @@ impl Client {
 
     pub async fn issue_get(&self, target: &Target, issue_id: &str) -> Result<IssueResult, Error> {
         self.get(format!("/api/issue/{}", encode(issue_id)), target).await
+    }
+
+    pub async fn issue_create(&self, target: &Target, input: &IssueCreateInput) -> Result<IssueInfo, Error> {
+        self.post("/api/issue".into(), target, Some(input)).await
     }
 
     pub async fn issue_update(

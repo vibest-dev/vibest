@@ -17,6 +17,7 @@ use vibest_state::pulls::PullState;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::tab_row::{Unseen, scrolls};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issues, notes, overview};
@@ -25,11 +26,16 @@ const CLOSE_SLOT: f32 = 16.0;
 const FADE: f32 = 12.0;
 const STRIP: &str = "panel-tab-strip";
 const ADD: &str = "panel-add";
+/// The tab that leads back to the conversation from full screen.
+const CHAT: &str = "tab-chat";
 
 /// What the open menu is of.
 #[derive(Clone, Debug, PartialEq)]
 enum MenuOf {
     Add,
+    /// The tabs that are out of sight before and after what shows of the row.
+    Before,
+    After,
     /// A right-click on a tab.
     Tab(PanelItem, f32, f32),
 }
@@ -43,13 +49,14 @@ pub(crate) struct Tabs {
 }
 
 pub(crate) static TABS: Slot<Tabs> = Slot::new();
+pub(crate) static UNSEEN: Slot<Unseen> = Slot::new();
 /// The project and the tab that were last brought into view.
 pub(crate) static SHOWN: Slot<(String, String)> = Slot::new();
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
     let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
-    let tab = key(&store.panel().active);
+    let tab = chosen(store);
     let is_new = app[&SHOWN].0 != project || app[&SHOWN].1 != tab;
     if is_new {
         tx.scroll_into_view_in(STRIP, tab.as_str());
@@ -90,15 +97,13 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let conversation = is_full.then(|| {
         let title = store.group().map(|group| group.full_name()).unwrap_or_default();
         let name = ink(text(title.as_str()).font(BODY).truncate(), is_chat, &p);
-        tab("tab-chat", &title, size, is_chat, &p)
+        tab(CHAT, &title, size, is_chat, &p)
             .child(ink(icon(&icons::TERMINAL, INLINE_ICON), is_chat, &p))
             .children((!size.compact).then_some(name))
             .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat))
     });
-    let tabs = panel.open.iter().filter(|tab| **tab != PanelTab::Overview);
-    let tabs = tabs.map(|tab| PanelItem::Tab(*tab));
-    let files = panel.files.iter().map(|file| PanelItem::File(file.clone()));
-    let tabs: Vec<PanelItem> = tabs.chain(files).collect();
+    let tabs = items(panel);
+    let count = tabs.len() + usize::from(is_full);
     let selected = match is_chat {
         true => Some(0),
         false => tabs.iter().position(|item| is_shown(item, panel)),
@@ -114,7 +119,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let tabs = tabs.map(|(at, item)| item_tab(app, item, at, size, !is_chat, &k, &p));
     let overview = square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p);
     let strip = row()
-        .key(STRIP)
         .role("tablist")
         .label("Panel tabs")
         .focus_group()
@@ -124,11 +128,15 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .min_w(0.0)
         .h(TAB_HEIGHT)
         .gap(PANEL_TAB_GAP)
-        .scroll_x()
         .scroll_edge_fade(FADE)
         .children(mark)
         .children(conversation)
         .children(tabs);
+    let stride = size.width + PANEL_TAB_GAP;
+    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, Some(chosen(store)));
+    let [before, after] = app[&UNSEEN].buttons("panel-tabs", &k);
+    let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
+    let after = after.map(|button| opens(app, MenuOf::After, button, &k));
     let (name, glyph, hint, next) = match is_full {
         true => ("panel-restore", &icons::MINIMIZE, "Exit full screen", PanelMode::Split),
         false => ("panel-full", &icons::MAXIMIZE, "Enter full screen", PanelMode::Panel),
@@ -139,17 +147,34 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let can_add = ALL_TABS.iter().any(|tab| !panel.open.contains(tab));
     let add = can_add.then(|| {
         let button = icon_button(&icons::PLUS, "Add panel tab", false).build(&k);
-        Menu::new(ADD)
-            .trigger(button.key("panel-add-button"))
-            .open(app[&TABS].is_open(&MenuOf::Add))
-            .on_toggle(|app: &mut App| app[&TABS].open_menu(MenuOf::Add))
-            .build_trigger(&k)
+        opens(app, MenuOf::Add, button.key("panel-add-button"), &k)
     });
     bar.child(overview)
+        .children(before)
         .child(strip)
+        .children(after)
         .children(add)
         .child(grow.build(&k).key(name))
         .child(hide.build(&k).key("hide-panel"))
+}
+
+/// A menu and the button that opens it have the same name.
+fn menu(of: &MenuOf) -> Menu {
+    match of {
+        MenuOf::Add => Menu::new(ADD),
+        MenuOf::Before => Menu::new("panel-tabs-before-menu"),
+        MenuOf::After => Menu::new("panel-tabs-after-menu"),
+        MenuOf::Tab(_, x, y) => Menu::new("panel-tab-menu").at(*x, *y),
+    }
+}
+
+/// Makes a button open a menu.
+fn opens(app: &App, of: MenuOf, button: El, k: &Kit) -> El {
+    menu(&of)
+        .trigger(button)
+        .open(app[&TABS].is_open(&of))
+        .on_toggle(move |app: &mut App| app[&TABS].open_menu(of.clone()))
+        .build_trigger(k)
 }
 
 impl Tabs {
@@ -173,6 +198,22 @@ fn glyph(tab: PanelTab) -> &'static Icon {
         PanelTab::Files => &icons::FOLDER,
         PanelTab::Changes => &icons::GIT_COMPARE,
         PanelTab::Prs => &icons::PULL_REQUEST,
+    }
+}
+
+/// The pages and files of the row. Overview stands before it.
+fn items(panel: &PanelState) -> Vec<PanelItem> {
+    let tabs = panel.open.iter().filter(|tab| **tab != PanelTab::Overview);
+    let tabs = tabs.map(|tab| PanelItem::Tab(*tab));
+    let files = panel.files.iter().map(|file| PanelItem::File(file.clone()));
+    tabs.chain(files).collect()
+}
+
+/// The key of the tab that is selected.
+fn chosen(store: &Store) -> String {
+    match store.panel_mode() {
+        PanelMode::Chat => CHAT.into(),
+        _ => key(&store.panel().active),
     }
 }
 
@@ -394,6 +435,41 @@ fn close_slot(item: &PanelItem, name: &str, count: usize, closable: bool, k: &Ki
         .children(close)
 }
 
+/// Lists the tabs that do not show in the row, to choose one. The conversation is the first tab of full screen.
+fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let conversation = store.panel_mode().is_full().then_some(None);
+    let tabs = items(store.panel()).into_iter().map(Some);
+    let tabs: Vec<Option<PanelItem>> = conversation.into_iter().chain(tabs).collect();
+    let tabs = match of {
+        MenuOf::Before => app[&UNSEEN].before(&tabs),
+        _ => app[&UNSEEN].after(&tabs),
+    };
+    let rows = tabs.iter().cloned().map(|item| {
+        let (name, title, glyph) = match &item {
+            Some(item) => {
+                let label = label(item, panel_tab_size(f32::INFINITY), false, store, &p);
+                (key(item), label.title, label.glyph)
+            }
+            None => {
+                let title = store.group().map(|group| group.full_name()).unwrap_or_default();
+                (CHAT.into(), title, ink(icon(&icons::TERMINAL, INLINE_ICON), false, &p))
+            }
+        };
+        let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);
+        row.on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            match item.clone() {
+                Some(item) => app[&STORE].open_item(item, false),
+                None => app[&STORE].set_panel_mode(PanelMode::Chat),
+            }
+            // The page that is open already can be out of sight too.
+            tx.scroll_into_view_in(STRIP, name.as_str());
+        })
+    });
+    rows.collect()
+}
+
 /// Whether tabs beside this one can be closed.
 fn has_others(item: &PanelItem, panel: &PanelState) -> bool {
     let files = panel.files.iter().map(|file| PanelItem::File(file.clone()));
@@ -405,17 +481,21 @@ fn has_others(item: &PanelItem, panel: &PanelState) -> bool {
 /// The open menu, over the page.
 pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let tabs = &app[&TABS];
+    let Some(of) = tabs.menu_of.as_ref().filter(|_| tabs.menu.is_open()) else {
+        return;
+    };
+    let k = cx.kit();
     let panel = app[&STORE].panel();
-    let menu = match tabs.menu_of.as_ref().filter(|_| tabs.menu.is_open()) {
-        None => return,
-        Some(MenuOf::Add) => {
+    let menu = match of {
+        MenuOf::Add => {
             let closed = ALL_TABS.into_iter().filter(|tab| !panel.open.contains(tab));
-            closed.fold(Menu::new(ADD), |menu, tab| {
+            closed.fold(menu(of), |menu, tab| {
                 let item = MenuItem::new(tab.label()).icon(glyph(tab));
                 menu.item(item.on_select(move |app: &mut App| app[&STORE].show_tab(tab)))
             })
         }
-        Some(MenuOf::Tab(item, x, y)) => {
+        MenuOf::Before | MenuOf::After => listed(app, of, &k).into_iter().fold(menu(of), Menu::item),
+        MenuOf::Tab(item, ..) => {
             let closable = match item {
                 PanelItem::Tab(tab) => tab_closable(*tab, &panel.open),
                 PanelItem::File(_) => true,
@@ -432,10 +512,9 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .on_select(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Hidden));
             let closes = closable.then_some(close).into_iter();
             let closes = closes.chain(has_others(item, panel).then_some(close_others));
-            let menu = closes.fold(Menu::new("panel-tab-menu").at(*x, *y), Menu::item);
-            menu.separator().item(hide)
+            closes.fold(menu(of), Menu::item).separator().item(hide)
         }
     };
     menu.open_state(&tabs.menu, |app: &mut App| &mut app[&TABS].menu)
-        .build_overlay(&cx.kit(), over);
+        .build_overlay(&k, over);
 }

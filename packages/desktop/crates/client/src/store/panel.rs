@@ -137,14 +137,13 @@ impl Store {
         self.show_tab(PanelTab::Issues);
     }
 
-    /// Whether `take_issue` has one to tell.
-    pub fn leads_to_issue(&self) -> bool {
-        self.issue.is_some()
+    /// The issue to show, until `issue_shown`: a new one is listed a little after something led to it.
+    pub fn leads_to_issue(&self) -> Option<&str> {
+        self.issue.as_deref()
     }
 
-    /// The issue to show, told once.
-    pub fn take_issue(&mut self) -> Option<String> {
-        self.issue.take()
+    pub fn issue_shown(&mut self) {
+        self.issue = None;
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.

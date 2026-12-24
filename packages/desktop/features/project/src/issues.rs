@@ -15,12 +15,12 @@ use vibest_state::issues::{IssueGroup, IssueResults, issue_results};
 use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelState};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::icons;
-use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, status_icon};
+use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{dialog, icons};
 
 use crate::issue_card::card;
 use crate::{CARD_STACK_GAP, HEADING_HEIGHT, PANEL_INSET, SECTION_GAP, change_panel, scrolls};
@@ -34,6 +34,7 @@ const SEARCH_MAX: f32 = 320.0;
 const PAGE: &str = "issues";
 const SEARCH: &str = "issues-search";
 const FILTER: &str = "issues-filter";
+const NEW: &str = "New issue";
 /// The field with the title that is changed.
 pub(crate) const TITLE: &str = "issue-title";
 
@@ -123,14 +124,13 @@ fn follow(app: &mut App, tx: &mut Tx) {
         issues.rename = None;
         issues.links = Links::default();
     }
-    if app[&STORE].leads_to_issue() {
-        let issue_id = app[&STORE].take_issue();
-        let found = issue_id.and_then(|issue_id| issue(&app[&STORE], &issue_id).cloned());
-        if let Some(issue) = found {
-            look(app, |looked, panel| looked.lead_to(&issue, panel));
-            app[&ISSUES].search = TextEdit::default();
-            reveal(app, tx);
-        }
+    let store = &app[&STORE];
+    let led = store.leads_to_issue().and_then(|issue_id| issue(store, issue_id));
+    if let Some(issue) = led.cloned() {
+        app[&STORE].issue_shown();
+        look(app, |looked, panel| looked.lead_to(&issue, panel));
+        app[&ISSUES].search = TextEdit::default();
+        reveal(app, tx);
     }
     let results = app[&ISSUES].results(&app[&STORE]);
     let open = results.groups.iter().filter(|group| !group.folded);
@@ -229,7 +229,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                         .font(BODY)
                         .color(p.muted)
                         .wrap(),
-                ),
+                )
+                .child(pill(NEW, true).on_press(new_issue).build(&k).key("issues-new")),
         };
     }
     let results = issues.results(store);
@@ -303,7 +304,9 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
             }
         });
     });
+    let add = icon_button(&icons::PLUS, NEW, false).on_press(new_issue);
     row()
+        .key("issues-toolbar")
         .w_full()
         .h(CARD_ROW_HEIGHT)
         .center_y()
@@ -320,6 +323,12 @@ fn toolbar(issues: &Issues, hits: usize, is_board: bool, k: &Kit, p: &Palette) -
         .child(spacer())
         .child(filter)
         .child(view.build(k).key("issues-view"))
+        .child(add.build(k).key("issues-new"))
+}
+
+/// Asks for the title of a new issue. Its card shows once it is there.
+fn new_issue(app: &mut App) {
+    dialog::create(app, NEW, |app, title, _| app[&STORE].create_issue(title));
 }
 
 fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {

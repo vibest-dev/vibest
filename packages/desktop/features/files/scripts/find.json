@@ -99,5 +99,5 @@
       "name": "Enter"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"file-find\")", "any(.elements[]; (.text // \"\") | contains(\"2 of 3\"))"]
+  "expect": ["any(.elements[]; .key == \"file-find\")", "any(.elements[]; (.text // \"\") | contains(\"2 of 4\"))"]
 }

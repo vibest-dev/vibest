@@ -1,0 +1,54 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/issue 00000000-0000-4000-8000-000000000001 prj_00000000000bFixtureFixture": {
+      "data": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "number": 2,
+          "title": "Issue 2",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-issues"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture"
+    }
+  ],
+  "expect": [
+    "[.accessibility | recurse(.children[]?) | select(.key == \"issue-iss_000000000001FixtureFixture\") | .actions[]?] | index(\"click\") == null",
+    "[.elements[] | select(.key == \"issue-iss_000000000001FixtureFixture\" or .key == \"issue-iss_000000000002FixtureFixture\") | .fill] | length == 2 and .[0] == .[1]",
+    "any(.elements[]; .key == \"issue-iss_000000000001FixtureFixture\")"
+  ]
+}
