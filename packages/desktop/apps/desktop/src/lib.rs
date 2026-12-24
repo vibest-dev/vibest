@@ -108,8 +108,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
             None => shell::view(app, cx),
         };
-        // The keyboard is in a field that is clicked or in the pane in front, never in a button or in what comes to stand
-        // where the last one was.
+        // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes to
+        // stand where the last one was.
         cx.keyboard_focus_only();
         cx.no_focus_rescue();
         app.listen(col().w_full().h_full())

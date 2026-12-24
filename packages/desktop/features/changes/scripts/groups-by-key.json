@@ -102,7 +102,8 @@
     },
     {
       "t": 1.6,
-      "focus_key": "changes-Unstaged",
+      "type": "tap",
+      "key": "change-Unstaged-notes.txt",
       "wait_s": 2
     },
     {
@@ -117,7 +118,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"change-Unstaged-notes.txt\" and .focused and .itemSelected)",
-    "any(.elements[]; (.text // \"\") | contains(\"two\"))"
+    "any(.elements[]; .key == \"change-Unstaged-README.md\" and .focused and .itemSelected)",
+    "any(.elements[]; (.text // \"\") | contains(\"A game of cards.\"))"
   ]
 }
