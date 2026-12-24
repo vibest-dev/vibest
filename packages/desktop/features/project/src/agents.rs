@@ -135,13 +135,18 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
     });
-    if s.address.is_none() {
+    let is_there = s.address.is_some();
+    // The last screen of an agent that ended is in its tab, and only while that is open.
+    if !is_there && !store.has_place(&pane_of(s)) {
         return card.label(s.session.title.as_str());
     }
     let session = s.clone();
     card.hover(p.hover)
         .focusable(true)
-        .on_press(move |app: &mut App| open_session(app, &session))
+        .on_press(move |app: &mut App| match is_there {
+            true => open_session(app, &session),
+            false => app[&STORE].open_session(session.environment_id(), session.id()),
+        })
 }
 
 fn attribute(words: &str, p: &Palette) -> El {
