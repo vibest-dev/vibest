@@ -235,7 +235,7 @@ impl ChangesPage {
     /// Opens a file, or closes the open one.
     pub fn toggle(&mut self, store: &Store, file: Selection) {
         self.closed = self.open.as_ref() == Some(&file);
-        self.open = Some(file).filter(|_| !self.closed);
+        self.open = (!self.closed).then_some(file);
         self.leave_patch();
         self.load(store);
     }
@@ -376,7 +376,7 @@ async fn commit(exec: &Exec, on: Option<&str>, folder: &str, all: bool, message:
         if !output.ok() {
             if all {
                 // Nothing was staged before, so the next try takes every change again, also what was repaired for it.
-                let _ = run(&["git", "reset", "--quiet", "--", "."]).await;
+                run(&["git", "reset", "--quiet", "--", "."]).await.ok();
             }
             let said = output.text();
             return Err(match output.stderr.trim().is_empty() {
