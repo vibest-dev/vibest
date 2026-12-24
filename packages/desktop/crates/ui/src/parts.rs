@@ -25,6 +25,7 @@ pub fn pane(p: &Palette) -> El {
         .h_full()
         .min_w(0.0)
         .fill(p.background)
+        .radius(RADIUS)
         .border(1.0, p.border)
         .clip_rounded(RADIUS)
 }
@@ -215,21 +216,22 @@ pub fn themed(color: ThemeColor, p: &Palette) -> Color {
     }
 }
 
-/// A file's kind in the room of an icon: its letters, or a sign for a picture and for settings.
+/// As wide as the letters of a Markdown file, the widest there are.
+const FILE_MARK: f32 = 19.0;
+
+/// A file's kind before its name: its letters, or a sign for a picture and for settings.
 pub fn file_glyph(path: &str, p: &Palette) -> El {
     let visual = file_visual(path);
+    let room = row().w(FILE_MARK).center();
     if visual.kind == FileVisualKind::File {
-        return icon(&icons::FILE, INLINE_ICON).color(p.muted);
+        return room.child(icon(&icons::FILE, INLINE_ICON).color(p.muted));
     }
     let mark = match visual.badge {
         Some("CFG") => "≡",
         Some(badge) => badge,
         None => "▧",
     };
-    row()
-        .w(INLINE_ICON)
-        .center()
-        .child(text(mark).font(META_MEDIUM).color(themed(visual.color, p)))
+    room.child(text(mark).font(META_MEDIUM).color(themed(visual.color, p)))
 }
 
 const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);

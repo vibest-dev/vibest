@@ -86,6 +86,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let words = words.map(|words| text(words.as_str()).font(BODY).color(p.muted).wrap().w_full());
     let field = asked.name.as_ref().map(|name| {
         TextInput::new(name)
+            .label(asked.title.as_str())
             .large()
             .width(None)
             .on_edit_opt(|app: &mut App| app[&ASKED].as_mut()?.name.as_mut())
