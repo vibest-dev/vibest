@@ -2,7 +2,6 @@
 //! one without a session. Otherwise, and until it is attached, a session's pane shows its screen as vibestd reads it
 //! (`session.read`), read again when the session's activity or status changes, and says why it is not live and what helps.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -13,6 +12,7 @@ use gpui_kit::{
 };
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_disconnected};
 use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::right_clicks;
 use vibest_state::split_layout::{SplitLayout, environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
 use vibest_terminal::place::Place;
@@ -124,12 +124,8 @@ impl TerminalPane {
             return;
         };
         self.store.update(cx, |store, cx| {
-            let mut chosen: BTreeSet<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
-            chosen.retain(|address| is_there(address, store));
-            match to_program {
-                true => chosen.insert(address),
-                false => chosen.remove(&address),
-            };
+            let chosen = store.kept(RIGHT_CLICKS).unwrap_or_default();
+            let chosen = right_clicks::after(chosen, address, to_program, |address| is_there(address, store));
             store.keep(RIGHT_CLICKS, chosen, cx);
         });
     }

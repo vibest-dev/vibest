@@ -30,6 +30,7 @@ pub mod project_card;
 pub mod project_page;
 pub mod project_tabs;
 pub mod pulls;
+pub mod right_clicks;
 pub mod split_layout;
 pub mod start;
 pub mod switcher;
