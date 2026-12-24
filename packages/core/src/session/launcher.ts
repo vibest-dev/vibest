@@ -25,7 +25,7 @@ import {
   type LimitAbout,
 } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { cliEnv, Harness } from "../harness.ts"
+import { cliEnv, Harness, startable } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { limitSeen, Subscriptions } from "../harness/subscriptions.ts"
 import { Identity } from "../identity.ts"
@@ -196,6 +196,10 @@ export const make = Effect.gen(function* () {
     first?: string,
     caller?: Readonly<Record<string, string>>,
   ) {
+    yield* startable(harnessIdOf(session), session.process?.provider ?? null).pipe(
+      Effect.provideService(Harness.Service, harness),
+      Effect.provideService(Harnesses.Service, harnesses),
+    )
     const input = yield* promptInputOf(session)
     const system = secrets.redact(systemPrompt(input))
     const adapter = yield* harnesses.get(harnessIdOf(session))
