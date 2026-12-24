@@ -1037,10 +1037,8 @@ fn a_program_gets_the_right_clicks_once_a_person_says_so(cx: &mut TestAppContext
     };
     right_click(cx);
     until(cx, window, |window| window.try_find("popup-menu").is_some());
-    // Paste, Select All, Find, the two splits, and then the choice.
-    for _ in 0..6 {
-        press(cx, window, "down");
-    }
+    // The last line of the menu.
+    press(cx, window, "up");
     press(cx, window, "enter");
     let chosen = |store: &Store| store.kept::<Vec<String>>("rightClicksToProgram");
     until_store(cx, window, &store, |store| chosen(store) == Some(vec![session.clone()]));
