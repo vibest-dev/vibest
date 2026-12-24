@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use vibest_api::types::{SessionNeeds, SessionRef};
-use vibest_state::model::{AgentStatus, shown_status};
+use vibest_state::model::{AgentStatus, failure, shown_status};
 
 use crate::input::{arg, watched};
 
@@ -26,11 +26,14 @@ pub fn answer(call: &str, input: &Value) -> Value {
 #[test]
 fn an_agent_that_failed_reads_error_until_somebody_has_looked() {
     let mut session = watched(&json!({ "scenario": "machines" })).sessions.remove(0);
-    let last = json!({ "executionId": 1, "outcome": "failed", "summary": "usage limit reached", "endedAt": 1 });
+    let summary = "usage limit reached\nIt resets at 3 pm.";
+    let last = json!({ "executionId": 1, "outcome": "failed", "summary": summary, "endedAt": 1 });
     session.session.execution = serde_json::from_value(last).unwrap();
     session.status = AgentStatus::Done;
     session.session.needs = Some(Some(SessionNeeds::Look));
     assert_eq!(shown_status(&session), AgentStatus::Error);
+    assert_eq!(failure(&session), Some("usage limit reached"));
     session.session.needs = Some(None);
     assert_eq!(shown_status(&session), AgentStatus::Idle);
+    assert_eq!(failure(&session), None);
 }

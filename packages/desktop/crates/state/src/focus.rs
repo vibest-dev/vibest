@@ -3,7 +3,9 @@
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus, SessionNeeds};
 
 use crate::groups::{ProjectGroup, ProjectMember};
-use crate::model::{AgentStatus, Session, Watched, is_busy, is_disconnected, millis, project_status, shown_status};
+use crate::model::{
+    AgentStatus, Session, Watched, failure, is_busy, is_disconnected, millis, project_status, shown_status,
+};
 
 /// Issues read from the project merged with newer `issue.updated` events.
 pub fn merge_issues(own: &[IssueInfo], updates: &[IssueInfo]) -> Vec<IssueInfo> {
@@ -142,16 +144,18 @@ fn headline_of(status: AgentStatus, needs_you: usize, to_review: usize, working:
 }
 
 fn agent_item(card: &AgentCard, title: String) -> FocusItem {
+    let issues: Vec<String> = card.issues.iter().map(|issue| format!("I-{}", issue.number)).collect();
+    let issues = issues.join(" ");
+    let detail = match failure(&card.session) {
+        None => issues,
+        Some(why) if issues.is_empty() => why.into(),
+        Some(why) => format!("{why} · {issues}"),
+    };
     FocusItem {
         id: card.session.key(),
         kind: FocusKind::Session,
         title,
-        detail: card
-            .issues
-            .iter()
-            .map(|issue| format!("I-{}", issue.number))
-            .collect::<Vec<_>>()
-            .join(" "),
+        detail,
         session: Some(card.session.clone()),
     }
 }
