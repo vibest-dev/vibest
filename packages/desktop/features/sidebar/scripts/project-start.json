@@ -9,7 +9,7 @@
     {
       "t": 0.4,
       "type": "tap",
-      "key": "new-session"
+      "key": "project-new"
     }
   ],
   "expect": ["any(.elements[]; .key == \"tab-start\" and .itemSelected)"]
