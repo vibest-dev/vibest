@@ -52,6 +52,7 @@ struct Panes {
     waits: bool,
     /// The pane that was opened last, until a terminal takes the keyboard.
     opened: Option<String>,
+    look: Option<fn(&mut App, &Session)>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -95,6 +96,11 @@ pub fn register(app: &mut Builder) {
             over.extend(app[&PANES].waits.then(crate::next))
         });
     herdr_core::register(app);
+}
+
+/// Hands over what looks into the session of another terminal, before the window opens.
+pub fn join(app: &mut App, look: fn(&mut App, &Session)) {
+    app[&PANES].look = Some(look);
 }
 
 /// The terminal of the pane with this key, in this size. It is opened when it is drawn first, stays attached while the
@@ -406,10 +412,9 @@ fn grant(app: &mut App) {
             }
             Wish::Terminal(address) => {
                 let other = neighbours(&place, store).find(|(there, _)| *there == address);
-                let other = other.map(|(_, session)| (session.environment_id().to_owned(), session.id().to_owned()));
-                // ponytail: this goes to its tab; the look into it over the panes comes with the frame of the window.
-                if let Some((environment_id, session_id)) = other {
-                    app[&STORE].open_session(&environment_id, &session_id);
+                let other = other.map(|(_, session)| session.clone());
+                if let Some((look, session)) = app[&PANES].look.zip(other) {
+                    look(app, &session);
                 }
             }
             Wish::RightClicks(to_program) => {
