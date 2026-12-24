@@ -1,5 +1,9 @@
 English | [简体中文](README.zh-CN.md)
 
+<p align="center">
+  <img src="apps/vibest-web/public/icon-192.png" width="96" alt="Vibest" />
+</p>
+
 # Vibest
 
 **The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.
