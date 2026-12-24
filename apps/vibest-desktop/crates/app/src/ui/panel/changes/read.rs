@@ -11,9 +11,12 @@ use vibest_state::worktrees::{Repository, parse_worktrees};
 
 use crate::exec::{Command, Exec};
 
-/// The files git does not know, each with its lines. Git ends with 1 for every file that is not empty.
-const UNTRACKED: &str = "git ls-files --others --exclude-standard -z |
-  xargs -0 -n 1 git -c core.quotepath=false diff --no-index --numstat -- /dev/null 2>/dev/null; true";
+/// The files git does not know, the first 500 with their lines: git starts anew for each. It ends with 1 for every file
+/// that is not empty.
+const UNTRACKED: &str = "new() { git ls-files --others --exclude-standard -z | tr '\\0' '\\n'; }
+  new | head -n 500 | tr '\\n' '\\0' |
+    xargs -0 -n 1 git -c core.quotepath=false diff --no-index --numstat -- /dev/null 2>/dev/null
+  new | sed -n '501,$s|^|0\t0\t/dev/null => |p'; true";
 
 /// The patches of files git does not know. The first argument is how git shows a patch.
 const FRESH: &str =

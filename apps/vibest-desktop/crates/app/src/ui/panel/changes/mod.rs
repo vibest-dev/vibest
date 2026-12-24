@@ -150,15 +150,20 @@ impl Changes {
 
     /// Reads the changes now, and again whenever there may be others.
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = self.target.clone() else {
+        if self.target.is_none() {
             self.following = None;
             return;
-        };
+        }
         let exec = self.exec.clone();
         self.following = Some(cx.spawn_in(window, async move |this, cx| {
             let mut watch: Option<(String, Option<Watch>)> = None;
             loop {
+                let Ok(Some(target)) = this.read_with(cx, |this, _| this.target.clone()) else {
+                    return;
+                };
+                let start = cx.background_executor().now();
                 let problem = Self::refresh(&this, &exec, &target, cx).await.err();
+                let took = cx.background_executor().now() - start;
                 let folder = this.update(cx, |this, cx| {
                     this.problem = problem;
                     cx.notify();
@@ -173,7 +178,7 @@ impl Changes {
                     watch = Some((folder, there));
                 }
                 let watch = watch.as_ref().and_then(|(_, watch)| watch.as_ref());
-                due(watch, cx.background_executor()).await;
+                due(watch, took, cx.background_executor()).await;
             }
         }));
     }

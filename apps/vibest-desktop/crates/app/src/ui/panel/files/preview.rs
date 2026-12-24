@@ -24,6 +24,8 @@ use crate::ui::parts::id;
 const MAX_CHARS: usize = 400_000;
 const MISSING: i32 = 3;
 const READ: &str = r#"[ -e "$1" ] || exit 3; cat "$1""#;
+/// Reads what is shown of a text: a character has at most four bytes.
+const READ_START: &str = r#"[ -e "$1" ] || exit 3; head -c 1600004 "$1""#;
 
 enum Shown {
     Message(SharedString),
@@ -116,9 +118,13 @@ impl Preview {
         let Some(PanelFile { path, on, .. }) = self.file.clone() else {
             return;
         };
+        let script = match image_format(&path) {
+            Some(_) => READ,
+            None => READ_START,
+        };
         let read = self
             .exec
-            .run(Command::new(on.as_deref(), None, &["sh", "-c", READ, "files", &path]));
+            .run(Command::new(on.as_deref(), None, &["sh", "-c", script, "files", &path]));
         self.reading = Some(cx.spawn_in(window, async move |this, cx| {
             let content = read.await.and_then(|output| content(&path, output));
             let _ = this.update_in(cx, |this, window, cx| {
