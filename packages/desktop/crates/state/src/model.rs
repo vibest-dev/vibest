@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
-    EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionInfo, SessionNeeds,
-    SessionState,
+    EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionExecutionOutcome,
+    SessionInfo, SessionNeeds, SessionState,
 };
 
 pub use vibest_api::types::SessionStatusStatus as AgentStatus;
@@ -86,8 +86,8 @@ impl Session {
     }
 }
 
-/// What a session needs from the person comes before what its terminal says. A vibestd that does not keep it leaves the
-/// terminal's status.
+/// What a session needs from the person comes before what its terminal says, and an error nobody has looked at is no
+/// "Done". A vibestd that does not keep it leaves the terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
     let live = match s.status {
         AgentStatus::Unknown if s.session.state == SessionState::Running => AgentStatus::Working,
@@ -97,10 +97,20 @@ pub fn shown_status(s: &Session) -> AgentStatus {
         None => live,
         Some(Some(SessionNeeds::Answer)) => AgentStatus::Blocked,
         Some(_) if matches!(live, AgentStatus::Working | AgentStatus::Blocked | AgentStatus::Error) => live,
+        Some(Some(SessionNeeds::Look)) if has_failed(s) => AgentStatus::Error,
         Some(Some(SessionNeeds::Look)) => AgentStatus::Done,
         Some(None) if live == AgentStatus::Done => AgentStatus::Idle,
         Some(None) => live,
     }
+}
+
+/// Its last execution failed, or never started.
+fn has_failed(s: &Session) -> bool {
+    let last = s.session.execution.as_ref().and_then(|last| last.outcome.as_ref());
+    matches!(
+        last,
+        Some(SessionExecutionOutcome::Failed | SessionExecutionOutcome::NotStarted)
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

@@ -263,12 +263,16 @@ pub fn open_attention<'g, 'a>(
     open
 }
 
-/// What a session needs from the person, as vibestd says. One that does not keep it leaves it to the terminal's status.
+/// What a session needs from the person, as vibestd says; one that failed waits as one with a question does. A vibestd
+/// that does not keep it leaves it to the terminal's status.
 pub fn needs(session: &Session) -> Option<SessionNeeds> {
-    session.session.needs.unwrap_or_else(|| match shown_status(session) {
-        AgentStatus::Done => Some(SessionNeeds::Look),
-        status => waits_for_you(status).then_some(SessionNeeds::Answer),
-    })
+    let status = shown_status(session);
+    match session.session.needs {
+        Some(Some(SessionNeeds::Look)) if status == AgentStatus::Error => Some(SessionNeeds::Answer),
+        Some(needs) => needs,
+        None if status == AgentStatus::Done => Some(SessionNeeds::Look),
+        None => waits_for_you(status).then_some(SessionNeeds::Answer),
+    }
 }
 
 /// What needs the person: a session, or an attention item for which no session waits.
