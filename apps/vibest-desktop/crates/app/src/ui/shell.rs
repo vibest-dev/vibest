@@ -300,12 +300,10 @@ fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
             let renamed = store.clone();
             window
                 .on_action(move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&renamed, window, cx))
-                .on_action(Store::on::<keys::MoveTabLeft, _>(store, |store, cx| {
-                    store.move_tab(-1, cx)
-                }))
-                .on_action(Store::on::<keys::MoveTabRight, _>(store, |store, cx| {
-                    store.move_tab(1, cx)
-                }))
+                .on_action({
+                    let store = store.clone();
+                    move |to: &keys::MoveTab, _, cx| store.update(cx, |store, cx| store.move_tab(to.0, cx))
+                })
                 .on_action(Store::on::<keys::PutTabAway, _>(store, |store, cx| {
                     let shown = store.group().zip(store.tab());
                     if let Some((project, tab)) = shown.map(|(group, tab)| (group.key.clone(), tab.key())) {

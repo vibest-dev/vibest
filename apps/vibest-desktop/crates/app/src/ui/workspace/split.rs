@@ -24,8 +24,6 @@ use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled, zoom};
 use crate::ui::parts::{color, id};
 use crate::{keys, terminals};
 
-/// How far a key moves a divider.
-const STEP: f32 = 40.;
 /// How much of the background lies over a pane without the keyboard.
 const FADE: f32 = 0.15;
 
@@ -175,18 +173,18 @@ impl TabPanes {
     }
 
     /// Moves the divider nearest the pane with the keyboard to that side.
-    fn resize(&mut self, side: Side, window: &Window, cx: &mut Context<Self>) {
+    fn resize(&mut self, to: &keys::ResizePane, window: &Window, cx: &mut Context<Self>) {
         let Some(layout) = self.split(cx) else {
             return cx.propagate();
         };
         let room = self.room.get();
-        let along = match side {
+        let along = match to.side {
             Side::Left | Side::Right => room.width,
             Side::Up | Side::Down => room.height,
         };
-        let by = STEP * zoom(window) / f32::from(along).max(1.);
+        let by = to.px * zoom(window) / f32::from(along).max(1.);
         self.store.update(cx, |store, cx| {
-            store.arrange_panes(|shown| shown.resize(layout.focused(), side, by), cx);
+            store.arrange_panes(|shown| shown.resize(layout.focused(), to.side, by), cx);
         });
     }
 
@@ -253,9 +251,6 @@ impl TabPanes {
                 new_menu::split_with(&this.store, side, window, cx);
             }
         };
-        let resize = |side: Side| {
-            move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| this.resize(side, window, cx)
-        };
         let el = on::<keys::SplitRight>(el, split(Side::Right), cx);
         let el = on::<keys::SplitDown>(el, split(Side::Down), cx);
         let el = on::<keys::SplitRightWith>(el, split_with(Side::Right), cx);
@@ -270,10 +265,7 @@ impl TabPanes {
             |this, window, cx| terminals::close_pane(&this.store, None, window, cx),
             cx,
         );
-        let el = on::<keys::ResizePaneLeft>(el, resize(Side::Left), cx);
-        let el = on::<keys::ResizePaneRight>(el, resize(Side::Right), cx);
-        let el = on::<keys::ResizePaneUp>(el, resize(Side::Up), cx);
-        let el = on::<keys::ResizePaneDown>(el, resize(Side::Down), cx);
+        let el = el.on_action(cx.listener(|this, by: &keys::ResizePane, window, cx| this.resize(by, window, cx)));
         let el = on::<keys::ZoomPane>(el, Self::zoom, cx);
         let el = on::<keys::PaneLeft>(el, go(Side::Left, false), cx);
         let el = on::<keys::PaneRight>(el, go(Side::Right, false), cx);

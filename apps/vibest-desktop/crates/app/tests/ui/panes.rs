@@ -37,9 +37,9 @@ fn an_agent_starts_beside_the_pane_with_the_keyboard(cx: &mut TestAppContext) {
     types_into(cx, window, &core, "a", channel_of(&calls, "t1").unwrap());
     let person = [
         ("cmd-alt-d", "pane.split-right-with"),
-        ("cmd-alt-l", "pane.resize-left"),
+        ("cmd-alt-l", "pane.resize:left"),
     ];
-    let person = Keys::from(person.map(|(key, name)| (key.to_string(), name.to_string())));
+    let person = Keys::from(person.map(|(key, name)| (key.to_string(), name.into())));
     cx.update(|cx| keys::install(&person, cx));
 
     find(cx, window, "cmd-alt-d", "pi");

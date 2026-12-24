@@ -61,7 +61,7 @@ Each pane of a split tab has a line at its top: its program, its name, its folde
 on it split the pane, let it fill the tab and close it. A double-click names the pane, and a right-click has the rest,
 such as the way back for a helper under the session that started it. A drag on the line moves the pane: near a side of
 another pane it goes there, in the middle the two change places. The gap between two panes is dragged to give them other
-sizes, and four commands do it from the keyboard. The panes without the keyboard are a little paler. A pane goes when its
+sizes, and `pane.resize` does it from the keyboard. The panes without the keyboard are a little paler. A pane goes when its
 terminal ends, and the tab goes on with the ones that are left. The arrangement and the names are there again at the next
 start.
 
@@ -162,7 +162,11 @@ from the usual:
 
 - `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
 - `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
-  in the terminal.
+  in the terminal, also one of the terminal's own. `"send:make\r"` types a text. A command that takes a value has it
+  after a colon, `"tab.select:3"`, or as `{ "command": "pane.resize", "args": { "direction": "left", "px": 80 } }`:
+  `tab.select`, `project.select` and `agent.select` take `index`; `tab.move` takes `by`; `pane.resize` takes
+  `direction` and `px`; `terminal.scroll` takes one of `to`, `lines` and `pages`; `terminal.select` takes `mode`
+  (`cell`, `word` or `line`); `terminal.adjust-selection` takes `direction`; `terminal.send-key` takes `keys`.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
 
 A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.

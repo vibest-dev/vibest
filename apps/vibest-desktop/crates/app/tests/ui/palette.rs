@@ -83,7 +83,7 @@ fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
         cx.update_window(window.into(), |_, window, _| window.try_find(id).is_some())
             .unwrap()
     };
-    for name in ["panel.toggle", "tab.select:1", "terminal.Copy"] {
+    for name in ["panel.toggle", "tab.select:1", "terminal.copy"] {
         assert!(listed(cx, name), "{name}");
     }
     // There is one tab.
