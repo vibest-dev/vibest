@@ -70,10 +70,6 @@ pub(crate) struct Panes {
     menu_of: Option<MenuOf>,
     /// The project and the tab that were last brought into view.
     shown: Option<(String, String)>,
-    /// How many tabs are out of sight before and after what shows of the row.
-    unseen: (usize, usize),
-    /// How wide the row of tabs was last laid out.
-    row: f32,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
@@ -91,6 +87,7 @@ pub(crate) static PANES: Slot<Panes> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PANES)
+        .slot(&tabs::UNSEEN)
         .layer(Layer::Sheet, peek::draw)
         .layer(Layer::Menu, menus)
         .on_poll(poll);
