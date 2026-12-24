@@ -1,5 +1,5 @@
 //! A project's panel: its tabs, and the pages Overview, Agents, Issues and Notes. The window draws [`tabs`] in a bar and
-//! [`page`] under it.
+//! [`page`] under it, and [`join`] brings what the pages open of an agent.
 
 #![forbid(unsafe_code)]
 
@@ -13,7 +13,7 @@ mod panel;
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
 use vibest_client::store::STORE;
-use vibest_kernel::{App, Builder, Layer};
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelState;
 
@@ -27,8 +27,24 @@ const HEADING_HEIGHT: f32 = 28.0;
 const TAG_HEIGHT: f32 = 20.0;
 const TAG_INSET_X: f32 = 6.0;
 
+/// What the panel opens of an agent, which another feature draws.
+#[derive(Clone, Copy)]
+pub struct Agents {
+    /// Looks into an agent that another session started, over the conversation.
+    pub look: fn(&mut App, &Session),
+    /// Opens the menu of an agent where the pointer is in the window.
+    pub menu: fn(&mut App, &Session, f32, f32),
+}
+
+static AGENTS: Slot<Option<Agents>> = Slot::new();
+
+pub fn join(app: &mut App, agents: Agents) {
+    app[&AGENTS] = Some(agents);
+}
+
 pub fn register(app: &mut Builder) {
-    app.slot(&overview::CHECKOUT)
+    app.slot(&AGENTS)
+        .slot(&overview::CHECKOUT)
         .slot(&notes::NOTES)
         .slot(&issues::ISSUES)
         .slot(&issues::FOLLOWED)
@@ -50,8 +66,18 @@ fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
     }
 }
 
+/// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
 fn open_session(app: &mut App, session: &Session) {
-    app[&STORE].open_session(session.environment_id(), session.id());
+    match app[&AGENTS].filter(|_| session.parent.is_some()) {
+        Some(agents) => (agents.look)(app, session),
+        None => app[&STORE].open_session(session.environment_id(), session.id()),
+    }
+}
+
+fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
+    if let Some(agents) = app[&AGENTS] {
+        (agents.menu)(app, session, x, y);
+    }
 }
 
 /// Lets a page scroll in the room that is left, with a bar beside it.

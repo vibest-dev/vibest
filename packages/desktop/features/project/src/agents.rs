@@ -2,7 +2,7 @@
 //!
 //! The panel's Agents: those under the open conversation, each under the one that started it.
 
-use rune::{Cx, El, col, row, spacer, text};
+use rune::{Cx, El, PointerPress, Tx, col, icon, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
@@ -17,18 +17,18 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, is_busy, relative_time, shown_status, status_label};
 use vibest_state::panel_data::project_offline_environments;
-use vibest_ui::motion;
 use vibest_ui::parts::{card, chevron, hover_fill, status_icon, tone, working_mark};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS_SMALL, ROW_HEIGHT,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{apps, icons, motion};
 
-use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_session, scrolls};
+use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, TAG_HEIGHT, TAG_INSET_X, open_menu, open_session, scrolls};
 
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.0;
-const FOLD: f32 = 20.0;
+const AGENT_TILE: f32 = 20.0;
 const TAG_ICON: f32 = 12.0;
 /// The name of the folds in state.json.
 const FOLDS: &str = "agentFolds";
@@ -86,13 +86,16 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
     let title = text(s.session.title.as_str()).font(BODY_MEDIUM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
     let word = text(status_label(status)).font(META).color(tone(status, p));
+    let pin = icon(&icons::PIN, TAG_ICON).color(p.dim);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
         .w_full()
         .center_y()
         .gap(INLINE_GAP)
         .children((row_of.under > 0).then(|| fold_button(row_of, k, p)))
+        .child(apps::tile(apps::row_of(&s.session.harness), AGENT_TILE, None, k))
         .child(title.truncate())
+        .children(row_of.pinned.then_some(pin))
         .children(item.role.as_deref().map(|role| attribute(role, p)))
         .child(spacer())
         .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).child(word))
@@ -113,6 +116,10 @@ fn agent_card(row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> 
         .gap(CARD_PART_GAP)
         .child(first)
         .children((!second.is_empty()).then(|| row().w_full().center_y().gap(INLINE_GAP).children(second)));
+    let session = s.clone();
+    let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
+        open_menu(app, &session, press.x, press.y);
+    });
     if s.address.is_none() {
         return card;
     }
@@ -157,7 +164,7 @@ fn fold_button(row: &AgentRow, k: &Kit, p: &Palette) -> El {
         store.keep(FOLDS, folds);
     };
     let button = IconButton::from_el(chevron(!folded, p)).variant(IconButtonVariant::GhostMuted);
-    button.help(label).side(FOLD).on_press(fold).build(k).key(name)
+    button.help(label).side(AGENT_TILE).on_press(fold).build(k).key(name)
 }
 
 /// What a folded agent says of those under it: how many they are, and how many of them wait for the person.

@@ -15,7 +15,7 @@ use vibest_state::panel_tabs::{
 };
 use vibest_state::pulls::PullState;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_glyph, icon_button, themed};
+use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
 use vibest_ui::theme::Palette;
 
@@ -95,7 +95,19 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let tabs = panel.open.iter().filter(|tab| **tab != PanelTab::Overview);
     let tabs = tabs.map(|tab| PanelItem::Tab(*tab));
     let files = panel.files.iter().map(|file| PanelItem::File(file.clone()));
-    let tabs = tabs.chain(files).enumerate();
+    let tabs: Vec<PanelItem> = tabs.chain(files).collect();
+    let selected = match is_chat {
+        true => Some(0),
+        false => tabs.iter().position(|item| is_shown(item, panel)),
+    };
+    let mark = selected.map(|at| {
+        let at = if is_full && !is_chat { at + 1 } else { at };
+        let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
+        // Tabs of another width have their mark in place at once.
+        let name = format!("panel-tab-mark-{project}-{}", size.width);
+        tab_mark(at, size.width + PANEL_TAB_GAP, size.width, &p).key(name)
+    });
+    let tabs = tabs.into_iter().enumerate();
     let tabs = tabs.map(|(at, item)| item_tab(app, item, at, size, !is_chat, &k, &p));
     let overview = square_tab(PanelTab::Overview, store.shows(PanelTab::Overview), &p);
     let strip = row()
@@ -108,6 +120,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .gap(PANEL_TAB_GAP)
         .scroll_x()
         .scroll_edge_fade(FADE)
+        .children(mark)
         .children(conversation)
         .children(tabs);
     let (name, glyph, hint, next) = match is_full {
@@ -240,12 +253,16 @@ fn ink(words: El, is_on: bool, p: &Palette) -> El {
     words.color(tone).group_color(p.foreground)
 }
 
-/// A tab's look: a card while it is selected.
+/// A tab's look. The mark is under the one of the row that is selected.
 fn look(tab: El, is_on: bool, p: &Palette) -> El {
     let tab = tab.role("tab").a11y_selected(is_on).radius(RADIUS).hover_group();
-    match is_on {
-        true => tab.fill(p.selected).border(1.0, p.border),
-        false => tab.hover_fill(p.hover),
+    if is_on { tab } else { tab.hover_fill(p.hover) }
+}
+
+fn is_shown(item: &PanelItem, panel: &PanelState) -> bool {
+    match item {
+        PanelItem::Tab(_) => *item == panel.active,
+        PanelItem::File(file) => panel.visible_doc().is_some_and(|doc| doc.same(file)),
     }
 }
 
@@ -260,8 +277,9 @@ fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) ->
 
 /// A tab that is only its icon.
 fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
-    let square = row().size(TAB_HEIGHT, TAB_HEIGHT).center();
-    look(square, is_on, p)
+    let square = look(row().size(TAB_HEIGHT, TAB_HEIGHT).center(), is_on, p);
+    let square = if is_on { raised(square, p) } else { square };
+    square
         .key(key(&PanelItem::Tab(tab)))
         .label(tab.label())
         .help(tab.label())
@@ -272,11 +290,7 @@ fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
 /// The tab of a page or a file, at this place in the row. It can be dragged to another place when it is a page's.
 fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show: bool, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
-    let is_on = can_show
-        && match &item {
-            PanelItem::Tab(_) => item == store.panel().active,
-            PanelItem::File(file) => store.panel().visible_doc().is_some_and(|doc| doc.same(file)),
-        };
+    let is_on = can_show && is_shown(&item, store.panel());
     let label = label(&item, size, is_on, store, p);
     let name = key(&item);
     let body = tab(&name, &label.about, size, is_on, p).child(label.glyph);
