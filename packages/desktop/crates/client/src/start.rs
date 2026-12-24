@@ -1,7 +1,8 @@
 //! From apps/vibest-desktop/crates/app/src/main.rs; changed: without the window, and what cannot start says why.
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
-//! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others.
+//! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, and
+//! its `terminals` are what the programs in them wrote, by address.
 
 use std::fs::File;
 use std::path::Path;
@@ -49,6 +50,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         Some(fixture) => Exec::played(&fixture["programs"]),
         None => Exec::core(cores.clone()),
     };
+    let recorded = fixture
+        .as_ref()
+        .map(|fixture| serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = runtime.map_err(|error| error.to_string())?;
     let client = match fixture {
@@ -75,6 +79,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let place = saved::take_place(&mut saved);
     let files = Files::new(folder, &work);
     let mut store = Store::new(snapshots, client, cores, exec, work);
+    store.recorded = recorded;
     store.restore(saved);
     Ok(Started {
         store,

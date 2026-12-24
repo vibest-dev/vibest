@@ -160,6 +160,8 @@ pub struct Store {
     sidebar_width: f32,
     /// Whether the person can see the window.
     visible: bool,
+    /// What the programs of the terminals of a played fixture wrote, by address.
+    pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
     pictures: HashMap<PaneId, String>,
     /// The panes over all others, the last one in front.
@@ -218,6 +220,7 @@ impl Store {
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
+            recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
             resets: None,

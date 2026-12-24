@@ -54,11 +54,7 @@ async fn store() -> Store {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
-    let (live, snapshots) = Live::new(
-        vibestd.client(),
-        Duration::from_secs(3600),
-        Arc::default(),
-    );
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
     tokio::spawn(live.run());
     let cores = Cores::new(|_| None);
     let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(&json!([])), work);
