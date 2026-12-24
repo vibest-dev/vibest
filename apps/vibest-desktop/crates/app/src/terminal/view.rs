@@ -1488,7 +1488,7 @@ impl TerminalView {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ScrollTarget {
     Lines(isize),
     Pages(f64),
@@ -1858,7 +1858,7 @@ fn paste_image_fallback(vt: &mut vt::Vt) -> Option<Vec<u8>> {
     key_bytes(vt, &KeyDownEvent { keystroke, is_held: false, prefer_character_input: false })
 }
 
-fn synthetic_key(keys: &str) -> Result<KeyDownEvent, String> {
+pub(crate) fn synthetic_key(keys: &str) -> Result<KeyDownEvent, String> {
     let invalid = || format!("unknown terminal key {keys:?}; use one key in keys.json syntax");
     let os = if cfg!(target_os = "macos") {
         gpui::OperatingSystem::Mac

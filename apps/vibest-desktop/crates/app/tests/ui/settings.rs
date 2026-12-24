@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::base::Root;
 use gpui_kit::component::WindowExt;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext as _, TestAppContext, WindowHandle};
+use gpui_kit::{App, AppContext as _, TestAppContext, WindowHandle};
 use vibest_api::types::SessionState;
 use vibest_desktop::alerts::{News, news};
 use vibest_desktop::keys::{self, TERMINAL};
@@ -48,6 +48,12 @@ pub fn show_page(cx: &mut TestAppContext, window: WindowHandle<Root>, name: &str
     })
     .unwrap();
     frame(cx, window);
+}
+
+/// The name of the command that has the key.
+fn bound(key: &str, cx: &App) -> Option<String> {
+    let command = keys::bound(cx).get(key)?.as_str()?;
+    Some(command.into())
 }
 
 #[gpui_kit::test]
@@ -149,7 +155,7 @@ fn the_keys_stay_when_their_file_has_a_mistake(cx: &mut TestAppContext) {
     let (wrong, right) = (r#"{ "cmd-j" "sidebar.toggle" }"#, r#"{ "cmd-j": "sidebar.toggle" }"#);
     std::fs::write(&file, wrong).unwrap();
     start(&folder, cx);
-    let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
+    let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| bound(key, cx));
     let mistakes = |cx: &mut TestAppContext| cx.update(|cx| files::mistakes(cx));
     assert_eq!(has("cmd-t", cx).as_deref(), Some("session.new"));
     assert_eq!(has("cmd-,", cx).as_deref(), Some("settings.open"));
@@ -188,7 +194,7 @@ fn the_zoom_keys_change_the_size_of_everything(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_command_gets_the_keys_that_are_pressed(cx: &mut TestAppContext) {
     let (window, _) = open_window(cx, snapshot_of("machines"));
-    let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| keys::bound(cx).get(key).cloned());
+    let has = |key: &str, cx: &mut TestAppContext| cx.update(|cx| bound(key, cx));
     show_page(cx, window, "Keyboard");
     click(cx, window, "add-key-session.new");
     press(cx, window, "cmd-j");
