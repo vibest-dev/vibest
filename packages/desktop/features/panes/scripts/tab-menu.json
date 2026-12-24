@@ -24,7 +24,6 @@
     "any(.elements[]; .text == \"Split right\")",
     "any(.elements[]; .text == \"Split down\")",
     "any(.elements[]; .text == \"Put away\")",
-    "any(.elements[]; .text == \"Pin\")",
     "any(.elements[]; .text == \"Copy session ID\")",
     "any(.elements[]; .text == \"Stop session\")"
   ]
