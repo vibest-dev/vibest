@@ -24,7 +24,7 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
-use crate::keys::{ClosePane, SplitDown, SplitRight, ZoomPane};
+use crate::keys::{ClosePane, RenamePane, SplitDown, SplitRight, ZoomPane};
 use crate::live::RETRY;
 use crate::motion;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
@@ -408,12 +408,14 @@ impl Render for LiveTerminal {
                 });
                 // A look at a terminal has no panes around it.
                 let in_tab = window.is_action_available_in(&SplitRight, &focus, cx);
+                let renames = window.is_action_available_in(&RenamePane, &focus, cx);
                 menu.action_context(focus.clone())
                     .menu_with_enable("Copy", Box::new(keys::Copy), shown.read(cx).selection().is_some())
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
                     .menu("Find…", Box::new(keys::Find))
                     .separator()
+                    .when(renames, |menu| menu.menu("Rename pane", Box::new(RenamePane)))
                     .when(in_tab, |menu| {
                         menu.menu("Split right", Box::new(SplitRight))
                             .menu("Split down", Box::new(SplitDown))

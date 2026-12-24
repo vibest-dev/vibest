@@ -28,7 +28,7 @@ use super::workspace::Workspace;
 use crate::live::{Problem, Snapshot};
 use crate::store::{Page, PanelMode, Store};
 use crate::style::{self, BODY, CARD_BORDER, EDGE, GAP, LIGHTS_INSET, LIGHTS_LEFT, LIGHTS_TOP, scaled, zoom};
-use crate::terminal::view::next_frame;
+use crate::terminal::view::{link_key_changed, next_frame};
 use crate::{alerts, glass, keys, motion, terminals};
 
 /// Starts vibest (`$SHELL -lic 'vibest server start'`) and wakes the connection loop.
@@ -356,6 +356,7 @@ impl Render for Shell {
             // A click takes the keyboard only for what types: a field and a terminal ask for it themselves.
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_modifiers_changed(cx.listener(|this, held: &ModifiersChangedEvent, _, cx| {
+                link_key_changed(cx);
                 this.sidebar
                     .update(cx, |sidebar, cx| sidebar.control(held.modifiers.control, cx));
             }))

@@ -57,6 +57,7 @@ another pane that fills the tab gives way; a tab that is chosen goes on with the
 
 A right click in a terminal opens its menu, also when the program takes the mouse. "Send right-clicks to app" gives them to
 the program; it stays with the terminal, and with Shift the menu still opens. Copying by key ends the selection.
+Scrolling, selecting from the cursor and pressing another key are commands without usual keys: `keys.json` gives them some.
 
 A relative path in a terminal opens from the folder the terminal is in at that moment. The address of another session's
 terminal, such as `t7`, opens a look into that session when it is clicked with Command. Without a herdr-core, or with

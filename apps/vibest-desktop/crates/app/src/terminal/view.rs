@@ -3073,6 +3073,13 @@ impl Render for TerminalView {
             .on_action(cx.listener(|this, _: &keys::Paste, _, cx| this.paste(cx)))
             .on_action(outside_find(|this, _: &keys::PasteImage, cx| this.paste_image(cx), cx))
             .on_action(outside_find(|this, keys: &keys::Send, _| this.send(keys.0.as_bytes()), cx))
+            .on_action(outside_find(|this, keys: &keys::SendKey, cx| { let _ = this.send_key(&keys.0, cx); }, cx))
+            .on_action(cx.listener(|this, to: &keys::Scroll, _, cx| this.scroll_history(to.0, cx)))
+            .on_action(outside_find(|this, unit: &keys::Select, cx| { let _ = this.select_at_cursor(unit.0, cx); }, cx))
+            .on_action(outside_find(|this, way: &keys::Extend, cx| { let _ = this.adjust_selection(way.0, cx); }, cx))
+            .on_action(outside_find(|this, _: &keys::ClearSelection, cx| {
+                if this.selection().is_some() { this.clear_selection(cx); } else { cx.propagate(); }
+            }, cx))
             .on_key_down(cx.listener(Self::key_down))
             // After a key press GPUI finds nothing under the pointer until the mouse moves, and files dragged in do not count.
             .on_drag_move(|ev: &DragMoveEvent<ExternalPaths>, window, cx| {
@@ -3875,6 +3882,39 @@ mod tests {
             }
             assert_eq!(grid.vt.search_progress().total, 1, "query edits must keep working after reconnect");
         }));
+    }
+
+    #[gpui::test]
+    fn the_scroll_keys_move_through_the_history(cx: &mut gpui::TestAppContext) {
+        use super::{ScrollTarget, keys::Scroll};
+        use gpui::*;
+
+        struct Root(Entity<super::TerminalView>);
+        impl Render for Root {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(self.0.clone())
+            }
+        }
+        cx.update(gpui::base::init);
+        let (root, cx) = cx.add_window_view(|window, cx| {
+            let terminal = cx.new(|cx| super::TerminalView::attach(offline(), "t1".into(), (40, 6), cx));
+            terminal.read(cx).focus.clone().focus(window, cx);
+            Root(terminal)
+        });
+        cx.run_until_parked();
+        let bar = |cx: &mut gpui::VisualTestContext| root.read_with(cx, |root, cx| root.0.read(cx).grid.borrow().vt.scrollbar());
+        root.update(cx, |root, cx| root.0.update(cx, |t, _| t.grid.borrow_mut().vt.write("line\r\n".repeat(500).as_bytes())));
+        let (end, page) = (bar(cx).offset, bar(cx).len);
+        for (to, offset) in [
+            (ScrollTarget::Lines(-1), end - 1),
+            (ScrollTarget::Pages(-1.), end - 1 - page),
+            (ScrollTarget::Top, 0),
+            (ScrollTarget::Pages(1.), page),
+            (ScrollTarget::Bottom, end),
+        ] {
+            cx.dispatch_action(Scroll(to));
+            assert_eq!(bar(cx).offset, offset, "{to:?}");
+        }
     }
 
     #[gpui::test]

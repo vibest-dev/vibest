@@ -321,6 +321,36 @@ fn copying_by_key_ends_the_selection(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_persons_keys_type_press_and_select(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    let person = json!({
+        "cmd-l": "send:make\r",
+        "cmd-k": "terminal.send-key:ctrl-l",
+        "cmd-e": "terminal.select:line",
+        "shift-left": "terminal.adjust-selection:left",
+        "ctrl-g": "terminal.clear-selection",
+    });
+    let person: Keys = serde_json::from_value(person).unwrap();
+    assert!(cx.update(|_, cx| keys::install(&person, cx)).is_empty());
+    cx.simulate_keystrokes("cmd-l cmd-k");
+    assert_eq!(next(&core, hc::DATA), b"make\r");
+    assert_eq!(next(&core, hc::DATA), b"\x0c");
+
+    core.send(CHANNEL, hc::DATA, b"one two");
+    until(cx, |cx| shows(&view, "one two", cx));
+    for (keys, copied) in [("cmd-e", "one two"), ("shift-left shift-left shift-left", "two")] {
+        cx.simulate_keystrokes(&format!("{keys} cmd-c"));
+        let text = cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(text.unwrap().trim_end(), copied);
+    }
+    // Without a selection the key is the program's.
+    cx.simulate_keystrokes("cmd-e ctrl-g ctrl-g x");
+    assert_eq!(next(&core, hc::DATA), b"\x07");
+    assert_eq!(next(&core, hc::DATA), b"x");
+}
+
+#[gpui_kit::test]
 fn find_opens_over_the_terminal_and_escape_gives_the_keys_back(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
     let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
