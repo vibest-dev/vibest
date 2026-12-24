@@ -205,7 +205,8 @@ export const make = Effect.gen(function* () {
       )
     })
 
-  const allocating = (e: { readonly message: string }) => new ExecutionAllocationFailed({ message: e.message })
+  const allocating = (e: { readonly message: string; readonly action?: string }) =>
+    new ExecutionAllocationFailed({ message: e.message, ...(e.action !== undefined && { action: e.action }) })
 
   const undoUnlessOwned = <A, E, R>(
     acquire: Effect.Effect<A, E, R>,

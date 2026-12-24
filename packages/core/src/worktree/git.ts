@@ -14,6 +14,7 @@ export const GIT_CONCURRENCY = 16
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   args: Schema.Array(Schema.String),
   message: Schema.String,
+  action: Schema.optionalKey(Schema.String),
 }) {}
 
 const SHA = /^[0-9a-f]{7,64}$/
@@ -240,6 +241,19 @@ export const layer = Layer.effect(
         git(root, "worktree", "add", "--detach", worktree, ...(commit === undefined ? [] : [commit])).pipe(
           Effect.asVoid,
           oneWorktreeChangeAtATime(root),
+          Effect.catchTag("GitError", (e) =>
+            Effect.flatMap(tryGit(root, "rev-parse", "--verify", "--quiet", "HEAD"), (head) =>
+              Effect.fail(
+                head === undefined
+                  ? new GitError({
+                      args: e.args,
+                      message: `${root} has no commit yet`,
+                      action: "Make one, then run vibest again.",
+                    })
+                  : e,
+              ),
+            ),
+          ),
         ),
       ),
       head: Effect.fn("Git.head")((dir) => git(dir, "rev-parse", "HEAD")),
