@@ -176,19 +176,19 @@ export const make = Effect.gen(function* () {
         const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false
 
         const ended = yield* endTerminal(h, id, terminal).pipe(
-          Effect.catchTag("RuntimeError", (error) => {
-            if (error.code === "not_found") return Effect.succeed("closed" as const)
+          Effect.catchTag("RuntimeError", (error) =>
+            Effect.gen(function* () {
+              if (error.code === "not_found") return "closed" as const
 
-            if (error.code === "unreachable")
-              return Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: error.message }))
+              if (error.code === "unreachable")
+                return yield* new RuntimeUnreachable({ sessionId: runtimeOf(session), message: error.message })
 
-            return Effect.fail(
-              new SessionBusy({
+              return yield* new SessionBusy({
                 sessionId: id,
                 message: `closing its terminal failed: ${error.message}; it still runs`,
-              }),
-            )
-          }),
+              })
+            }),
+          ),
         )
 
         if (execution !== undefined && !interrupted)
