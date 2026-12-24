@@ -220,14 +220,15 @@ impl Render for AddMachine {
         });
         v_flex()
             .gap(scaled(SECTION_GAP))
-            .child(small("Name", p))
-            .child(Input::new(&self.name))
             .child(
                 h_flex()
                     .gap(scaled(INLINE_GAP))
                     .child(way("add-by-ssh", "SSH address", false))
                     .child(way("add-by-code", "Invite code", true)),
             )
+            .child(small("Name", p))
+            // Tab goes from the name to the address.
+            .child(Input::new(&self.name))
             .child(Input::new(&self.from))
             .child(small(hint, p))
             .children(hosts)

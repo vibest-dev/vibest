@@ -186,7 +186,7 @@ mod tests {
     fn a_machine_is_offered_the_newer_core_of_this_computer() {
         let environment = json!({
             "name": "studio", "environmentId": "00000000-0000-4000-8000-000000000002", "status": "connected",
-            "target": { "type": "ssh", "destination": "studio" }, "here": [{ "runtime": "hc", "as": "studio-hc" }],
+            "target": { "type": "ssh", "destination": "studio" }, "here": [{ "runtime": "hc", "visible": true, "as": "studio-hc" }],
         });
         let environment: EnvironmentInfo = serde_json::from_value(environment).unwrap();
         let known = [json!({

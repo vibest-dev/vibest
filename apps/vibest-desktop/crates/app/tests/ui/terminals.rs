@@ -845,7 +845,8 @@ fn close_extra_tabs_ends_the_terminals_of_a_project_after_a_question(cx: &mut Te
     })
     .unwrap();
     until(cx, window, |window| window.try_find("popup-menu").is_some());
-    for key in ["up", "up", "enter"] {
+    // Up from no item goes to the last one; the colours stand between.
+    for key in ["up", "up", "up", "enter"] {
         press(cx, window, key);
     }
     until(cx, window, |window| window.try_find("ok").is_some());
@@ -928,6 +929,9 @@ fn a_herdr_core_that_does_not_run_is_started_from_the_pane(cx: &mut TestAppConte
     click(cx, window, "fix-herdr-core");
     frame(cx, window);
     assert_eq!(*RAN.lock().unwrap(), ["hc server start"]);
+    // The message that it starts takes a moment to go.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    frame(cx, window);
     let told = cx.update_window(window.into(), |_, window, cx| {
         let told = window.notifications(cx).len();
         (told, window.try_find("failed").is_some())
