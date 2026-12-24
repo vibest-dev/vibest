@@ -63,20 +63,25 @@ pub struct MachineCore {
     stops: Option<String>,
 }
 
+/// Whether the first of two versions of herdr-core is newer.
+pub fn is_newer(version: &str, than: &str) -> bool {
+    let numbers = |version: &str| -> Vec<u64> {
+        let numbers = version.split(['.', '-']);
+        numbers.map_while(|number| number.parse().ok()).collect()
+    };
+    numbers(version) > numbers(than)
+}
+
 /// `known` is what the herdr-core of this computer says of its machines, `here` its own version.
 pub fn core_of(environment: &EnvironmentInfo, known: &[Value], here: Option<&str>) -> Option<MachineCore> {
     let name = hc_machine(environment)?;
     let core = known.iter().find(|machine| machine["name"] == name.as_str())?;
     let version = core["version"].as_str().unwrap_or_default().to_string();
-    let numbers = |version: &str| -> Vec<u64> {
-        let numbers = version.split(['.', '-']);
-        numbers.map_while(|number| number.parse().ok()).collect()
-    };
     // The account is a word of a command, never more.
     let plain = |user: &&str| user.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
     let account = core["logout_linger_user"].as_str().filter(plain);
     Some(MachineCore {
-        older: here.is_some_and(|here| numbers(&version) < numbers(here)),
+        older: here.is_some_and(|here| is_newer(here, &version)),
         stops: account
             .filter(|_| core["keeps_running_after_logout"] == false)
             .map(String::from),
