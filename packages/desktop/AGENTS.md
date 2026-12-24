@@ -10,7 +10,7 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 | ----------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                                |
 | `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature               |
-| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | Rune                                            |
+| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | `crates/kernel`, `vibest-state`, `vibest-api`   |
 | `crates/kernel`   | what a feature registers with: slots, commands with their keys, layers over the page     | Rune                                            |
 | `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `crates/terminal`, `vibest-state`, `vibest-api` |
 | `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings                            |
@@ -45,6 +45,33 @@ pub fn register(app: &mut Builder) {
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
+
+## Drawing with `crates/ui`
+
+Controls are those of `rune_kit`. `vibest_ui::look` gives them our colours and sizes, so a view sets neither.
+
+```rust
+fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    row()
+        .gap(INLINE_GAP)
+        .child(icon_button(&icons::PLUS, "New tab", false).on_press(new_tab).build(&k).key("new-tab"))
+        .child(text("Tabs").font(BODY).color(p.muted))
+}
+```
+
+- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
+  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`.
+- `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
+  `danger` is a `Button` with our look.
+- A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.
+- Something was done, or did not work: `messages::done(app, "Branch copied", tx)`, `messages::failed(app, title, why,
+  tx)`. One that stays, does something when it is pressed or has buttons is a `Message` for `messages::show`.
+- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`.
+- A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
+  `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
+- Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
 
 ## Copied code
 
@@ -87,6 +114,10 @@ Most of this package is copied from OpenCode's desktop app, herdr-app and the pr
 - A `RetainedRegion` goes around a small part that changes often, never around something that scrolls, sticks or takes
   text.
 - A view that is new or changed has a story, which shows it with made-up state. There are no tests of drawing.
+
+A story is a name and a function that puts the `App` in the state to look at. Each crate has a list `STORIES` of them,
+which `apps/desktop` gives to Rune. `cargo run -- --scene buttons --theme dark` opens one, `--list-scenes` names all, and
+`bash scripts/play.sh` draws every one light and dark into `captures/`.
 
 ## Scripts
 
