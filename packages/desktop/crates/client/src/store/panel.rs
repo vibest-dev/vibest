@@ -9,7 +9,8 @@ use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::ProjectMember;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::worktrees::{Place, ProjectPlace, place_in};
 
@@ -109,6 +110,27 @@ impl Store {
         self.open_item(PanelItem::File(file), false);
     }
 
+    /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
+    /// page then.
+    pub fn open_pull(&mut self, url: &str) -> bool {
+        let place = self.project_place().filter(|place| !place.github.is_empty());
+        let Some((place, pull)) = place.zip(github_pull(url)) else {
+            return false;
+        };
+        let file = PanelFile {
+            path: url.into(),
+            on: place.place.on,
+            // Its page asks GitHub for the state.
+            pull: Some(FilePull {
+                number: pull.number,
+                state: PullState::Open,
+            }),
+            ..PanelFile::default()
+        };
+        self.open_item(PanelItem::File(file), true);
+        true
+    }
+
     /// The lines this file was opened at, told once.
     pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
         let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
@@ -158,6 +180,26 @@ impl Store {
 
     pub fn set_panel_mode(&mut self, mode: PanelMode) {
         self.panel_mode = mode;
+        self.in_panel &= matches!(mode, PanelMode::Split | PanelMode::Panel);
+    }
+
+    /// Whether the person's last click was in the panel. It is over when the conversation takes the keyboard.
+    pub fn in_panel(&self) -> bool {
+        self.in_panel
+    }
+
+    pub fn set_in_panel(&mut self, is_inside: bool) {
+        self.in_panel = is_inside;
+    }
+
+    /// Closes the panel's tab when the last click was there. Overview stays open. False when it was elsewhere.
+    pub fn close_panel_tab(&mut self) -> bool {
+        let project = self.group().map(|group| group.key.clone());
+        let Some(project) = project.filter(|_| self.in_panel) else {
+            return false;
+        };
+        self.update_panel(&project, |panel| panel.close_item(&panel.active.clone()));
+        true
     }
 
     pub fn set_main_share(&mut self, share: f32) {

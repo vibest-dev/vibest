@@ -34,6 +34,7 @@ pub fn layout(app: &App) -> Option<SplitLayout> {
 /// Rearranges the tab on screen, and gives the keyboard to the pane that has it then.
 pub fn arrange(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut SplitLayout)) {
     app[&STORE].arrange_panes(change);
+    app[&STORE].set_in_panel(false);
     focus(app, tx);
 }
 

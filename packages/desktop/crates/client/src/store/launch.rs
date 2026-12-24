@@ -81,6 +81,7 @@ impl Store {
 
     pub(super) fn opens(&mut self) {
         self.opening = true;
+        self.in_panel = false;
         self.events.push(Event::TerminalChosen);
     }
 
