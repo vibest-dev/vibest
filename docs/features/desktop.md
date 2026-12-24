@@ -67,6 +67,9 @@ button beside a machine that needs a login or an upgrade runs the command for it
 pointer shows a card with its machines, folders and agents, and a button that opens its start page. After Control was
 held for two seconds the first nine projects show the number that opens them with Control.
 
+A project on another machine that has the name of one elsewhere keeps its name and shows its machine after it, here and
+in every other list. Two of one name on one machine show the owners of their repositories, or the end of their folders.
+
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
 closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
