@@ -197,6 +197,14 @@ describe("Config", () => {
     assert.ok(found.problems.some((problem) => problem.includes('providers.test key "header"')))
   })
 
+  it("reads worktree.setup, with or without a directory", () => {
+    const found = Config.diagnose({ worktree: { setup: " make setup " } })
+
+    assert.deepStrictEqual(found.worktree, { setup: "make setup" })
+    assert.deepStrictEqual(found.problems, [])
+    assert.isTrue(Config.diagnose({ worktree: { setup: ["make"] } }).worktreeInvalid)
+  })
+
   it("reads worktree.directory and does not apply an empty or wrongly typed one", () => {
     assert.deepStrictEqual(Config.diagnose({ worktree: { directory: " /Volumes/SSD/wt " } }).worktree, {
       directory: "/Volumes/SSD/wt",

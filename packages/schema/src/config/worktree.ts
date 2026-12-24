@@ -5,9 +5,17 @@ import { ALLOCATION_LEAF } from "../layout.ts"
 export * as ConfigWorktree from "./worktree.ts"
 
 export const Info = Schema.Struct({
-  directory: Schema.Trim.check(Schema.isNonEmpty()).annotate({
-    description: "Parent directory for new worktrees: absolute, ~/..., or relative to the project's checkout",
-  }),
+  directory: Schema.optional(
+    Schema.Trim.check(Schema.isNonEmpty()).annotate({
+      description: "Parent directory for new worktrees: absolute, ~/..., or relative to the project's checkout",
+    }),
+  ),
+  setup: Schema.optional(
+    Schema.Trim.annotate({
+      description:
+        "Shell command that runs in each new worktree before its agent starts; one in the checkout's .vibest/vibest.json goes before it, and an empty one runs nothing",
+    }),
+  ),
 })
 
 export type Info = typeof Info.Type
