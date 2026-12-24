@@ -2,7 +2,7 @@
   "fixture": "../state/fixtures/machines.json",
   "answers": {
     "POST /api/session/launch": {
-      "sessionId": "ses_000000000009FixtureFixture",
+      "sessionId": "ses_000000000099FixtureFixture",
       "projectId": "prj_000000000001FixtureFixture",
       "runtime": "hc",
       "terminal": {
