@@ -120,7 +120,7 @@ pub fn waits_for_you(status: AgentStatus) -> bool {
 }
 
 /// The place of a session among others: what needs the person first, then what is done, then what works.
-pub fn urgency(status: AgentStatus) -> u8 {
+pub fn rank_of(status: AgentStatus) -> u8 {
     match status {
         status if waits_for_you(status) => 0,
         AgentStatus::Done => 1,
@@ -355,6 +355,14 @@ pub fn first_branch(branch: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_needs_the_person_comes_before_what_is_done_and_what_works() {
+        use AgentStatus::{Blocked, Done, Error, Idle, Working};
+        let mut listed = [Idle, Working, Done, Error, Blocked];
+        listed.sort_by_key(|status| rank_of(*status));
+        assert_eq!(listed, [Error, Blocked, Done, Working, Idle]);
+    }
 
     #[test]
     fn first_branches() {
