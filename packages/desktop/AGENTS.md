@@ -180,6 +180,8 @@ rune inspect --socket /tmp/desktop.sock snap window.png
 - It only has the tree and the picture to go by, which is why everything has a name. A terminal's text is in the picture
   alone.
 - `rune` is the tool that makes the bundle, see [README.md](README.md).
+- `bash scripts/operate.sh up` brings up a machine for it, with projects, issues and a Pi in it, and `down` takes it away. The
+  skill [operate-desktop](../../.agents/skills/operate-desktop/SKILL.md) says how to work there, what to judge and what to report.
 
 ## Before a pull request
 
