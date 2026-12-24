@@ -1,0 +1,34 @@
+# Can an Intel runner draw the window and photograph the screen? Only for this branch; it is not merged.
+name: Desktop on Rune, screen of an Intel runner
+
+on:
+  push:
+    branches: [desktop/rune-glass-probe]
+    paths: [.github/workflows/desktop-rune-glass-intel.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  screen:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - run: |
+          mkdir shots
+          system_profiler SPDisplaysDataType
+          cat > metal.swift <<'E'
+          import AppKit
+          import Metal
+          print("default:", MTLCreateSystemDefaultDevice()?.name ?? "none")
+          print("all:", MTLCopyAllDevices().map(\.name))
+          print("screens:", NSScreen.screens.map(\.frame))
+          E
+          swift metal.swift
+          ls "/System/Library/Desktop Pictures" | head -40
+          screencapture -x shots/screen.png; echo "screencapture $?"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: screen
+          path: shots
