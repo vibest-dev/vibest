@@ -12,6 +12,7 @@ use http_body::{Body, Frame};
 use http_body_util::channel::{Channel, Sender};
 use http_body_util::{BodyExt, Full};
 use serde_json::{Map, Value, json};
+use vibest_api::types::Event;
 use vibest_api::{Client, Error, Request, Response, Sending, Transport};
 
 /// How many times something is sent on an open stream before it is read.
@@ -158,7 +159,8 @@ impl FakeVibestd {
     }
 
     /// A state fixture's inventory, lists, issues and attention, any `answers` it adds, and its events on one stream that
-    /// stays open; a fixture with no events is a vibestd that is not running.
+    /// stays open; a fixture with no events is a vibestd that is not running. An event of its `after` that the client
+    /// cannot read is a panic: it would end the stream without a word.
     pub fn from_state_fixture(fixture: &Value) -> Self {
         let none = page(&json!([]));
         let mut answers: HashMap<String, Value> = HashMap::from([
@@ -216,7 +218,15 @@ impl FakeVibestd {
             answers.insert(key.clone(), value.clone());
         }
         let after = fixture["after"].as_object().into_iter().flatten();
-        let after = after.map(|(call, events)| (call.clone(), events.as_array().cloned().unwrap_or_default()));
+        let after = after.map(|(call, events)| {
+            let events = events.as_array().cloned().unwrap_or_default();
+            for event in &events {
+                if let Err(why) = serde_json::from_value::<Event>(event.clone()) {
+                    panic!("what comes after {call} is no event: {why}: {event}");
+                }
+            }
+            (call.clone(), events)
+        });
         let streams = match events.is_empty() {
             true => VecDeque::new(),
             false => VecDeque::from([Stream::Events { events, open: true }]),
@@ -284,15 +294,24 @@ mod tests {
         drop(tokio::spawn(async move { client.harness_list(&Target::default()).await }).await);
     }
 
+    fn connected(stream: &str) -> Value {
+        json!({
+            "type": "server.connected", "data": { "stream": stream }, "createdAt": 1,
+            "eventId": "evt_000000000001FixtureFixture",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+        })
+    }
+
+    #[test]
+    #[should_panic(expected = "what comes after GET /api/harness is no event")]
+    fn an_event_that_the_client_cannot_read_is_refused() {
+        let mut event = connected("second");
+        event["eventId"] = "evt_0000000000001FixtureFixture".into();
+        FakeVibestd::from_state_fixture(&json!({ "after": { "GET /api/harness": [event] } }));
+    }
+
     #[tokio::test]
     async fn what_a_call_changes_comes_on_the_open_stream() {
-        let connected = |stream: &str| {
-            json!({
-                "type": "server.connected", "data": { "stream": stream }, "createdAt": 1,
-                "eventId": "evt_000000000001FixtureFixture",
-                "environmentId": "00000000-0000-4000-8000-000000000001",
-            })
-        };
         let vibestd = FakeVibestd::from_state_fixture(&json!({
             "steps": [{ "event": connected("first") }],
             "answers": { "GET /api/harness": page(&json!([])) },
