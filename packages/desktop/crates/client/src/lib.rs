@@ -3,7 +3,7 @@
 //! What the other parts of the app call:
 //!
 //! - [`start::start`] gives all of what follows as it was when the app was closed. With a fixture it plays that.
-//! - [`store::Store`] is what the window shows, one plain value for a slot. In each tick `has_news` tells whether something
+//! - [`store::Store`] is what the window shows, in the slot [`store::STORE`]. In each tick `has_news` tells whether something
 //!   came; then `poll` takes it, and `take_events` gives what is told once: the terminal takes the keyboard, a form closes,
 //!   something failed.
 //!   - The page: `page`, `open`, `groups`, `group`, `project`, `favicon`, `snapshot`, `open_asks`.
@@ -21,7 +21,7 @@
 //! - [`work::Work`], from `Store::work`, runs a call and gives a [`work::Job`]: keep it in the feature's state and `take`
 //!   its answer in a later tick. `Store::client` calls vibestd, `Store::exec` runs git and programs where a project is,
 //!   `Store::cores` reaches herdr-core, all in such work.
-//! - [`settings::files::Files`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
+//! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
 //!   them. `change`, `zoom_by`, `use_theme`, `change_keys` and `reset_keys` write the person's files.
 //! - [`folder::Folder`] for Files, [`changes::read`] and [`github::GitHub`] read for the pages of the panel, and
 //!   [`watch_files`] tells when to read again.

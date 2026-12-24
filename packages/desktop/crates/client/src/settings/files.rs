@@ -10,14 +10,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
+use vibest_kernel::Slot;
+use vibest_kernel::keys::Keys;
 
 use super::{DARK, LIGHT, Settings, ThemeName, first_zoom, next_zoom};
 use crate::theme::{self, Palette};
 use crate::watch_files::Watch;
 use crate::work::{Work, blocking};
-
-/// What each key does, as keys.json has it. The kernel knows what an entry means.
-pub type Keys = BTreeMap<String, Value>;
 
 const SETTINGS: &str = "settings.json";
 const KEYS: &str = "keys.json";
@@ -30,6 +29,9 @@ const BUNDLED: [(&str, &str); 3] = [
     ("moss", include_str!("../../assets/themes/moss.json")),
     ("atom-one-dark", include_str!("../../assets/themes/atom-one-dark.json")),
 ];
+
+/// Where the app keeps them: `app[&FILES]`. apps/desktop puts them there at the start.
+pub static FILES: Slot<Files> = Slot::new();
 
 pub struct Files {
     /// None writes nothing: a played fixture and the tests have no folder.

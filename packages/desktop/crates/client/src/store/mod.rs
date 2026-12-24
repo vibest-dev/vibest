@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 use vibest_api::Client;
+use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
 use vibest_state::focus::OpenAsk;
@@ -104,6 +105,9 @@ type Change = Box<dyn FnOnce(&mut Store) + Send>;
 
 /// How many changes may wait for the window. What brings more waits.
 const WAITING: usize = 256;
+
+/// Where the app keeps it: `app[&STORE]`. apps/desktop puts it there at the start.
+pub static STORE: Slot<Store> = Slot::new();
 
 pub struct Store {
     snapshots: watch::Receiver<Arc<Snapshot>>,
