@@ -16,7 +16,7 @@ use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
 use vibest_client::start::Started;
-use vibest_client::store::{Event, STORE};
+use vibest_client::store::{Event, STORE, Store};
 use vibest_feature_panes::Terminals;
 use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Slot};
@@ -28,7 +28,7 @@ pub use view::view;
 /// What belongs to the window and is not drawn.
 struct Frame {
     /// Starts vibest on this computer.
-    start_vibest: Arc<dyn Fn() + Send + Sync>,
+    start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
     /// Writes state.json; None while a fixture is played.
     keeper: Option<Keeper>,
     place: Place,

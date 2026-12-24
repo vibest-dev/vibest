@@ -98,5 +98,5 @@ fn card(problem: &Problem, is_starting: bool, k: &Kit) -> El {
 fn start_vibest(app: &mut App, _: &mut Tx) {
     let shown = app[&STORE].snapshot().clone();
     app[&STARTING] = Some(shown);
-    (app[&FRAME].start_vibest)();
+    (app[&FRAME].start_vibest)(&app[&STORE]);
 }

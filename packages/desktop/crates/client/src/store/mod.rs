@@ -290,7 +290,7 @@ impl Store {
 
     /// Does work off the window's thread, and then changes the store by what it found. The answer is for the caller, who
     /// may let it go: the work goes on.
-    fn after<T: Send + 'static, A: Send + 'static>(
+    pub(crate) fn after<T: Send + 'static, A: Send + 'static>(
         &self,
         work: impl Future<Output = T> + Send + 'static,
         then: impl FnOnce(&mut Self, T) -> A + Send + 'static,
@@ -309,7 +309,7 @@ impl Store {
         job
     }
 
-    fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
+    pub(crate) fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
         if std::mem::take(&mut self.opening) {
             // What had the keyboard before gets it back.
             self.events.push(Event::TerminalChosen);
