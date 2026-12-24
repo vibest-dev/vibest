@@ -7,5 +7,14 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+fancy-regex.workspace = true
+ghostty-sys.workspace = true
+image.workspace = true
+serde_json.workspace = true
+unicode-bidi.workspace = true
+
 [lints]
 workspace = true

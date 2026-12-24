@@ -1,0 +1,555 @@
+//! From apps/vibest-desktop/crates/app/src/store/mod.rs; changed: plain data in a slot of the window. What came in between
+//! two ticks is taken by `poll`, and what the views need to hear once by `take_events`.
+//!
+//! What the window shows, shared by all of its views: the snapshot of vibestd's state and what follows from it, the page
+//! that is open, the tabs and the panel of each project, and the sizes of the window's parts.
+//!
+//! A view reads the store as it draws; it changes the store only through these methods. What belongs to one view alone,
+//! such as a search or a fold, stays in that view.
+
+mod agents;
+mod launch;
+mod machine_kinds;
+mod needs;
+mod panel;
+mod project;
+mod project_colors;
+mod resets;
+mod seen;
+mod tabs;
+mod terminals;
+
+use std::collections::{HashMap, HashSet};
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::{mpsc, watch};
+use vibest_api::Client;
+use vibest_kernel::Slot;
+use vibest_state::agents::Statuses;
+pub use vibest_state::agents::pane_of;
+use vibest_state::focus::OpenAsk;
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
+use vibest_state::model::{Session, is_connected};
+use vibest_state::panel_state::Panels;
+use vibest_state::panel_tabs::PanelFile;
+use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs, TabEntry};
+use vibest_state::split_layout::Splits;
+use vibest_state::terminal_tabs::CoreTerminals;
+use vibest_state::watch::pending_environments;
+
+use crate::cores::{Cores, Refusal};
+use crate::exec::Exec;
+use crate::live::Snapshot;
+use crate::saved::{self, Saved};
+use crate::work::{Job, Work};
+
+pub use launch::Beside;
+pub use needs::Next;
+pub use panel::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
+pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
+pub use seen::PaneId;
+pub use terminals::{Closing, Renaming};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Page {
+    /// The first project.
+    Home,
+    Attention,
+    Automation,
+    Settings,
+    /// The project with this key.
+    Project(String),
+}
+
+/// How a project page shares its room (layout-tree.ts panelMode).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PanelMode {
+    /// The conversation beside the panel.
+    Split,
+    /// The panel in full screen.
+    Panel,
+    /// The conversation in full screen, under the panel's tabs.
+    Chat,
+    /// The conversation alone.
+    Hidden,
+}
+
+impl PanelMode {
+    pub fn is_full(self) -> bool {
+        matches!(self, Self::Panel | Self::Chat)
+    }
+}
+
+/// What the store has to tell once. The window takes them after each tick.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The person chose the project, the tab or the start page on screen: its terminal, or its box, takes the keyboard.
+    TerminalChosen,
+    /// A terminal was opened: a form that offered to run something in it would cover it, and closes.
+    TerminalOpened,
+    /// herdr-core on this computer answers: what was said to help with it goes.
+    CoreAnswers,
+    /// Something the person asked for did not work.
+    Failed { title: String, refusal: Refusal },
+}
+
+/// Takes what a job found.
+type Change = Box<dyn FnOnce(&mut Store) + Send>;
+
+/// How many changes may wait for the window. What brings more waits.
+const WAITING: usize = 256;
+
+/// Where the app keeps it: `app[&STORE]`. apps/desktop puts it there at the start.
+pub static STORE: Slot<Store> = Slot::new();
+
+pub struct Store {
+    snapshots: watch::Receiver<Arc<Snapshot>>,
+    snapshot: Arc<Snapshot>,
+    work: Work,
+    /// What jobs found since the last tick.
+    changes: mpsc::Receiver<Change>,
+    /// Where they leave it.
+    change: mpsc::Sender<Change>,
+    events: Vec<Event>,
+    client: Client,
+    cores: Cores,
+    exec: Exec,
+    page: Page,
+    groups: Vec<ProjectGroup>,
+    /// The projects that were opened, the last one first.
+    recent: Vec<String>,
+    /// What the panel of the shown project says.
+    project: Option<ProjectData>,
+    attention: usize,
+    automations: usize,
+    /// Answered here, hidden until vibestd's list no longer has them.
+    answered: HashSet<AskKey>,
+    /// Looked up once for each project.
+    favicons: HashMap<String, Option<PathBuf>>,
+    tabs: ProjectTabs,
+    /// The tabs with more than one terminal.
+    splits: Splits,
+    heard: Arc<terminals::Heard>,
+    /// What herdr-core says about its terminals; None until it did.
+    terminals: Option<CoreTerminals>,
+    /// The colours and sizes a new terminal's program is told as it starts, as its view last gave them.
+    display: Value,
+    /// What the sessions, also those that ended, and the programs of the terminals are called, by the key of a pane.
+    titles: HashMap<String, String>,
+    /// What brings a tab back that was put away.
+    statuses: Statuses,
+    start: Option<launch::Start>,
+    /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
+    seats: Vec<(String, Beside)>,
+    panels: Panels,
+    /// The lines to show of a file that was just opened.
+    lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    /// The branch picked on the Changes page of each project, by `Place.project`.
+    picks: HashMap<String, String>,
+    panel_mode: PanelMode,
+    /// The conversation's share of the room it has beside the panel.
+    main_share: f32,
+    sidebar_open: bool,
+    sidebar_width: f32,
+    /// Whether the person can see the window.
+    visible: bool,
+    /// The panes that show their session as it is now, each with its key.
+    pictures: HashMap<PaneId, String>,
+    /// The panes over all others, the last one in front.
+    covers: Vec<PaneId>,
+    /// When the next used limit resets, and the wait for it.
+    resets: Option<(i64, Job<()>)>,
+    /// What the views keep in state.json, by name.
+    kept: Saved,
+    /// The issue that Issues shows next, when something led to it.
+    issue: Option<String>,
+}
+
+impl Store {
+    /// Follows the snapshots of the connection loop and the terminals of herdr-core.
+    pub fn new(
+        mut snapshots: watch::Receiver<Arc<Snapshot>>,
+        client: Client,
+        cores: Cores,
+        exec: Exec,
+        work: Work,
+    ) -> Self {
+        let snapshot = snapshots.borrow_and_update().clone();
+        let (change, changes) = mpsc::channel(WAITING);
+        let mut store = Self {
+            snapshots,
+            snapshot,
+            work,
+            changes,
+            change,
+            events: vec![],
+            client,
+            cores,
+            exec,
+            page: Page::Home,
+            groups: vec![],
+            recent: vec![],
+            project: None,
+            attention: 0,
+            automations: 0,
+            answered: HashSet::new(),
+            favicons: HashMap::new(),
+            tabs: ProjectTabs::default(),
+            splits: Splits::default(),
+            heard: Arc::default(),
+            terminals: None,
+            display: Value::Null,
+            titles: HashMap::new(),
+            statuses: Statuses::default(),
+            start: None,
+            seats: vec![],
+            panels: Panels::new(),
+            lines: None,
+            picks: HashMap::new(),
+            panel_mode: PanelMode::Split,
+            main_share: 1. / (1. + PANEL_WEIGHT),
+            sidebar_open: true,
+            sidebar_width: SIDEBAR_WIDTH,
+            visible: true,
+            pictures: HashMap::new(),
+            covers: vec![],
+            resets: None,
+            kept: Saved::new(),
+            issue: None,
+        };
+        store.derive();
+        store.follow_snapshots();
+        store.follow_terminals();
+        store
+    }
+
+    fn follow_snapshots(&self) {
+        let mut snapshots = self.snapshots.clone();
+        self.work.follow(|wake| {
+            Box::pin(async move {
+                while snapshots.changed().await.is_ok() {
+                    wake();
+                }
+            })
+        });
+    }
+
+    /// Whether something came since the last `poll`.
+    pub fn has_news(&self) -> bool {
+        self.snapshots.has_changed().unwrap_or(false) || self.heard.is_new() || !self.changes.is_empty()
+    }
+
+    /// Takes what came since the last time.
+    pub fn poll(&mut self) {
+        if self.snapshots.has_changed().unwrap_or(false) {
+            let snapshot = self.snapshots.borrow_and_update().clone();
+            self.set(snapshot);
+        }
+        if self.heard.is_new() {
+            self.take_terminals();
+        }
+        while let Ok(change) = self.changes.try_recv() {
+            change(self);
+        }
+    }
+
+    /// What there is to tell since the last time.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Does work off the window's thread, and then changes the store by what it found. The answer is for the caller, who
+    /// may let it go: the work goes on.
+    fn after<T: Send + 'static, A: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&mut Self, T) -> A + Send + 'static,
+    ) -> Job<A> {
+        let change = self.change.clone();
+        let (answer, job) = Job::answered();
+        self.work.follow(|wake| {
+            Box::pin(async move {
+                let found = work.await;
+                let then: Change = Box::new(move |store| drop(answer.send(then(store, found))));
+                if change.send(then).await.is_ok() {
+                    wake();
+                }
+            })
+        });
+        job
+    }
+
+    fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
+        self.events.push(Event::Failed {
+            title: title.into(),
+            refusal: refusal.into(),
+        });
+    }
+
+    /// Shows the window as it was when `saved` was written.
+    pub fn restore(&mut self, mut saved: Saved) {
+        fn read<T: DeserializeOwned>(saved: &mut Saved, name: &str, into: &mut T) {
+            if let Some(value) = saved::take(saved, name) {
+                *into = value;
+            }
+        }
+        read(&mut saved, "page", &mut self.page);
+        read(&mut saved, "panels", &mut self.panels);
+        read(&mut saved, "panelMode", &mut self.panel_mode);
+        read(&mut saved, "mainShare", &mut self.main_share);
+        read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
+        read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
+        read(&mut saved, "splits", &mut self.splits);
+        if let Some(tabs) = saved.remove("tabs") {
+            self.tabs = ProjectTabs::parse(&tabs.to_string());
+        }
+        self.kept = saved;
+        self.start = None;
+        self.derive();
+    }
+
+    /// What `restore` needs to show the window as it is now.
+    pub fn saved(&self) -> Saved {
+        let mut saved = self.kept.clone();
+        let own = json!({
+            "page": self.page,
+            "tabs": self.tabs,
+            "splits": self.splits,
+            "panels": self.panels,
+            "panelMode": self.panel_mode,
+            "mainShare": self.main_share,
+            "sidebarOpen": self.sidebar_open,
+            "sidebarWidth": self.sidebar_width,
+        });
+        if let Value::Object(own) = own {
+            saved.extend(own);
+        }
+        saved
+    }
+
+    /// What a view kept under this name, also before the last restart.
+    pub fn kept<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        T::deserialize(self.kept.get(name)?).ok()
+    }
+
+    /// Keeps a value of a view over a restart, under a name of its own.
+    pub fn keep(&mut self, name: &str, value: impl Serialize) {
+        let value = json!(value);
+        if self.kept.get(name) != Some(&value) {
+            self.kept.insert(name.into(), value);
+        }
+    }
+
+    fn set(&mut self, snapshot: Arc<Snapshot>) {
+        self.snapshot = snapshot;
+        self.derive();
+        self.follow();
+        self.take_seats();
+        self.follow_resets();
+    }
+
+    /// Works out what follows from the snapshot, once for each and not on every frame.
+    fn derive(&mut self) {
+        self.groups = project_groups(&self.snapshot.state);
+        for group in &self.groups {
+            if !self.favicons.contains_key(&group.key) {
+                self.favicons.insert(group.key.clone(), project::favicon_of(group));
+            }
+        }
+        let asks = open_asks(&self.snapshot, &self.groups);
+        self.answered
+            .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
+        self.attention = asks.len() - self.answered.len();
+        self.automations = self
+            .snapshot
+            .automations
+            .values()
+            .flatten()
+            .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
+            .count();
+        let mut live = self.live_sessions();
+        let terminals = live.terminals.iter().flatten();
+        self.titles
+            .extend(terminals.map(|terminal| (terminal.key(), terminal.title.clone())));
+        // A pane has the name of its session also after that ended.
+        let sessions = live.sessions.iter();
+        self.titles
+            .extend(sessions.map(|session| (session.key(), session.title.clone())));
+        self.splits.settle(&mut self.tabs, &mut live);
+        self.tabs.prune(&live);
+        let terminals = self.terminals.as_ref();
+        self.statuses
+            .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
+        self.offer_start();
+        self.derive_project();
+    }
+
+    fn derive_project(&mut self) {
+        self.project = self
+            .group()
+            .zip(self.member())
+            .map(|(group, member)| project::project_data(&self.snapshot, group, member, self.session()));
+    }
+
+    /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
+    /// follows the machine chosen there.
+    fn followed(&self) -> Option<&Session> {
+        let group = self.group().filter(|_| self.start().is_none())?;
+        self.session().or_else(|| main_session(&group.tops))
+    }
+
+    /// The project on screen on the machine its panel is about.
+    fn member(&self) -> Option<&ProjectMember> {
+        let group = self.group()?;
+        let chosen = self
+            .start()
+            .and_then(|start| group.members.iter().find(|member| launch::place_of(member) == *start));
+        chosen.or_else(|| active_project_member(group, self.followed()))
+    }
+
+    /// What the tabs follow. Every listed session runs.
+    fn live_sessions(&self) -> LiveSessions {
+        let state = &self.snapshot.state;
+        let mut sessions = vec![];
+        for group in &self.groups {
+            let is_top = |s: &Session| group.tops.iter().any(|top| top.key() == s.key());
+            let others = group.sessions.iter().filter(|s| !is_top(s));
+            // The main ones come in the order the project keeps them in.
+            for session in group.tops.iter().chain(others) {
+                sessions.push(LiveSession {
+                    environment_id: session.environment_id().into(),
+                    session_id: session.id().into(),
+                    project_key: group.key.clone(),
+                    title: session.session.title.clone(),
+                    is_top: is_top(session),
+                    running: true,
+                    parent_id: session.parent.clone(),
+                });
+            }
+        }
+        LiveSessions {
+            sessions,
+            terminals: self.terminals.as_ref().map(|core| core.in_projects(&self.groups)),
+            pending_environments: pending_environments(state)
+                .map(|pending| pending.into_iter().map(String::from).collect()),
+            down_environments: state
+                .environments
+                .iter()
+                .filter(|e| !is_connected(e))
+                .map(|e| e.environment_id.to_string())
+                .collect(),
+        }
+    }
+
+    pub fn snapshot(&self) -> &Arc<Snapshot> {
+        &self.snapshot
+    }
+
+    pub fn client(&self) -> &Client {
+        &self.client
+    }
+
+    pub fn cores(&self) -> &Cores {
+        &self.cores
+    }
+
+    pub fn exec(&self) -> &Exec {
+        &self.exec
+    }
+
+    /// Where a view starts work of its own.
+    pub fn work(&self) -> &Work {
+        &self.work
+    }
+
+    pub fn page(&self) -> &Page {
+        &self.page
+    }
+
+    /// The projects in sidebar order, each merged across its machines.
+    pub fn groups(&self) -> &[ProjectGroup] {
+        &self.groups
+    }
+
+    pub fn group_of(&self, project: &str) -> Option<&ProjectGroup> {
+        self.groups.iter().find(|group| group.key == project)
+    }
+
+    /// The projects that were opened, by key, the last one first.
+    pub fn recent(&self) -> &[String] {
+        &self.recent
+    }
+
+    /// The project on screen.
+    pub fn group(&self) -> Option<&ProjectGroup> {
+        match &self.page {
+            Page::Home => self.groups.first(),
+            Page::Project(key) => self.group_of(key),
+            Page::Attention | Page::Automation | Page::Settings => None,
+        }
+    }
+
+    /// What the panel says about the project on screen.
+    pub fn project(&self) -> Option<&ProjectData> {
+        self.project.as_ref()
+    }
+
+    pub fn favicon(&self, group: &ProjectGroup) -> Option<&Path> {
+        self.favicons.get(&group.key)?.as_deref()
+    }
+
+    /// Open attention in every project, without what was answered here.
+    pub fn open_asks(&self) -> Vec<OpenAsk<'_, '_>> {
+        let mut asks = open_asks(&self.snapshot, &self.groups);
+        asks.retain(|a| !self.answered.contains(&ask_key(a.ask.environment_id, a.ask.info)));
+        asks
+    }
+
+    pub fn attention_count(&self) -> usize {
+        self.attention
+    }
+
+    /// The active automations of every machine.
+    pub fn automation_count(&self) -> usize {
+        self.automations
+    }
+
+    /// Whether the person can see the window: not while it is hidden, minimized or covered.
+    pub fn visible(&self) -> bool {
+        self.visible
+    }
+
+    pub fn set_visible(&mut self, visible: bool) {
+        if self.visible != visible {
+            self.visible = visible;
+        }
+    }
+
+    /// Shows a page. What a project shows then has the keyboard.
+    pub fn open(&mut self, page: Page) {
+        if let Page::Project(key) = &page {
+            self.recent.retain(|other| other != key);
+            self.recent.insert(0, key.clone());
+        }
+        self.page = page;
+        self.start = None;
+        self.offer_start();
+        self.derive_project();
+        if self.group().is_some() {
+            self.events.push(Event::TerminalChosen);
+        }
+    }
+
+    /// Hides an attention item that was answered here.
+    pub fn answered(&mut self, ask: AskKey) {
+        self.answered.insert(ask);
+        self.derive();
+    }
+}
