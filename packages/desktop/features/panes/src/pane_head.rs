@@ -100,7 +100,7 @@ pub fn view(app: &App, head: &Head, k: &Kit) -> El {
     let (store, pane) = (&app[&STORE], head.pane);
     let is_zoomed = head.layout.zoomed().is_some();
     let title = store.pane_title(head.layout, pane);
-    let name = text(title.clone()).font(META).color(p.muted);
+    let name = text(title).font(META).color(p.muted);
     let name = name.key(format!("pane-name-{pane}")).truncate().shrink().min_w(0.0);
     let ended = store.has_ended(pane).then(|| text("Ended").font(META).color(p.dim));
     let status = store.status_of(pane).and_then(|status| status_word(status, &p));
