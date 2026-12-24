@@ -40,6 +40,7 @@ interface Interrupting {
 }
 
 interface Handing {
+  readonly sessionId: string
   readonly process: number
   readonly order: Chat.Order
   readonly taken: Deferred.Deferred<void>
@@ -113,7 +114,7 @@ export const layer = Layer.effect(
       Effect.map(sessionStore.openExecution(sessionId), (execution) => execution !== undefined)
 
     const hand = Effect.fn("Inbox.hand")(function* (sessionId: string, process: number, order: Chat.Order) {
-      const entry: Handing = { process, order, taken: yield* Deferred.make<void>() }
+      const entry: Handing = { sessionId, process, order, taken: yield* Deferred.make<void>() }
       const taken = Deferred.await(entry.taken).pipe(Effect.timeoutOption(HAND_WAIT), Effect.map(Option.isSome))
 
       return yield* Effect.gen(function* () {
@@ -128,7 +129,7 @@ export const layer = Layer.effect(
 
     const handed = (sessionId: string, process: number | undefined) =>
       Effect.gen(function* () {
-        const mine = [...handing].filter((entry) => entry.process === process)
+        const mine = [...handing].filter((entry) => entry.sessionId === sessionId && entry.process === process)
 
         if (mine.length === 0) return []
         const busy = yield* working(sessionId)
