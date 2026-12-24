@@ -1,21 +1,23 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs at 1761c6f50; changed: Rune's elements, and
-//! its kit for the buttons. The project tiles, the rows of tabs and the window's bars are not here.
+//! its kit for the buttons. The project tiles and the rows of tabs are not here.
 //!
 //! The pieces the pages share.
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Color, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Color, Cursor, Cx, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
 use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
+use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
+use crate::look::look;
 use crate::motion;
 use crate::style::{
-    BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, META_MEDIUM, RADIUS,
-    RADIUS_SMALL, ROW_HEIGHT, TITLE,
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
+    META_MEDIUM, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 
@@ -28,6 +30,29 @@ pub fn pane(p: &Palette) -> El {
         .radius(RADIUS)
         .border(1.0, p.border)
         .clip_rounded(RADIUS)
+}
+
+/// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
+pub fn bar() -> El {
+    row()
+        .w_full()
+        .h(BAR_HEIGHT)
+        .pt(BAR_PAD)
+        .px(EDGE)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .window_drag()
+}
+
+/// The room between two panes, which a drag moves. There is no line in it.
+pub fn divider(key: &'static str) -> El {
+    el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
+}
+
+/// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
+pub fn beside_lights(app: &App, cx: &Cx<App>) -> f32 {
+    // They keep their size and their place whatever the zoom is, and are not there in full screen.
+    (cx.titlebar_inset() / look(app).zoom + 1.0 - EDGE).max(EDGE)
 }
 
 /// A square button with an icon in it; `on` shows it pressed.
