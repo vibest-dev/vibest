@@ -729,11 +729,13 @@ describe("pi-vibest", () => {
         VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
       })
 
+      const usage = { read: () => ({ tokens: 4200, contextWindow: 200_000 }) }
+
       const ctx = {
         ...tuiStart,
         model: { provider: "zai", id: "glm-5.4", reasoning: true },
         thinkingLevel: "high",
-        getContextUsage: () => ({ tokens: 4200, contextWindow: 200_000 }),
+        getContextUsage: () => usage.read(),
         modelRegistry: { find: (provider: string, id: string) => ({ provider, id, reasoning: true }) },
         compact: ({ onError }: { readonly onError: (error: Error) => void }) =>
           onError(new Error("Nothing to compact (session too small)")),
@@ -745,6 +747,7 @@ describe("pi-vibest", () => {
       return {
         s,
         ctx,
+        usage,
         read,
         facts: yield* until(read, (chat) => chat.context !== null),
         change: (payload: Chat.Control) => user["experimental.session.control"]({ params, payload }),
@@ -794,10 +797,10 @@ describe("pi-vibest", () => {
   test(
     "a change that Pi refuses or fails at is told with its reason, and the next one still reaches Pi",
     Effect.gen(function* () {
-      const { s, ctx, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000F"))
+      const { s, usage, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000F"))
       const said: Array<string | null> = []
 
-      ctx.getContextUsage = () => {
+      usage.read = () => {
         throw new Error("no context now")
       }
 
