@@ -8170,6 +8170,7 @@ type SessionRunInput struct {
 	Agent             *string                    `json:"agent,omitzero"`
 	CallerEnv         map[string]string          `json:"callerEnv"`
 	RuntimeSessionId  *string                    `json:"runtimeSessionId,omitzero"`
+	Base              *string                    `json:"base,omitzero"`
 	WorktreeSessionId *string                    `json:"worktreeSessionId,omitzero"`
 	SplitSessionId    *string                    `json:"splitSessionId,omitzero"`
 	Runtime           *string                    `json:"runtime,omitzero"`

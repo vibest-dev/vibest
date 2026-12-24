@@ -15,7 +15,8 @@ vibest sets these variables in the agent's environment. A runtime may set its ow
 ## S1. Running a session
 
 `vibest run`, run by an agent in a session (a root session or another one), starts a session in a new worktree: a linked worktree of the
-repository, detached, at its HEAD. Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
+repository, detached, at the commit the project's checkout is on, or at the one `--base` names (S94). A project's setup command
+runs in it before the agent starts ([CFG4](config.md#cfg4-a-setup-command-for-new-worktrees)). Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
 for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
 restart after `vibest upgrade`) starts with what vibest resolves itself (the provider and model the session records,
@@ -24,6 +25,21 @@ it as its creator. `vibest run` in a terminal that is not a session is refused a
 `vibest`: no worktree or pane is made. The worktree is made when the run is accepted, before its harness starts, so a
 session that waits for a slot already has it; a launch that fails keeps the worktree, and the session's next input
 starts it there.
+
+## S94. Where a new worktree starts
+
+`vibest run --base <branch>` starts the new worktree at that branch, tag or commit instead of the commit the project's
+checkout is on. A branch of a remote is written with the remote (`origin/main`, `origin/feat/login`); vibest fetches that one branch first,
+so the session starts at what the remote has now, and git shows the same in the checkout. Any other name is read in the
+checkout as it is, and nothing is fetched. The checkout's own branch and files do not change, and the worktree is
+detached as always.
+
+With `--environment` the name is read, and fetched, where the command runs; the other environment starts at that
+commit and refuses the run when its checkout lacks it ([M11](environments.md#m11-a-project-of-several-repositories-in-another-environment)).
+
+An unknown name refuses the run and says how a remote's branch is written; a fetch that fails refuses it with git's message.
+`--base` is refused with `--worktree`, whose directory is already on a commit, and in a project of several
+repositories. A refused run leaves no worktree and no session.
 
 ## S76. A new worktree and a new pane
 

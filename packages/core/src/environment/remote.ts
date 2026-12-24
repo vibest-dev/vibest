@@ -78,7 +78,7 @@ const make = Effect.gen(function* () {
     )
 
   const pin = Effect.fn("Remote.pin")(
-    function* (projectId: string) {
+    function* (projectId: string, base: string | undefined) {
       const repositories = yield* projectStore.projectRemote(projectId)
       const directory = yield* projectStore.projectDirectory(projectId)
 
@@ -96,14 +96,25 @@ const make = Effect.gen(function* () {
             message: `${path} has no remote with a network URL; another environment finds its checkout by the remote URL`,
           })
 
-        const commit = yield* git
-          .head(path)
-          .pipe(Effect.mapError((e) => new EnvironmentFailed({ message: `cannot read HEAD of ${path}: ${e.message}` })))
+        const commit = yield* base === undefined
+          ? git
+              .head(path)
+              .pipe(
+                Effect.mapError((e) => new EnvironmentFailed({ message: `cannot read HEAD of ${path}: ${e.message}` })),
+              )
+          : git
+              .startCommit(path, base)
+              .pipe(Effect.mapError((e) => new EnvironmentFailed({ message: `--base ${base}: ${e.message}` })))
 
         const identity = yield* repositoryIdentity(remote)
 
         return { repository: remote, ...(identity !== undefined && { identity }), commit }
       })
+
+      if (base !== undefined && folders !== undefined && folders.length > 1)
+        return yield* new EnvironmentFailed({
+          message: `--base ${base}: this project has several repositories; leave --base out`,
+        })
 
       const only = repositories[0]
       const child = folders?.length === 1 ? folders[0] : undefined
@@ -293,7 +304,7 @@ const make = Effect.gen(function* () {
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
 
       const start = {
-        ...(yield* pin(from.project)),
+        ...(yield* pin(from.project, input.base)),
         ...(input.projectId !== undefined && { projectId: input.projectId }),
       }
 
