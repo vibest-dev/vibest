@@ -127,8 +127,8 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
     })
 }
 
-/// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit gives
-/// it the fill of what is under the pointer, which is faint here.
+/// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit
+/// gives it the fill of what is under the pointer, which is faint here.
 pub fn for_list(k: &Kit) -> Kit {
     let mut k = k.clone();
     k.c.hover = k.c.pressed;
