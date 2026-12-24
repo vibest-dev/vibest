@@ -3,6 +3,8 @@
 The native macOS client drawn with [Rune](https://github.com/anomalyco/rune). [AGENTS.md](AGENTS.md) has the layers and
 the rules.
 
+The app is made for vibest 0.0.6 or later.
+
 It needs macOS 13 or later, Xcode or its Command Line Tools, and the Rust version in `rust-toolchain.toml`, which rustup
 installs by itself. In this folder:
 
