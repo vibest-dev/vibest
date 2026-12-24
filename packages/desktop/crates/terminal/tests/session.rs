@@ -244,7 +244,8 @@ fn a_program_that_takes_a_click_ends_the_selection() {
 fn command_click_follows_the_link_under_the_pointer() {
     let host = host("link", &[], || Ok(json!({"channel": 5})));
     let pane = pane(&host);
-    host.core().send(5, hc::DATA, b"see https://example.com now");
+    let core = host.core();
+    core.send(5, hc::DATA, b"see https://example.com now");
     pane.shows("see https://example.com now");
     let cmd = Mods {
         cmd: true,
@@ -296,7 +297,8 @@ fn the_last_screen_stays_until_the_core_is_back() {
     let screen = pane.until(|screen| screen.status == Status::Reconnecting);
     assert_eq!(first_row(&screen), "before");
     allow.send(()).unwrap();
-    host.core().send(5, hc::DATA, b"after");
+    let core = host.core();
+    core.send(5, hc::DATA, b"after");
     assert_eq!(pane.shows("after").status, Status::Live);
 }
 
