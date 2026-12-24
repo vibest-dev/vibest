@@ -23,9 +23,14 @@
       "notes": "/home/project/notes.md",
       "memory": "/home/project/memory",
       "artifacts": "/home/project/artifacts"
-    },
-    "GET /api/fs/read": "# Plan\n\nWhat comes next.\n"
+    }
   },
+  "programs": [
+    {
+      "words": ["files", "/home/project/artifacts/second.md"],
+      "stdout": "# Plan\n\nWhat comes next.\n"
+    }
+  ],
   "events": [
     {
       "t": 0.1,
