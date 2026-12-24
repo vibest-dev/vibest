@@ -9,7 +9,7 @@ use rune::{Cx, Drag, El, Phase, SystemMaterial, Tx, col, el, row};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
-use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_state::panel_child;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
@@ -118,8 +118,9 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
 
 /// The page under the panel's tabs.
 fn panel_page(app: &App, cx: &mut Cx<App>) -> Option<El> {
-    match app[&STORE].panel().active {
-        PanelItem::Tab(PanelTab::Changes) => Some(vibest_feature_changes::view(app, cx)),
+    match panel_child(&app[&STORE].panel().active) {
+        PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
+        PanelTab::Files => Some(vibest_feature_files::view(app, cx)),
         _ => vibest_feature_project::page(app, cx),
     }
 }

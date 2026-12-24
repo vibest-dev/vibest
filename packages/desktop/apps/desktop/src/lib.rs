@@ -26,6 +26,7 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_sidebar::register,
     vibest_feature_project::register,
     vibest_feature_changes::register,
+    vibest_feature_files::register,
     vibest_feature_panes::register,
     shell::register,
     menu_bar::register,

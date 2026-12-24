@@ -1,117 +1,124 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/files/menu.rs at c1ba40413; changed: the menu of
+//! Rune's kit.
+//!
 //! What can be done with a file: the menu of the open one, and of a row in the tree.
 
-use std::path::PathBuf;
-
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::{App, ClipboardItem, Entity};
+use rune::{Cx, El};
+use rune_kit::{KitCx as _, Menu, MenuItem, MenuState};
+use vibest_client::files_page::{open_in_program, reveal_in_finder};
+use vibest_client::preview::Content;
+use vibest_client::store::STORE;
+use vibest_kernel::App;
 use vibest_state::file_meta::relative_file_path;
-use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::icons;
 
-use super::change_panel;
-use super::preview::Preview;
-use crate::store::Store;
-use crate::style::INLINE_ICON;
-use crate::ui::parts::icon;
+use crate::{Files, PAGE, change_panel, open_file};
 
-/// The menu of the open file.
-pub fn file_actions(
-    menu: PopupMenu,
-    file: &PanelFile,
-    cwd: Option<&str>,
-    store: &Entity<Store>,
-    preview: &Entity<Preview>,
-    cx: &App,
-) -> PopupMenu {
-    let shown = preview.read(cx);
-    let menu = match (shown.is_markdown(), shown.is_source()) {
-        (true, source) => {
-            let label = if source { "Preview Markdown" } else { "View source" };
-            let store = store.clone();
-            menu.item(item(label, "file-text", move |cx| {
-                change_panel(&store, |panel| panel.md_source = !source, cx);
-            }))
-        }
-        (false, _) => menu,
-    };
-    let menu = match (shown.is_code(), shown.wraps()) {
-        (true, wraps) => {
-            let label = if wraps { "Disable soft wrap" } else { "Enable soft wrap" };
-            let preview = preview.clone();
-            menu.item(
-                PopupMenuItem::new(label)
-                    .icon(icon("layers", INLINE_ICON))
-                    .on_click(move |_, window, cx| {
-                        preview.update(cx, |preview, cx| preview.set_wrap(!wraps, window, cx));
-                    }),
-            )
-        }
-        (false, _) => menu,
-    };
-    let store = store.clone();
-    let menu = menu
-        .item(item("Show changes", "git-compare", move |cx| {
-            store.update(cx, Store::show_changes);
-        }))
-        .separator();
-    path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
+pub const ACTIONS: &str = "files-actions";
+
+/// What the open menu is of.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuOf {
+    /// The open file.
+    Actions,
+    /// A file or folder in the tree, and where it was clicked.
+    Row(String, f32, f32),
 }
 
-/// The menu of a file or folder in the tree.
-pub fn tree_actions(menu: PopupMenu, file: PanelFile, path: &str, folder: bool, store: &Entity<Store>) -> PopupMenu {
-    let menu = match folder {
-        true => menu,
-        false => {
-            let (store, file) = (store.clone(), file.clone());
-            menu.item(item("Open", "file-text", move |cx| {
-                let file = PanelItem::File(file.clone());
-                store.update(cx, |store, cx| store.open_item(file, false, cx));
-            }))
-            .separator()
-        }
-    };
-    path_actions(menu, &file, folder, Some(path), "Copy full path")
+impl Files {
+    pub fn open_menu(&mut self, of: MenuOf) {
+        self.menu_of = Some(of);
+        self.menu = MenuState::with_open(true);
+    }
 }
 
-fn path_actions(
-    menu: PopupMenu,
-    file: &PanelFile,
-    folder: bool,
-    relative: Option<&str>,
-    label: &'static str,
-) -> PopupMenu {
+pub fn toggle_actions(files: &mut Files) {
+    match files.menu.is_open() {
+        true => files.menu = MenuState::with_open(false),
+        false => files.open_menu(MenuOf::Actions),
+    }
+}
+
+pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let files = &app[&PAGE];
+    let of = files.menu_of.as_ref().filter(|_| files.menu.is_open());
+    let menu = match (of, files.page.file(), files.page.folder()) {
+        (Some(MenuOf::Actions), Some(file), folder) => {
+            let cwd = folder.and_then(|folder| folder.root().cwd.as_deref());
+            let menu = file_actions(app, Menu::new(ACTIONS));
+            path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
+        }
+        (Some(MenuOf::Row(path, x, y)), _, Some(folder)) => {
+            let (file, is_folder) = (folder.root().file(path), files.tree.is_folder(path));
+            let menu = Menu::new("files-row-menu").at(*x, *y);
+            let menu = match is_folder {
+                true => menu,
+                false => {
+                    let file = file.clone();
+                    let open = MenuItem::new("Open").icon(&icons::FILE_TEXT);
+                    menu.item(open.on_select(move |app: &mut App| open_file(app, file.clone())))
+                        .separator()
+                }
+            };
+            path_actions(menu, &file, is_folder, Some(path.as_str()), "Copy full path")
+        }
+        _ => return,
+    };
+    menu.open_state(&files.menu, |app: &mut App| &mut app[&PAGE].menu)
+        .build_overlay(&cx.kit(), over);
+}
+
+fn file_actions(app: &App, mut menu: Menu) -> Menu {
+    let files = &app[&PAGE];
+    let is_source = app[&STORE].panel().md_source;
+    let (is_document, is_text) = match files.page.preview().content() {
+        Content::Text { document, .. } => (document.is_some(), true),
+        _ => (false, false),
+    };
+    if is_document {
+        let label = if is_source { "Preview Markdown" } else { "View source" };
+        let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
+        menu = menu.item(item.on_select(move |app: &mut App| change_panel(app, |panel| panel.md_source = !is_source)));
+    }
+    if is_text && (is_source || !is_document) {
+        let label = match files.preview.wraps() {
+            true => "Disable soft wrap",
+            false => "Enable soft wrap",
+        };
+        let item = MenuItem::new(label).icon(&icons::LAYERS);
+        menu = menu.item(item.on_select(|app: &mut App| app[&PAGE].preview.toggle_wrap()));
+    }
+    let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
+    menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()))
+        .separator()
+}
+
+fn path_actions(menu: Menu, file: &PanelFile, is_folder: bool, relative: Option<&str>, label: &str) -> Menu {
+    let copy = |label: &str, text: &str| {
+        let text = text.to_string();
+        MenuItem::new(label).on_select_tx(move |_: &mut App, tx| tx.copy(text.as_str()))
+    };
     let menu = match relative {
-        Some(relative) if !relative.is_empty() => menu.item(copy("Copy relative path", "files", relative)),
+        Some(relative) if !relative.is_empty() => menu.item(copy("Copy relative path", relative).icon(&icons::FILES)),
         _ => menu,
     };
-    let menu = menu.item(copy(label, "file-text", &file.path));
+    let menu = menu.item(copy(label, &file.path).icon(&icons::FILE_TEXT));
     if file.on.is_some() || !cfg!(target_os = "macos") {
         return menu;
     }
-    let path = PathBuf::from(&file.path);
-    let menu = match folder {
+    let (opened, revealed) = (file.path.clone(), file.path.clone());
+    let menu = match is_folder {
         true => menu,
-        false => {
-            let path = path.clone();
-            menu.item(item(
-                "Open in default app",
-                "mods/vibest-prs/external-link.svg",
-                move |cx| cx.open_with_system(&path),
-            ))
-        }
+        false => menu.item(
+            MenuItem::new("Open in default app")
+                .icon(&icons::EXTERNAL_LINK)
+                .on_select(move |app: &mut App| open_in_program(&app[&STORE], &opened)),
+        ),
     };
-    menu.item(item("Reveal in Finder", "folder", move |cx| cx.reveal_path(&path)))
-}
-
-fn copy(label: &'static str, glyph: &str, text: &str) -> PopupMenuItem {
-    let text = text.to_string();
-    item(label, glyph, move |cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-    })
-}
-
-fn item(label: &'static str, glyph: &str, on_click: impl Fn(&mut App) + 'static) -> PopupMenuItem {
-    PopupMenuItem::new(label)
-        .icon(icon(glyph, INLINE_ICON))
-        .on_click(move |_, _, cx| on_click(cx))
+    menu.item(
+        MenuItem::new("Reveal in Finder")
+            .icon(&icons::FOLDER)
+            .on_select(move |app: &mut App| reveal_in_finder(&app[&STORE], &revealed)),
+    )
 }

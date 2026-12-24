@@ -43,6 +43,7 @@ pub mod checkout;
 pub mod cores;
 pub mod exec;
 pub mod fake;
+pub mod files_page;
 pub mod folder;
 pub mod github;
 pub mod issue_links;

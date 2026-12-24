@@ -1,266 +1,229 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/files/mod.rs at c1ba40413; changed: Rune's
+//! elements, and what follows the folder and the file is in crates/client.
+//!
 //! The Files page: the open file, its path and actions, and the folder it is in.
 
-mod breadcrumbs;
-pub mod drag;
+#![forbid(unsafe_code)]
+
 mod empty;
-pub mod folder;
-pub mod link;
+mod find;
 mod menu;
+mod path;
+mod picture;
 mod preview;
-mod status;
 mod tree;
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, div, px,
-};
-use vibest_state::file_meta::{TreeRoot, tree_root};
-use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
-use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
+use rune::{Cx, Drag, El, Phase, Transition, Tx, col, icon, row, text};
+use rune_kit::{Kit, KitCx as _, Menu, MenuState};
+use vibest_client::files_page::FilesPage;
+use vibest_client::preview::Content;
+use vibest_client::store::{STORE, Store};
+use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::panel_state::{PanelItem, PanelState};
+use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_ui::icons;
+use vibest_ui::parts::{divider, icon_button, pill};
+use vibest_ui::style::{BODY, CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META};
+use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture;
 
-use self::breadcrumbs::Breadcrumbs;
-use self::folder::{Folder, Reread};
-use self::menu::file_actions;
-use self::preview::Preview;
-use self::tree::FileTree;
-use crate::store::{PanelMode, Store};
-use crate::style::{BODY, CHROME_ICON, META, color, palette, scaled, zoom};
-use crate::ui::Slot;
-use crate::ui::parts::{icon, icon_button, menu_button, pill};
+use self::menu::MenuOf;
 
-const TOOLBAR: f32 = 44.;
-const TREE: f32 = 211.;
-const TREE_LEAST: f32 = 176.;
-const TREE_MOST: f32 = 420.;
+const TOOLBAR: f32 = 44.0;
+const TREE: f32 = 211.0;
+const TREE_LEAST: f32 = 176.0;
+const TREE_MOST: f32 = 420.0;
+const MACHINE: f32 = 80.0;
 
-pub use self::status::{status_color, status_letter};
-
-pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Files::new(store, window, cx)).into());
-
-pub struct Files {
-    store: Entity<Store>,
-    folder: Entity<Folder>,
-    tree: Entity<FileTree>,
-    path: Entity<Breadcrumbs>,
-    preview: Entity<Preview>,
-    /// The open file.
-    file: Option<PanelFile>,
-    _changes: [Subscription; 4],
+#[derive(Default)]
+pub(crate) struct Files {
+    page: FilesPage,
+    tree: tree::FileTree,
+    preview: preview::Shown,
+    /// The picture that is open over the window.
+    picture: picture::Zoomed,
+    menu: MenuState,
+    menu_of: Option<MenuOf>,
+    /// How wide the person made the tree.
+    wide: Option<f32>,
 }
 
-impl Files {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Files {
-        let exec = store.read(cx).exec().clone();
-        let folder = cx.new(|_| Folder::new(exec.clone()));
-        let tree = cx.new(|cx| FileTree::new(store.clone(), folder.clone(), window, cx));
-        let path = cx.new(|cx| Breadcrumbs::new(store.clone(), exec.clone(), cx));
-        let preview = cx.new(|_| Preview::new(exec));
-        let changes = [
-            cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
-            cx.observe(&folder, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&folder, window, |this, _, _: &Reread, window, cx| {
-                this.preview.update(cx, |preview, cx| preview.refresh(window, cx));
-            }),
-            cx.observe(&preview, |_, _, cx| cx.notify()),
-        ];
-        let mut files = Files {
-            store,
-            folder,
-            tree,
-            path,
-            preview,
-            file: None,
-            _changes: changes,
-        };
-        files.locate(window, cx);
-        files
-    }
+pub(crate) static PAGE: Slot<Files> = Slot::new();
 
-    /// Shows the file the store has open, in the folder it belongs to.
-    fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        if !on_screen(store, PanelTab::Files) {
-            self.folder.update(cx, |folder, _| folder.rest());
-            return;
-        }
-        let file = store.panel().visible_file().cloned();
-        let source = store.panel().md_source;
-        let root = tree_root(file.as_ref(), || match store.work_place() {
-            Some(place) => TreeRoot {
-                key: place.key,
-                cwd: Some(place.wanted),
-                on: place.on,
-                project: None,
-            },
-            None => TreeRoot::default(),
-        });
-        let cwd = root.cwd.clone();
-        self.folder.update(cx, |folder, cx| folder.follow(root, cx));
-        self.tree.update(cx, |tree, cx| tree.show(file.as_ref(), cx));
-        self.path
-            .update(cx, |path, cx| path.show(file.as_ref(), cwd.as_deref(), cx));
-        let lines = file
-            .as_ref()
-            .and_then(|file| self.store.update(cx, |store, _| store.take_lines(file)));
-        self.preview.update(cx, |preview, cx| {
-            preview.show_source(source, cx);
-            preview.show(file.as_ref(), window, cx);
-            if let Some(lines) = lines {
-                preview.go_to(lines, cx);
-            }
-        });
-        self.file = file;
-        cx.notify();
-    }
-
-    fn toolbar(&self, tree_shown: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let p = palette(cx);
-        let root = self.folder.read(cx).root().clone();
-        let machine = match &self.file {
-            Some(file) => file.on.clone(),
-            None => root.on.clone(),
-        };
-        let title = match &self.file {
-            Some(_) => self.path.clone().into_any_element(),
-            None => h_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(scaled(6.))
-                .child(icon("folder", CHROME_ICON).text_color(color(p.muted)))
-                .child(div().truncate().child(folder_name(root.cwd.as_deref())))
-                .into_any_element(),
-        };
-        let actions = match &self.file {
-            Some(file) => {
-                let (file, cwd) = (file.clone(), root.cwd.clone());
-                let (store, preview) = (self.store.clone(), self.preview.clone());
-                let dots = "mods/vibest-files/ellipsis.svg";
-                menu_button("files-more-actions", dots, "File actions")
-                    .dropdown_menu(move |menu, _, cx| file_actions(menu, &file, cwd.as_deref(), &store, &preview, cx))
-                    .into_any_element()
-            }
-            None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
-                .on_click(Store::on(&self.store, Store::show_changes))
-                .test_support()
-                .into_any_element(),
-        };
-        h_flex()
-            .h(scaled(TOOLBAR))
-            .w_full()
-            .flex_none()
-            .px(scaled(10.))
-            .gap(scaled(4.))
-            .text_size(scaled(BODY))
-            .border_b_1()
-            .border_color(color(p.border))
-            .child(title)
-            .children(machine.map(|machine| {
-                div()
-                    .max_w(scaled(80.))
-                    .truncate()
-                    .text_size(scaled(META))
-                    .text_color(color(p.muted))
-                    .child(machine)
-            }))
-            .when(self.preview.read(cx).is_markdown(), |bar| bar.children(self.modes(cx)))
-            .child(actions)
-            .child(
-                icon_button("files-search", "search", "Search files", false, cx)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        change_panel(&this.store, |panel| panel.files_tree_open = true, cx);
-                        this.tree.update(cx, |tree, cx| tree.search(window, cx));
-                        cx.notify();
-                    }))
-                    .test_support(),
-            )
-            .when(self.file.is_some(), |bar| {
-                let label = if tree_shown { "Hide files" } else { "Show files" };
-                bar.child(
-                    icon_button("files-toggle-tree", "sidebar", label, tree_shown, cx)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let toggle = |panel: &mut PanelState| panel.files_tree_open = !panel.files_tree_open;
-                            change_panel(&this.store, toggle, cx);
-                        }))
-                        .test_support(),
-                )
-            })
-    }
-
-    /// Markdown as formatted text or as it is written.
-    fn modes(&self, cx: &mut Context<Self>) -> [impl IntoElement + use<>; 2] {
-        let shown = self.preview.read(cx).is_source();
-        [("Preview", false), ("Source", true)].map(|(label, source)| {
-            pill(format!("files-md-{label}"), label, source == shown, false, cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    change_panel(&this.store, |panel| panel.md_source = source, cx);
-                }))
-                .test_support()
-        })
-    }
-
-    fn viewer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        match &self.file {
-            Some(_) => self.preview.clone().into_any_element(),
-            None => empty::view(&self.store, &self.folder, cx),
-        }
-    }
+pub fn register(app: &mut Builder) {
+    app.slot(&PAGE)
+        .on_poll(poll)
+        .layer(Layer::Dialog, picture::over)
+        .layer(Layer::Menu, menu::menus)
+        .layer(Layer::Menu, path::menu);
 }
 
-impl Render for Files {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let zoom = zoom(window);
-        let tree_shown = self.store.read(cx).panel().files_tree_open || self.file.is_none();
-        v_flex()
-            .size_full()
-            .min_h_0()
-            .child(self.toolbar(tree_shown, cx))
-            .child(
-                div().flex_1().min_h_0().child(
-                    h_resizable("files-panes")
-                        .child(resizable_panel().child(self.viewer(cx)))
-                        .child(
-                            resizable_panel()
-                                .visible(tree_shown)
-                                .size(px(TREE * zoom))
-                                .size_range(px(TREE_LEAST * zoom)..px(TREE_MOST * zoom))
-                                .child(self.tree.clone()),
-                        ),
-                ),
-            )
-    }
-}
-
-/// Whether this page of the panel is on screen, maybe with something it has open, in a window that can be seen: only
-/// then it reads anything.
-pub fn on_screen(store: &Store, page: PanelTab) -> bool {
-    let shown = match &store.panel().active {
-        PanelItem::Tab(tab) => *tab,
-        file => panel_child(file),
+/// Lets the page follow the store. What is on screen follows the page.
+fn with_page<T>(app: &mut App, change: impl FnOnce(&mut FilesPage, &Store) -> T) -> T {
+    let mut page = std::mem::take(&mut app[&PAGE].page);
+    let said = change(&mut page, &app[&STORE]);
+    let image = match page.preview().content() {
+        Content::Image(bytes) if app[&PAGE].preview.is_behind(&page) => picture(app, bytes.clone()),
+        _ => None,
     };
-    store.visible()
-        && shown == page
-        && store.group().is_some()
-        && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
+    let files = &mut app[&PAGE];
+    files.preview.follow(&page, image);
+    files.tree.follow(&page);
+    files.page = page;
+    said
+}
+
+fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let mut has_news = app[&PAGE].page.has_news(&app[&STORE]);
+    if has_news {
+        with_page(app, FilesPage::poll);
+        app[&PAGE].tree.reveal(tx);
+    }
+    if let Some(file) = app[&PAGE].page.file().cloned()
+        && let Some(lines) = app[&STORE].take_lines(&file)
+    {
+        app[&PAGE].preview.mark(lines);
+    }
+    has_news |= preview::poll(app, tx);
+    picture::poll(app, now, tx) || has_news
 }
 
 /// Changes what the panel keeps for the project on screen.
-pub fn change_panel(store: &Entity<Store>, change: impl FnOnce(&mut PanelState), cx: &mut App) {
-    store.update(cx, |store, cx| {
-        if let Some(project) = store.group().map(|group| group.key.clone()) {
-            store.update_panel(&project, change, cx);
-        }
-    });
+fn change_panel(app: &mut App, change: impl FnOnce(&mut PanelState)) {
+    let project = app[&STORE].group().map(|group| group.key.clone());
+    if let Some(project) = project {
+        app[&STORE].update_panel(&project, change);
+    }
 }
 
-fn folder_name(folder: Option<&str>) -> String {
+fn open_file(app: &mut App, file: PanelFile) {
+    app[&STORE].open_item(PanelItem::File(file), false);
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let files = &app[&PAGE];
+    let is_open = files.page.file().is_some();
+    let has_tree = !is_open || app[&STORE].panel().files_tree_open;
+    let shown = match is_open {
+        true => preview::view(app, cx, &k, &p),
+        false => empty::view(files, &k, &p),
+    };
+    let wide = files.wide.unwrap_or(TREE);
+    let tree = has_tree.then(|| {
+        let edge = divider("files-tree-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            let wanted = match drag.phase {
+                Phase::Down => {
+                    drag.data = wide;
+                    return;
+                }
+                Phase::Move => drag.data - drag.dx,
+                Phase::Up if drag.cancelled() => drag.data,
+                Phase::Up => return,
+            };
+            app[&PAGE].wide = Some(wanted.clamp(TREE_LEAST, TREE_MOST));
+        });
+        row()
+            .h_full()
+            .child(edge)
+            .child(col().w(wide).h_full().child(tree::view(app, &k, &p)))
+    });
+    let room = col().grow(1.0).shrink().min_w(0.0).h_full().child(shown);
+    col()
+        .key("files")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(toolbar(app, has_tree, &k, &p))
+        .child(row().w_full().grow(1.0).shrink().min_h(0.0).child(room).children(tree))
+        // Another page of the panel is there at once.
+        .mount_whole()
+        .transition(Transition::none())
+}
+
+fn toolbar(app: &App, has_tree: bool, k: &Kit, p: &Palette) -> El {
+    let files = &app[&PAGE];
+    let root = files.page.folder().map(|folder| folder.root());
+    let file = files.page.file();
+    let machine = match file {
+        Some(file) => file.on.as_deref(),
+        None => root.and_then(|root| root.on.as_deref()),
+    };
+    let title = match file {
+        Some(_) => path::view(&files.page, k, p),
+        None => {
+            let name = folder_name(root.and_then(|root| root.cwd.as_deref()));
+            row()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(icon(&icons::FOLDER, CHROME_ICON).color(p.muted))
+                .child(text(name).font(BODY).color(p.foreground).truncate())
+        }
+    };
+    let actions = match file {
+        Some(_) => Menu::new(menu::ACTIONS)
+            .trigger(
+                icon_button(&icons::ELLIPSIS, "File actions", false)
+                    .build(k)
+                    .key("files-more-actions"),
+            )
+            .open(files.menu.is_open() && files.menu_of == Some(MenuOf::Actions))
+            .on_toggle(|app: &mut App| menu::toggle_actions(&mut app[&PAGE]))
+            .build_trigger(k),
+        None => icon_button(&icons::GIT_COMPARE, "Show changes", false)
+            .on_press(|app: &mut App| app[&STORE].show_changes())
+            .build(k)
+            .key("files-show-changes"),
+    };
+    let search = icon_button(&icons::SEARCH, "Search files", false)
+        .on_press(tree::search)
+        .build(k);
+    let toggle = file.map(|_| {
+        let label = if has_tree { "Hide files" } else { "Show files" };
+        icon_button(&icons::SIDEBAR, label, has_tree)
+            .on_press(|app: &mut App| change_panel(app, |panel| panel.files_tree_open = !panel.files_tree_open))
+            .build(k)
+            .key("files-toggle-tree")
+    });
+    let is_document = matches!(files.page.preview().content(), Content::Text { document: Some(_), .. });
+    let is_source = app[&STORE].panel().md_source;
+    // Markdown as formatted text or as it is written.
+    let modes = [("Preview", false), ("Source", true)].map(|(label, source)| {
+        pill(label, source == is_source)
+            .on_press(move |app: &mut App| change_panel(app, |panel| panel.md_source = source))
+            .build(k)
+            .key(format!("files-md-{label}"))
+    });
+    row()
+        .w_full()
+        .h(TOOLBAR)
+        .px(10.0)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .child(title)
+        .children(machine.map(|machine| text(machine).font(META).color(p.muted).truncate().max_w(MACHINE)))
+        .children(modes.into_iter().filter(|_| is_document))
+        .child(actions)
+        .child(search.key("files-search"))
+        .children(toggle)
+}
+
+fn folder_name(folder: Option<&str>) -> &str {
     match folder.map(|folder| file_name(folder.trim_end_matches('/'))) {
-        Some("") => "/".into(),
-        Some(name) => name.into(),
-        None => "Files".into(),
+        Some("") => "/",
+        Some(name) => name,
+        None => "Files",
     }
+}
+
+/// Says what there is instead of files.
+fn note(words: &str, p: &Palette) -> El {
+    let words = text(words).font(META).color(p.dim).wrap().w_full();
+    col().w_full().px(12.0).py(INLINE_GAP).child(words)
 }

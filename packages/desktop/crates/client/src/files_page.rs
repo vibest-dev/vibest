@@ -1,266 +1,211 @@
-//! The Files page: the open file, its path and actions, and the folder it is in.
+//! From apps/vibest-desktop/crates/app/src/ui/panel/files/{mod,breadcrumbs,menu}.rs at c1ba40413; changed: only what
+//! follows the folder and the open file, as jobs that `poll` takes.
+//!
+//! What the Files page is about: the open file, the folder it is in, and a folder of its path that is listed.
 
-mod breadcrumbs;
-pub mod drag;
-mod empty;
-pub mod folder;
-pub mod link;
-mod menu;
-mod preview;
-mod status;
-mod tree;
+use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
+use vibest_state::panel_state::panel_child;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::resizable::{h_resizable, resizable_panel};
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, div, px,
-};
-use vibest_state::file_meta::{TreeRoot, tree_root};
-use vibest_state::panel_state::{PanelItem, PanelState, panel_child};
-use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-
-use self::breadcrumbs::Breadcrumbs;
-use self::folder::{Folder, Reread};
-use self::menu::file_actions;
-use self::preview::Preview;
-use self::tree::FileTree;
+use crate::exec::Command;
+use crate::folder::{Folder, PER_FOLDER, list_folder};
+use crate::preview::Preview;
 use crate::store::{PanelMode, Store};
-use crate::style::{BODY, CHROME_ICON, META, color, palette, scaled, zoom};
-use crate::ui::Slot;
-use crate::ui::parts::{icon, icon_button, menu_button, pill};
+use crate::work::Job;
 
-const TOOLBAR: f32 = 44.;
-const TREE: f32 = 211.;
-const TREE_LEAST: f32 = 176.;
-const TREE_MOST: f32 = 420.;
-
-pub use self::status::{status_color, status_letter};
-
-pub const VIEW: Slot = Some(|store, window, cx| cx.new(|cx| Files::new(store, window, cx)).into());
-
-pub struct Files {
-    store: Entity<Store>,
-    folder: Entity<Folder>,
-    tree: Entity<FileTree>,
-    path: Entity<Breadcrumbs>,
-    preview: Entity<Preview>,
-    /// The open file.
+#[derive(Clone, PartialEq)]
+struct Asked {
+    root: TreeRoot,
     file: Option<PanelFile>,
-    _changes: [Subscription; 4],
 }
 
-impl Files {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Files {
-        let exec = store.read(cx).exec().clone();
-        let folder = cx.new(|_| Folder::new(exec.clone()));
-        let tree = cx.new(|cx| FileTree::new(store.clone(), folder.clone(), window, cx));
-        let path = cx.new(|cx| Breadcrumbs::new(store.clone(), exec.clone(), cx));
-        let preview = cx.new(|_| Preview::new(exec));
-        let changes = [
-            cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),
-            cx.observe(&folder, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&folder, window, |this, _, _: &Reread, window, cx| {
-                this.preview.update(cx, |preview, cx| preview.refresh(window, cx));
-            }),
-            cx.observe(&preview, |_, _, cx| cx.notify()),
-        ];
-        let mut files = Files {
-            store,
-            folder,
-            tree,
-            path,
-            preview,
-            file: None,
-            _changes: changes,
-        };
-        files.locate(window, cx);
-        files
+/// A folder of the open file's path.
+pub struct Listed {
+    /// The path of the part that was clicked.
+    pub part: String,
+    pub folder: String,
+    /// None while it is read.
+    pub entries: Option<Result<Vec<FolderEntry>, String>>,
+    reading: Job<Result<Vec<FolderEntry>, String>>,
+}
+
+impl Listed {
+    /// The entries that are shown.
+    pub fn shown(&self) -> &[FolderEntry] {
+        let entries = self.entries.as_ref().and_then(|entries| entries.as_deref().ok());
+        let entries = entries.unwrap_or_default();
+        &entries[..entries.len().min(PER_FOLDER)]
     }
 
-    /// Shows the file the store has open, in the folder it belongs to.
-    fn locate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        if !on_screen(store, PanelTab::Files) {
-            self.folder.update(cx, |folder, _| folder.rest());
-            return;
-        }
-        let file = store.panel().visible_file().cloned();
-        let source = store.panel().md_source;
-        let root = tree_root(file.as_ref(), || match store.work_place() {
-            Some(place) => TreeRoot {
-                key: place.key,
-                cwd: Some(place.wanted),
-                on: place.on,
-                project: None,
-            },
-            None => TreeRoot::default(),
-        });
-        let cwd = root.cwd.clone();
-        self.folder.update(cx, |folder, cx| folder.follow(root, cx));
-        self.tree.update(cx, |tree, cx| tree.show(file.as_ref(), cx));
-        self.path
-            .update(cx, |path, cx| path.show(file.as_ref(), cwd.as_deref(), cx));
-        let lines = file
-            .as_ref()
-            .and_then(|file| self.store.update(cx, |store, _| store.take_lines(file)));
-        self.preview.update(cx, |preview, cx| {
-            preview.show_source(source, cx);
-            preview.show(file.as_ref(), window, cx);
-            if let Some(lines) = lines {
-                preview.go_to(lines, cx);
-            }
-        });
-        self.file = file;
-        cx.notify();
-    }
-
-    fn toolbar(&self, tree_shown: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let p = palette(cx);
-        let root = self.folder.read(cx).root().clone();
-        let machine = match &self.file {
-            Some(file) => file.on.clone(),
-            None => root.on.clone(),
-        };
-        let title = match &self.file {
-            Some(_) => self.path.clone().into_any_element(),
-            None => h_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(scaled(6.))
-                .child(icon("folder", CHROME_ICON).text_color(color(p.muted)))
-                .child(div().truncate().child(folder_name(root.cwd.as_deref())))
-                .into_any_element(),
-        };
-        let actions = match &self.file {
-            Some(file) => {
-                let (file, cwd) = (file.clone(), root.cwd.clone());
-                let (store, preview) = (self.store.clone(), self.preview.clone());
-                let dots = "mods/vibest-files/ellipsis.svg";
-                menu_button("files-more-actions", dots, "File actions")
-                    .dropdown_menu(move |menu, _, cx| file_actions(menu, &file, cwd.as_deref(), &store, &preview, cx))
-                    .into_any_element()
-            }
-            None => icon_button("files-show-changes", "git-compare", "Show changes", false, cx)
-                .on_click(Store::on(&self.store, Store::show_changes))
-                .test_support()
-                .into_any_element(),
-        };
-        h_flex()
-            .h(scaled(TOOLBAR))
-            .w_full()
-            .flex_none()
-            .px(scaled(10.))
-            .gap(scaled(4.))
-            .text_size(scaled(BODY))
-            .border_b_1()
-            .border_color(color(p.border))
-            .child(title)
-            .children(machine.map(|machine| {
-                div()
-                    .max_w(scaled(80.))
-                    .truncate()
-                    .text_size(scaled(META))
-                    .text_color(color(p.muted))
-                    .child(machine)
-            }))
-            .when(self.preview.read(cx).is_markdown(), |bar| bar.children(self.modes(cx)))
-            .child(actions)
-            .child(
-                icon_button("files-search", "search", "Search files", false, cx)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        change_panel(&this.store, |panel| panel.files_tree_open = true, cx);
-                        this.tree.update(cx, |tree, cx| tree.search(window, cx));
-                        cx.notify();
-                    }))
-                    .test_support(),
-            )
-            .when(self.file.is_some(), |bar| {
-                let label = if tree_shown { "Hide files" } else { "Show files" };
-                bar.child(
-                    icon_button("files-toggle-tree", "sidebar", label, tree_shown, cx)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let toggle = |panel: &mut PanelState| panel.files_tree_open = !panel.files_tree_open;
-                            change_panel(&this.store, toggle, cx);
-                        }))
-                        .test_support(),
-                )
-            })
-    }
-
-    /// Markdown as formatted text or as it is written.
-    fn modes(&self, cx: &mut Context<Self>) -> [impl IntoElement + use<>; 2] {
-        let shown = self.preview.read(cx).is_source();
-        [("Preview", false), ("Source", true)].map(|(label, source)| {
-            pill(format!("files-md-{label}"), label, source == shown, false, cx)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    change_panel(&this.store, |panel| panel.md_source = source, cx);
-                }))
-                .test_support()
-        })
-    }
-
-    fn viewer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        match &self.file {
-            Some(_) => self.preview.clone().into_any_element(),
-            None => empty::view(&self.store, &self.folder, cx),
-        }
+    pub fn path(&self, entry: &FolderEntry) -> String {
+        format!("{}/{}", self.folder.trim_end_matches('/'), entry.name)
     }
 }
 
-impl Render for Files {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let zoom = zoom(window);
-        let tree_shown = self.store.read(cx).panel().files_tree_open || self.file.is_none();
-        v_flex()
-            .size_full()
-            .min_h_0()
-            .child(self.toolbar(tree_shown, cx))
-            .child(
-                div().flex_1().min_h_0().child(
-                    h_resizable("files-panes")
-                        .child(resizable_panel().child(self.viewer(cx)))
-                        .child(
-                            resizable_panel()
-                                .visible(tree_shown)
-                                .size(px(TREE * zoom))
-                                .size_range(px(TREE_LEAST * zoom)..px(TREE_MOST * zoom))
-                                .child(self.tree.clone()),
-                        ),
-                ),
-            )
-    }
+#[derive(Default)]
+pub struct FilesPage {
+    /// What the store said last; None while the page is not shown.
+    asked: Option<Asked>,
+    /// None until the page was shown once.
+    folder: Option<Folder>,
+    file: Option<PanelFile>,
+    preview: Preview,
+    listed: Option<Listed>,
 }
 
-/// Whether this page of the panel is on screen, maybe with something it has open, in a window that can be seen: only
-/// then it reads anything.
-pub fn on_screen(store: &Store, page: PanelTab) -> bool {
-    let shown = match &store.panel().active {
-        PanelItem::Tab(tab) => *tab,
-        file => panel_child(file),
-    };
-    store.visible()
-        && shown == page
+/// The file the store has open, in the folder it belongs to; None while the page, or a file in it, is not on screen.
+fn wanted(store: &Store) -> Option<Asked> {
+    let is_shown = store.visible()
         && store.group().is_some()
         && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
-}
-
-/// Changes what the panel keeps for the project on screen.
-pub fn change_panel(store: &Entity<Store>, change: impl FnOnce(&mut PanelState), cx: &mut App) {
-    store.update(cx, |store, cx| {
-        if let Some(project) = store.group().map(|group| group.key.clone()) {
-            store.update_panel(&project, change, cx);
-        }
-    });
-}
-
-fn folder_name(folder: Option<&str>) -> String {
-    match folder.map(|folder| file_name(folder.trim_end_matches('/'))) {
-        Some("") => "/".into(),
-        Some(name) => name.into(),
-        None => "Files".into(),
+        && panel_child(&store.panel().active) == PanelTab::Files;
+    if !is_shown {
+        return None;
     }
+    let file = store.panel().visible_file().cloned();
+    let root = tree_root(file.as_ref(), || match store.work_place() {
+        Some(place) => TreeRoot {
+            key: place.key,
+            cwd: Some(place.wanted),
+            on: place.on,
+            project: None,
+        },
+        None => TreeRoot::default(),
+    });
+    Some(Asked { root, file })
+}
+
+impl FilesPage {
+    /// Whether `poll` has something to do.
+    pub fn has_news(&self, store: &Store) -> bool {
+        self.folder.as_ref().is_some_and(Folder::has_news)
+            || self.preview.has_news()
+            || self.listed.as_ref().is_some_and(|listed| listed.reading.is_ready())
+            || self.asked != wanted(store)
+    }
+
+    pub fn poll(&mut self, store: &Store) {
+        let wanted = wanted(store);
+        if self.asked != wanted {
+            self.asked.clone_from(&wanted);
+            self.locate(store, wanted);
+        }
+        if self.folder.as_mut().is_some_and(Folder::poll) {
+            self.preview.refresh(store);
+        }
+        self.preview.poll();
+        if let Some(listed) = &mut self.listed
+            && let Some(entries) = listed.reading.take()
+        {
+            listed.entries = Some(entries);
+        }
+    }
+
+    fn locate(&mut self, store: &Store, wanted: Option<Asked>) {
+        let Some(Asked { root, file }) = wanted else {
+            if let Some(folder) = &mut self.folder {
+                folder.rest();
+            }
+            return;
+        };
+        let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
+        self.folder.get_or_insert_with(new_folder).follow(root);
+        self.preview.show(store, file.as_ref());
+        if self.file != file {
+            self.file = file;
+            self.listed = None;
+            if let Some(path) = self.open_path().map(String::from)
+                && let Some(folder) = &mut self.folder
+            {
+                folder.reveal(&path);
+            }
+        }
+    }
+
+    /// None until the page was shown once.
+    pub fn folder(&self) -> Option<&Folder> {
+        self.folder.as_ref()
+    }
+
+    pub fn change_folder(&mut self, change: impl FnOnce(&mut Folder)) {
+        if let Some(folder) = &mut self.folder {
+            change(folder);
+        }
+    }
+
+    /// The open file.
+    pub fn file(&self) -> Option<&PanelFile> {
+        self.file.as_ref()
+    }
+
+    pub fn preview(&self) -> &Preview {
+        &self.preview
+    }
+
+    /// The path of the open file in the folder.
+    pub fn open_path(&self) -> Option<&str> {
+        let root = self.folder.as_ref()?.root();
+        let file = self.file.as_ref().filter(|file| file.on == root.on)?;
+        let inside = file.path.strip_prefix(root.cwd.as_deref()?.trim_end_matches('/'))?;
+        inside.strip_prefix('/')
+    }
+
+    /// The parts of the open file's path.
+    pub fn crumbs(&self) -> Vec<Breadcrumb> {
+        let cwd = self.folder.as_ref().and_then(|folder| folder.root().cwd.as_deref());
+        let file = self.file.as_ref();
+        file.map(|file| breadcrumb_menus(file, cwd)).unwrap_or_default()
+    }
+
+    pub fn listed(&self) -> Option<&Listed> {
+        self.listed.as_ref()
+    }
+
+    /// Lists a folder for this part of the path.
+    pub fn list(&mut self, store: &Store, part: String, folder: String) {
+        let Some(file) = self.file.clone() else { return };
+        let (exec, path) = (store.exec().clone(), folder.clone());
+        let reading = store.work().start(async move {
+            let mut entries = list_folder(&exec, file.on.as_deref(), &path).await?;
+            if file.project.is_some_and(|project| project.directory == path) {
+                entries.retain(|entry| PROJECT_FILES.contains(&entry.name.as_str()));
+            }
+            Ok(entries)
+        });
+        self.listed = Some(Listed {
+            part,
+            folder,
+            entries: None,
+            reading,
+        });
+    }
+
+    pub fn close_list(&mut self) {
+        self.listed = None;
+    }
+
+    /// The folder over the listed one; None over the folder of the first part.
+    pub fn up(&self) -> Option<String> {
+        let listed = self.listed.as_ref()?;
+        let top = self.crumbs().into_iter().next()?.directory;
+        let over = match listed.folder.rsplit_once('/') {
+            Some((over, _)) if !over.is_empty() => over,
+            _ => "/",
+        };
+        (listed.folder != top).then(|| over.to_string())
+    }
+}
+
+/// Opens a file or folder of this computer in its own program.
+pub fn open_in_program(store: &Store, path: &str) {
+    run(store, &["open", path]);
+}
+
+pub fn reveal_in_finder(store: &Store, path: &str) {
+    run(store, &["open", "-R", path]);
+}
+
+fn run(store: &Store, argv: &[&str]) {
+    let run = store.exec().run(Command::new(None, None, argv));
+    store.work().start(run).detach();
 }
