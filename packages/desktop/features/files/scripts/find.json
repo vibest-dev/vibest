@@ -86,7 +86,7 @@
       "t": 3.1,
       "type": "key",
       "name": "f",
-      "logo": true
+      "cmd": true
     },
     {
       "t": 3.6,
