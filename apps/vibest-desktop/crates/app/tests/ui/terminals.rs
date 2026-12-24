@@ -894,6 +894,47 @@ fn the_menu_of_a_terminal_starts_with_paste_while_nothing_is_selected(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn a_program_gets_the_right_clicks_once_a_person_says_so(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let (calls, core) = default_core("clicks", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("clicks")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    let session = place(&group.tops[0]).address;
+    until(cx, window, |window| {
+        live(window) && channel_of(&calls, &session).is_some()
+    });
+    let core = core.recv().unwrap();
+    // The program takes the mouse.
+    core.send(
+        channel_of(&calls, &session).unwrap(),
+        hc::DATA,
+        b"\x1b[?1000h\x1b[?1006h",
+    );
+    until(cx, window, |_| {
+        core.arrived().iter().any(|(_, kind, _)| *kind == hc::CREDIT)
+    });
+    let right_click = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| window.right_click("live-terminal", cx))
+            .unwrap();
+    };
+    right_click(cx);
+    until(cx, window, |window| window.try_find("popup-menu").is_some());
+    // Paste, Select All, Find, the two splits, and then the choice.
+    for _ in 0..6 {
+        press(cx, window, "down");
+    }
+    press(cx, window, "enter");
+    let chosen = |store: &Store| store.kept::<Vec<String>>("rightClicksToProgram");
+    until_store(cx, window, &store, |store| chosen(store) == Some(vec![session.clone()]));
+    frame(cx, window);
+    right_click(cx);
+    let clicked = std::iter::repeat_with(|| core.received()).find(|(_, kind, _)| *kind == hc::DATA);
+    assert!(clicked.unwrap().2.starts_with(b"\x1b[<2;"));
+}
+
+#[gpui_kit::test]
 fn without_a_herdr_core_the_pane_gives_the_command_that_helps(cx: &mut TestAppContext) {
     let snapshot = snapshot_of("machines");
     let (window, _) = open_on(cx, &with_screens(&snapshot), snapshot.clone(), no_start());

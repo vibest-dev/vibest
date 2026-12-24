@@ -2,6 +2,7 @@
 //! one without a session. Otherwise, and until it is attached, a session's pane shows its screen as vibestd reads it
 //! (`session.read`), read again when the session's activity or status changes, and says why it is not live and what helps.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -11,8 +12,8 @@ use gpui_kit::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_disconnected};
-use vibest_state::project_tabs::session_tab_key;
-use vibest_state::split_layout::{environment_of, terminal_of};
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::split_layout::{SplitLayout, environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
 use vibest_terminal::place::Place;
 
@@ -21,10 +22,13 @@ use crate::style::{
     BODY, CARD_INSET_X, CARD_INSET_Y, EMPTY_STATE_ICON, INLINE_GAP, META, MONO, RADIUS, palette, scaled,
 };
 use crate::terminal::{look, view::cell_size};
-use crate::ui::live_terminal::{LiveTerminal, Named, Refusal};
+use crate::ui::live_terminal::{LiveTerminal, Named, Refusal, RightClicks};
 use crate::ui::overlay::{peek, toast};
 use crate::ui::parts::{color, icon, pill};
 use crate::ui::session_text::SessionText;
+
+/// The addresses of the terminals whose programs get the right clicks, as state.json keeps them.
+const RIGHT_CLICKS: &str = "rightClicksToProgram";
 
 pub struct TerminalPane {
     store: Entity<Store>,
@@ -114,6 +118,22 @@ impl TerminalPane {
         }
     }
 
+    /// Keeps who gets the right clicks of its terminal, for as long as that is there.
+    fn send_right_clicks(&self, to_program: bool, cx: &mut Context<Self>) {
+        let Some(address) = self.place(cx).map(|place| place.address.clone()) else {
+            return;
+        };
+        self.store.update(cx, |store, cx| {
+            let mut chosen: BTreeSet<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
+            chosen.retain(|address| is_there(address, store));
+            match to_program {
+                true => chosen.insert(address),
+                false => chosen.remove(&address),
+            };
+            store.keep(RIGHT_CLICKS, chosen, cx);
+        });
+    }
+
     fn follow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         cx.notify();
         let store = self.store.read(cx);
@@ -128,6 +148,11 @@ impl TerminalPane {
             return;
         }
         let place = place_of(&self.key, store);
+        let in_split = store.shown_layout().as_ref().is_some_and(SplitLayout::is_split);
+        // A session's own tab stays, and with it the session's pane.
+        let own_tab = |tab: &TabEntry| !tab.closable() && tab.key() == self.key;
+        let closable = !plain && in_split && !store.tab().is_some_and(own_tab);
+        let right_clicks: Vec<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
         let others = place.iter().flat_map(|place| neighbours(place, store));
         let others: Vec<String> = others.map(|(address, _)| address).collect();
         // Relative paths in a terminal start in the folder it is in now; paths on another machine lead nowhere here.
@@ -154,11 +179,18 @@ impl TerminalPane {
                 this.peek(address, window, cx);
             })
             .detach();
+            cx.subscribe(&terminal, |this, _, chosen: &RightClicks, cx| {
+                this.send_right_clicks(chosen.to_program, cx);
+            })
+            .detach();
             self.live = Some(terminal);
         }
         if let Some(terminal) = &self.live {
             terminal.update(cx, |terminal, cx| {
                 terminal.plain = plain;
+                terminal.in_split = in_split;
+                terminal.closable = closable;
+                terminal.set_right_clicks(right_clicks.contains(&terminal.place().address), cx);
                 terminal.set_others(others);
                 if let Some(folder) = folder {
                     terminal.set_folder(folder, cx);
@@ -283,6 +315,12 @@ pub fn place_of(key: &str, store: &Store) -> Option<Place> {
     }
     let session = sessions(store).find(|session| session_tab_key(session.environment_id(), session.id()) == key)?;
     store.cores().place(&session.session)?.ok()
+}
+
+/// Whether a terminal with this address is still a session's or a project's.
+fn is_there(address: &str, store: &Store) -> bool {
+    let mut places = sessions(store).filter_map(|session| store.cores().place(&session.session)?.ok());
+    places.any(|place| place.address == address) || store.terminals().is_none_or(|core| core.folder(address).is_some())
 }
 
 /// The other sessions in the core of this terminal, each with the address of its terminal.

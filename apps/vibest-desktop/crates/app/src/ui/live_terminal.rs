@@ -24,7 +24,7 @@ use vibest_api::types::SessionInfo;
 use vibest_terminal::hc::{self, Core, Mismatch};
 use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
-use crate::keys::ClosePane;
+use crate::keys::{ClosePane, SplitDown, SplitRight, ZoomPane};
 use crate::live::RETRY;
 use crate::motion;
 use crate::terminal::{TerminalEvent, TerminalView, keys};
@@ -166,10 +166,23 @@ pub struct Named(pub String);
 
 impl EventEmitter<Named> for LiveTerminal {}
 
+/// The person chose who gets the right clicks: the program, or the menu.
+pub struct RightClicks {
+    pub to_program: bool,
+}
+
+impl EventEmitter<RightClicks> for LiveTerminal {}
+
 pub struct LiveTerminal {
     place: Place,
     /// It has no session, so a person can end it here.
     pub plain: bool,
+    /// It is one of several panes of the tab on screen.
+    pub in_split: bool,
+    /// It has a session that goes on when its pane is closed.
+    pub closable: bool,
+    /// The program gets the right clicks, when it takes the mouse.
+    right_clicks: bool,
     /// The addresses in its text that lead somewhere.
     others: Rc<RefCell<Vec<String>>>,
     /// The folder it is in, where relative paths in its text start; None on another machine.
@@ -193,6 +206,9 @@ impl LiveTerminal {
         Self {
             place,
             plain: false,
+            in_split: false,
+            closable: false,
+            right_clicks: false,
             others: Rc::default(),
             folder: None,
             cores,
@@ -227,6 +243,17 @@ impl LiveTerminal {
             if let Some(view) = self.view() {
                 view.update(cx, |view, _| view.cwd = Some(folder));
             }
+        }
+    }
+
+    pub fn set_right_clicks(&mut self, to_program: bool, cx: &mut Context<Self>) {
+        if self.right_clicks == to_program {
+            return;
+        }
+        self.right_clicks = to_program;
+        cx.notify();
+        if let Some(view) = self.view() {
+            view.update(cx, |view, _| view.right_click_to_program = to_program);
         }
     }
 
@@ -304,9 +331,11 @@ impl LiveTerminal {
 
     fn attach(&self, core: Arc<Core>, window: &mut Window, cx: &mut Context<Self>) -> Shown {
         let (address, folder) = (self.place.address.clone(), self.folder.clone());
+        let right_clicks = self.right_clicks;
         let view = cx.new(|cx| {
             let mut view = TerminalView::attach_with_mode(core, address, SIZE, true, cx);
             view.cwd = folder;
+            view.right_click_to_program = right_clicks;
             view.live_terminals = self.others.clone();
             view
         });
@@ -356,32 +385,47 @@ impl Render for LiveTerminal {
         let opacity = transition("reveal", opacity, Transition::new(motion::FAST), window, cx);
         TerminalView::set_padding_extension(&view, true, cx);
         view.read(cx).mark_shown();
-        let (focus, plain) = (view.read(cx).focus_handle().clone(), self.plain);
-        let shown = view.clone();
+        let focus = view.read(cx).focus_handle().clone();
+        let (plain, in_split, closable, to_program) = (self.plain, self.in_split, self.closable, self.right_clicks);
+        let (this, shown) = (cx.weak_entity(), view.clone());
         div()
             .id("live-terminal")
             .size_full()
             .opacity(opacity)
             .child(view)
             .test_support()
-            .context_menu(move |menu, _, cx| {
-                let to_program = shown.read(cx).right_click_to_program;
+            .context_menu(move |menu, window, cx| {
                 let label = match to_program {
                     true => "Use this menu again",
                     false => "Send right-clicks to app",
                 };
-                let view = shown.clone();
+                let this = this.clone();
                 let to_other = PopupMenuItem::new(label).on_click(move |_, _, cx| {
-                    view.update(cx, |view, _| view.right_click_to_program = !to_program);
+                    let chosen = RightClicks {
+                        to_program: !to_program,
+                    };
+                    let _ = this.update(cx, |_, cx| cx.emit(chosen));
                 });
+                // A look at a terminal has no panes around it.
+                let in_tab = window.is_action_available_in(&SplitRight, &focus, cx);
                 menu.action_context(focus.clone())
                     .menu_with_enable("Copy", Box::new(keys::Copy), shown.read(cx).selection().is_some())
                     .menu("Paste", Box::new(keys::Paste))
                     .menu("Select All", Box::new(keys::SelectAll))
+                    .menu("Find…", Box::new(keys::Find))
                     .separator()
+                    .when(in_tab, |menu| {
+                        menu.menu("Split right", Box::new(SplitRight))
+                            .menu("Split down", Box::new(SplitDown))
+                            .when(in_split, |menu| menu.menu("Zoom pane", Box::new(ZoomPane)))
+                            .separator()
+                    })
                     .item(to_other)
                     .when(plain, |menu| {
                         menu.separator().menu("Close terminal", Box::new(ClosePane))
+                    })
+                    .when(in_tab && closable, |menu| {
+                        menu.separator().menu("Close pane", Box::new(ClosePane))
                     })
             })
             .into_any_element()
