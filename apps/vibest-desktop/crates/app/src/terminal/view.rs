@@ -1488,7 +1488,7 @@ impl TerminalView {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ScrollTarget {
     Lines(isize),
     Pages(f64),
@@ -1858,7 +1858,7 @@ fn paste_image_fallback(vt: &mut vt::Vt) -> Option<Vec<u8>> {
     key_bytes(vt, &KeyDownEvent { keystroke, is_held: false, prefer_character_input: false })
 }
 
-fn synthetic_key(keys: &str) -> Result<KeyDownEvent, String> {
+pub(crate) fn synthetic_key(keys: &str) -> Result<KeyDownEvent, String> {
     let invalid = || format!("unknown terminal key {keys:?}; use one key in keys.json syntax");
     let os = if cfg!(target_os = "macos") {
         gpui::OperatingSystem::Mac
@@ -3113,6 +3113,28 @@ impl EntityInputHandler for TerminalView {
     }
 }
 
+/// The terminal the pointer is over.
+struct Hovered(WeakEntity<TerminalView>);
+
+impl Global for Hovered {}
+
+/// The window's modifiers changed: the link under a pointer that rests shows once Command is down.
+pub fn link_key_changed(cx: &mut App) {
+    if let Some(view) = cx.try_global::<Hovered>().and_then(|hovered| hovered.0.upgrade()) {
+        view.update(cx, |view, cx| if view.hovered() { cx.notify(); });
+    }
+}
+
+/// Handles a key of the terminal, which is the find field's own while that has the keyboard.
+fn outside_find<A: Action>(
+    run: impl Fn(&mut TerminalView, &A, &mut Context<TerminalView>) + 'static,
+    cx: &Context<TerminalView>,
+) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    cx.listener(move |this, action: &A, window, cx| {
+        if this.find_field_focused(window, cx) { cx.propagate(); } else { run(this, action, cx); }
+    })
+}
+
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.publish_scroll_if_changed(cx);
@@ -3180,10 +3202,10 @@ impl Render for TerminalView {
             .bg(hsla(vt::theme().bg).opacity(look::get().terminal_opacity))
             .on_action(cx.listener(|this, _: &keys::Find, window, cx| this.open_search(window, cx)))
             .on_action(cx.listener(|this, _: &keys::SelectAll, _, cx| this.select_all(cx)))
-            .on_action(cx.listener(|this, _: &keys::Copy, _, cx| if !this.copy(cx) { cx.propagate(); }))
+            .on_action(cx.listener(|this, _: &keys::Copy, _, cx| if this.copy(cx) { this.clear_selection(cx); } else { cx.propagate(); }))
             .on_action(cx.listener(|this, _: &keys::Paste, _, cx| this.paste(cx)))
-            .on_action(cx.listener(|this, _: &keys::PasteImage, window, cx| if !this.find_field_focused(window, cx) { this.paste_image(cx); }))
-            .on_action(cx.listener(|this, keys: &keys::Send, window, cx| if !this.find_field_focused(window, cx) { this.send(keys.0.as_bytes()); }))
+            .on_action(outside_find(|this, _: &keys::PasteImage, cx| this.paste_image(cx), cx))
+            .on_action(outside_find(|this, keys: &keys::Send, _| this.send(keys.0.as_bytes()), cx))
             .on_key_down(cx.listener(Self::key_down))
             // After a key press GPUI finds nothing under the pointer until the mouse moves, and files dragged in do not count.
             .on_drag_move(|ev: &DragMoveEvent<ExternalPaths>, window, cx| {
@@ -3257,7 +3279,10 @@ impl Render for TerminalView {
                 }
             }))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
-                this.grid.borrow_mut().hover = Some(ev.position);
+                if this.grid.borrow_mut().hover.replace(ev.position).is_none() {
+                    let hovered = Hovered(cx.weak_entity());
+                    cx.set_global(hovered);
+                }
                 if link_mods(&ev.modifiers) || this.link.is_some() {
                     cx.notify();
                 }

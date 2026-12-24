@@ -311,6 +311,20 @@ fn the_last_screen_stays_until_the_terminal_is_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn copying_by_key_ends_the_selection(cx: &mut TestAppContext) {
+    let (core, pane, cx) = attached(cx);
+    let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
+    core.send(CHANNEL, hc::DATA, b"hello");
+    until(cx, |cx| {
+        view.read_with(cx, |view, _| first_row(view).starts_with("hello"))
+    });
+    cx.simulate_keystrokes("cmd-a cmd-c");
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.unwrap().trim_end(), "hello");
+    assert!(view.read_with(cx, |view, _| view.selection().is_none()));
+}
+
+#[gpui_kit::test]
 fn find_opens_over_the_terminal_and_escape_gives_the_keys_back(cx: &mut TestAppContext) {
     let (core, pane, cx) = attached(cx);
     let view = pane.read_with(cx, |pane, _| pane.0.clone().unwrap());
