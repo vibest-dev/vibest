@@ -124,6 +124,29 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
+/// A link in a document leads to a file, from the folder of the document, or to a page of the web.
+fn follow(app: &mut App, link: &str, tx: &mut Tx) {
+    if link.starts_with("mailto:") || (link.contains("://") && !link.starts_with("file:")) {
+        return drop(tx.open_url(link));
+    }
+    // A file opens at its lines, `#L5`, but not at a heading.
+    let is_line = |part: &str| part.starts_with('L') && part[1..].starts_with(|digit: char| digit.is_ascii_digit());
+    let link = match link.split_once('#') {
+        Some((path, part)) if !is_line(part) => path,
+        _ => link,
+    };
+    let Some(file) = app[&PAGE].page.file().filter(|_| !link.is_empty()) else {
+        return;
+    };
+    // An address writes a space as `%20`.
+    let link = match link.contains('%') && !link.starts_with("file:") {
+        true => format!("file:{link}"),
+        false => link.into(),
+    };
+    let folder = file.path.rsplit_once('/').map(|(folder, _)| folder.to_owned());
+    app[&STORE].open_link(file.on.clone(), folder, link);
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE];
     match files.page.preview().content() {
@@ -141,7 +164,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
             let path = files.page.file().map_or("", |file| file.path.as_str());
             let words = Markdown::new(document.as_str())
                 .key(format!("file-{path}"))
-                .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)));
+                .on_link_tx(follow);
             let page = col()
                 .key("file-document")
                 .w_full()
