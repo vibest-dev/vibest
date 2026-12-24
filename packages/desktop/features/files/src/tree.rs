@@ -334,7 +334,7 @@ fn all(app: &App, k: &Kit, p: &Palette) -> El {
         .shrink()
         .min_h(0.0)
         .padding(INLINE_GAP_TIGHT)
-        .child(tree.build(app, k).grow(1.0).shrink().min_h(0.0))
+        .child(tree.build(app, k).focus_on_press().grow(1.0).shrink().min_h(0.0))
 }
 
 fn found_key(path: &str) -> String {
