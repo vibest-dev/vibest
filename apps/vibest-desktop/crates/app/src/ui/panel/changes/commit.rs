@@ -88,8 +88,8 @@ impl Changes {
             return;
         };
         // Git refuses to commit files with conflicts, and names them. Staging them would say that they are solved.
-        let conflicts = read.groups.iter().flat_map(|group| &group.files);
-        let conflicts = conflicts.filter(|file| file.status == FileStatus::Conflicted).count() > 0;
+        let mut files = read.groups.iter().flat_map(|group| &group.files);
+        let conflicts = files.any(|file| file.status == FileStatus::Conflicted);
         let done = commit(
             self.exec.clone(),
             read.on.clone(),
