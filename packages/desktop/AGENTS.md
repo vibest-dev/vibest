@@ -6,19 +6,19 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 
 ## Layers
 
-| Folder            | What is in it                                                                            | May use                                         |
-| ----------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                                |
-| `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature               |
-| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | `crates/kernel`, `vibest-state`, `vibest-api`   |
-| `crates/kernel`   | what a feature registers with: slots, commands with their keys, layers over the page     | Rune                                            |
-| `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `crates/terminal`, `vibest-state`, `vibest-api` |
-| `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings                            |
-| `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                                    |
+| Folder            | What is in it                                                                            | May use                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                                                                             |
+| `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature                                                            |
+| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | `crates/kernel`, `vibest-state`, `vibest-api`                                                |
+| `crates/kernel`   | what a feature registers with: slots, commands with their keys, layers over the page     | Rune                                                                                         |
+| `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `crates/terminal`, `crates/kernel`, the palette of `crates/ui`, `vibest-state`, `vibest-api` |
+| `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings                                                                         |
+| `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                                                                                 |
 
 - `vibest-state` and `vibest-api` stay in `apps/vibest-desktop/crates` until the present client goes. A new rule goes
   there with a test, so that both clients follow it.
-- Features and `crates/ui` touch no files, programs, sockets, threads or environment: they ask `crates/client` or
+- Features and `crates/ui` touch no files, programs, sockets, threads or environment: a feature asks `crates/client` or
   `crates/terminal`. `clippy.toml` refuses the calls, and `deny.toml` refuses a feature that uses another one.
 - What two features share goes into a crate below them. What one tells another goes through the kernel.
 - Rune has one revision, in `Cargo.toml`. A member writes `rune.workspace = true`.
