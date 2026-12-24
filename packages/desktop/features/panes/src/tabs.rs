@@ -349,7 +349,11 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
         let row = MenuItem::new(tab.label())
             .key(format!("listed-{key}"))
             .lead(apps::tile(app, CHROME_ICON, None, k));
-        MenuEntry::item(row.on_select(move |app: &mut App| app[&STORE].select_tab(&project, &key)))
+        MenuEntry::item(row.on_select(move |app: &mut App| {
+            app[&STORE].select_tab(&project, &key);
+            // The tab on screen comes into view too, when the person had scrolled it away.
+            app[&PANES].shown = None;
+        }))
     });
     rows.collect()
 }
