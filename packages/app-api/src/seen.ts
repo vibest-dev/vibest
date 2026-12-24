@@ -1,36 +1,16 @@
-import { sessionKey, type VibestSession } from "@vibest/state/vibest-model"
-import { useSyncExternalStore } from "react"
+import type { VibestSession } from "@vibest/state/vibest-model"
+import { useEffect } from "react"
 
 import { useApp } from "./context.ts"
 
-type SessionInfo = VibestSession["session"]
+export const useMarkSeen = (session: VibestSession["session"] | undefined, looking: boolean): void => {
+  const { api } = useApp()
+  const sessionId = session?.sessionId
+  const environmentId = session?.environmentId
+  const unseen = session?.needs === "look"
 
-export class SeenStore {
-  readonly viewed = new Map<string, number>()
-  readonly listeners = new Set<() => void>()
-  version = 0
-
-  mark(session: SessionInfo, at = Date.now()): void {
-    this.viewed.set(sessionKey(session), at)
-    this.version += 1
-
-    for (const listener of this.listeners) listener()
-  }
-
-  seen = (session: SessionInfo): boolean =>
-    (this.viewed.get(sessionKey(session)) ?? Number.NEGATIVE_INFINITY) >= (session.activeAt ?? 0)
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener)
-
-    return () => this.listeners.delete(listener)
-  }
-}
-
-export const useSeen = (): SeenStore["seen"] => {
-  const { seen } = useApp()
-
-  useSyncExternalStore(seen.subscribe, () => seen.version)
-
-  return seen.seen
+  useEffect(() => {
+    if (looking && unseen && sessionId !== undefined && environmentId !== undefined)
+      void api.markSeen({ sessionId, environmentId }).catch(() => undefined)
+  }, [api, looking, unseen, sessionId, environmentId])
 }

@@ -4,7 +4,6 @@ import { DEMO_URL, makeDemo } from "@vibest/app-api/demo"
 import { LiveStore, TOKEN_REFUSED } from "@vibest/app-api/live"
 import type { Credentials } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { SeenStore } from "@vibest/app-api/seen"
 import { type Layer, ManagedRuntime } from "effect"
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react"
 import { Alert } from "react-native"
@@ -51,7 +50,7 @@ function Connected({
     relay.live = live
     void live.start()
 
-    return { services: { api, live, notify: alerts, seen: new SeenStore() }, queryClient, runtime }
+    return { services: { api, live, notify: alerts }, queryClient, runtime }
   }, [credentials])
 
   useEffect(() => {

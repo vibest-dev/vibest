@@ -47,7 +47,7 @@ async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Sna
 /// Runs the connection loop: its snapshots, and what wakes it.
 fn follow(vibestd: &FakeVibestd, retry: Duration) -> (watch::Receiver<Arc<Snapshot>>, Arc<Notify>) {
     let wake = Arc::new(Notify::new());
-    let (live, snapshots) = Live::new(vibestd.client(), retry, Duration::ZERO, wake.clone());
+    let (live, snapshots) = Live::new(vibestd.client(), retry, wake.clone());
     tokio::spawn(live.run());
     (snapshots, wake)
 }
@@ -246,23 +246,6 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
     wake.notify_one();
     let again = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
-}
-
-#[tokio::test]
-async fn nothing_is_said_about_a_connection_that_is_back_soon() {
-    let stream = |name| Stream::Events {
-        events: vec![connected(name)],
-        open: name == "s2",
-    };
-    let vibestd = one_machine(json!({}), stream("s1"));
-    vibestd.data().streams.push_back(stream("s2"));
-    let (live, mut snapshots) = Live::new(vibestd.client(), NEVER, NEVER, Arc::default());
-    tokio::spawn(live.run());
-    until(&mut snapshots, |s| {
-        assert_ne!(s.state.note, RECONNECTING);
-        vibestd.asked("GET /api/event").len() == 2 && s.state.note.is_empty()
-    })
-    .await;
 }
 
 #[tokio::test]

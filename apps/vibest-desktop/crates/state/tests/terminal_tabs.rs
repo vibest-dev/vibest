@@ -122,8 +122,9 @@ fn events_keep_the_terminals_up_to_date() {
 #[test]
 fn a_terminal_has_the_status_its_program_tells() {
     let mut terminals = CoreTerminals::default();
-    terminals.put(&record("t1", 1, labels(SHOP)));
     assert_eq!(terminals.status("t1"), None);
+    terminals.put(&record("t1", 1, labels(SHOP)));
+    assert_eq!(terminals.status("t1"), Some(AgentStatus::Unknown));
     let told = |state: Value| json!({ "status": state, "records": {}, "reported": true });
     let working = told(json!({ "state": "working", "app": "pi" }));
     assert!(notice(&mut terminals, "status", "t1", working.clone()));
@@ -133,7 +134,7 @@ fn a_terminal_has_the_status_its_program_tells() {
         "nothing else is shown"
     );
     assert!(notice(&mut terminals, "status", "t1", told(Value::Null)));
-    assert_eq!(terminals.status("t1"), None);
+    assert_eq!(terminals.status("t1"), Some(AgentStatus::Unknown));
 }
 
 #[test]

@@ -1,14 +1,18 @@
 //! vibest-model.ts and project-status.ts.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
-    EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionInfo,
+    EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionInfo, SessionNeeds,
+    SessionState,
 };
 
 pub use vibest_api::types::SessionStatusStatus as AgentStatus;
 
 use crate::harness::HarnessList;
 use crate::machine_links::away;
+use crate::watch::List;
 
 pub const NOT_CONNECTED: &str = "Not connected to vibest";
 pub const MODS_OUTDATED: &str = "The vibest mods need updating to match vibest";
@@ -82,11 +86,20 @@ impl Session {
     }
 }
 
+/// What a session needs from the person comes before what its terminal says. A vibestd that does not keep it leaves the
+/// terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
-    if s.status == AgentStatus::Unknown && s.session.state == vibest_api::types::SessionState::Running {
-        AgentStatus::Working
-    } else {
-        s.status
+    let live = match s.status {
+        AgentStatus::Unknown if s.session.state == SessionState::Running => AgentStatus::Working,
+        status => status,
+    };
+    match s.session.needs {
+        None => live,
+        Some(Some(SessionNeeds::Answer)) => AgentStatus::Blocked,
+        Some(_) if matches!(live, AgentStatus::Working | AgentStatus::Blocked | AgentStatus::Error) => live,
+        Some(Some(SessionNeeds::Look)) => AgentStatus::Done,
+        Some(None) if live == AgentStatus::Done => AgentStatus::Idle,
+        Some(None) => live,
     }
 }
 
@@ -123,6 +136,9 @@ pub struct Watched {
     pub harnesses: Vec<HarnessList>,
     pub issues: Vec<IssueUpdate>,
     pub replies: Vec<SessionReply>,
+    /// How the last read of each list of a machine ended, with why it failed. The one of a machine that is being read
+    /// for the first time, or is away, is not here.
+    pub lists: HashMap<(String, List), Result<(), String>>,
 }
 
 impl Watched {

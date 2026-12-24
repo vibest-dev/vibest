@@ -23,6 +23,7 @@ mod project_page;
 mod project_tabs;
 mod pulls;
 mod start;
+mod status;
 mod switcher;
 mod worktrees;
 mod zoom;
@@ -99,7 +100,7 @@ macro_rules! modules {
 
 modules! {
     attention automations branch changes confirm_text file_meta git_refs issues library machine_links panel_data
-    panel_state panel_tabs project_card project_page project_tabs pulls start switcher worktrees zoom
+    panel_state panel_tabs project_card project_page project_tabs pulls start status switcher worktrees zoom
 }
 
 #[test]

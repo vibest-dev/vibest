@@ -8,6 +8,7 @@
 //! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
 
 pub mod agent_tree;
+pub mod agents;
 pub mod attention;
 pub mod automations;
 pub mod branch;
@@ -17,10 +18,12 @@ pub mod confirm_text;
 mod cron_text;
 pub mod file_links;
 pub mod file_meta;
+pub mod find;
 pub mod focus;
 pub mod git_refs;
 pub mod groups;
 pub mod harness;
+pub mod issue_search;
 pub mod issues;
 pub mod library;
 pub mod machine_links;
@@ -33,10 +36,12 @@ pub mod project_card;
 pub mod project_page;
 pub mod project_tabs;
 pub mod pulls;
+pub mod right_clicks;
 pub mod split_layout;
 pub mod start;
 pub mod switcher;
 pub mod terminal_tabs;
+pub mod usage;
 pub mod watch;
 pub mod worktrees;
 pub mod zoom;

@@ -1,0 +1,71 @@
+[
+  {
+    "rule": "a session that finished is done until somebody has looked",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "idle",
+      "needs": "look"
+    },
+    "answer": "done"
+  },
+  {
+    "rule": "one that was looked at is idle, whatever its terminal still says",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "done",
+      "needs": null
+    },
+    "answer": "idle"
+  },
+  {
+    "rule": "one with an open question needs an answer while it works on",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "working",
+      "needs": "answer"
+    },
+    "answer": "blocked"
+  },
+  {
+    "rule": "one that works again is working",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "working",
+      "needs": "look"
+    },
+    "answer": "working"
+  },
+  {
+    "rule": "the terminal says it for a vibestd that does not",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "done"
+    },
+    "answer": "done"
+  }
+]

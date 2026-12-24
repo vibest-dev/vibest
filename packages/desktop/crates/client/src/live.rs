@@ -1,15 +1,14 @@
 //! From apps/vibest-desktop/crates/app/src/live.rs.
 //!
 //! The connection to vibestd: subscribe to the event stream, read the inventory, read a machine's lists on its
-//! `server.connected`, apply the events, and on stream end start again. Only when that takes more than a moment, show
-//! "Reconnecting to vibest…" and wait between the attempts. Each list
+//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…", wait and start again. Each list
 //! is read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in
 //! `Watched::lists` and is read again by itself, while the others and the events go on. Each change is published as a
 //! shared [`Snapshot`]; an event that changes nothing publishes nothing.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
@@ -26,10 +25,6 @@ use vibest_state::watch::{
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
-/// Nothing is said about a connection that is back within this time.
-pub const QUIET: Duration = Duration::from_secs(2);
-/// The wait between the attempts of that time.
-const AGAIN: Duration = Duration::from_millis(250);
 /// The used limits are read this long after a turn, once for the turns that end together.
 const USAGE_WAIT: Duration = Duration::from_secs(1);
 /// So many lists of issues are read at a time: a person can have many projects.
@@ -192,7 +187,6 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
 pub struct Live {
     client: Client,
     retry: Duration,
-    quiet: Duration,
     wake: Arc<Notify>,
     snapshot: Snapshot,
     reads: Reads,
@@ -204,17 +198,11 @@ pub struct Live {
 
 impl Live {
     /// `wake` cuts the wait before the next attempt short, after vibest was started.
-    pub fn new(
-        client: Client,
-        retry: Duration,
-        quiet: Duration,
-        wake: Arc<Notify>,
-    ) -> (Self, watch::Receiver<Arc<Snapshot>>) {
+    pub fn new(client: Client, retry: Duration, wake: Arc<Notify>) -> (Self, watch::Receiver<Arc<Snapshot>>) {
         let (publish, receive) = watch::channel(Arc::default());
         let live = Self {
             client,
             retry,
-            quiet,
             wake,
             snapshot: Snapshot::default(),
             reads: Reads::default(),
@@ -235,30 +223,18 @@ impl Live {
 
     /// Runs until every receiver is gone.
     pub async fn run(mut self) {
-        // When a connection that worked was lost, as long as nothing is said about it.
-        let mut lost: Option<Instant> = None;
         while !self.publish.is_closed() {
             match self.client.event_subscribe().await {
-                Ok(events) => {
-                    if self.follow(events).await {
-                        lost = Some(Instant::now());
-                    }
-                }
+                Ok(events) => self.follow(events).await,
                 Err(error) => self.snapshot.problem = problem_of(&error),
             }
-            lost = lost.filter(|at| at.elapsed() < self.quiet);
-            let mut wait = AGAIN;
-            if lost.is_none() {
-                wait = self.retry;
-                self.snapshot.state.note = RECONNECTING.into();
-                self.send();
-            }
-            tokio::time::timeout(wait, self.wake.notified()).await.ok();
+            self.snapshot.state.note = RECONNECTING.into();
+            self.send();
+            tokio::time::timeout(self.retry, self.wake.notified()).await.ok();
         }
     }
 
-    /// Follows a stream until it ends: whether it had begun.
-    async fn follow(&mut self, mut events: Events) -> bool {
+    async fn follow(&mut self, mut events: Events) {
         let mut tasks = Tasks::new();
         self.reads = Reads::default();
         self.usage_reads.clear();
@@ -266,7 +242,7 @@ impl Live {
         loop {
             let changed = tokio::select! {
                 event = events.next() => {
-                    let Some(Ok(event)) = event else { return ready };
+                    let Some(Ok(event)) = event else { return };
                     let mut changed = !ready;
                     if !ready {
                         match self.client.environment_list().await {
@@ -278,7 +254,7 @@ impl Live {
                             }
                             Err(error) => {
                                 self.snapshot.problem = problem_of(&error);
-                                return false;
+                                return;
                             }
                         }
                     }
