@@ -171,7 +171,7 @@ func runUpgrade(request upgradeRequest) error {
 		if handover != nil {
 			_ = lock.Close()
 			progress.clear()
-			return handOver(*handover, request.to, request.yes)
+			return handOver(*handover, request.yes)
 		}
 	case method.Kind == update.InstallCurl:
 		platform, err := detectedPlatform()
@@ -303,7 +303,8 @@ func newerRelease(method update.InstallMethod, platform *update.PlatformTarget, 
 }
 
 type handover struct {
-	entry string
+	entry   string
+	version string
 }
 
 func keptServer(client *api.Client) string {
@@ -333,7 +334,7 @@ func installWithPackageManager(method update.InstallMethod, platform *update.Pla
 			return nil, errors.New("UpgradeFailed: The command " + shown + " finished, but the vibest it links (" + entry + ") reports " + linked + ", so it installed vibest " + latest + " somewhere else. Nothing else was changed: vibestd was not touched")
 		}
 		progress.say("Installed vibest " + latest + " (was " + Version + ")")
-		return &handover{entry: entry}, nil
+		return &handover{entry: entry, version: latest}, nil
 	}
 	reason := err.Error()
 	kept := keptServer(client)
@@ -462,11 +463,8 @@ func installedVibest(method update.InstallMethod, selfExe string) (string, bool)
 	return "", false
 }
 
-func handOver(h handover, to string, yes bool) error {
-	argv := []string{h.entry, "upgrade"}
-	if to != "" {
-		argv = append(argv, "--installed-version", to)
-	}
+func handOver(h handover, yes bool) error {
+	argv := []string{h.entry, "upgrade", "--installed-version", h.version}
 	if yes {
 		argv = append(argv, "--yes")
 	}
