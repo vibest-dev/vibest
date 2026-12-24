@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::hc::{self, Core, Mismatch};
 use crate::place::{Place, default_socket};
 
-const INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
-const START: &str = "hc server start";
-const UPDATE: &str = "hc update";
+pub const INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
+pub const START: &str = "hc server start";
+pub const UPDATE: &str = "hc update";
 
 /// Why there is no live terminal, and the command that helps.
 #[derive(Clone, Debug, PartialEq, Eq)]
