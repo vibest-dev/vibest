@@ -197,17 +197,6 @@ describe("Config", () => {
     assert.ok(found.problems.some((problem) => problem.includes('providers.test key "header"')))
   })
 
-  it("reads worktree.setup by project id and names a key that is not one", () => {
-    const project = "prj_0123456789abABCDEFGHIJKLMN"
-    const found = Config.diagnose({ worktree: { setup: { [project]: " pnpm install ", shop: "make" } } })
-
-    assert.strictEqual(found.worktree?.setup?.[project], "pnpm install")
-    assert.deepStrictEqual(found.problems, [
-      'vibest.json worktree.setup key "shop" is not a project id, as vibest project ls shows it',
-    ])
-    assert.isTrue(Config.diagnose({ worktree: { setup: { [project]: 4 } } }).worktreeInvalid)
-  })
-
   it("reads worktree.directory and does not apply an empty or wrongly typed one", () => {
     assert.deepStrictEqual(Config.diagnose({ worktree: { directory: " /Volumes/SSD/wt " } }).worktree, {
       directory: "/Volumes/SSD/wt",

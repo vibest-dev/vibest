@@ -55,7 +55,6 @@ import { SessionStore } from "../session/store.ts"
 import { copyIncluded, mainCheckout } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
-import { WorktreeSetup } from "../worktree/setup.ts"
 import { Admission } from "./admission.ts"
 import * as HandoffFlow from "./handoff.ts"
 import * as Start from "./start.ts"
@@ -138,7 +137,6 @@ export const make = Effect.gen(function* () {
   const { transaction } = yield* Bus.Service
   const self = yield* Identity.Service
   const secrets = yield* Secret.Service
-  const setup = yield* WorktreeSetup.Service
   const reactor = yield* Reactor.make
   const lock = yield* Semaphore.make(1)
   const { worktreeOf } = launcher
@@ -181,44 +179,29 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-  const setUp = (id: Session.Id) =>
-    Effect.gen(function* () {
-      const session = yield* sessionStore.getSession(id)
-      const directory = yield* sessionStore.sessionDirectory(id)
-
-      if (
-        session === undefined ||
-        directory === undefined ||
-        (yield* sessionStore.isRoot(id)) ||
-        (yield* inboxStore.untakenTask(id)) === undefined ||
-        (yield* sessionStore.earlierInDirectory(id)) !== undefined
-      )
-        return
-      yield* setup.run({ sessionId: id, projectId: session.projectId, directory })
-    })
-
   const launch = (id: Session.Id, process: number, now: StartNow | undefined) =>
     Effect.suspend(() => {
       const leave = drain.track(`start ${id}`)
 
-      const start = Effect.gen(function* () {
-        const session = yield* sessionStore.getSession(id)
+      return locks
+        .withLock(id)(
+          Effect.gen(function* () {
+            const session = yield* sessionStore.getSession(id)
 
-        if (session === undefined || archived(session) || session.process?.id !== process) return
-        const h = yield* runtimes.route(session.choice.runtime)
-        yield* runtimes.online(h)
-        yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
-          launcher.start(h, session, { text, onHandover }, now),
+            if (session === undefined || archived(session) || session.process?.id !== process) return
+            const h = yield* runtimes.route(session.choice.runtime)
+            yield* runtimes.online(h)
+            yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
+              launcher.start(h, session, { text, onHandover }, now),
+            )
+          }),
         )
-      })
-
-      return setUp(id).pipe(
-        Effect.andThen(locks.withLock(id)(start)),
-        Effect.onError((cause) => failStart(id, process, cause)),
-        Effect.ensuring(endUnplaced(id, process)),
-        Effect.ensuring(leave),
-        Reactor.logFailure(`start ${id}`),
-      )
+        .pipe(
+          Effect.onError((cause) => failStart(id, process, cause)),
+          Effect.ensuring(endUnplaced(id, process)),
+          Effect.ensuring(leave),
+          Reactor.logFailure(`start ${id}`),
+        )
     })
 
   const unresumable = (session: SessionRow, resume: string | undefined) =>
@@ -642,7 +625,6 @@ export const node = LayerNode.make({
     SessionLive.node,
     IssueStore.node,
     WorktreeLocation.node,
-    WorktreeSetup.node,
     PlatformNode.secureRandom,
     PlatformNode.fileSystem,
     PlatformNode.layout,

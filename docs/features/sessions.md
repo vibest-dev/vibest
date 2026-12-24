@@ -15,8 +15,7 @@ vibest sets these variables in the agent's environment. A runtime may set its ow
 ## S1. Running a session
 
 `vibest run`, run by an agent in a session (a root session or another one), starts a session in a new worktree: a linked worktree of the
-repository, detached, at the commit the project's checkout is on, or at the one `--base` names (S92). A project's setup command
-runs in it before the agent starts ([CFG4](config.md#cfg4-a-setup-command-for-new-worktrees)). Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
+repository, detached, at the commit the project's checkout is on, or at the one `--base` names (S92). Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
 for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
 restart after `vibest upgrade`) starts with what vibest resolves itself (the provider and model the session records,

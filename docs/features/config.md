@@ -16,7 +16,7 @@ new iroh endpoint from opening. A missing file means no settings.
 | `defaultVibestAgent`   | Agent for a new root session. When unset, an interactive terminal asks each time ([S69](entry.md#s69-the-first-run-asks-only-what-it-needs)). |
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                          |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                |
-| `worktree`             | Where vibest makes new worktrees (CFG2) and the command it runs in each (CFG4)                                                                |
+| `worktree`             | Where vibest makes new worktrees (CFG2)                                                                                                       |
 | `relays`               | Allowed iroh relays. Restart an active endpoint with `vibest server restart` after editing ([environments.md](environments.md)).              |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
@@ -56,22 +56,3 @@ every other key. It asks nothing, so it works without a terminal and outside a g
 another key, and a value that is not a known agent, harness or runtime, listing the valid ones; a known harness or runtime that is
 not installed is accepted. A file with comments is refused and left as it is. Working means each key is saved beside the
 others and each refusal changes nothing.
-
-## CFG4. A setup command for new worktrees
-
-`{ "worktree": { "setup": { "<project id>": "pnpm install" } } }` gives a project one command that runs in each new
-worktree before its agent starts. `vibest project ls` shows the id. The command lives in the person's own `vibest.json`, never in a
-repository, so writing it there is the agreement to run it; a repository cannot add or change one. An edit applies to the next
-start. `vibest doctor` names a key that is not a project id.
-
-It runs once per worktree, after the `.worktreeinclude` files are copied and when the session has its slot: `/bin/sh -c` in the
-session's directory, with vibestd's environment and the PATH agents get. In a project of several repositories that directory is the folder that
-holds their worktrees. `vibest run` answers before it runs, and messages sent meanwhile wait for the agent. There is no time limit:
-`vibest archive` ends it. A server stop or restart waits for it as for any start. It does not run for a root
-session, for `vibest run --worktree`, or when a session is resumed.
-
-What it prints goes to `sessions/<session id>/setup.log` in the project folder while it runs, and stays there until the session
-is archived. An exit other than 0 is a failed start: no agent starts, the worktree stays, and whoever
-started the session, from another environment too, gets a message with the exit code, the command, that file's path and the last 10 lines.
-The next message to the session starts the agent in that worktree without the command. Working means the agent finds what the command
-installed, and a failing command is reported instead of an agent starting in an unready worktree.
