@@ -16,6 +16,10 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 info["needs"] = needs.clone();
                 session.session = serde_json::from_value(info).unwrap();
             }
+            if let Some(outcome) = input.get("outcome") {
+                let last = json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": 1 });
+                session.session.execution = serde_json::from_value(last).unwrap();
+            }
             session.status = arg(input, "status");
             json!(shown_status(&session))
         }
