@@ -565,12 +565,7 @@ describe.concurrent("Processes", () => {
 
           const processes = yield* probingProcesses
 
-          const tree = yield* processes.tree(sleepPid)
-          assert.deepStrictEqual(
-            tree?.toSorted((a, b) => a - b),
-            [shellPid, sleepPid].toSorted((a, b) => a - b),
-          )
-          assert.isFalse(tree!.includes(process.pid))
+          assert.deepStrictEqual(yield* processes.tree(sleepPid), { harness: [sleepPid], shell: shellPid })
         }).pipe(Effect.scoped),
     )
 
