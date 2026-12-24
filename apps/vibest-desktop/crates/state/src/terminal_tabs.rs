@@ -15,12 +15,19 @@ const PROJECT: &str = "vibest.project";
 const SESSION: &str = "vibest.session";
 /// Shows the terminal in herdr-app, in the space Vibest's layout has for the project.
 const SPACE: &str = "herdr.space";
+/// The person keeps the terminal in front of the others; herdr-app reads it too.
+const PINNED: &str = "herdr.pinned";
 
 const SHELLS: [&str; 8] = ["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"];
 
 /// The labels of a new terminal of the project.
 pub fn labels(project_id: &str) -> Value {
     json!({ RUNTIME.0: RUNTIME.1, PROJECT: project_id, SPACE: format!("vibest-{project_id}") })
+}
+
+/// The label that pins a terminal, and the one that takes the pin away.
+pub fn pin(pinned: bool) -> Value {
+    json!({ PINNED: if pinned { "1" } else { "" } })
 }
 
 /// The labels to follow: those of every terminal of Vibest.
@@ -177,6 +184,12 @@ impl CoreTerminals {
     /// What runs in a terminal now, its shell too: the program and its arguments.
     pub fn argv(&self, address: &str) -> Option<&[String]> {
         self.records.get(address)?.argv()
+    }
+
+    /// Whether the person pinned a terminal. None for one the core does not list.
+    pub fn pinned(&self, address: &str) -> Option<bool> {
+        let record = self.records.get(address)?;
+        Some(record.label(PINNED).is_some_and(|pin| !pin.is_empty()))
     }
 
     /// The folder that what runs in a terminal is in.

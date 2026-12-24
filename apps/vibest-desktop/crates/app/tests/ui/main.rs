@@ -13,6 +13,7 @@ mod motion;
 mod overlay;
 mod palette;
 mod panel;
+mod panes;
 mod peek;
 mod pulls;
 mod saved;

@@ -16,9 +16,16 @@ actions!(
         NextTab,
         PreviousTab,
         RenameTab,
+        MoveTabLeft,
+        MoveTabRight,
+        PutTabAway,
         ClosePane,
         SplitRight,
         SplitDown,
+        SplitRightWith,
+        SplitDownWith,
+        RenamePane,
+        SendBack,
         ZoomPane,
         PaneLeft,
         PaneRight,
@@ -28,6 +35,12 @@ actions!(
         SwapPaneRight,
         SwapPaneUp,
         SwapPaneDown,
+        ResizePaneLeft,
+        ResizePaneRight,
+        ResizePaneUp,
+        ResizePaneDown,
+        NextAgent,
+        PreviousAgent,
         SwitchProject,
         SwitchProjectBack,
         ToggleSidebar,
@@ -51,6 +64,11 @@ actions!(
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = vibest, no_json)]
 pub struct SelectTab(pub usize);
+
+/// Shows an agent by its place among those that Next agent goes through, from 1.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = vibest, no_json)]
+pub struct SelectAgent(pub usize);
 
 /// Shows a project by its place in the sidebar, from 1.
 #[derive(Clone, PartialEq, Action)]
@@ -89,9 +107,16 @@ pub fn commands() -> Vec<Command> {
         command("tab.next", "Next tab", &["cmd-}"], NextTab),
         command("tab.previous", "Previous tab", &["cmd-{"], PreviousTab),
         command("tab.rename", "Rename tab", &["f2"], RenameTab),
+        command("tab.move-left", "Move tab left", &[], MoveTabLeft),
+        command("tab.move-right", "Move tab right", &[], MoveTabRight),
+        command("tab.put-away", "Put tab away", &[], PutTabAway),
         command("pane.close", "Close pane", &["cmd-shift-w"], ClosePane),
         command("pane.split-right", "Split right", &["cmd-d"], SplitRight),
         command("pane.split-down", "Split down", &["cmd-shift-d"], SplitDown),
+        command("pane.split-right-with", "Split right with…", &[], SplitRightWith),
+        command("pane.split-down-with", "Split down with…", &[], SplitDownWith),
+        command("pane.rename", "Rename pane", &[], RenamePane),
+        command("pane.send-back", "Send the helper back", &[], SendBack),
         command("pane.zoom", "Zoom pane", &["cmd-shift-enter"], ZoomPane),
         command("pane.left", "Go to the pane on the left", &["cmd-alt-left"], PaneLeft),
         command(
@@ -126,6 +151,12 @@ pub fn commands() -> Vec<Command> {
             &["cmd-alt-shift-down"],
             SwapPaneDown,
         ),
+        command("pane.resize-left", "Resize pane to the left", &[], ResizePaneLeft),
+        command("pane.resize-right", "Resize pane to the right", &[], ResizePaneRight),
+        command("pane.resize-up", "Resize pane upwards", &[], ResizePaneUp),
+        command("pane.resize-down", "Resize pane downwards", &[], ResizePaneDown),
+        command("agent.next", "Next agent", &["cmd-]"], NextAgent),
+        command("agent.previous", "Previous agent", &["cmd-["], PreviousAgent),
         command("project.switch", "Switch project", &["ctrl-tab"], SwitchProject),
         command(
             "project.switch-back",
@@ -169,6 +200,14 @@ pub fn commands() -> Vec<Command> {
             format!("Go to project {at}"),
             &[&key],
             SelectProject(at),
+        ));
+    }
+    for at in 1..=9 {
+        commands.push(command(
+            format!("agent.select:{at}"),
+            format!("Go to agent {at}"),
+            &[],
+            SelectAgent(at),
         ));
     }
     commands

@@ -14,7 +14,6 @@ use gpui_kit::{
     InteractiveElement, IntoElement, ModifiersChangedEvent, MouseButton, ParentElement, Pixels, Point, Render,
     StatefulInteractiveElement, Styled, Window, div, point, px,
 };
-use vibest_state::project_tabs::TabEntry;
 
 use super::hub::attention::Attention;
 use super::hub::automation::Automation;
@@ -238,6 +237,10 @@ impl Shell {
                 }
             })
             .on_action(|_: &keys::Minimize, window, _| window.minimize_window())
+            .when(
+                store.read(cx).groups().iter().any(|group| !group.tops.is_empty()),
+                |window| agent_actions(window, store),
+            )
             .when(settings::VIEW.is_some(), |window| {
                 window.on_action(Store::on::<keys::OpenSettings, _>(store, |store, cx| {
                     store.open(Page::Settings, cx);
@@ -252,6 +255,23 @@ impl Shell {
         let window = opens::<keys::OpenGoTo>(window, go_to::OPEN, store);
         opens::<keys::OpenShortcuts>(window, shortcuts::OPEN, store)
     }
+}
+
+/// Goes to a main session of any project.
+fn agent_actions(window: Div, store: &Entity<Store>) -> Div {
+    window
+        .on_action(Store::on::<keys::NextAgent, _>(store, |store, cx| {
+            store.step_agent(1, cx)
+        }))
+        .on_action(Store::on::<keys::PreviousAgent, _>(store, |store, cx| {
+            store.step_agent(-1, cx)
+        }))
+        .on_action({
+            let store = store.clone();
+            move |select: &keys::SelectAgent, _, cx| {
+                store.update(cx, |store, cx| store.show_agent(select.0 - 1, cx));
+            }
+        })
 }
 
 fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
@@ -276,14 +296,23 @@ fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
         .on_action(Store::on::<keys::PreviousTab, _>(store, |store, cx| {
             store.step_tab(-1, cx)
         }))
-        // A session has the title it gave itself.
-        .when(
-            matches!(store.read(cx).tab(), Some(TabEntry::Terminal { .. })),
-            |window| {
-                let store = store.clone();
-                window.on_action(move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&store, window, cx))
-            },
-        )
+        .when(store.read(cx).tab().is_some(), |window| {
+            let renamed = store.clone();
+            window
+                .on_action(move |_: &keys::RenameTab, window, cx| terminals::rename_shown(&renamed, window, cx))
+                .on_action(Store::on::<keys::MoveTabLeft, _>(store, |store, cx| {
+                    store.move_tab(-1, cx)
+                }))
+                .on_action(Store::on::<keys::MoveTabRight, _>(store, |store, cx| {
+                    store.move_tab(1, cx)
+                }))
+                .on_action(Store::on::<keys::PutTabAway, _>(store, |store, cx| {
+                    let shown = store.group().zip(store.tab());
+                    if let Some((project, tab)) = shown.map(|(group, tab)| (group.key.clone(), tab.key())) {
+                        store.put_away(&project, &tab, cx);
+                    }
+                }))
+        })
         .on_action({
             let store = store.clone();
             move |select: &keys::SelectTab, _, cx| {

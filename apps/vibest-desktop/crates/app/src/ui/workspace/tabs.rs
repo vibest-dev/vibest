@@ -1,22 +1,26 @@
 //! The bar above the terminal (herdr-app vibest-topbar/view.ts): the tabs of the project's sessions and terminals.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui_kit::base::{self, ElementExt as _, Tab, TestSupportExt as _};
-use gpui_kit::component::h_flex;
-use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::{Sizable as _, h_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, ClickEvent, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, relative,
+    AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, DragMoveEvent, Empty, Entity, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, Render, StatefulInteractiveElement, Styled, Window, div, relative,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{environment_down, environment_place, shown_status, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::project_tabs::{TabEntry, out_of_sight};
 use vibest_state::split_layout::terminal_of;
 
-use crate::icons::{Card, Stack, program, row_of};
+use crate::icons::{Card, Row, Stack, Tile, program, row_of};
 use crate::store::{PanelMode, Store, session_of};
-use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
+use crate::style::{CHROME_ICON, INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled, zoom};
 use crate::terminals;
 use crate::ui::parts::{
     Reveal, TabMark, bar, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text, tip, tone,
@@ -32,9 +36,14 @@ const DRAG_MIN_W: f32 = 24.;
 /// The key of the start page's tab, which stands after the others.
 const START: &str = "start";
 
+/// What a drag on a tab carries: its key.
+struct DraggedTab(String);
+
 pub struct Tabs {
     store: Entity<Store>,
     strip: Reveal,
+    /// How many tabs the last frame left out of sight before and after what shows of the row.
+    unseen: Rc<Cell<(usize, usize)>>,
     /// The key of the tab under the pointer.
     hovered: Option<String>,
 }
@@ -45,6 +54,7 @@ impl Tabs {
         Self {
             store,
             strip: Reveal::after(1),
+            unseen: Rc::default(),
             hovered: None,
         }
     }
@@ -82,7 +92,36 @@ impl Tabs {
             .into_any_element()
     }
 
-    fn tab(&self, group: &ProjectGroup, tab: &TabEntry, active: bool, cx: &Context<Self>) -> AnyElement {
+    /// Learns what of the row is out of sight, once it stands where this frame scrolled it.
+    fn look(&self, tabs: usize, cx: &Context<Self>) -> impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + use<> {
+        let measure = self.strip.measure(|size| size.width, cx);
+        let (unseen, scroll, view) = (self.unseen.clone(), self.strip.scroll.clone(), cx.entity());
+        move |bounds, window, cx| {
+            let step = (TAB_WIDTH + PANEL_TAB_GAP) * zoom(window);
+            let now = out_of_sight(tabs, step, bounds.size.width.into(), -f32::from(scroll.offset().x));
+            measure(bounds, window, cx);
+            if unseen.replace(now) != now {
+                window.on_next_frame(move |_, cx| view.update(cx, |_, cx| cx.notify()));
+            }
+        }
+    }
+
+    /// Lists the tabs out of sight at one end of the row.
+    fn unseen(&self, name: &'static str, group: &ProjectGroup, tabs: &[TabEntry]) -> Option<impl IntoElement + use<>> {
+        let (label, tooltip) = match name {
+            "tabs-before" => (format!("‹ {}", tabs.len()), "Tabs before these"),
+            _ => (format!("{} ›", tabs.len()), "Tabs after these"),
+        };
+        let button = Button::new(name)
+            .ghost()
+            .small()
+            .compact()
+            .label(label)
+            .tooltip(tooltip);
+        (!tabs.is_empty()).then(|| button.dropdown_menu(tab_list(&self.store, &group.key, tabs)))
+    }
+
+    fn tab(&self, group: &ProjectGroup, tab: &TabEntry, at: usize, active: bool, cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let state = &self.store.read(cx).snapshot().state;
         let session = session_of(group, &tab.key());
@@ -124,7 +163,26 @@ impl Tabs {
             None if tab.closable() && active => self.close_button(&project, &key, cx),
             None => div().into_any_element(),
         };
-        let under = key.clone();
+        let (under, dragged) = (key.clone(), key.clone());
+        let store = self.store.read(cx);
+        let layout = store.splits().of(&key);
+        let pinned = store.pinned(&key) == Some(true);
+        let marks = [("pin", pinned), ("zoom", layout.zoomed().is_some())];
+        let marks = marks
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(glyph, _)| icon(glyph, CLOSE_ICON).text_color(color(if active { p.muted } else { p.dim })));
+        let place = {
+            let (project, over) = (project.clone(), key.clone());
+            cx.listener(move |this, drag: &DragMoveEvent<DraggedTab>, _, cx| {
+                let dragged = drag.drag(cx).0.clone();
+                if dragged != over && drag.bounds.contains(&drag.event.position) {
+                    this.store
+                        .update(cx, |store, cx| store.place_tab(&project, &dragged, at, cx));
+                }
+            })
+        };
+        let chosen = self.store.clone();
         let el = tab_card(&key, &about, active, cx)
             .cursor_pointer()
             .when(down.is_some(), |tab| tab.opacity(0.6))
@@ -137,6 +195,7 @@ impl Tabs {
                     .when(down.is_some(), |el| el.text_color(color(p.dim)))
                     .child(title),
             )
+            .children(marks)
             .child(
                 h_flex()
                     .flex_none()
@@ -153,29 +212,65 @@ impl Tabs {
                 }
                 cx.notify();
             }))
-            .on_click(Store::on(&self.store, move |store, cx| {
-                store.select_tab(&project, &key, cx)
-            }));
+            .on_drag(DraggedTab(dragged), |_, _, _, cx| cx.new(|_| Empty))
+            .on_drag_move(place)
+            .on_click(move |event, window, cx| match event.click_count() {
+                2 => terminals::rename(&chosen, &project, &key, window, cx),
+                _ => chosen.update(cx, |store, cx| store.select_tab(&project, &key, cx)),
+            });
         tip(el, about).context_menu(menu).into_any_element()
     }
 }
 
+/// What runs in a pane.
+pub fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
+    if let Some(address) = terminal_of(pane) {
+        let argv = store.terminals().and_then(|terminals| terminals.argv(address));
+        return program(argv.unwrap_or_default());
+    }
+    row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
+}
+
 /// What runs in the panes of a tab, the one with the keyboard in front.
 pub fn cards(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Card> {
-    let row = |pane: &str| {
-        if let Some(address) = terminal_of(pane) {
-            let argv = store.terminals().and_then(|terminals| terminals.argv(address));
-            return program(argv.unwrap_or_default());
-        }
-        let mut sessions = group.sessions.iter();
-        let session = sessions.find(|session| session_tab_key(session.environment_id(), session.id()) == pane);
-        row_of(session.map_or("", |session| session.session.harness.as_str()))
-    };
     let layout = store.splits().of(&tab.key());
     layout
         .recent()
-        .map(|pane| (pane.to_owned().into(), row(pane)))
+        .map(|pane| (pane.to_owned().into(), app_of(store, group, pane)))
         .collect()
+}
+
+/// Fills a menu with tabs, to show the one that is chosen.
+fn tab_list(
+    store: &Entity<Store>,
+    project: &str,
+    tabs: &[TabEntry],
+) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static + use<> {
+    let (store, project, tabs) = (store.clone(), project.to_string(), tabs.to_vec());
+    move |menu, _, cx| {
+        tabs.iter().fold(menu.scrollable(true), |menu, tab| {
+            let (store, project, key) = (store.clone(), project.clone(), tab.key());
+            let shown = store.read(cx);
+            let layout = shown.splits().of(&key);
+            let app = shown
+                .group_of(&project)
+                .map_or(row_of(""), |group| app_of(shown, group, layout.focused()));
+            let lead = move |cx: &App| {
+                let tile = Tile {
+                    app,
+                    size: CHROME_ICON,
+                    badge: None,
+                    ring: color(palette(cx).popover),
+                };
+                tile.into_any_element()
+            };
+            let name = format!("listed-{key}");
+            let row = new_menu::entry(name, lead, tab.label().to_string(), String::new());
+            menu.item(row.on_click(Store::on(&store, move |store, cx| {
+                store.select_tab(&project, &key, cx);
+            })))
+        })
+    }
 }
 
 /// The shape of a tab. Kit's Tabs lets the keyboard reach it: the arrows go along the row, Enter opens.
@@ -218,16 +313,29 @@ impl Render for Tabs {
         let selected = self.selected(cx);
         self.strip.show(selected.clone());
         let store = self.store.read(cx);
-        let tabs: Vec<AnyElement> = store
-            .group()
+        let row = store.group().map(|group| (group, store.tabs(&group.key)));
+        let entries = row.map_or(&[][..], |(_, tabs)| tabs);
+        let tabs: Vec<AnyElement> = row
             .into_iter()
-            .flat_map(|group| store.tabs(&group.key).iter().map(move |tab| (group, tab)))
+            .flat_map(|(group, tabs)| tabs.iter().map(move |tab| (group, tab)))
             .enumerate()
             .map(|(at, (group, tab))| {
                 let active = selected.as_ref().is_some_and(|(_, selected)| *selected == at);
-                self.tab(group, tab, active, cx)
+                self.tab(group, tab, at, active, cx)
             })
             .collect();
+        let (before, after) = self.unseen.get();
+        let (before, after) = (before.min(entries.len()), entries.len().saturating_sub(after));
+        let unseen = |name, tabs: &[TabEntry]| store.group().and_then(|group| self.unseen(name, group, tabs));
+        let (before, after) = (
+            unseen("tabs-before", &entries[..before]),
+            unseen("tabs-after", &entries[after..]),
+        );
+        let away = store.group().and_then(|group| {
+            let away = store.away(&group.key);
+            let button = menu_button("tabs-away", "archive", "Tabs put away").label(away.len().to_string());
+            (!away.is_empty()).then(|| button.dropdown_menu(tab_list(&self.store, &group.key, away)))
+        });
         let start = store.start().map(|_| self.start_tab(cx));
         let mark = store.group().map(|group| TabMark {
             name: "session-tab-mark",
@@ -236,7 +344,11 @@ impl Render for Tabs {
             width: TAB_WIDTH,
         });
         let add = store.group().map(|group| {
-            menu_button("new-session", "plus", "New session").dropdown_menu(new_menu::fill(&self.store, &group.key))
+            menu_button("new-session", "plus", "New session").dropdown_menu(new_menu::fill(
+                &self.store,
+                &group.key,
+                None,
+            ))
         });
         let show_panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
             icon_button("show-panel", "panel-right", "Show panel", false, cx)
@@ -250,29 +362,33 @@ impl Render for Tabs {
             PanelMode::Chat => bar(),
             _ => first_bar(&self.store, cx),
         };
-        bar.child(
-            h_flex()
-                .flex_initial()
-                .min_w_0()
-                .child(
-                    base::Tabs::new("session-tabs")
-                        .relative()
-                        .flex()
-                        .items_center()
-                        .flex_initial()
-                        .min_w_0()
-                        .h(scaled(TAB_HEIGHT))
-                        .gap(scaled(PANEL_TAB_GAP))
-                        .overflow_x_scroll()
-                        .track_scroll(&self.strip.scroll)
-                        .children(mark)
-                        .children(tabs)
-                        .children(start),
-                )
-                .on_prepaint(self.strip.measure(|size| size.width, cx)),
-        )
-        .children(add)
-        .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
-        .children(show_panel)
+        let count = entries.len();
+        bar.children(before)
+            .child(
+                h_flex()
+                    .flex_initial()
+                    .min_w_0()
+                    .child(
+                        base::Tabs::new("session-tabs")
+                            .relative()
+                            .flex()
+                            .items_center()
+                            .flex_initial()
+                            .min_w_0()
+                            .h(scaled(TAB_HEIGHT))
+                            .gap(scaled(PANEL_TAB_GAP))
+                            .overflow_x_scroll()
+                            .track_scroll(&self.strip.scroll)
+                            .children(mark)
+                            .children(tabs)
+                            .children(start),
+                    )
+                    .on_prepaint(self.look(count, cx)),
+            )
+            .children(after)
+            .children(add)
+            .children(away)
+            .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
+            .children(show_panel)
     }
 }

@@ -1,6 +1,7 @@
 //! The panel's Agents (herdr-app vibest-agents agents-panel.ts): those under the open conversation.
 
 use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -19,7 +20,7 @@ use super::open_session;
 use crate::live::now;
 use crate::model::label_of;
 use crate::motion::Rows;
-use crate::store::Store;
+use crate::store::{Store, pane_of};
 use crate::style::{
     BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, META, PANEL_INSET, RADIUS_SMALL,
     ROW_HEIGHT, TAG_HEIGHT, TAG_INSET_X, palette, scaled,
@@ -27,7 +28,8 @@ use crate::style::{
 use crate::theme::Palette;
 use crate::ui::Slot;
 use crate::ui::feedback::connection_note;
-use crate::ui::parts::{card, color, harness_tile, hover_fill, id, status_icon, tone, working_mark};
+use crate::ui::parts::{card, color, harness_tile, hover_fill, icon, id, status_icon, tone, working_mark};
+use crate::ui::workspace::tab_menu;
 
 const AGENT_TILE: f32 = 20.;
 const TAG_ICON: f32 = 12.;
@@ -74,10 +76,15 @@ fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) ->
         .into_any_element()
 }
 
+fn is_pinned(store: &Store, item: &AgentCard) -> bool {
+    store.pinned(&pane_of(&item.session)) == Some(true)
+}
+
 fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx: &App) -> AnyElement {
     let p = palette(cx);
     let s = &item.session;
     let status = shown_status(s);
+    let pinned = is_pinned(store.read(cx), item);
     let issues: Vec<AnyElement> = item
         .issues
         .iter()
@@ -108,6 +115,7 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
                         .child(s.session.title.clone()),
                 )
                 .children(item.role.clone().map(|role| card_attribute(role, p)))
+                .children(pinned.then(|| icon("pin", TAG_ICON).text_color(color(p.dim))))
                 .child(div().flex_1())
                 .child(
                     h_flex()
@@ -152,6 +160,7 @@ fn agent_card(item: &AgentCard, group: &ProjectGroup, store: &Entity<Store>, cx:
                 .on_click(move |_, window, cx| open_session(&store, &session, window, cx))
         })
         .test_support()
+        .context_menu(tab_menu::of_agent(store, &group.key, s))
         .into_any_element()
 }
 
@@ -189,24 +198,28 @@ impl Render for Agents {
         let store = self.store.read(cx);
         let state = &store.snapshot().state;
         let (cards, offline): (Vec<Div>, Vec<String>) = match store.group().zip(store.project()) {
-            Some((group, data)) => (
-                self.rows
-                    .follow(
-                        store.session().filter(|_| state.note.is_empty()).map(Session::key),
-                        data.agents.iter().map(|item| (item.session.key(), item.clone())),
-                        cx,
-                    )
-                    .iter()
-                    .map(|row| {
-                        let card = agent_card(&row.item, group, &self.store, cx);
-                        row.draw(CARD_STACK_GAP, card, window, cx)
-                    })
-                    .collect(),
-                project_offline_environments(group, &state.environments)
-                    .into_iter()
-                    .filter_map(|environment| away(&state.environments, environment))
-                    .collect(),
-            ),
+            Some((group, data)) => {
+                let mut agents: Vec<&AgentCard> = data.agents.iter().collect();
+                agents.sort_by_key(|item| !is_pinned(store, item));
+                (
+                    self.rows
+                        .follow(
+                            store.session().filter(|_| state.note.is_empty()).map(Session::key),
+                            agents.into_iter().map(|item| (item.session.key(), item.clone())),
+                            cx,
+                        )
+                        .iter()
+                        .map(|row| {
+                            let card = agent_card(&row.item, group, &self.store, cx);
+                            row.draw(CARD_STACK_GAP, card, window, cx)
+                        })
+                        .collect(),
+                    project_offline_environments(group, &state.environments)
+                        .into_iter()
+                        .filter_map(|environment| away(&state.environments, environment))
+                        .collect(),
+                )
+            }
             None => (vec![], vec![]),
         };
         let list = v_flex()

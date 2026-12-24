@@ -34,6 +34,22 @@ fn the_keys_change_what_the_window_shows(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_keys_go_from_agent_to_agent_through_all_projects(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let groups = groups_of(&snapshot);
+    let agents: Vec<String> = groups.iter().flat_map(|group| &group.tops).map(tab).collect();
+    let (window, store) = open_window(cx, snapshot);
+    let shown = |cx: &mut TestAppContext| store.read_with(cx, |store, _| format!("tab-{}", store.tab().unwrap().key()));
+    assert_eq!(shown(cx), agents[0]);
+    for agent in agents[1..].iter().chain([&agents[0]]) {
+        press(cx, window, "cmd-]");
+        assert_eq!(shown(cx), *agent);
+    }
+    press(cx, window, "cmd-[");
+    assert_eq!(shown(cx), agents[agents.len() - 1]);
+}
+
+#[gpui_kit::test]
 fn what_the_person_chooses_has_the_keyboard(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let (snapshot, attaches, cores) = on_core("keyboard", 1, |_| None);

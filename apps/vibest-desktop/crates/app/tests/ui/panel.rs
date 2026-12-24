@@ -10,10 +10,10 @@ use gpui_kit::{App, AppContext as _, Entity, TestAppContext, WindowHandle, Windo
 use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
-use vibest_desktop::store::Store;
+use vibest_desktop::store::{Store, pane_of};
 use vibest_desktop::ui::overlay::peek;
 use vibest_state::groups::group_agents;
-use vibest_state::model::environment_place;
+use vibest_state::model::{Session, environment_place};
 use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_tabs::PanelTab;
 
@@ -309,6 +309,43 @@ fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestA
         click(cx, window, "peek-open");
     }
     cx.read(|cx| assert_eq!(store.read(cx).session().unwrap().id(), agent.id()));
+}
+
+#[gpui_kit::test]
+fn a_helper_is_kept_beside_the_conversation_and_sent_back(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("focus");
+    let groups = groups_of(&snapshot);
+    let group = groups
+        .iter()
+        .find(|group| group.members[0].project.id() == CARDS)
+        .unwrap();
+    let titled = |each: &&Session| each.session.title == "Reviewer";
+    let helper = group.sessions.iter().find(titled).unwrap();
+    let main = group.tops.iter().find(|top| Some(top.id()) == helper.parent.as_deref());
+    let main = main.unwrap();
+    let (window, store) = open_window(cx, snapshot.clone());
+    click(cx, window, format!("project-{}", group.key));
+    click(cx, window, tab(main));
+    click(cx, window, "tab-agents");
+    let choose = |cx: &mut TestAppContext, on: String, row: &str| {
+        frame(cx, window);
+        cx.update_window(window.into(), |_, window, cx| window.right_click(on, cx))
+            .unwrap();
+        frame(cx, window);
+        click(cx, window, format!("tab-menu-{row}"));
+        frame(cx, window);
+    };
+    let pane = pane_of(helper);
+    choose(cx, format!("agent-{}", helper.key()), "keep-right");
+    store.read_with(cx, |store, _| {
+        assert_eq!(format!("tab-{}", store.tab().unwrap().key()), tab(main));
+        assert_eq!(store.session().unwrap().id(), helper.id());
+    });
+    choose(cx, format!("pane-head-{pane}"), "send-back");
+    store.read_with(cx, |store, _| {
+        assert!(!store.has_place(&pane));
+        assert_eq!(store.session().unwrap().id(), main.id());
+    });
 }
 
 /// A branch one commit ahead of main and two ahead of its upstream, with one file changed.

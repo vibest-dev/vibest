@@ -86,8 +86,8 @@ fn the_shortcuts_are_those_of_the_page_once_a_command(cx: &mut TestAppContext) {
     for name in ["panel.toggle", "tab.select:1", "terminal.Copy"] {
         assert!(listed(cx, name), "{name}");
     }
-    // One tab, and it is a session's, which has the title it gave itself.
-    assert!(!listed(cx, "tab.select:2") && !listed(cx, "tab.rename"));
+    // There is one tab.
+    assert!(listed(cx, "tab.rename") && !listed(cx, "tab.select:2"));
 
     // Where no project is on screen, its commands are not there either.
     press(cx, window, "escape");
