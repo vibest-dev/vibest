@@ -31,7 +31,7 @@ use vibest_state::worktrees::OwnerSession;
 
 use self::comments::Comments;
 use self::commit::Commit;
-use self::read::{Read, read};
+use self::read::{NO_REPOSITORY, Read, read};
 use super::cursor::{Cursor, Pressed};
 use super::files::drag::draggable;
 use super::files::{on_screen, status_color, status_letter};
@@ -145,7 +145,10 @@ impl Changes {
             target.key = shown.key.clone();
         }
         let key = |target: &Option<Target>| target.as_ref().map(|target| target.key.clone());
+        let folder = |target: &Option<Target>| target.as_ref().map(|target| target.place.wanted.clone());
         let same = key(&target) == key(&self.target);
+        // The other folder may be a repository in this one.
+        let stays = folder(&target) == folder(&self.target);
         self.target = target;
         if !same {
             self.read = None;
@@ -155,7 +158,7 @@ impl Changes {
             self.closed = false;
             self.show_patch(String::new(), cx);
         }
-        if !same || self.following.is_none() {
+        if !same || !stays || self.following.is_none() {
             self.follow(window, cx);
         }
         cx.notify();
@@ -237,6 +240,13 @@ impl Changes {
 
     fn show(&mut self, read: Read, patches: &HashMap<Selection, String>, window: &mut Window, cx: &mut Context<Self>) {
         self.open = self.kept(&read);
+        if self
+            .read
+            .as_ref()
+            .is_some_and(|before| before.branch.path != read.branch.path)
+        {
+            self.commit.moved();
+        }
         self.read = Some(read);
         self.find_comments(patches, window, cx);
         self.forget_seen(patches, cx);
@@ -534,6 +544,7 @@ impl Changes {
             (None, ..) => no_folder(self.store.read(cx))
                 .unwrap_or_else(|| "Open a project to see its changes".into())
                 .into(),
+            (_, Some(problem), None) if problem == NO_REPOSITORY => NO_REPOSITORY.into(),
             (_, Some(problem), None) => unreadable("this branch's changes", problem),
             (_, _, None) => "Loading changes…".into(),
             (_, _, Some(read)) if read.base.is_none() => NO_BASE.into(),
@@ -809,12 +820,16 @@ impl Render for Changes {
             .child(self.header(cx))
             .children(self.stale(cx));
         if rows.is_empty() {
+            let note = self.note(cx);
             let note = div()
+                .id("changes-note")
                 .flex_1()
                 .px(scaled(EDGE + INLINE_GAP))
                 .py(scaled(10.))
                 .text_color(color(p.dim))
-                .child(self.note(cx));
+                .aria_label(note.clone())
+                .child(note)
+                .test_support();
             return page.child(note).children(self.comments_bar(cx));
         }
         let file = self

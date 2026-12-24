@@ -711,6 +711,102 @@ fn the_files_follow_a_shell_and_are_dragged_into_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_commit_goes_to_the_repository_the_shell_is_in(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let home = &group.members[0];
+    let (calls, core) = default_core("commit", vec![shell("t80", &labels(home.project.id()))]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("commit")));
+    // The repository /beside is not in the project. Its hook refuses the first commit.
+    let ran = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+    let runs = ran.clone();
+    let project = home.project.project.repositories[0].path.clone();
+    let exec = Exec::fake(move |command| {
+        let folder = command.cwd.as_deref().unwrap_or_default();
+        let is = |word: &str| command.argv.iter().any(|arg| arg == word);
+        let refuses = |why: &str| Output {
+            code: Some(128),
+            stderr: why.into(),
+            ..Output::default()
+        };
+        let (repository, file) = match folder.strip_prefix("/beside") {
+            Some(_) => ("/beside", "beside.rs"),
+            None if folder == project => (folder, "project.rs"),
+            None => return refuses("fatal: not a git repository (or any of the parent directories): .git"),
+        };
+        let step = command.argv.get(1).map_or("", String::as_str);
+        if ["add", "commit", "reset"].contains(&step) {
+            let mut runs = runs.lock().unwrap();
+            runs.push((step.into(), folder.into()));
+            let commits = runs.iter().filter(|(step, _)| step == "commit").count();
+            if step == "commit" && commits == 1 {
+                return refuses("lint: no test");
+            }
+        }
+        let text = if is("--show-toplevel") {
+            format!("{repository}\n")
+        } else if is("worktree") {
+            format!("worktree {repository}\nHEAD aaa\nbranch refs/heads/main\n")
+        } else if is("refs/heads") {
+            "main\n".into()
+        } else if is("for-each-ref") {
+            "refs/heads/main\t\n".into()
+        } else if is("--name-status") && !is("--cached") {
+            format!("M\0{file}\0")
+        } else if is("--numstat") && !is("--cached") {
+            format!("1\t1\t{file}\0")
+        } else {
+            String::new()
+        };
+        Output {
+            code: Some(0),
+            stdout: text.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (window, store) = open(cx, &with_screens(&snapshot), snapshot, no_start(), here, exec);
+    let key = terminal_tab_key(&home.place.environment_id, "t80");
+    until(cx, window, |window| window.try_find(format!("tab-{key}")).is_some());
+    store.update(cx, |store, cx| {
+        store.select_tab(&group.key, &key, cx);
+        store.show_tab(PanelTab::Overview, cx);
+    });
+    until(cx, window, |_| channel_of(&calls, "t80").is_some());
+    let core = core.recv().unwrap();
+    let goes_to = |folder: &str| {
+        let zsh = json!({ "pid": 1, "name": "-zsh", "argv": ["-zsh"], "cwd": folder });
+        tell(&core, "foreground", "t80", zsh);
+    };
+    let shows = |window: &Window, id: &str| window.try_find(id.to_string()).is_some();
+
+    goes_to("/beside/src");
+    until(cx, window, |window| shows(window, "context-changes"));
+    click(cx, window, "context-changes");
+    until(cx, window, |window| shows(window, "change-Unstaged-beside.rs"));
+    click(cx, window, "commit-message");
+    cx.update_window(window.into(), |_, window, cx| window.input("Say hello", cx))
+        .unwrap();
+    press(cx, window, "enter");
+    until(cx, window, |window| shows(window, "commit-problem"));
+    // The message is still there, and every change is taken again.
+    press(cx, window, "enter");
+    until(cx, window, |window| {
+        !shows(window, "commit-problem") && ran.lock().unwrap().len() == 5
+    });
+    let steps = ["add", "commit", "reset", "add", "commit"].map(|step| (step.to_string(), "/beside".to_string()));
+    assert_eq!(*ran.lock().unwrap(), steps);
+
+    goes_to("/nowhere");
+    until(cx, window, |window| {
+        let note = window.try_find("changes-note");
+        note.is_some_and(|note| note.label() == Some("Not a git checkout")) && !shows(window, "commit-message")
+    });
+    goes_to(&home.project.project.directory);
+    until(cx, window, |window| shows(window, "change-Unstaged-project.rs"));
+}
+
+#[gpui_kit::test]
 fn a_shell_beside_a_session_closes_without_its_tab(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let snapshot = snapshot_of("machines");
