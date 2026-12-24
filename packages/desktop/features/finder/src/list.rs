@@ -1,183 +1,191 @@
-//! The lists to choose from by typing: the command palette and Go to…; and the keys of everything that floats with a
-//! field to type in.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/list.rs at aa0908a79; changed: the field and the
+//! list of Rune's kit.
+//!
+//! A list to choose from by typing.
 
 use std::rc::Rc;
 
-use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
-use gpui_kit::component::dialog::DialogEntrance;
-use gpui_kit::component::{IndexPath, WindowExt as _, h_flex, v_flex};
-use gpui_kit::{
-    Action, AnyElement, App, AppContext as _, Div, InteractiveElement, KeyDownEvent, ParentElement, SharedString,
-    Styled, Window, div, px, transparent_black,
-};
+use rune::{El, KeyEvent, TextEdit, Tx, col, hairline};
+use rune_kit::list_nav::{NavAction, NavPolicy, page_size};
+use rune_kit::{Kit, PopupItem, PopupList, TextInput};
+use vibest_kernel::App;
 use vibest_state::find::fit;
+use vibest_ui::icons;
+use vibest_ui::style::{BODY, INLINE_GAP_TIGHT, MENU_ROW};
 
-use crate::glass;
-use crate::keys::{CloseTab, OpenGoTo, OpenPalette, OpenShortcuts};
+use crate::{OPEN, Open, Shows};
 
-const WIDTH: f32 = 560.;
+const WIDTH: f32 = 560.0;
+/// The most of the list that shows at once.
+const HEIGHT: f32 = 400.0;
+const FIELD: f32 = 40.0;
+const LIST: &str = "choices";
 
-type Does = Rc<dyn Fn(&mut Window, &mut App)>;
+type Does = Rc<dyn Fn(&mut App, &mut Tx)>;
+type Draw = Box<dyn Fn(&App, &Kit) -> Option<El>>;
 
-#[derive(Clone)]
 pub struct Row {
-    name: String,
-    words: String,
-    item: CommandItem,
-    pick: Does,
-    close: Option<Does>,
-    here: bool,
-}
-
-impl Row {
-    /// A row with its name between what stands before it and what stands at its end. `pick` is done once the list is
-    /// gone and the keyboard is back where it was.
-    pub fn new(
-        name: &str,
-        before: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
-        end: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
-        pick: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Self {
-        let label = SharedString::from(name.to_string());
-        let item = CommandItem::new().label(label.clone()).child(move |window, cx| {
-            h_flex()
-                .w_full()
-                .gap_2()
-                .children(before(window, cx))
-                .child(div().flex_1().min_w_0().truncate().child(label.clone()))
-                .children(end(window, cx))
-        });
-        Self {
-            name: name.into(),
-            words: String::new(),
-            item,
-            pick: Rc::new(pick),
-            close: None,
-            here: false,
-        }
-    }
-
+    /// What tells it from the others.
+    pub id: String,
+    pub name: String,
     /// What else it is found by, after the rows with a name that fits.
-    pub fn words(mut self, words: impl Into<String>) -> Self {
-        self.words = words.into();
-        self
-    }
-
-    /// What Ctrl-D does with it.
-    pub fn on_close(mut self, close: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.close = Some(Rc::new(close));
-        self
-    }
-
-    /// It stands for what is on screen: the list opens on it.
-    pub fn here(mut self, here: bool) -> Self {
-        self.here = here;
-        self
-    }
+    pub words: String,
+    /// What stands at its end.
+    pub end: Draw,
+    /// Done once the list is gone and the keyboard is back where it was.
+    pub pick: Does,
 }
 
 /// Rows under a heading.
-pub type Section = (SharedString, Vec<Row>);
+pub type Section = (String, Vec<Row>);
 
-/// The rows as they are listed, by group: all of them under their headings, or those that fit what is typed, the best
-/// ones first.
-fn listed(sections: &[Section], typed: &str) -> Vec<(Option<SharedString>, Vec<Row>)> {
-    if typed.trim().is_empty() {
-        let sections = sections.iter().filter(|(_, rows)| !rows.is_empty());
-        return sections
-            .map(|(title, rows)| (Some(title.clone()), rows.clone()))
-            .collect();
-    }
-    let rows = sections.iter().flat_map(|(_, rows)| rows);
-    let mut rows: Vec<(f32, &Row)> = rows
-        .filter_map(|row| Some((fit(typed, &row.name, &row.words)?, row)))
-        .collect();
-    rows.sort_by(|(a, _), (b, _)| b.total_cmp(a));
-    vec![(None, rows.into_iter().map(|(_, row)| row.clone()).collect())]
+pub struct Choices {
+    /// What the field says while it is empty.
+    pub asks: &'static str,
+    pub sections: Vec<Section>,
+    /// The place of the chosen row among those that are listed.
+    pub at: usize,
 }
 
-/// Opens a list to choose from by typing. `own` is the action that opened it.
-pub fn choose(own: impl Action, placeholder: &'static str, sections: Vec<Section>, window: &mut Window, cx: &mut App) {
-    let state = cx.new(|cx| CommandState::new(window, cx));
-    let field = state.clone();
-    let at = |(section, (_, rows)): (usize, &Section)| {
-        let row = rows.iter().position(|row| row.here)?;
-        Some(IndexPath::new(row).section(section))
-    };
-    let mut shown = sections.iter().filter(|(_, rows)| !rows.is_empty()).enumerate();
-    let here = std::cell::Cell::new(shown.find_map(at));
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let rows = listed(&sections, &state.read(cx).query(cx));
-        let groups = rows.iter().map(|(title, rows)| {
-            let group = CommandGroup::new().items(rows.iter().map(|row| row.item.clone()));
-            match title {
-                Some(title) => group.label(title.clone()),
-                None => group,
+enum Line<'a> {
+    Heading(&'a str),
+    Row(&'a Row),
+}
+
+impl Choices {
+    /// All rows under their headings, or those that fit what is typed, the best ones first.
+    fn lines(&self, typed: &str) -> Vec<Line<'_>> {
+        if typed.trim().is_empty() {
+            let sections = self.sections.iter().filter(|(_, rows)| !rows.is_empty());
+            let lines = sections.flat_map(|(title, rows)| {
+                let rows = rows.iter().map(Line::Row);
+                std::iter::once(Line::Heading(title)).chain(rows)
+            });
+            return lines.collect();
+        }
+        let rows = self.sections.iter().flat_map(|(_, rows)| rows);
+        let mut rows: Vec<(f32, &Row)> = rows
+            .filter_map(|row| Some((fit(typed, &row.name, &row.words)?, row)))
+            .collect();
+        rows.sort_by(|(a, _), (b, _)| b.total_cmp(a));
+        rows.into_iter().map(|(_, row)| Line::Row(row)).collect()
+    }
+
+    /// The rows that are listed, each with its line.
+    fn rows(&self, typed: &str) -> Vec<(usize, &Row)> {
+        let lines = self.lines(typed).into_iter().enumerate();
+        let rows = lines.filter_map(|(at, line)| match line {
+            Line::Row(row) => Some((at, row)),
+            Line::Heading(_) => None,
+        });
+        rows.collect()
+    }
+
+    pub fn view(&self, app: &App, typed: &TextEdit, k: &Kit) -> El {
+        let rows = self.rows(&typed.text);
+        let chosen = rows.get(self.at);
+        let items = self.lines(&typed.text).into_iter().map(|line| match line {
+            Line::Heading(title) => PopupItem::section_header(title, title),
+            Line::Row(row) => {
+                let item = PopupItem::new(&row.id, &row.name);
+                match (row.end)(app, k) {
+                    Some(end) => item.trailing(end),
+                    None => item,
+                }
             }
         });
-        let list = groups.fold(Command::new(&state), Command::group);
-        // The list has its rows once it is drawn.
-        if let Some(here) = here.take() {
-            let state = state.clone();
-            window.defer(cx, move |window, cx| {
-                state.update(cx, |state, cx| state.set_selected_index(Some(here), window, cx));
-            });
-        }
-        let (rows, chosen) = (Rc::new(rows), state.clone());
-        let of = move |at: IndexPath| rows[at.section].1[at.row].clone();
-        let list = list
-            .placeholder(placeholder)
-            .filterable(false)
-            // The rows are chosen here, so all of it is made again.
-            .on_query(|_, window, _| window.refresh())
-            .bordered(false)
-            // The dialog has the glass.
-            .bg(transparent_black())
-            .on_confirm({
-                let of = of.clone();
-                move |at, window, cx| {
-                    window.close_dialog(cx);
-                    (of(at).pick)(window, cx);
-                }
-            });
-        let close = move |pressed: &KeyDownEvent, window: &mut Window, cx: &mut App| {
-            let key = &pressed.keystroke;
-            if !key.modifiers.control || key.key != "d" {
-                return;
-            }
-            let chosen = chosen.read(cx).selected_index();
-            if let Some(close) = chosen.and_then(|at| of(at).close) {
-                cx.stop_propagation();
-                window.close_dialog(cx);
-                close(window, cx);
-            }
-        };
-        glass::surface(dialog, cx)
-            .entrance(DialogEntrance::FadeSlide)
-            .w(px(WIDTH))
-            .close_button(false)
-            .p_0()
-            .child(keyed(&own).capture_key_down(close).child(list))
+        let list = PopupList::new(LIST, "")
+            .label(self.asks)
+            .max_height(HEIGHT)
+            .items(items)
+            .active(chosen.map(|(line, _)| *line))
+            .on_active(point)
+            .on_choose(|app: &mut App, id: &str, tx: &mut Tx| pick(app, id, tx))
+            .build_list(k);
+        let field = TextInput::new(typed)
+            .label(self.asks)
+            .placeholder(self.asks)
+            .plain()
+            .text_style(BODY)
+            .height(FIELD)
+            .width(None)
+            .leading_icon(&icons::SEARCH)
+            .active_descendant(chosen.map(|(_, row)| format!("{LIST}-option-{}", row.id)))
+            .on_edit_opt(|app: &mut App| Some(&mut app[&OPEN].as_mut()?.field))
+            .on_change(|app: &mut App, _: &mut Tx| choose(app, 0))
+            .on_key(hear)
+            .autofocus()
+            .build(k);
+        col()
+            .w(WIDTH)
+            .child(field.key("choices-field"))
+            .child(hairline(k.c.border_base).w_full())
+            .child(list.w_full().padding(INLINE_GAP_TIGHT))
+    }
+}
+
+/// The list that is open, with what is typed.
+fn open(app: &App) -> Option<(&Choices, &str)> {
+    match app[&OPEN].as_ref()? {
+        Open {
+            shows: Shows::Choices(choices),
+            field,
+            ..
+        } => Some((choices, &field.text)),
+        _ => None,
+    }
+}
+
+fn choose(app: &mut App, at: usize) {
+    if let Some(Open {
+        shows: Shows::Choices(choices),
+        ..
+    }) = &mut app[&OPEN]
+    {
+        choices.at = at;
+    }
+}
+
+/// The pointer moved onto a line.
+fn point(app: &mut App, line: usize) {
+    let at = open(app).and_then(|(choices, typed)| {
+        let rows = choices.rows(typed);
+        rows.iter().position(|(at, _)| *at == line)
     });
-    // Kit gives the dialog the keyboard when it opens, so the field asks for it after that.
-    field.update(cx, |field, cx| field.focus(window, cx));
+    if let Some(at) = at {
+        choose(app, at);
+    }
 }
 
-/// The room of something that floats and has a field: the key that closes a tab closes it, so does the one that opened
-/// it, and the key of another list opens that one in its place.
-pub fn keyed(own: &dyn Action) -> Div {
-    let room = v_flex().on_action(|_: &CloseTab, window, cx| window.close_dialog(cx));
-    let room = gives_way::<OpenPalette>(room, own);
-    let room = gives_way::<OpenGoTo>(room, own);
-    gives_way::<OpenShortcuts>(room, own)
-}
-
-fn gives_way<A: Action + Default>(room: Div, own: &dyn Action) -> Div {
-    let is_own = own.partial_eq(&A::default());
-    room.on_action(move |other: &A, window, cx| {
-        window.close_dialog(cx);
-        if !is_own {
-            window.dispatch_action(other.boxed_clone(), cx);
+fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some((choices, typed)) = open(app) else {
+        return false;
+    };
+    let rows = choices.rows(typed);
+    let keys = NavPolicy::search_list(typed.is_empty());
+    match keys.decode(event, page_size(HEIGHT, MENU_ROW)) {
+        Some(NavAction::Move { step, .. }) => {
+            if let Some(at) = step.target(Some(choices.at), rows.len(), true) {
+                choose(app, at);
+            }
         }
-    })
+        Some(NavAction::Activate) => {
+            if let Some(id) = rows.get(choices.at).map(|(_, row)| row.id.clone()) {
+                pick(app, &id, tx);
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn pick(app: &mut App, id: &str, tx: &mut Tx) {
+    let row = open(app).and_then(|(choices, _)| {
+        let mut rows = choices.sections.iter().flat_map(|(_, rows)| rows);
+        rows.find(|row| row.id == id).map(|row| row.pick.clone())
+    });
+    app[&OPEN] = None;
+    if let Some(pick) = row {
+        pick(app, tx);
+    }
 }

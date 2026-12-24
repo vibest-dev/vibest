@@ -2313,6 +2313,7 @@ name = "vibest-feature-finder"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

@@ -13,6 +13,7 @@ use std::time::Duration;
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
+use vibest_feature_finder as finder;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::{look, stories};
@@ -24,6 +25,7 @@ const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 const PARTS: &[fn(&mut Builder)] = &[
     vibest_ui::register,
     shell::register,
+    finder::register,
     menu_bar::register,
     terminal::register,
 ];
@@ -33,9 +35,14 @@ pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
-        scenes: [stories::STORIES, shell::STORIES, terminal::stories::STORIES]
-            .concat()
-            .leak(),
+        scenes: [
+            stories::STORIES,
+            shell::STORIES,
+            finder::STORIES,
+            terminal::stories::STORIES,
+        ]
+        .concat()
+        .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)

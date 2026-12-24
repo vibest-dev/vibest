@@ -1,21 +1,42 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/palette.rs at aa0908a79; changed: the commands
+//! are those of the kernel, and a theme is one of them.
+//!
 //! The command palette: every command the window can run now, found by its name, its group and other words for it. The
 //! ones that ran last come first.
 
-use gpui_kit::component::h_flex;
-use gpui_kit::{App, Entity, IntoElement, ParentElement, Styled, Window};
+use std::rc::Rc;
 
-use super::Opens;
-use super::list::{Row, Section, choose};
-use super::shortcuts::kbds;
-use crate::keys::{self, Command, OpenPalette, UseTheme};
-use crate::settings::files;
-use crate::store::Store;
+use rune::Tx;
+use rune_kit::Kit;
+use vibest_client::settings::files::FILES;
+use vibest_client::store::STORE;
+use vibest_kernel::{App, Args, Command, Family};
 
-pub const OPEN: Opens = Some(open);
+use crate::list::{Choices, Row, Section};
+use crate::{IS_DARK, Shows, caps};
 
 /// The name in state.json of the commands that ran last.
 const RECENT: &str = "recentCommands";
 const KEPT: usize = 5;
+
+pub const THEMES: Family = Family {
+    name: "theme.use",
+    takes: &["name"],
+    read: |args: &Args| args.text("name").map(use_theme),
+};
+
+/// Uses a theme in the mode that is shown.
+fn use_theme(theme: &str) -> Command {
+    let name = theme.to_string();
+    Command::new(
+        format!("theme.use:{theme}"),
+        format!("Theme: {theme}"),
+        move |app, _| {
+            let is_dark = app[&IS_DARK].get();
+            app[&FILES].use_theme(name.clone(), is_dark);
+        },
+    )
+}
 
 /// Other words a person may type for a command.
 fn words(name: &str) -> &'static str {
@@ -57,51 +78,51 @@ fn is_listed(name: &str) -> bool {
     !numbered && name != "palette.open" && !name.starts_with("send:") && !name.starts_with("terminal.adjust-selection")
 }
 
-fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
-    let mut commands = keys::commands();
-    commands.retain(|command| is_listed(&command.name) && window.is_action_available(command.action.as_ref(), cx));
-    commands.extend(files::themes_like_this(cx).into_iter().map(|theme| Command {
-        name: format!("theme.use:{theme}"),
-        label: format!("Theme: {theme}"),
-        keys: vec![],
-        action: Box::new(UseTheme(theme.into())),
-    }));
-    let recent: Vec<String> = store.read(cx).kept(RECENT).unwrap_or_default();
+pub fn choices(app: &App) -> Shows {
+    let commands = app.commands().iter();
+    let commands = commands.filter(|command| is_listed(&command.name) && command.can_run(app));
+    let mut commands: Vec<Command> = commands.cloned().collect();
+    let files = &app[&FILES];
+    let shown = if app[&IS_DARK].get() {
+        files.dark()
+    } else {
+        files.light()
+    };
+    let themes = files.themes_like(shown);
+    commands.extend(themes.iter().map(|theme| use_theme(theme)));
+    let recent: Vec<String> = app[&STORE].kept(RECENT).unwrap_or_default();
     let last = |command: &Command| recent.iter().position(|name| *name == command.name);
     commands.sort_by_key(|command| last(command).unwrap_or(KEPT));
     let mut sections: Vec<Section> = vec![];
     for command in commands {
-        let group = command.group();
-        let title = last(&command).map_or(group, |_| "Recent");
-        let row = row(command, group, &store, cx);
-        match sections.iter_mut().find(|(other, _)| *other == title) {
+        let title = last(&command).map_or(command.group(), |_| "Recent");
+        let row = row(command);
+        match sections.iter_mut().find(|(other, _)| other == title) {
             Some((_, rows)) => rows.push(row),
             None => sections.push((title.into(), vec![row])),
         }
     }
-    choose(OpenPalette, "Run a command", sections, window, cx);
+    Shows::Choices(Choices {
+        asks: "Run a command",
+        sections,
+        at: 0,
+    })
 }
 
-fn row(command: Command, group: &str, store: &Entity<Store>, cx: &App) -> Row {
-    let Command {
-        name, label, action, ..
-    } = command;
-    let found_by = format!("{group} {name} {}", words(&name));
-    let key = keys::keys_of(&name.as_str().into(), cx).into_iter().next();
-    let hint = move |_: &mut Window, cx: &mut App| {
-        let key = key.as_deref()?;
-        Some(h_flex().flex_none().gap_1().children(kbds(key, cx)).into_any_element())
-    };
-    let store = store.clone();
-    let run = move |window: &mut Window, cx: &mut App| {
-        store.update(cx, |store, cx| {
-            let mut recent: Vec<String> = store.kept(RECENT).unwrap_or_default();
-            recent.retain(|other| *other != name);
-            recent.insert(0, name.clone());
+fn row(command: Command) -> Row {
+    let name = command.name.clone();
+    Row {
+        id: name.clone(),
+        name: command.label.clone(),
+        words: format!("{} {name} {}", command.group(), words(&name)),
+        end: Box::new(move |app: &App, k: &Kit| Some(caps(app.keys_of(&name).first()?, k))),
+        pick: Rc::new(move |app: &mut App, tx: &mut Tx| {
+            let mut recent: Vec<String> = app[&STORE].kept(RECENT).unwrap_or_default();
+            recent.retain(|other| *other != command.name);
+            recent.insert(0, command.name.clone());
             recent.truncate(KEPT);
-            store.keep(RECENT, recent, cx);
-        });
-        window.dispatch_action(action.boxed_clone(), cx);
-    };
-    Row::new(&label, |_, _| None, hint, run).words(found_by)
+            app[&STORE].keep(RECENT, recent);
+            command.run(app, tx);
+        }),
+    }
 }
