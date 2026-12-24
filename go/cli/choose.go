@@ -8,7 +8,7 @@ import (
 	"github.com/vibest-dev/vibest/go/api"
 )
 
-const noHarnessHelp = "no harness can start on this machine: install Claude Code (claude), Pi (pi), agy or Grok Build (grok), or finish its setup (vibest doctor says what is missing), then run vibest again"
+const noHarnessHelp = "no coding agent can start on this machine: install Claude Code (claude), Pi (pi), Antigravity (agy), Grok Build (grok) or OpenCode (opencode), or finish its setup (vibest doctor says what is missing), then run vibest again"
 
 func indexOf(ids []string, id string) int {
 	for i, entry := range ids {
@@ -74,26 +74,46 @@ func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	return picked, nil
 }
 
-func chooseHarness(client *api.Client, ui Ui, home string) (string, error) {
+func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 	var rows api.HarnessListResponse
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
-		return "", err
+		return nil, nil, err
 	}
 	var found []api.HarnessInfo
 	var labels []string
+	help := noHarnessHelp
 	for _, row := range rows.Data {
 		switch {
 		case row.Status.Available != nil:
 			labels = append(labels, row.HarnessId)
 		case row.Status.Setup != nil:
 			labels = append(labels, row.HarnessId+" (needs setup)")
+		case row.Status.Outdated != nil:
+			help = row.Status.Outdated.Message
+			continue
 		default:
 			continue
 		}
 		found = append(found, row)
 	}
 	if len(found) == 0 {
-		return "", errors.New(launchFailed(noHarnessHelp))
+		return nil, nil, errors.New(launchFailed(help))
+	}
+	return found, labels, nil
+}
+
+func refuseWithoutHarness(client *api.Client, named *string, home string) error {
+	if _, saved := setting(savedDefaults(home).DefaultVibestHarness); saved || named != nil {
+		return nil
+	}
+	_, _, err := usableHarnesses(client)
+	return err
+}
+
+func chooseHarness(client *api.Client, ui Ui, home string) (string, error) {
+	found, labels, err := usableHarnesses(client)
+	if err != nil {
+		return "", err
 	}
 	picked := found[0]
 	if len(found) == 1 {

@@ -54,6 +54,9 @@ runtime or a harness only when this run needs it and nothing supplies it, and sa
 separate confirm. A missing `vibest.json` means no value is set, the first saved choice creates it, and nothing records
 that a first run happened. A file with comments is left as it is, saying what to add.
 
+Without `--harness` and without a saved `defaultVibestHarness`, it first looks whether any harness can start. When none can, it asks and
+installs nothing and fails naming what to install, or, for a harness that is too old, the command that updates it ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
+
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`
 when that runtime is available; otherwise it looks for runtimes: none offers to install herdr-core (`hc`), `[Y/n]` with yes as the default,
 and starts it, one is taken (`defaultVibestRuntime: hc (herdr-core, the only one found)`), several are offered as a numbered list
@@ -65,7 +68,6 @@ nothing was opened, and on an interactive terminal, inside a runtime's terminal 
 harness (`defaultVibestHarness: claude (the only one found)`) or asks among several (`Which coding agent should vibest open? (saved as defaultVibestHarness)`), saves it and starts
 again with it. A harness that needs a change outside vibest first is listed as `(needs setup)`; choosing it shows and
 asks that change as `vibest harness setup <harness>` does, for that harness only, and declining it starts and saves nothing.
-When none can start it fails naming what to install.
 
 **Agent.** A new session without `--agent` runs as `defaultVibestAgent` without asking. While that is not set, every bare
 `vibest` that starts a new session on an interactive terminal asks `Agent for this session:`, in the first run too. The list shows the agent

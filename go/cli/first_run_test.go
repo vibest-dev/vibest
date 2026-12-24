@@ -14,6 +14,7 @@ import (
 const (
 	available   = `{"type":"available"}`
 	notOnPath   = `{"type":"missing","message":"not on PATH"}`
+	outdated    = `{"type":"outdated","message":"pi 0.74.2 is too old. Run vibest harness upgrade pi","update":["vibest","harness","upgrade","pi"]}`
 	needsSetup  = `{"type":"setup","message":"not set up","setup":["vibest","harness","setup","agy"]}`
 	launchPlace = `{"type":"launch","runtime":"hc"}`
 	inHerdr     = `{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}}`
@@ -44,6 +45,9 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 	defer w.mu.Unlock()
 	switch path {
 	case "/api/session/attach":
+		if w.place == "" {
+			return 503, `{"_tag":"NoRuntime","message":"no runtime was detected in this environment"}`
+		}
 		return 200, `{"projectId":"prj_1","directory":"/repo/root","place":` + w.place + `,"running":null}`
 	case "/api/agent":
 		return 200, agentPage
@@ -156,14 +160,24 @@ func TestFirstRunInARuntimesTerminalAsksAmongSeveralHarnessesAndKeepsTheOtherKey
 	}
 }
 
-func TestFirstRunWithoutAUsableHarnessSaysWhatToInstall(t *testing.T) {
-	w := newFirstRunWorld(t, map[string]string{"claude": notOnPath})
-	err := w.run(entryArgs{}, newScriptedUI(true, "\n"))
-	if err == nil || err.Error() != "SessionLaunchFailed: "+noHarnessHelp {
-		t.Fatalf("%v", err)
-	}
-	if _, err := os.Stat(filepath.Join(w.env.Home, "vibest.json")); err == nil {
-		t.Fatal("vibest.json written")
+func TestFirstRunWithoutAUsableHarnessSaysWhatToDoBeforeItAsksAnything(t *testing.T) {
+	const noRuntime = ""
+	for _, place := range []string{noRuntime, launchPlace} {
+		for pi, want := range map[string]string{notOnPath: noHarnessHelp, outdated: "pi 0.74.2 is too old. Run vibest harness upgrade pi"} {
+			w := newFirstRunWorld(t, map[string]string{"claude": notOnPath, "pi": pi})
+			w.place = place
+			ui := newScriptedUI(true, "\n")
+			err := w.run(entryArgs{}, ui)
+			if err == nil || err.Error() != "SessionLaunchFailed: "+want {
+				t.Fatalf("%v", err)
+			}
+			if ui.asked.String() != "" {
+				t.Fatalf("asked %q", ui.asked.String())
+			}
+			if _, err := os.Stat(filepath.Join(w.env.Home, "vibest.json")); err == nil {
+				t.Fatal("vibest.json written")
+			}
+		}
 	}
 }
 
