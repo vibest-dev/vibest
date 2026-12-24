@@ -23,7 +23,8 @@ for file; do
     programs: ((.[1].programs // []) + (.[0].programs // [])),
     answers: ((.[0].answers // {}) + (.[1].answers // {}))
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
-  "$desktop" --fixture "$out.fixture.json" --script "$file" --settle --scale 2 \
+  scene=$(jq -r '.scene // empty' "$file")
+  "$desktop" --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$file" --settle --scale 2 \
     --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
   while IFS= read -r wanted; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
