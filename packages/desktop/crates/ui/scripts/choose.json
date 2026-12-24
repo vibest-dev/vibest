@@ -10,7 +10,7 @@
     {
       "t": 0.6,
       "type": "key",
-      "name": "enter"
+      "name": "Enter"
     }
   ],
   "expect": ["any(.elements[]; .text == \"Shell was chosen\")", "all(.elements[]; .key != \"choose-field\")"]
