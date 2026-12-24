@@ -250,6 +250,21 @@ describe("events after the lists", () => {
     }
   })
 
+  it("lists a session until the person leaves its agent, which stays open without a terminal", () => {
+    const client = ready()
+
+    const sessionsAfter = (change: object) =>
+      client.deliver(event("session.updated", JSON.stringify({ session: { ...SESSION(), state: "open", ...change } })))
+        .state.sessions
+
+    const task = (outcome: "completed" | null) => ({ executionId: 1, outcome, summary: "", endedAt: outcome && 2 })
+
+    expect(sessionsAfter({ terminal: null, execution: task(null) })).toHaveLength(1)
+    expect(sessionsAfter({ execution: task("completed") })).toHaveLength(1)
+    expect(sessionsAfter({ terminal: null, execution: task("completed") })).toEqual([])
+    expect(client.state.pastSessionEvents).toEqual({ [LOCAL + ":s1"]: "evt_1" })
+  })
+
   it("publishes the affected session key for updates no longer in the live list", () => {
     const stopped = { ...SESSION("Reviewer", MINI), state: "stopped" }
     const client = ready().deliver(event("session.updated", JSON.stringify({ session: stopped }), MINI))
