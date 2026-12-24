@@ -342,7 +342,8 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 	anyReady := slices.ContainsFunc(checked, func(harness harnessCheck) bool { return harness.info.State == "ready" })
 	for _, harness := range checked {
 		r.Harnesses = append(r.Harnesses, harness.info)
-		if anyReady && harness.info.State == "missing" {
+		isDefault := r.Defaults.Harness != nil && *r.Defaults.Harness == harness.info.ID
+		if anyReady && !isDefault && harness.info.State == "missing" {
 			r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": not installed (optional)")
 			continue
 		}

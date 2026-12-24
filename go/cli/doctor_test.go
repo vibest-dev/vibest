@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/vibest-dev/vibest/go/api"
+	"github.com/vibest-dev/vibest/go/internal/testkit"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
@@ -257,6 +258,27 @@ func TestDoctorCountsAnUnansweredCheckAsAnIssue(t *testing.T) {
 	clean := runDoctorAgainst(t, routes)
 	if clean.Code != 0 || clean.Stderr != "" || !strings.Contains(clean.Stdout, "\nConcurrency: at most 1 live harness process in this environment\n") || !strings.HasSuffix(clean.Stdout, "\n\n✔ No issues found.\n") {
 		t.Fatalf("%+v", clean)
+	}
+}
+
+func TestDoctorKeepsTheIssueOfAMissingHarnessThatIsTheSavedDefault(t *testing.T) {
+	missing := func(id string) string {
+		return `{"harnessId":"` + id + `","binary":"` + id + `","status":{"type":"missing","message":"` + id + ` is not on PATH"},"listing":{"type":"pending"}}`
+	}
+	routes := map[string]string{
+		"/api/harness":          `{"data":[{"harnessId":"pi","binary":"pi","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},` + missing("claude") + "," + missing("agy") + `],"cursor":{}}`,
+		"/api/harness/pi/model": `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
+	}
+	dir := testkit.TempDir(t)
+	client := userClient(startScriptedServer(t, dir, func(_, path, _ string) (int, string) { return 200, routes[path] }))
+	report := newDoctorReport(unitHome)
+	report.Defaults.Harness = new("claude")
+	report.checkHarnesses(client, nil, true)
+	if got := strings.Join(report.harnessLines, "\n"); got != "- pi: ready (1 model, default m)\n- claude: claude is not on PATH. Fix: install claude so that claude is on PATH\n- agy: not installed (optional)" {
+		t.Fatal(got)
+	}
+	if got := report.verdict(); got != "✘ 1 issue: claude is not installed. Run the Fix lines above." {
+		t.Fatal(got)
 	}
 }
 
