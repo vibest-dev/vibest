@@ -42,6 +42,8 @@ pub fn register(app: &mut Builder) {
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
+- A click gives the keyboard to a field or a terminal and to nothing else. When nothing has it, the pane in front gets it:
+  nobody has to give it back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
 - What the window shows is `app[&STORE]` of `crates/client`, and the person's settings and themes are `app[&FILES]`.
   `apps/desktop/src/shell` polls both, tells what did not work, and has the look, the keys, the menu bar and `state.json`
