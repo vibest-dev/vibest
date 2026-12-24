@@ -49,7 +49,7 @@ fn is_image_bytes(bytes: &[u8]) -> bool {
 /// daemon, not of this app, so they cannot open it, and the file is gone
 /// within seconds. This app can read it now, so it copies the bytes into the
 /// temp directory and the pane gets a path that stays readable.
-fn stage_temporary_screenshot(paths: &[PathBuf]) -> Option<Vec<PathBuf>> {
+pub(crate) fn stage_temporary_screenshot(paths: &[PathBuf]) -> Option<Vec<PathBuf>> {
     let [path] = paths else {
         return None;
     };
@@ -80,7 +80,7 @@ fn put_refusal(error: &anyhow::Error) -> String {
     refused.map_or_else(|| format!("{error:#}"), str::to_owned)
 }
 
-fn refusal_notice(refused: &[(String, String)]) -> Option<(String, String)> {
+pub(crate) fn refusal_notice(refused: &[(String, String)]) -> Option<(String, String)> {
     match refused {
         [] => None,
         [(name, why)] => Some((format!("Couldn't send {name}"), why.clone())),
