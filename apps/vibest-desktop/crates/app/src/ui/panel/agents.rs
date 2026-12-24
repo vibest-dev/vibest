@@ -1,7 +1,7 @@
 //! The panel's Agents (herdr-app vibest-agents agents-panel.ts): those under the open conversation, each under the one
 //! that started it.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::{h_flex, v_flex};
@@ -11,7 +11,7 @@ use gpui_kit::{
     Render, StatefulInteractiveElement, Styled, Window, div,
 };
 use vibest_api::types::IssueInfo;
-use vibest_state::agent_tree::{AgentRow, agent_tree, finished_agents};
+use vibest_state::agent_tree::{AgentRow, agent_tree};
 use vibest_state::focus::first_branch;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::away;
@@ -23,31 +23,32 @@ use super::open_session;
 use crate::live::now;
 use crate::model::label_of;
 use crate::motion::Rows;
+use crate::settings::{self, Helpers};
 use crate::store::Store;
 use crate::style::{
-    BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, META, PANEL_INSET, RADIUS,
-    RADIUS_SMALL, ROW_HEIGHT, TAG_HEIGHT, TAG_INSET_X, palette, scaled,
+    BODY, CARD_INSET_X, CARD_PART_GAP, CARD_STACK_GAP, INLINE_GAP, INLINE_GAP_TIGHT, META, PANEL_INSET, RADIUS_SMALL,
+    ROW_HEIGHT, TAG_HEIGHT, TAG_INSET_X, palette, scaled,
 };
 use crate::theme::Palette;
 use crate::ui::Slot;
 use crate::ui::feedback::connection_note;
 use crate::ui::parts::{
-    Chevron, card, color, glyph_button, harness_tile, hover_fill, id, status_icon, tone, working_mark,
+    Chevron, card, color, glyph_button, harness_tile, hover_fill, icon, id, status_icon, tone, working_mark,
 };
 
 const AGENT_TILE: f32 = 20.;
 /// How much further in an agent stands than the one that started it.
 const INDENT: f32 = 16.;
 const TAG_ICON: f32 = 12.;
+/// What the person folded (true) and opened, by session. Its name in state.json.
+const FOLDS: &str = "agentFolds";
+type Folds = HashMap<String, bool>;
 
 pub const VIEW: Slot = Some(|store, _, cx| cx.new(|cx| Agents::new(store, cx)).into());
 
 pub struct Agents {
     store: Entity<Store>,
     rows: Rows<AgentRow>,
-    /// The keys of the agents whose own are folded away.
-    folded: HashSet<String>,
-    show_finished: bool,
 }
 
 fn card_attribute(text: impl Into<String>, p: &Palette) -> Div {
@@ -86,29 +87,22 @@ fn issue_tag(issue: &IssueInfo, agent: &str, store: &Entity<Store>, cx: &App) ->
 }
 
 /// Folds and unfolds the agents under one.
-fn fold_button(row: &AgentRow, cx: &Context<Agents>) -> AnyElement {
-    let key = row.card.session.key();
-    let label = match row.folded {
+fn fold_button(row: &AgentRow, store: &Entity<Store>, cx: &App) -> AnyElement {
+    let (key, folded) = (row.card.session.key(), row.folded);
+    let label = match folded {
         true => "Show the agents under it",
         false => "Hide the agents under it",
     };
-    glyph_button(
-        format!("agent-fold-{key}"),
-        Chevron { open: !row.folded },
-        label,
-        false,
-        cx,
-    )
-    .size(scaled(AGENT_TILE))
-    .on_click(cx.listener(move |agents, _, _, cx| {
-        cx.stop_propagation();
-        if !agents.folded.remove(&key) {
-            agents.folded.insert(key.clone());
-        }
-        cx.notify();
-    }))
-    .test_support()
-    .into_any_element()
+    glyph_button(format!("agent-fold-{key}"), Chevron { open: !folded }, label, false, cx)
+        .size(scaled(AGENT_TILE))
+        .on_click(Store::on(store, move |store, cx| {
+            cx.stop_propagation();
+            let mut folds: Folds = store.kept(FOLDS).unwrap_or_default();
+            folds.insert(key.clone(), !folded);
+            store.keep(FOLDS, folds, cx);
+        }))
+        .test_support()
+        .into_any_element()
 }
 
 /// What a folded agent says of those under it: how many they are, and how many of them wait for the person.
@@ -133,7 +127,7 @@ fn folded_words(row: &AgentRow, cx: &App) -> Vec<Div> {
     words
 }
 
-fn agent_card(row: &AgentRow, group: &ProjectGroup, store: &Entity<Store>, cx: &Context<Agents>) -> AnyElement {
+fn agent_card(row: &AgentRow, group: &ProjectGroup, store: &Entity<Store>, cx: &App) -> AnyElement {
     let p = palette(cx);
     let item = &row.card;
     let s = &item.session;
@@ -155,7 +149,7 @@ fn agent_card(row: &AgentRow, group: &ProjectGroup, store: &Entity<Store>, cx: &
         .child(
             h_flex()
                 .gap(scaled(INLINE_GAP))
-                .when(row.under > 0, |line| line.child(fold_button(row, cx)))
+                .when(row.under > 0, |line| line.child(fold_button(row, store, cx)))
                 .child(harness_tile(&s.session.harness, AGENT_TILE, None, color(p.selected)))
                 .child(
                     div()
@@ -167,6 +161,9 @@ fn agent_card(row: &AgentRow, group: &ProjectGroup, store: &Entity<Store>, cx: &
                         .text_color(color(if is_busy(status) { p.foreground } else { p.muted }))
                         .child(s.session.title.clone()),
                 )
+                .when(row.pinned, |line| {
+                    line.child(icon("pin", TAG_ICON).text_color(color(p.dim)))
+                })
                 .children(item.role.clone().map(|role| card_attribute(role, p)))
                 .child(div().flex_1())
                 .child(
@@ -239,35 +236,7 @@ impl Agents {
         Self {
             store,
             rows: Rows::default(),
-            folded: HashSet::new(),
-            show_finished: false,
         }
-    }
-
-    /// The line under the list that shows and hides the finished agents.
-    fn finished_line(&self, count: usize, cx: &Context<Self>) -> AnyElement {
-        let p = palette(cx);
-        let hover = color(p.hover);
-        h_flex()
-            .id("agents-finished")
-            .flex_none()
-            .h(scaled(ROW_HEIGHT))
-            .px(scaled(CARD_INSET_X))
-            .rounded(scaled(RADIUS))
-            .text_size(scaled(META))
-            .text_color(color(p.muted))
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
-            .on_click(cx.listener(|agents, _, _, cx| {
-                agents.show_finished = !agents.show_finished;
-                cx.notify();
-            }))
-            .child(match self.show_finished {
-                true => "Hide finished".to_string(),
-                false => format!("Show finished ({count})"),
-            })
-            .test_support()
-            .into_any_element()
     }
 }
 
@@ -276,14 +245,16 @@ impl Render for Agents {
         let p = palette(cx);
         let store = self.store.read(cx);
         let state = &store.snapshot().state;
-        let agents = store.project().map_or(&[][..], |data| data.agents.as_slice());
-        let finished = finished_agents(agents);
-        let (cards, offline): (Vec<Div>, Vec<String>) = match store.group() {
-            Some(group) => (
+        let folds: Folds = store.kept(FOLDS).unwrap_or_default();
+        let start_folded = settings::get(cx).helpers == Helpers::Folded;
+        let is_folded = |s: &Session| folds.get(&s.key()).copied().unwrap_or(start_folded);
+        let is_pinned = |s: &Session| store.terminals().is_some_and(|core| core.pinned(s.id()));
+        let (cards, offline): (Vec<Div>, Vec<String>) = match store.group().zip(store.project()) {
+            Some((group, data)) => (
                 self.rows
                     .follow(
                         store.session().filter(|_| state.note.is_empty()).map(Session::key),
-                        agent_tree(agents, &self.folded, self.show_finished)
+                        agent_tree(&data.agents, is_pinned, is_folded)
                             .into_iter()
                             .map(|row| (row.card.session.key(), row)),
                         cx,
@@ -309,7 +280,7 @@ impl Render for Agents {
             .p(scaled(PANEL_INSET))
             .gap(scaled(CARD_STACK_GAP))
             .overflow_y_scroll()
-            .when(cards.is_empty() && finished == 0, |el| {
+            .when(cards.is_empty(), |el| {
                 el.child(
                     div()
                         .text_size(scaled(BODY))
@@ -318,7 +289,6 @@ impl Render for Agents {
                 )
             })
             .children(cards)
-            .when(finished > 0, |el| el.child(self.finished_line(finished, cx)))
             .children(offline.into_iter().map(|note| {
                 div()
                     .px(scaled(CARD_INSET_X))

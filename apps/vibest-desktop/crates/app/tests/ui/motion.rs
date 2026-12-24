@@ -163,7 +163,6 @@ fn an_agent_comes_and_goes_in_its_place_and_is_there_at_once_after_a_reconnect(c
     click(cx, window, format!("project-{}", group.key));
     click(cx, window, tab(top));
     click(cx, window, "tab-agents");
-    click(cx, window, "agents-finished");
     cx.update(|cx| cx.set_reduce_motion(false));
     frame(cx, window);
     let card = format!("agent-{}", agent.key());

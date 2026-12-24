@@ -32,6 +32,14 @@ pub enum Marks {
     Letter,
 }
 
+/// How the agents under an agent start in the list of Agents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Helpers {
+    Show,
+    Folded,
+}
+
 /// Which Option keys are Alt for the programs in a terminal; the others type characters. Auto is On for a US keyboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -88,6 +96,7 @@ pub struct Settings {
     pub terminal_cell_width: f64,
     pub terminal_scroll_speed: f64,
     pub project_marks: Marks,
+    pub helpers: Helpers,
     pub option_key: OptionKey,
     pub sounds: bool,
     /// A sound of macOS by name, or a file; so is the next.
@@ -120,6 +129,7 @@ impl Default for Settings {
             terminal_cell_width: 1.,
             terminal_scroll_speed: 1.,
             project_marks: Marks::Letter,
+            helpers: Helpers::Show,
             option_key: OptionKey::On,
             sounds: true,
             sound_needs_you: "Ping".into(),

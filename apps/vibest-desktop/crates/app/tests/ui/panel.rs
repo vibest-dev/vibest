@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use vibest_desktop::exec::{Command, Exec, Output};
 use vibest_desktop::fake::FakeVibestd;
 use vibest_desktop::live::Snapshot;
+use vibest_desktop::settings::{self, Helpers};
 use vibest_desktop::store::Store;
 use vibest_desktop::ui::overlay::peek;
 use vibest_state::groups::group_agents;
@@ -301,7 +302,6 @@ fn an_agents_card_opens_its_session_and_its_issue_leads_to_issues(cx: &mut TestA
     click(cx, window, format!("project-{}", group.key));
     click(cx, window, tab(top));
     click(cx, window, "tab-agents");
-    click(cx, window, "agents-finished");
     click(cx, window, format!("agent-issue-{}-{issue_id}", agent.key()));
     cx.read(|cx| assert!(store.read(cx).shows(PanelTab::Issues)));
     click(cx, window, "tab-agents");
@@ -400,8 +400,6 @@ fn agents_lists_those_under_the_open_conversation(cx: &mut TestAppContext) {
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click("tab-agents", cx);
-        window.render_frame(cx);
-        window.click("agents-finished", cx);
         for top in &group.tops {
             window.render_frame(cx);
             window.click(tab(top), cx);
@@ -456,8 +454,8 @@ fn open_helpers(
 #[gpui_kit::test]
 fn agents_stand_under_the_one_that_started_them(cx: &mut TestAppContext) {
     let snapshot = helpers_of_helpers();
-    let [helper, asks, finished] = ["Helper A", "Helper D", "Reviewer"].map(|title| titled(&snapshot, title));
-    let (window, _) = open_helpers(cx, &with_screens(&snapshot), snapshot);
+    let [helper, asks, reviewer] = ["Helper A", "Helper D", "Reviewer"].map(|title| titled(&snapshot, title));
+    let (window, store) = open_helpers(cx, &with_screens(&snapshot), snapshot);
     let left = |cx: &mut TestAppContext, agent: &Session| {
         frame(cx, window);
         cx.update_window(window.into(), |_, window, _| {
@@ -467,14 +465,15 @@ fn agents_stand_under_the_one_that_started_them(cx: &mut TestAppContext) {
         .unwrap()
     };
     assert!(left(cx, &helper).unwrap() < left(cx, &asks).unwrap());
-    assert_eq!(left(cx, &finished), None);
-    click(cx, window, "agents-finished");
-    assert_eq!(left(cx, &finished), left(cx, &helper));
-    click(cx, window, format!("agent-fold-{}", helper.key()));
+    assert_eq!(left(cx, &reviewer), left(cx, &helper));
+    // They start folded when the settings say so, until the person opens one, which is kept for the next start.
+    cx.update(|cx| settings::change(cx, |settings| settings.helpers = Helpers::Folded));
     assert_eq!(left(cx, &asks), None);
     assert!(left(cx, &helper).is_some());
     click(cx, window, format!("agent-fold-{}", helper.key()));
     assert!(left(cx, &asks).is_some());
+    let kept = store.read_with(cx, |store, _| store.saved()["agentFolds"].clone());
+    assert_eq!(kept, json!({ (helper.key()): false }));
 }
 
 #[gpui_kit::test]

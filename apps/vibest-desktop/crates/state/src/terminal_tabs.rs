@@ -13,6 +13,8 @@ use crate::project_tabs::LiveTerminal;
 const RUNTIME: (&str, &str) = ("vibest.runtime", "hc");
 const PROJECT: &str = "vibest.project";
 const SESSION: &str = "vibest.session";
+/// The person pinned the agent in the terminal, here or in herdr-app.
+const PINNED: &str = "herdr.pinned";
 /// Shows the terminal in herdr-app, in the space Vibest's layout has for the project.
 const SPACE: &str = "herdr.space";
 
@@ -164,6 +166,13 @@ impl CoreTerminals {
                 })
             })
             .collect()
+    }
+
+    /// Whether the agent of this session is pinned.
+    pub fn pinned(&self, session_id: &str) -> bool {
+        let of_session = |record: &&Record| record.label(SESSION) == Some(session_id);
+        let mut records = self.records.values().filter(of_session);
+        records.any(|record| record.label(PINNED).is_some_and(|pinned| !pinned.is_empty()))
     }
 
     /// The program in a terminal that is not its shell: closing the terminal ends it.

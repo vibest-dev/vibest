@@ -99,9 +99,9 @@ upstream and from the main branch, and what is changed, read again every ten sec
 open the sessions that wait for you. Notes shows the project's `notes.md`, read again each time the page is shown, or
 that there is none.
 
-Agents shows the agents under the open conversation, each under the one that started it, the newest first. The chevron on
-a card folds those under it away; the card then says how many they are, and how many of them need you. "Show finished"
-under the list adds the quiet ones, which show without it while an agent under them is not finished. A card opens its
+Agents shows the agents under the open conversation, each under the one that started it: the pinned ones first, then the
+newest. The chevron on a card folds those under it away; the card then says how many they are, and how many of them need
+you. A fold stays as you left it, after a restart too, and the settings say how the others start. A card opens its
 session, over the page, and an issue on it leads to Issues.
 
 Issues shows the project's issues by status, on a board or in a list; a click on a heading folds it. The search marks its
@@ -151,7 +151,8 @@ A page each for the look, the keyboard, the alerts and the machines. A change sh
 restart. The files are in `desktop` in the vibest home, are read again when you change them, and hold only what differs
 from the usual:
 
-- `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks and sounds.
+- `settings.json`: colour mode, themes, single colours, zoom, fonts, the terminal, project marks, how helpers start in
+  Agents, and sounds.
 - `keys.json`: the command of a key, such as `"cmd-j": "sidebar.toggle"`; `"terminal"` gives a key back to the program
   in the terminal.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.

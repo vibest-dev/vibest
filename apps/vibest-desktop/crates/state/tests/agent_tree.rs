@@ -1,5 +1,5 @@
 use serde_json::json;
-use vibest_state::agent_tree::{agent_tree, finished_agents};
+use vibest_state::agent_tree::agent_tree;
 use vibest_state::focus::AgentCard;
 use vibest_state::model::{AgentStatus, Session};
 
@@ -31,7 +31,7 @@ fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
     }
 }
 
-/// 1 started 4 and 2, and 2 started 3, which waits for the person. 4 and 2 are finished.
+/// 1 started 4 and 2, and 2 started 3, which waits for the person.
 fn agents() -> [AgentCard; 4] {
     [
         agent(1, None, AgentStatus::Working),
@@ -42,10 +42,9 @@ fn agents() -> [AgentCard; 4] {
 }
 
 /// The rows, each as its agent, its depth, how many are under it and how many of those wait.
-fn shown(folded: &[u8], show_finished: bool) -> Vec<(u8, usize, usize, usize)> {
-    let agents = agents();
-    let folded = folded.iter().map(|number| format!("{HERE}:{}", id(*number))).collect();
-    let rows = agent_tree(&agents, &folded, show_finished);
+fn shown(pinned: &[u8], folded: &[u8]) -> Vec<(u8, usize, usize, usize)> {
+    let is_in = |numbers: &[u8], session: &Session| numbers.iter().any(|number| id(*number) == session.id());
+    let rows = agent_tree(&agents(), |s| is_in(pinned, s), |s| is_in(folded, s));
     let number = |session: &Session| (1..=4).find(|number| id(*number) == session.id()).unwrap();
     rows.iter()
         .map(|row| (number(&row.card.session), row.depth, row.under, row.waiting))
@@ -55,19 +54,21 @@ fn shown(folded: &[u8], show_finished: bool) -> Vec<(u8, usize, usize, usize)> {
 #[test]
 fn an_agent_stands_under_the_one_that_started_it_in_the_order_of_the_list() {
     assert_eq!(
-        shown(&[], true),
+        shown(&[], &[]),
         [(1, 0, 3, 1), (4, 1, 0, 0), (2, 1, 1, 1), (3, 2, 0, 0)]
     );
 }
 
 #[test]
-fn a_finished_agent_shows_while_one_under_it_is_not() {
-    assert_eq!(finished_agents(&agents()), 1);
-    assert_eq!(shown(&[], false), [(1, 0, 2, 1), (2, 1, 1, 1), (3, 2, 0, 0)]);
+fn a_pinned_agent_comes_first_in_its_level() {
+    assert_eq!(
+        shown(&[2], &[]),
+        [(1, 0, 3, 1), (2, 1, 1, 1), (3, 2, 0, 0), (4, 1, 0, 0)]
+    );
 }
 
 #[test]
 fn a_folded_agent_counts_those_under_it_and_the_ones_that_wait() {
-    assert_eq!(shown(&[2], false), [(1, 0, 2, 1), (2, 1, 1, 1)]);
-    assert_eq!(shown(&[2, 1], false), [(1, 0, 2, 1)]);
+    assert_eq!(shown(&[], &[2]), [(1, 0, 3, 1), (4, 1, 0, 0), (2, 1, 1, 1)]);
+    assert_eq!(shown(&[], &[2, 1]), [(1, 0, 3, 1)]);
 }
