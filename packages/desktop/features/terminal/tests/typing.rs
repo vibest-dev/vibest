@@ -1,5 +1,7 @@
 //! A person types into a window with one terminal, and the core gets what they typed.
 #![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
     clippy::disallowed_methods,
     clippy::disallowed_types,
     reason = "the test is the other end of the socket"

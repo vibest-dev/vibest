@@ -3,7 +3,7 @@
 //!
 //! The first terminal has the left half. `--option none|left|right|both` says which Option key is Alt, which Cmd-1 to
 //! Cmd-4 change; `--contrast`, `--opacity` and `--window 1200x760` take numbers; `--rtl` draws Hebrew and Arabic from
-//! the right, and `--glass` shows what is behind the window at its edge. Cmd-D opens a question.
+//! the right, `--ligatures` joins letters, and `--glass` shows what is behind the window at its edge. Cmd-D opens a question.
 
 #![allow(
     clippy::disallowed_methods,
@@ -15,7 +15,7 @@ mod fonts;
 
 use rune::{AppSpec, Cx, El, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
 use rune_kit::KitCx as _;
-use vibest_feature_terminal::{Settings, on_ime, on_window_focus, open, ready, register, set, view};
+use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::{App, Builder, Command, Slot};
 use vibest_terminal::cores::Cores;
 use vibest_terminal::session::Terminal;
@@ -73,6 +73,10 @@ fn after(name: &str) -> Option<&'static str> {
     args.get(at + 1).map(String::as_str)
 }
 
+fn has(name: &str) -> bool {
+    rune::extra_args().iter().any(|arg| arg == name)
+}
+
 fn number(name: &str) -> Option<f32> {
     after(name)?.parse().ok()
 }
@@ -84,14 +88,19 @@ fn settings() -> Settings {
         option_as_alt: option.map_or(usual.option_as_alt, |(_, _, option)| *option),
         minimum_contrast: number("--contrast").unwrap_or(usual.minimum_contrast),
         opacity: number("--opacity").unwrap_or(usual.opacity),
-        right_to_left: rune::extra_args().iter().any(|arg| arg == "--rtl"),
+        right_to_left: has("--rtl"),
+        font: Font {
+            ligatures: has("--ligatures"),
+            ..usual.font
+        },
         ..usual
     }
 }
 
 fn page(app: &App, cx: &mut Cx<App>) -> El {
     look::wear(app, cx, |cx| {
-        let p = cx.kit().ext::<Palette>();
+        let k = cx.kit();
+        let p = k.ext::<Palette>();
         let (width, height) = cx.window_size();
         let window = &app[&WINDOW];
         let beside = window.panes.len().saturating_sub(1);
@@ -124,7 +133,7 @@ fn main() {
     while let Some(word) = words.next() {
         match word.as_str() {
             "--glass" => app[&WINDOW].glass = true,
-            "--rtl" => {}
+            "--rtl" | "--ligatures" => {}
             option if option.starts_with("--") => {
                 words.next();
             }

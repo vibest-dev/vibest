@@ -43,7 +43,8 @@ fn play(app: &mut App, output: &str) {
     }
     app[&TERMINALS].keyboard = Some("story".into());
     show(app, |app, cx, _| {
-        let p = cx.kit().ext::<Palette>();
+        let k = cx.kit();
+        let p = k.ext::<Palette>();
         let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
         page.child(view(app, cx, "story", (760.0, 480.0)))
     });
