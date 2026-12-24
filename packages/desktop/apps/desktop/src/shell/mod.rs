@@ -106,7 +106,8 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             match event {
                 Event::Failed { title, refusal } => messages::failed(app, title, refusal.to_string(), tx),
                 Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
-                Event::TerminalOpened | Event::CoreAnswers | Event::LinkOpened => {}
+                Event::LinkOpened => vibest_feature_panes::close_look(app),
+                Event::TerminalOpened | Event::CoreAnswers => {}
             }
         }
     }
