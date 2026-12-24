@@ -11,7 +11,7 @@ use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::panel_child;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::look::COVER;
+use vibest_ui::look::FRAME_COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
 use vibest_ui::style::{EDGE, GAP};
 use vibest_ui::theme::Palette;
@@ -51,7 +51,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(page(app, cx, window));
     let chrome = match cx.system_reduced_transparency() {
         true => p.chrome,
-        false => p.chrome.alpha(COVER),
+        false => p.chrome.alpha(FRAME_COVER),
     };
     row()
         .w_full()
