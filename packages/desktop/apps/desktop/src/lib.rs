@@ -32,6 +32,7 @@ const PARTS: &[fn(&mut Builder)] = &[
     shell::register,
     menu_bar::register,
     terminal::register,
+    terminal::panes::register,
 ];
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
@@ -67,7 +68,7 @@ pub fn run() {
         .on_modifiers(App::modifiers)
         .on_ime(terminal::on_ime)
         .on_focus(terminal::on_window_focus)
-        .settle_ready(Duration::from_secs(5), terminal::ready)
+        .settle_ready(Duration::from_secs(5), terminal::panes::ready)
         .keep_running();
     menu_bar::attach(window.handle());
     window.run();

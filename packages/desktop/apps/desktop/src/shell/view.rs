@@ -83,13 +83,15 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         true => vibest_feature_project::tabs(app, cx, first),
         false => first,
     };
+    let first = first.key("main-bar");
+    let conversation = |cx: &mut Cx<App>, bar: El| vibest_feature_panes::view(app, cx, bar).key("conversation");
     let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
     let main = match (store.page(), store.project().and(Some(mode))) {
         (Page::Attention | Page::Automation | Page::Settings, _) => main.child(first),
         (_, Some(PanelMode::Panel)) => main.child(first).children(panel_page(app, cx)),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => main.child(first).child(vibest_feature_panes::view(app, cx, bar())),
-        _ => main.child(vibest_feature_panes::view(app, cx, first)),
+        (_, Some(PanelMode::Chat)) => main.child(first).child(conversation(cx, bar())),
+        _ => main.child(conversation(cx, first)),
     };
     let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
     if store.project().is_none() || is_full {

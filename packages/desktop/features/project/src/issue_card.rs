@@ -19,7 +19,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
-use crate::issues::{ISSUES, Issues, MenuOf, key, save_title, status_menu};
+use crate::issues::{ISSUES, Issues, MenuOf, TITLE, key, save_title, status_menu};
 use crate::{HEADING_HEIGHT, TAG_INSET_X, open_session};
 
 /// How high a card is at least, with and without a line under its title.
@@ -67,7 +67,12 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
     let chips = (edited.is_none() && !row_of.chips.is_empty()).then(|| {
         let chips = row_of.chips.iter().enumerate();
         let chips = chips.map(|(at, link)| chip(format!("issue-chip-{issue_id}-{at}"), link, current, p));
-        row().min_w(0.0).flex_wrap().gap(INLINE_GAP_TIGHT).children(chips)
+        row()
+            .key("issue-chips")
+            .min_w(0.0)
+            .flex_wrap()
+            .gap(INLINE_GAP_TIGHT)
+            .children(chips)
     });
     let (below, beside) = match is_board {
         true => (chips, None),
@@ -89,10 +94,9 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
                 }
                 is_escape
             })
-            .autofocus()
             .select_all_on_focus(true)
             .build(k)
-            .key("issue-title"),
+            .key(TITLE),
         None => {
             let tone = if is_closed { p.muted } else { p.foreground };
             let title = highlighted(&row_of.title, current, p).font(BODY).color(tone);

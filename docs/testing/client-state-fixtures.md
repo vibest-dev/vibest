@@ -1,7 +1,7 @@
 # Client state fixtures
 
 The web client and herdr-app read vibestd through `@vibest/state`; the desktop client reads it through its Rust port,
-`apps/vibest-desktop/crates/state`. Shared fixtures in `packages/state/fixtures/*.json` keep both computing the same
+`packages/desktop/crates/state`. Shared fixtures in `packages/state/fixtures/*.json` keep both computing the same
 thing.
 
 - **What a fixture holds.** A `description`, a sequence of wire `steps` (an `environment.list` inventory, an
@@ -22,9 +22,9 @@ thing.
   key. The cases are in `packages/state/script/logic/<module>.ts`, written and checked by the same script and test.
   Add a case when a rule a person sees has none, not for every branch.
 - **What fails.** `packages/state/test/fixtures.test.ts` fails when a committed fixture differs from what the TypeScript
-  code computes, so a behaviour change rewrites the fixture in the same change. `cargo test` in
-  `apps/vibest-desktop` (the CI `desktop` job) fails when the Rust port computes anything else, so the port changes in
-  the same change too. A logic module's cases are played by `crates/state/tests/logic/<module>.rs`.
+  code computes, so a behaviour change rewrites the fixture in the same change. `cargo test` in `packages/desktop` (the
+  `rune` job of `desktop-rune.yml`) fails when the Rust port computes anything else, so the port changes in the same
+  change too. A logic module's cases are played by `crates/state/tests/logic/<module>.rs`.
 - **What stays in vitest.** Fixtures cover projections a person sees. Tests of single functions (`groupKey`,
   `mainSession`, `agentTree`, `extraLinks`, `mergeIssues`), of herdr-app's published view and of properties
   checked over many inputs stay in `packages/state/test`.

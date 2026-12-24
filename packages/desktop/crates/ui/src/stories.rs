@@ -11,10 +11,9 @@ use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
 
 use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
-use crate::dialog;
+use crate::choose::{Choice, choose};
 use crate::feedback::copy_button;
-use crate::icons;
-use crate::messages::{Kind, MESSAGES, Message};
+use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
     card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, pane, pill, section_label,
     solid, status_icon, status_word,
@@ -24,6 +23,7 @@ use crate::style::{
     ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
+use crate::{dialog, icons};
 
 /// A page of a story. What it opens over the page, such as a menu, goes to the list.
 pub type Page = fn(&App, &mut Cx<App>, &mut Vec<El>) -> El;
@@ -97,6 +97,18 @@ pub const STORIES: &[Story] = &[
     ("rename", |app| {
         show(app, list);
         dialog::rename(app, "Rename tab", "Window frame", |_, _, _| {});
+    }),
+    ("choose", |app| {
+        show(app, list);
+        let row = |name: &'static str| {
+            Choice::new(name, move |app, tx| {
+                messages::done(app, format!("{name} was chosen"), tx)
+            })
+            .lead(|k| icon(&icons::TERMINAL, CHROME_ICON).color(k.ext::<Palette>().muted))
+        };
+        let groups = [("This machine", ["Terminal", "Pi"]), ("mac-mini", ["Shell", "Claude"])];
+        let groups = groups.map(|(machine, rows)| (machine.to_string(), Vec::from(rows.map(row))));
+        choose(app, "Open a terminal or an agent beside this pane", Vec::from(groups));
     }),
 ];
 

@@ -17,7 +17,6 @@ use crate::drag_paths::DraggedPaths;
 use crate::files::Sent;
 use crate::hc::{Stream, Unclaimed};
 use crate::keys::{Key, Mods};
-use crate::links::Resolved;
 use crate::place::Place;
 use crate::pointer::{At, Button, Scroll, Turn};
 use crate::publish::{Handoff, monotonic_ns};
@@ -92,16 +91,16 @@ pub enum Event {
     Title(String),
     /// Text for the clipboard.
     Clipboard(String),
-    /// The person followed a link.
-    Open(Resolved),
+    /// The person followed a web address, or another one the system opens.
+    Url(String),
+    /// The person followed a path or a `file:` address: the link as it is written, with its line.
+    File(String),
     /// The person followed the address of another terminal.
     Terminal(String),
     Notice {
         title: String,
         body: String,
     },
-    /// The program is over.
-    Ended,
 }
 
 /// The settings a terminal works with.
@@ -311,6 +310,15 @@ impl Terminal {
     /// doesn't count as read, so the worker publishes no new one for it.
     pub fn peek(&self) -> Arc<Screen> {
         lock(&self.shared.screen).clone()
+    }
+
+    /// The screen after everything the terminal was told so far, for pictures and tests.
+    pub fn settled(&self) -> Arc<Screen> {
+        let (shown, wait) = mpsc::channel();
+        if self.queue.send(Message::Show(shown)).is_ok() {
+            wait.recv().ok();
+        }
+        self.peek()
     }
 
     /// Changes with every new screen, without reading it.

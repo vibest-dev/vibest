@@ -52,7 +52,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let problem = data.problem.as_ref();
     let headline = waits_for_you(focus.status).then(|| {
         let headline = text(focus.headline.as_str()).font(BODY_MEDIUM).color(p.foreground);
-        headline.wrap().w_full()
+        headline.wrap().w_full().key("overview-headline")
     });
     let page = col()
         .key("overview")
@@ -60,7 +60,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .padding(PANEL_INSET)
         .gap(SECTION_GAP)
         .child(context_section(app, data, disconnected, &p))
-        .children(problem.map(|problem| text(problem.as_str()).font(META).color(p.muted).wrap().w_full()))
+        .children(problem.map(|problem| {
+            let problem = text(problem.as_str()).font(META).color(p.muted);
+            problem.wrap().w_full().key("overview-problem")
+        }))
         .children(headline)
         .children(focus_section("Waiting for you", p.blocked, cards(&focus.needs_you)))
         .children(focus_section("Ready to review", p.done, cards(&focus.to_review)))
@@ -96,6 +99,7 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
     let branch = work.map_or(pending, |work| branch_label(&work.status));
     let folder = short_folder(directory, root);
     raised(col(), p)
+        .key("overview-context")
         .w_full()
         .padding(CARD_PART_GAP)
         .child(detail_row("machine", glyph, machine, vec![], p))
@@ -208,6 +212,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
     });
     let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(META).color(p.dim));
     row()
+        .key("overview-elsewhere")
         .px(CARD_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
