@@ -1,5 +1,5 @@
 import type { Search } from "@vibest/schema/search"
-import { Context, Effect, Layer } from "effect"
+import { Array as Arr, Context, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 export * as SearchStore from "./store.ts"
@@ -113,9 +113,15 @@ export const make = Effect.gen(function* () {
               AND id >= (SELECT min(id) FROM said WHERE session_id = ${sessionId} AND message_id = ${from})`
 
       yield* sql`DELETE FROM said WHERE ${replaced}`.pipe(
-        Effect.andThen(sql`INSERT INTO said (session_id, message_id, said_by, said_at, text)
-          SELECT ${sessionId}, value ->> 'messageId', value ->> 'saidBy', value ->> 'saidAt', value ->> 'text'
-          FROM json_each(${JSON.stringify(said)}) ORDER BY key`),
+        Effect.andThen(
+          Effect.forEach(
+            Arr.chunksOf(said, BATCH),
+            (some) => sql`INSERT INTO said (session_id, message_id, said_by, said_at, text)
+              SELECT ${sessionId}, value ->> 'messageId', value ->> 'saidBy', value ->> 'saidAt', value ->> 'text'
+              FROM json_each(${JSON.stringify(some)}) ORDER BY key`,
+            { discard: true },
+          ),
+        ),
         Effect.andThen(sql`INSERT INTO record (session_id, stamp, turn, turn_at)
           VALUES (${sessionId}, ${stamp}, ${turn}, ${turnAt})
           ON CONFLICT (session_id) DO UPDATE SET stamp = excluded.stamp, turn = excluded.turn, turn_at = excluded.turn_at`),
