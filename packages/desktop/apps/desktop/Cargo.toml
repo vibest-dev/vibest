@@ -7,6 +7,14 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[package.metadata.rune.bundle]
+name = "Vibest"
+id = "dev.vibest.desktop"
+icon = "assets/vibest.icns"
+category = "public.app-category.developer-tools"
+min_macos = "13.0"
+formats = ["app", "app-zip"]
+
 [dependencies]
 serde_json.workspace = true
 vibest-client.workspace = true
@@ -38,8 +46,6 @@ features = [
   "ico",
   "jpeg",
   "keys-overlay",
-  "metal-backend",
-  "metal-wgsl-compiler",
   "native-file-dialog",
   "png",
   "svg",
@@ -49,6 +55,9 @@ features = [
   "tt-hinting",
   "webp",
 ]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler"] }
 
 [lints]
 workspace = true
