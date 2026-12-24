@@ -71,8 +71,16 @@ impl Default for Worn {
 impl Worn {
     fn new(look: Look) -> Self {
         let theme = |cover| {
-            let (light, dark) = (look.light.clone(), look.dark.clone());
-            KitTheme::new(move |env| kit(if env.dark { &dark } else { &light }, cover))
+            let (mode, light, dark) = (look.mode, look.light.clone(), look.dark.clone());
+            // The mode of a window is for its frame alone: env.dark stays what the system has.
+            KitTheme::new(move |env| {
+                let is_dark = match mode {
+                    ColorScheme::System => env.dark,
+                    ColorScheme::Light => false,
+                    ColorScheme::Dark => true,
+                };
+                kit(if is_dark { &dark } else { &light }, cover)
+            })
         };
         Self {
             glass: theme(COVER),
