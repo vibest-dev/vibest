@@ -109,8 +109,9 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
 }
 
 /// The person chose the pane with this key: its terminal takes the keyboard.
-pub fn choose(app: &mut App, key: &str) {
+pub fn choose(app: &mut App, key: &str, tx: &mut Tx) {
     app[&PANES].chosen = Some(key.to_owned());
+    give_keyboard(app, tx);
 }
 
 /// The number the store knows a pane by.

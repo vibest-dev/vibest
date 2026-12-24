@@ -36,8 +36,9 @@ use tab_menu::Stopping;
 pub struct Terminals {
     /// What a pane shows in a place of this size: its terminal, or the last screen and what helps.
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
-    /// Gives the keyboard to the terminal of a pane, as soon as it is drawn.
-    pub choose: fn(&mut App, &str),
+    /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
+    /// in the same frame asks for its field after it, and the last one gets it.
+    pub choose: fn(&mut App, &str, &mut Tx),
 }
 
 /// What the open menu is of.
@@ -166,7 +167,7 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
     if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
     } else if let Some((terminals, pane)) = app[&PANES].terminals.zip(typed_into(app)) {
-        (terminals.choose)(app, &pane);
+        (terminals.choose)(app, &pane, tx);
     }
 }
 
