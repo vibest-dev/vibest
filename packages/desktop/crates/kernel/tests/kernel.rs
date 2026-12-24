@@ -74,7 +74,10 @@ fn open(person: &[(&str, Value)]) -> (Runtime<App>, Vec<String>) {
 fn press(window: &mut Runtime<App>, key: Key, cmd: bool) {
     window.key(KeyEvent {
         key,
-        mods: Mods { logo: cmd, ..Mods::NONE },
+        mods: Mods {
+            logo: cmd,
+            ..Mods::NONE
+        },
     });
     window.frame(0.);
 }
