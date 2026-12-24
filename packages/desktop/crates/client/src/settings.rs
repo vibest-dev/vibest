@@ -8,12 +8,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-
-use crate::theme;
-
-/// The fonts that come with the app: of the interface and of a terminal.
-pub const SANS: &str = "Geist";
-pub const MONO: &str = "Geist Mono";
+use vibest_ui::look::{MONO, SANS};
+use vibest_ui::theme;
 
 /// The themes that come with the app.
 pub const LIGHT: &str = "vibest-light";

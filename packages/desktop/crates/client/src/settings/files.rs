@@ -12,9 +12,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{Value, json};
 use vibest_kernel::Slot;
 use vibest_kernel::keys::Keys;
+use vibest_ui::theme::{self, BUNDLED, Palette};
 
 use super::{DARK, LIGHT, Settings, ThemeName, first_zoom, next_zoom};
-use crate::theme::{self, Palette};
 use crate::watch_files::Watch;
 use crate::work::{Work, blocking};
 
@@ -23,12 +23,6 @@ const KEYS: &str = "keys.json";
 /// Where the person's keys are after [`Files::reset_keys`].
 const OLD_KEYS: &str = "keys.old.json";
 const THEMES: &str = "themes";
-/// The themes that come with the app beside its own two, written like a person's.
-const BUNDLED: [(&str, &str); 3] = [
-    ("ink", include_str!("../../assets/themes/ink.json")),
-    ("moss", include_str!("../../assets/themes/moss.json")),
-    ("atom-one-dark", include_str!("../../assets/themes/atom-one-dark.json")),
-];
 
 /// Where the app keeps them: `app[&FILES]`. apps/desktop puts them there at the start.
 pub static FILES: Slot<Files> = Slot::new();
@@ -61,8 +55,8 @@ impl Files {
             settings: Settings::default(),
             keys: Keys::new(),
             themes: vec![],
-            light: theme::LIGHT,
-            dark: theme::DARK,
+            light: theme::LIGHT.clone(),
+            dark: theme::DARK.clone(),
             mistakes: BTreeMap::new(),
             wrong_keys: vec![],
             changed: Arc::default(),
@@ -152,8 +146,12 @@ impl Files {
         let dark = palette(self.settings.theme.dark(), &theme::DARK);
         let why = [&light, &dark].into_iter().find_map(|palette| palette.as_ref().err());
         self.mistake(THEMES, why.cloned());
-        self.light = light.unwrap_or(self.light);
-        self.dark = dark.unwrap_or(self.dark);
+        if let Ok(light) = light {
+            self.light = light;
+        }
+        if let Ok(dark) = dark {
+            self.dark = dark;
+        }
     }
 
     /// Changes the settings and their file.
@@ -256,10 +254,8 @@ impl Files {
 
     /// Those of them that are light or dark, as what is shown now.
     pub fn themes_like(&self, shown: &Palette) -> Vec<String> {
-        let is_dark = |palette: &Palette| {
-            let [red, green, blue, _] = palette.background.0.to_be_bytes().map(u32::from);
-            red + green + blue < 3 * 128
-        };
+        // A grey halfway between black and white has this luminance.
+        let is_dark = |palette: &Palette| palette.background.luminance() < 0.2;
         let mut themes = self.themes();
         themes.retain(|name| {
             let palette = palette(self.folder.as_deref(), name, shown, &self.settings);
@@ -310,8 +306,8 @@ fn theme_files(folder: Option<&Path>) -> Vec<String> {
 /// The colours of a theme over those of the mode it is used in, and the person's single colours over both.
 fn palette(folder: Option<&Path>, name: &str, mode: &Palette, settings: &Settings) -> Result<Palette, String> {
     let theme = match name {
-        LIGHT => theme::LIGHT,
-        DARK => theme::DARK,
+        LIGHT => theme::LIGHT.clone(),
+        DARK => theme::DARK.clone(),
         name => {
             let text = match BUNDLED.iter().find(|(bundled, _)| *bundled == name) {
                 Some((_, text)) => Ok(text.to_string()),

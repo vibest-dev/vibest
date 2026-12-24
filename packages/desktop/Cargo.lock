@@ -2248,6 +2248,7 @@ dependencies = [
  "vibest-kernel",
  "vibest-state",
  "vibest-terminal",
+ "vibest-ui",
 ]
 
 [[package]]

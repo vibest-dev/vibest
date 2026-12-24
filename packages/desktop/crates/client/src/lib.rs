@@ -26,7 +26,7 @@
 //! - [`folder::Folder`] for Files, [`changes::read`] and [`github::GitHub`] read for the pages of the panel, and
 //!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
-//! - [`saved::Keeper`] keeps state.json. [`theme`]: the palettes that come with the app. [`a2ui`]: the forms of Attention.
+//! - [`saved::Keeper`] keeps state.json. [`a2ui`]: the forms of Attention.
 #![allow(
     clippy::disallowed_methods,
     clippy::disallowed_types,
@@ -49,6 +49,5 @@ pub mod sound;
 pub mod ssh_hosts;
 pub mod start;
 pub mod store;
-pub mod theme;
 pub mod watch_files;
 pub mod work;

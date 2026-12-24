@@ -19,9 +19,7 @@ vibest-api.workspace = true
 vibest-kernel.workspace = true
 vibest-state.workspace = true
 vibest-terminal.workspace = true
-
-[build-dependencies]
-serde_json.workspace = true
+vibest-ui.workspace = true
 
 [lints]
 workspace = true
