@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod apps;
+pub mod choose;
 pub mod dialog;
 pub mod feedback;
 pub mod icons;
@@ -15,6 +17,7 @@ pub mod parts;
 pub mod stories;
 pub mod style;
 pub mod theme;
+pub mod tile;
 
 use vibest_kernel::{Builder, Layer};
 
@@ -22,9 +25,13 @@ use vibest_kernel::{Builder, Layer};
 pub fn register(app: &mut Builder) {
     app.slot(&look::LOOK)
         .slot(&dialog::ASKED)
+        .slot(&choose::CHOOSING)
         .slot(&messages::MESSAGES)
         .slot(&feedback::COPIED)
         .slot(&stories::SHOWN)
+        .slot(&tile::PICTURES)
+        .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))
+        .layer(Layer::Dialog, choose::draw)
         .layer(Layer::Dialog, dialog::draw)
         .layer(Layer::Message, messages::draw)
         .on_poll(messages::poll)

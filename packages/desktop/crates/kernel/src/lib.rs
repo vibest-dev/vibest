@@ -15,7 +15,7 @@ mod slots;
 use std::ops::{Index, IndexMut};
 use std::rc::Rc;
 
-use rune::{Cx, El, Tracked, Tx, Waker};
+use rune::{Cx, El, Mods, Tracked, Tx, Waker};
 
 pub use commands::{Args, Command, Family};
 pub use slots::Slot;
@@ -25,6 +25,8 @@ use slots::StateSlots;
 /// and keeps the keyboard through `El::modal`, a menu through `El::on_escape`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Layer {
+    /// A page of its own over the page, under the questions it asks.
+    Sheet,
     Dialog,
     Switcher,
     Menu,
@@ -41,6 +43,9 @@ pub type Poll = fn(&mut App, f64, &mut Tx) -> bool;
 /// Runs once, when the window opens. The waker asks for a frame from any thread.
 pub type Start = fn(&mut App, Waker);
 
+/// Runs each time the person holds or lets go of a modifier key, whatever has the keyboard.
+pub type Modifiers = fn(&mut App, Mods, &mut Tx);
+
 #[derive(Default)]
 struct Parts {
     commands: Vec<Command>,
@@ -48,6 +53,7 @@ struct Parts {
     layers: Vec<(Layer, Draw)>,
     starts: Vec<Start>,
     polls: Vec<Poll>,
+    modifiers: Vec<Modifiers>,
 }
 
 /// What the parts of the app add themselves to.
@@ -90,6 +96,11 @@ impl Builder {
         self.parts.polls.push(poll);
         self
     }
+
+    pub fn on_modifiers(&mut self, hear: Modifiers) -> &mut Self {
+        self.parts.modifiers.push(hear);
+        self
+    }
 }
 
 /// The app: the state of all its parts and what they can do.
@@ -129,6 +140,12 @@ impl App {
             .polls
             .iter()
             .fold(false, |changed, poll| poll(self, now, tx) | changed)
+    }
+
+    pub fn modifiers(&mut self, held: Mods, tx: &mut Tx) {
+        for hear in &self.parts.clone().modifiers {
+            hear(self, held, tx);
+        }
     }
 
     /// Adds a piece of state that has no default, before the window opens.

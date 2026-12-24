@@ -1,0 +1,38 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "answers": {
+    "GET /api/automation": {
+      "data": [
+        {
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "Nightly triage",
+          "projectId": "prj_000000000001FixtureFixture",
+          "actor": {
+            "type": "user"
+          },
+          "trigger": {
+            "type": "cron",
+            "cron": "0 9 * * *"
+          },
+          "timeZone": "Asia/Shanghai",
+          "action": {
+            "type": "prompt",
+            "prompt": "Triage new issues"
+          },
+          "status": "active",
+          "runCount": 0,
+          "failures": 0,
+          "createdAt": 0,
+          "updatedAt": 0,
+          "environmentId": "00000000-0000-4000-8000-000000000001"
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [],
+  "expect": [
+    "first(.elements[] | select(.key == \"attention\") | .rect) as $row | any(.elements[]; .text == \"5\" and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3])",
+    "first(.elements[] | select(.key == \"automation\") | .rect) as $row | any(.elements[]; .text == \"1\" and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3])"
+  ]
+}

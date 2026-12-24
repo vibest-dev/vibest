@@ -1,0 +1,11 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/focus"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"Waiting for you\")", "any(.elements[]; .text == \"Which branch?\")"]
+}

@@ -1,0 +1,56 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "t",
+      "logo": true
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "one"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "project-h/focus"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "t",
+      "logo": true
+    },
+    {
+      "t": 3.1,
+      "type": "type",
+      "text": "two"
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 4.1,
+      "type": "key",
+      "name": "t",
+      "logo": true
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"one\")"]
+}

@@ -23,6 +23,9 @@ const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 /// Every part of the app, in the order in which a list shows their commands.
 const PARTS: &[fn(&mut Builder)] = &[
     vibest_ui::register,
+    vibest_feature_sidebar::register,
+    vibest_feature_project::register,
+    vibest_feature_panes::register,
     shell::register,
     menu_bar::register,
     terminal::register,
@@ -58,7 +61,7 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .modifier_keys()
+        .on_modifiers(App::modifiers)
         .on_ime(terminal::on_ime)
         .on_focus(terminal::on_window_focus)
         .settle_ready(Duration::from_secs(5), terminal::ready)

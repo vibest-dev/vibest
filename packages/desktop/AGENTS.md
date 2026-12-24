@@ -65,13 +65,15 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 ```
 
 - `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
-  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`.
+  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
+  and the cards of harnesses and programs in `apps`.
 - `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
   `danger` is a `Button` with our look.
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.
 - Something was done, or did not work: `messages::done(app, "Branch copied", tx)`, `messages::failed(app, title, why,
   tx)`. One that stays, does something when it is pressed or has buttons is a `Message` for `messages::show`.
-- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`.
+- Before what cannot be undone: `dialog::confirm`. For a name: `dialog::rename`. To choose
+  from a list by typing: `choose::choose`. A page of its own over the page is a `Layer::Sheet`.
 - A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
   `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
 - Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
@@ -153,6 +155,7 @@ shortest.
   wrote.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
+- `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
   substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
 
