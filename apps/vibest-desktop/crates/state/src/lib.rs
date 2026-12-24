@@ -8,6 +8,7 @@
 //! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
 
 pub mod agent_tree;
+pub mod agents;
 pub mod attention;
 pub mod automations;
 pub mod branch;
