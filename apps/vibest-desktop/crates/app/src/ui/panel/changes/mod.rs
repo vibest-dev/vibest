@@ -14,9 +14,9 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, App, AppContext as _, AsyncWindowContext, Context, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Task, WeakEntity, Window, div, px, uniform_list,
+    AnyElement, App, AppContext as _, AsyncWindowContext, ClickEvent, Context, Entity, FontWeight,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Task, WeakEntity, Window, div, px, uniform_list,
 };
 use vibest_api::Target as At;
 use vibest_state::changes::{
@@ -74,6 +74,8 @@ pub struct Changes {
     problem: Option<String>,
     folded: HashSet<GroupKind>,
     open: Option<Selection>,
+    /// The person closed the diff: no other file opens by itself.
+    closed: bool,
     shown: Shown,
     diff: Entity<DiffState>,
     comments: Comments,
@@ -104,6 +106,7 @@ impl Changes {
             problem: None,
             folded: HashSet::new(),
             open: None,
+            closed: false,
             shown: Shown::default(),
             diff: cx.new(|cx| DiffState::new([], cx)),
             comments: Comments::new(&store, window, cx),
@@ -136,6 +139,7 @@ impl Changes {
             self.problem = None;
             self.commit.moved();
             self.open = None;
+            self.closed = false;
             self.show_patch(String::new(), cx);
         }
         if !same || self.following.is_none() {
@@ -190,7 +194,7 @@ impl Changes {
                     return Err("Another branch is on screen now".to_string());
                 }
                 let mut missing = this.reviewed(&read);
-                missing.extend(kept_selection(&read.groups, this.open.as_ref()));
+                missing.extend(this.kept(&read));
                 missing.retain(|file| !patches.contains_key(file));
                 if missing.is_empty() {
                     this.show(read.clone(), &patches, window, cx);
@@ -206,7 +210,7 @@ impl Changes {
     }
 
     fn show(&mut self, read: Read, patches: &HashMap<Selection, String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.open = kept_selection(&read.groups, self.open.as_ref());
+        self.open = self.kept(&read);
         self.read = Some(read);
         self.find_comments(patches, window, cx);
         self.forget_seen(patches, cx);
@@ -216,7 +220,25 @@ impl Changes {
         cx.notify();
     }
 
+    /// The file whose diff shows.
+    fn kept(&self, read: &Read) -> Option<Selection> {
+        kept_selection(&read.groups, self.open.as_ref()).filter(|_| !self.closed)
+    }
+
+    /// Opens a file, or closes the open one.
+    fn toggle(&mut self, selection: Selection, cx: &mut Context<Self>) {
+        self.closed = self.open.as_ref() == Some(&selection);
+        if self.closed {
+            self.open = None;
+            self.loading = None;
+            self.show_patch(String::new(), cx);
+        } else {
+            self.select(selection, cx);
+        }
+    }
+
     fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
+        self.closed = false;
         if self.open.as_ref() != Some(&selection) {
             self.open = Some(selection);
             self.show_patch(String::new(), cx);
@@ -544,7 +566,12 @@ impl Changes {
             .cursor_pointer()
             .when(open, |row| row.bg(color(p.selected)))
             .when(!open, |row| row.hover(move |row| row.bg(hover)))
-            .on_click(cx.listener(move |this, _, _, cx| this.select(selection.clone(), cx)))
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                // The second click of two at once is about the same file.
+                if event.click_count() < 2 {
+                    this.toggle(selection.clone(), cx);
+                }
+            }))
             .child(
                 div()
                     .w(scaled(INLINE_ICON))
@@ -709,7 +736,17 @@ impl Render for Changes {
                 .border_color(color(p.border))
                 .child(list.size_full().p(scaled(EDGE))),
         )
-        .children(file.map(|file| self.open_file(&file, cx)))
+        .child(match file {
+            Some(file) => self.open_file(&file, cx).into_any_element(),
+            None => div()
+                .flex_1()
+                .px(scaled(EDGE + CONTROL_INSET_X))
+                .py(scaled(INLINE_GAP_TIGHT))
+                .text_size(scaled(META))
+                .text_color(color(p.dim))
+                .child("Select a file to see its changes")
+                .into_any_element(),
+        })
         .children(self.comments_bar(cx))
         .children(self.commit_bar(cx))
     }

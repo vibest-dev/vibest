@@ -197,6 +197,10 @@ fn each_group_lists_its_files_and_folds(cx: &mut TestAppContext) {
     until(cx, window, |window| !shows(window, "change-Staged-src/staged.rs"));
     click(cx, window, "change-Unstaged-src/a.rs");
     until(cx, window, |window| !window.find_all("source").is_empty());
+    // A click on the open file closes it, and no other one opens.
+    click(cx, window, "change-Unstaged-src/a.rs");
+    click(cx, window, "changes-refresh");
+    until(cx, window, |window| window.find_all("source").is_empty());
 }
 
 #[gpui_kit::test]
@@ -251,7 +255,6 @@ fn the_comments_go_to_the_agent_in_one_message(cx: &mut TestAppContext) {
     assert!(first[0].ends_with("\nsrc/a.rs, line 1:\n```diff\n fn main() {\n```\nSay what it does.\n"));
 
     // What was sent stays out of the next message until it is edited.
-    click(cx, window, "change-Staged-src/staged.rs");
     comment(cx, window, "Nor here.");
     click(cx, window, "comments-send");
     until(cx, window, |_| sent(&vibestd, &send).len() == 2);
@@ -370,7 +373,6 @@ fn what_is_being_written_is_kept_until_it_is_cancelled(cx: &mut TestAppContext) 
     until(cx, window, |window| shows(window, "comments"));
     assert!(kept(cx, &store).to_string().contains("\"text\":\"Say what\""));
 
-    click(cx, window, "change-Staged-src/staged.rs");
     write(cx, window, "Never mind");
     assert!(kept(cx, &store).to_string().contains("Never mind"));
     click(cx, window, "comment-cancel");
