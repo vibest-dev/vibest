@@ -79,5 +79,11 @@
       "wait_s": 2
     }
   ],
-  "expect": ["any(.elements[]; .focused and ((.key // \"\") | startswith(\"terminal-\")))"]
+  "expect": ["any(.elements[]; .focused and ((.key // \"\") | startswith(\"terminal-\")))"],
+  "terminals": {
+    "t21": "$ ",
+    "t22": "$ ",
+    "t23": "$ ",
+    "t24": "$ "
+  }
 }
