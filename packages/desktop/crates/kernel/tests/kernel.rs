@@ -35,11 +35,13 @@ fn window(app: &mut Builder) {
             takes: &["index"],
             read: |args| args.whole("index").map(select),
         })
-        .layer(Layer::Message, |_, _| Some(el().key("message").size(80., 20.)))
-        .layer(Layer::Dialog, |app, _| {
+        .layer(Layer::Message, |_, _, open| {
+            open.push(el().key("message").size(80., 20.))
+        })
+        .layer(Layer::Dialog, |app, _, open| {
             let close = |app: &mut App| app[&WINDOW].renaming = false;
             let dialog = || el().key("rename").size(80., 30.).modal(true, close);
-            app[&WINDOW].renaming.then(dialog)
+            open.extend(app[&WINDOW].renaming.then(dialog));
         });
 }
 

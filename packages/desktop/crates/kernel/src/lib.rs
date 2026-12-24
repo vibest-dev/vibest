@@ -31,8 +31,9 @@ pub enum Layer {
     Message,
 }
 
-/// Draws something over the page, or nothing while it is closed.
-pub type Draw = fn(&App, &mut Cx<App>) -> Option<El>;
+/// Adds what is open over the page to the list, from the lowest to the highest, as the menus and dialogs of Rune's kit
+/// do.
+pub type Draw = fn(&App, &mut Cx<App>, &mut Vec<El>);
 
 /// Runs at the start of a frame and answers whether it changed anything.
 pub type Poll = fn(&mut App, f64, &mut Tx) -> bool;
@@ -132,11 +133,11 @@ impl App {
 
     /// What is open over the page, from the lowest to the highest.
     pub fn layers(&self, cx: &mut Cx<Self>) -> Vec<El> {
-        self.parts
-            .layers
-            .iter()
-            .filter_map(|(_, draw)| draw(self, cx))
-            .collect()
+        let mut open = vec![];
+        for (_, draw) in &self.parts.layers {
+            draw(self, cx, &mut open);
+        }
+        open
     }
 }
 

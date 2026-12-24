@@ -41,8 +41,9 @@ pub fn register(app: &mut Builder) {
   `app[&TABS]`. Changing a slot draws again what was drawn from it.
 - What a person can have done is a command, once: the palette, the menu bar, the list of shortcuts and the keys all read
   that table. A key whose command cannot run now goes on to the program in the terminal.
-- What is drawn over the page is a layer. A dialog has `El::modal` and a menu `El::on_escape`, so that Rune keeps the
-  keyboard in it, closes it on Escape and gives the keyboard back.
+- What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
+  `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
+  keyboard back.
 - `Builder::on_poll` is for what other threads sent. It answers whether it changed anything.
 
 ## Copied code
