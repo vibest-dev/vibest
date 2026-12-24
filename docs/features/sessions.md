@@ -83,6 +83,35 @@ status with the git state vibestd read last (`{ type: "unknown", error: "git has
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 
+## S92. What a session needs from you
+
+`SessionInfo` carries `needs`, which `vibest ls`, `session.get` and the `session.updated` event show, so every client says the same:
+
+| `needs`  | Meaning                                                                                                  | Shown as    |
+| -------- | -------------------------------------------------------------------------------------------------------- | ----------- |
+| `answer` | It waits for you: a permission prompt, or an open attention item ([P11](project.md#p11-attention-queue)) | `Needs you` |
+| `look`   | It finished and you have not looked at it yet                                                            | `Done`      |
+| `null`   | Nothing: it works, or it finished and you have seen it                                                   | its status  |
+
+vibestd stores on each session whether it finished unseen, so the web UI, the phone app and herdr-app agree. What makes a session need a look:
+
+- an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
+  interrupted or is lost leaves `needs` as it was;
+- in a root session, and in a subagent whose starter is archived. While its starter lives, a subagent's result is the
+  starter's to read, so it needs a look only after an execution that you alone wrote to.
+
+It is seen, on every client at once, when:
+
+- a client shows it: the web UI and the phone app while its page is open, herdr-app with vibest's layout while its
+  terminal is in front. They call `session.markSeen`, which only the user may call
+  (`vibest api session.markSeen --session-id <id>`);
+- you look at its pane in herdr after it finished: herdr then says `idle` instead of `done`;
+- you write to it: a prompt in its terminal, `vibest send` from your own shell, or a message from a client.
+
+Reading an agent in a terminal that tells vibest nothing does not count until you write. Sessions that finished before
+the upgrade that added this count as seen. An environment on an older vibest sends no `needs`, and clients then show
+its sessions by their observed status.
+
 ## S6. Archiving
 
 `vibest archive` closes the pane and ends the harness. It removes a clean Vibest-managed worktree once no other live

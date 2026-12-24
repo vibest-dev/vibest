@@ -130,7 +130,7 @@ describe("phone app", () => {
 
     app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
     await user.click(await screen.findByRole("button", { name: "Agents" }))
-    expect(await order()).toEqual(["Spec writer", "Live state", "Reviewer"])
+    await waitFor(async () => expect(await order()).toEqual(["Spec writer", "Live state", "Reviewer"]))
     expect(within(screen.getByRole("button", { name: "Reviewer" })).getByText("Idle")).toBeTruthy()
   })
 

@@ -61,9 +61,12 @@ const make = Effect.gen(function* () {
       return Option.isSome(runtime) && !(yield* alive(runtime.value, terminal.target))
     })
 
+  const providerOf = (who: HookCaller) =>
+    Effect.map(sessionStore.getSession(who.id), (session) => session?.process?.provider ?? "")
+
   const withReset = (who: HookCaller, end: ObservedEnd) =>
     Effect.gen(function* () {
-      const provider = (yield* sessionStore.getSession(who.id))?.process?.provider ?? ""
+      const provider = yield* providerOf(who)
       const now = yield* Clock.currentTimeMillis
 
       return { ...end, ...limitSeen(yield* subscriptions.list, end.harness, provider, now) }
@@ -100,6 +103,9 @@ const make = Effect.gen(function* () {
     const end = yield* executionEndOf(definition, raw, yield* Clock.currentTimeMillis)
 
     if (!end) return yield* noteConversation(definition, who, raw)
+
+    if (end.limits !== undefined)
+      yield* subscriptions.report({ harness: end.harness, provider: yield* providerOf(who), limits: end.limits })
 
     if (end.status === "interrupted" && (yield* terminalClosed(who))) {
       yield* Effect.log(`execution end ${who.id} (${end.harness}, interrupted as its terminal closed: an exit)`)
