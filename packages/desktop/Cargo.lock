@@ -2278,6 +2278,7 @@ dependencies = [
  "vibest-feature-sidebar",
  "vibest-feature-terminal",
  "vibest-kernel",
+ "vibest-state",
  "vibest-ui",
 ]
 
@@ -2297,6 +2298,7 @@ name = "vibest-feature-changes"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

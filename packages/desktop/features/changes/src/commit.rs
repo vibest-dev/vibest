@@ -1,196 +1,88 @@
-//! The commit box of the Changes page: what is staged goes into the commit, or everything when nothing is.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/commit.rs at c1ba40413; changed: Rune's
+//! elements, and the commit is made in crates/client.
+//!
+//! The commit box: what is staged goes into the commit, or everything when nothing is.
 
-use std::time::Duration;
-
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::input::{Escape, InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
-};
-use vibest_state::changes::{FileStatus, files_to_commit};
+use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
+use rune_kit::{Kit, TextArea};
+use vibest_kernel::App;
 use vibest_state::model::ThemeColor;
+use vibest_ui::parts::{pill, themed};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
+use vibest_ui::theme::Palette;
 
-use super::Changes;
-use super::read::Read;
-use crate::exec::{Command, Exec};
-use crate::style::{
-    BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, color, palette, scaled, themed,
-};
-use crate::ui::overlay::toast;
-use crate::ui::parts::pill;
+use crate::list::LIST;
+use crate::{CHANGES, Changes, with_page};
 
-/// The checks a repository runs before a commit take their time.
-const LIMIT: Duration = Duration::from_secs(600);
-const MAX_PROBLEM: f32 = 160.;
+const MAX_ROWS: usize = 8;
+const MAX_PROBLEM: f32 = 160.0;
 
-pub(super) struct Commit {
-    message: Entity<TextareaState>,
-    running: Option<Task<()>>,
-    /// Why the last one failed.
-    problem: Option<SharedString>,
+fn commit(app: &mut App) {
+    let message = app[&CHANGES].message.text.clone();
+    with_page(app, |page, store| page.commit(store, &message));
 }
 
-impl Commit {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<Changes>) -> Self {
-        let message = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder("Commit message")
-                .auto_grow(1, 8)
-                .submit_on_enter(true)
-        });
-        cx.subscribe_in(
-            &message,
-            window,
-            |changes: &mut Changes, _, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => cx.notify(),
-                InputEvent::PressEnter { shift: false, .. } => changes.commit(window, cx),
-                _ => {}
-            },
-        )
-        .detach();
-        Self {
-            message,
-            running: None,
-            problem: None,
-        }
-    }
-
-    /// Another worktree is on screen: what is typed stays, and why the last commit failed goes.
-    pub(super) fn moved(&mut self) {
-        self.problem = None;
-    }
-}
-
-fn picked(read: &Read) -> Option<(usize, bool)> {
-    files_to_commit(&read.groups).filter(|_| read.branch.reference.is_none())
-}
-
-impl Changes {
-    fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let message = self.commit.message.read(cx).value();
-        let Some(read) = &self.read else { return };
-        let Some((_, staged)) = picked(read).filter(|_| self.commit.running.is_none() && !message.trim().is_empty())
-        else {
-            return;
-        };
-        // Git refuses to commit files with conflicts, and names them. Staging them would say that they are solved.
-        let mut files = read.groups.iter().flat_map(|group| &group.files);
-        let conflicts = files.any(|file| file.status == FileStatus::Conflicted);
-        let done = commit(
-            self.exec.clone(),
-            read.on.clone(),
-            read.branch.path.clone(),
-            !staged && !conflicts,
-            message.trim().to_string(),
-        );
-        self.commit.problem = None;
-        self.commit.running = Some(cx.spawn_in(window, async move |this, cx| {
-            let done = done.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.commit.running = None;
-                match done {
-                    Ok(()) => {
-                        this.commit.message.update(cx, |field, cx| {
-                            if field.value() == message {
-                                field.set_value("", window, cx);
-                            }
-                        });
-                        toast::done("Committed", window, cx);
-                    }
-                    Err(why) => this.commit.problem = Some(format!("Commit failed: {}", why.trim()).into()),
-                }
-                this.follow(window, cx);
-                cx.notify();
-            });
-        }));
-        cx.notify();
-    }
-
-    /// The message and the button; None without anything to commit.
-    pub(super) fn commit_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (count, staged) = picked(self.read.as_ref()?)?;
-        let p = palette(cx);
-        let runs = self.commit.running.is_some();
-        let idle = runs || self.commit.message.read(cx).value().trim().is_empty();
-        let label = match (runs, staged) {
-            (true, _) => "Committing…".to_string(),
-            (false, true) => format!("Commit {count} staged"),
-            (false, false) => format!("Commit all {count}"),
-        };
-        let problem = self.commit.problem.clone().map(|problem| {
-            div()
-                .id("commit-problem")
-                .max_h(scaled(MAX_PROBLEM))
-                .overflow_y_scroll()
-                .text_size(scaled(META))
-                .text_color(themed(ThemeColor::Ansi1, p))
-                .child(problem)
-                .test_support()
-        });
-        let field = div()
-            .id("commit-message")
-            .flex_1()
-            .min_w_0()
-            .rounded(scaled(RADIUS))
-            .border_1()
-            .border_color(color(p.border))
-            .px(scaled(CONTROL_INSET_X))
-            .on_action(cx.listener(|this, _: &Escape, window, cx| this.cursor.focus.focus(window, cx)))
-            .child(
-                Textarea::new(&self.commit.message)
-                    .appearance(false)
-                    .bordered(false)
-                    .aria_label("Commit message")
-                    .text_size(scaled(BODY)),
-            )
-            .test_support();
-        let button = pill("commit", label, true, idle, cx)
-            .when(!idle, |button| {
-                button.on_click(cx.listener(|this, _, window, cx| this.commit(window, cx)))
-            })
-            .test_support();
-        let bar = v_flex()
-            .flex_none()
-            .gap(scaled(INLINE_GAP_TIGHT))
-            .px(scaled(EDGE))
-            .py(scaled(INLINE_GAP_TIGHT))
-            .border_t_1()
-            .border_color(color(p.border))
-            .children(problem)
-            .child(h_flex().gap(scaled(INLINE_GAP)).child(field).child(button));
-        Some(bar.into_any_element())
-    }
-}
-
-/// Makes the commit, or tells what git says against it.
-async fn commit(exec: Exec, on: Option<String>, folder: String, all: bool, message: String) -> Result<(), String> {
-    let run = |argv: &[&str]| {
-        let mut command = Command::new(on.as_deref(), Some(&folder), argv);
-        command.limit = LIMIT;
-        exec.run(command)
+/// The message and the button; None without anything to commit.
+pub fn bar(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
+    let (count, staged) = changes.page.to_commit()?;
+    let runs = changes.page.is_committing();
+    let label = match (runs, staged) {
+        (true, _) => "Committing…".to_string(),
+        (false, true) => format!("Commit {count} staged"),
+        (false, false) => format!("Commit all {count}"),
     };
-    let message = format!("--message={message}");
-    let steps = [
-        all.then_some(vec!["git", "add", "--all"]),
-        Some(vec!["git", "commit", &message]),
-    ];
-    for argv in steps.into_iter().flatten() {
-        let output = run(&argv).await?;
-        if !output.ok() {
-            if all {
-                // Nothing was staged before, so the next try takes every change again, also what was repaired for it.
-                let _ = run(&["git", "reset", "--quiet", "--", "."]).await;
+    let problem = changes.page.refused().map(|why| {
+        let words = format!("Commit failed: {}", why.trim());
+        let words = text(words).font(META).color(themed(ThemeColor::Ansi1, p));
+        col()
+            .w_full()
+            .max_h(MAX_PROBLEM)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .child(words.wrap().w_full().key("commit-problem"))
+    });
+    let message = TextArea::new(&changes.message)
+        .label("Commit message")
+        .placeholder("Commit message")
+        .auto_grow(1, MAX_ROWS)
+        .plain()
+        .width(None)
+        .on_edit(|app: &mut App| &mut app[&CHANGES].message)
+        .on_submit(|app: &mut App, _: &mut Tx| commit(app))
+        .on_key_preview(|_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let leaves = event.key == Key::Escape;
+            if leaves {
+                tx.focus(LIST, tx.by_keys());
             }
-            let said = output.text();
-            return Err(if output.stderr.trim().is_empty() {
-                said
-            } else {
-                output.stderr
-            });
-        }
-    }
-    Ok(())
+            leaves
+        })
+        .build(k);
+    let field = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .radius(RADIUS)
+        .border(1.0, p.border)
+        .px(CONTROL_INSET_X)
+        .py(INLINE_GAP_TIGHT)
+        .child(message.key("commit-message"));
+    let button = pill(label, true)
+        .disabled(runs || changes.message.text.trim().is_empty())
+        .on_press(commit)
+        .build(k);
+    let bar = col()
+        .w_full()
+        .gap(INLINE_GAP_TIGHT)
+        .px(EDGE)
+        .py(INLINE_GAP_TIGHT)
+        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
+        .children(problem)
+        .child(
+            row()
+                .w_full()
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(field)
+                .child(button.key("commit")),
+        );
+    Some(bar)
 }

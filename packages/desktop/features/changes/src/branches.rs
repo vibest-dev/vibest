@@ -1,0 +1,80 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/mod.rs at c1ba40413; changed: the menu of
+//! Rune's kit.
+//!
+//! The menu of worktrees and branches.
+
+use rune::{Cx, El, icon, row, text};
+use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
+use vibest_client::changes_page::ChangesPage;
+use vibest_client::store::STORE;
+use vibest_kernel::App;
+use vibest_ui::icons;
+use vibest_ui::style::{BODY_MEDIUM, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
+use vibest_ui::theme::Palette;
+
+use crate::{CHANGES, Changes, with_page};
+
+const MENU: &str = "changes-branches";
+const WIDTH: f32 = 320.0;
+
+/// Says which branch is on screen, and opens the menu.
+pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
+    let key = changes.page.read().map(|read| read.branch.key.as_str());
+    let options = changes.page.options();
+    let shown = options.iter().find(|option| Some(option.key.as_str()) == key);
+    let title = shown.map_or("Branch", |option| option.title.as_deref().unwrap_or(&option.name));
+    let name = shown.filter(|option| option.title.is_some()).map(|option| {
+        let name = text(option.name.as_str()).font(META).color(p.dim);
+        name.truncate().shrink().min_w(0.0)
+    });
+    let title_text = text(title).font(BODY_MEDIUM).color(p.foreground);
+    let button = row()
+        .key("changes-branch")
+        .label(format!("Choose branch: {title}"))
+        .h(ROW_HEIGHT)
+        .shrink()
+        .min_w(0.0)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .radius(RADIUS)
+        .hover_fill(p.hover)
+        .child(icon(&icons::GIT_BRANCH, INLINE_ICON).color(p.muted))
+        .child(title_text.truncate().shrink().min_w(0.0))
+        .children(name)
+        .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.dim));
+    Menu::new(MENU)
+        .trigger(button)
+        .open(changes.branches.is_open())
+        .on_toggle(|app: &mut App| {
+            let opens = !app[&CHANGES].branches.is_open();
+            app[&CHANGES].branches = MenuState::with_open(opens);
+            if opens {
+                with_page(app, ChangesPage::ask_owners);
+            }
+        })
+        .build_trigger(k)
+}
+
+/// The worktrees and branches that can be shown.
+pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let changes = &app[&CHANGES];
+    let (true, Some(target)) = (changes.branches.is_open(), changes.page.target()) else {
+        return;
+    };
+    let shown = changes.page.read().map(|read| &read.branch.key);
+    let mut menu = Menu::new(MENU).min_width(WIDTH).max_width(WIDTH);
+    for option in changes.page.options() {
+        let (project, key) = (target.place.project.clone(), option.key.clone());
+        let item = MenuItem::new(option.title.as_deref().unwrap_or(&option.name))
+            .key(format!("changes-branch-{}", option.key))
+            .selected(shown == Some(&option.key))
+            .on_select(move |app: &mut App| app[&STORE].pick_branch(project.clone(), key.clone()));
+        menu = menu.item(match option.title {
+            Some(_) => item.description(option.name),
+            None => item,
+        });
+    }
+    menu.open_state(&changes.branches, |app: &mut App| &mut app[&CHANGES].branches)
+        .build_overlay(&cx.kit(), over);
+}

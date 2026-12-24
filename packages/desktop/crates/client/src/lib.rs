@@ -25,8 +25,8 @@
 //! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
 //!   them. `change`, `zoom_by`, `use_theme`, `change_keys` and `reset_keys` write the person's files.
 //! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`], [`folder::Folder`] for
-//!   Files, [`changes::read`] and [`github::GitHub`] read for the pages of the panel, and [`watch_files`] tells when to
-//!   read again.
+//!   Files, [`changes_page::ChangesPage`] for Changes, [`github::GitHub`] reads for the page of pull requests, and
+//!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
 //! - [`saved::Keeper`] keeps state.json. [`a2ui`]: the forms of Attention.
 #![allow(
@@ -38,6 +38,7 @@
 pub mod a2ui;
 pub mod alerts;
 pub mod changes;
+pub mod changes_page;
 pub mod checkout;
 pub mod cores;
 pub mod exec;
