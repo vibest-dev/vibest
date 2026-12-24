@@ -1,7 +1,7 @@
 [package]
 name = "vibest-feature-panes"
 version = "0.0.0"
-description = "The window's panes: splitting, resizing, closing, moving and zooming them, and the right panel's place"
+description = "The conversation: the tabs of a project's sessions and terminals, what opens and closes them, and the start page"
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
@@ -9,6 +9,8 @@ rust-version.workspace = true
 
 [dependencies]
 rune.workspace = true
+rune-kit.workspace = true
+vibest-api.workspace = true
 vibest-client.workspace = true
 vibest-kernel.workspace = true
 vibest-state.workspace = true
