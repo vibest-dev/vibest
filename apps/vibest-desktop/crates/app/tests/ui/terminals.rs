@@ -731,7 +731,10 @@ fn close_extra_tabs_ends_the_terminals_of_a_project_after_a_question(cx: &mut Te
         tabs.iter().all(|tab| window.try_find(tab.clone()).is_none())
     });
     let killed = ["t80", "t81"].map(|id| json!({ "terminal": id }));
-    assert_eq!(asked(&calls, "terminal.kill"), killed);
+    let mut kills = asked(&calls, "terminal.kill");
+    // The two kills go out together, in the order the test scheduler picks.
+    kills.sort_by_key(|kill| kill["terminal"].as_str().map(String::from));
+    assert_eq!(kills, killed);
 }
 
 #[gpui_kit::test]
