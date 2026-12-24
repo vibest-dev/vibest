@@ -85,7 +85,9 @@
     {
       "t": 3.1,
       "type": "key",
-      "name": "Down"
+      "name": "Down",
+      "key": "file-path-/work/src/main.rs",
+      "wait_s": 2
     },
     {
       "t": 3.6,
@@ -95,7 +97,9 @@
     {
       "t": 4.1,
       "type": "key",
-      "name": "Down"
+      "name": "Down",
+      "key": "file-path-/work/README.md",
+      "wait_s": 2
     },
     {
       "t": 4.6,
