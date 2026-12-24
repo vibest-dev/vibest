@@ -3,19 +3,20 @@
 //!
 //! The row above the conversation: the tabs of the project's sessions and terminals, and the buttons beside them.
 
-use rune::{Cx, Drag, El, Phase, PointerPress, ScrollPos, Tx, icon, row, spacer, text};
+use rune::{Cx, Drag, El, Phase, PointerPress, Tx, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{PanelMode, STORE, Store, session_of};
-use vibest_kernel::App;
+use vibest_kernel::{App, Slot};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
-use vibest_state::project_tabs::{TabEntry, out_of_sight};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
+use vibest_ui::tab_row::{Unseen, lists, scrolls};
 use vibest_ui::theme::Palette;
 
 use crate::{MenuOf, PANES, close, opens};
@@ -29,6 +30,7 @@ const MARK: f32 = 12.0;
 const DRAG_MIN_W: f32 = 24.0;
 const BACK_WIDTH: f32 = 180.0;
 const STRIP: &str = "session-tabs";
+pub(crate) static UNSEEN: Slot<Unseen> = Slot::new();
 /// The start page's tab, which stands after the others.
 const START: &str = "tab-start";
 
@@ -74,7 +76,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let count = tabs.len();
     let wide = (count + usize::from(start.is_some())) as f32 * STEP - PANEL_TAB_GAP;
     let strip = row()
-        .key(STRIP)
         .role("tablist")
         .label("Tabs")
         .focus_group()
@@ -84,53 +85,22 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .min_w(0.0)
         .h(TAB_HEIGHT)
         .gap(PANEL_TAB_GAP)
-        .scroll_x()
-        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
-            let now = out_of_sight(count, STEP, at.viewport[0], at.offset[0]);
-            match app[&PANES].unseen == now {
-                true => tx.live_only(),
-                false => app[&PANES].unseen = now,
-            }
-        })
-        // The tab on screen stays in view when the row gets narrower.
-        .on_layout_tx(move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
-            if app[&PANES].row == width {
-                return tx.live_only();
-            }
-            app[&PANES].row = width;
-            if let Some(tab) = &chosen {
-                tx.scroll_into_view_in(STRIP, tab.as_str());
-            }
-        })
         .children(on.map(|at| tab_mark(at, STEP, WIDTH, &p).key(format!("mark-{}", group.key))))
         .children(tabs.iter().enumerate().map(|(at, each)| {
             let is_on = on == Some(at);
             tab(app, group, each, at, is_on, &k)
         }))
         .children(start);
-    let listed = |of: MenuOf, name: &str, which: &str, count: usize, shown: String| {
-        let named = format!("{count} {} {which}", if count == 1 { "tab" } else { "tabs" });
-        let button = Button::new(shown).variant(ButtonVariant::GhostMuted);
-        let button = button.control_size(ControlSize::Small).help(format!("Tabs {which}"));
-        let button = match of {
-            MenuOf::Away => button.icon(&icons::ARCHIVE),
-            _ => button,
-        };
-        (count > 0).then(|| opens(app, of, button.build(&k).key(name).label(named), &k))
-    };
-    let (before, after) = app[&PANES].unseen;
-    let before = listed(
-        MenuOf::Before,
-        "tabs-before",
-        "before these",
-        before,
-        format!("‹ {before}"),
-    );
-    let after = listed(MenuOf::After, "tabs-after", "after these", after, format!("{after} ›"));
+    let strip = scrolls(strip, STRIP, &UNSEEN, count, STEP, chosen);
+    let [before, after] = app[&UNSEEN].buttons("tabs", &k);
+    let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
+    let after = after.map(|button| opens(app, MenuOf::After, button, &k));
     let add = icon_button(&icons::PLUS, "New session", false).build(&k);
     let add = opens(app, MenuOf::New, add.key("new-session"), &k);
     let away = store.away(&group.key).len();
-    let away = listed(MenuOf::Away, "tabs-away", "put away", away, away.to_string());
+    let button = Button::new(away.to_string()).icon(&icons::ARCHIVE);
+    let away = lists(button, "tabs-away", "put away", away, &k);
+    let away = away.map(|button| opens(app, MenuOf::Away, button, &k));
     let panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
         icon_button(&icons::PANEL_RIGHT, "Show panel", false)
             .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Split))
@@ -337,10 +307,9 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(group) = store.group() else { return vec![] };
     let tabs = store.tabs(&group.key);
-    let (before, after) = app[&PANES].unseen;
     let tabs = match of {
-        MenuOf::Before => &tabs[..before.min(tabs.len())],
-        MenuOf::After => &tabs[tabs.len().saturating_sub(after)..],
+        MenuOf::Before => app[&UNSEEN].before(tabs),
+        MenuOf::After => app[&UNSEEN].after(tabs),
         _ => store.away(&group.key),
     };
     let rows = tabs.iter().map(|tab| {

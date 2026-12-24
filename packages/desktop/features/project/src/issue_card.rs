@@ -138,10 +138,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         })
         .child(first)
         .children(below);
-    let card = match is_board {
-        true => card.border(1.0, p.border).hover_fill(p.selected),
-        false => card.hover_fill(p.hover),
-    };
+    let card = if is_board { card.border(1.0, p.border) } else { card };
     let is_marked = issues.looked.marked.as_ref() == Some(&issue_id);
     let card = match (is_marked, is_board) {
         (true, _) => card.fill(p.selected),
@@ -149,8 +146,11 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         (false, false) => card,
     };
     match row_of.opens().as_ref().and_then(opens).filter(|_| edited.is_none()) {
-        Some(target) => card.on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
-        None => card,
+        Some(target) => card
+            .hover_fill(if is_board { p.selected } else { p.hover })
+            .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
+        // Nothing to click, so it does not look like it; its menu still opens.
+        None => card.label(issue.title.as_str()),
     }
 }
 

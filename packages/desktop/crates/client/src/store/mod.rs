@@ -94,8 +94,9 @@ impl PanelMode {
 pub enum Event {
     /// The person chose the project, the tab or the start page on screen: its terminal, or its box, takes the keyboard.
     TerminalChosen,
-    /// A terminal was opened: a form that offered to run something in it would cover it, and closes.
-    TerminalOpened,
+    /// A terminal or an agent was opened in the pane with this key: a form that offered to run something in it would
+    /// cover it, and closes.
+    TerminalOpened(String),
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
     /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
@@ -150,6 +151,8 @@ pub struct Store {
     /// What brings a tab back that was put away.
     statuses: Statuses,
     start: Option<launch::Start>,
+    /// A terminal or an agent that the person asked for is still to come.
+    opening: bool,
     /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
     seats: Vec<(String, Beside)>,
     panels: Panels,
@@ -215,6 +218,7 @@ impl Store {
             titles: HashMap::new(),
             statuses: Statuses::default(),
             start: None,
+            opening: false,
             seats: vec![],
             panels: Panels::new(),
             lines: None,
@@ -295,6 +299,10 @@ impl Store {
     }
 
     fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
+        if std::mem::take(&mut self.opening) {
+            // What had the keyboard before gets it back.
+            self.events.push(Event::TerminalChosen);
+        }
         self.events.push(Event::Failed {
             title: title.into(),
             refusal: refusal.into(),
@@ -549,6 +557,7 @@ impl Store {
         }
         self.page = page;
         self.start = None;
+        self.opening = false;
         self.offer_start();
         self.derive_project();
         if self.group().is_some() {

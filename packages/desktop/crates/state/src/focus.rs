@@ -208,10 +208,13 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
             session,
         }
     });
-    let stuck = all
-        .iter()
-        .filter(|card| quiet(card, Quiet::Stuck))
-        .map(|card| agent_item(card, format!("{} is waiting for you", card.session.session.title)));
+    let stuck = all.iter().filter(|card| quiet(card, Quiet::Stuck)).map(|card| {
+        let why = match failure(&card.session) {
+            Some(_) => "stopped with an error",
+            None => "is waiting for you",
+        };
+        agent_item(card, format!("{} {why}", card.session.session.title))
+    });
     let needs_you: Vec<FocusItem> = asked.chain(stuck).collect();
     let to_review: Vec<FocusItem> = issues
         .iter()

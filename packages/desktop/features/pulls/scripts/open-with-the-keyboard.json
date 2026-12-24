@@ -54,26 +54,22 @@
     },
     {
       "t": 2.1,
-      "focus_key": "prs-group-Open"
-    },
-    {
-      "t": 2.6,
       "type": "key",
       "name": "Down"
     },
     {
-      "t": 3.1,
+      "t": 2.6,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 3.6,
+      "t": 3.1,
       "type": "key",
       "name": "Right",
       "wait_s": 2
     },
     {
-      "t": 4.1,
+      "t": 3.6,
       "type": "key",
       "name": "Right"
     }

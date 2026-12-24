@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use serde_json::Value;
 use vibest_api::types::SessionInfo;
@@ -14,6 +15,7 @@ use vibest_terminal::cores::{Cores as Connections, Env, INSTALL, START, UPDATE};
 use vibest_terminal::hc::Core;
 use vibest_terminal::place::{Place, Unreachable, place};
 
+use crate::exec::{Command, Exec};
 use crate::work::{Job, Work, blocking};
 
 /// What helps when no herdr-core answers, or one that is too old.
@@ -59,6 +61,20 @@ impl Fix {
     }
 }
 
+/// Where herdr-core's newest release stands; `hc update` reads it too, and takes that release at once.
+const NEWEST: &str = "https://releases.herdr.dev/core/latest.json";
+
+/// The version of the newest herdr-core there is.
+pub async fn newest(exec: &Exec) -> Result<String, String> {
+    let asked = exec.run(Command::new(None, None, &["curl", "-fsSL", NEWEST])).await?;
+    if !asked.ok() {
+        return Err(asked.stderr);
+    }
+    let release: Value = serde_json::from_slice(&asked.stdout).map_err(|error| error.to_string())?;
+    let version = release["version"].as_str().map(String::from);
+    version.ok_or_else(|| format!("{NEWEST} names no version"))
+}
+
 /// Runs a line in the person's shell on this computer. Answers what it wrote as errors, or what stood in the way. Blocks
 /// until it has ended.
 pub type Shell = fn(&str) -> Result<String, String>;
@@ -72,6 +88,8 @@ pub struct Cores {
     /// None runs nothing: a played fixture and the tests.
     shell: Option<Shell>,
     connections: Connections,
+    /// What a played fixture answers in place of a core.
+    played: Arc<Value>,
 }
 
 impl Cores {
@@ -81,6 +99,7 @@ impl Cores {
             env,
             shell: None,
             connections: Connections::new(env),
+            played: Arc::default(),
         }
     }
 
@@ -90,6 +109,14 @@ impl Cores {
         Self {
             shell: Some(shell),
             connections: self.connections.with_installed(move || is_installed(shell, &folders)),
+            ..self
+        }
+    }
+
+    /// Plays the answers of a fixture, `{ "terminal.run": { "afterMs": 500, "result": {} } }`.
+    pub fn played(self, answers: Value) -> Self {
+        Self {
+            played: Arc::new(answers),
             ..self
         }
     }
@@ -158,6 +185,12 @@ impl Cores {
 
     /// Asks the core of this computer.
     pub async fn ask(&self, method: &'static str, params: Value) -> Result<Value, Refusal> {
+        let played = &self.played[method];
+        if let Some(result) = played.get("result") {
+            let after = played["afterMs"].as_u64().unwrap_or_default();
+            tokio::time::sleep(Duration::from_millis(after)).await;
+            return Ok(result.clone());
+        }
         let cores = self.clone();
         blocking(move || {
             let answer = cores.local()?.call(method, params);
@@ -192,10 +225,21 @@ fn out_of_reach(why: Unreachable) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn folder() -> PathBuf {
         std::env::temp_dir().join(format!("vibest-programs-{}", std::process::id()))
+    }
+
+    #[tokio::test]
+    async fn the_newest_herdr_core_is_the_one_its_releases_name() {
+        let exec = |answer: Value| Exec::played(&json!([answer]));
+        let named = exec(json!({ "words": ["curl", NEWEST], "stdout": "{\"version\":\"0.1.23\",\"generation\":1}" }));
+        assert_eq!(newest(&named).await, Ok("0.1.23".into()));
+        let offline = exec(json!({ "words": ["curl"], "code": 6, "stderr": "Could not resolve host" }));
+        assert_eq!(newest(&offline).await, Err("Could not resolve host".into()));
     }
 
     #[tokio::test]

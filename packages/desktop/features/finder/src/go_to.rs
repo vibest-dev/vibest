@@ -66,7 +66,10 @@ pub fn choices(app: &App) -> Choices {
     Choices {
         own: GO_TO,
         heard: LISTS,
-        asks: "Go to a project, a session or a terminal; ⌃D closes its tab",
+        asks: match cfg!(target_os = "macos") {
+            true => "Go to a project, a session or a terminal; ⌃D closes its tab",
+            false => "Go to a project, a session or a terminal; Ctrl+D closes its tab",
+        },
         sections,
     }
 }

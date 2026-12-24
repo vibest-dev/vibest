@@ -71,7 +71,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Helper A is waiting for you\")",
+    "any(.elements[]; .text == \"Helper A stopped with an error\")",
     "any(.elements[]; .text // \"\" | startswith(\"usage limit reached\"))"
   ]
 }

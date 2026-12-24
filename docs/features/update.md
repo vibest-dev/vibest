@@ -43,10 +43,14 @@ any release since 0.0.2-beta.17 ends with the tables of a new one (`packages/cor
 
 ## U5. A usage limit fails the execution
 
-When a harness hits its usage limit, that execution ends failed with failure kind `limit` and, when the harness's
-usage reading reports one, the time the limit resets. The creator gets one notice naming the limit and its reset time.
-Nothing else starts: the same harness process stays in its pane, and the next message to the session resumes it on
+When a harness hits its usage limit, that execution ends failed with failure kind `limit` and, when the harness
+reports one ([H26](harnesses.md#h26-used-quota-and-reset-times)), the time the limit resets: the last one when several windows are used up. The creator gets one notice naming the limit and its reset time.
+Vibest starts nothing else: the same harness process stays in its pane, and the next message to the session resumes it on
 the same harness. Moving the work to another harness or login is the creator's decision, or a plugin's.
+
+Claude Code can go on by itself: on a claude.ai plan it waits in the open session and continues the task after a reset
+less than 24 hours away. That is Claude Code's own setting, "Continue automatically at usage limit" in its `/config`, on
+by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset.
 
 ## U6. Restarting agents onto another vibest
 

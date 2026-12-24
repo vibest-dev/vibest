@@ -207,6 +207,22 @@ fn a_terminal_attaches_at_the_size_of_its_pane_and_takes_everything_typed_in_ord
 }
 
 #[test]
+fn what_is_typed_before_a_terminal_is_attached_reaches_its_program_after() {
+    let host = host("early", &[], || {
+        std::thread::sleep(Duration::from_millis(200));
+        attached()
+    });
+    let pane = pane(&host);
+    for text in ["l", "s", "\r"] {
+        pane.terminal.send(Command::Text(text.into()));
+    }
+    let core = host.core();
+    for typed in ["l", "s", "\r"] {
+        assert_eq!(next(&core), (hc::DATA, typed.as_bytes().to_vec()));
+    }
+}
+
+#[test]
 fn a_selection_is_copied_and_typing_ends_it() {
     let host = host("selection", &[], || Ok(json!({"channel": 5})));
     let pane = pane(&host);

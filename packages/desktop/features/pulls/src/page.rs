@@ -47,7 +47,9 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         } else {
             notice
         };
-        return shell.child(line(words, p).key("pull-note"));
+        // The parts are there for the keyboard before what is in them.
+        let shown = app[&PULLS].page.section(&pull.url);
+        return shell.child(tabs(None, shown, p)).child(line(words, p).key("pull-note"));
     };
     let title = text(detail.title.as_str()).font(TITLE).color(p.foreground);
     let author = detail.author.as_deref();
@@ -64,7 +66,7 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
         .child(branches)
         .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
-        .child(tabs(detail, page.section, p))
+        .child(tabs(Some(detail), page.section, p))
         .child(part(app, pull, page, detail, k, p))
 }
 
@@ -118,23 +120,26 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
 }
 
 /// The names of the five parts, and what is in them. Left and right go through them.
-fn tabs(detail: &PullDetail, shown: Section, p: &Palette) -> El {
+fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
     let count = |words: String| vec![text(words).font(BODY).color(p.dim)];
-    let tabs = SECTIONS.map(|section| {
-        let extra = match section {
+    let extra = |section: Section, detail: &PullDetail| -> Vec<El> {
+        match section {
             Section::Description => vec![],
             Section::Changes => line_counts(detail.additions, detail.deletions, p).collect(),
             Section::Commits => count(detail.commit_count.to_string()),
             Section::Checks => count(format!("{}/{}", detail.passed, detail.check_count)),
             Section::Reviews if detail.review_count == 0 => vec![],
             Section::Reviews => count(detail.review_count.to_string()),
-        };
+        }
+    };
+    let tabs = SECTIONS.map(|section| {
         let is_on = section == shown;
         let name = text(format!("{section:?}")).font(BODY);
         let tab = row()
             .key(section_key(section))
             .role("tab")
             .label(format!("{section:?}"))
+            .focusable(true)
             .focus_selected(is_on)
             .h(ROW)
             .px(CONTROL_INSET_X)
@@ -143,10 +148,10 @@ fn tabs(detail: &PullDetail, shown: Section, p: &Palette) -> El {
             .radius(RADIUS)
             .hover_fill(p.hover)
             .child(name.color(if is_on { p.foreground } else { p.muted }))
-            .children(extra)
+            .children(detail.map(|detail| extra(section, detail)).unwrap_or_default())
             .on_press(move |app: &mut App| with_page(app, |page, store| page.show_section(store, section)));
         let tab = if is_on { tab.fill(p.hover) } else { tab };
-        match section == Section::Changes && !detail.files.is_empty() {
+        match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
             true => tab.on_hover_change(card::hover),
             false => tab,
         }
