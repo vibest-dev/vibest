@@ -4,7 +4,6 @@ import { createContext, createElement, type ReactNode, useContext, useSyncExtern
 
 import type { Api } from "./api.ts"
 import type { LiveStore } from "./live.ts"
-import type { SeenStore } from "./seen.ts"
 
 export interface Notify {
   readonly done: (title: string) => void
@@ -15,7 +14,6 @@ export interface Services {
   readonly api: Api
   readonly live: LiveStore
   readonly notify: Notify
-  readonly seen: SeenStore
 }
 
 const ServicesContext = createContext<Services | null>(null)
