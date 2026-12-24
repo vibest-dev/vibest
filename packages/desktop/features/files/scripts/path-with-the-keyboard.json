@@ -86,7 +86,7 @@
       "t": 3.1,
       "type": "key",
       "name": "Down",
-      "key": "file-path-up",
+      "key": "file-path-/work/src/main.rs",
       "wait_s": 2
     },
     {
