@@ -1,0 +1,43 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "automation"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .role == \"terminal\" and .focused)"
+  ]
+}

@@ -23,6 +23,24 @@ faults='.warnings + [.accessibility | recurse(.children[]?)
 faultless() {
   [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; failed=1; }
 }
+# Who has the keyboard after each step of a script and after two more Escapes, at once and when the page is still. A line
+# for each step goes to captures/keyboard.tsv.
+has='[.elements[] | select(.focused) | "\(.role) \(.key)"] | if . == [] then "nothing" else join(", ") end'
+page='[.elements[] | select(.role == ("terminal", "dialog", "menu", "listbox")) | "\(.role) \(.key)"] | join(", ")'
+walk() {
+  local out=$1 scene=$2 times i
+  jq '.events |= (. + [(.[-1].t + (1, 2)) as $t | { t: $t, type: "key", name: "Escape" }])' "$file" > "$out.walk.json"
+  times=$(jq -r '[.events[].t] as $t | [range($t | length) as $i | $t[$i] + 0.05, ($t[$i + 1] // $t[$i] + 1) - 0.02]
+    | map(tostring) | join(",")' "$out.walk.json")
+  "$desktop" --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$out.walk.json" --settle \
+    --tree "$out.walk.tree.json" --tree-at "$times" || { echo "  no walk"; return; }
+  for i in $(jq -r '.events | keys[]' "$out.walk.json"); do
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(basename "$out")" "$i" "$(jq -c ".events[$i] | del(.t)" "$out.walk.json")" \
+      "$(jq -r "$has" "$out.walk.tree.$((2 * i)).json")" "$(jq -r "$has" "$out.walk.tree.$((2 * i + 1)).json")" \
+      "$(jq -r "$page" "$out.walk.tree.$((2 * i + 1)).json")" >> captures/keyboard.tsv
+  done
+  rm -f "$out".walk.*
+}
 for file; do
   folder=$(dirname "$(dirname "$file")")
   out=captures/$(basename "$folder")-$(basename "$file" .json)
@@ -42,6 +60,7 @@ for file; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
   done < <(jq -r '.expect[]' "$file")
   faultless "$out.tree.json"
+  walk "$out" "$scene"
 done
 for story in $stories; do
   for theme in light dark; do
