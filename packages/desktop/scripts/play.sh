@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # Plays scripts without a window and checks what is on the page after them: bash scripts/play.sh [file...], or every
 # {apps,crates,features}/*/scripts/*.json and then every story, light and dark. AGENTS.md has their form. The pictures and
-# trees go to captures/.
+# trees go to captures/. Nothing here talks to a vibestd or reads the person's files: a fixture is played for all of it.
 set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
 
 cargo build --locked --quiet
 desktop=${CARGO_TARGET_DIR:-target}/debug/vibest-desktop
+fixture=../state/fixtures/focus.json
 stories=
 if [ $# -eq 0 ]; then
   set -- {apps,crates,features}/*/scripts/*.json
-  stories=$("$desktop" --list-scenes)
+  stories=$("$desktop" --fixture "$fixture" --list-scenes)
 fi
 mkdir -p captures
 failed=0
@@ -34,7 +35,7 @@ for story in $stories; do
   for theme in light dark; do
     out=captures/story-$story-$theme
     echo "$out"
-    "$desktop" --scene "$story" --theme "$theme" --settle --scale 2 \
+    "$desktop" --fixture "$fixture" --scene "$story" --theme "$theme" --settle --scale 2 \
       --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
     jq -e '.warnings == []' "$out.tree.json" > /dev/null || { jq .warnings "$out.tree.json"; failed=1; }
   done
