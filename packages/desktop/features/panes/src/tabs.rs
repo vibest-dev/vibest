@@ -78,6 +78,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .role("tablist")
         .label("Tabs")
         .focus_group()
+        .no_focus_follows()
         .w(wide.max(0.0))
         .shrink()
         .min_w(0.0)
@@ -173,14 +174,16 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
     }
 }
 
-/// The shape of a tab. The mark is under the one that is selected.
+/// The shape of a tab. The mark is under the one that is selected. The arrows go along the row, Enter opens.
 fn card(name: &str, about: &str, is_on: bool, p: &Palette) -> El {
     let card = row()
         .key(name)
         .role("tab")
         .label(about)
         .help(about)
-        .a11y_selected(is_on)
+        .focusable(true)
+        .focus_selected(is_on)
+        .preserve_focus_on_press(true)
         .w(WIDTH)
         .h(TAB_HEIGHT)
         .pl(8.0)
