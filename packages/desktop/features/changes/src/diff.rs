@@ -1,0 +1,102 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/changes/mod.rs at c1ba40413; changed: the diff of
+//! Rune's kit, and only the open file is here.
+//!
+//! The open file: its state, its path and its diff.
+
+use rune::{El, col, row, text};
+use rune_kit::Kit;
+use rune_kit::diff::{DiffState, DiffView, parse};
+use vibest_client::settings::files::FILES;
+use vibest_kernel::App;
+use vibest_state::changes::{FileStatus, shown_patch};
+use vibest_ui::changed::{code_font, status_color};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, META_MEDIUM};
+use vibest_ui::theme::Palette;
+
+use crate::list::ROW;
+use crate::{CHANGES, unreadable};
+
+/// The diff on screen.
+#[derive(Default)]
+pub struct Shown {
+    patch: String,
+    /// How many of its lines are left out.
+    more: usize,
+    diff: DiffState,
+}
+
+impl Shown {
+    /// Shows this patch. The same one keeps its place and what is selected in it.
+    pub fn follow(&mut self, patch: &str) {
+        if patch == self.patch {
+            return;
+        }
+        let (shown, more) = shown_patch(patch);
+        let mut files = parse(&shown);
+        files.retain(|file| !file.binary);
+        self.diff.set_files(files);
+        self.patch = patch.into();
+        self.more = more;
+    }
+}
+
+pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
+    let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
+    let open = page.open();
+    let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
+        let hint = text("Select a file to see its changes").font(META).color(p.dim);
+        return part().child(note(hint));
+    };
+    let state = match file.status {
+        FileStatus::Added => "Added",
+        FileStatus::Modified => "Modified",
+        FileStatus::Deleted => "Deleted",
+        FileStatus::Conflicted => "Unmerged",
+    };
+    let words = if page.is_loading() {
+        Some("Loading this diff…".to_string())
+    } else if let Some(problem) = page.unread() {
+        Some(unreadable("this diff", problem))
+    } else if shown.diff.files().is_empty() && !shown.patch.is_empty() {
+        Some("Cannot preview this diff".into())
+    } else {
+        (shown.more > 0).then(|| format!("… {} more lines", shown.more))
+    };
+    let path = text(file.path.as_str()).font(META_MEDIUM).color(p.foreground);
+    let header = row()
+        .w_full()
+        .h(ROW)
+        .px(EDGE + CONTROL_INSET_X)
+        .gap(INLINE_GAP)
+        .center_y()
+        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .child(text(state).font(META).color(status_color(file.status, p)))
+        .child(path.truncate().grow(1.0).shrink().min_w(0.0));
+    let settings = app[&FILES].settings();
+    let diff = DiffView::new(
+        |app: &App| &app[&CHANGES].diff.diff,
+        |app: &mut App| &mut app[&CHANGES].diff.diff,
+    )
+    .key(format!("diff-{:?}-{}", open.group, open.path))
+    .header_height(0.0)
+    .focusable(true)
+    .scroll_bar(true)
+    .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+    .build(app, k);
+    part()
+        .child(header)
+        .child(col().w_full().grow(1.0).shrink().min_h(0.0).child(diff))
+        .children(words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full().key("diff-note"))))
+}
+
+fn part() -> El {
+    col().w_full().grow(1.0).shrink().min_h(0.0)
+}
+
+fn note(words: El) -> El {
+    col()
+        .w_full()
+        .px(EDGE + CONTROL_INSET_X)
+        .py(INLINE_GAP_TIGHT)
+        .child(words)
+}

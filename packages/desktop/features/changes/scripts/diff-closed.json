@@ -1,0 +1,95 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /work/cards\nHEAD 1111111111\nbranch refs/heads/feature\n\nworktree /work/film\nHEAD 2222222222\ndetached\n\n"
+    },
+    {
+      "words": ["for-each-ref", "--format=%(refname)%09%(symref)"],
+      "stdout": "refs/heads/main\t\n"
+    },
+    {
+      "words": ["for-each-ref"],
+      "stdout": "feature\nmain\nspare\n"
+    },
+    {
+      "words": ["merge-base"],
+      "stdout": "base000\n"
+    },
+    {
+      "words": ["rev-list"],
+      "stdout": "2\n"
+    },
+    {
+      "words": ["--cached", "--name-status"],
+      "stdout": "M\u0000src/film.rs\u0000"
+    },
+    {
+      "words": ["--cached", "--numstat"],
+      "stdout": "1\t1\tsrc/film.rs\u0000"
+    },
+    {
+      "words": ["--cached", "--", "src/film.rs"],
+      "stdout": "diff --git a/src/film.rs b/src/film.rs\nindex 1111..2222 100644\n--- a/src/film.rs\n+++ b/src/film.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    let film = shoot();\n+    let film = cut();\n }\n"
+    },
+    {
+      "words": ["base000", "spare", "--name-status"],
+      "stdout": "A\u0000docs/spare.md\u0000"
+    },
+    {
+      "words": ["base000", "spare", "--numstat"],
+      "stdout": "7\t0\tdocs/spare.md\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--name-status"],
+      "stdout": "M\u0000README.md\u0000M\u0000src/film.rs\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--numstat"],
+      "stdout": "4\t2\tREADME.md\u00009\t3\tsrc/film.rs\u0000"
+    },
+    {
+      "words": ["diff", "--name-status"],
+      "stdout": "M\u0000README.md\u0000"
+    },
+    {
+      "words": ["diff", "--numstat"],
+      "stdout": "2\t1\tREADME.md\u0000"
+    },
+    {
+      "words": ["diff", "--", "README.md"],
+      "stdout": "diff --git a/README.md b/README.md\nindex 1111..2222 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,4 @@\n # Cards\n \n-A game.\n+A game of cards.\n+For two.\n"
+    },
+    {
+      "words": ["sh", "-c", "sh", "notes.txt"],
+      "stdout": "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000..3333\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n"
+    },
+    {
+      "words": ["sh", "-c"],
+      "stdout": "2\t0\t/dev/null => notes.txt\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-changes",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "change-Staged-src/film.rs"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"change-Staged-src/film.rs\" and (.itemSelected | not))",
+    "any(.elements[]; .text == \"Select a file to see its changes\")"
+  ]
+}

@@ -4,8 +4,9 @@
 //! The card of an app icon, and a project's.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use rune::{Color, El, ImageCache, SurfaceFit, TextStyle, el, row, text};
+use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
@@ -17,6 +18,11 @@ const SCALE: f32 = 2.0;
 
 /// The pictures that were read. There are none before the window opens.
 pub(crate) static PICTURES: Slot<Option<ImageCache>> = Slot::new();
+
+/// The picture in these bytes of a file. It is read beside the window, which draws it when it is there.
+pub fn picture(app: &App, bytes: Arc<[u8]>) -> Option<Image> {
+    Some(app[&PICTURES].as_ref()?.load(bytes))
+}
 
 /// An app icon without what is on it.
 pub(crate) fn card(fill: Color, size: f32) -> El {

@@ -1,0 +1,185 @@
+//! From apps/vibest-desktop/crates/app/src/ui/panel/files/preview.rs at c1ba40413; changed: only what reads the file, as a
+//! job that `poll` takes.
+//!
+//! The open file of the Files page: its text or its picture, or why it cannot be shown.
+
+use std::sync::Arc;
+
+use vibest_state::file_meta::markdown_document;
+use vibest_state::panel_tabs::{PanelFile, file_name};
+
+use crate::exec::{Command, Output};
+use crate::store::Store;
+use crate::work::Job;
+
+/// The characters of a file that are shown.
+const MAX_CHARS: usize = 400_000;
+const MISSING: i32 = 3;
+const READ: &str = r#"[ -e "$1" ] || exit 3; cat "$1""#;
+/// Reads what is shown of a text: a character has at most four bytes.
+const READ_START: &str = r#"[ -e "$1" ] || exit 3; head -c 1600004 "$1""#;
+
+/// What a file holds.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Content {
+    /// What is said instead of it.
+    Message(String),
+    Text {
+        text: String,
+        /// The document without its properties, for a Markdown file.
+        document: Option<String>,
+    },
+    Image(Arc<[u8]>),
+}
+
+impl Default for Content {
+    fn default() -> Self {
+        Content::Message(String::new())
+    }
+}
+
+#[derive(Default)]
+pub struct Preview {
+    file: Option<PanelFile>,
+    content: Content,
+    version: u64,
+    reading: Option<Job<Content>>,
+}
+
+impl Preview {
+    pub fn content(&self) -> &Content {
+        &self.content
+    }
+
+    /// Another one each time there is something else to show.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    pub(crate) fn has_news(&self) -> bool {
+        self.reading.as_ref().is_some_and(Job::is_ready)
+    }
+
+    pub(crate) fn poll(&mut self) {
+        if let Some(content) = self.reading.as_mut().and_then(Job::take) {
+            self.reading = None;
+            self.fill(content);
+        }
+    }
+
+    /// Reads the file, unless it is the one shown.
+    pub(crate) fn show(&mut self, store: &Store, file: Option<&PanelFile>) {
+        if self.file.as_ref() == file {
+            return;
+        }
+        self.file = file.cloned();
+        self.reading = None;
+        let loading = match file {
+            None => "",
+            Some(file) if is_image(&file.path) => "Loading image…",
+            Some(_) => "Loading file…",
+        };
+        self.fill(Content::Message(loading.into()));
+        self.read(store);
+    }
+
+    /// Reads the file again, which may have changed.
+    pub(crate) fn refresh(&mut self, store: &Store) {
+        if self.reading.is_none() {
+            self.read(store);
+        }
+    }
+
+    fn read(&mut self, store: &Store) {
+        let Some(PanelFile { path, on, .. }) = self.file.clone() else {
+            return;
+        };
+        let script = if is_image(&path) { READ } else { READ_START };
+        let read = store
+            .exec()
+            .run(Command::new(on.as_deref(), None, &["sh", "-c", script, "files", &path]));
+        self.reading = Some(store.work().start(async move {
+            match read.await {
+                Ok(output) => content(&path, output),
+                Err(why) => Content::Message(why),
+            }
+        }));
+    }
+
+    fn fill(&mut self, content: Content) {
+        if self.content != content {
+            self.content = content;
+            self.version += 1;
+        }
+    }
+}
+
+pub fn is_markdown(path: &str) -> bool {
+    [".md", ".markdown", ".mdx"].iter().any(|end| path.ends_with(end))
+}
+
+pub fn is_image(path: &str) -> bool {
+    let extension = file_name(path)
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_lowercase());
+    extension.is_some_and(|extension| ["png", "jpg", "jpeg", "gif", "webp", "svg"].contains(&extension.as_str()))
+}
+
+fn content(path: &str, output: Output) -> Content {
+    let why = match (output.code, is_image(path)) {
+        (Some(0), true) if !output.truncated => return Content::Image(output.stdout.into()),
+        (Some(0), true) => "This image is too large to preview (8 MB or more)",
+        (Some(0), false) if output.stdout.contains(&0) => "Binary file · no text preview",
+        (Some(0), false) => {
+            let text = output.text();
+            let document = is_markdown(path).then(|| markdown_document(&text).body.to_string());
+            return Content::Text {
+                text: cut(text),
+                document,
+            };
+        }
+        (Some(MISSING), _) => "This file is no longer available",
+        (_, true) => "Unable to load image preview",
+        (_, false) => "Cannot preview this file (it cannot be read)",
+    };
+    Content::Message(why.into())
+}
+
+fn cut(mut text: String) -> String {
+    if let Some((end, _)) = text.char_indices().nth(MAX_CHARS) {
+        text.truncate(end);
+        text.push_str("\n… (file truncated)");
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(code: i32, stdout: &[u8]) -> Output {
+        Output {
+            code: Some(code),
+            stdout: stdout.into(),
+            ..Output::default()
+        }
+    }
+
+    #[test]
+    fn a_file_is_shown_by_what_it_holds() {
+        let text = |text: &str, document: Option<&str>| Content::Text {
+            text: text.into(),
+            document: document.map(String::from),
+        };
+        assert_eq!(content("/a/main.rs", read(0, b"fn")), text("fn", None));
+        assert_eq!(
+            content("/a/plan.md", read(0, b"# Plan")),
+            text("# Plan", Some("# Plan"))
+        );
+        assert_eq!(content("/a/logo.PNG", read(0, b"\0")), Content::Image([0].into()));
+        let binary = Content::Message("Binary file · no text preview".into());
+        assert_eq!(content("/a/vibest", read(0, b"a\0b")), binary);
+        let gone = Content::Message("This file is no longer available".into());
+        assert_eq!(content("/a/gone.md", read(MISSING, b"")), gone);
+    }
+}
