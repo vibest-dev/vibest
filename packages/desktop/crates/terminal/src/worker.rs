@@ -285,6 +285,7 @@ impl Worker {
                 self.changed = true;
             }
             Command::Fit(fit) => self.resize(fit),
+            Command::TakeSize => self.request_fit(),
             Command::Shown(shown) => {
                 self.shown = shown;
                 if !shown {

@@ -1,45 +1,66 @@
 // From https://github.com/anomalyco/opencode at 43d7c61db9fb730e2a723efa7477063361112b6d
 // (packages/desktop/features/terminal-surface/src/draw.rs), MIT.
-//! Vector box-drawing, block-element, and underline `Shape` primitives for terminal rows.
+// Changed by vibest: no prompt sign; the underlines are those of herdr-app's src/terminal.rs and the git graph and the
+// slanted separators those of its src/sprites.rs (https://github.com/herdrdev/herdr-app at
+// 11ca88ff7f968cf7bb6503b9707893ebb7b53bef, Apache-2.0).
+//! Box drawing, block elements, git graphs and underlines, drawn as shapes on a terminal's rows.
 
-use rune::{Color, LineCap, Shape};
-use terminal::UnderlineKind;
+use rune::{Color, Gradient, LineCap, Shape};
+use vibest_terminal::vt::Underline;
 
-pub fn draw_special_underline(
-    mut shape: Shape,
-    kind: UnderlineKind,
-    x: f32,
-    w: f32,
-    h: f32,
-    color: Color,
-) -> Shape {
-    let y = (h - 2.0).max(1.0);
+use crate::metrics::Metrics;
+
+/// Underlines the cells from `x` on, `w` points wide, as Ghostty does.
+pub(crate) fn underline(shape: Shape, kind: Underline, x: f32, w: f32, metrics: &Metrics, color: Color) -> Shape {
+    let Metrics {
+        cell: (cell, _),
+        underline: y,
+        thick,
+        scale: s,
+        ..
+    } = *metrics;
+    let end = x + w;
     match kind {
-        UnderlineKind::Double => shape
-            .segment([x, y - 2.0], [x + w, y - 2.0], 1.0, LineCap::Butt, color)
-            .segment([x, y], [x + w, y], 1.0, LineCap::Butt, color),
-        UnderlineKind::Curly => {
-            let steps = ((w / 3.0).ceil() as usize).max(2);
-            let mut pts = Vec::with_capacity(steps + 1);
-            for i in 0..=steps {
-                let t = i as f32 / steps as f32;
-                let py = y - 1.0 + (t * std::f32::consts::TAU).sin() * 1.3;
-                pts.push([x + w * t, py]);
-            }
-            shape.stroke_with(pts, false, 1.1, LineCap::Round, color)
+        Underline::Single => shape.rect([x, y, w, thick], color),
+        Underline::Double => shape
+            .rect([x, y - thick, w, thick], color)
+            .rect([x, y + thick, w, thick], color),
+        Underline::Curly => {
+            // One wave a cell.
+            let steps = (w / cell * 16.0).round().max(16.0);
+            let points: Vec<[f32; 2]> = (0..=steps as usize)
+                .map(|i| {
+                    let at = w * i as f32 / steps;
+                    let wave = (at / cell * std::f32::consts::TAU).cos();
+                    [x + at, y + thick / 2.0 - wave * thick]
+                })
+                .collect();
+            shape.stroke_with(points, false, thick, LineCap::Butt, color)
         }
-        UnderlineKind::Dotted => {
-            let mut cx = x;
-            while cx + 1.5 <= x + w {
-                shape = shape.segment([cx, y], [cx + 1.5, y], 1.2, LineCap::Butt, color);
-                cx += 3.5;
+        Underline::Dotted => {
+            let radius = thick * std::f32::consts::FRAC_1_SQRT_2;
+            let dots = (cell / (4.0 * radius)).round().max(1.0);
+            let step = cell / dots;
+            let (mut shape, mut at) = (shape, x + step / 2.0);
+            while at < end {
+                let dot = [at - radius, y + thick / 2.0 - radius, 2.0 * radius, 2.0 * radius];
+                shape = shape.rounded_rect(dot, radius, color);
+                at += step;
             }
             shape
         }
-        UnderlineKind::Dashed => {
-            shape.segment([x + 0.5, y], [(x + w - 1.0).max(x + 1.0), y], 1.2, LineCap::Butt, color)
+        Underline::Dashed => {
+            let dash = ((cell * s / 3.0).floor() + 1.0) / s;
+            let (mut shape, mut at) = (shape, x);
+            // A dash, a gap and the start of the next dash, in every cell.
+            while at < end - 0.01 {
+                shape = shape
+                    .rect([at, y, dash, thick], color)
+                    .rect([at + 2.0 * dash, y, (cell - 2.0 * dash).max(0.0), thick], color);
+                at += cell;
+            }
+            shape
         }
-        UnderlineKind::None | UnderlineKind::Single => shape,
     }
 }
 
@@ -61,10 +82,8 @@ const fn box_lut(specs: [&str; 128]) -> [u8; 128] {
         out[i] = if bytes.len() == 1 && bytes[0] == b'.' {
             0
         } else if bytes.len() == 4 {
-            let bits = box_arm(bytes[0])
-                | (box_arm(bytes[1]) << 2)
-                | (box_arm(bytes[2]) << 4)
-                | (box_arm(bytes[3]) << 6);
+            let bits =
+                box_arm(bytes[0]) | (box_arm(bytes[1]) << 2) | (box_arm(bytes[2]) << 4) | (box_arm(bytes[3]) << 6);
             assert!(bits != 0, "empty box-drawing spec; use '.'");
             bits
         } else {
@@ -79,24 +98,35 @@ const fn box_lut(specs: [&str; 128]) -> [u8; 128] {
 /// `0` none, `1` (`L`) light, `2` (`H`) heavy, `3` (`D`) double; `0` (`.`) for the dashes, arcs
 /// and diagonals drawn on their own.
 static BOX: [u8; 128] = box_lut([
-    "0L0L", "0H0H", "L0L0", "H0H0", ".", ".", ".", ".", ".", ".", ".", ".", "0LL0", "0HL0", "0LH0", "0HH0",
-    "00LL", "00LH", "00HL", "00HH", "LL00", "LH00", "HL00", "HH00", "L00L", "L00H", "H00L", "H00H", "LLL0", "LHL0", "HLL0", "LLH0",
-    "HLH0", "HHL0", "LHH0", "HHH0", "L0LL", "L0LH", "H0LL", "L0HL", "H0HL", "H0LH", "L0HH", "H0HH", "0LLL", "0LLH", "0HLL", "0HLH",
-    "0LHL", "0LHH", "0HHL", "0HHH", "LL0L", "LL0H", "LH0L", "LH0H", "HL0L", "HL0H", "HH0L", "HH0H", "LLLL", "LLLH", "LHLL", "LHLH",
-    "HLLL", "LLHL", "HLHL", "HLLH", "HHLL", "LLHH", "LHHL", "HHLH", "LHHH", "HLHH", "HHHL", "HHHH", ".", ".", ".", ".",
-    "0D0D", "D0D0", "0DL0", "0LD0", "0DD0", "00LD", "00DL", "00DD", "LD00", "DL00", "DD00", "L00D", "D00L", "D00D", "LDL0", "DLD0",
-    "DDD0", "L0LD", "D0DL", "D0DD", "0DLD", "0LDL", "0DDD", "LD0D", "DL0L", "DD0D", "LDLD", "DLDL", "DDDD", ".", ".", ".",
-    ".", ".", ".", ".", "000L", "L000", "0L00", "00L0", "000H", "H000", "0H00", "00H0", "0H0L", "L0H0", "0L0H", "H0L0",
+    "0L0L", "0H0H", "L0L0", "H0H0", ".", ".", ".", ".", ".", ".", ".", ".", "0LL0", "0HL0", "0LH0", "0HH0", "00LL",
+    "00LH", "00HL", "00HH", "LL00", "LH00", "HL00", "HH00", "L00L", "L00H", "H00L", "H00H", "LLL0", "LHL0", "HLL0",
+    "LLH0", "HLH0", "HHL0", "LHH0", "HHH0", "L0LL", "L0LH", "H0LL", "L0HL", "H0HL", "H0LH", "L0HH", "H0HH", "0LLL",
+    "0LLH", "0HLL", "0HLH", "0LHL", "0LHH", "0HHL", "0HHH", "LL0L", "LL0H", "LH0L", "LH0H", "HL0L", "HL0H", "HH0L",
+    "HH0H", "LLLL", "LLLH", "LHLL", "LHLH", "HLLL", "LLHL", "HLHL", "HLLH", "HHLL", "LLHH", "LHHL", "HHLH", "LHHH",
+    "HLHH", "HHHL", "HHHH", ".", ".", ".", ".", "0D0D", "D0D0", "0DL0", "0LD0", "0DD0", "00LD", "00DL", "00DD", "LD00",
+    "DL00", "DD00", "L00D", "D00L", "D00D", "LDL0", "DLD0", "DDD0", "L0LD", "D0DL", "D0DD", "0DLD", "0LDL", "0DDD",
+    "LD0D", "DL0L", "DD0D", "LDLD", "DLDL", "DDDD", ".", ".", ".", ".", ".", ".", ".", "000L", "L000", "0L00", "00L0",
+    "000H", "H000", "0H00", "00H0", "0H0L", "L0H0", "0L0H", "H0L0",
 ]);
 
 /// Draws `ch` into the cell at `x` (`w` by `h` points, `s` device pixels a point) as geometry,
-/// for box drawing (U+2500..=U+257F), block elements (U+2580..=U+259F), Braille (U+2800..=U+28FF)
-/// and the Powerline separators: every edge on a whole device pixel and every line a whole
+/// for box drawing (U+2500..=U+257F), block elements (U+2580..=U+259F), Braille (U+2800..=U+28FF),
+/// the Powerline separators, Kitty's git graph (U+F5D0..=U+F60D) and U+23FA: every edge on a whole device pixel and every line a whole
 /// number of pixels thick, centred the same way in every cell, so lines meet cell to cell at any
 /// scale and in any font, as Ghostty's and Windows Terminal's built-in glyphs do. `false` for
 /// any other character.
-pub fn draw_cell_art(shape: &mut Shape, ch: char, x: f32, w: f32, h: f32, s: f32, color: Color) -> bool {
+pub(crate) fn draw_cell_art(shape: &mut Shape, ch: char, x: f32, w: f32, h: f32, s: f32, color: Color) -> bool {
     let c = ch as u32;
+    // A junction of the git graph is ordinary strokes in one cell.
+    let parts = match c {
+        0xF5D0 => "─",
+        0xF5D1 => "│",
+        0xF5D6..=0xF5ED => TURNS[(c - 0xF5D6) as usize],
+        _ => "",
+    };
+    if !parts.is_empty() {
+        return parts.chars().all(|part| draw_cell_art(shape, part, x, w, h, s, color));
+    }
     let (wp, hp) = ((w * s).round().max(1.0), (h * s).round().max(1.0));
     let light = (hp / 18.0).round().max(1.0);
     let heavy = (light * 2.0).max(light + 1.0);
@@ -104,16 +134,61 @@ pub fn draw_cell_art(shape: &mut Shape, ch: char, x: f32, w: f32, h: f32, s: f32
     match c {
         0x2500..=0x257F => match BOX[(c - 0x2500) as usize] {
             0 => p.special(c, wp, hp, light, heavy),
-            bits => p.arms([bits & 3, (bits >> 2) & 3, (bits >> 4) & 3, bits >> 6], wp, hp, light, heavy),
+            bits => p.arms(
+                [bits & 3, (bits >> 2) & 3, (bits >> 4) & 3, bits >> 6],
+                wp,
+                hp,
+                light,
+                heavy,
+            ),
         },
         0x2580..=0x259F => p.block(c, wp, hp),
         0x2800..=0x28FF => p.braille(c - 0x2800, wp, hp),
-        0xE0B0..=0xE0B3 | 0xE0B4 | 0xE0B6 => p.powerline(c, wp, hp, light),
-        0x276F => p.stroke(&[[wp * 0.22, hp * 0.29], [wp * 0.72, hp * 0.5], [wp * 0.22, hp * 0.71]], 1.6 * s, LineCap::Round),
+        0xE0B0..=0xE0BF => p.powerline(c, wp, hp, light),
+        0xF5D2..=0xF5D5 => p.fading(c, wp, hp, light),
+        0xF5EE..=0xF60D => p.commit(c - 0xF5EE, wp, hp, light),
+        0x23FA => {
+            // Few terminal fonts have the mark of a step, and the one that has it may draw nothing.
+            let r = ((wp * 0.62).min(hp * 0.5) / 2.0).round();
+            p.circle((wp / 2.0).round(), (hp / 2.0).round(), r);
+        }
         _ => return false,
     }
     true
 }
+
+/// The turns of Kitty's branch drawing, in the order of Ghostty's sprite/draw/branch.zig.
+const TURNS: [&str; 24] = [
+    "╭",
+    "╮",
+    "╰",
+    "╯",
+    "│╰",
+    "│╭",
+    "╰╭",
+    "│╯",
+    "│╮",
+    "╯╮",
+    "╮─",
+    "╭─",
+    "╭╮",
+    "╯─",
+    "╰─",
+    "╰╯",
+    "│╯╰",
+    "│╮╭",
+    "─╮╯",
+    "─╰╭",
+    "│╯╭",
+    "│╰╮",
+    "─╯╭",
+    "─╰╮",
+];
+
+/// The arms of a commit in it. Each set has a filled circle followed by a hollow one.
+const ARMS: [&str; 16] = [
+    "", "r", "l", "rl", "d", "u", "ud", "rd", "dl", "ur", "ul", "urd", "udl", "rdl", "url", "urdl",
+];
 
 /// A cell's drawing in its own device pixels, written into the row's shape in points.
 struct Px<'a> {
@@ -171,15 +246,27 @@ impl Px<'_> {
         let (hyb, vxb) = (hya + 2.0 * light, vxa + 2.0 * light);
         // Where single and heavy arms reach into the middle: across the other axis's stroke.
         let k = vt.max(ht);
-        let (h_end, h_start) = if vd { (vxb + light, vxa) } else { (band(wp, k) + k, band(wp, k)) };
-        let (v_end, v_start) = if hd { (hyb + light, hya) } else { (band(hp, k) + k, band(hp, k)) };
+        let (h_end, h_start) = if vd {
+            (vxb + light, vxa)
+        } else {
+            (band(wp, k) + k, band(wp, k))
+        };
+        let (v_end, v_start) = if hd {
+            (hyb + light, hya)
+        } else {
+            (band(hp, k) + k, band(hp, k))
+        };
         for (arm, side) in [(l, 0), (r, 1)] {
             match arm {
                 0 => {}
                 3 => {
                     // Each line's end: [line A (top), line B (bottom)].
                     let (ua, da) = (u == 3, d == 3);
-                    let mid = if vt > 0.0 { [band(wp, vt), band(wp, vt) + vt] } else { [(wp / 2.0).floor() - 1.0, (wp / 2.0).ceil() + 1.0] };
+                    let mid = if vt > 0.0 {
+                        [band(wp, vt), band(wp, vt) + vt]
+                    } else {
+                        [(wp / 2.0).floor() - 1.0, (wp / 2.0).ceil() + 1.0]
+                    };
                     let ends = if side == 0 {
                         match (ua, da) {
                             (true, true) => [vxa + light, vxa + light],
@@ -196,12 +283,20 @@ impl Px<'_> {
                         }
                     };
                     for (y, e) in [(hya, ends[0]), (hyb, ends[1])] {
-                        if side == 0 { self.rect(0.0, y, e, y + light) } else { self.rect(e, y, wp, y + light) }
+                        if side == 0 {
+                            self.rect(0.0, y, e, y + light)
+                        } else {
+                            self.rect(e, y, wp, y + light)
+                        }
                     }
                 }
                 a => {
                     let (y, th) = (band(hp, t(a)), t(a));
-                    if side == 0 { self.rect(0.0, y, h_end, y + th) } else { self.rect(h_start, y, wp, y + th) }
+                    if side == 0 {
+                        self.rect(0.0, y, h_end, y + th)
+                    } else {
+                        self.rect(h_start, y, wp, y + th)
+                    }
                 }
             }
         }
@@ -210,7 +305,11 @@ impl Px<'_> {
                 0 => {}
                 3 => {
                     let (la, ra) = (l == 3, r == 3);
-                    let mid = if ht > 0.0 { [band(hp, ht), band(hp, ht) + ht] } else { [(hp / 2.0).floor() - 1.0, (hp / 2.0).ceil() + 1.0] };
+                    let mid = if ht > 0.0 {
+                        [band(hp, ht), band(hp, ht) + ht]
+                    } else {
+                        [(hp / 2.0).floor() - 1.0, (hp / 2.0).ceil() + 1.0]
+                    };
                     let ends = if side == 0 {
                         match (la, ra) {
                             (true, true) => [hya + light, hya + light],
@@ -227,12 +326,20 @@ impl Px<'_> {
                         }
                     };
                     for (x, e) in [(vxa, ends[0]), (vxb, ends[1])] {
-                        if side == 0 { self.rect(x, 0.0, x + light, e) } else { self.rect(x, e, x + light, hp) }
+                        if side == 0 {
+                            self.rect(x, 0.0, x + light, e)
+                        } else {
+                            self.rect(x, e, x + light, hp)
+                        }
                     }
                 }
                 a => {
                     let (x, th) = (band(wp, t(a)), t(a));
-                    if side == 0 { self.rect(x, 0.0, x + th, v_end) } else { self.rect(x, v_start, x + th, hp) }
+                    if side == 0 {
+                        self.rect(x, 0.0, x + th, v_end)
+                    } else {
+                        self.rect(x, v_start, x + th, hp)
+                    }
                 }
             }
         }
@@ -329,7 +436,12 @@ impl Px<'_> {
                     0x259E => [false, true, true, false],
                     _ => [false, true, true, true],
                 };
-                for (on, [x0, y0, x1, y1]) in q.into_iter().zip([[0.0, 0.0, mx, my], [mx, 0.0, wp, my], [0.0, my, mx, hp], [mx, my, wp, hp]]) {
+                for (on, [x0, y0, x1, y1]) in q.into_iter().zip([
+                    [0.0, 0.0, mx, my],
+                    [mx, 0.0, wp, my],
+                    [0.0, my, mx, hp],
+                    [mx, my, wp, hp],
+                ]) {
                     if on {
                         self.rect(x0, y0, x1, y1);
                     }
@@ -341,7 +453,16 @@ impl Px<'_> {
     /// A Braille pattern: dots 1-8 (bits 0-7) in two columns of four.
     fn braille(&mut self, bits: u32, wp: f32, hp: f32) {
         let d = (wp / 4.0).round().max(1.0);
-        const DOTS: [(f32, f32); 8] = [(0.0, 0.0), (0.0, 1.0), (0.0, 2.0), (1.0, 0.0), (1.0, 1.0), (1.0, 2.0), (0.0, 3.0), (1.0, 3.0)];
+        const DOTS: [(f32, f32); 8] = [
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (0.0, 2.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 3.0),
+            (1.0, 3.0),
+        ];
         for (bit, (col, row)) in DOTS.iter().enumerate() {
             if bits & (1 << bit) != 0 {
                 let x = (wp * (0.25 + col * 0.5) - d / 2.0).round();
@@ -351,13 +472,67 @@ impl Px<'_> {
         }
     }
 
-    /// Powerline's separators: solid and thin triangles, and half circles, the cell's full height.
+    fn circle(&mut self, cx: f32, cy: f32, r: f32) {
+        let [x, y] = self.at([cx - r, cy - r]);
+        let (d, r) = (2.0 * r / self.s, r / self.s);
+        *self.shape = std::mem::take(self.shape).rounded_rect([x, y, d, d], r, self.color);
+    }
+
+    /// The end of a branch: a line that fades out to the right, left, bottom or top.
+    fn fading(&mut self, c: u32, wp: f32, hp: f32, light: f32) {
+        let (x, y) = (band(wp, light), band(hp, light));
+        let (from, to, [x0, y0, x1, y1]) = match c {
+            0xF5D2 => ([0.0, y], [wp, y], [0.0, y, wp, y + light]),
+            0xF5D3 => ([wp, y], [0.0, y], [0.0, y, wp, y + light]),
+            0xF5D4 => ([x, 0.0], [x, hp], [x, 0.0, x + light, hp]),
+            _ => ([x, hp], [x, 0.0], [x, 0.0, x + light, hp]),
+        };
+        let stops = [(0.0, self.color), (1.0, self.color.alpha(0.0))];
+        let fade = Gradient::linear(self.at(from), self.at(to), stops);
+        let ([ax, ay], w, h) = (self.at([x0, y0]), (x1 - x0) / self.s, (y1 - y0) / self.s);
+        *self.shape = std::mem::take(self.shape).rect_gradient([ax, ay, w, h], fade);
+    }
+
+    /// A commit: a circle, and a line to every side its arms name.
+    fn commit(&mut self, index: u32, wp: f32, hp: f32, light: f32) {
+        let arms = ARMS[(index / 2) as usize];
+        let (x, y) = (band(wp, light), band(hp, light));
+        // The circle is centred on the lines.
+        let (cx, cy) = (x + light / 2.0, y + light / 2.0);
+        let r = cx.min(wp - cx).min(cy).min(hp - cy);
+        let join = (r - light / 2.0).max(0.0);
+        for arm in arms.chars() {
+            match arm {
+                'u' => self.rect(x, 0.0, x + light, cy - join),
+                'r' => self.rect(cx + join, y, wp, y + light),
+                'd' => self.rect(x, cy + join, x + light, hp),
+                _ => self.rect(0.0, y, cx - join, y + light),
+            }
+        }
+        if index.is_multiple_of(2) {
+            self.circle(cx, cy, r);
+        } else {
+            let points: Vec<[f32; 2]> = (0..32)
+                .map(|i| {
+                    let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
+                    self.at([cx + join * cos, cy + join * sin])
+                })
+                .collect();
+            let width = light / self.s;
+            *self.shape = std::mem::take(self.shape).stroke_with(points, true, width, LineCap::Butt, self.color);
+        }
+    }
+
+    /// Powerline's separators, the cell's full height: triangles, half circles and slants, solid and thin.
     fn powerline(&mut self, c: u32, wp: f32, hp: f32, light: f32) {
         let half = |from: f32, left: bool| -> Vec<[f32; 2]> {
             (0..=16)
                 .map(|i| {
                     let a = (from + 0.5 * i as f32 / 16.0) * std::f32::consts::TAU;
-                    [if left { wp } else { 0.0 } + wp * a.cos(), hp / 2.0 + hp / 2.0 * a.sin()]
+                    [
+                        if left { wp } else { 0.0 } + wp * a.cos(),
+                        hp / 2.0 + hp / 2.0 * a.sin(),
+                    ]
                 })
                 .collect()
         };
@@ -367,7 +542,15 @@ impl Px<'_> {
             0xE0B2 => self.poly(&[[wp, 0.0], [0.0, hp / 2.0], [wp, hp]]),
             0xE0B3 => self.stroke(&[[wp, 0.0], [0.0, hp / 2.0], [wp, hp]], light, LineCap::Butt),
             0xE0B4 => self.poly(&half(-0.25, false)),
-            _ => self.poly(&half(0.25, true)),
+            0xE0B5 => self.stroke(&half(-0.25, false), light, LineCap::Butt),
+            0xE0B6 => self.poly(&half(0.25, true)),
+            0xE0B7 => self.stroke(&half(0.25, true), light, LineCap::Butt),
+            0xE0B8 => self.poly(&[[0.0, 0.0], [wp, hp], [0.0, hp]]),
+            0xE0BA => self.poly(&[[wp, 0.0], [wp, hp], [0.0, hp]]),
+            0xE0BC => self.poly(&[[0.0, 0.0], [wp, 0.0], [0.0, hp]]),
+            0xE0BE => self.poly(&[[0.0, 0.0], [wp, 0.0], [wp, hp]]),
+            0xE0B9 | 0xE0BF => self.stroke(&[[0.0, 0.0], [wp, hp]], light, LineCap::Butt),
+            _ => self.stroke(&[[0.0, hp], [wp, 0.0]], light, LineCap::Butt),
         }
     }
 }
