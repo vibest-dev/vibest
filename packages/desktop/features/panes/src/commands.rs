@@ -213,7 +213,10 @@ fn select(at: usize) -> Command {
 }
 
 fn move_by(name: impl Into<String>, label: &str, by: isize) -> Command {
-    Command::new(name, label, move |app, _| app[&STORE].move_tab(by))
+    Command::new(name, label, move |app, _| {
+        app[&STORE].move_tab(by);
+        tabs::keep_in_view(app);
+    })
 }
 
 fn shown_project(app: &App) -> Option<String> {

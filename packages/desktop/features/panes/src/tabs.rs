@@ -64,6 +64,11 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
+/// Brings the tab on screen into view again: it was moved, or chosen after the person had scrolled it away.
+pub(crate) fn keep_in_view(app: &mut App) {
+    app[&PANES].shown = None;
+}
+
 /// Puts the tabs of the project on screen and the buttons beside them into a bar.
 pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let store = &app[&STORE];
@@ -275,6 +280,10 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, at: usize, is_on: bool, 
             let moved = if drag.cancelled() { 0.0 } else { drag.dx / STEP };
             let place = (drag.data + moved).round().max(0.0) as usize;
             app[&STORE].place_tab(&project, &key, place);
+            let is_shown = app[&STORE].tab().is_some_and(|tab| tab.key() == key);
+            if is_shown && matches!(drag.phase, Phase::Up) {
+                keep_in_view(app);
+            }
         })
 }
 
@@ -320,8 +329,7 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
             .lead(apps::tile(app, CHROME_ICON, None, k));
         MenuEntry::item(row.on_select(move |app: &mut App| {
             app[&STORE].select_tab(&project, &key);
-            // The tab on screen comes into view too, when the person had scrolled it away.
-            app[&PANES].shown = None;
+            keep_in_view(app);
         }))
     });
     rows.collect()
