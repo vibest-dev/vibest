@@ -121,6 +121,22 @@ describe("Agent view", () => {
     await waitFor(() => expect(app.calls.some((c) => c.route === seen)).toBe(true))
   })
 
+  it("says why a failed agent stopped, also once it was seen, until it starts again", async () => {
+    const app = await open()
+    const runner = { ...sessions.find((s) => s.sessionId === RUNNER)!, needs: null }
+
+    app.push(
+      sessionUpdated(2, {
+        ...runner,
+        execution: { executionId: 2, outcome: "failed", summary: "usage limit reached", endedAt: 30 },
+      }),
+    )
+    expect((await screen.findByRole("alert")).textContent).toBe("Stopped with an errorusage limit reached")
+
+    app.push(sessionUpdated(3, { ...runner, execution: { executionId: 3, outcome: null, summary: "", endedAt: null } }))
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+  })
+
   it("loads older pages with before when scrolled up", async () => {
     const app = await open([
       [`${TRANSCRIPT}?before=b1`, transcriptPage([say("m1", "user", text("Start the spec"))], {})],

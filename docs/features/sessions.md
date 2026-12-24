@@ -78,6 +78,9 @@ After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set,
 | `look`   | It finished and you have not looked at it yet                                                            | `Done`, or `Error` when its last execution failed or never started |
 | `null`   | Nothing: it works, or it finished and you have seen it                                                   | its status                                                         |
 
+While a session reads `Error`, the Overview says that it stopped with an error, and why. Its page in the web UI keeps saying
+so after you looked, until its next execution starts.
+
 vibestd stores on each session whether it finished unseen, so the web UI, the phone app and herdr-app agree. What makes a session need a look:
 
 - an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
