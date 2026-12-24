@@ -468,7 +468,7 @@ pub fn project_row(app: &App, at: usize, group: &ProjectGroup, k: &Kit) -> El {
         let project = group.key.clone();
         let start = icon_button(&icons::PLUS, &label, false)
             .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open_start(&project, None));
-        Some(start.build(k).key("new-session"))
+        Some(start.build(k).key("project-new"))
     } else {
         status_word(project_status(&group.sessions, 0), &p)
     };
