@@ -1,0 +1,46 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "POST /api/session/launch": {
+      "sessionId": "ses_000000000099FixtureFixture",
+      "projectId": "prj_000000000001FixtureFixture",
+      "runtime": "hc",
+      "terminal": {
+        "address": "t99"
+      },
+      "location": "t99",
+      "attach": null
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "t",
+      "logo": true
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "fix the tests"
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "enter"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"tab-start\" and .itemSelected)", "any(.elements[]; .text == \"Starting Pi…\")"]
+}

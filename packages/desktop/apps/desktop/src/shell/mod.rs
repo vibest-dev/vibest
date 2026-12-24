@@ -96,8 +96,10 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if has_news {
         app[&STORE].poll();
         for event in app[&STORE].take_events() {
-            if let Event::Failed { title, refusal } = event {
-                messages::failed(app, title, refusal.to_string(), tx);
+            match event {
+                Event::Failed { title, refusal } => messages::failed(app, title, refusal.to_string(), tx),
+                Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
+                Event::TerminalOpened | Event::CoreAnswers => {}
             }
         }
     }

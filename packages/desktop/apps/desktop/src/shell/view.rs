@@ -7,7 +7,7 @@
 
 use rune::{Cx, Drag, El, Phase, SystemMaterial, Tx, col, el, row};
 use rune_kit::KitCx as _;
-use vibest_client::store::{PanelMode, STORE, Store};
+use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_ui::look::COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
@@ -81,14 +81,14 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         true => vibest_feature_project::tabs(app, cx, first),
         false => first,
     };
-    let full_panel = is_full && mode == PanelMode::Panel;
-    let main = pane(&p)
-        .key("main")
-        .grow(1.0)
-        .shrink()
-        .hold_landing_width()
-        .child(first)
-        .children(full_panel.then(|| vibest_feature_project::page(app, cx)).flatten());
+    let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
+    let main = match (store.page(), store.project().and(Some(mode))) {
+        (Page::Attention | Page::Automation | Page::Settings, _) => main.child(first),
+        (_, Some(PanelMode::Panel)) => main.child(first).children(vibest_feature_project::page(app, cx)),
+        // The panel's tabs stand over the conversation then.
+        (_, Some(PanelMode::Chat)) => main.child(first).child(vibest_feature_panes::view(app, cx, bar())),
+        _ => main.child(vibest_feature_panes::view(app, cx, first)),
+    };
     let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
     if store.project().is_none() || is_full {
         return page;

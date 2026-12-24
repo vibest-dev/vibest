@@ -1,0 +1,39 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "POST /api/session/launch": {
+      "_tag": "SessionLaunchError",
+      "message": "pi is not on PATH"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "new-session"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "1"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"harness-pi\")",
+    "any(.elements[]; .text == \"Couldn't start Pi\")",
+    "any(.elements[]; .text == \"pi is not on PATH\")",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)"
+  ]
+}
