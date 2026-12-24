@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        gc: ["0", "1"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -22,3 +23,5 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run build --filter=@vibest/cli
       - run: bun tools/bench/src/search.ts
+        env:
+          BENCH_GC: ${{ matrix.gc }}
