@@ -10,6 +10,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Escape, IndentInline, InputEvent, MoveDown, MoveUp, Textarea, TextareaState};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -17,8 +18,11 @@ use gpui_kit::{
     Focusable as _, FontWeight, Image, InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent,
     ParentElement, PathPromptOptions, Render, StatefulInteractiveElement, Styled, Task, Window, div,
 };
-use vibest_api::types::{SessionSendInputFilesItem, SessionState};
+use vibest_api::types::{
+    SessionChatAskedStatus, SessionChatCommand, SessionChatControl, SessionSendInputFilesItem, SessionState,
+};
 use vibest_state::chat::{ChatTask, Sender, TaskState, Waiting};
+use vibest_state::controls::{Entered, Setting, entered, note, said, settings, used};
 use vibest_state::model::{AgentStatus, Session, environment_down, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
@@ -38,6 +42,8 @@ const WAITING_ROW: f32 = 30.;
 /// More waiting messages than these are shown when the person asks.
 const WAITING_SHOWN: usize = 3;
 const HARNESS_TILE: f32 = 16.;
+/// The commands of the chat offered at once.
+const MAX_COMMANDS: usize = 8;
 /// The drafts kept in state.json, by the key of the session's tab.
 const DRAFTS: &str = "chatDrafts";
 /// How long the button says that the agent was stopped.
@@ -67,6 +73,12 @@ pub struct Dock {
     files: Vec<SessionSendInputFilesItem>,
     /// How many pictures were pasted, for their names.
     pasted: usize,
+    /// Why what is written was not sent, or a change not asked.
+    problem: Option<String>,
+    /// The changes whose end the person has seen: they are said no more.
+    seen: Vec<String>,
+    /// The commands the person wrote, by the id of their change, to come back to the field when they fail.
+    typed: Vec<(String, String)>,
 }
 
 /// The person sent a message.
@@ -102,7 +114,8 @@ impl Dock {
         .detach();
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.observe_in(&conversation, window, |this, _, window, cx| {
-            this.follow_request(window, cx)
+            this.follow_request(window, cx);
+            this.put_back_failed(window, cx);
         })
         .detach();
         let mut dock = Self {
@@ -119,6 +132,9 @@ impl Dock {
             request: None,
             files: vec![],
             pasted: 0,
+            problem: None,
+            seen: vec![],
+            typed: vec![],
         };
         dock.follow_request(window, cx);
         dock
@@ -179,11 +195,28 @@ impl Dock {
     }
 
     /// Sends what is written and attached; what vibestd does not take comes back to the field.
+    /// A command the chat finishes is a change of the agent; one it cannot finish is not sent, and says why.
     fn send(&mut self, at_once: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.empty(cx) || self.away(cx).is_some() {
             return;
         }
         let text = self.field.read(cx).value().trim().to_string();
+        let agent = self.conversation.read(cx).agent();
+        let entered = agent.map_or(Entered::Message, |agent| entered(&text, !self.files.is_empty(), agent));
+        match entered {
+            Entered::Refused(why) => {
+                self.problem = Some(why);
+                cx.notify();
+                return;
+            }
+            Entered::Control(control) => {
+                self.put(String::new(), window, cx);
+                self.save_draft(cx);
+                self.change(control, text, window, cx);
+                return;
+            }
+            Entered::Message => self.clear(cx),
+        }
         let files = std::mem::take(&mut self.files);
         let sending = self.conversation.update(cx, |conversation, cx| {
             conversation.send(text.clone(), files.clone(), at_once, cx)
@@ -198,6 +231,68 @@ impl Dock {
             }
         })
         .detach();
+    }
+
+    /// Says no more of what was said under the field, except the changes that wait.
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        self.problem = None;
+        let controls = self
+            .conversation
+            .read(cx)
+            .agent()
+            .map(|agent| agent.controls.as_slice());
+        let ended = controls.into_iter().flatten();
+        let ended = ended.filter(|asked| !matches!(asked.status, SessionChatAskedStatus::Waiting));
+        self.seen = ended.map(|asked| asked.control_id.clone()).collect();
+        cx.notify();
+    }
+
+    /// Asks the agent for a change. A command the person wrote comes back to the field when it is not taken.
+    fn change(&mut self, control: SessionChatControl, typed: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear(cx);
+        let asking = self
+            .conversation
+            .update(cx, |conversation, cx| conversation.control(control, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let asked = asking.await;
+            let _ = this.update_in(cx, |this, window, cx| match asked {
+                Ok(asked) if !typed.is_empty() => this.typed.push((asked.control_id, typed)),
+                Ok(_) => {}
+                Err(error) => {
+                    if !typed.is_empty() {
+                        this.put_back((typed, vec![]), window, cx);
+                    }
+                    this.problem = Some(format!("Couldn't change the agent: {error}"));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A command the person wrote that the agent did not take comes back to the field.
+    fn put_back_failed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(agent) = self.conversation.read(cx).agent() else {
+            return;
+        };
+        let failed = |id: &str| {
+            let asked = agent.controls.iter().find(|asked| asked.control_id == id);
+            asked.is_some_and(|asked| matches!(asked.status, SessionChatAskedStatus::Failed))
+        };
+        let (failed, typed): (Vec<_>, Vec<_>) = std::mem::take(&mut self.typed)
+            .into_iter()
+            .partition(|(id, _)| failed(id));
+        self.typed = typed;
+        if !failed.is_empty() {
+            let texts: Vec<String> = failed.into_iter().map(|(_, text)| text).collect();
+            self.put_back((texts.join("\n\n"), vec![]), window, cx);
+        }
+    }
+
+    /// Writes a command of the chat in the field, in place of the start of its name.
+    fn choose(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.put(format!("/{name} "), window, cx);
+        self.focus(window, cx);
     }
 
     /// Puts a message back into the field, in front of what is written there.
@@ -566,6 +661,7 @@ impl Dock {
     fn field(&self, cx: &Context<Self>) -> AnyElement {
         let p = palette(cx);
         let session = self.session(self.store.read(cx));
+        let settings = self.settings(cx);
         let agent = session.map(|session| {
             let harness = session.session.harness.as_str();
             let model = session.session.model.as_ref().map(|model| model.to_string());
@@ -575,7 +671,19 @@ impl Dock {
                 .text_size(scaled(META))
                 .text_color(color(p.muted))
                 .child(harness_tile(harness, HARNESS_TILE, None, color(p.background)))
-                .child(model.unwrap_or_else(|| harness_label(harness).into()))
+                .when(settings.is_empty(), |el| {
+                    el.child(model.unwrap_or_else(|| harness_label(harness).into()))
+                })
+                .children(settings)
+        });
+        let conversation = self.conversation.read(cx);
+        let used = conversation.agent().and_then(used).map(|used| {
+            div()
+                .id("chat-context")
+                .text_size(scaled(META))
+                .text_color(color(p.dim))
+                .child(used)
+                .test_support()
         });
         let files = self.files.iter().enumerate();
         let files = (!self.files.is_empty()).then(|| {
@@ -607,9 +715,125 @@ impl Dock {
                 h_flex()
                     .justify_between()
                     .child(h_flex().gap(scaled(INLINE_GAP)).child(add).children(agent))
-                    .child(self.button(cx)),
+                    .child(h_flex().gap(scaled(INLINE_GAP)).children(used).child(self.button(cx))),
             )
             .into_any_element()
+    }
+
+    /// The model and the effort, each a button with a menu of what it can become when it can be changed here.
+    fn settings(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        let conversation = self.conversation.read(cx);
+        let Some(agent) = conversation.agent() else {
+            return vec![];
+        };
+        let note = note(agent, conversation.harness());
+        let settings = settings(agent, conversation.models()).into_iter();
+        settings
+            .map(|setting| self.setting(setting, note.clone(), cx))
+            .collect()
+    }
+
+    fn setting(&self, setting: Setting, note: Option<String>, cx: &Context<Self>) -> AnyElement {
+        let name = format!("chat-{}", setting.name.to_lowercase());
+        let button = Button::new(id(name))
+            .ghost()
+            .small()
+            .label(setting.value)
+            .tooltip(setting.name);
+        if setting.options.is_empty() {
+            return button.into_any_element();
+        }
+        let (dock, options) = (cx.entity().downgrade(), setting.options);
+        button
+            .dropdown_menu(move |menu, _, _| {
+                let menu = options.iter().fold(menu, |menu, choice| {
+                    let (dock, control) = (dock.clone(), choice.control.clone());
+                    let item = PopupMenuItem::new(choice.label.clone()).checked(choice.current);
+                    menu.item(item.on_click(move |_, window, cx| {
+                        let control = control.clone();
+                        let _ = dock.update(cx, |dock, cx| dock.change(control, String::new(), window, cx));
+                    }))
+                });
+                match &note {
+                    Some(note) => menu.separator().label(note.clone()),
+                    None => menu,
+                }
+            })
+            .into_any_element()
+    }
+
+    /// What was said of the changes asked, and why something was not sent.
+    fn said(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let p = palette(cx);
+        let conversation = self.conversation.read(cx);
+        let controls = conversation
+            .agent()
+            .map(|agent| agent.controls.as_slice())
+            .unwrap_or_default();
+        let unseen = controls.iter().filter(|asked| !self.seen.contains(&asked.control_id));
+        let lines: Vec<String> = unseen.filter_map(|asked| said(asked, conversation.models())).collect();
+        if self.problem.is_none() && lines.is_empty() {
+            return None;
+        }
+        let problem = self.problem.clone().map(|problem| {
+            div()
+                .id("chat-problem")
+                .text_color(color(p.blocked))
+                .child(problem)
+                .test_support()
+        });
+        let lines = lines.into_iter().enumerate();
+        let lines = lines.map(|(at, line)| div().id(id(format!("chat-said-{at}"))).child(line).test_support());
+        let said = v_flex()
+            .px(scaled(CARD_INSET_X))
+            .text_size(scaled(META))
+            .text_color(color(p.muted));
+        Some(said.children(problem).children(lines).into_any_element())
+    }
+
+    /// The commands of the chat whose name starts with what is written after a slash. One that works only in the
+    /// agent's terminal is not offered; written in full, it says so.
+    fn commands(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let p = palette(cx);
+        let typed = self.field.read(cx).value();
+        let typed = typed
+            .strip_prefix('/')
+            .filter(|name| !name.contains(char::is_whitespace))?;
+        let agent = self.conversation.read(cx).agent()?;
+        let offered = agent.commands.iter().filter(|command| command.name.starts_with(typed));
+        let offered: Vec<&SessionChatCommand> = offered.take(MAX_COMMANDS).collect();
+        let terminal = agent.terminal_commands.iter().any(|name| name == typed);
+        if offered.is_empty() && !terminal {
+            return None;
+        }
+        let rows = offered.into_iter().map(|command| {
+            let name = command.name.clone();
+            h_flex()
+                .id(id(format!("command-{name}")))
+                .gap(scaled(INLINE_GAP))
+                .px(scaled(CONTROL_INSET_X))
+                .rounded(scaled(RADIUS))
+                .hover(|el| el.bg(color(p.hover)))
+                .child(format!("/{name}"))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(color(p.muted))
+                        .child(command.description.clone()),
+                )
+                .on_click(cx.listener(move |this, _, window, cx| this.choose(&name, window, cx)))
+                .test_support()
+        });
+        let terminal = terminal.then(|| {
+            div()
+                .id("command-in-terminal")
+                .text_color(color(p.muted))
+                .child(format!("/{typed} works only in the agent's terminal."))
+                .test_support()
+        });
+        let card = self.card(cx).p(scaled(INLINE_GAP_TIGHT)).text_size(scaled(META));
+        Some(card.children(rows).children(terminal).into_any_element())
     }
 
     /// A file that goes with the message, to take away again.
@@ -663,6 +887,8 @@ impl Render for Dock {
             .children(self.request.clone().map(|card| self.card(cx).child(card)))
             .children(tasks.map(|tasks| self.tasks(tasks, cx)))
             .when(!chat.waiting.is_empty(), |el| el.child(self.queue(&chat.waiting, cx)))
+            .children(self.commands(cx))
+            .children(self.said(cx))
             .child(self.field(cx))
     }
 }

@@ -8,14 +8,14 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext as _, ClipboardItem, Entity, Image, ImageFormat, TestAppContext, WindowHandle};
 use serde_json::{Value, json};
 use vibest_desktop::conversation::Conversation;
-use vibest_desktop::fake::FakeVibestd;
+use vibest_desktop::fake::{FakeVibestd, page as listed};
 use vibest_desktop::live::{Heard, Snapshot};
 use vibest_desktop::store::Store;
 use vibest_state::chat::Item;
 use vibest_state::model::Session;
 use vibest_state::project_tabs::session_tab_key;
 
-use crate::{add_screens, click, frame, groups_of, no_start, open_on, press, snapshot_from};
+use crate::{add_screens, click, frame, groups_of, no_start, open_on, press, snapshot_from, until};
 
 const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
 const DRAG: &str = "ses_000000000001FixtureFixture";
@@ -409,4 +409,105 @@ fn an_answer_given_in_the_terminal_takes_the_card_away(cx: &mut TestAppContext) 
     frame(cx, window);
     assert_eq!(requests(cx, &conversation), ["r2", "r3", "r4"]);
     assert!(!shows(cx, window, "request-option-allow_always"));
+}
+
+/// What the agent of the session runs with, as vibestd reads it.
+fn agent_of(session: &str) -> String {
+    format!("GET /api/experimental/session/{session}/chat {MACHINE}")
+}
+
+fn control_of(session: &str) -> String {
+    format!("POST /api/experimental/session/{session}/chat")
+}
+
+/// An agent that runs Opus with high effort, a quarter into its context, and can compact in the chat.
+fn agent(changes: Value, controls: Value) -> Value {
+    json!({
+        "model": { "provider": null, "model": "opus" }, "effort": "high", "efforts": ["low", "high"],
+        "context": { "tokens": 50000, "window": 200000 },
+        "commands": [{ "name": "compact", "description": "Summarize the conversation" }],
+        "terminalCommands": ["login"], "changes": changes, "controls": controls,
+    })
+}
+
+/// vibestd takes this change and waits for the agent.
+fn waits_for(control: Value) -> Value {
+    json!({ "controlId": "c1", "control": control, "status": "waiting", "text": null })
+}
+
+/// What was asked of the session's agent.
+fn asked_of(vibestd: &FakeVibestd, session: &str) -> Vec<Value> {
+    let asked = vibestd.asked(&control_of(session)).into_iter();
+    asked.map(|request| request.body.unwrap()).collect()
+}
+
+#[gpui_kit::test]
+fn the_agents_model_is_chosen_under_the_field(cx: &mut TestAppContext) {
+    let models = json!([{ "modelId": "opus", "name": "Opus", "default": true },
+        { "modelId": "sonnet", "name": "Sonnet", "default": false }]);
+    let sonnet = json!({ "type": "model", "provider": null, "model": "sonnet" });
+    let answers = vec![
+        (agent_of(DRAG), agent(json!("session"), json!([]))),
+        ("GET /api/harness/claude/model".to_string(), listed(&models)),
+        (control_of(DRAG), waits_for(sonnet.clone())),
+    ];
+    let (window, _, _, vibestd) = open_played(cx, "Drag the split", answers);
+    assert!(shows(cx, window, "chat-context"), "it says how full the context is");
+    click(cx, window, "chat-model");
+    until(cx, window, |window| window.try_find("popup-menu").is_some());
+    // Opus, then Sonnet.
+    press(cx, window, "down");
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert_eq!(asked_of(&vibestd, DRAG), [sonnet]);
+    assert!(shows(cx, window, "chat-said-0"), "it waits for the agent");
+}
+
+#[gpui_kit::test]
+fn a_command_of_the_chat_goes_to_the_agent_and_one_of_its_terminal_stays(cx: &mut TestAppContext) {
+    let compact = json!({ "type": "command", "name": "compact", "args": "" });
+    let answers = vec![
+        (agent_of(DRAG), agent(json!(null), json!([]))),
+        (control_of(DRAG), waits_for(compact.clone())),
+    ];
+    let (window, _, _, vibestd) = open_played(cx, "Drag the split", answers);
+    write(cx, window, "/co");
+    click(cx, window, "command-compact");
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert_eq!(asked_of(&vibestd, DRAG), [compact]);
+    write(cx, window, "/login");
+    assert!(shows(cx, window, "command-in-terminal"), "it is not offered");
+    press(cx, window, "enter");
+    assert!(
+        shows(cx, window, "chat-problem"),
+        "it says that it works in the terminal"
+    );
+    assert_eq!(asked_of(&vibestd, DRAG).len(), 1);
+    assert!(sent(&vibestd, DRAG).is_empty(), "neither is a message");
+}
+
+#[gpui_kit::test]
+fn a_command_the_agent_did_not_take_comes_back_to_the_field(cx: &mut TestAppContext) {
+    let compact = json!({ "type": "command", "name": "compact", "args": "now" });
+    let answers = vec![
+        (agent_of(DRAG), agent(json!(null), json!([]))),
+        (control_of(DRAG), waits_for(compact.clone())),
+    ];
+    let (window, store, _, vibestd) = open_played(cx, "Drag the split", answers);
+    write(cx, window, "/compact now");
+    press(cx, window, "enter");
+    frame(cx, window);
+    let failed = json!([{ "controlId": "c1", "control": compact, "status": "failed", "text": "Busy" }]);
+    vibestd
+        .data()
+        .answers
+        .insert(agent_of(DRAG), agent(json!(null), failed));
+    changed(cx, &store, DRAG, |heard| heard.chat += 1);
+    frame(cx, window);
+    assert!(shows(cx, window, "chat-said-0"), "it says why");
+    press(cx, window, "enter");
+    frame(cx, window);
+    assert_eq!(asked_of(&vibestd, DRAG), [compact.clone(), compact]);
 }
