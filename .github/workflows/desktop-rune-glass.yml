@@ -1,4 +1,4 @@
-# Looks at the frame of Vibest.app over a striped wallpaper. Only for this branch; it is not merged.
+# Looks at the frame of Vibest.app over a striped and an ordinary wallpaper. Only for this branch; it is not merged.
 name: Desktop on Rune, glass
 
 on:
@@ -6,51 +6,30 @@ on:
     branches: [desktop/rune-glass-probe]
 
 permissions:
-  actions: read
   contents: read
 
 env:
   ZIG_VERSION: 0.16.0
 
 jobs:
-  build:
+  glass:
     runs-on: macos-26-intel
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: packages/desktop
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           submodules: true
-      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - run: rustup toolchain install
+        working-directory: packages/desktop
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
           use-cache: false
-      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
-      - run: bash scripts/bundle.sh aarch64-apple-darwin
-      - run: |
-          plutil -p target/bundle/Vibest.app/Contents/Info.plist
-          codesign -dv target/bundle/Vibest.app
-          file target/bundle/Vibest.app/Contents/MacOS/*
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - run: bash packages/desktop/scripts/bundle.sh
+      - run: mkdir app && cp packages/desktop/target/bundle/*.zip app/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Vibest.app
-          path: packages/desktop/target/bundle/*.zip
-          if-no-files-found: error
-          retention-days: 30
-
-  glass:
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: Vibest.app
           path: app

@@ -24,15 +24,18 @@ for screen in NSScreen.screens {
     try NSWorkspace.shared.setDesktopImageURL(URL(fileURLWithPath: CommandLine.arguments[1]), for: screen, options: [:])
 }
 E
-find "/System/Library/Desktop Pictures" -maxdepth 2 | head -80 | tee shots/wallpapers.txt
-photo=$(find "/System/Library/Desktop Pictures" -maxdepth 1 \( -name '*.heic' -o -name '*.jpg' -o -name '*.madesktop' \) | sort |
-  grep -iE 'tahoe|sequoia|sonoma|ventura|monterey|big sur|catalina|mojave' | grep -v madesktop | head -1)
-photo=${photo:-$(find "/System/Library/Desktop Pictures" -maxdepth 1 \( -name '*.heic' -o -name '*.jpg' \) | sort | head -1)}
+pictures="/System/Library/Desktop Pictures"
+find "$pictures" /System/Library/CoreServices/DefaultDesktop.heic -maxdepth 2 | tee shots/wallpapers.txt
+photo=
+for one in /System/Library/CoreServices/DefaultDesktop.heic "$pictures/.thumbnails/Big Sur Coastline.heic" "$pictures/iMac Blue.heic"; do
+  [ -z "$photo" ] && [ -e "$one" ] && photo=$one
+done
+sips -s format png "$photo" --out /tmp/photo.png
 echo "photo: $photo" | tee -a shots/wallpapers.txt
 fixtures=$PWD/packages/state/fixtures
 program=$(basename "$(find "$bundle/Contents/MacOS" -type f | head -1)")
 for wall in stripes photo; do
-  case $wall in stripes) swift /tmp/wall.swift /tmp/wall.png ;; photo) swift /tmp/wall.swift "$photo" ;; esac
+  case $wall in stripes) swift /tmp/wall.swift /tmp/wall.png ;; photo) swift /tmp/wall.swift /tmp/photo.png ;; esac
   sleep 6
   screencapture -x "shots/$wall-alone.png"
   for cover in 0.93 0.82; do
