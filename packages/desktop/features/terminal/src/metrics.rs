@@ -25,7 +25,7 @@ impl Default for Font {
         Self {
             family: Family::Named(MONO),
             size: 14.0,
-            weight: 500.0,
+            weight: 400.0,
             bold: 700.0,
             ligatures: false,
             line_height: 1.0,

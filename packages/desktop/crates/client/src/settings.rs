@@ -118,7 +118,7 @@ impl Default for Settings {
             interface_font: SANS.into(),
             terminal_font: MONO.into(),
             terminal_font_size: 14.,
-            terminal_font_weight: 500,
+            terminal_font_weight: 400,
             terminal_font_weight_bold: 700,
             terminal_ligatures: false,
             terminal_right_to_left: false,
