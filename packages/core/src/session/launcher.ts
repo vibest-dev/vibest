@@ -3,7 +3,7 @@ import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
 import type { SessionId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { type ExecutionState, SessionNotFound } from "@vibest/schema/session"
+import { type ExecutionState, SessionBusy, SessionNotFound } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Exit, FileSystem, Layer, Path, Predicate, Ref } from "effect"
@@ -35,7 +35,7 @@ import { IssueStore } from "../issue/store.ts"
 import { listProjectRepositories, projectRoot } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Processes } from "../runtime/processes.ts"
-import { RuntimeError, Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { type RuntimeError, Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
@@ -451,12 +451,13 @@ export const make = Effect.gen(function* () {
     }).pipe(Effect.provideService(Bus.Service, bus), Effect.provideService(Processes.Service, processes))
 
     if (stopped.result !== "stopped")
-      return yield* new RuntimeError({
-        code: "failed",
-        message:
+      return yield* new SessionBusy({
+        sessionId,
+        message: `${sessionId} was not stopped: ${
           stopped.result === "unsupported"
             ? stopped.reason
-            : `its harness did not exit within ${Duration.format(HARNESS_EXIT_WAIT)}`,
+            : `its harness did not exit within ${Duration.format(HARNESS_EXIT_WAIT)}; it still runs`
+        }`,
       })
 
     return "left" as const

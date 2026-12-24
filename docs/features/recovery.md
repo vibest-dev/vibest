@@ -17,8 +17,8 @@ Each sending session is told only about its own undelivered messages ([S48](inbo
 
 Killing the harness has the same effect as S21. The notice includes the last lines shown in the terminal (at most
 10, each cut to 200 characters with a mark). When anything was left out, the notice says so and
-names the file in the project's scratchpad that holds every line read (up to 500). vibest then closes that pane (S68), so a day of
-exits leaves no terminals open behind it.
+names the file in the project's scratchpad that holds every line read (up to 500). vibest then closes that pane if it opened
+it (S68), so a day of exits leaves none of its terminals open behind it.
 
 ## S23. vibestd restarted or killed around an execution end
 

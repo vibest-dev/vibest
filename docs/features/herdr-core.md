@@ -47,8 +47,8 @@ what is left of it, on every runtime and for every way the run ends (the harness
   resumed) closes.
 - One a person typed `vibest` in, `--resume` and `--continue` included, stays: its shell comes back in front, with what
   was in it. To end a harness that still runs there, vibest sends SIGTERM to the pid it reported and waits for it to
-  exit; when it does not, `vibest stop` fails and the session keeps running. `vibest`, `--resume` and `--continue` typed
-  there again run in it.
+  exit, except in an update, which does not wait; when it does not exit, `vibest stop` fails and the session keeps
+  running. `vibest`, `--resume` and `--continue` typed there again run in it.
 
 On herdr-core, when the core could not be reached then, this happens once the core is back or vibestd starts. The session
 stays, and the exit notice to its creator still carries the terminal's last lines. The terminal is no longer the session's:

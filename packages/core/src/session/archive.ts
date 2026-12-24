@@ -10,7 +10,7 @@ import {
   SessionBusy,
 } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, FileSystem, Layer, Match } from "effect"
+import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
 import { type SessionRow, sessionEnded, runtimeOf, terminalOf, exitedAt, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -85,8 +85,8 @@ export const make = Effect.gen(function* () {
       if (execution !== undefined && h !== undefined && owned !== undefined) {
         reasons.push(
           (yield* interruptAgent(h, session, owned, options.actor))
-            ? "it was working: interrupted, then ended"
-            : `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; ended anyway`,
+            ? "it was working: interrupted"
+            : `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}`,
         )
         session = yield* requireSession(sessionStore, id)
       }
@@ -176,22 +176,19 @@ export const make = Effect.gen(function* () {
         const interrupted = working ? yield* interruptAgent(h, session, terminal, actor) : false
 
         const ended = yield* endTerminal(h, id, terminal).pipe(
-          Effect.catchTag("RuntimeError", (error) =>
-            Match.value(error.code).pipe(
-              Match.when("not_found", () => Effect.succeed("closed" as const)),
-              Match.when("unreachable", () =>
-                Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: error.message })),
-              ),
-              Match.orElse(() =>
-                Effect.fail(
-                  new SessionBusy({
-                    sessionId: id,
-                    message: `closing its terminal failed: ${error.message}; it still runs`,
-                  }),
-                ),
-              ),
-            ),
-          ),
+          Effect.catchTag("RuntimeError", (error) => {
+            if (error.code === "not_found") return Effect.succeed("closed" as const)
+
+            if (error.code === "unreachable")
+              return Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: error.message }))
+
+            return Effect.fail(
+              new SessionBusy({
+                sessionId: id,
+                message: `closing its terminal failed: ${error.message}; it still runs`,
+              }),
+            )
+          }),
         )
 
         if (execution !== undefined && !interrupted)
@@ -231,10 +228,7 @@ export const make = Effect.gen(function* () {
         yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
 
         if (out.processes !== "exited")
-          yield* notice(
-            session,
-            `${sessionLabel(session)} is archived, but ${out.pane === "kept" ? "its terminal could not be closed" : "its processes are not confirmed gone"}`,
-          )
+          yield* notice(session, `${sessionLabel(session)} is archived, but its processes are not confirmed gone`)
       }),
     ).pipe(logged(`archive ${id}`)),
   )

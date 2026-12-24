@@ -342,7 +342,7 @@ export const make = Effect.gen(function* () {
       const h = yield* runtimes.route(left.runtime)
       yield* endTerminal(h, event.data.sessionId, left.target).pipe(
         Effect.catchIf(
-          (e) => e.code === "not_found",
+          (e) => Predicate.isTagged(e, "RuntimeError") && e.code === "not_found",
           () => Effect.void,
         ),
       )

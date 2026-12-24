@@ -375,7 +375,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
           command: "archive",
           brief: "End a session for good and remove its clean worktree",
           about:
-            "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch",
+            "End a session for good. Closes its terminal if vibest opened it and removes a clean worktree. Keeps the record, its messages, replies and branch",
           args: ["sessionId"],
           fields: {
             sessionId: SESSION_ID,

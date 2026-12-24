@@ -373,7 +373,7 @@ describe("the terminal a person typed vibest in stays theirs when the session's 
   )
 
   test(
-    "vibest stop of a harness that ignores SIGTERM fails and the session keeps running",
+    "vibest stop of a harness that ignores SIGTERM fails and the session keeps running; vibest archive says it was not stopped",
     Effect.gen(function* () {
       const s = yield* workingPiRoot
       yield* s.processes.setSignalIgnored(true)
@@ -388,9 +388,21 @@ describe("the terminal a person typed vibest in stays theirs when the session's 
       )
       const result = yield* Fiber.join(stopping)
       assert.isTrue(Exit.isFailure(result))
-      assert.include(String(Cause.squash((result as Exit.Failure<unknown, unknown>).cause)), "it still runs")
+      const notStopped = `${s.started.sessionId} was not stopped: its harness did not exit within 10s; it still runs`
+      assert.include(String(Cause.squash((result as Exit.Failure<unknown, unknown>).cause)), notStopped)
       const row = (yield* s.sessionStore.getSession(s.started.sessionId))!
       assert.strictEqual(terminalOf(row)?.target["id"], s.paneId)
+
+      const archived = yield* joinVirtual(
+        s.c["server.session"]["session.archive"]({
+          params: { sessionId: s.started.sessionId },
+          payload: { yes: true },
+        }),
+      )
+
+      assert.deepInclude(archived, { pane: "kept", processes: "unknown" })
+      assert.include(archived.reasons, notStopped)
+      assert.notInclude(archived.reasons.join("\n"), "closing terminal")
     }),
   )
 

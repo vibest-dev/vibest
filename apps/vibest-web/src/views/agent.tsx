@@ -189,7 +189,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
                   <AlertDialogHeader>
                     <AlertDialogTitle>Archive {s.session.title}?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      The agent is interrupted, its terminal closes and it leaves the list.
+                      The agent is interrupted, its terminal closes if Vibest opened it, and it leaves the list.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>

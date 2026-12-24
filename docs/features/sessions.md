@@ -299,7 +299,7 @@ working session is interrupted first, as `vibest archive` does. The execution en
 worktree, branch and messages stay. `vibest ls --stopped` lists the session as `stopped`. The next `vibest send` resumes
 the same conversation in a new terminal; a message that arrived before the stop does not wake it. For a queued start,
 stop does nothing and says to archive with `--yes` to cancel it. For an exited session, it says a message resumes it.
-If the terminal does not close, or the harness in a person's own terminal does not exit, the stop fails and the session keeps running with its execution as it was. The event log
+If a terminal that should close does not, or the harness in a person's own terminal does not exit, the stop fails and the session keeps running with its execution as it was. The event log
 records the process's end as `stopped` and who stopped it. A session cannot stop a root; the user can. An archived
 session is refused. `vibest stop <id> --environment <environment>` reaches a session in another environment; the stop fails while that peer is disconnected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSinceAt }` it stops the session only if it has done nothing

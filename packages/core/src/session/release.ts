@@ -133,24 +133,30 @@ export const make = Effect.fnUntraced(function* (endTerminal: Launcher.Interface
           if (h === undefined || input.terminal === undefined) return "none" as const
           const label = formatTerminal(h, input.terminal)
 
+          const kept = (reason: string) => {
+            reasons.push(reason)
+
+            return Effect.succeed("kept" as const)
+          }
+
           const outcome = yield* endTerminal(h, id, input.terminal).pipe(
-            Effect.catchTag("RuntimeError", (error) =>
-              error.code === "unreachable"
-                ? Effect.fail(
+            Effect.catchTags({
+              SessionBusy: (error) => kept(error.message),
+              RuntimeError: (error) => {
+                if (error.code === "not_found") return Effect.succeed("closed" as const)
+
+                if (error.code === "unreachable")
+                  return Effect.fail(
                     new RuntimeUnreachable({
                       sessionId: runtimeOf(session),
                       message: `closing terminal ${label}: ${error.message}`,
                     }),
                   )
-                : Effect.succeed(error.code === "not_found" ? ("closed" as const) : ("kept" as const)),
-            ),
+
+                return kept(`closing terminal ${label} failed; its processes are not confirmed gone`)
+              },
+            }),
           )
-
-          if (outcome === "kept") {
-            reasons.push(`closing terminal ${label} failed; its processes are not confirmed gone`)
-
-            return "kept" as const
-          }
 
           if (outcome === "left") reasons.push(`terminal ${label} stays open: a person started the session in it`)
 
@@ -205,7 +211,7 @@ export const make = Effect.fnUntraced(function* (endTerminal: Launcher.Interface
 
       const confirmed =
         pane === "kept"
-          ? { state: "unknown" as const, why: "its terminal was not closed, so nothing is proven" }
+          ? { state: "unknown" as const, why: "its processes are not confirmed gone" }
           : !managedWorktree
             ? { state: "exited" as const, why: "" }
             : owned === undefined
