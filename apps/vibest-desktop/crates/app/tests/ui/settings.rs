@@ -126,6 +126,23 @@ fn a_theme_file_and_single_colours_change_the_palette(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_themes_that_come_with_the_app_can_be_used(cx: &mut TestAppContext) {
+    let folder = folder("bundled");
+    std::fs::create_dir_all(&folder).unwrap();
+    for theme in ["ink", "moss", "atom-one-dark"] {
+        let chosen = json!({ "colorMode": "dark", "theme": theme }).to_string();
+        std::fs::write(folder.join("settings.json"), chosen).unwrap();
+        start(&folder, cx);
+        cx.update(|cx| {
+            assert_eq!(files::mistakes(cx), [""; 0], "{theme}");
+            assert_ne!(style::palette(cx).background, vibest_desktop::theme::DARK.background);
+            assert!(files::themes_like_this(cx).contains(&theme.to_string()));
+        });
+    }
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[gpui_kit::test]
 fn a_file_with_a_mistake_is_left_as_it_is(cx: &mut TestAppContext) {
     let folder = folder("mistake");
     std::fs::create_dir_all(&folder).unwrap();

@@ -133,7 +133,7 @@ impl Switcher {
         let on = at == self.pick;
         let store = self.store.read(cx);
         let group = store.group_of(&card.key);
-        let mark = group.map(|group| tile(&group.name, store.favicon(group), TILE));
+        let mark = group.map(|group| tile(group, store, TILE));
         let count = |count: usize, label: &str, tone: Hsla| {
             (count > 0).then(|| div().text_color(tone).child(format!("{count} {label}")))
         };

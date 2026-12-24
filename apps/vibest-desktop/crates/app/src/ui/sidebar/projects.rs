@@ -16,7 +16,7 @@ use vibest_api::{Error, Target};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::mark::project_mark;
+use vibest_state::mark::{COLORS, project_mark};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 
@@ -158,10 +158,17 @@ impl Sidebar {
 }
 
 /// The menu of the right mouse button on a project.
-fn project_menu(menu: PopupMenu, sidebar: &Entity<Sidebar>, key: &str, cx: &App) -> PopupMenu {
-    let store = &sidebar.read(cx).store;
+fn project_menu(
+    menu: PopupMenu,
+    sidebar: &Entity<Sidebar>,
+    key: &str,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    let store = &sidebar.read(cx).store.clone();
     let shown = store.read(cx);
     let Some(group) = shown.group_of(key) else { return menu };
+    let chosen = shown.project_color(group).map(String::from);
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     let mut menu = menu
         .item(PopupMenuItem::new("New session…").on_click(new_session(store, key)))
@@ -186,11 +193,33 @@ fn project_menu(menu: PopupMenu, sidebar: &Entity<Sidebar>, key: &str, cx: &App)
         };
         menu = menu.item(PopupMenuItem::new("Close extra tabs").on_click(close));
     }
+    let (colored, project) = (store.clone(), key.to_string());
+    let menu = menu.submenu("Color", window, cx, move |menu, _, _| {
+        color_menu(menu, &colored, &project, chosen.as_deref())
+    });
     let (sidebar, key) = (sidebar.clone(), key.to_string());
     menu.separator()
         .item(PopupMenuItem::new("Archive project").on_click(move |_, window, cx| {
             sidebar.update(cx, |this, cx| this.archive(&key, false, window, cx));
         }))
+}
+
+/// The colours a project can have.
+fn color_menu(menu: PopupMenu, store: &Entity<Store>, project: &str, chosen: Option<&str>) -> PopupMenu {
+    let choose = |color: Option<&'static str>| {
+        let project = project.to_string();
+        Store::on(store, move |store, cx| {
+            store.choose_project_color(&project, color, cx);
+        })
+    };
+    let names = ["Teal", "Orange", "Blue", "Violet", "Green", "Pink"];
+    let menu = COLORS.into_iter().zip(names).fold(menu, |menu, (color, name)| {
+        let row = move |_: &mut Window, _: &mut App| h_flex().gap(scaled(8.)).child(dot(color)).child(name);
+        let row = PopupMenuItem::element(row).accessibility_label(name);
+        menu.item(row.checked(chosen == Some(color)).on_click(choose(Some(color))))
+    });
+    menu.separator()
+        .item(PopupMenuItem::new("Usual color").on_click(choose(None)))
 }
 
 /// Opens the project's start page, where a session starts.
@@ -231,7 +260,7 @@ fn project_card(store: &Store, group: &ProjectGroup, cx: &App) -> Stateful<Div> 
         .child(
             h_flex()
                 .gap(scaled(8.))
-                .child(tile(&group.name, store.favicon(group), TILE))
+                .child(tile(group, store, TILE))
                 .child(title(group.label.clone(), cx))
                 .children(status_word(group_status(group), cx)),
         )
@@ -263,21 +292,22 @@ pub fn machine_note(group: &ProjectGroup, cx: &App) -> Option<Div> {
     group.machine.clone().map(|machine| note.child(machine))
 }
 
+fn dot(color: &str) -> Div {
+    div().flex_none().size(scaled(DOT)).rounded_full().bg(hex(color))
+}
+
 /// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
 fn mark(group: &ProjectGroup, store: &Store, cx: &App) -> AnyElement {
     match settings::get(cx).project_marks {
-        Marks::Letter => tile(&group.name, store.favicon(group), TILE).into_any_element(),
+        Marks::Letter => tile(group, store, TILE).into_any_element(),
         Marks::Color => h_flex()
             .id(id(format!("project-dot-{}", group.key)))
             .flex_none()
             .size(scaled(DOT_ROOM))
             .justify_center()
-            .child(
-                div()
-                    .size(scaled(DOT))
-                    .rounded_full()
-                    .bg(hex(project_mark(&group.name).color)),
-            )
+            .child(dot(store
+                .project_color(group)
+                .unwrap_or(project_mark(&group.name).color)))
             .test_support()
             .into_any_element(),
     }
@@ -339,7 +369,7 @@ pub fn project_row(
         .test_support()
         .context_menu({
             let (sidebar, key) = (cx.entity(), key.clone());
-            move |menu, _, cx| project_menu(menu, &sidebar, &key, cx)
+            move |menu, window, cx| project_menu(menu, &sidebar, &key, window, cx)
         });
     let store = store.clone();
     HoverCard::new(id(format!("project-hover-{key}")))

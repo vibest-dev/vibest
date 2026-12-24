@@ -56,9 +56,12 @@ beside it. A session or a terminal that is opened by its name, from a card or a 
 another pane that fills the tab gives way; a tab that is chosen goes on with the pane that had the keyboard last.
 
 A relative path in a terminal opens from the folder the terminal is in at that moment. The address of another session's
-terminal, such as `t7`, opens a look into that session when it is clicked with Command. Without a herdr-core, or with
-one that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no
-installer itself.
+terminal, such as `t7`, opens a look into that session when it is clicked with Command.
+
+Without a herdr-core, or with one that is too old, the pane says so and gives the command that helps. One button runs it
+and another copies it, and a terminal that could not be opened says the same in a message. The app installs, starts and
+updates herdr-core only when you press that button; terminals keep running through an update. "Update herdr-core" is
+also a command.
 
 ## Sidebar
 
@@ -72,7 +75,9 @@ in every other list. Two of one name on one machine show the owners of their rep
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The right
 mouse button on a project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be
-closed, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
+closed, gives it one of six colours, which then marks it in place of its favicon, or archives it on every machine it is
+on. With live sessions it asks first, and archives them too after a yes. On an empty place of the list the button's menu
+adds a project and opens the shortcuts and the settings.
 
 `ctrl-tab` opens a card for each project, the ones opened last first, with who needs you, who is done, who works, the
 newest session and its last message. While Control is held another Tab goes on, and Shift goes back; letting go opens the
@@ -164,6 +169,7 @@ from the usual:
   (`cell`, `word` or `line`); `terminal.adjust-selection` takes `direction`; `terminal.send-key` takes `keys`;
   `settings.open` takes `page`, and `theme.use` the `name` of a theme.
 - `themes/<name>.json`: colours laid over the light or the dark theme, by the names the vibest layout's themes use.
+  The dark themes `ink`, `moss` and `atom-one-dark` come with the app.
 
 A file with a mistake stays as it is, the window says what is wrong with it, and what could be read last stays in use.
 `cmd-+`, `cmd--` and `cmd-0` zoom everything. On the Keyboard page a command takes the keys that are pressed next, and
@@ -186,12 +192,18 @@ left out, since it takes no answer. When nothing needs you a message says so.
 
 When an agent needs you or has finished, a sound plays and a message in the corner names it; a click opens its session,
 and closes a look into another one. There is neither for a session you are looking at, nor for an agent that another
-agent started. A session behind a page over the whole window counts as one you do not see.
+agent started. A session behind a page over the whole window counts as one you do not see. A machine that begins to need
+a login says so in a message with a button for it, which stays until the machine has one.
 
 ## Machines
 
 The Machines page of the settings lists every environment of vibestd with its state and, when it is not connected, what
 helps. What ssh or the network said stands in the log of vibestd. There you connect a machine, remove it, and choose its
-icon. A machine is added over SSH or with an invite code from it. When it has no vibest or an older one, or needs a
-login, a button runs the command for that in a terminal and another copies it. When this computer has the older vibest,
-the button says that it upgrades this computer. The client starts no upgrade by itself.
+icon. A machine is added over SSH or with an invite code from it; the form lists the hosts of your SSH config, and a
+click takes one. When it has no vibest or an older one, or needs a login, a button runs the command for that in a
+terminal and another copies it. When this computer has the older vibest, the button says that it upgrades this computer.
+The client starts no upgrade by itself.
+
+The page also says which herdr-core this computer and each machine have. A button updates the one of this computer, and
+another gives a connected machine with an older one the version of this computer. A machine that ends the agents with
+your last login says so, with the command that changes it.

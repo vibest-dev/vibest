@@ -243,7 +243,7 @@ impl Render for StartPage {
         let heading = h_flex()
             .pb(scaled(4.))
             .gap(scaled(INLINE_GAP))
-            .child(tile(&group.name, store.favicon(group), 24.))
+            .child(tile(group, store, 24.))
             .child(
                 div()
                     .flex_none()

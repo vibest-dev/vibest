@@ -20,6 +20,12 @@ const KEYS: &str = "keys.json";
 /// Where the person's keys are after [`reset_keys`].
 const OLD_KEYS: &str = "keys.old.json";
 const THEMES: &str = "themes";
+/// The themes that come with the app beside its own two, written like a person's.
+const BUNDLED: [(&str, &str); 3] = [
+    ("ink", include_str!("../../assets/themes/ink.json")),
+    ("moss", include_str!("../../assets/themes/moss.json")),
+    ("atom-one-dark", include_str!("../../assets/themes/atom-one-dark.json")),
+];
 
 #[derive(Default)]
 pub struct Files {
@@ -208,11 +214,13 @@ fn bind(person: Keys, cx: &mut App) -> Option<String> {
 
 /// The names a theme can have: those that come with the app, then the files.
 pub fn themes(cx: &App) -> Vec<String> {
-    let files = cx
-        .try_global::<Files>()
-        .into_iter()
-        .flat_map(|files| files.themes.clone());
-    [LIGHT, DARK].map(String::from).into_iter().chain(files).collect()
+    let mut themes = vec![LIGHT.to_string(), DARK.into()];
+    themes.extend(BUNDLED.map(|(name, _)| name.into()));
+    let files = cx.try_global::<Files>().map(|files| files.themes.clone());
+    let mut files = files.unwrap_or_default();
+    files.retain(|name| !themes.contains(name));
+    themes.append(&mut files);
+    themes
 }
 
 /// Those of them that are light or dark, as what is shown now.
@@ -273,8 +281,13 @@ fn palette(folder: Option<&Path>, name: &str, mode: &Palette, settings: &Setting
         LIGHT => theme::LIGHT,
         DARK => theme::DARK,
         name => {
-            let file = format!("{THEMES}/{name}.json");
-            let text = std::fs::read_to_string(folder.unwrap_or(Path::new("")).join(&file));
+            let text = match BUNDLED.iter().find(|(bundled, _)| *bundled == name) {
+                Some((_, text)) => Ok(text.to_string()),
+                None => {
+                    let file = format!("{THEMES}/{name}.json");
+                    std::fs::read_to_string(folder.unwrap_or(Path::new("")).join(file))
+                }
+            };
             let theme = text.map_err(|error| error.to_string()).and_then(|text| {
                 let theme: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
                 mode.with(&theme)

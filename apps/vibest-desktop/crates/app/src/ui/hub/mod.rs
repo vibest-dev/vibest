@@ -115,7 +115,7 @@ fn heading(store: &Store, group: Option<&ProjectGroup>, facts: &str, p: &Palette
         .items_center()
         .text_size(scaled(META + 1.))
         .text_color(color(p.dim))
-        .children(group.map(|group| tile(&group.name, store.favicon(group), 22.)))
+        .children(group.map(|group| tile(group, store, 22.)))
         .child(
             div()
                 .flex_1()

@@ -13,6 +13,7 @@ use vibest_desktop::live::Snapshot;
 use vibest_desktop::settings::{self, Marks};
 use vibest_desktop::store::Page;
 use vibest_desktop::ui::live_terminal::Cores;
+use vibest_state::mark::COLORS;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::terminals::{asked, default_core, socket_of};
@@ -174,6 +175,19 @@ fn a_projects_menu_copies_its_path(cx: &mut TestAppContext) {
     choose(cx, window, &group.key, &["down", "down", "enter"]);
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     assert_eq!(copied, Some(group.members[0].project.project.directory.clone()));
+}
+
+#[gpui_kit::test]
+fn a_project_keeps_the_colour_chosen_in_its_menu(cx: &mut TestAppContext) {
+    let snapshot = snapshot_of("machines");
+    let group = groups_of(&snapshot).remove(0);
+    let (window, store) = open_window(cx, snapshot);
+    // Up from no item goes to the last one, which archives it.
+    choose(cx, window, &group.key, &["up", "up", "right", "enter"]);
+    store.read_with(cx, |store, _| {
+        assert_eq!(store.project_color(&group), Some(COLORS[0]));
+        assert_eq!(store.saved()["projectColors"], json!({ (&group.key): COLORS[0] }));
+    });
 }
 
 #[gpui_kit::test]

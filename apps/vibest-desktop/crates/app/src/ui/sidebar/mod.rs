@@ -7,6 +7,7 @@ pub mod machines;
 pub mod projects;
 
 use gpui_kit::base::{ElementExt as _, TestSupportExt as _};
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -19,6 +20,7 @@ use vibest_state::machine_links::machine_link_rows;
 use super::feedback::connection_note;
 use super::parts::{Reveal, color, drag_area, icon, icon_button, id};
 use super::shell::sidebar_toggle;
+use crate::keys::{AddProject, OpenSettings, OpenShortcuts};
 use crate::motion::Rows;
 use crate::store::{Page, Store};
 use crate::style::{
@@ -278,7 +280,13 @@ impl Render for Sidebar {
                             .children(empty)
                             .children(projects)
                             .children(links)
-                            .child(div().flex_none().h(scaled(BOTTOM))),
+                            .child(div().flex_none().h(scaled(BOTTOM)))
+                            .context_menu(|menu, _, _| {
+                                menu.menu("Add project…", Box::new(AddProject))
+                                    .separator()
+                                    .menu("Keyboard shortcuts", Box::new(OpenShortcuts))
+                                    .menu("Settings", Box::new(OpenSettings))
+                            }),
                     )
                     .on_prepaint(self.lists.measure(|size| size.height, cx)),
             )

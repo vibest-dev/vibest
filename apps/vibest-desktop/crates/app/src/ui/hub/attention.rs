@@ -418,7 +418,7 @@ impl Render for Attention {
                                     .items_center()
                                     .px(scaled(4.))
                                     .pb(scaled(4.))
-                                    .child(tile(&section.group.name, store.favicon(section.group), 22.))
+                                    .child(tile(section.group, store, 22.))
                                     .child(
                                         div()
                                             .min_w_0()

@@ -7,6 +7,7 @@
 mod launch;
 mod machine_kinds;
 mod project;
+mod project_colors;
 mod resets;
 mod seen;
 

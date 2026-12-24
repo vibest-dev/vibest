@@ -3,7 +3,6 @@
 
 use std::cell::Cell;
 use std::f32::consts::TAU;
-use std::path::Path;
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -270,9 +269,10 @@ pub fn pill(
 }
 
 /// A project's app icon (mark-tile.ts appTile): its favicon on white when the project folder has one on this
-/// machine, else its letters in white on its colour.
-pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement {
-    match favicon {
+/// machine, else its letters in white on its colour, as also once the person chose one.
+pub fn tile(group: &ProjectGroup, store: &Store, size: f32) -> impl IntoElement + use<> {
+    let chosen = store.project_color(group);
+    match store.favicon(group).filter(|_| chosen.is_none()) {
         Some(path) => app_tile(
             size,
             white(),
@@ -281,8 +281,9 @@ pub fn tile(label: &str, favicon: Option<&Path>, size: f32) -> impl IntoElement 
                 .rounded(scaled(size * icons::RADIUS - 1.)),
         ),
         None => {
-            let mark = project_mark(label);
-            icons::card(Face::Letters(mark.text.into(), hex(mark.color)), size, 1.)
+            let mark = project_mark(&group.name);
+            let color = hex(chosen.unwrap_or(mark.color));
+            icons::card(Face::Letters(mark.text.into(), color), size, 1.)
         }
     }
 }

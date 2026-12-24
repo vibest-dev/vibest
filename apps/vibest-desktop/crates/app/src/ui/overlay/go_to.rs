@@ -42,9 +42,11 @@ fn rank(status: AgentStatus) -> u8 {
     }
 }
 
-fn project_row(store: &Entity<Store>, group: &ProjectGroup, here: bool, cx: &App) -> Row {
-    let (name, favicon) = (group.name.clone(), store.read(cx).favicon(group).map(ToOwned::to_owned));
-    let mark = move |_: &mut Window, _: &mut App| Some(tile(&name, favicon.as_deref(), TILE).into_any_element());
+fn project_row(store: &Entity<Store>, group: &ProjectGroup, here: bool) -> Row {
+    let mark = {
+        let (store, group) = (store.clone(), group.clone());
+        move |_: &mut Window, cx: &mut App| Some(tile(&group, store.read(cx), TILE).into_any_element())
+    };
     let (machine, key) = (group.machine.clone(), group.key.clone());
     let words = machine.clone().unwrap_or_default();
     let end = move |_: &mut Window, cx: &mut App| Some(place(machine.as_deref()?, cx));
@@ -71,7 +73,7 @@ fn open(store: Entity<Store>, window: &mut Window, cx: &mut App) {
     let (mut projects, mut sessions, mut terminals) = (vec![], vec![], vec![]);
     for group in shown.groups() {
         let is_here = here == Some(group.key.as_str());
-        projects.push(project_row(&store, group, is_here && tab.is_none(), cx));
+        projects.push(project_row(&store, group, is_here && tab.is_none()));
         let tabs = shown.tabs(&group.key);
         for session in &group.sessions {
             let (harness, status) = (session.session.harness.clone(), shown_status(session));

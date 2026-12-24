@@ -137,7 +137,7 @@ impl Automation {
                 this.selected = (!on).then(|| key.clone());
                 cx.notify();
             }))
-            .children(group.map(|group| tile(&group.name, store.favicon(group), 22.)))
+            .children(group.map(|group| tile(group, store, 22.)))
             .child(
                 v_flex()
                     .flex_1()
