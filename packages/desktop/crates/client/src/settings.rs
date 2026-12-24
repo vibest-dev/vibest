@@ -1,16 +1,19 @@
-//! What the person chose about the client, a Global that whoever draws with it observes. `files` reads and writes it.
+//! From apps/vibest-desktop/crates/app/src/settings.rs; changed: plain values; what changes them and writes the file is in `files`.
+//!
+//! What the person chose about the client. `files` reads and writes it.
 
 pub mod files;
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 
-use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::style::{self, MONO, SANS};
 use crate::theme;
+
+/// The fonts that come with the app: of the interface and of a terminal.
+pub const SANS: &str = "Geist";
+pub const MONO: &str = "Geist Mono";
 
 /// The themes that come with the app.
 pub const LIGHT: &str = "vibest-light";
@@ -141,8 +144,6 @@ impl Default for Settings {
     }
 }
 
-impl Global for Settings {}
-
 /// The range and the step of a number, for its file and its control.
 pub struct Range {
     pub min: f64,
@@ -195,8 +196,7 @@ impl Settings {
     }
 
     pub fn text(&self) -> String {
-        let json = |settings: &Self| serde_json::to_value(settings).expect("settings are JSON");
-        let (mut chosen, defaults) = (json(self), json(&Self::default()));
+        let (mut chosen, defaults) = (json!(self), json!(Self::default()));
         if let Some(chosen) = chosen.as_object_mut() {
             chosen.retain(|name, value| *value != defaults[name.as_str()]);
         }
@@ -204,37 +204,12 @@ impl Settings {
     }
 }
 
-pub fn get(cx: &App) -> &Settings {
-    static DEFAULT: LazyLock<Settings> = LazyLock::new(Settings::default);
-    cx.try_global().unwrap_or(&DEFAULT)
-}
-
-pub fn change(cx: &mut App, edit: impl FnOnce(&mut Settings)) {
-    edit(cx.default_global());
-    files::show(cx);
-    files::save(files::SETTINGS, get(cx).text(), cx);
-}
-
-/// Uses a theme in the mode that is shown, and leaves the other mode its own.
-fn use_theme(name: String, cx: &mut App) {
-    let is_dark = style::is_dark(cx);
-    change(cx, |settings| {
-        let (mut light, mut dark) = (settings.theme.light().to_string(), settings.theme.dark().to_string());
-        *if is_dark { &mut dark } else { &mut light } = name;
-        settings.theme = ThemeName::ByMode { light, dark };
-    });
-}
-
 /// The next zoom in steps of a tenth; no steps lead back to 1.
-fn next_zoom(zoom: f64, steps: i32) -> f64 {
+pub(crate) fn next_zoom(zoom: f64, steps: i32) -> f64 {
     match steps {
         0 => 1.,
         steps => (((zoom * 10.).round() + f64::from(steps)) / 10.).clamp(ZOOM.min, ZOOM.max),
     }
-}
-
-pub fn zoom_by(steps: i32, cx: &mut App) {
-    change(cx, |settings| settings.zoom = next_zoom(settings.zoom, steps));
 }
 
 /// The zoom of the first start: a main screen this wide is read from further away (herdr-app settings.rs first_zoom).

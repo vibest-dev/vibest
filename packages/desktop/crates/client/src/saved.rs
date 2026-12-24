@@ -23,12 +23,12 @@ pub const FIRST: (f32, f32) = (1200., 760.);
 const SETTLE: Duration = Duration::from_millis(400);
 
 /// The client's own files: `desktop` in the vibest home.
-pub fn folder() -> Option<PathBuf> {
+pub(crate) fn folder() -> Option<PathBuf> {
     Some(vibest_api::home()?.join("desktop"))
 }
 
 /// Nothing when there is no file yet.
-pub fn read(file: &Path) -> Saved {
+pub(crate) fn read(file: &Path) -> Saved {
     let text = std::fs::read(file).unwrap_or_default();
     serde_json::from_slice(&text).unwrap_or_default()
 }
@@ -44,7 +44,7 @@ fn write(file: &Path, saved: &Saved) -> std::io::Result<()> {
 }
 
 /// Takes the value of this name out; None when it is not there, or is not what the name stands for.
-pub fn take<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> Option<T> {
+pub(crate) fn take<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> Option<T> {
     serde_json::from_value(saved.remove(name)?).ok()
 }
 
@@ -62,7 +62,7 @@ pub struct Place {
 }
 
 /// Takes out where the window was; None at the first start.
-pub fn place(saved: &mut Saved) -> Option<Place> {
+pub(crate) fn take_place(saved: &mut Saved) -> Option<Place> {
     take(saved, WINDOW)
 }
 
@@ -74,7 +74,7 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    pub fn new(file: PathBuf) -> Self {
+    pub(crate) fn new(file: PathBuf) -> Self {
         Self {
             file,
             written: Saved::new(),

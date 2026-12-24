@@ -1,11 +1,15 @@
+//! From apps/vibest-desktop/crates/app/src/ui/panel/files/folder.rs; changed: its reads are jobs, and what they find is taken by `poll`.
+//!
 //! The folder behind the Files page: what is in it and in its open folders, the marks git gives, and the names of all its
 //! files for the search. It reads again when the disk changes.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
-use gpui_kit::{Context, EventEmitter, Task};
+use tokio::sync::mpsc;
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{
     FolderEntry, Marks, PROJECT_FILES, RepoFiles, TreeRoot, file_marks, folder_entries, found_files, tracked_files,
@@ -14,6 +18,7 @@ use vibest_state::model::locale_compare;
 
 use crate::exec::{Command, Exec};
 use crate::watch_files::{Watch, due};
+use crate::work::{Job, Wake, Work};
 
 /// How many entries of a folder are shown.
 pub const PER_FOLDER: usize = 500;
@@ -33,8 +38,36 @@ const FIND: &str = r#"for root do
   find "$root" \( -name .git -o -name node_modules -o -name dist -o -name build -o -name target -o -name .turbo -o -name .next -o -name .cache \) -prune -o -type f -print
 done | sed "s|^\./||" | head -n 4001"#;
 
+/// What the jobs of a folder find.
+enum Found {
+    /// The folder should be read again.
+    Due,
+    Listed(String, Result<Vec<FolderEntry>, String>),
+    /// All of it was read, with the names when a search asked for them.
+    Read(Marks, Option<RepoFiles>),
+    Names(RepoFiles),
+}
+
+/// Where the jobs leave it for the window.
+#[derive(Clone)]
+struct Finds {
+    sender: mpsc::UnboundedSender<Found>,
+    wake: Wake,
+}
+
+impl Finds {
+    fn send(&self, found: Found) {
+        if self.sender.send(found).is_ok() {
+            (self.wake)();
+        }
+    }
+}
+
 pub struct Folder {
     exec: Exec,
+    work: Work,
+    finds: Finds,
+    found: mpsc::UnboundedReceiver<Found>,
     root: TreeRoot,
     /// By the path from the root, which is "".
     entries: HashMap<String, Vec<FolderEntry>>,
@@ -48,22 +81,27 @@ pub struct Folder {
     searched: bool,
     /// Why the folder cannot be shown.
     problem: Option<String>,
-    reading: Option<Task<()>>,
-    /// How long the last read took.
-    took: Duration,
-    finding: Option<Task<()>>,
-    following: Option<Task<()>>,
+    reading: Option<Job<()>>,
+    /// How long the last read took, in milliseconds.
+    took: Arc<AtomicU64>,
+    finding: Option<Job<()>>,
+    following: Option<Job<()>>,
 }
 
-/// The folder was read again.
-pub struct Reread;
-
-impl EventEmitter<Reread> for Folder {}
+fn channel(work: &Work) -> (Finds, mpsc::UnboundedReceiver<Found>) {
+    let (sender, found) = mpsc::unbounded_channel();
+    let wake = work.wake();
+    (Finds { sender, wake }, found)
+}
 
 impl Folder {
-    pub fn new(exec: Exec) -> Folder {
+    pub fn new(exec: Exec, work: Work) -> Folder {
+        let (finds, found) = channel(&work);
         Folder {
             exec,
+            work,
+            finds,
+            found,
             root: TreeRoot::default(),
             entries: HashMap::new(),
             open: BTreeSet::new(),
@@ -73,10 +111,40 @@ impl Folder {
             searched: false,
             problem: None,
             reading: None,
-            took: Duration::ZERO,
+            took: Arc::default(),
             finding: None,
             following: None,
         }
+    }
+
+    /// Whether something was found since the last `poll`.
+    pub fn has_news(&self) -> bool {
+        !self.found.is_empty()
+    }
+
+    /// Takes what was found, and tells whether all of the folder was read again.
+    pub fn poll(&mut self) -> bool {
+        let mut read = false;
+        while let Ok(found) = self.found.try_recv() {
+            match found {
+                Found::Due if self.reading.is_none() => self.refresh(),
+                Found::Due => {}
+                Found::Listed(folder, listed) => self.listed(folder, listed),
+                Found::Read(marks, files) => {
+                    self.marks = marks;
+                    if self.searched && files.is_some() {
+                        self.files = files;
+                    }
+                    self.reading = None;
+                    read = true;
+                }
+                Found::Names(files) => {
+                    self.files = Some(files);
+                    self.finding = None;
+                }
+            }
+        }
+        read
     }
 
     pub fn root(&self) -> &TreeRoot {
@@ -119,7 +187,7 @@ impl Folder {
 
     /// Shows this folder until `rest`, with the folders in it that were open the last time: reads it now, and whenever it
     /// may have changed.
-    pub fn follow(&mut self, root: TreeRoot, cx: &mut Context<Self>) {
+    pub fn follow(&mut self, root: TreeRoot) {
         let same = root == self.root;
         if same && self.following.is_some() {
             return;
@@ -133,24 +201,21 @@ impl Folder {
             self.files = None;
             self.finding = None;
             self.reading = None;
-            self.took = Duration::ZERO;
+            self.took = Arc::default();
             self.problem = None;
+            // What is still on its way is of the folder before.
+            (self.finds, self.found) = channel(&self.work);
         }
         let here = self.root.cwd.clone().filter(|_| self.root.on.is_none());
-        self.following = Some(cx.spawn(async move |this, cx| {
+        let (finds, took) = (self.finds.clone(), self.took.clone());
+        self.following = Some(self.work.start(async move {
             let watch = here.and_then(|folder| Watch::new(Path::new(&folder)));
             loop {
-                let took = this.update(cx, |this, cx| {
-                    if this.reading.is_none() {
-                        this.refresh(cx);
-                    }
-                    this.took
-                });
-                let Ok(took) = took else { return };
-                due(watch.as_ref(), took, cx.background_executor()).await;
+                finds.send(Found::Due);
+                let took = Duration::from_millis(took.load(Ordering::Relaxed));
+                due(watch.as_ref(), took).await;
             }
         }));
-        cx.notify();
     }
 
     /// The page is not shown any more: what is not read yet is left.
@@ -161,44 +226,35 @@ impl Folder {
     }
 
     /// Reads the open folders, the ones not listed yet first, then the marks, and the names while a search is on.
-    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh(&mut self) {
         if self.root.cwd.is_none() {
             self.reading = None;
-            cx.notify();
             return;
         }
-        let (exec, root, finds) = (self.exec.clone(), self.root.clone(), self.searched);
+        let (exec, root, finds_names) = (self.exec.clone(), self.root.clone(), self.searched);
         let mut folders: Vec<String> = std::iter::once(String::new())
             .chain(self.open.iter().cloned())
             .collect();
         folders.sort_by_key(|folder| self.entries.contains_key(folder));
-        self.reading = Some(cx.spawn(async move |this, cx| {
-            let start = cx.background_executor().now();
+        let (finds, took) = (self.finds.clone(), self.took.clone());
+        self.reading = Some(self.work.start(async move {
+            let start = Instant::now();
             for folder in folders {
                 let listed = list(&exec, &root, &folder).await;
-                let _ = this.update(cx, |this, cx| this.listed(folder, listed, cx));
+                finds.send(Found::Listed(folder, listed));
             }
             let marks = marks(&exec, &root).await;
-            let files = match finds {
+            let files = match finds_names {
                 true => Some(find(&exec, &root).await),
                 false => None,
             };
-            let took = cx.background_executor().now() - start;
-            let _ = this.update(cx, |this, cx| {
-                this.took = took;
-                this.marks = marks;
-                if this.searched && files.is_some() {
-                    this.files = files;
-                }
-                this.reading = None;
-                cx.emit(Reread);
-                cx.notify();
-            });
+            let millis = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+            took.store(millis, Ordering::Relaxed);
+            finds.send(Found::Read(marks, files));
         }));
-        cx.notify();
     }
 
-    fn listed(&mut self, folder: String, listed: Result<Vec<FolderEntry>, String>, cx: &mut Context<Self>) {
+    fn listed(&mut self, folder: String, listed: Result<Vec<FolderEntry>, String>) {
         if folder.is_empty() {
             self.problem = listed.as_ref().err().cloned();
         }
@@ -212,11 +268,10 @@ impl Folder {
                 self.entries.remove(&folder);
             }
         }
-        cx.notify();
     }
 
     /// A search begins or ends: the names of all files are there while it is on.
-    pub fn search(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub fn search(&mut self, on: bool) {
         if on == self.searched {
             return;
         }
@@ -227,41 +282,35 @@ impl Folder {
             return;
         }
         let (exec, root) = (self.exec.clone(), self.root.clone());
-        self.finding = Some(cx.spawn(async move |this, cx| {
-            let files = find(&exec, &root).await;
-            let _ = this.update(cx, |this, cx| {
-                this.files = Some(files);
-                this.finding = None;
-                cx.notify();
-            });
+        let finds = self.finds.clone();
+        self.finding = Some(self.work.start(async move {
+            finds.send(Found::Names(find(&exec, &root).await));
         }));
     }
 
-    pub fn open(&mut self, folder: &str, cx: &mut Context<Self>) {
+    pub fn open(&mut self, folder: &str) {
         if self.open.insert(folder.into()) {
-            self.refresh(cx);
+            self.refresh();
         }
     }
 
     /// Closes the folder and the ones in it.
-    pub fn close(&mut self, folder: &str, cx: &mut Context<Self>) {
+    pub fn close(&mut self, folder: &str) {
         let inside = format!("{folder}/");
         self.open.retain(|open| open != folder && !open.starts_with(&inside));
-        cx.notify();
     }
 
-    pub fn close_all(&mut self, cx: &mut Context<Self>) {
+    pub fn close_all(&mut self) {
         self.open.clear();
-        cx.notify();
     }
 
     /// Opens the folders a file is in.
-    pub fn reveal(&mut self, path: &str, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, path: &str) {
         let before = self.open.len();
         self.open
             .extend(path.match_indices('/').map(|(end, _)| path[..end].to_string()));
         if self.open.len() > before {
-            self.refresh(cx);
+            self.refresh();
         }
     }
 }

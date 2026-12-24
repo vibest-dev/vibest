@@ -37,6 +37,10 @@ impl Work {
         }
     }
 
+    pub(crate) fn wake(&self) -> Wake {
+        self.wake.clone()
+    }
+
     /// Starts work that goes on by itself and wakes the window when it has something to say.
     pub(crate) fn follow(&self, work: impl FnOnce(Wake) -> BoxedWork) {
         drop(self.runtime.spawn(work(self.wake.clone())));

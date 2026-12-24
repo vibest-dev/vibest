@@ -10,6 +10,7 @@
 mod agents;
 mod launch;
 mod machine_kinds;
+mod needs;
 mod panel;
 mod project;
 mod project_colors;
@@ -47,6 +48,7 @@ use crate::saved::{self, Saved};
 use crate::work::{Job, Work};
 
 pub use launch::Beside;
+pub use needs::Next;
 pub use panel::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 pub use seen::PaneId;

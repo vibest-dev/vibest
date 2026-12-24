@@ -4,7 +4,7 @@
 //! vibestd, and the store that the window shows.
 
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
@@ -15,16 +15,22 @@ use vibest_api::{Client, Socket};
 use crate::cores::Cores;
 use crate::exec::{Exec, Output};
 use crate::fake::{self, FakeVibestd};
-use crate::live::{Live, RETRY, now};
-use crate::saved;
+use crate::live::{Live, QUIET, RETRY, now};
+use crate::saved::{self, Saved};
+use crate::settings::files::Files;
 use crate::store::Store;
 use crate::work::{Wake, Work};
 
+/// What the window is made of. A fixture leaves the person's own files alone.
 pub struct Started {
+    /// The window as it was when the app was closed.
     pub store: Store,
-    /// Where the person's own files are: state.json, settings.json, keys.json and themes. None with a fixture, which
-    /// leaves them alone.
-    pub folder: Option<PathBuf>,
+    /// Where the window was; None at the first start.
+    pub place: Option<saved::Place>,
+    /// Keeps state.json from now on.
+    pub keeper: Option<saved::Keeper>,
+    /// The settings, the keys and the themes.
+    pub files: Files,
     /// Starts vibest on this computer.
     pub start_vibest: Arc<dyn Fn() + Send + Sync>,
 }
@@ -60,12 +66,21 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         }
     };
     let again = Arc::new(Notify::new());
-    let (live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
+    let (live, snapshots) = Live::new(client.clone(), RETRY, QUIET, again.clone());
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
+    let folder = saved::folder().filter(|_| !played);
+    let state = folder.as_ref().map(|folder| folder.join("state.json"));
+    let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
+    let place = saved::take_place(&mut saved);
+    let files = Files::new(folder, &work);
+    let mut store = Store::new(snapshots, client, cores, exec, work);
+    store.restore(saved);
     Ok(Started {
-        store: Store::new(snapshots, client, cores, exec, work),
-        folder: saved::folder().filter(|_| !played),
+        store,
+        place,
+        keeper: state.map(saved::Keeper::new),
+        files,
         start_vibest: Arc::new(move || {
             if played {
                 return;
