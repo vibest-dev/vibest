@@ -63,6 +63,7 @@ export const pi: Harness.HarnessDefinition = {
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--"],
+  version: { min: "0.84.3", beforeUpdate: "Update Node.js first if it is older than 22.19." },
   checkProvider: () => undefined,
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),

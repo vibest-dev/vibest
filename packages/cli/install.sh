@@ -195,6 +195,22 @@ esac
 echo "vibest $version installed: $bin/vibest"
 case ":$PATH:" in
   *":$bin:"*) ;;
-  *) echo "Add $bin to your PATH to run vibest." ;;
+  *)
+    dir=$bin
+    case "$bin" in "$HOME"/*) dir="\$HOME${bin#"$HOME"}" ;; esac
+    paste="echo 'export PATH=\"$dir:\$PATH\"' >>"
+    case "$os ${SHELL:-}" in
+      *"/zsh") paste="$paste ~/.zshrc" ;;
+      "darwin "*"/bash") paste="$paste ~/.bash_profile" ;;
+      *"/bash") paste="$paste ~/.bashrc" ;;
+      *"/fish") paste="fish_add_path \"$dir\"" ;;
+      *) paste="" ;;
+    esac
+    if [ -n "$paste" ]; then
+      printf 'To run vibest, paste this line and open a new terminal:\n\n  %s\n\n' "$paste"
+    else
+      echo "Add $bin to your PATH to run vibest."
+    fi
+    ;;
 esac
 if [ -z "$previous$linked" ]; then echo "Run vibest in a Git repository to start."; fi

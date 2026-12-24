@@ -21,7 +21,7 @@ const late: HarnessPlugin.HarnessDefinition = {
   version: { min: "1.0.0" },
 }
 
-const world = () => {
+const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [late]) => {
   const files = new Map<string, number>([["/shipped/late", 0]])
   const login = { path: "/login/bin:/bin" }
 
@@ -33,14 +33,15 @@ const world = () => {
     if (call.command === "late") return { stdout: "late-model\n" }
 
     const dirs = String(call.env?.["PATH"] ?? "").split(":")
-    const found = dirs.find((dir) => files.has(`${dir}/late`))
+    const file = `/${call.args.at(-1)}`
+    const found = dirs.find((dir) => files.has(`${dir}${file}`))
 
-    return found === undefined ? { exitCode: 1 } : { stdout: `${found}/late\n` }
+    return found === undefined ? { exitCode: 1 } : { stdout: `${found}${file}\n` }
   })
 
   const layer = Harness.layer.pipe(
     Layer.provide(memoryBus),
-    Layer.provideMerge(harnessesLayer([late])),
+    Layer.provideMerge(harnessesLayer(definitions)),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
@@ -122,6 +123,20 @@ describe("harness lookup", () => {
       yield* startable("late", null)
       assert.strictEqual(w.shells(), 2)
       assert.strictEqual((yield* harnessList)[0]!.status.type, "available")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("lists every harness on the login shell's PATH that a lookup of a missing one read again", () => {
+    const w = world([{ ...late, id: "absent", binary: "absent" }, late])
+
+    return Effect.gen(function* () {
+      yield* harnessList
+      w.loginPath("/bun/bin:/bin")
+      w.install("/bun/bin")
+
+      assert.strictEqual((yield* harnessGet("absent")).status.type, "missing")
+      assert.strictEqual((yield* harnessList)[1]!.status.type, "available")
+      assert.strictEqual(w.shells(), 2)
     }).pipe(Effect.provide(w.layer))
   })
 })

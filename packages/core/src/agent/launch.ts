@@ -2,7 +2,7 @@ import { Harness as PluginHarness, type Launch } from "@vibest/plugin/builtin"
 import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/builtin/launch"
 import { SESSION_ID_ENV, PROCESS_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { SessionLaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
+import { SessionLaunchFailed, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"
 
 import { cliEnv, Harness } from "../harness.ts"
@@ -87,12 +87,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const harness = yield* Harness.Service
   const layout = yield* Layout
   const vibest = yield* VibestCommand
-  const unavailable = (message: string) => new HarnessUnavailable({ harness: input.harness, message })
-  const providerError = adapter.checkProvider?.(input.provider)
-
-  if (providerError) return yield* unavailable(providerError)
-
-  if (!(yield* harness.lookUp(input.harness))) return yield* unavailable(`${adapter.binary} is not on PATH`)
   const pluginDir = yield* harness.plugin(input.harness)
   yield* unsafeOnly(launchRoot)
 
