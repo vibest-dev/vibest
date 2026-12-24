@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/model.rs.
+//!
 //! What the attention and issue pages show, worked out from the store's data.
 
 use vibest_api::types::{AttentionInfo, IssueInfo};

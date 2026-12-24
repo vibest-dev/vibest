@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/fake.rs.
+//!
 //! A vibestd played from memory, under the real [`Client`]: view and live tests script it, and fixture mode
 //! (`--fixture`) plays a state fixture (packages/state/fixtures/*.json) through it.
 
@@ -123,6 +125,10 @@ impl FakeVibestd {
     }
 
     pub fn data(&self) -> MutexGuard<'_, FakeData> {
+        #[expect(
+            clippy::unwrap_used,
+            reason = "a call without an answer left it poisoned: that is the fault to show"
+        )]
         self.0.lock().unwrap()
     }
 
@@ -183,7 +189,9 @@ impl FakeVibestd {
             for issue in issues.as_array().into_iter().flatten() {
                 let key = format!("GET /api/issue {environment_id} {}", text(&issue["projectId"]));
                 let listed = answers.entry(key).or_insert_with(|| none.clone());
-                listed["data"].as_array_mut().expect("a page").push(issue.clone());
+                if let Some(rows) = listed["data"].as_array_mut() {
+                    rows.push(issue.clone());
+                }
             }
         }
         for (environment_id, attention) in fixture["attention"].as_object().into_iter().flatten() {
@@ -246,10 +254,8 @@ mod tests {
     #[tokio::test]
     #[should_panic(expected = "no answer to GET /api/harness for Target { environment_id: Some(\"mini\")")]
     async fn a_call_without_an_answer_fails_the_test_and_names_itself() {
-        let _ = FakeVibestd::default()
-            .client()
-            .harness_list(&Target::environment("mini"))
-            .await;
+        let mini = Target::environment("mini");
+        drop(FakeVibestd::default().client().harness_list(&mini).await);
     }
 
     #[tokio::test]
@@ -257,7 +263,7 @@ mod tests {
     async fn a_call_without_an_answer_fails_the_test_from_a_task_of_its_own_too() {
         let vibestd = FakeVibestd::default();
         let client = vibestd.client();
-        let _ = tokio::spawn(async move { client.harness_list(&Target::default()).await }).await;
+        drop(tokio::spawn(async move { client.harness_list(&Target::default()).await }).await);
     }
 
     #[test]

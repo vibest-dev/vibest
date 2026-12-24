@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/ui/panel/pulls/github.rs.
+//!
 //! Asks GitHub about the pull requests of a project, with `gh` where the project is.
 
 use vibest_state::pulls::{

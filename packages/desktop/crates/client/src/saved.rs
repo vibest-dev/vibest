@@ -1,22 +1,24 @@
+//! From apps/vibest-desktop/crates/app/src/saved.rs; changed: the window gives its place as numbers, and a tick stands for the timer.
+//!
 //! state.json: the window as it was when the app was closed. It holds one value for each name, so that a value nobody can
 //! read any more takes nothing else with it.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui_kit::{App, AppContext as _, Bounds, Context, DisplayId, Entity, Task, Window, WindowBounds, point, px, size};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::store::Store;
+use crate::work::Job;
 
 /// The values of state.json by name.
 pub type Saved = Map<String, Value>;
 
 const WINDOW: &str = "window";
 /// The window of the first start.
-const FIRST: (f32, f32) = (1200., 760.);
+pub const FIRST: (f32, f32) = (1200., 760.);
 /// How long a change waits for more of them.
 const SETTLE: Duration = Duration::from_millis(400);
 
@@ -49,103 +51,52 @@ pub fn take<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> Option<T> {
 /// Where the window was. In full screen, where it goes when it leaves that.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Place {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    full_screen: bool,
-    display: Option<String>,
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub full_screen: bool,
+    /// The display it was on, by its UUID.
+    pub display: Option<String>,
 }
 
-impl Place {
-    fn of(window: &Window, cx: &App) -> Self {
-        let (full_screen, bounds) = match window.window_bounds() {
-            WindowBounds::Fullscreen(bounds) => (true, bounds),
-            WindowBounds::Windowed(bounds) | WindowBounds::Maximized(bounds) => (false, bounds),
-        };
-        let display = window.display(cx).and_then(|display| display.uuid().ok());
-        Self {
-            x: bounds.origin.x.into(),
-            y: bounds.origin.y.into(),
-            width: bounds.size.width.into(),
-            height: bounds.size.height.into(),
-            full_screen,
-            display: display.map(|id| id.to_string()),
-        }
-    }
-}
-
-/// Where to open the window: where it was, in the middle when that display is gone.
-pub fn window_bounds(saved: &mut Saved, cx: &App) -> (WindowBounds, Option<DisplayId>) {
-    let Some(place) = take::<Place>(saved, WINDOW) else {
-        let bounds = Bounds::centered(None, size(px(FIRST.0), px(FIRST.1)), cx);
-        return (WindowBounds::Windowed(bounds), None);
-    };
-    let display = cx
-        .displays()
-        .into_iter()
-        .find(|display| display.uuid().ok().map(|id| id.to_string()) == place.display);
-    let (at, size) = (point(px(place.x), px(place.y)), size(px(place.width), px(place.height)));
-    let bounds = match &display {
-        Some(display) if display.bounds().contains(&at) => Bounds::new(at, size),
-        _ => Bounds::centered(display.as_ref().map(|display| display.id()), size, cx),
-    };
-    let bounds = match place.full_screen {
-        true => WindowBounds::Fullscreen(bounds),
-        false => WindowBounds::Windowed(bounds),
-    };
-    (bounds, display.map(|display| display.id()))
+/// Takes out where the window was; None at the first start.
+pub fn place(saved: &mut Saved) -> Option<Place> {
+    take(saved, WINDOW)
 }
 
 /// Writes the view and the window's place to the file, a moment after a change and when the app quits.
-struct Keeper {
+pub struct Keeper {
     file: PathBuf,
-    store: Entity<Store>,
-    place: Place,
     written: Saved,
-    waiting: Option<Task<()>>,
-}
-
-/// Keeps the file up to date from now on.
-pub fn keep(store: &Entity<Store>, file: PathBuf, window: &mut Window, cx: &mut App) {
-    let keeper = cx.new(|cx| {
-        cx.observe(store, |this: &mut Keeper, _, cx| this.soon(cx)).detach();
-        cx.observe_window_bounds(window, |this, window, cx| {
-            this.place = Place::of(window, cx);
-            this.soon(cx);
-        })
-        .detach();
-        Keeper {
-            file,
-            store: store.clone(),
-            place: Place::of(window, cx),
-            written: Saved::new(),
-            waiting: None,
-        }
-    });
-    cx.on_app_quit(move |cx| {
-        keeper.update(cx, |this, cx| this.write(cx));
-        async {}
-    })
-    .detach();
+    waiting: Option<Job<()>>,
 }
 
 impl Keeper {
-    fn soon(&mut self, cx: &mut Context<Self>) {
-        if self.waiting.is_some() {
-            return;
+    pub fn new(file: PathBuf) -> Self {
+        Self {
+            file,
+            written: Saved::new(),
+            waiting: None,
         }
-        self.waiting = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(SETTLE).await;
-            let _ = this.update(cx, |this, cx| this.write(cx));
-        }));
     }
 
-    fn write(&mut self, cx: &App) {
+    /// For each tick, told whether the store or the window's place changed in it.
+    pub fn tick(&mut self, changed: bool, store: &Store, place: &Place) {
+        if changed && self.waiting.is_none() {
+            self.waiting = Some(store.work().start(async { tokio::time::sleep(SETTLE).await }));
+        }
+        if self.waiting.as_mut().is_some_and(|wait| wait.take().is_some()) {
+            self.write(store, place);
+        }
+    }
+
+    /// Writes it now, as the app quits.
+    pub fn write(&mut self, store: &Store, place: &Place) {
         self.waiting = None;
-        let mut saved = self.store.read(cx).saved();
-        saved.insert(WINDOW.into(), json!(self.place));
+        let mut saved = store.saved();
+        saved.insert(WINDOW.into(), json!(place));
         // The next change tries again when it fails.
         if saved != self.written && write(&self.file, &saved).is_ok() {
             self.written = saved;

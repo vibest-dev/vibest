@@ -1,8 +1,9 @@
+//! From apps/vibest-desktop/crates/app/src/store/machine_kinds.rs.
+//!
 //! The kinds the person chose for machines, which decide their icons in place of what the machines say of themselves.
 
 use std::collections::BTreeMap;
 
-use gpui_kit::Context;
 use serde::Deserialize as _;
 use vibest_api::types::EnvironmentInfoKind;
 use vibest_state::model::machine_kind;
@@ -13,10 +14,10 @@ use super::Store;
 const NAME: &str = "machineIcons";
 
 impl Store {
-    pub fn choose_machine_kind(&mut self, environment_id: &str, kind: EnvironmentInfoKind, cx: &mut Context<Self>) {
+    pub fn choose_machine_kind(&mut self, environment_id: &str, kind: EnvironmentInfoKind) {
         let mut kinds: BTreeMap<String, EnvironmentInfoKind> = self.kept(NAME).unwrap_or_default();
         kinds.insert(environment_id.into(), kind);
-        self.keep(NAME, kinds, cx);
+        self.keep(NAME, kinds);
     }
 
     /// The kind the person chose, else what the machine says it is.

@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/tests/live.rs.
+//!
 //! The connection loop against a fake vibestd played from memory: no vibestd, no ~/.vibest.
 
 use std::sync::Arc;
@@ -5,8 +7,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::{Notify, watch};
-use vibest_desktop::fake::{FakeVibestd, Stream, page};
-use vibest_desktop::live::{Live, Problem, Snapshot};
+use vibest_client::fake::{FakeVibestd, Stream, page};
+use vibest_client::live::{Live, Problem, Snapshot};
 use vibest_state::harness::harness_view;
 use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
 

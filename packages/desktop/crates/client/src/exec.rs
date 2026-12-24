@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/exec.rs; changed: only where Cores is.
+//!
 //! Runs programs on this computer and on the machines of herdr-core, through its `machine.exec`: the desktop starts no
 //! process of its own, and a program finds what the person has on their PATH there.
 
@@ -10,7 +12,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
-use crate::ui::live_terminal::Cores;
+use crate::cores::Cores;
 
 /// Why no program runs.
 pub const NO_CORE: &str = "Vibest reads files and git through herdr-core, and none answers";

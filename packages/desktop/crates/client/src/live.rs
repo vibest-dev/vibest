@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/live.rs.
+//!
 //! The connection to vibestd: subscribe to the event stream, read the inventory, read a machine's lists on its
 //! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…", wait and start again. Each list
 //! is read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in
@@ -228,7 +230,7 @@ impl Live {
             }
             self.snapshot.state.note = RECONNECTING.into();
             self.send();
-            let _ = tokio::time::timeout(self.retry, self.wake.notified()).await;
+            tokio::time::timeout(self.retry, self.wake.notified()).await.ok();
         }
     }
 
@@ -265,7 +267,9 @@ impl Live {
                     let mut done = Some(done);
                     // The lists that are there by now show together.
                     while let Some(ended) = done {
-                        changed |= self.settle(ended.expect("a read does not panic"), &mut tasks);
+                        #[expect(clippy::expect_used, reason = "a read has nothing that panics")]
+                        let ended = ended.expect("a read does not panic");
+                        changed |= self.settle(ended, &mut tasks);
                         done = tasks.try_join_next();
                     }
                     changed

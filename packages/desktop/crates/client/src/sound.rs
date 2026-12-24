@@ -1,12 +1,12 @@
+//! From apps/vibest-desktop/crates/app/src/sound.rs; changed: the settings are given.
+//!
 //! The sounds of alerts, played by macOS.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
 
-use gpui_kit::App;
-
-use crate::settings::{self, Settings};
+use crate::settings::Settings;
 
 const SOUNDS: &str = "/System/Library/Sounds";
 
@@ -34,9 +34,9 @@ fn file(sound: &str) -> PathBuf {
 pub type Which = fn(&Settings) -> &str;
 
 /// Plays one of the person's sounds, and the usual one in place of a file that is gone or cannot be played.
-pub fn play(which: Which, cx: &App) {
+pub fn play(which: Which, settings: &Settings) {
     let usual = Settings::default();
-    let files = [which(settings::get(cx)), which(&usual)].map(file);
+    let files = [which(settings), which(&usual)].map(file);
     std::thread::spawn(move || {
         let play = |file: &PathBuf| Command::new("/usr/bin/afplay").arg(file).status();
         files.iter().any(|file| play(file).is_ok_and(|status| status.success()))

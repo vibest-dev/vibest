@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/ui/panel/changes/read.rs.
+//!
 //! What git says about the branch the Changes page shows.
 
 use std::collections::{BTreeMap, HashMap, HashSet};

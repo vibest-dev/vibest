@@ -1,10 +1,13 @@
+//! From apps/vibest-desktop/crates/app/src/watch_files.rs; changed: its timers and its signal are tokio's.
+//!
 //! Tells that something in a folder on this computer changed.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::BackgroundExecutor;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
+use tokio::sync::Notify;
 
 /// A folder is read this often while it is shown: a commit changes what git says without a change in the folder, and
 /// another machine tells nothing.
@@ -23,8 +26,8 @@ fn rest_after(took: Duration) -> Duration {
 }
 
 /// Waits until a folder should be read again. `took` is how long the last read of it was.
-pub async fn due(watch: Option<&Watch>, took: Duration, executor: &BackgroundExecutor) {
-    executor.timer(rest_after(took)).await;
+pub async fn due(watch: Option<&Watch>, took: Duration) {
+    tokio::time::sleep(rest_after(took)).await;
     let changed = async {
         match watch {
             Some(watch) => watch.changed().await,
@@ -33,23 +36,24 @@ pub async fn due(watch: Option<&Watch>, took: Duration, executor: &BackgroundExe
     };
     tokio::select! {
         () = changed => {}
-        () = executor.timer(EVERY - SETTLE) => {}
+        () = tokio::time::sleep(EVERY - SETTLE) => {}
     }
 }
 
 pub struct Watch {
     _watcher: RecommendedWatcher,
-    changes: async_channel::Receiver<()>,
+    changes: Arc<Notify>,
 }
 
 impl Watch {
     /// Watches the folder and everything in it; None when it cannot.
     pub fn new(folder: &Path) -> Option<Watch> {
         // One waiting change stands for all that come before it is read.
-        let (sender, changes) = async_channel::bounded(1);
+        let changes = Arc::new(Notify::new());
+        let changed = changes.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
             if event.is_ok_and(|event| !matches!(event.kind, EventKind::Access(_))) {
-                let _ = sender.try_send(());
+                changed.notify_one();
             }
         })
         .ok()?;
@@ -62,9 +66,7 @@ impl Watch {
 
     /// Waits for a change after the last one it told.
     pub async fn changed(&self) {
-        if self.changes.recv().await.is_err() {
-            std::future::pending().await
-        }
+        self.changes.notified().await;
     }
 }
 

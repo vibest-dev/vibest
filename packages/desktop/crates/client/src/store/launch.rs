@@ -1,8 +1,7 @@
+//! From apps/vibest-desktop/crates/app/src/store/launch.rs; changed: an answer comes with a job; a menu, which is gone by then, has it said by the store.
+//!
 //! Opening a session: the start page of a project, and the wait for a session that was started here.
 
-use std::future::Future;
-
-use gpui_kit::{Context, Task};
 use serde_json::json;
 use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched};
 use vibest_api::{Error, Target};
@@ -14,6 +13,7 @@ use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
 use super::{Page, Store, session_of};
+use crate::work::Job;
 
 /// The runtime whose terminals this window shows.
 const RUNTIME: &str = "hc";
@@ -86,18 +86,18 @@ impl Store {
     }
 
     /// Opens the start page of a project, on this machine if it is given.
-    pub fn open_start(&mut self, project: &str, environment_id: Option<&str>, cx: &mut Context<Self>) {
+    pub fn open_start(&mut self, project: &str, environment_id: Option<&str>) {
         let Some(place) = self.start_place(project, environment_id) else {
             return;
         };
-        self.open(Page::Project(project.into()), cx);
+        self.open(Page::Project(project.into()));
         self.start = Some(Start::new(project, place, true));
         self.show_conversation();
         self.derive_project();
     }
 
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.
-    pub fn close_start(&mut self, cx: &mut Context<Self>) {
+    pub fn close_start(&mut self) {
         let Some(project) = self.start().and(self.group()).map(|group| group.key.clone()) else {
             return;
         };
@@ -105,9 +105,9 @@ impl Store {
             Some(start) if self.tabs.last_active(&project).is_none() => {
                 start.open = false;
                 self.derive_project();
-                self.show_tab(PanelTab::Overview, cx);
+                self.show_tab(PanelTab::Overview);
             }
-            _ => self.open(Page::Project(project), cx),
+            _ => self.open(Page::Project(project)),
         }
     }
 
@@ -130,20 +130,28 @@ impl Store {
     }
 
     /// Starts a session of a project, and answers why it could not. Its tab shows once vibestd lists it, unless the
-    /// person went on to something else.
+    /// person went on to something else. The session starts also when nobody waits for the answer.
     pub fn launch(
         &mut self,
         project: &str,
         environment_id: &str,
         harness: &str,
         prompt: &str,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(), Error>> {
-        let Some(place) = self.start_place(project, Some(environment_id)) else {
-            return Task::ready(Ok(()));
-        };
+    ) -> Option<Job<Result<(), Error>>> {
+        self.launch_then(project, environment_id, harness, prompt, |_, answer| answer)
+    }
+
+    fn launch_then<A: Send + 'static>(
+        &mut self,
+        project: &str,
+        environment_id: &str,
+        harness: &str,
+        prompt: &str,
+        then: impl FnOnce(&mut Self, Result<(), Error>) -> A + Send + 'static,
+    ) -> Option<Job<A>> {
+        let place = self.start_place(project, Some(environment_id))?;
         if self.group().is_none_or(|group| group.key != project) {
-            self.open(Page::Project(project.into()), cx);
+            self.open(Page::Project(project.into()));
         }
         let to = Target::project(&place.environment_id, &place.project_id);
         let open = self.start().is_some();
@@ -153,14 +161,46 @@ impl Store {
             ..Start::new(project, place, true)
         });
         self.derive_project();
-        cx.notify();
         let answer = self.ask_to_launch(to.clone(), harness, prompt);
-        cx.spawn(async move |this, cx| {
-            let answer = answer.await;
-            let launched = answer.as_ref().ok();
-            let _ = this.update(cx, |store, cx| store.launched(&to, launched, cx));
-            answer.map(|_| ())
-        })
+        Some(self.after(answer, move |store, answer| {
+            store.launched(&to, answer.as_ref().ok());
+            then(store, answer.map(|_| ()))
+        }))
+    }
+
+    /// Starts a session from a menu, which is gone by the time of the answer: in a tab of its own, or beside a pane, where
+    /// it is once vibestd lists it. `failed` is the title under which the store says why it could not.
+    pub fn launch_from_menu(
+        &mut self,
+        project: &str,
+        environment_id: &str,
+        harness: &str,
+        to: Option<Beside>,
+        failed: String,
+    ) {
+        let tell = move |store: &mut Self, answer: Result<(), Error>| {
+            if let Err(error) = answer {
+                store.fail(failed, error.message());
+            }
+        };
+        let Some(to) = to else {
+            return drop(self.launch_then(project, environment_id, harness, "", tell));
+        };
+        let Some(place) = self.start_place(&to.project, Some(environment_id)) else {
+            return;
+        };
+        self.show_place(&to);
+        let at = Target::project(&place.environment_id, &place.project_id);
+        let answer = self.ask_to_launch(at, harness, "");
+        let seat = move |store: &mut Self, answer: Result<EntryLaunched, Error>| {
+            let answer = answer.map(|launched| {
+                let pane = session_tab_key(&place.environment_id, &launched.session_id);
+                store.seats.push((pane, to));
+                store.take_seats();
+            });
+            tell(store, answer);
+        };
+        self.after(answer, seat).detach();
     }
 
     fn ask_to_launch(
@@ -168,7 +208,7 @@ impl Store {
         to: Target,
         harness: &str,
         prompt: &str,
-    ) -> impl Future<Output = Result<EntryLaunched, Error>> + 'static + use<> {
+    ) -> impl Future<Output = Result<EntryLaunched, Error>> + Send + 'static + use<> {
         let input = EntryLaunchInput {
             harness: Some(harness.into()),
             harness_session: Some(EntryHarnessSession::New),
@@ -182,43 +222,17 @@ impl Store {
         async move { client.session_launch(&to, &input).await }
     }
 
-    /// Starts a session of a project for a place beside a pane, and answers why it could not. It is there once vibestd
-    /// lists it.
-    pub fn launch_beside(
-        &mut self,
-        to: Beside,
-        environment_id: &str,
-        harness: &str,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<(), Error>> {
-        let Some(place) = self.start_place(&to.project, Some(environment_id)) else {
-            return Task::ready(Ok(()));
-        };
-        self.show_place(&to, cx);
-        let at = Target::project(&place.environment_id, &place.project_id);
-        let answer = self.ask_to_launch(at, harness, "");
-        cx.spawn(async move |this, cx| {
-            let launched = answer.await?;
-            let _ = this.update(cx, |store, cx| {
-                let pane = session_tab_key(&place.environment_id, &launched.session_id);
-                store.seats.push((pane, to));
-                store.take_seats(cx);
-            });
-            Ok(())
-        })
-    }
-
     /// Gives the sessions that were started for a place theirs, once they are listed.
-    pub(super) fn take_seats(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn take_seats(&mut self) {
         let listed = |(pane, _): &(String, Beside)| self.groups.iter().any(|group| session_of(group, pane).is_some());
         let (here, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.seats).into_iter().partition(listed);
         self.seats = waiting;
         for (pane, to) in here {
-            self.seat(&pane, &to, cx);
+            self.seat(&pane, &to);
         }
     }
 
-    fn launched(&mut self, to: &Target, launched: Option<&EntryLaunched>, cx: &mut Context<Self>) {
+    fn launched(&mut self, to: &Target, launched: Option<&EntryLaunched>) {
         let asked =
             |start: &&mut Start| start.starting.is_some() && to.project_id.as_ref() == Some(&start.place.project_id);
         let Some(start) = self.start.as_mut().filter(asked) else {
@@ -232,17 +246,16 @@ impl Store {
             None if start.open => start.starting = None,
             None => self.start = None,
         }
-        self.follow(cx);
-        cx.notify();
+        self.follow();
     }
 
     /// Shows the session the start page gives way to, once it is listed.
-    pub(super) fn follow(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn follow(&mut self) {
         let request = self.start.as_ref().map(|start| &start.request);
         let session = request.and_then(|request| followed_top(self.group_of(&request.key)?, Some(request)));
         let session = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
         if let Some((environment_id, session_id)) = session {
-            self.open_session(&environment_id, &session_id, cx);
+            self.open_session(&environment_id, &session_id);
         }
     }
 }

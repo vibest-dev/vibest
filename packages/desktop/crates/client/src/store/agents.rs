@@ -1,18 +1,27 @@
+//! From apps/vibest-desktop/crates/app/src/store/agents.rs; changed: with the place of a pane, from ui/workspace/terminal.rs.
+//!
 //! Going from agent to agent, and where a helper shows: in a tab, in a pane beside others, or only under the session
 //! that started it.
 
-use gpui_kit::Context;
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
 use vibest_state::model::{AgentStatus, Session, loudest};
-use vibest_state::split_layout::Side;
+use vibest_state::split_layout::{Side, terminal_of};
+use vibest_terminal::place::Place;
 
 use super::{Store, session_of};
-use crate::ui::workspace::terminal::place_of;
 
 impl Store {
+    /// Where the terminal of a pane is; None when it is out of this window's reach.
+    pub fn place_of(&self, pane: &str) -> Option<Place> {
+        if let Some(address) = terminal_of(pane) {
+            return Some(self.cores.at(address));
+        }
+        self.cores.place(&self.session_at(pane)?.session)?.ok()
+    }
+
     /// The address of a pane's terminal in the herdr-core of this computer; None when it is in another one.
     pub fn address_of(&self, pane: &str) -> Option<String> {
-        let place = place_of(pane, self)?;
+        let place = self.place_of(pane)?;
         (place == self.cores.at(&place.address)).then_some(place.address)
     }
 
@@ -36,7 +45,8 @@ impl Store {
         has_ended(&self.snapshot.state, pane)
     }
 
-    fn session_in(&self, pane: &str) -> Option<&Session> {
+    /// The session of a pane, in whichever project it is.
+    pub fn session_at(&self, pane: &str) -> Option<&Session> {
         self.groups.iter().find_map(|group| session_of(group, pane))
     }
 
@@ -52,16 +62,16 @@ impl Store {
     }
 
     /// Shows the agent `by` places after the one on screen.
-    pub fn step_agent(&mut self, by: isize, cx: &mut Context<Self>) {
+    pub fn step_agent(&mut self, by: isize) {
         let next = agent_after(&self.agents(), self.group().zip(self.session()), by);
-        self.show_agent(next, cx);
+        self.show_agent(next);
     }
 
     /// Shows the agent at this place, from 0.
-    pub fn show_agent(&mut self, at: usize, cx: &mut Context<Self>) {
+    pub fn show_agent(&mut self, at: usize) {
         let agent = self.agents().get(at).copied().cloned();
         if let Some(agent) = agent {
-            self.open_session(agent.environment_id(), agent.id(), cx);
+            self.open_session(agent.environment_id(), agent.id());
         }
     }
 
@@ -72,21 +82,21 @@ impl Store {
     }
 
     /// Shows a session that has no place yet beside the pane with the keyboard.
-    pub fn keep_beside(&mut self, pane: &str, side: Side, cx: &mut Context<Self>) {
+    pub fn keep_beside(&mut self, pane: &str, side: Side) {
         if let Some(to) = self.beside(side) {
             self.show_conversation();
-            self.seat(pane, &to, cx);
+            self.seat(pane, &to);
         }
     }
 
     /// The session that started the one in a pane.
     pub fn parent_of(&self, pane: &str) -> Option<&Session> {
-        let helper = self.session_in(pane)?;
+        let helper = self.session_at(pane)?;
         self.snapshot().state.starter(helper)
     }
 
     /// Takes the tab or the pane of a helper away and shows the session that started it. The helper runs on.
-    pub fn send_back(&mut self, pane: &str, cx: &mut Context<Self>) {
+    pub fn send_back(&mut self, pane: &str) {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
@@ -100,6 +110,6 @@ impl Store {
             }
         }
         self.derive();
-        self.open_session(parent.environment_id(), parent.id(), cx);
+        self.open_session(parent.environment_id(), parent.id());
     }
 }

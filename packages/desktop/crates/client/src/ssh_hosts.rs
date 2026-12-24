@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/ssh_hosts.rs.
+//!
 //! The hosts of the person's SSH config, to pick one in place of typing its address.
 
 use std::ffi::OsStr;

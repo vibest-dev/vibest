@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/a2ui.rs.
+//!
 //! The Attention detail's form: an attention item's A2UI v1.0 messages as a surface, laid out against the data the
 //! person edits (herdr-app vibest-hub/attention-ui.ts). A surface the desktop cannot draw (an unknown component or
 //! function, a shared or missing child, an image) is refused, and the detail shows the summary instead.
@@ -378,10 +380,10 @@ pub fn set_at(data: &mut Data, path: &str, value: Value) {
         if !at.get(&key).is_some_and(Value::is_object) {
             at.insert(key.clone(), Value::Object(Data::new()));
         }
-        at = at
-            .get_mut(&key)
-            .and_then(Value::as_object_mut)
-            .expect("an object was just made");
+        let Some(Value::Object(next)) = at.get_mut(&key) else {
+            return;
+        };
+        at = next;
     }
     at.insert(last, value);
 }

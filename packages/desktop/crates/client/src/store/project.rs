@@ -1,3 +1,5 @@
+//! From apps/vibest-desktop/crates/app/src/store/project.rs.
+//!
 //! What the store derives of the projects: what the panel of the shown one says, the open attention, the tabs' sessions
 //! and the favicons.
 
