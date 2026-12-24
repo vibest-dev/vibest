@@ -191,6 +191,7 @@ fn fields(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 TextInput::new(&TextEdit::new("two words"))
+                    .label("Not right")
                     .invalid(true)
                     .build(&k)
                     .key("wrong"),
@@ -201,6 +202,7 @@ fn fields(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 TextInput::new(&TextEdit::new("Window frame"))
+                    .label("Large")
                     .large()
                     .build(&k)
                     .key("large"),
@@ -211,6 +213,7 @@ fn fields(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 TextArea::new(&TextEdit::new("The first line\nand the second"))
+                    .label("Several lines")
                     .width(Some(320.0))
                     .rows(3)
                     .build(&k)

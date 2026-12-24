@@ -96,6 +96,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let links = links.into_iter().map(|link| machines::machine_row(app, link, &k));
     let list = col()
         .key("sidebar-lists")
+        .label("Projects")
         .w_full()
         .grow(1.0)
         .shrink()
