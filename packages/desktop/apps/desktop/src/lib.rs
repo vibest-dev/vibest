@@ -13,6 +13,9 @@ use std::time::Duration;
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
+use vibest_feature_finder as finder;
+use vibest_feature_hub as hub;
+use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::{look, stories};
@@ -27,6 +30,9 @@ const PARTS: &[fn(&mut Builder)] = &[
     vibest_feature_project::register,
     vibest_feature_panes::register,
     shell::register,
+    finder::register,
+    hub::register,
+    settings::register,
     menu_bar::register,
     terminal::register,
     terminal::panes::register,
@@ -37,9 +43,16 @@ pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
-        scenes: [stories::STORIES, shell::STORIES, terminal::stories::STORIES]
-            .concat()
-            .leak(),
+        scenes: [
+            stories::STORIES,
+            shell::STORIES,
+            finder::STORIES,
+            hub::STORIES,
+            settings::STORIES,
+            terminal::stories::STORIES,
+        ]
+        .concat()
+        .leak(),
         setup: Some(App::start),
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", saved::FIRST, view)

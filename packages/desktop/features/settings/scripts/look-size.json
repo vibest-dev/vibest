@@ -1,0 +1,19 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "increment"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"reset-size\")",
+    "any(.elements[]; .key == \"input\" and .label == \"Size\" and .text == \"15\")"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "settings": {
+    "theme": "gone"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"These can't be used, and changes to them are not saved\")"]
+}

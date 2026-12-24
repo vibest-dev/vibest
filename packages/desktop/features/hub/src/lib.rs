@@ -1,3 +1,145 @@
-//! The conversation's tab: what the session says about itself, its questions to the person and its helpers.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
+//!
+//! The pages that go over every project: Attention, with what the agents wait for.
 
 #![forbid(unsafe_code)]
+
+mod attention;
+mod form;
+mod last_reply;
+
+use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
+use rune_kit::{Kit, KitCx as _, Markdown};
+use vibest_client::store::{Page, STORE};
+use vibest_kernel::{App, Builder, Command};
+use vibest_state::groups::ProjectGroup;
+use vibest_state::panel_data::LOADING;
+use vibest_state::watch::{List, is_reading, unread_lines};
+use vibest_ui::parts::raised;
+use vibest_ui::stories::Story;
+use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE};
+use vibest_ui::theme::Palette;
+use vibest_ui::tile::project_tile;
+
+const PAGE_X: f32 = 16.0;
+const LIST_WIDTH: f32 = 320.0;
+const SECTION_GAP: f32 = 8.0;
+const PART_GAP: f32 = 16.0;
+const TILE: f32 = 22.0;
+
+/// The pages of this feature, for `--scene`.
+pub const STORIES: &[Story] = &[("attention", |app| app[&STORE].open(Page::Attention))];
+
+pub fn register(app: &mut Builder) {
+    app.slot(&attention::ATTENTION).on_poll(attention::poll);
+    app.command(Command::new("go-to.needs-you", "Go to what needs you next", attention::next).keys(&["cmd-j"]));
+}
+
+/// The page Attention under the window's first bar.
+pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
+    attention::view(app, &cx.kit(), bar)
+}
+
+/// A page: its title level with the traffic lights, its one-line description, which machines could not say their part
+/// of its list, then its body.
+fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let unread = unread_lines(&store.snapshot().state, list);
+    let title = text(title).font(TITLE).color(p.foreground).truncate();
+    let bar = match store.sidebar_open() {
+        true => bar.pl(PAGE_X),
+        false => bar,
+    };
+    let page = col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .px(PAGE_X)
+        .pt(2.0)
+        .gap(PART_GAP)
+        .child(text(description).font(BODY).color(p.dim).wrap().w_full())
+        .children(unread.into_iter().map(|line| note(line, &p).wrap().w_full()))
+        .child(body);
+    col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(bar.gap(PART_GAP).child(title))
+        .child(page)
+}
+
+/// What stands in place of a list without items. The page says which machines could not say theirs.
+fn empty(app: &App, list: &List, nothing: &str, p: &Palette) -> El {
+    let state = &app[&STORE].snapshot().state;
+    let words = match (is_reading(state, list), unread_lines(state, list).is_empty()) {
+        (true, _) => LOADING,
+        (false, true) => nothing,
+        (false, false) => "",
+    };
+    text(words).font(BODY).color(p.dim).wrap().w_full().py(24.0)
+}
+
+/// A list beside the item chosen from it.
+fn list_and_detail(name: &str, list: Vec<El>, detail: El, k: &Kit) -> El {
+    let column = |part: &str, contents: El| {
+        let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
+        let contents = contents.grow(1.0).shrink().min_h(0.0);
+        let bar = k.scroll_bar(contents.scroll(ScrollSpec::default()));
+        col().h_full().min_w(0.0).child(bar)
+    };
+    row()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .gap(PART_GAP)
+        .child(column("list", col().gap(SECTION_GAP).children(list)).w(LIST_WIDTH))
+        .child(column("detail", col().child(detail)).grow(1.0).shrink())
+}
+
+/// The surface of the chosen item.
+fn sheet(p: &Palette) -> El {
+    raised(col(), p).w_full().padding(CARD_INSET_X * 2.0).gap(PART_GAP)
+}
+
+/// The first line of a sheet: the project of the item, and what else places it.
+fn heading(app: &App, group: &ProjectGroup, facts: &str, p: &Palette) -> El {
+    let facts = text(format!("{} · {facts}", group.label)).font(META).color(p.dim);
+    row()
+        .w_full()
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(tile(app, group))
+        .child(facts.truncate())
+}
+
+fn tile(app: &App, group: &ProjectGroup) -> El {
+    let store = &app[&STORE];
+    project_tile(app, &group.name, store.project_color(group), store.favicon(group), TILE)
+}
+
+fn part(label: &str, body: El, p: &Palette) -> El {
+    col()
+        .w_full()
+        .gap(INLINE_GAP)
+        .child(text(label).font(META_MEDIUM).color(p.dim))
+        .child(body)
+}
+
+fn line(words: impl Into<String>, p: &Palette) -> El {
+    text(words.into()).font(BODY).color(p.foreground)
+}
+
+fn note(words: impl Into<String>, p: &Palette) -> El {
+    text(words.into()).font(META).color(p.dim)
+}
+
+fn prose(name: String, words: &str, k: &Kit) -> El {
+    Markdown::new(words)
+        .key(name)
+        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
+        .build(k)
+}

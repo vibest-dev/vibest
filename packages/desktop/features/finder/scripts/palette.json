@@ -1,0 +1,23 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "sidebar hide"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)", "all(.elements[]; .key != \"choices-field\")"]
+}

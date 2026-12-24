@@ -1,0 +1,25 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "helper b"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)",
+    "all(.elements[]; .key != \"choices-field\")"
+  ]
+}
