@@ -228,6 +228,18 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
         ORDER BY id DESC LIMIT ${limit}`.pipe(Effect.orDie),
   ),
 
+  executionsSince: Effect.fn("SessionStore.executionsSince")((id: string, since: number) =>
+    sql<{
+      executionId: number
+      allocatedAt: number
+      endedAt: number | null
+      outcome: ExecutionOutcome | null
+      failure: string | null
+    }>`SELECT id AS "executionId", allocated_at, ended_at, outcome, failure FROM execution
+        WHERE session_id = ${id} AND outcome IS NOT 'not_started' AND (ended_at IS NULL OR ended_at >= ${since})
+        ORDER BY id`.pipe(Effect.orDie),
+  ),
+
   earlierInDirectory: Effect.fn("SessionStore.earlierInDirectory")((id: string) =>
     sql<{ id: string }>`SELECT o.id FROM session o JOIN session s ON s.id = ${id}
         WHERE o.id != s.id AND o.directory = s.directory AND s.directory != ''

@@ -1,15 +1,44 @@
+import { focusManager } from "@tanstack/react-query"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
+import { useQueue } from "./queue.ts"
 
 type Message = Schema.Message
+
+type Writing = Schema.Live["parts"]
+
+const NOTHING: Writing = []
 
 export interface Transcript {
   readonly messages: readonly Message[]
   readonly before: string | null
   readonly after: string | null
   readonly echoes: readonly string[]
+}
+
+export interface Row {
+  readonly part: Schema.Part
+  readonly opens?: string | undefined
+}
+
+export const rowsOf = (parts: readonly Schema.Part[]): readonly Row[] => {
+  const edited = new Set(parts.flatMap((part) => (part.type === "data-vibest-edit" ? [part.data.toolCallId] : [])))
+
+  const steps = new Map(
+    parts.flatMap((part) =>
+      part.type === "dynamic-tool" && edited.has(part.toolCallId)
+        ? [[part.toolCallId, part.callProviderMetadata.vibest.ref] as const]
+        : [],
+    ),
+  )
+
+  return parts.flatMap((part): readonly Row[] => {
+    if (part.type === "dynamic-tool" && steps.has(part.toolCallId)) return []
+
+    return [part.type === "data-vibest-edit" ? { part, opens: steps.get(part.data.toolCallId ?? "") } : { part }]
+  })
 }
 
 const userTexts = (messages: readonly Message[]) =>
@@ -60,13 +89,19 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
         messages: [...t.messages.filter((m) => !page.messages.some((next) => next.id === m.id)), ...page.messages],
         before: t.before,
         after: page.cursor.after ?? t.after,
-        echoes: withoutEchoed(t.echoes, page.messages),
+        echoes: withoutEchoed(
+          t.echoes,
+          page.messages.filter((m) => !t.messages.some((known) => known.id === m.id)),
+        ),
       }
 
 export const useTranscript = (sessionId: string, environmentId: string) => {
   const { api, live } = useApp()
+  const queue = useQueue({ sessionId, environmentId })
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
+  const [writing, setWriting] = useState(NOTHING)
+  const written = useRef(NOTHING)
   const current = useRef<Transcript | null>(null)
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
@@ -128,6 +163,56 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     })
   }, [live, readNewer, environmentId, sessionId])
 
+  useEffect(() => {
+    let following = new AbortController()
+
+    const show = (parts: Writing) => {
+      written.current = parts
+      setWriting(parts)
+    }
+
+    const write = ({ parts }: Schema.Live) => {
+      if (parts.length > 0) return show(parts)
+      const recorded = written.current
+
+      readNewer()
+      enqueue(async () => {
+        if (written.current === recorded) show(NOTHING)
+      })
+    }
+
+    const follow = () => {
+      following.abort()
+      following = new AbortController()
+      show(NOTHING)
+
+      if (!focusManager.isFocused()) return
+
+      readNewer()
+      void api.followText(sessionId, environmentId, write, following.signal).catch(() => undefined)
+    }
+
+    follow()
+    const unfocus = focusManager.subscribe(follow)
+
+    const unhear = live.hear((item) => {
+      if (item.type === "server.connected" && item.environmentId === environmentId) follow()
+    })
+
+    return () => {
+      unfocus()
+      unhear()
+      following.abort()
+    }
+  }, [api, enqueue, live, readNewer, environmentId, sessionId])
+
+  useLayoutEffect(() => {
+    const known = current.current
+    const echoes = known?.echoes.filter((echo) => !queue.some(({ text }) => text === echo)) ?? []
+
+    if (known !== null && echoes.length < known.echoes.length) commit({ ...known, echoes })
+  }, [queue])
+
   const unecho = useCallback((text: string) => {
     const known = current.current
 
@@ -138,5 +223,5 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     if (at !== -1) commit({ ...known, echoes: known.echoes.filter((_, i) => i !== at) })
   }, [])
 
-  return { transcript, failed, loadOlder, echo, unecho }
+  return { transcript, writing, queue, failed, loadOlder, echo, unecho }
 }

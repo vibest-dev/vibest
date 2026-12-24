@@ -69,8 +69,12 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "packages/core/test/transcript.test.ts, packages/plugin-harnesses/test/transcript.test.ts, the transcript tests in environment-routing.test.ts and event-stream.test.ts",
   ],
   [
-    "S92",
+    "S93",
     "packages/core/test/turns.test.ts, packages/core/test/turns-git.test.ts (hosted checks only) and apps/vibest-web/test/agent.test.tsx",
+  ],
+  [
+    "S95",
+    "packages/cli/test/integration/server/session-queue.test.ts, packages/core/test/transcript-turns.test.ts and apps/vibest-web/test/agent.test.tsx",
   ],
   ["H10", "agent tier"],
   ["H11", "agent tier"],

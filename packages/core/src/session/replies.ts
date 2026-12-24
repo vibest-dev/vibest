@@ -28,6 +28,12 @@ export const promptOf = (adapter: HarnessDefinition, raw: string) => {
   return event && adapter.prompt?.(event)
 }
 
+export const requestOf = (adapter: HarnessDefinition, raw: string) => {
+  const event = jsonObject(raw)
+
+  return event && adapter.request?.(event)
+}
+
 export const isUsageLimitError = (error: string | undefined) => {
   const head = error?.split(":")[0]
 
@@ -67,6 +73,24 @@ export const sessionEnvelope = (
     ],
     ["message", message],
   )
+
+export const withAttachments = (text: string, files: ReadonlyArray<string>) =>
+  [text, files.map((file) => `<attachment>${escapeText(file)}</attachment>`).join("\n")].filter(Boolean).join("\n\n")
+
+const unescapeText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+
+export const splitAttachments = (text: string, folder: string) => {
+  const lines = text.split("\n")
+  const start = `<attachment>${escapeText(folder)}/`
+  const first = lines.findLastIndex((line) => !line.startsWith(start)) + 1
+
+  if (first === lines.length) return { text, files: [] }
+
+  return {
+    text: lines.slice(0, first).join("\n").slice(0, -1),
+    files: lines.slice(first).map((line) => unescapeText(line.slice("<attachment>".length, -"</attachment>".length))),
+  }
+}
 
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 

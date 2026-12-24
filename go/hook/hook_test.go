@@ -153,6 +153,12 @@ func TestTimeoutDoesNotRetry(t *testing.T) {
 	}
 }
 
+func TestOnlyARequestToThePersonWaitsForThem(t *testing.T) {
+	if timeoutOf("/api/hook/claude/request") != personTimeout || timeoutOf("/api/hook/claude/prompt") != attemptTimeout {
+		t.Fatal("a request waits for the person, every other hook answers at once")
+	}
+}
+
 func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 	home := testkit.TempDir(t)
 	listener := listen(t, home)

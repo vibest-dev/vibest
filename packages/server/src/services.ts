@@ -45,12 +45,15 @@ import { Exits } from "@vibest/core/session/exits"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
+import { SessionQueue } from "@vibest/core/session/queue"
 import { Reconcile } from "@vibest/core/session/reconcile"
+import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Turns } from "@vibest/core/session/turns"
 import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Vcs } from "@vibest/core/vcs"
 import { Git } from "@vibest/core/worktree/git"
@@ -79,6 +82,9 @@ export const services = LayerNode.group([
   Location.node,
   Files.node,
   Vcs.node,
+  SessionQueue.node,
+  SessionRequests.node,
+  SessionWriting.node,
   Transcript.node,
   Turns.node,
   Inbox.node,

@@ -20,6 +20,15 @@ var retryDelays = []time.Duration{100 * time.Millisecond, 300 * time.Millisecond
 
 const attemptTimeout = 5 * time.Second
 
+const personTimeout = 24 * time.Hour
+
+func timeoutOf(route string) time.Duration {
+	if strings.HasSuffix(route, "/request") {
+		return personTimeout
+	}
+	return attemptTimeout
+}
+
 type attempt struct {
 	ok     bool
 	body   []byte
@@ -203,7 +212,7 @@ func invalidPrefixLen(data []byte) int {
 
 func runRoute(route string, headerLines []string, env hookEnv, body []byte, stdout, stderr io.Writer) int {
 	headers := buildHeaders(env, headerLines)
-	result := postWithRetry(sock.SocketPathIn(env.vibestHome), route, headers, body, retryDelays, attemptTimeout)
+	result := postWithRetry(sock.SocketPathIn(env.vibestHome), route, headers, body, retryDelays, timeoutOf(route))
 	if result.ok {
 		_, _ = stdout.Write(result.body)
 		return 0

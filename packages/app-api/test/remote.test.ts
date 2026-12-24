@@ -42,6 +42,7 @@ describe("remote client", () => {
       messages: [
         { id: "m1", role: "assistant", metadata: { harness: "pi" }, parts: [{ type: "invented", x: 1 }, text] },
       ],
+      turns: [],
       cursor: { before: null, after: null },
       replaced: false,
     }

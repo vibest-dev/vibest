@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { Composer, type Delivery } from "@vibest/ui"
 import * as React from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -16,10 +17,14 @@ const Harness = ({
 }) => {
   const [value, setValue] = React.useState("")
   const [delivery, setDelivery] = React.useState<Delivery>("queue")
+  const [files, setFiles] = React.useState<readonly string[]>([])
 
   return (
     <Composer
       delivery={delivery}
+      files={files}
+      onFileRemove={(index) => setFiles(files.filter((_, i) => i !== index))}
+      onFilesAdd={(added) => setFiles([...files, ...added.map((file) => file.name)])}
       onDeliveryChange={(next) => {
         onDelivery(next)
         setDelivery(next)
@@ -51,6 +56,19 @@ describe("Composer", () => {
     fireEvent.click(send)
     fireEvent.keyDown(box, { key: "Enter", ctrlKey: true })
     expect(onSend).toHaveBeenCalledTimes(2)
+  })
+
+  it("sends files without text, and drops one that was removed", async () => {
+    const onSend = vi.fn()
+    render(<Harness onDelivery={vi.fn()} onSend={onSend} />)
+
+    await userEvent.upload(screen.getByLabelText("Files"), [new File(["a"], "a.png"), new File(["b"], "b.png")])
+    await userEvent.click(screen.getByRole("button", { name: "Remove a.png" }))
+
+    expect(screen.queryByText("a.png")).toBeNull()
+    expect(screen.getByText("b.png")).toBeDefined()
+    await userEvent.click(screen.getByRole("button", { name: "Send" }))
+    expect(onSend).toHaveBeenCalledOnce()
   })
 
   it("does not send while an IME composition is open", () => {

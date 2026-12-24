@@ -1,7 +1,7 @@
 # @vibest/harness-claude: the vibest Claude Code plugin
 
 One ordinary Claude Code plugin, one hooks module. Every call to vibest is an HTTP request from `$.http.fetch` to
-vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` process.
+vibestd's unix socket `<VIBEST_HOME>/vibest.sock`. One command hook beside it, `PermissionRequest`, runs `vibest`.
 
 - `turn.complete` reports each main-loop execution end, including a root session's, to `/api/hook/claude/execution-end`.
   The plugin sends the reply and maps `aborted` to `interrupted` for both Esc and `vibest interrupt`. Refusals and errors
@@ -10,6 +10,13 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID.
 - `tool.call` posts each tool call, a subagent's included, to `/api/hook/claude/guard` and returns `{ deny }` when vibest
   refuses it. It tries for 2 s, then again after 100, 300 and 900 ms; when nothing answers, the call is refused.
+- **Requests to the person.** `PermissionRequest` in `hooks/hooks.json` runs beside Claude's open dialog, for a permission,
+  a question (`AskUserQuestion`) and a plan (`ExitPlanMode`). It posts the request to `/api/hook/claude/request` and waits;
+  vibestd answers with the hook output for the person's choice, and Claude closes the dialog. It is a command hook because
+  Claude takes no answer to a question or a plan from a module's own `classic.PermissionRequest`, and it waits up to a day,
+  as the dialog does. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
+  call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }`. The waiting hook
+  then ends without output. No matcher names `ExitPlanMode`, since that changes how Claude shows a plan.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
@@ -60,7 +67,7 @@ This package is private: the plugin is published as part of `@vibest/cli`, whose
 The plugin directory holds exactly:
 
 - `.claude-plugin/plugin.json`, generated: `src/manifest.json` with `version` set to the version the build is given (`@vibest/cli`'s).
-- `hooks/hooks.json`: `"modules": ["./register.mjs"]` only. No command-hook map and no shell wrapper.
+- `hooks/hooks.json`: `"modules": ["./register.mjs"]` and the `PermissionRequest` command hook.
 - `hooks/register.mjs`, generated: a single ES module with no imports. It bundles `src/plugin.ts` with the header
   helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.
 - `README.md`, `LICENSE` and `NOTICE`.
@@ -88,10 +95,13 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 `--resume` once Claude has taken an input in that conversation; before that it starts with `--session-id`.
 
 **Why these hooks.** The module listens to `turn.complete` and `prompt.submit`, not `Stop` and `UserPromptSubmit`: Claude fires
-no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from.
+no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
+chunk on unchanged and reports the text the main loop writes. It is added in `session.start`, not in `register`: a name
+Claude does not know in `register` refuses the whole module, and the guard with it. There it costs only the live text.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
-`tool.call` listener can refuse calls but grants no approvals. If the module does not load, the guard does not run.
+`tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person
+answered. If the module does not load, the guard does not run.
 
 **`/clear`.** Claude Code 2.1.316 changes `$.session.id()` on `/clear`, fires `session.end` for the old id and no new
 `session.start`; the wait loop keeps running. The plugin therefore has no `session.end` handler and sends the
