@@ -7,3 +7,4 @@ The icons of the present client and of the layout for herdr-app.
   `monitor`, `search`, `server` and `sidebar` are herdr-app's own drawings.
 - The others are from `apps/vibest-herdr-app-layout/src/mods`: of Lucide too, or drawn for Vibest in its manner
   (`machine-*`, `status-*`, `overview`).
+- `image` and `menu` are of Lucide 1.94.0 too.

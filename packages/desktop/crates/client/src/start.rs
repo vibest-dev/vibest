@@ -2,12 +2,14 @@
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
 //! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, its
-//! `terminals` are what the programs in them wrote, by address, and its `settings` stand for settings.json.
+//! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, and
+//! its `settings` stand for settings.json.
 
 use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -54,6 +56,8 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let recorded = fixture
         .as_ref()
         .map(|fixture| serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
+    let listed = fixture.as_ref().and_then(|fixture| fixture.get("core"));
+    let listed = listed.filter(|listed| listed.is_array()).cloned();
     let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
     let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
     let settings = settings.transpose()?;
@@ -87,6 +91,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     }
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.recorded = recorded;
+    if let Some(listed) = listed {
+        store.play_terminals(&listed);
+    }
     store.restore(saved);
     Ok(Started {
         store,
@@ -115,12 +122,15 @@ fn read(fixture: &Path) -> Result<Value, String> {
     Ok(fixture)
 }
 
-/// Runs a line in the person's shell, or says what it wrote last.
-fn shell(line: &str) -> Result<(), String> {
+/// Runs a line in the person's shell and answers what it wrote as errors; when it fails, the end of that.
+fn shell(line: &str) -> Result<String, String> {
     let var = |name| std::env::var(name).unwrap_or_default();
     let shell = Some(var("SHELL")).filter(|shell| !shell.is_empty());
     // A file, for a pipe would stay open as long as a server that the line starts.
-    let said = std::env::temp_dir().join(format!("vibest-desktop-{}.log", std::process::id()));
+    // One for each line: starting vibest and looking for herdr-core can run at the same time.
+    static LINES: AtomicU32 = AtomicU32::new(0);
+    let line_number = LINES.fetch_add(1, Ordering::Relaxed);
+    let said = std::env::temp_dir().join(format!("vibest-desktop-{}-{line_number}.log", std::process::id()));
     let log = File::create(&said).map_err(|error| error.to_string())?;
     // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
     let status = Command::new(shell.as_deref().unwrap_or("/bin/sh"))
@@ -134,7 +144,7 @@ fn shell(line: &str) -> Result<(), String> {
     let wrote = std::fs::read_to_string(&said).unwrap_or_default();
     std::fs::remove_file(said).ok();
     if status.map_err(|error| error.to_string())?.success() {
-        return Ok(());
+        return Ok(wrote);
     }
     let wrote: Vec<&str> = wrote.lines().filter(|line| !line.trim().is_empty()).collect();
     Err(wrote[wrote.len().saturating_sub(3)..].join("\n"))

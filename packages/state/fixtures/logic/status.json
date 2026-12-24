@@ -14,6 +14,21 @@
     "answer": "done"
   },
   {
+    "rule": "failed and not looked at reads Error",
+    "call": "shownStatus",
+    "input": {
+      "scenario": "machines",
+      "session": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_000000000001FixtureFixture"
+      },
+      "status": "idle",
+      "needs": "look",
+      "outcome": "failed"
+    },
+    "answer": "error"
+  },
+  {
     "rule": "one that was looked at is idle, whatever its terminal still says",
     "call": "shownStatus",
     "input": {

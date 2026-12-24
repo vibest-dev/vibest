@@ -9,7 +9,7 @@ use std::sync::Arc;
 use vibest_api::types::SessionNeeds;
 use vibest_state::focus::needs;
 use vibest_state::machine_links::machine_link_rows;
-use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
+use vibest_state::model::{Session, Watched};
 use vibest_state::project_tabs::session_tab_key;
 
 use crate::live::Snapshot;
@@ -39,11 +39,11 @@ pub fn news<'a>(before: &Watched, after: &'a Watched, looking: &[&str]) -> Vec<(
 }
 
 fn news_of(was: &Session, is: &Session) -> Option<News> {
-    match needs(is).filter(|now| needs(was) != Some(*now))? {
-        // What a turn that failed left to look at is no success.
-        SessionNeeds::Look if shown_status(is) != AgentStatus::Error => Some(News::Finished),
-        _ => Some(News::NeedsYou),
-    }
+    let now = needs(is).filter(|now| needs(was) != Some(*now))?;
+    Some(match now {
+        SessionNeeds::Look => News::Finished,
+        SessionNeeds::Answer => News::NeedsYou,
+    })
 }
 
 /// A message for the person.

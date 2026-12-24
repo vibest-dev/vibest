@@ -1,0 +1,93 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work/src"],
+      "stdout": "f\u0000main.rs\u0000"
+    },
+    {
+      "words": ["files", "/work/src/main.rs"],
+      "stdout": "use cards::Deck;\n\n/// Deals to both players.\nfn main() {\n    let mut deck = Deck::shuffled();\n    for player in [\"one\", \"two\"] {\n        println!(\"{player}: {:?}\", deck.deal(5));\n    }\n}\n"
+    },
+    {
+      "words": ["files", "/work/README.md"],
+      "stdout": "---\ntitle: Cards\n---\n\n# Cards\n\nA *deck* of cards for two.\n\n- Shuffle\n- Deal\n"
+    },
+    {
+      "words": ["files", "/work/data.bin"],
+      "stdout": "a\u0000b"
+    },
+    {
+      "words": ["files", "/work/logo.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 60\" width=\"80\" height=\"60\"><rect width=\"80\" height=\"60\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"40\" cy=\"30\" r=\"16\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["files", "/work/notes.txt"],
+      "stdout": "To do\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": " M src/main.rs\u0000?? notes.txt\u0000"
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "README.md\u0000data.bin\u0000logo.svg\u0000notes.txt\u0000src/main.rs\u0000"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "files-search",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "type",
+      "text": "m"
+    },
+    {
+      "t": 2.6,
+      "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 3.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"file-document\")",
+    "any(.elements[]; .key == \"filter-README.md\" and .itemSelected)"
+  ]
+}

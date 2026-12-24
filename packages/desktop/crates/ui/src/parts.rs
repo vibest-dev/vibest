@@ -259,15 +259,13 @@ const FILE_MARK: f32 = 19.0;
 pub fn file_glyph(path: &str, p: &Palette) -> El {
     let visual = file_visual(path);
     let room = row().w(FILE_MARK).center();
-    if visual.kind == FileVisualKind::File {
-        return room.child(icon(&icons::FILE, INLINE_ICON).color(p.muted));
-    }
-    let mark = match visual.badge {
-        Some("CFG") => "≡",
-        Some(badge) => badge,
-        None => "▧",
-    };
-    room.child(text(mark).font(META_MEDIUM).color(themed(visual.color, p)))
+    let color = themed(visual.color, p);
+    room.child(match (visual.kind, visual.badge) {
+        (FileVisualKind::File, _) => icon(&icons::FILE, INLINE_ICON).color(p.muted),
+        (_, None) => icon(&icons::IMAGE, INLINE_ICON).color(color),
+        (_, Some("CFG")) => icon(&icons::MENU, INLINE_ICON).color(color),
+        (_, Some(letters)) => text(letters).font(META_MEDIUM).color(color),
+    })
 }
 
 const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);

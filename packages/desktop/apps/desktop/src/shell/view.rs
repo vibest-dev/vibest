@@ -9,7 +9,9 @@ use rune::{Cx, Drag, El, Phase, SystemMaterial, Tx, col, el, row};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
-use vibest_ui::look::COVER;
+use vibest_state::panel_state::{PanelItem, panel_child};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::look::FRAME_COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
 use vibest_ui::style::{EDGE, GAP};
 use vibest_ui::theme::Palette;
@@ -49,7 +51,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(page(app, cx, window));
     let chrome = match cx.system_reduced_transparency() {
         true => p.chrome,
-        false => p.chrome.alpha(COVER),
+        false => p.chrome.alpha(FRAME_COVER),
     };
     row()
         .w_full()
@@ -85,8 +87,9 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let conversation = |cx: &mut Cx<App>, bar: El| vibest_feature_panes::view(app, cx, bar).key("conversation");
     let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
     let main = match (store.page(), store.project().and(Some(mode))) {
-        (Page::Attention | Page::Automation | Page::Settings, _) => main.child(first),
-        (_, Some(PanelMode::Panel)) => main.child(first).children(vibest_feature_project::page(app, cx)),
+        (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
+        (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
+        (_, Some(PanelMode::Panel)) => main.child(first).children(panel_page(app, cx)),
         // The panel's tabs stand over the conversation then.
         (_, Some(PanelMode::Chat)) => main.child(first).child(conversation(cx, bar())),
         _ => main.child(conversation(cx, first)),
@@ -111,9 +114,24 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
             pane(&p)
                 .w(wide)
                 .child(vibest_feature_project::tabs(app, cx, bar()))
-                .children(vibest_feature_project::page(app, cx)),
+                .children(panel_page(app, cx)),
         );
     page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
+}
+
+/// The page under the panel's tabs.
+fn panel_page(app: &App, cx: &mut Cx<App>) -> Option<El> {
+    let tab = match &app[&STORE].panel().active {
+        PanelItem::Tab(tab) => *tab,
+        file => panel_child(file),
+    };
+    match tab {
+        PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
+        PanelTab::Files => Some(vibest_feature_files::view(app, cx)),
+        PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),
+        PanelTab::Prs => Some(vibest_feature_pulls::view(app, cx)),
+        _ => vibest_feature_project::page(app, cx),
+    }
 }
 
 /// What opens beside a page and goes again. Its room moves the page, while what is in it keeps its width, pinned to the

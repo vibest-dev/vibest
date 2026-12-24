@@ -38,10 +38,14 @@ impl std::fmt::Display for Refusal {
 /// Reads an environment variable.
 pub type Env = fn(&str) -> Option<String>;
 
+type Installed = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The window's connections to herdr-core, one for each socket.
 #[derive(Clone)]
 pub struct Cores {
     env: Env,
+    /// Whether herdr-core is on this computer; None where nobody looks.
+    installed: Option<Installed>,
     open: Arc<Mutex<HashMap<PathBuf, Arc<Core>>>>,
 }
 
@@ -50,7 +54,24 @@ impl Cores {
     pub fn new(env: Env) -> Self {
         Self {
             env,
+            installed: None,
             open: Arc::default(),
+        }
+    }
+
+    /// `installed` is asked when no core answers, whether there is one to start. It can take its time.
+    pub fn with_installed(self, installed: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self {
+            installed: Some(Arc::new(installed)),
+            ..self
+        }
+    }
+
+    /// The same without the open connections.
+    pub fn afresh(&self) -> Self {
+        Self {
+            open: Arc::default(),
+            ..self.clone()
         }
     }
 
@@ -73,22 +94,21 @@ impl Cores {
         if let Some(core) = open.get(socket).filter(|core| !core.is_closed()) {
             return Ok(core.clone());
         }
-        let core = Core::connect(socket).map_err(|_| no_answer(socket))?;
+        let core = Core::connect(socket).map_err(|_| self.no_answer(socket))?;
         hc::check(&core.hello).map_err(too_different)?;
         open.insert(socket.to_owned(), core.clone());
         Ok(core)
     }
-}
 
-/// herdr-core makes the folder of its socket when it first starts.
-fn no_answer(socket: &Path) -> Refusal {
-    let installed = socket.parent().is_some_and(Path::is_dir);
-    Refusal {
-        why: format!(
-            "Live terminal needs herdr-core, and none answers at {}.",
-            socket.display()
-        ),
-        fix: Some(if installed { START } else { INSTALL }),
+    fn no_answer(&self, socket: &Path) -> Refusal {
+        let is_installed = self.installed.as_ref().is_none_or(|installed| installed());
+        Refusal {
+            why: format!(
+                "Live terminal needs herdr-core, and none answers at {}.",
+                socket.display()
+            ),
+            fix: Some(if is_installed { START } else { INSTALL }),
+        }
     }
 }
 
@@ -105,4 +125,20 @@ fn too_different(why: Mismatch) -> Refusal {
         Mismatch::Missing(_) => ("This herdr-core cannot share its terminals.".into(), Some(UPDATE)),
     };
     Refusal { why, fix }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_core_that_is_installed_is_started_and_another_installed() {
+        let nowhere = Cores::new(|name| (name == "HC_SOCKET").then(|| "/nowhere/core.sock".into()));
+        let fix = |installed| {
+            let cores = nowhere.clone().with_installed(move || installed);
+            cores.local().err().and_then(|refusal| refusal.fix)
+        };
+        assert_eq!(fix(true), Some(START));
+        assert_eq!(fix(false), Some(INSTALL));
+    }
 }

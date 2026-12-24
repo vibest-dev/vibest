@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"This computer\")",
+    "any(.elements[]; .text == \"mac-mini\")",
+    "any(.elements[]; .text == \"devbox\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Connected · mac-mini\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"Cannot be reached · devbox\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"none answers at\"))",
+    "any(.elements[]; .key == \"connect-00000000-0000-4000-8000-000000000003\")",
+    "all(.elements[]; .key != \"connect-00000000-0000-4000-8000-000000000002\")",
+    "any(.elements[]; .key == \"add-machine\")"
+  ]
+}

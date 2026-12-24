@@ -84,6 +84,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                 wait: panes::wait,
             };
             vibest_feature_panes::join(&mut app, terminals);
+            vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
             app
         })
         .transparent(true)
@@ -99,6 +100,12 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                 keeper.write(&app[&STORE], &app[&FRAME].place);
             }
         })
+}
+
+/// Hears that the window got or lost the keyboard.
+pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
+    vibest_feature_terminal::on_window_focus(app, on, tx);
+    vibest_feature_alerts::on_window_focus(app, on);
 }
 
 /// Takes what came from other threads and from the person's files, and has the window follow it.

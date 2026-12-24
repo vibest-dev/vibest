@@ -115,6 +115,14 @@ impl Store {
         });
     }
 
+    /// Takes the terminals of a fixture as those that herdr-core lists.
+    pub(crate) fn play_terminals(&self, records: &Value) {
+        self.heard.change(|terminals| {
+            terminals.replace(&json!({ "terminals": records }));
+            true
+        });
+    }
+
     /// Takes what herdr-core says now.
     pub(super) fn take_terminals(&mut self) {
         self.heard.is_new.store(false, Ordering::Release);

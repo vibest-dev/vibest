@@ -79,9 +79,12 @@ jobs:
           long=$(git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 > 800')
           test -z "$long" || { echo "$long"; exit 1; }
       - run: cargo deny --locked check
-      - run: cargo clippy --locked --all-targets --keep-going -- -D warnings
+      - id: clippy
+        run: cargo clippy --locked --all-targets --keep-going -- -D warnings
       - run: cargo test --locked --no-fail-fast
-      - run: bash scripts/play.sh
+      # Also when a test failed: one run tells everything that is wrong.
+      - if: ${{ !cancelled() && steps.clippy.outcome == 'success' }}
+        run: bash scripts/play.sh
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

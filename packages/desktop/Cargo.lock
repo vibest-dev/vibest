@@ -379,6 +379,7 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+ "tokio",
 ]
 
 [[package]]
@@ -2252,6 +2253,7 @@ version = "0.0.0"
 dependencies = [
  "base64",
  "bytes",
+ "http-body",
  "http-body-util",
  "notify",
  "rune",
@@ -2285,6 +2287,7 @@ dependencies = [
  "vibest-feature-sidebar",
  "vibest-feature-terminal",
  "vibest-kernel",
+ "vibest-state",
  "vibest-ui",
 ]
 
@@ -2293,6 +2296,10 @@ name = "vibest-feature-alerts"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "serde_json",
+ "tokio",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2304,6 +2311,7 @@ name = "vibest-feature-changes"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2315,6 +2323,7 @@ name = "vibest-feature-files"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2326,6 +2335,7 @@ name = "vibest-feature-finder"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2337,6 +2347,10 @@ name = "vibest-feature-hub"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "serde_json",
+ "tokio",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2374,6 +2388,7 @@ name = "vibest-feature-pulls"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",
@@ -2385,6 +2400,10 @@ name = "vibest-feature-settings"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "serde_json",
+ "tokio",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

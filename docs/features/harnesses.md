@@ -218,3 +218,17 @@ on after a failure, and ends with `N upgraded, N already current, N not upgraded
 `HarnessUpgrade` object (`ok`, `harnesses[]` with `id`, `state`, `method`, `path`, `command`, `before`, `after`,
 `exitCode`, `sessions`, `fix`) and sends the installer's own output to stderr. It exits 0 when every harness upgraded
 or was already current (or none is installed) and 1 otherwise. vibest never asks the network for the newest version.
+
+## H26. Used quota and reset times
+
+The usage list (`experimental.usage.list`) gives each usage window's name, how much of it is used, and when it resets.
+Claude Code is the only harness with numbers: on a claude.ai plan its integration sends the windows Claude Code itself
+knows (`5h`, `7d`) to vibestd at the end of each execution. vibestd keeps them in memory until the window resets,
+vibestd stops or Claude is on no plan. Pi, agy, Grok and OpenCode have none, and an empty list means unknown.
+
+The web app shows the numbers at the foot of the sidebar, such as `claude` with `5h 42%` and `7d 13%`, and names the
+machine when they are another machine's. A used-up window also shows when it resets. A harness without numbers is not
+listed. They change when an execution ends.
+
+When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
+([U5](update.md#u5-a-usage-limit-fails-the-execution)).

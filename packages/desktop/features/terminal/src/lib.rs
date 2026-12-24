@@ -33,6 +33,7 @@ use rune::{
 };
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::panel_tabs::PanelFile;
 use vibest_terminal::drag_paths::DraggedPaths;
 use vibest_terminal::pointer::{At, Button, Turn};
 use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
@@ -459,8 +460,8 @@ fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
 
 /// What the whole pane hears.
 fn pointer(pane: El, id: &str, origin: (f32, f32)) -> El {
-    let ids: [String; 7] = std::array::from_fn(|_| id.to_owned());
-    let [types, presses, asks, turns, moves, leaves, drops] = ids;
+    let ids: [String; 8] = std::array::from_fn(|_| id.to_owned());
+    let [types, presses, asks, turns, moves, leaves, drops, takes] = ids;
     pane.pointer_buttons([PointerButton::Middle, PointerButton::Secondary])
         .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| typed(app, &types, event, tx))
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| pressed(app, &presses, origin, drag, tx))
@@ -507,6 +508,14 @@ fn pointer(pane: El, id: &str, origin: (f32, f32)) -> El {
         .on_drop_files(move |app: &mut App, files: &[std::path::PathBuf], tx: &mut Tx| {
             send(app, &drops, dropped(files));
             tx.focus(key(&drops), false);
+        })
+        .on_payload_drop_as(move |app: &mut App, file: &PanelFile, _: PointerEvent, tx: &mut Tx| {
+            let paths = DraggedPaths {
+                paths: vec![file.path.clone()],
+                on: file.on.clone(),
+            };
+            send(app, &takes, Command::Drop(paths));
+            tx.focus(key(&takes), false);
         })
 }
 

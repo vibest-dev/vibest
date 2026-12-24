@@ -40,6 +40,7 @@ import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
+import { WorktreeSetup } from "@vibest/core/worktree/setup"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
@@ -463,6 +464,7 @@ export interface TestOptions extends FakeRuntimeOptions {
     sessionStore: SessionStore.Interface,
     bus: Bus.Interface,
   ) => Session.Interface
+  readonly worktreeSetup?: WorktreeSetup.Interface["run"]
   readonly identity?: Server.Identity
   readonly upgrade?: Upgrade.Interface
   readonly version?: string
@@ -505,6 +507,9 @@ export const sessionFrom = (options: TestOptions = {}) =>
       RepositoryUrl.node.replace(sshHosts(options.sshHosts)),
       Ssh.spawnNode.replace(transportLayer(options.transport)),
       Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, options.iroh ?? noIroh)),
+      ...(options.worktreeSetup === undefined
+        ? []
+        : [WorktreeSetup.node.replace(Layer.succeed(WorktreeSetup.Service, { run: options.worktreeSetup }))]),
       ...(options.identity === undefined
         ? []
         : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),

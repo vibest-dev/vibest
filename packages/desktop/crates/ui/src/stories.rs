@@ -11,7 +11,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
 
 use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
-use crate::choose::{Choice, choose};
+use crate::choose::{Choice, Choices, choose};
 use crate::feedback::copy_button;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
@@ -100,15 +100,28 @@ pub const STORIES: &[Story] = &[
     }),
     ("choose", |app| {
         show(app, list);
-        let row = |name: &'static str| {
-            Choice::new(name, move |app, tx| {
+        let row = |machine: &'static str, name: &'static str| {
+            let choice = Choice::new(name, name, move |app, tx| {
                 messages::done(app, format!("{name} was chosen"), tx)
-            })
-            .lead(|k| icon(&icons::TERMINAL, CHROME_ICON).color(k.ext::<Palette>().muted))
+            });
+            choice
+                .words(machine)
+                .here(name == "Pi")
+                .lead(|_, k| icon(&icons::TERMINAL, CHROME_ICON).color(k.ext::<Palette>().muted))
+                .end(move |_, k| text(machine).font(META).color(k.ext::<Palette>().dim))
         };
-        let groups = [("This machine", ["Terminal", "Pi"]), ("mac-mini", ["Shell", "Claude"])];
-        let groups = groups.map(|(machine, rows)| (machine.to_string(), Vec::from(rows.map(row))));
-        choose(app, "Open a terminal or an agent beside this pane", Vec::from(groups));
+        let machines = [("This machine", ["Terminal", "Pi"]), ("mac-mini", ["Shell", "Claude"])];
+        let sections = machines.map(|(machine, rows)| {
+            let rows = rows.map(|name| row(machine, name));
+            (machine.to_string(), Vec::from(rows))
+        });
+        let choices = Choices {
+            own: "choose",
+            heard: &[],
+            asks: "Open a terminal or an agent beside this pane",
+            sections: Vec::from(sections),
+        };
+        choose(app, choices);
     }),
 ];
 

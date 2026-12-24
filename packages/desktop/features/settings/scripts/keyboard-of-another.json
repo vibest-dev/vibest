@@ -1,0 +1,35 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-keyboard"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-key-project.add"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "m",
+      "logo": true
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "question-yes"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"drop-key-cmd-m\" and (.path | contains(\"setting-project.add\")))",
+    "all(.elements[]; .key != \"drop-key-cmd-m\" or (.path | contains(\"setting-project.add\")))"
+  ]
+}

@@ -31,6 +31,7 @@ vibest-feature-settings.workspace = true
 vibest-feature-sidebar.workspace = true
 vibest-feature-terminal.workspace = true
 vibest-kernel.workspace = true
+vibest-state.workspace = true
 vibest-ui.workspace = true
 
 # tooling and keys-overlay: --snap, --scene, --tree, --script and --video work in the released app too, as OpenCode has it.
