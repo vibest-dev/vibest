@@ -23,7 +23,7 @@ Stop and tell the person what is missing unless all of these are true:
 
 - The system is `Darwin` or `Linux`, on `arm64`, `aarch64` or `x86_64`.
 - `git` and `curl` are there.
-- At least one supported coding agent is there: Claude Code (`claude`), Pi (`pi`), Antigravity (`agy`), Grok Build (`grok`) or OpenCode (`opencode`).
+- At least one supported coding agent is there: Claude Code (`claude`), Pi (`pi`, 0.84.3 or newer), Antigravity (`agy`), Grok Build (`grok`) or OpenCode (`opencode`).
 
 If `vibest` is already there, do not install it again: in step 2, offer `vibest upgrade`, which updates it, in place of the install command.
 
@@ -61,7 +61,7 @@ The command starts Vibest's background server, `vibestd`, and prints a fix next 
 
 - No line under `Runtimes` says `online`: expected on a new machine. The first run of `vibest` offers to install herdr-core.
 - A coding agent is not installed: ignore it, as long as another one is ready.
-- A coding agent is not signed in, is too old or needs setup: tell the person, with the fix it prints. They run it themselves, in a terminal.
+- A coding agent is not signed in, is too old or needs setup: tell the person, with the fix it prints. They run it themselves, in a terminal. Claude Code says `ready` even when it is not signed in: tell the person that it may ask them to sign in when it opens.
 
 Stop if the command does not run, if `vibestd` is not running, or if no coding agent is ready.
 

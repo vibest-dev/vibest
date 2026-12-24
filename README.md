@@ -10,7 +10,7 @@ Close the window and the agents keep working. Restart Vibest and the sessions an
 
 ## Get started
 
-On macOS or Linux, with one of these coding agents installed and signed in:
+On macOS or Linux, with one of these coding agents installed and signed in (Pi 0.84.3 or newer):
 
 ```sh
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh

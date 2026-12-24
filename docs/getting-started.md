@@ -1,6 +1,6 @@
 # Getting started
 
-You need macOS or Linux, a Git repository with at least one commit, and one of these coding agents, installed and signed in: Claude Code, Pi, Antigravity (`agy`), Grok Build or OpenCode. Agents run shell commands without asking you first, so pick a repository where you would let an agent work alone.
+You need macOS or Linux, a Git repository with at least one commit, and one of these coding agents, installed and signed in: Claude Code, Pi 0.84.3 or newer, Antigravity (`agy`), Grok Build or OpenCode. Agents run shell commands without asking you first, so pick a repository where you would let an agent work alone.
 
 ## Install and open Vibest
 

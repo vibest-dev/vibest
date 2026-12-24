@@ -10,7 +10,7 @@
 
 ## 快速开始
 
-需要 macOS 或 Linux，且已安装并登录上面任意一个 Coding Agent：
+需要 macOS 或 Linux，且已安装并登录上面任意一个 Coding Agent（Pi 需要 0.84.3 或更新的版本）：
 
 ```sh
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
