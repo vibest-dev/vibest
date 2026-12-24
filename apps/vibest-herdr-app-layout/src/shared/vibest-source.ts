@@ -81,6 +81,10 @@ export const stopSession = async ({ sessionId, environmentId }: SessionRef): Pro
   await call("session.stop", { params: { sessionId }, environmentId })
 }
 
+export const markSeen = async ({ sessionId, environmentId }: SessionRef): Promise<void> => {
+  await call("session.markSeen", { params: { sessionId }, environmentId })
+}
+
 export const archiveProject = async (projectId: string, environmentId: string, force = false): Promise<void> => {
   await call("project.archive", { params: { projectId }, payload: force ? { force: true } : {}, environmentId })
 }

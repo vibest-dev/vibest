@@ -4,7 +4,6 @@ import { AppProvider, newQueryClient } from "@vibest/app-api/context"
 import { makeDemo } from "@vibest/app-api/demo"
 import { LiveStore } from "@vibest/app-api/live"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { SeenStore } from "@vibest/app-api/seen"
 import { ManagedRuntime } from "effect"
 import type { ReactNode } from "react"
 
@@ -27,7 +26,6 @@ export const mount = () => {
     api,
     live,
     notify: { done: () => undefined, failed: (title: string) => failures.push(title) },
-    seen: new SeenStore(),
   }
 
   relay.live = live

@@ -184,6 +184,42 @@ describe("the event stream", () => {
   )
 
   test(
+    "a finished session needs a look on every client until the user marks it as seen on one of them",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const { repo, entryId } = yield* withEntry
+      const { next, c } = yield* watching(repo)
+      yield* next(isSnapshot)
+
+      const needing = (needs: "look" | null) =>
+        next(
+          (e): e is Of<"session.updated"> =>
+            e.type === "session.updated" &&
+            e.data.session.sessionId === entryId &&
+            e.data.session.needs === needs &&
+            e.data.session.execution?.outcome === "completed",
+        )
+
+      yield* sessionStore.startObserved(entryId, "hello", 10)
+      yield* sessionStore.endObserved(entryId, {
+        harness: "pi",
+        at: 20,
+        status: "completed",
+        reply: "Hi",
+        failure: undefined,
+        limited: false,
+        conversation: undefined,
+        needsReady: false,
+      })
+      yield* needing("look")
+
+      yield* c["server.session"]["session.markSeen"]({ params: { sessionId: entryId } })
+      yield* needing(null)
+      assert.isNull((yield* c["server.session"]["session.get"]({ params: { sessionId: entryId } })).session.needs)
+    }),
+  )
+
+  test(
     "a project move sends the sessions it moved again, with their new directories",
     Effect.gen(function* () {
       const projectStore = yield* ProjectStore.Service

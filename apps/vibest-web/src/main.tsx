@@ -3,7 +3,6 @@ import { browserLayer, promiseApi } from "@vibest/app-api/api"
 import { newQueryClient } from "@vibest/app-api/context"
 import { LiveStore } from "@vibest/app-api/live"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { SeenStore } from "@vibest/app-api/seen"
 import { applyStoredTheme } from "@vibest/ui"
 import { ManagedRuntime } from "effect"
 import { createRoot } from "react-dom/client"
@@ -24,9 +23,5 @@ if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js"
 
 if (root)
   createRoot(root).render(
-    <App
-      queryClient={queryClient}
-      router={createAppRouter()}
-      services={{ api, live, notify: toasts, seen: new SeenStore() }}
-    />,
+    <App queryClient={queryClient} router={createAppRouter()} services={{ api, live, notify: toasts }} />,
   )

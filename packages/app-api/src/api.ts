@@ -317,6 +317,12 @@ export const promiseApi = (
           client["server.session"]["session.stop"]({ params: { sessionId } }),
         ).pipe(Effect.asVoid, on(target(environmentId))),
       ),
+    markSeen: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.markSeen"]({ params: { sessionId } }),
+        ).pipe(Effect.asVoid, on(target(environmentId))),
+      ),
     archiveSession: ({ sessionId, environmentId }: SessionRequest): Promise<void> =>
       run(
         Effect.flatMap(VibestClient, (client) =>

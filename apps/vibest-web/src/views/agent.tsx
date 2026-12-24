@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { sessionKey } from "@vibest/app-api/queries"
+import { useMarkSeen } from "@vibest/app-api/seen"
 import { type Transcript as Loaded, useTranscript } from "@vibest/app-api/transcript"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { type AgentCard, firstBranch, type VibestIssue } from "@vibest/state/project-focus"
@@ -51,7 +52,7 @@ import {
   SquareIcon,
   WrenchIcon,
 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import type * as React from "react"
 
 import { NotFound, StatusWord } from "./common.tsx"
@@ -660,6 +661,14 @@ function Conversation({
   )
 }
 
+const pageShown = () => document.visibilityState === "visible"
+
+const onPageShown = (listener: () => void) => {
+  document.addEventListener("visibilitychange", listener)
+
+  return () => document.removeEventListener("visibilitychange", listener)
+}
+
 export function AgentView({
   projectId,
   sessionId,
@@ -690,6 +699,8 @@ export function AgentView({
   useEffect(() => {
     if (found) rememberProject(projectId)
   }, [found, projectId])
+
+  useMarkSeen(card?.session.session, useSyncExternalStore(onPageShown, pageShown))
 
   if (!found) return note === "" ? <NotFound /> : null
 
