@@ -1,4 +1,11 @@
 //! A terminal against a core at a socket of its own: what the window tells it, and what it shows.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "the test is the other end of the socket"
+)]
 
 mod fake_core;
 

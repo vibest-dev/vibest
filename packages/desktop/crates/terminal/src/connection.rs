@@ -39,6 +39,8 @@ pub(crate) enum Connection {
     /// There is no core, or it does not reach the terminal; it is asked again at this time.
     Lost(Instant),
     Ended(String),
+    /// There is no core: this is all its program ever writes.
+    Played(Vec<u8>),
 }
 
 /// What the core knows this client as.
@@ -258,6 +260,15 @@ impl Worker {
             .is_none_or(|last| (last.cols, last.rows) != (fit.cols, fit.rows));
         self.fit = Some(fit);
         self.changed = true;
+        if let Connection::Played(output) = &self.connection
+            && (changed || fit.device_cell() != self.cell)
+        {
+            self.cell = fit.device_cell();
+            self.vt = Vt::new(fit.cols, fit.rows, self.look.theme.clone());
+            self.vt.resize(fit.cols, fit.rows, self.cell.0, self.cell.1);
+            self.vt.write(output);
+            self.live = true;
+        }
         let Connection::Attached(viewer) = &self.connection else {
             return;
         };

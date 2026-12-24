@@ -304,8 +304,15 @@ mod tests {
     /// editor.
     #[test]
     fn keys_send_what_ghostty_sends() {
-        const KEYS: &[(&str, Option<&str>, &[u8], &[u8], &[u8])] = &[
-            // key, typed, plain, kitty disambiguate (>1u, Neovim), kitty report-all (>9u)
+        /// key, typed, plain, kitty disambiguate (>1u, Neovim), kitty report-all (>9u)
+        type Sent = (
+            &'static str,
+            Option<&'static str>,
+            &'static [u8],
+            &'static [u8],
+            &'static [u8],
+        );
+        const KEYS: &[Sent] = &[
             ("a", Some("a"), b"a", b"a", b"\x1b[97u"),
             ("shift-a", Some("A"), b"A", b"A", b"\x1b[97;2u"),
             ("shift-;", Some(":"), b":", b":", b"\x1b[59;2u"),

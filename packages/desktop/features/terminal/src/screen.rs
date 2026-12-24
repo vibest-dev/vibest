@@ -8,13 +8,17 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Span, Tx, el, rich, row, text};
+use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Span, Tx, col, el, rich, row, text};
+use rune_kit::Kit;
 use vibest_kernel::App;
 use vibest_terminal::bidi::{bidi_row, bidi_visual_runs};
 use vibest_terminal::padding::{GridEdge, padding_runs};
 use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
+use vibest_ui::parts::pill;
+use vibest_ui::style::{BODY, META, RADIUS};
+use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
 use crate::metrics::Metrics;
@@ -59,25 +63,24 @@ impl Layout {
     }
 }
 
-/// The colours of what is over a terminal.
+/// The colours of a theme that a terminal's place is drawn in.
 #[derive(Clone, Copy)]
 pub(crate) struct Colors {
     accent: Color,
     border: Color,
     muted: Color,
     text: Color,
-    popover: Color,
+    cursor: Color,
 }
 
 impl Colors {
-    pub fn new(dark: bool) -> Self {
-        let theme = rune::tok::theme(dark);
+    pub fn new(p: &Palette) -> Self {
         Self {
-            accent: rune::tok::accent(0, dark),
-            border: theme.separator,
-            muted: theme.text_secondary,
-            text: theme.text,
-            popover: theme.card,
+            accent: p.accent,
+            border: p.border,
+            muted: p.muted,
+            text: p.terminal_foreground,
+            cursor: p.cursor,
         }
     }
 }
@@ -96,7 +99,7 @@ pub(crate) fn screen(
     let metrics = &layout.metrics;
     let (cell_w, cell_h) = metrics.cell;
     let (left, top) = layout.origin;
-    let right_to_left = settings.look.right_to_left;
+    let right_to_left = settings.right_to_left;
     let columns = frame.rows.first().map_or(0, |cells| cells.len());
     let (width, height) = (columns as f32 * cell_w, frame.rows.len() as f32 * cell_h);
     let over_the_grid = |shape: Shape| el().absolute(left, top).size(width, height).inert().shape(shape);
@@ -125,7 +128,7 @@ pub(crate) fn screen(
             .rows
             .get(usize::from(row))
             .and_then(|cells| cells.get(usize::from(from)));
-        let color = rgb(first.map_or(settings.look.theme.fg, |cell| cell.fg));
+        let color = first.map_or(colors.text, |cell| rgb(cell.fg));
         for (from, to) in shown(frame, right_to_left, row, from, to) {
             let (x, w) = (from as f32 * cell_w, (to + 1 - from) as f32 * cell_w);
             let y = f32::from(row) * cell_h + metrics.underline;
@@ -361,7 +364,7 @@ pub(crate) fn scrollbar(pane: &Pane, id: &str, settings: &Settings, layout: &Lay
 pub(crate) fn preedit(
     preedit: &Preedit,
     screen: &Screen,
-    settings: &Settings,
+    colors: &Colors,
     layout: &Layout,
     (column, row): (u16, u16),
 ) -> El {
@@ -380,64 +383,45 @@ pub(crate) fn preedit(
     } else {
         (end - 2.0 - caret.unwrap_or(width)).min(0.0)
     };
-    let color = rgb(settings.look.theme.fg);
-    let mut span = Span::new(0, preedit.text.len()).color(color);
-    span.underline = Some(color);
+    let mut span = Span::new(0, preedit.text.len()).color(colors.text);
+    span.underline = Some(colors.text);
     el().key("preedit")
         .absolute(layout.origin.0 + x, layout.origin.1 + f32::from(row) * cell_h)
         .size(width, cell_h)
         .fill(rgb(screen.frame.bg))
         .inert()
         .child(rich(preedit.text.clone(), vec![span]).font(style))
-        .children(caret.map(|at| {
-            el().absolute(at, 0.0)
-                .size(1.0, cell_h)
-                .fill(rgb(settings.look.theme.cursor))
-        }))
+        .children(caret.map(|at| el().absolute(at, 0.0).size(1.0, cell_h).fill(colors.cursor)))
 }
 
 /// What is said over the screen: why there is none, that another window decides its size, that the core is gone.
-pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), colors: &Colors) -> Vec<El> {
-    let label = rune::tok::type_::LABEL;
+pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), p: &Palette, k: &Kit) -> Vec<El> {
     let chip = || {
-        row()
-            .items_center()
-            .gap(6.0)
-            .px(8.0)
-            .py(4.0)
-            .radius(6.0)
-            .fill(colors.popover)
-            .border(1.0, colors.border)
+        let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS);
+        chip.fill(p.popover).border(1.0, p.border)
     };
     let along = |key: &'static str, y: f32| row().key(key).absolute(0.0, y).w(size.0).px(8.0);
     let mut notes = vec![];
     if screen.other_size {
         let id = id.to_owned();
-        let fit = el()
-            .key("fit")
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                send(app, &id, Command::TakeSize);
-                tx.focus(crate::key(&id), false);
-            })
-            .child(text("Click to fit").font(label).color(colors.accent));
-        notes.push(
-            along("size", 8.0).justify_end().child(
-                chip()
-                    .child(el().size(6.0, 6.0).radius(3.0).fill(colors.accent))
-                    .child(
-                        text("Terminal size differs from this pane")
-                            .font(label)
-                            .color(colors.text),
-                    )
-                    .child(fit),
-            ),
-        );
+        let fit = pill("Click to fit", false).on_press(move |app: &mut App, tx: &mut Tx| {
+            send(app, &id, Command::TakeSize);
+            tx.focus(crate::key(&id), false);
+        });
+        let words = text("Terminal size differs from this pane")
+            .font(META)
+            .color(p.foreground);
+        let chip = chip()
+            .child(el().size(6.0, 6.0).radius(3.0).fill(p.accent))
+            .child(words)
+            .child(fit.build(k).key("fit"));
+        notes.push(along("size", 8.0).justify_end().child(chip));
     }
-    let said = |said: &str| chip().child(text(said.to_owned()).font(label).color(colors.muted));
+    let said = |said: &str| chip().child(text(said.to_owned()).font(META).color(p.muted));
     let bottom = size.1 - 34.0;
     match &screen.status {
         Status::Refused(refusal) => notes.push(
-            rune::col()
+            col()
                 .key("refused")
                 .absolute(0.0, 0.0)
                 .size(size.0, size.1)
@@ -445,12 +429,8 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), colors: &Colors
                 .gap(4.0)
                 .px(16.0)
                 .inert()
-                .child(
-                    text(refusal.why.clone())
-                        .font(rune::tok::type_::BODY)
-                        .color(colors.text),
-                )
-                .children(refusal.fix.map(|fix| text(fix).font(label).color(colors.muted))),
+                .child(text(refusal.why.clone()).font(BODY).color(p.foreground))
+                .children(refusal.fix.map(|fix| text(fix).font(META).color(p.muted))),
         ),
         Status::Reconnecting => {
             let note = along("status", bottom).justify_end().inert();
