@@ -36,6 +36,26 @@ const RESERVED_BINDINGS = new Set([
   "globalThis",
 ])
 
+const WITHHELD_GLOBALS = Object.fromEntries(
+  [
+    "AbortController",
+    "AbortSignal",
+    "BigInt64Array",
+    "BigUint64Array",
+    "DataView",
+    "DOMException",
+    "Float16Array",
+    "Float32Array",
+    "Float64Array",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8ClampedArray",
+  ].map((name) => [name, undefined]),
+)
+
 export interface ToolDefinition extends DeclarationTool {
   readonly execute: (
     args: Schema.Json | undefined,
@@ -307,6 +327,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   const runtime = Runtime.make({
     globals: () => ({
+      ...WITHHELD_GLOBALS,
       tools: toolsNamespace,
       load: loadFn,
       store: storeFn,
@@ -316,6 +337,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
       functions: "drop",
       promises: "await",
     },
+    reuse: false,
   })
 
   const rawResult = yield* runtime.execute(input.code, {
