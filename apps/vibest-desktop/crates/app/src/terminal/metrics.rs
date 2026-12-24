@@ -1,8 +1,10 @@
 //! What herdr-app's GPUI fork gives its terminal and stock GPUI does not: the font's raw tables, and glyphs placed by cell.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui_kit::{FontId, LineLayout, Pixels, ShapedGlyphs, ShapedLine, ShapedRun, WindowTextSystem, px};
+use gpui_kit::{FontId, LineLayout, Pixels, ShapedGlyphs, ShapedLine, ShapedRun, SharedString, WindowTextSystem, px};
 
 use super::look;
 use crate::style::{MONO, MONO_FILE};
@@ -25,15 +27,36 @@ pub fn font_units(text: &WindowTextSystem, id: FontId) -> FontUnits {
     }
 }
 
-/// An OpenType table of the terminal's font, by its tag. None for an installed font: `font_units` and the glyphs' own
-/// sizes stand in for its tables.
+type Tables = HashMap<(SharedString, [u8; 4]), Option<&'static [u8]>>;
+
+thread_local! {
+    /// Those of the installed fonts, kept for as long as the app runs: a person uses few.
+    static INSTALLED: RefCell<Tables> = RefCell::default();
+}
+
+/// An OpenType table of the terminal's font, by its tag. Without it `font_units` and the glyphs' own sizes stand in.
 pub fn font_table(tag: &[u8; 4]) -> Option<&'static [u8]> {
-    if look::terminal_font().as_ref() != MONO {
-        return None;
+    let font = look::terminal_font();
+    if font.as_ref() != MONO {
+        let read = |(font, tag): &(SharedString, [u8; 4])| installed(font, *tag);
+        return INSTALLED.with_borrow_mut(|tables| *tables.entry((font, *tag)).or_insert_with_key(read));
     }
     ttf_parser::RawFace::parse(MONO_FILE, 0)
         .ok()?
         .table(ttf_parser::Tag::from_bytes(tag))
+}
+
+#[cfg(target_os = "macos")]
+fn installed(font: &str, tag: [u8; 4]) -> Option<&'static [u8]> {
+    // CoreText gives another font when it has none of this name.
+    let found = core_text::font::new_from_name(font, 12.).ok()?;
+    let table = found.get_font_table(u32::from_be_bytes(tag))?;
+    (found.family_name() == font).then(|| &*Box::leak(Box::from(table.bytes())))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn installed(_: &str, _: [u8; 4]) -> Option<&'static [u8]> {
+    None
 }
 
 pub trait CellPositions {
@@ -76,5 +99,17 @@ impl CellPositions for ShapedLine {
         };
         *self = Arc::new(line);
         self
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::installed;
+
+    #[test]
+    fn an_installed_font_has_its_own_tables() {
+        let head = ttf_parser::head::Table::parse(installed("Menlo", *b"head").unwrap());
+        assert_eq!(head.unwrap().units_per_em, 2048);
+        assert!(installed("No such font", *b"head").is_none());
     }
 }

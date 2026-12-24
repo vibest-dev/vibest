@@ -8071,6 +8071,7 @@ dependencies = [
  "async-channel",
  "base64 0.22.1",
  "bytes",
+ "core-text",
  "fancy-regex 0.20.2",
  "ghostty-sys",
  "gpui-kit",
