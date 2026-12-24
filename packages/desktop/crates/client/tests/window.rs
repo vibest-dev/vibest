@@ -460,6 +460,8 @@ async fn comments_and_seen_files_outlive_a_restart() {
     changes.toggle_seen();
     changes.keep(&mut store);
 
+    // A played vibestd has its events for one window.
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut after, woken) = store_running(&vibestd, exec).await;
     after.restore(store.saved());
     let mut changes = changes_of(&mut after, &woken).await;
