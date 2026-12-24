@@ -51,4 +51,14 @@ vibest server stop &&
 rm -rf ~/.local/share/vibest ~/.local/bin/vibest
 ```
 
-If you installed with npm or Bun, run `npm rm -g @vibest/cli` or `bun remove -g @vibest/cli` instead of the second line. Your sessions and projects stay in `~/.vibest`. If you delete that folder too, you also delete the agents' worktrees in it, with any changes they have not committed.
+If you installed with npm or Bun, run `npm rm -g @vibest/cli` or `bun remove -g @vibest/cli` instead of the second line.
+
+If Vibest installed herdr-core for you, it still runs, with the agents you left open in it. This ends them, and everything else you run in herdr-core:
+
+```sh
+~/.local/bin/hc server stop
+```
+
+`hc` and `herdr-core` stay in `~/.local/bin`, and their data in `~/.local/state/herdr-core`. Delete them if you do not use herdr-core for anything else.
+
+Your sessions and projects stay in `~/.vibest`. If you delete that folder too, you also delete the agents' worktrees in it, with any changes they have not committed.

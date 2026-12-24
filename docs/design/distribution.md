@@ -27,4 +27,6 @@ rm -rf ~/.local/share/vibest ~/.local/bin/vibest
 
 An npm install is removed with `npm rm -g @vibest/cli` instead of those two directories (pnpm: `pnpm remove -g @vibest/cli`, bun: `bun remove -g @vibest/cli @vibest/cli-<target>`). If agy was registered (`vibest harness setup agy`, or choosing agy on the first run), remove the `~/.vibest/harnesses/agy` entry from `~/.gemini/config/plugins.json`.
 
+herdr-core is left alone, also when the first run installed it, because other programs may use it: it keeps running with the agents still open in it. `hc server stop` ends it and everything in it. What stays is `hc` and `herdr-core` in `~/.local/bin` and `~/.local/state/herdr-core`.
+
 Deleting `~/.vibest` is separate and optional. It removes sessions, projects and the rest of the data, including the `~/.vibest/harnesses` link.
