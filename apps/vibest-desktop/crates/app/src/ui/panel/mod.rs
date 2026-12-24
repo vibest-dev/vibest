@@ -64,7 +64,7 @@ pub fn slot(tab: PanelTab) -> Slot {
 }
 
 /// Opens a session from a page: a subagent in a look over the window, which leaves the conversation on screen.
-fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
+pub fn open_session(store: &Entity<Store>, session: &Session, window: &mut Window, cx: &mut App) {
     let (environment_id, session_id) = (session.environment_id(), session.id());
     match peek::OPEN.filter(|_| session.parent.is_some()) {
         Some(peek) => peek(store.clone(), environment_id, session_id, window, cx),
@@ -252,33 +252,35 @@ impl PanelTabs {
             .group(group)
             .when(dragged.is_some() && dragged == built_in, |body| body.opacity(0.6))
             .child(glyph)
-            .child(
-                // One line high: the word wraps out of sight when the name takes the room.
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h(scaled(HIT_BOX))
-                    .line_height(scaled(HIT_BOX))
-                    .gap_x(scaled(INLINE_GAP))
-                    .flex_wrap()
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .max_w_full()
-                            .truncate()
-                            .when(preview, |title| title.italic())
-                            .child(title),
-                    )
-                    .when(preview && !size.compact, |text| {
-                        text.child(
+            .when(!size.compact, |body| {
+                body.child(
+                    // One line high: the word wraps out of sight when the name takes the room.
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .h(scaled(HIT_BOX))
+                        .line_height(scaled(HIT_BOX))
+                        .gap_x(scaled(INLINE_GAP))
+                        .flex_wrap()
+                        .overflow_hidden()
+                        .child(
                             div()
-                                .flex_none()
-                                .text_size(scaled(META))
-                                .text_color(color(p.muted))
-                                .child("Preview"),
+                                .max_w_full()
+                                .truncate()
+                                .when(preview, |title| title.italic())
+                                .child(title),
                         )
-                    }),
-            )
+                        .when(preview, |text| {
+                            text.child(
+                                div()
+                                    .flex_none()
+                                    .text_size(scaled(META))
+                                    .text_color(color(p.muted))
+                                    .child("Preview"),
+                            )
+                        }),
+                )
+            })
             .children(slot)
             .when_some(built_in, |body, tab| {
                 body.on_drag(tab, |_, _, _, cx| cx.new(|_| Empty))
@@ -487,7 +489,9 @@ impl Render for PanelTabs {
         let conversation = full.then(|| {
             let body = tab_body("tab-chat", &title, size, chat, p)
                 .child(icon("terminal", INLINE_ICON))
-                .child(div().flex_initial().min_w_0().truncate().child(title.clone()))
+                .when(!size.compact, |body| {
+                    body.child(div().flex_initial().min_w_0().truncate().child(title.clone()))
+                })
                 .on_click(Store::on(&self.store, |store, cx| {
                     store.set_panel_mode(PanelMode::Chat, cx);
                 }));

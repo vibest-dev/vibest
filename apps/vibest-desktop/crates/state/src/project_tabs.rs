@@ -16,6 +16,9 @@ pub enum TabEntry {
         environment_id: String,
         session_id: String,
         title: String,
+        /// What the person calls its tab, on this computer only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
         top_level: bool,
         running: bool,
     },
@@ -62,8 +65,16 @@ impl TabEntry {
 
     pub fn label(&self) -> &str {
         match self {
-            TabEntry::Session { title, .. } => title,
-            TabEntry::Terminal { title, name, .. } => name.as_deref().unwrap_or(title),
+            TabEntry::Session { title, name, .. } | TabEntry::Terminal { title, name, .. } => {
+                name.as_deref().unwrap_or(title)
+            }
+        }
+    }
+
+    /// What its program calls it, and what the person does.
+    pub(crate) fn names(&mut self) -> (&mut String, &mut Option<String>) {
+        match self {
+            TabEntry::Session { title, name, .. } | TabEntry::Terminal { title, name, .. } => (title, name),
         }
     }
 
@@ -84,30 +95,14 @@ impl TabEntry {
     }
 
     /// Takes what is known now; an empty title and a missing name say nothing.
-    fn update(&mut self, now: TabEntry) {
-        match (self, now) {
-            (
-                TabEntry::Terminal { title, name, .. },
-                TabEntry::Terminal {
-                    title: new_title,
-                    name: new_name,
-                    ..
-                },
-            ) => {
-                if !new_title.is_empty() {
-                    *title = new_title;
-                }
-                *name = new_name.or(name.take());
-            }
-            (open, mut now) => {
-                if let (TabEntry::Session { title, .. }, TabEntry::Session { title: new, .. }) = (&mut *open, &mut now)
-                    && new.is_empty()
-                {
-                    *new = std::mem::take(title);
-                }
-                *open = now;
-            }
+    fn update(&mut self, mut now: TabEntry) {
+        let (old_title, old_name) = self.names();
+        let (title, name) = now.names();
+        if title.is_empty() {
+            *title = std::mem::take(old_title);
         }
+        *name = name.take().or(old_name.take());
+        *self = now;
     }
 }
 
@@ -118,6 +113,21 @@ pub struct ProjectTabList {
     pub active_key: Option<String>,
     /// The keys of the tabs, the one used last first.
     pub mru: Vec<String>,
+    /// The person moved a tab: the row keeps the order they gave it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub arranged: bool,
+    /// The tabs the person put away. What is in them runs on.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub away: Vec<TabEntry>,
+}
+
+/// How many tabs of a row are out of sight before and after what shows of it. Tab after tab stands `step` further; the
+/// row is `room` wide and scrolled by `offset`. One that shows with its larger half counts as seen.
+pub fn out_of_sight(tabs: usize, step: f32, room: f32, offset: f32) -> (usize, usize) {
+    let middle = |at: usize| (at as f32 + 0.5) * step - offset;
+    let before = (0..tabs).filter(|at| middle(*at) < 0.).count();
+    let after = (0..tabs).filter(|at| middle(*at) > room).count();
+    (before, after)
 }
 
 /// A session as the tabs follow it.
@@ -157,18 +167,35 @@ pub struct LiveSessions {
     pub down_environments: HashSet<String>,
 }
 
-/// The main sessions come before the others. A terminal keeps its place.
-fn tops_first(entries: &mut [TabEntry]) {
-    let is_session = |entry: &TabEntry| matches!(entry, TabEntry::Session { .. });
-    let mut sessions: Vec<TabEntry> = entries.iter().filter(|entry| is_session(entry)).cloned().collect();
-    sessions.sort_by_key(|entry| !entry.is_main());
-    let places = entries.iter_mut().filter(|entry| is_session(entry));
-    places.zip(sessions).for_each(|(place, session)| *place = session);
-}
-
 impl ProjectTabList {
+    /// An open tab, or one that was put away.
     pub fn entry(&self, key: &str) -> Option<&TabEntry> {
-        self.entries.iter().find(|entry| entry.key() == key)
+        self.entries.iter().chain(&self.away).find(|entry| entry.key() == key)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.entries.is_empty() && self.away.is_empty()
+    }
+
+    /// The main sessions come before the others until the person moves a tab. A terminal keeps its place.
+    fn tops_first(&mut self) {
+        if self.arranged {
+            return;
+        }
+        let is_session = |entry: &TabEntry| matches!(entry, TabEntry::Session { .. });
+        let mut sessions: Vec<TabEntry> = self.entries.iter().filter(|entry| is_session(entry)).cloned().collect();
+        sessions.sort_by_key(|entry| !entry.is_main());
+        let places = self.entries.iter_mut().filter(|entry| is_session(entry));
+        places.zip(sessions).for_each(|(place, session)| *place = session);
+    }
+
+    /// Puts a tab that was put away back into the row.
+    fn bring_back(&mut self, key: &str) {
+        if let Some(at) = self.away.iter().position(|entry| entry.key() == key) {
+            let entry = self.away.remove(at);
+            self.entries.push(entry);
+            self.tops_first();
+        }
     }
 
     fn add(&mut self, entry: TabEntry) {
@@ -211,7 +238,7 @@ impl ProjectTabList {
         let active = self.active_key.take();
         // The parent of the selected session, when that session is a helper again.
         let mut nested_under = None;
-        self.entries.retain_mut(|entry| {
+        let mut stays = |entry: &mut TabEntry| {
             let key = entry.key();
             match entry {
                 TabEntry::Session {
@@ -220,6 +247,7 @@ impl ProjectTabList {
                     title,
                     top_level,
                     running,
+                    ..
                 } => {
                     if live.down_environments.contains(environment_id) {
                         *running = false;
@@ -230,7 +258,9 @@ impl ProjectTabList {
                         .iter()
                         .find(|s| s.environment_id == *environment_id && s.session_id == *session_id)
                     else {
-                        return live.is_pending(environment_id);
+                        // It ended. The person closes its tab.
+                        *running &= live.is_pending(environment_id);
+                        return true;
                     };
                     if now.project_key != project_key || !now.running {
                         return false;
@@ -264,7 +294,9 @@ impl ProjectTabList {
                     now.project_key == project_key
                 }
             }
-        });
+        };
+        self.entries.retain_mut(&mut stays);
+        self.away.retain_mut(&mut stays);
         for top in live.running_tops().filter(|top| top.project_key == project_key) {
             self.add(top.entry());
         }
@@ -272,7 +304,7 @@ impl ProjectTabList {
         for terminal in terminals.filter(|terminal| terminal.project_key == project_key) {
             self.add(terminal.entry());
         }
-        tops_first(&mut self.entries);
+        self.tops_first();
         let open: Vec<String> = self.entries.iter().map(TabEntry::key).collect();
         self.mru.retain(|key| open.contains(key));
         self.active_key = [nested_under, active]
@@ -293,6 +325,7 @@ impl LiveSession {
             environment_id: self.environment_id.clone(),
             session_id: self.session_id.clone(),
             title: self.title.clone(),
+            name: None,
             top_level: self.is_top,
             running: self.running,
         }
@@ -316,7 +349,7 @@ impl LiveTerminal {
 
 impl LiveSessions {
     /// Whether the machine may still have what is not listed.
-    fn is_pending(&self, environment_id: &str) -> bool {
+    pub(crate) fn is_pending(&self, environment_id: &str) -> bool {
         self.pending_environments
             .as_ref()
             .is_none_or(|pending| pending.contains(environment_id))
@@ -347,6 +380,8 @@ struct StoredList {
     entries: Vec<Value>,
     active_key: Option<String>,
     mru: Vec<String>,
+    arranged: bool,
+    away: Vec<Value>,
 }
 
 impl ProjectTabs {
@@ -355,24 +390,26 @@ impl ProjectTabs {
         let Ok(stored) = serde_json::from_str::<StoredTabs>(stored) else {
             return ProjectTabs::default();
         };
+        let entries = |stored: Vec<Value>| {
+            let entries = stored.into_iter();
+            entries.filter_map(|entry| serde_json::from_value(entry).ok()).collect()
+        };
         let mut by_project = BTreeMap::new();
         for (project_key, stored) in stored.by_project {
             let mut list = ProjectTabList {
-                entries: stored
-                    .entries
-                    .into_iter()
-                    .filter_map(|entry| serde_json::from_value(entry).ok())
-                    .collect(),
+                entries: entries(stored.entries),
                 active_key: None,
                 mru: stored.mru,
+                arranged: stored.arranged,
+                away: entries(stored.away),
             };
-            tops_first(&mut list.entries);
+            list.tops_first();
             list.cap(stored.active_key.as_deref(), PROJECT_TABS_MAX);
             list.active_key = stored
                 .active_key
                 .filter(|key| list.entry(key).is_some())
                 .or_else(|| list.mru.first().cloned());
-            if !list.entries.is_empty() {
+            if !list.is_empty() {
                 by_project.insert(project_key, list);
             }
         }
@@ -387,23 +424,60 @@ impl ProjectTabs {
     pub fn activate(&mut self, project_key: &str, entry: TabEntry, max: usize) {
         let list = self.by_project.entry(project_key.into()).or_default();
         let key = entry.key();
+        list.bring_back(&key);
         match list.entries.iter_mut().find(|open| open.key() == key) {
             Some(open) => open.update(entry),
             None => list.entries.push(entry),
         }
-        tops_first(&mut list.entries);
+        list.tops_first();
         list.select(key.clone());
         list.cap(Some(&key), max);
     }
 
-    /// Gives a terminal the person's name for it; None takes it back.
+    /// Gives a tab the person's name for it; None takes it back.
     pub fn rename(&mut self, project_key: &str, key: &str, to: Option<String>) {
         let list = self.by_project.get_mut(project_key);
         let entries = list.into_iter().flat_map(|list| &mut list.entries);
         for entry in entries.filter(|entry| entry.key() == key) {
-            if let TabEntry::Terminal { name, .. } = entry {
-                name.clone_from(&to);
+            entry.names().1.clone_from(&to);
+        }
+    }
+
+    /// Moves a tab to this place in the row, from 0.
+    pub fn place(&mut self, project_key: &str, key: &str, to: usize) {
+        let Some(list) = self.by_project.get_mut(project_key) else {
+            return;
+        };
+        if let Some(from) = list.entries.iter().position(|entry| entry.key() == key) {
+            let entry = list.entries.remove(from);
+            list.entries.insert(to.min(list.entries.len()), entry);
+            list.arranged = true;
+        }
+    }
+
+    /// Takes a tab out of the row; what is in it runs on. When it was the selected one, the tab that takes its place is.
+    pub fn put_away(&mut self, project_key: &str, key: &str) {
+        let Some(list) = self.by_project.get_mut(project_key) else {
+            return;
+        };
+        let Some(at) = list.entries.iter().position(|entry| entry.key() == key) else {
+            return;
+        };
+        let entry = list.entries.remove(at);
+        list.away.push(entry);
+        list.mru.retain(|used| used != key);
+        if list.active_key.as_deref() == Some(key) {
+            list.active_key = None;
+            if let Some(next) = list.entries.get(at).or(list.entries.last()).map(TabEntry::key) {
+                list.select(next);
             }
+        }
+    }
+
+    /// Puts a tab that was put away back into the row. The selected one stays.
+    pub fn bring_back(&mut self, project_key: &str, key: &str) {
+        if let Some(list) = self.by_project.get_mut(project_key) {
+            list.bring_back(key);
         }
     }
 
@@ -417,7 +491,10 @@ impl ProjectTabs {
         list.entries.remove(at);
         list.mru.retain(|used| used != key);
         let Some(next) = list.entries.get(at).or(list.entries.last()).cloned() else {
-            self.by_project.remove(project_key);
+            list.active_key = None;
+            if list.is_empty() {
+                self.by_project.remove(project_key);
+            }
             return None;
         };
         if list.active_key.as_deref() != Some(key) {
@@ -462,8 +539,8 @@ impl ProjectTabs {
             .map(|(project_key, _)| project_key.as_str())
     }
 
-    /// Makes the tabs follow the sessions and terminals: every running main session and every terminal has one, and what
-    /// ended loses its tab.
+    /// Makes the tabs follow the sessions and terminals: every running main session and every terminal has one. The tab
+    /// of a terminal goes when it ends; that of a session stays until the person closes it.
     pub fn prune(&mut self, live: &LiveSessions) {
         let terminals = live.terminals.iter().flatten().map(|terminal| &terminal.project_key);
         for project_key in live.running_tops().map(|top| &top.project_key).chain(terminals) {
@@ -471,7 +548,7 @@ impl ProjectTabs {
         }
         self.by_project.retain(|project_key, list| {
             list.prune(project_key, live);
-            !list.entries.is_empty()
+            !list.is_empty()
         });
     }
 }

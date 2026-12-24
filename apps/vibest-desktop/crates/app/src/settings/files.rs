@@ -182,13 +182,13 @@ pub fn give_key(key: &str, command: &str, cx: &mut App) {
     save(KEYS, text, cx);
 }
 
-/// Says which entries are no key or no command.
+/// Says what is wrong with the entries that cannot be used.
 fn bind(person: Keys, cx: &mut App) -> Option<String> {
     let unreadable = keys::install(&person, cx);
     if person != self::person(cx) {
         cx.default_global::<Files>().keys = person;
     }
-    (!unreadable.is_empty()).then(|| format!("no such key or command: {}", unreadable.join(", ")))
+    (!unreadable.is_empty()).then(|| unreadable.join("; "))
 }
 
 /// The names a theme can have: those that come with the app, then the files.

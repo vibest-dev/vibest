@@ -1,4 +1,5 @@
-//! A look at a session's terminal without leaving the page: the terminal in a dialog, and the way to its tab.
+//! A look at a session's terminal without leaving the page: the terminal in a dialog, the ways to keep it, the pin and
+//! the end of the session.
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::dialog::DialogEntrance;
@@ -9,13 +10,16 @@ use gpui_kit::{
 };
 use vibest_state::model::{Session, shown_status, status_label_of};
 use vibest_state::project_tabs::session_tab_key;
+use vibest_state::split_layout::Side;
 
-use crate::glass;
 use crate::keys::CloseTab;
-use crate::store::Store;
-use crate::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, META, RADIUS, palette, scaled};
-use crate::ui::parts::{color, harness_tile, icon_button, pill, status_word, tone};
+use crate::store::{Store, pane_of};
+use crate::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, RADIUS, palette, scaled};
+use crate::ui::panel::open_session;
+use crate::ui::parts::{back_button, color, harness_tile, icon_button, pill, status_word, tone};
+use crate::ui::workspace::tab_menu::{self, keep_label, open_label};
 use crate::ui::workspace::terminal::TerminalPane;
+use crate::{glass, terminals};
 
 /// Opens it for the session with this environment and id. None while it is not built: nothing offers it then.
 pub type Peeks = Option<fn(Entity<Store>, &str, &str, &mut Window, &mut App)>;
@@ -67,12 +71,14 @@ struct Peek {
 
 impl Render for Peek {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sessions = &self.store.read(cx).snapshot().state.sessions;
+        let state = &self.store.read(cx).snapshot().state;
         let (environment_id, session_id) = (self.session.environment_id(), self.session.id());
-        let listed = sessions.iter().find(|s| s.is(environment_id, session_id)).cloned();
-        let parent = self.session.parent.as_deref();
-        let parent = parent.and_then(|parent| sessions.iter().find(|s| s.is(environment_id, parent)));
-        let from = parent.map(|parent| format!("from {}", parent.session.title));
+        let listed = state
+            .sessions
+            .iter()
+            .find(|s| s.is(environment_id, session_id))
+            .cloned();
+        let starter = state.starter(&self.session).cloned();
         let runs = listed.is_some();
         if let Some(session) = listed {
             self.session = session;
@@ -81,14 +87,58 @@ impl Render for Peek {
         let session = &self.session;
         let status = runs.then(|| shown_status(session));
         let badge = status.filter(|status| status_label_of(*status).is_some());
+        let pane = pane_of(session);
+        let shown = self.store.read(cx);
+        let keep = |name: &'static str, glyph: &'static str, side: Side| {
+            let (store, pane) = (self.store.clone(), pane.clone());
+            icon_button(name, glyph, keep_label(side), false, cx)
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    store.update(cx, |store, cx| store.keep_beside(&pane, side, cx));
+                })
+                .test_support()
+        };
+        let keeps = (runs && shown.can_keep(&pane)).then(|| {
+            [
+                keep("peek-keep-right", "split-right", Side::Right),
+                keep("peek-keep-down", "split-down", Side::Down),
+            ]
+        });
+        let pin = shown.pinned(&pane).filter(|_| runs).map(|pinned| {
+            let (store, pane) = (self.store.clone(), pane.clone());
+            let (glyph, label) = if pinned { ("pin-off", "Unpin") } else { ("pin", "Pin") };
+            icon_button("peek-pin", glyph, label, pinned, cx)
+                .on_click(move |_, window, cx| terminals::pin(&store, &pane, !pinned, window, cx))
+                .test_support()
+        });
+        let stop = runs.then(|| {
+            let (store, session) = (self.store.clone(), session.clone());
+            icon_button("peek-stop", "square", "Stop session", false, cx)
+                .on_click(move |_, window, cx| {
+                    tab_menu::stop(&store, session.environment_id(), session.id(), window, cx);
+                })
+                .test_support()
+        });
         let open = runs.then(|| {
             let (store, session) = (self.store.clone(), session.clone());
-            pill("peek-open", "Open as tab", false, false, cx)
+            pill("peek-open", open_label(shown.has_place(&pane)), false, false, cx)
                 .on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     store.update(cx, |store, cx| {
                         store.open_session(session.environment_id(), session.id(), cx);
                     });
+                })
+                .test_support()
+        });
+        let back = starter.map(|starter| {
+            let store = self.store.clone();
+            back_button("peek-back", &starter, cx)
+                .on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let shown = store.read(cx).session();
+                    if shown.is_none_or(|shown| shown.key() != starter.key()) {
+                        open_session(&store, &starter, window, cx);
+                    }
                 })
                 .test_support()
         });
@@ -117,15 +167,10 @@ impl Render for Peek {
                     .child(session.session.title.clone()),
             )
             .children(status.and_then(|status| status_word(status, cx)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(scaled(META))
-                    .text_color(color(p.muted))
-                    .children(from),
-            )
+            .child(h_flex().flex_1().min_w_0().children(back))
+            .children(keeps.into_iter().flatten())
+            .children(pin)
+            .children(stop)
             .children(open)
             .child(close);
         v_flex()

@@ -9,15 +9,15 @@ use serde_json::{Value, json};
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::project_tabs::{TabEntry, terminal_tab_key};
-use vibest_state::split_layout::{Side, SplitLayout, terminal_of};
+use vibest_state::split_layout::{Side, SplitLayout, environment_of, terminal_of};
 use vibest_state::terminal_tabs;
 use vibest_terminal::hc::{Core, Events, Stream};
 
 use crate::live::RETRY;
-use crate::store::{Store, TerminalChosen};
+use crate::store::{Beside, Store, TerminalChosen, session_of};
+use crate::terminal::view::initial_display;
 use crate::ui::live_terminal::Cores;
 use crate::ui::overlay::{confirm, toast};
-use crate::ui::workspace::terminal::place_of;
 
 /// Keeps the store's terminals as herdr-core says they are, while the task lives.
 pub fn follow(store: &Entity<Store>, cx: &App) -> Task<()> {
@@ -59,8 +59,29 @@ async fn listen(store: &WeakEntity<Store>, core: &Core, events: &Events, cx: &mu
     }
 }
 
-/// Opens a shell in the project's folder on a machine, else on its first one, and shows its tab. A `line` runs in it
-/// first.
+/// The folder that what runs in a pane is in, as herdr-core says.
+fn folder_in(pane: &str, store: &Store) -> Option<String> {
+    let folder = store.terminals()?.folder(&store.address_of(pane)?)?;
+    Some(folder.to_string())
+}
+
+/// The folder a pane is in, and its machine as herdr-core knows it; None when it is out of reach.
+pub fn folder_of(pane: &str, store: &Store) -> Option<(String, Option<String>)> {
+    let group = store.group()?;
+    let mut members = group.members.iter();
+    let place = &members
+        .find(|member| Some(member.place.environment_id.as_str()) == environment_of(pane))?
+        .place;
+    if place.label.is_some() && place.machine.is_none() {
+        return None;
+    }
+    let started = || Some(session_of(group, pane)?.session.directory.as_str().to_string());
+    Some((folder_in(pane, store).or_else(started)?, place.machine.clone()))
+}
+
+/// Opens a shell on a machine of a project, else on its first one, and shows its tab. It starts in the folder of the pane
+/// with the keyboard when that is one of the project's there, else in the project's. A `line` runs in the project's
+/// folder first.
 pub fn open(
     store: &Entity<Store>,
     project: &str,
@@ -69,7 +90,8 @@ pub fn open(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Some(group) = store.read(cx).group_of(project) else {
+    let shown = store.read(cx);
+    let Some(group) = shown.group_of(project) else {
         return;
     };
     let mut members = group.members.iter();
@@ -77,9 +99,17 @@ pub fn open(
     let Some(member) = there.or(group.members.first()) else {
         return;
     };
+    let beside = shown.shown_layout().filter(|_| {
+        let on_screen = shown.group().is_some_and(|group| group.key == project);
+        on_screen && line.is_none()
+    });
+    let folder = beside.and_then(|layout| {
+        let pane = layout.focused();
+        folder_in(pane, shown).filter(|_| environment_of(pane) == Some(member.place.environment_id.as_str()))
+    });
     let project = project.to_string();
     let show = move |store: &mut Store, key: String, cx: &mut Context<Store>| store.select_tab(&project, &key, cx);
-    start(store, &member.clone(), None, line, show, window, cx);
+    start(store, &member.clone(), folder.as_deref(), line, show, window, cx);
 }
 
 const NOT_OPENED: &str = "Couldn't open a terminal";
@@ -105,6 +135,8 @@ fn start(
         "keep": true,
         "no_parent": true,
         "no_notify": true,
+        // For a program that asks for the colours or the size of a cell as it starts.
+        "display": initial_display(window),
     });
     if let Some(machine) = &place.machine {
         params["on"] = machine.as_str().into();
@@ -127,25 +159,25 @@ fn start(
 
 /// Opens a shell beside the pane with the keyboard, on its machine and in its folder.
 pub fn split(store: &Entity<Store>, side: Side, window: &mut Window, cx: &mut App) {
+    if let Some(to) = store.read(cx).beside(side)
+        && let Some(environment_id) = environment_of(&to.pane).map(String::from)
+    {
+        open_beside(store, to, &environment_id, window, cx);
+    }
+}
+
+/// Opens a shell beside a pane, in the folder of the pane when it is on the same machine, else in the project's.
+pub fn open_beside(store: &Entity<Store>, to: Beside, environment_id: &str, window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
-    let Some((group, tab)) = shown.group().zip(shown.tab()) else {
+    let mut members = shown.group_of(&to.project).into_iter().flat_map(|group| &group.members);
+    let Some(member) = members.find(|member| member.place.environment_id == environment_id) else {
         return;
     };
-    let mut members = group.members.iter();
-    let Some(member) = members.find(|member| member.place.environment_id == tab.environment_id()) else {
-        return;
-    };
-    let (project, tab) = (group.key.clone(), tab.key());
-    let pane = shown.splits().of(&tab).focused().to_string();
-    let folder = place_of(&pane, shown).and_then(|place| shown.terminals()?.folder(&place.address).map(String::from));
-    let show = move |store: &mut Store, new: String, cx: &mut Context<Store>| {
-        store.change_splits(
-            |splits| splits.change(&tab, |layout| layout.split(&pane, side, &new)),
-            cx,
-        );
-        store.select_tab(&project, &tab, cx);
-    };
-    start(store, &member.clone(), folder.as_deref(), None, show, window, cx);
+    let member = member.clone();
+    let folder = folder_in(&to.pane, shown).filter(|_| environment_of(&to.pane) == Some(environment_id));
+    store.update(cx, |store, cx| store.show_place(&to, cx));
+    let show = move |store: &mut Store, new: String, cx: &mut Context<Store>| store.seat(&new, &to, cx);
+    start(store, &member, folder.as_deref(), None, show, window, cx);
 }
 
 /// Runs a command on this computer in a terminal of the project on screen, else of the first one that is here.
@@ -204,8 +236,8 @@ pub fn close(store: &Entity<Store>, project: &str, keys: &[String], window: &mut
     end(store, title, addresses, close_sessions, window, cx);
 }
 
-/// Closes the pane with the keyboard, and with the last one the tab.
-pub fn close_pane(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
+/// Closes a pane of the tab on screen, and with the last one the tab. Without a name it is the one with the keyboard.
+pub fn close_pane(store: &Entity<Store>, pane: Option<&str>, window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
     let Some(tab) = shown.tab() else { return };
     let (closable, tab) = (tab.closable(), tab.key());
@@ -213,7 +245,7 @@ pub fn close_pane(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     if !layout.is_split() {
         return close_shown(store, window, cx);
     }
-    let pane = layout.focused();
+    let pane = pane.unwrap_or(layout.focused());
     match terminal_of(pane) {
         Some(address) => end(
             store,
@@ -275,7 +307,23 @@ fn end(
     confirm::confirm(title, text, "Close", end, window, cx);
 }
 
-/// Asks for a name for the terminal on screen.
+/// Pins what runs in a pane, or takes the pin away. herdr-core keeps it.
+pub fn pin(store: &Entity<Store>, pane: &str, pinned: bool, window: &mut Window, cx: &mut App) {
+    if let Some(address) = store.read(cx).address_of(pane) {
+        let params = json!({ "terminal": address, "labels": terminal_tabs::pin(pinned) });
+        ask(
+            store,
+            "terminal.label",
+            params,
+            "Couldn't pin it",
+            |_, _, _, _| {},
+            window,
+            cx,
+        );
+    }
+}
+
+/// Asks for a name for the tab on screen.
 pub fn rename_shown(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     match shown(store, cx) {
         Some((project, key)) => rename(store, &project, &key, window, cx),
@@ -283,19 +331,53 @@ pub fn rename_shown(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Asks for a name for a terminal. A session has the title it gave itself.
+/// Asks for a name for a tab.
 pub fn rename(store: &Entity<Store>, project: &str, key: &str, window: &mut Window, cx: &mut App) {
     let mut tabs = store.read(cx).tabs(project).iter();
-    let Some(tab @ TabEntry::Terminal { .. }) = tabs.find(|tab| tab.key() == key) else {
-        return cx.propagate();
+    let Some(tab) = tabs.find(|tab| tab.key() == key) else {
+        return;
     };
     let name = tab.label().to_string();
     let (store, project, key) = (store.clone(), project.to_string(), key.to_string());
-    let on_name = move |name: String, _: &mut Window, cx: &mut App| {
-        let name = Some(name).filter(|name| !name.is_empty());
+    let on_name = move |name, cx: &mut App| {
         store.update(cx, |store, cx| store.rename_tab(&project, &key, name, cx));
     };
-    confirm::rename("Rename terminal", name, on_name, window, cx);
+    ask_name("Rename tab", name, on_name, window, cx);
+}
+
+/// Asks for a name for a pane of the tab on screen, the one with the keyboard when none is given. A tab that is not split
+/// is renamed itself.
+pub fn rename_pane(store: &Entity<Store>, pane: Option<&str>, window: &mut Window, cx: &mut App) {
+    let shown = store.read(cx);
+    let Some(layout) = shown.shown_layout().filter(SplitLayout::is_split) else {
+        return rename_shown(store, window, cx);
+    };
+    let pane = pane.unwrap_or(layout.focused()).to_string();
+    let title = shown.pane_title(&layout, &pane).to_string();
+    let store = store.clone();
+    let on_name = move |name, cx: &mut App| {
+        store.update(cx, |store, cx| {
+            store.arrange_panes(|layout| layout.give_name(&pane, name), cx);
+        });
+    };
+    ask_name("Rename pane", title, on_name, window, cx);
+}
+
+/// Asks for a name. An empty one gives back None: the name follows the program or the session again.
+fn ask_name(
+    title: &'static str,
+    now: String,
+    on_name: impl Fn(Option<String>, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let before = now.clone();
+    let on_name = move |name: String, _: &mut Window, cx: &mut App| {
+        if name != before {
+            on_name(Some(name).filter(|name| !name.is_empty()), cx);
+        }
+    };
+    confirm::rename(title, now, on_name, window, cx);
 }
 
 /// The project and the key of the tab on screen.

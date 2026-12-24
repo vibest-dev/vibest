@@ -141,8 +141,9 @@ fn the_keyboard_chooses_a_filter_and_opens_a_pull_request(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn the_words_in_the_search_field_hold_for_every_project(cx: &mut TestAppContext) {
+fn each_project_has_its_own_search_for_pull_requests(cx: &mut TestAppContext) {
     let (window, store) = open_pulls(cx, Exec::fake(github()));
+    let project = store.read_with(cx, |store, _| store.group().unwrap().key.clone());
     shows(cx, window, "prs-group-Open");
     click(cx, window, "prs-search");
     cx.update_window(window.into(), |_, window, cx| window.input("no such title", cx))
@@ -150,6 +151,8 @@ fn the_words_in_the_search_field_hold_for_every_project(cx: &mut TestAppContext)
     until(cx, window, |window| window.try_find("prs-group-Open").is_none());
     click(cx, window, "project-github.com/h/quiet");
     store.update(cx, |store, cx| store.show_tab(PanelTab::Prs, cx));
+    shows(cx, window, "prs-group-Open");
+    click(cx, window, format!("project-{project}"));
     until(cx, window, |window| {
         window.try_find("prs-filter-button").is_some() && window.try_find("prs-group-Open").is_none()
     });

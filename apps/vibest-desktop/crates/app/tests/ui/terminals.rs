@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use vibest_api::types::EnvironmentInfoStatus;
 use vibest_desktop::exec::{Exec, Output};
 use vibest_desktop::live::{RETRY, Snapshot};
-use vibest_desktop::store::{PanelMode, Store};
+use vibest_desktop::store::{PanelMode, Store, pane_of};
 use vibest_desktop::terminals;
 use vibest_desktop::theme::DARK;
 use vibest_desktop::ui::live_terminal::Cores;
@@ -227,7 +227,19 @@ fn a_session_in_herdr_core_is_live_and_stays_attached_until_its_tab_goes(cx: &mu
     gone.state.sessions.retain(|session| session.key() != first.key());
     store.update(cx, |store, cx| store.set(Arc::new(gone), cx));
     frame(cx, window);
+    let ended = pane_of(first);
+    store.read_with(cx, |store, _| {
+        assert!(store.has_ended(&ended));
+        assert_eq!(store.tab().unwrap().key(), ended, "it stays until the person closes it");
+    });
     until(cx, window, live);
+    click(cx, window, format!("close-tab-{ended}"));
+    frame(cx, window);
+    until(cx, window, live);
+    assert_eq!(
+        tab(second),
+        store.read_with(cx, |store, _| format!("tab-{}", store.tab().unwrap().key()))
+    );
     next(first, hc::CLOSE);
 }
 
@@ -398,14 +410,14 @@ pub fn asked(calls: &Calls, method: &str) -> Vec<Value> {
 }
 
 /// The channel of a terminal: the first attach got 1, the next one 2.
-fn channel_of(calls: &Calls, address: &str) -> Option<u32> {
+pub fn channel_of(calls: &Calls, address: &str) -> Option<u32> {
     let attaches = asked(calls, "terminal.attach");
     let at = attaches.iter().position(|attach| attach["terminal"] == address)?;
     Some(at as u32 + 1)
 }
 
 /// The herdr-core of this computer, at `socket_of(name)`. It has these terminals; those it is asked to run are t90, t91…
-pub fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
+pub fn default_core(name: &str, mut terminals: Vec<Value>) -> (Calls, mpsc::Receiver<FakeCore>) {
     let socket = socket_of(name);
     let _ = std::fs::remove_file(&socket);
     let listener = UnixListener::bind(&socket).unwrap();
@@ -425,6 +437,14 @@ pub fn default_core(name: &str, terminals: Vec<Value>) -> (Calls, mpsc::Receiver
                     let mut ended = shell(params["terminal"].as_str().unwrap(), &json!({}));
                     ended["state"] = "finished".into();
                     Ok(ended)
+                }
+                "terminal.label" => {
+                    let mut listed = terminals.iter_mut();
+                    let of = listed.find(|listed| listed["address"] == params["terminal"]).unwrap();
+                    for (name, value) in params["labels"].as_object().unwrap() {
+                        of["labels"][name] = value.clone();
+                    }
+                    Ok(of.clone())
                 }
                 "terminal.attach" => {
                     attached += 1;
@@ -446,7 +466,7 @@ fn tell(core: &FakeCore, kind: &str, terminal: &str, data: Value) {
 }
 
 /// Lets the window run until the store has got there.
-fn until_store(
+pub fn until_store(
     cx: &mut TestAppContext,
     window: WindowHandle<Root>,
     store: &Entity<Store>,
@@ -460,7 +480,7 @@ fn until_store(
 }
 
 /// The terminal on this channel gets the keyboard, and what the person types.
-fn types_into(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
+pub fn types_into(cx: &mut TestAppContext, window: WindowHandle<Root>, core: &FakeCore, key: &str, channel: u32) {
     let focused = (channel, hc::FOCUS, vec![1]);
     until(cx, window, |_| core.arrived().contains(&focused));
     types(cx, window, core, key, channel);
@@ -536,7 +556,7 @@ fn a_projects_terminals_are_found_again_and_their_tab_goes_with_exit(cx: &mut Te
     until(cx, window, |window| window.try_find(tab.clone()).is_none());
 }
 
-fn bounds(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> Bounds<Pixels> {
+pub fn bounds(cx: &mut TestAppContext, window: WindowHandle<Root>, id: &str) -> Bounds<Pixels> {
     let id = id.to_string();
     cx.update_window(window.into(), |_, window, _| window.find(id).bounds())
         .unwrap()
@@ -702,15 +722,13 @@ fn machines(change: impl Fn(&mut Vec<Value>)) -> Arc<Snapshot> {
     snapshot_from(&fixture)
 }
 
-const STARTED: &str = "ses_000000000080FixtureFixture";
+pub const STARTED: &str = "ses_000000000080FixtureFixture";
 const HELPER: &str = "ses_000000000081FixtureFixture";
 
-/// The person starts a session in a terminal of this project. It works in a folder of its own and has a helper.
-fn start_session(cx: &mut TestAppContext, store: &Entity<Store>, core: &FakeCore, project: &str, terminal: &str) {
-    let mut named = labels(project);
-    named["vibest.session"] = STARTED.into();
-    tell(core, "labels", terminal, json!({ "labels": named }));
-    let listed = machines(|sessions| {
+/// The machines fixture with a session of this project that was started in a terminal. It works in a folder of its own and
+/// has a helper.
+pub fn once_started(project: &str, terminal: &str) -> Arc<Snapshot> {
+    machines(|sessions| {
         let main = |session: &&Value| session["projectId"] == project && session["parentSessionId"].is_null();
         let Some(mut started) = sessions.iter().find(main).cloned() else {
             return;
@@ -723,8 +741,15 @@ fn start_session(cx: &mut TestAppContext, store: &Entity<Store>, core: &FakeCore
         helper["parentSessionId"] = STARTED.into();
         helper["terminal"] = Value::Null;
         sessions.extend([started, helper]);
-    });
-    store.update(cx, |store, cx| store.set(listed, cx));
+    })
+}
+
+/// The person starts a session in a terminal of this project.
+fn start_session(cx: &mut TestAppContext, store: &Entity<Store>, core: &FakeCore, project: &str, terminal: &str) {
+    let mut named = labels(project);
+    named["vibest.session"] = STARTED.into();
+    tell(core, "labels", terminal, json!({ "labels": named }));
+    store.update(cx, |store, cx| store.set(once_started(project, terminal), cx));
 }
 
 #[gpui_kit::test]

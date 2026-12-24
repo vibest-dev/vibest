@@ -1,9 +1,10 @@
 //! The conversation of a project's page: the tabs of its sessions and terminals over the one on screen, or its start page.
 
 pub mod new_menu;
+mod pane_head;
 pub mod split;
 pub mod start;
-mod tab_menu;
+pub mod tab_menu;
 pub mod tabs;
 pub mod terminal;
 

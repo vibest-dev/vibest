@@ -12,7 +12,7 @@ use vibest_desktop::store::{Page, Store};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Session;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::project_tabs::session_tab_key;
+use vibest_state::project_tabs::{TabEntry, session_tab_key};
 
 use crate::terminals::two_tabs;
 use crate::{click, fixture, frame, groups_of, no_start, open_on, press, snapshot_from, snapshot_of, with_screens};
@@ -246,7 +246,15 @@ fn a_start_page_that_comes_by_itself_leaves_the_keyboard_to_the_field_in_use(cx:
     let mut ended = Snapshot::clone(&snapshot);
     let of_group = |session: &Session| group.sessions.iter().any(|other| other.key() == session.key());
     ended.state.sessions.retain(|session| !of_group(session));
-    store.update(cx, |store, cx| store.set(Arc::new(ended), cx));
+    store.update(cx, |store, cx| {
+        store.set(Arc::new(ended), cx);
+        let shown = store.tab().unwrap().key();
+        let mut tabs: Vec<String> = store.tabs(&group.key).iter().map(TabEntry::key).collect();
+        tabs.sort_by_key(|tab| *tab == shown);
+        for tab in tabs {
+            store.close_tab(&group.key, &tab, cx);
+        }
+    });
     assert!(shows(cx, window, "tab-start"));
     assert_eq!(focused(cx), Some(field));
 }

@@ -14,7 +14,7 @@ use gpui_kit::{
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{
-    BLOCKERS, Blocker, PULL_STATES, PullFilter, PullGroup, PullRow, PullState, pull_agents, pull_groups, searched_note,
+    BLOCKERS, Blocker, PULL_STATES, PullGroup, PullRow, PullState, pull_agents, pull_groups, searched_note,
 };
 
 use super::super::cursor::Pressed;
@@ -73,19 +73,11 @@ pub fn note<T: Into<SharedString>>(text: T, cx: &App) -> impl IntoElement + use<
 }
 
 impl Pulls {
-    /// What the search and the filter menu leave.
-    fn filter(&self, pulls: &ProjectPulls, cx: &App) -> PullFilter {
-        PullFilter {
-            query: self.search.read(cx).value().to_string(),
-            ..pulls.filter.clone()
-        }
-    }
-
-    pub(super) fn rows(&self, cx: &App) -> Vec<Row> {
+    pub(super) fn rows(&self) -> Vec<Row> {
         let Some(pulls) = self.shown_list() else { return vec![] };
         let Some(list) = &pulls.list.value else { return vec![] };
         let mut rows = vec![];
-        for group in pull_groups(list, &self.filter(pulls, cx), &pulls.folds) {
+        for group in pull_groups(list, &pulls.filter, &pulls.folds) {
             rows.push(Row::Group(group.state));
             if !group.folded {
                 rows.extend(group.rows.iter().map(|pull| Row::Pull(self.item(pull))));
@@ -147,8 +139,7 @@ impl Pulls {
             };
         };
         let mut rows: Vec<AnyElement> = vec![];
-        let filter = self.filter(pulls, cx);
-        for group in pull_groups(list, &filter, &pulls.folds) {
+        for group in pull_groups(list, &pulls.filter, &pulls.folds) {
             rows.push(self.heading(&group, window, cx).into_any_element());
             if !group.folded {
                 rows.extend(
@@ -159,7 +150,7 @@ impl Pulls {
                 );
             }
         }
-        let searched = filter.filtering().then(|| searched_note(&list.totals)).flatten();
+        let searched = pulls.filter.filtering().then(|| searched_note(&list.totals)).flatten();
         let p = palette(cx);
         v_flex()
             .id("prs")
