@@ -160,7 +160,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	}
 	for _, want := range []string{
 		"\nDefault agent: general · Default harness: not set · Default runtime: herdr-core\n",
-		"\nHarnesses\n- claude: ready (1 model, default sonnet)\n- pi: pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi. Fix: vibest harness upgrade pi\n- grok: Error: offline. Fix: run grok once and check that it starts\n- agy: agy is not on PATH. Fix: install agy so that agy is on PATH\n",
+		"\nHarnesses\n- claude: ready (1 model, default sonnet)\n- pi: pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi. Fix: vibest harness upgrade pi\n- grok: Error: offline. Fix: run grok once and check that it starts\n- agy: not installed (optional)\n",
 		"\nRuntimes\n- herdr-core 0.1.22: online\n- rex: not running (optional)\n",
 		"\nAgents: general\n- broken: unknown key color. Fix: fix or remove /tmp/broken.md\n",
 		"\nPlugins: 1 built-in\n- vibest.json key \"logLevel\" is unknown and ignored. Fix: edit " + h.home + "/vibest.json\n",
@@ -175,15 +175,15 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	if strings.Contains(out.Stdout, "Requests since") || strings.Count(out.Stdout, "rex") != 1 {
 		t.Fatal(out.Stdout)
 	}
-	if !strings.HasSuffix(out.Stdout, "\n\n✘ 8 issues: pi is outdated; grok cannot list its models; agy is not installed; agent broken is invalid; vibest.json has problems; a concurrency rule in vibest.json; mcp.json has problems; codemode.vibest has problems. Run the Fix lines above.\n") {
+	if !strings.HasSuffix(out.Stdout, "\n\n✘ 7 issues: pi is outdated; grok cannot list its models; agent broken is invalid; vibest.json has problems; a concurrency rule in vibest.json; mcp.json has problems; codemode.vibest has problems. Run the Fix lines above.\n") {
 		t.Fatal(out.Stdout)
 	}
-	if out.Stderr != "Failed: vibest doctor found 8 issues\nvibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
+	if out.Stderr != "Failed: vibest doctor found 7 issues\nvibest 99.0.0 is available (current: "+version+"); upgrade with: vibest upgrade\n" {
 		t.Fatalf("%q", out.Stderr)
 	}
 
 	verbose := h.run(t, []string{"doctor", "--verbose"}, "PATH=/usr/bin:/bin")
-	if !strings.Contains(verbose.Stdout, "\n- rex: not running (optional)\n    ✘ no Rex server answers\n") || !strings.Contains(verbose.Stdout, "\n\nRequests since vibestd started (most frequent)\n   1200  POST /api/inbox/take 204\n      3  GET /api/session/:id 404\n\n✘ 8 issues") {
+	if !strings.Contains(verbose.Stdout, "\n- rex: not running (optional)\n    ✘ no Rex server answers\n") || !strings.Contains(verbose.Stdout, "\n\nRequests since vibestd started (most frequent)\n   1200  POST /api/inbox/take 204\n      3  GET /api/session/:id 404\n\n✘ 7 issues") {
 		t.Fatal(verbose.Stdout)
 	}
 
@@ -202,7 +202,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	if err := json.Unmarshal([]byte(asJSON.Stdout), &report); err != nil || asJSON.Code != 1 {
 		t.Fatalf("%v %+v", err, asJSON)
 	}
-	if report.OK || len(report.Issues) != 8 || report.Issues[0] != (doctorIssue{Subject: "pi", Message: "pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi", Fix: "vibest harness upgrade pi"}) {
+	if report.OK || len(report.Issues) != 7 || report.Issues[0] != (doctorIssue{Subject: "pi", Message: "pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi", Fix: "vibest harness upgrade pi"}) {
 		t.Fatalf("%+v", report)
 	}
 	if *report.Defaults["agent"] != "general" || report.Defaults["harness"] != nil || report.Plugins.Builtin != 1 || len(report.Plugins.Yours) != 0 {
