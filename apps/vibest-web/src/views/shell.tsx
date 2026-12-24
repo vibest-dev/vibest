@@ -36,7 +36,7 @@ import {
   useMediaQuery,
   useSidebar,
 } from "@vibest/ui"
-import { FolderIcon, InboxIcon, MonitorIcon, PlusIcon, TimerIcon } from "lucide-react"
+import { FolderIcon, InboxIcon, MonitorIcon, PlusIcon, SearchIcon, TimerIcon } from "lucide-react"
 
 import { StatusWord } from "./common.tsx"
 import { projectLink, useGroups, useOpenAttention } from "./project-data.ts"
@@ -116,6 +116,17 @@ function GlobalEntries({ routeId }: { routeId: string | undefined }) {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
+          isActive={routeId === "/search"}
+          onClick={() => setOpenMobile(false)}
+          render={<Link to="/search" />}
+          tooltip="Search"
+        >
+          <SearchIcon />
+          <span>Search</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+      <SidebarMenuItem>
+        <SidebarMenuButton
           isActive={routeId?.startsWith("/automation/") === true}
           onClick={() => setOpenMobile(false)}
           render={<Link to="/automation" />}
@@ -190,6 +201,7 @@ function AppTabs({ routeId }: { routeId: string | undefined }) {
 }
 
 const PAGE_TITLE = new Map([
+  ["/search", "Search"],
   ["/attention", "Attention"],
   ["/automation/", "Automation"],
   ["/automation/$automationId", "Automation"],

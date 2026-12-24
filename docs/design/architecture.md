@@ -382,19 +382,23 @@ packaging, launchers and update checks in [distribution.md](distribution.md).
 The vibest install itself is not in `~/.vibest` (or `VIBEST_HOME`) ([distribution](distribution.md)). Its entries
 ([`Layout`](../../packages/schema/src/layout.ts)):
 
-| Entry                                            | What it is, and who writes it                                                                                            |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `vibest.json`, `plugins/`, `agents/`, `mcp.json` | the user's settings, plugins, agent files and MCP servers; vibest writes them only for a choice or a command of the user |
-| `vibest.db`                                      | the event log and tables, with SQLite's `-wal` and `-shm` files                                                          |
-| `identity.json`, `iroh.key`                      | this environment's UUID and name, and its key for [invite codes](multi-environment.md#invite-codes-and-iroh)             |
-| `secrets.enc`, `secrets.key`                     | the stored [secrets](secrets.md) and their key                                                                           |
-| `vibest.sock`, `vibestd.json`, `vibestd.log`     | vibestd's socket, its start lock and record, and its [log](logging.md)                                                   |
-| `upgrade.log`                                    | the output of the last upgrade [another environment asked for](multi-environment.md#updating-b-from-a)                   |
-| `cache/`, `harnesses`                            | the unpacked harness plugins and skills, and the link agy loads them by                                                  |
-| `tool-output/`, `heap/`                          | oversized output of calls outside a session, and heap dumps                                                              |
-| `projects/<project id>/`                         | the [Project folder](../features/project.md), read and written by the Project's agents                                   |
-| `worktrees/<repository>/<name>/`                 | the sessions' worktrees, unless [`worktree.directory`](../features/config.md#cfg2-where-new-worktrees-go) moves them     |
+| Entry                                            | What it is, and who writes it                                                                                                                                   |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vibest.json`, `plugins/`, `agents/`, `mcp.json` | the user's settings, plugins, agent files and MCP servers; vibest writes them only for a choice or a command of the user                                        |
+| `vibest.db`                                      | the event log and tables, with SQLite's `-wal` and `-shm` files                                                                                                 |
+| `search.db`                                      | the text of the sessions' conversations for the [search](../features/sessions.md#s99-search-what-was-said-in-sessions); vibestd builds it again when it is gone |
+| `identity.json`, `iroh.key`                      | this environment's UUID and name, and its key for [invite codes](multi-environment.md#invite-codes-and-iroh)                                                    |
+| `secrets.enc`, `secrets.key`                     | the stored [secrets](secrets.md) and their key                                                                                                                  |
+| `vibest.sock`, `vibestd.json`, `vibestd.log`     | vibestd's socket, its start lock and record, and its [log](logging.md)                                                                                          |
+| `upgrade.log`                                    | the output of the last upgrade [another environment asked for](multi-environment.md#updating-b-from-a)                                                          |
+| `cache/`, `harnesses`                            | the unpacked harness plugins and skills, and the link agy loads them by                                                                                         |
+| `tool-output/`, `heap/`                          | oversized output of calls outside a session, and heap dumps                                                                                                     |
+| `projects/<project id>/`                         | the [Project folder](../features/project.md), read and written by the Project's agents                                                                          |
+| `worktrees/<repository>/<name>/`                 | the sessions' worktrees, unless [`worktree.directory`](../features/config.md#cfg2-where-new-worktrees-go) moves them                                            |
 
+- **`search.db` is built again when what it holds changes.** Raise `LAYOUT` in
+  [`search/store.ts`](../../packages/core/src/search/store.ts) with every change of its tables, and with every change of
+  what is read from a record, which would otherwise leave the text of unchanged records as it was read before.
 - **The system prompt is not stored.** It is generated from the session's row and the Project's files on every harness start
   ([`system-prompt.ts`](../../packages/core/src/session/system-prompt.ts)), so an edited preference or memory reaches the next
   start, and handed to the CLI as text. agy, which has no option for it, gets it once, in its first message. Lists

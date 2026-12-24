@@ -78,6 +78,11 @@ export type TranscriptReader = (
   onePart?: boolean,
 ) => Effect.Effect<ReadonlyArray<Transcript.Message>>
 
+export interface TranscriptRecord {
+  readonly stamp: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly said: (source: TranscriptSource, from: number) => Effect.Effect<ReadonlyArray<Transcript.Message>>
+}
+
 export interface HarnessDefinition {
   readonly id: string
   readonly binary: string

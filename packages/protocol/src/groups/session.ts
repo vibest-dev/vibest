@@ -16,6 +16,7 @@ import { SessionPrefix } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import { ProjectNotFound } from "@vibest/schema/project"
+import { Search } from "@vibest/schema/search"
 import {
   ExecutionAllocationFailed,
   RequestConflict,
@@ -68,6 +69,13 @@ const SESSION_ID = { name: "id", help: SESSION_ID_HELP }
 const SessionPage = Page("SessionPage", Session.Info, { environments: Schema.Array(Environment.Info) })
 
 const SessionLog = Page("SessionLog", Event.Stored)
+
+const SessionSearchPage = Page("SessionSearchPage", Search.Hit, {
+  unread: Schema.Int.annotate({ description: "Sessions whose conversation was not read yet, so not searched" }),
+  unanswered: Schema.Array(Search.Unanswered).annotate({
+    description: "The environments that did not answer, and why",
+  }),
+})
 
 export { SessionLog, SessionPage }
 
@@ -418,6 +426,23 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Read the session log", "agent", {
       description:
         "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.search", "/api/experimental/session/search", {
+    query: Schema.Struct({ query: Schema.NonEmptyString }),
+    success: SessionSearchPage,
+    error: [Forbidden],
+  }).pipe(
+    described("Search what was said in sessions", "user", {
+      cli: {
+        command: "search",
+        brief: "Find the sessions in which a text was said, as JSON",
+        about:
+          "Find the sessions in which a text was said, as JSON, newest first and at most 50, archived ones too, in every project and on every connected environment. It looks for the exact text, with English letters in any case, in what you and the agents wrote, the commands that ran and the errors of failed steps. The text goes to every connected environment. Only the user may run it",
+        args: ["query"],
+        fields: { query: "The text to find. Put -- before it when it starts with -" },
+        output: "page",
+      },
     }),
   ),
   HttpApiEndpoint.get("experimental.session.transcript", "/api/experimental/session/:sessionId/transcript", {

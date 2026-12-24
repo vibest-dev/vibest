@@ -69,6 +69,21 @@ describe("Config", () => {
     assert.include(found.problems, 'vibest.json providers: Expected string at ["local"]["name"]')
   })
 
+  it("search is on unless the file says otherwise, and off with a problem when its value is wrong", () => {
+    const searchOf = (search?: string | boolean) => {
+      const found = Config.diagnose(search === undefined ? {} : { search })
+
+      return [found.search, found.problems.length]
+    }
+
+    assert.deepStrictEqual([undefined, true, false, "no"].map(searchOf), [
+      [true, 0],
+      [true, 0],
+      [false, 0],
+      [false, 1],
+    ])
+  })
+
   it("rejects an unclosed comment", () => {
     assert.throws(() => Config.parse("{ /* never"), /unclosed comment/)
   })

@@ -90,7 +90,7 @@ describe("Home and Overview", () => {
 
     expect(row.textContent).toContain("vibest")
     expect(within(row).getByText("Needs you")).toBeDefined()
-    expect(rows.map((li) => li.textContent).slice(0, 2)).toEqual(["Automation", "Attention1"])
+    expect(rows.map((li) => li.textContent).slice(0, 3)).toEqual(["Search", "Automation", "Attention1"])
     expect(screen.getByRole("button", { name: "Add project" })).toBeDefined()
 
     const header = document.querySelector("[data-sidebar=header]") as HTMLElement

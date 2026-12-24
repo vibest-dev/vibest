@@ -14,6 +14,8 @@
   "devDependencies": {
     "@types/bun": "catalog:",
     "@vibest/cli": "workspace:*",
+    "@vibest/client": "workspace:*",
+    "@vibest/plugin-harnesses": "workspace:*",
     "@vibest/typescript": "workspace:*"
   }
 }

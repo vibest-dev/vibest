@@ -56,6 +56,13 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
   return { ...execution, files: [...files.values()], commands }
 }
 
+export const lastTurnStart = (messages: Messages) => {
+  const last = messages.at(-1)
+  const executionId = last?.metadata.executionId
+
+  return executionId === undefined ? last : messages.find((m) => m.metadata.executionId === executionId)
+}
+
 const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
 
 const textOf = (message: T.Message) =>

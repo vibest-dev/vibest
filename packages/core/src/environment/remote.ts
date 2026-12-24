@@ -19,6 +19,7 @@ import { RepositoryUrl, repositoryIdentity } from "../project/repository-url.ts"
 import { ProjectStore } from "../project/store.ts"
 import type { RemoteScope } from "../remote/sql.ts"
 import { Runtimes } from "../runtime/registry.ts"
+import type { Search } from "../search.ts"
 import { defaultSessionName } from "../session.ts"
 import { Git } from "../worktree/git.ts"
 import { Environments } from "./environments.ts"
@@ -258,6 +259,28 @@ const make = Effect.gen(function* () {
         environments: yield* environments.states,
         ends: each.flatMap((e) => (e.end === undefined ? [] : [e.end])),
       }
+    }),
+
+    search: Effect.fn("Remote.search")(function* (query: string) {
+      return yield* Effect.forEach(
+        yield* environments.states,
+        ({ environmentId, name }) => {
+          const unanswered = (message: string): Search.Answer => ({
+            data: [],
+            unread: 0,
+            unanswered: [{ environmentId, name, message }],
+          })
+
+          return environments
+            .ask(environmentId, "experimental.session.search", (link) => link.search(query))
+            .pipe(
+              Effect.timeoutOption(LIST_BOUND),
+              Effect.map(Option.getOrElse(() => unanswered(`${name} did not answer in time`))),
+              Effect.catch((e) => Effect.succeed(unanswered(e.message))),
+            )
+        },
+        { concurrency: "unbounded" },
+      )
     }),
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (environmentId: Environment.Id, project: string) {

@@ -157,6 +157,12 @@ export const Info = Schema.Struct({
         "The only iroh relay servers (https URLs) this environment may use for environments added by code, its own and the other side's, instead of iroh's public ones; read when vibestd starts",
     }),
   ),
+  search: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "false keeps no copy of what was said in the sessions of this environment, so vibest search finds nothing in them; read when vibestd starts",
+    }),
+  ),
 })
 
 export type Info = typeof Info.Type
@@ -201,6 +207,7 @@ export interface Diagnosed {
   readonly worktree: ConfigWorktree.Info | undefined
   readonly worktreeInvalid: boolean
   readonly relays: ReadonlyArray<string> | undefined
+  readonly search: boolean
   readonly problems: ReadonlyArray<string>
 }
 
@@ -222,6 +229,7 @@ const EMPTY: Diagnosed = {
   worktree: undefined,
   worktreeInvalid: false,
   relays: [],
+  search: true,
   problems: [],
 }
 
@@ -309,6 +317,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       codemodeProblem: "vibest.json is not a JSON object, so the codemode.vibest allowlist is not applied",
       worktreeInvalid: true,
       relays: undefined,
+      search: false,
       defaultVibestHarnessInvalid: true,
       defaultVibestRuntimeInvalid: true,
       defaultVibestAgentInvalid: true,
@@ -423,6 +432,11 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
   if (relays === undefined)
     problems.push("vibest.json relays: expected a list of https URLs; environments added by code stay off")
 
+  const search = raw.search === undefined || raw.search === true
+
+  if (!search && raw.search !== false)
+    problems.push("vibest.json search: expected true or false; the search is switched off")
+
   const defaultVibestHarness = settingOf(raw.defaultVibestHarness, "defaultVibestHarness", problems)
   const defaultVibestRuntime = settingOf(raw.defaultVibestRuntime, "defaultVibestRuntime", problems)
   const defaultVibestAgent = settingOf(raw.defaultVibestAgent, "defaultVibestAgent", problems)
@@ -445,6 +459,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     worktree,
     worktreeInvalid,
     relays,
+    search,
     problems,
   }
 }

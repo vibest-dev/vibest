@@ -10,7 +10,7 @@ import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
-import { SqliteFile } from "@vibest/plugin-builtins"
+import { SqliteFile } from "@vibest/plugin-builtins/transcripts"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
 

@@ -7,7 +7,7 @@ import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
 import { handoffOf } from "./system-prompt.ts"
-import { inTurns, turnOf, withSenders } from "./transcript-turns.ts"
+import { inTurns, lastTurnStart, turnOf, withSenders } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -65,12 +65,17 @@ const EMPTY: T.Page = { messages: [], turns: [], cursor: { before: null, after: 
 
 type Messages = ReadonlyArray<T.Message>
 
-const lastTurnStart = (messages: Messages) => {
-  const last = messages.at(-1)
-  const executionId = last?.metadata.executionId
-
-  return executionId === undefined ? last : messages.find((m) => m.metadata.executionId === executionId)
-}
+export const handedOver = (
+  inboxStore: InboxStore.Interface,
+  sessionId: string,
+  turns: ReadonlyArray<{ readonly executionId: number }>,
+) =>
+  Effect.forEach(turns, ({ executionId }) =>
+    Effect.map(
+      inboxStore.handedIn(sessionId, executionId),
+      (rows) => [executionId, rows.map((row) => (row.handoff ? { ...row, text: handoffOf(row.text) } : row))] as const,
+    ),
+  )
 
 export const layer = Layer.effect(
   Service,
@@ -112,13 +117,7 @@ export const layer = Layer.effect(
       const shown = new Set(picked.map((m) => m.metadata.executionId))
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
 
-      const handed = yield* Effect.forEach(turns, ({ executionId }) =>
-        Effect.map(
-          inboxStore.handedIn(sessionId, executionId),
-          (rows) =>
-            [executionId, rows.map((row) => (row.handoff ? { ...row, text: handoffOf(row.text) } : row))] as const,
-        ),
-      )
+      const handed = yield* handedOver(inboxStore, sessionId, turns)
 
       return {
         messages: withSenders(picked, new Map(handed)).map((m) => ({ ...m, parts: m.parts.map(T.summary) })),

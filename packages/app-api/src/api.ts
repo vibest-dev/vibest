@@ -13,6 +13,7 @@ import type { Automation } from "@vibest/schema/automation"
 import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
+import type { Search } from "@vibest/schema/search"
 import type { Delivery, Session } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -184,7 +185,16 @@ export type IssueDetail = typeof Issue.Result.Encoded
 
 export type SessionDetail = typeof Session.Result.Encoded
 
-export type TranscriptQuery = { readonly before: string } | { readonly after: string } | Record<string, never>
+export type TranscriptQuery =
+  | { readonly before: string; readonly limit?: number | undefined }
+  | { readonly after: string }
+  | Record<string, never>
+
+export interface SessionSearch {
+  readonly data: readonly Search.Hit[]
+  readonly unread: number
+  readonly unanswered: readonly Search.Unanswered[]
+}
 
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
@@ -346,6 +356,12 @@ export const promiseApi = (
           Effect.flatMap(HttpClientResponse.filterStatusOk),
           Effect.flatMap(HttpClientResponse.schemaBodyJson(Transcript.KnownPage)),
           on(target(environmentId)),
+        ),
+      ),
+    search: (query: string): Promise<SessionSearch> =>
+      read(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.search"]({ query: { query } }),
         ),
       ),
     part: (sessionId: string, environmentId: string, ref: string): Promise<Transcript.Part> =>

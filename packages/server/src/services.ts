@@ -35,6 +35,7 @@ import { Provider } from "@vibest/core/provider/provider"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { Search } from "@vibest/core/search"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
@@ -79,6 +80,7 @@ export const services = LayerNode.group([
   Files.node,
   Vcs.node,
   Transcript.node,
+  Search.node,
   Inbox.node,
   Subscriptions.node,
   Plugins.node,

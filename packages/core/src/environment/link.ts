@@ -42,6 +42,7 @@ import { Context, Data, Duration, type Effect, type PlatformError, Schema, type 
 import type { Headers, HttpClientRequest } from "effect/http"
 
 import type { IdentityUnreadable } from "../identity.ts"
+import type { Search } from "../search.ts"
 import type { InviteCode } from "./invite-code.ts"
 
 export * as Link from "./link.ts"
@@ -127,6 +128,7 @@ export interface Link {
     query: { readonly stopped?: boolean | undefined; readonly limit: number; readonly cursor?: string | undefined },
     caller: Caller,
   ) => Effect.Effect<SessionPage, Refused | SessionNotFound | ProjectNotFound | InvalidCursor>
+  readonly search: (query: string) => Effect.Effect<Search.Answer, Refused>
   readonly send: (
     sessionId: string,
     input: Session.SendInput,

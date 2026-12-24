@@ -16,6 +16,18 @@ export const handoffOf = (text: string) => {
   return at === -1 ? text : text.slice(at + TASK.length)
 }
 
+export const NO_TASK_YET =
+  "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
+
+const SYSTEM_END = `</vibest>${TASK}`
+
+export const askedIn = (text: string) => {
+  const at = text.indexOf(SYSTEM_END)
+  const asked = at === -1 ? text : text.slice(at + SYSTEM_END.length)
+
+  return asked.trim() === NO_TASK_YET ? "" : asked
+}
+
 export const INJECT_LIMIT = 16000
 const MEMORY_FILE = ProjectFolder.memoryIndex
 const MEMORY_LINE_LIMIT = 100

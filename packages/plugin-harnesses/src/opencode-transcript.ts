@@ -214,6 +214,17 @@ const read = Effect.fnUntraced(function* (conversation: string, from: number) {
   return transcript.messages
 })
 
+const changed = Effect.fnUntraced(function* (conversation: string) {
+  const sql = yield* SqlClient.SqlClient
+  const session = `ses_${conversation}`
+
+  const [row] = yield* sql<{ readonly at: number; readonly last: number | null }>`
+    SELECT time_updated AS at, (SELECT max(seq) FROM session_message WHERE session_id = ${session}) AS last
+    FROM session_v2 WHERE id = ${session}`
+
+  return row && `${row.at} ${row.last}`
+})
+
 export const opencodeStore: SqliteFile.Store = {
   harness: "opencode",
   file: ({ userHome }) =>
@@ -221,5 +232,6 @@ export const opencodeStore: SqliteFile.Store = {
       Config.withDefault(`${userHome}/.local/share`),
       Effect.map((data) => `${data}/opencode/opencode.db`),
     ),
+  changed,
   read,
 }

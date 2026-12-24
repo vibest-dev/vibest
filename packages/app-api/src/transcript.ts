@@ -89,7 +89,9 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
         ),
       }
 
-export const useTranscript = (sessionId: string, environmentId: string) => {
+const WHOLE_PAGE = 500
+
+export const useTranscript = (sessionId: string, environmentId: string, wanted?: string) => {
   const { api, live } = useApp()
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
@@ -124,20 +126,35 @@ export const useTranscript = (sessionId: string, environmentId: string) => {
     })
   }, [api, enqueue, environmentId, sessionId])
 
-  const loadOlder = useCallback(() => {
-    const before = current.current?.before
+  const readOlder = useCallback(
+    (limit?: number) => {
+      const before = current.current?.before
 
-    if (before === null || before === undefined || waiting.current.older) return
+      if (before === null || before === undefined || waiting.current.older) return
 
-    waiting.current.older = true
-    enqueue(async () => {
-      const page = await api.transcript(sessionId, environmentId, { before }).finally(() => {
-        waiting.current.older = false
+      waiting.current.older = true
+      enqueue(async () => {
+        const page = await api.transcript(sessionId, environmentId, { before, limit }).finally(() => {
+          waiting.current.older = false
+        })
+
+        if (current.current !== null) commit(withOlder(current.current, page))
       })
+    },
+    [api, enqueue, environmentId, sessionId],
+  )
 
-      if (current.current !== null) commit(withOlder(current.current, page))
-    })
-  }, [api, enqueue, environmentId, sessionId])
+  const loadOlder = useCallback(() => readOlder(), [readOlder])
+
+  const missing =
+    wanted !== undefined &&
+    transcript !== null &&
+    transcript.before !== null &&
+    !transcript.messages.some((m) => m.id === wanted)
+
+  useEffect(() => {
+    if (missing) readOlder(WHOLE_PAGE)
+  }, [missing, transcript, readOlder])
 
   const echo = useCallback((text: string) => {
     if (current.current !== null) commit({ ...current.current, echoes: [...current.current.echoes, text] })

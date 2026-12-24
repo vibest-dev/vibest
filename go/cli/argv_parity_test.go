@@ -137,6 +137,7 @@ var parityRoutes = []route{
 	answers(api.RouteSecretWriteFile, api.SecretFileWritten{Restored: 1}),
 	answers(api.RouteMcpAdd, api.McpServerInfo{Name: "fs", Type: api.McpServerInfoTypeLocal, Exposure: api.McpExposureModeSkill, Status: api.McpStatus{Connected: &api.McpStatusConnectedVariant{}}, ToolCount: 1}),
 	answers(api.RouteMcpDescribe, api.McpToolInfo{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}),
+	answers(api.RouteExperimentalSessionSearch, api.SessionSearchPage{Data: []api.SessionSearchHit{{EnvironmentID: localEnvironmentID, SessionId: "ses_1", Title: "t", ProjectId: "prj_1", ProjectDirectory: new("/repo"), MessageId: "c:0", SaidBy: api.SessionSearchHitSaidByUser, SaidAt: 1, Text: "disk full"}}, Unanswered: []api.SessionSearchUnanswered{}}),
 	answers(api.RouteMcpSearch, api.McpToolPage{Data: []api.McpToolInfo{{Server: "fs", Name: "read", Signature: "read(): unknown", InputSchema: map[string]json.RawMessage{}}}}),
 	answers(api.RouteMcpCall, api.McpCallResult{Content: []api.McpCallContent{{Text: &api.McpCallContentTextVariant{Text: "ok"}}}}),
 	answers(api.RouteExperimentalMcpRead, api.McpReadResourceResult{Uri: "u", Contents: []api.McpResourceContent{{Uri: "u", Text: new("ok")}}}),

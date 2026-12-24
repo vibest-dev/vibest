@@ -297,6 +297,8 @@ const make = Effect.gen(function* () {
               peer(caller),
             ),
           ),
+        search: (query) =>
+          call(withHeaders(client["server.session"]["experimental.session.search"]({ query: { query } }), peer())),
         send: (sessionId, input, caller) =>
           call(
             withHeaders(

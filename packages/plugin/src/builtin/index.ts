@@ -13,3 +13,5 @@ export type { EventDomain } from "./event.ts"
 export type { Hooks, Registration, Transform } from "./registration.ts"
 
 export type { Launch } from "./runtime.ts"
+
+export { paced } from "./paced.ts"

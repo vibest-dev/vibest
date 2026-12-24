@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AttentionRouteImport } from './routes/attention'
+import { Route as SearchRouteImport } from './routes/search'
 import { Route as AutomationIndexRouteImport } from './routes/automation.index'
 import { Route as AutomationAutomationIdRouteImport } from './routes/automation.$automationId'
 import { Route as PProjectIndexRouteImport } from './routes/p.$project.index'
@@ -27,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const AttentionRoute = AttentionRouteImport.update({
   id: '/attention',
   path: '/attention',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AutomationIndexRoute = AutomationIndexRouteImport.update({
@@ -69,6 +75,7 @@ const PProjectIssuesIssueIdRoute = PProjectIssuesIssueIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/attention': typeof AttentionRoute
+  '/search': typeof SearchRoute
   '/automation/$automationId': typeof AutomationAutomationIdRoute
   '/automation/': typeof AutomationIndexRoute
   '/p/$project/$tab': typeof PProjectTabRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/attention': typeof AttentionRoute
+  '/search': typeof SearchRoute
   '/automation/$automationId': typeof AutomationAutomationIdRoute
   '/automation': typeof AutomationIndexRoute
   '/p/$project/$tab': typeof PProjectTabRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/attention': typeof AttentionRoute
+  '/search': typeof SearchRoute
   '/automation/$automationId': typeof AutomationAutomationIdRoute
   '/automation/': typeof AutomationIndexRoute
   '/p/$project/$tab': typeof PProjectTabRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/attention'
+    | '/search'
     | '/automation/$automationId'
     | '/automation/'
     | '/p/$project/$tab'
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/attention'
+    | '/search'
     | '/automation/$automationId'
     | '/automation'
     | '/p/$project/$tab'
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/attention'
+    | '/search'
     | '/automation/$automationId'
     | '/automation/'
     | '/p/$project/$tab'
@@ -139,6 +151,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AttentionRoute: typeof AttentionRoute
+  SearchRoute: typeof SearchRoute
   AutomationAutomationIdRoute: typeof AutomationAutomationIdRoute
   AutomationIndexRoute: typeof AutomationIndexRoute
   PProjectTabRoute: typeof PProjectTabRoute
@@ -162,6 +175,13 @@ declare module '@tanstack/react-router' {
       path: '/attention'
       fullPath: '/attention'
       preLoaderRoute: typeof AttentionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/automation/': {
@@ -219,6 +239,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AttentionRoute: AttentionRoute,
+  SearchRoute: SearchRoute,
   AutomationAutomationIdRoute: AutomationAutomationIdRoute,
   AutomationIndexRoute: AutomationIndexRoute,
   PProjectTabRoute: PProjectTabRoute,

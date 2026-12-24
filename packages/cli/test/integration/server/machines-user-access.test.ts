@@ -3,13 +3,30 @@ import { inboxOf, peerRow, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { cliHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
+import { PI } from "@vibest/core/fakes/harnesses"
 import { newSessionId, newUuid } from "@vibest/core/fakes/ids"
+import { until } from "@vibest/core/fakes/observe"
+import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
+import { Transcript as T } from "@vibest/schema/transcript"
 import { Clock, Effect } from "effect"
+
+const HEARD: HarnessDefinition = {
+  ...PI,
+  transcript: ({ harnessSessionId }) =>
+    Effect.succeed([
+      {
+        id: T.refAt(harnessSessionId, 0),
+        role: "user",
+        metadata: { harness: "pi", time: 1 },
+        parts: [{ type: "text", text: "It says ENOSPC" }],
+      },
+    ]),
+}
 
 describe("the user on A and sessions created on B", () => {
   it.effect(
@@ -111,6 +128,45 @@ describe("the user on A and sessions created on B", () => {
 
       assert.include(ids, localOnB)
       assert.notInclude(ids, otherPeers)
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("the user on A finds what was said on B, but not in a session another environment started there", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines({ b: { harnesses: [HEARD] } })
+      const now = yield* Clock.currentTimeMillis
+
+      const spoken = (name: string, start: Parameters<typeof b.db.session.insertSession>[2]) =>
+        Effect.gen(function* () {
+          const id = SessionId.make(newSessionId())
+          yield* b.db.session.insertSession(peerRow(id, { name, createdAt: now, lastActiveAt: now }), b.project, start)
+          yield* b.db.session.startProcess(id, { harness: "pi", runtime: "herdr" })
+          yield* b.db.session.noteConversation(id, name)
+
+          return id
+        })
+
+      const others = yield* spoken("from-another-a", {
+        origin: { environmentId: Environment.Id.make(newUuid()), projectId: b.project },
+      })
+
+      const localOnB = yield* spoken("local-on-b", { cwd: b.directory })
+      const search = { query: { query: "enospc" } }
+
+      const onB = yield* until(
+        b.cli(b.raw["server.session"]["experimental.session.search"](search)),
+        ({ data }) => data.length === 2,
+      )
+
+      assert.sameMembers(
+        onB.data.map((hit) => hit.sessionId),
+        [others, localOnB],
+      )
+      const onA = yield* a.cli(a.raw["server.session"]["experimental.session.search"](search))
+      assert.deepStrictEqual(
+        onA.data.map((hit) => hit.sessionId),
+        [localOnB],
+      )
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
