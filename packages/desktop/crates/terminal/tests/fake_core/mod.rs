@@ -3,7 +3,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc;
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -14,6 +14,8 @@ pub type Frame = (u32, u8, Vec<u8>);
 pub struct FakeCore {
     socket: UnixStream,
     frames: mpsc::Receiver<Frame>,
+    /// Set once hello is answered; frames come after that.
+    greeted: Arc<OnceLock<()>>,
 }
 
 impl FakeCore {
@@ -26,6 +28,8 @@ impl FakeCore {
         let (sender, frames) = mpsc::channel();
         let mut writer = socket.try_clone().unwrap();
         let mut reader = BufReader::new(socket.try_clone().unwrap());
+        let greeted = Arc::new(OnceLock::new());
+        let answered = greeted.clone();
         std::thread::spawn(move || {
             let mut line = String::new();
             reader.read_line(&mut line).unwrap();
@@ -38,6 +42,7 @@ impl FakeCore {
                 json!({"jsonrpc": "2.0", "id": request["id"], "result": hello})
             )
             .unwrap();
+            answered.set(()).unwrap();
             while let Some((channel, kind, payload)) = hc::read_frame(&mut reader) {
                 if channel != 0 {
                     sender.send((channel, kind, payload)).ok();
@@ -54,11 +59,16 @@ impl FakeCore {
                     .ok();
             }
         });
-        FakeCore { socket, frames }
+        FakeCore {
+            socket,
+            frames,
+            greeted,
+        }
     }
 
     #[allow(dead_code, reason = "not every test lets the program write")]
     pub fn send(&self, channel: u32, kind: u8, payload: &[u8]) {
+        self.greeted.wait();
         (&self.socket).write_all(&hc::encode(channel, kind, payload)).unwrap();
     }
 

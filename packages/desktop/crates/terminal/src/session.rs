@@ -249,7 +249,7 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(place: Place, cores: Cores, look: Look, wake: Wake) -> std::io::Result<Self> {
-        Self::start(place, cores, look, wake, Connection::Apart)
+        Self::start(place, cores, look, wake, Connection::Lost(Instant::now()))
     }
 
     /// A terminal without a core, whose program wrote this and takes no input.
