@@ -126,6 +126,7 @@ fn changes_row(work: &WorkContext, p: &Palette) -> El {
     let label = changes_label(work.totals.files);
     detail_row("changes", &icons::GIT_COMPARE, &label, counts, p)
         .hover(p.hover)
+        .focusable(true)
         .on_press(|app: &mut App| app[&STORE].show_changes())
 }
 
@@ -174,10 +175,12 @@ fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
         FocusTarget::Session(session) => Some(session.clone()),
         FocusTarget::Issues => None,
     };
-    card.hover_fill(p.hover).on_press(move |app: &mut App| match &session {
-        Some(session) => open_session(app, session),
-        None => app[&STORE].show_tab(PanelTab::Issues),
-    })
+    card.hover_fill(p.hover)
+        .focusable(true)
+        .on_press(move |app: &mut App| match &session {
+            Some(session) => open_session(app, session),
+            None => app[&STORE].show_tab(PanelTab::Issues),
+        })
 }
 
 /// The cards under a heading, which goes with the last one.
@@ -200,6 +203,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
             .center_y()
             .hover_group()
             .child(text(label).font(META).color(p.dim).group_color(p.foreground))
+            .focusable(true)
             .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
     };
     let agents = (working > 0).then(|| jump("overview-agents", format!("{working} working"), PanelTab::Agents));

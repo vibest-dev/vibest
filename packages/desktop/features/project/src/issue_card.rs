@@ -151,6 +151,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
     match row_of.opens().as_ref().and_then(opens).filter(|_| edited.is_none()) {
         Some(target) => card
             .hover_fill(if is_board { p.selected } else { p.hover })
+            .focusable(true)
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
         // Nothing to click, so it does not look like it; its menu still opens.
         None => card.label(issue.title.as_str()),
@@ -217,6 +218,7 @@ fn chip(name: String, chip: &IssueChip, current: usize, p: &Palette) -> El {
         Some(target) => link
             .label(chip.name.as_str())
             .hover_fill(p.selected)
+            .focusable(true)
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, &target, tx)),
         // A click on it is not one on the card.
         None => link.on_background_press(|_: &mut App| {}),
