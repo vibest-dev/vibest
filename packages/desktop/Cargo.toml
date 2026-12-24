@@ -30,6 +30,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c1
 ] }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The rules both clients share. They stay in the present client's folder until it goes.
 vibest-api = { path = "../../apps/vibest-desktop/crates/api" }
