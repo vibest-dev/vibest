@@ -70,6 +70,7 @@ pub fn bar(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
         .on_press(commit)
         .build(k);
     let bar = col()
+        .key("commit-bar")
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .px(EDGE)

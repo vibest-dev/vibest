@@ -60,7 +60,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let open = page.open();
     let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
         let hint = text("Select a file to see its changes").font(META).color(p.dim);
-        return part().child(note(hint));
+        return part().child(note(hint).key("diff-hint"));
     };
     let state = match file.status {
         FileStatus::Added => "Added",
@@ -81,6 +81,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(open))
         .on_press(|app: &mut App| with_page(app, |page, _| page.toggle_seen()));
     let header = row()
+        .key("diff-header")
         .w_full()
         .h(ROW)
         .px(EDGE + CONTROL_INSET_X)
@@ -103,8 +104,8 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let diff = comments::on_lines(diff, k).build(app, k);
     part()
         .child(header)
-        .child(col().w_full().grow(1.0).shrink().min_h(0.0).child(diff))
-        .children(words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full().key("diff-note"))))
+        .child(part().key("diff-lines").child(diff))
+        .children(words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full()).key("diff-note")))
 }
 
 fn part() -> El {
