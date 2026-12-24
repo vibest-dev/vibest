@@ -3,7 +3,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::mpsc;
+use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -14,6 +14,8 @@ pub type Frame = (u32, u8, Vec<u8>);
 pub struct FakeCore {
     socket: UnixStream,
     frames: mpsc::Receiver<Frame>,
+    /// Set once the first call is answered: before that the client knows no channel.
+    answered: Arc<OnceLock<()>>,
 }
 
 impl FakeCore {
@@ -26,6 +28,8 @@ impl FakeCore {
         let (sender, frames) = mpsc::channel();
         let mut writer = socket.try_clone().unwrap();
         let mut reader = BufReader::new(socket.try_clone().unwrap());
+        let answered = Arc::new(OnceLock::new());
+        let first = answered.clone();
         std::thread::spawn(move || {
             let mut line = String::new();
             reader.read_line(&mut line).unwrap();
@@ -52,13 +56,19 @@ impl FakeCore {
                 writer
                     .write_all(&hc::encode(0, hc::DATA, reply.to_string().as_bytes()))
                     .ok();
+                first.set(()).ok();
             }
         });
-        FakeCore { socket, frames }
+        FakeCore {
+            socket,
+            frames,
+            answered,
+        }
     }
 
     #[allow(dead_code, reason = "not every test lets the program write")]
     pub fn send(&self, channel: u32, kind: u8, payload: &[u8]) {
+        self.answered.wait();
         (&self.socket).write_all(&hc::encode(channel, kind, payload)).unwrap();
     }
 
