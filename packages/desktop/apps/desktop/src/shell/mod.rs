@@ -5,14 +5,13 @@
 
 mod banner;
 mod commands;
-mod menu_bar;
 mod place;
 mod view;
 mod widths;
 
 use std::sync::Arc;
 
-use rune::{AppHandle, CloseResponse, ColorScheme, Tx};
+use rune::{CloseResponse, ColorScheme, Tx};
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
@@ -27,7 +26,6 @@ pub use view::view;
 
 /// What belongs to the window and is not drawn.
 struct Frame {
-    window: AppHandle<App>,
     /// Starts vibest on this computer.
     start_vibest: Arc<dyn Fn() + Send + Sync>,
     /// Writes state.json; None while a fixture is played.
@@ -39,8 +37,6 @@ struct Frame {
     /// The versions of the store and of the person's files that the window last followed.
     store: u64,
     files: Option<u64>,
-    /// Which items of the menu bar can run.
-    can_run: Vec<bool>,
 }
 
 static FRAME: Slot<Frame> = Slot::new();
@@ -53,7 +49,6 @@ pub fn register(app: &mut Builder) {
 /// The window with all that is in it, not yet opened.
 pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     let place = started.place.clone();
-    let handle = window.handle();
     let window = match &place {
         Some(place) => window.window_placement(place::restored(place)),
         None => window.centered(),
@@ -66,7 +61,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             app.put(
                 &FRAME,
                 Frame {
-                    window: handle,
                     start_vibest: started.start_vibest,
                     keeper: started.keeper,
                     is_first: place.is_none(),
@@ -74,7 +68,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                     has_moved: false,
                     store: app.version(&STORE),
                     files: None,
-                    can_run: vec![],
                 },
             );
             app
@@ -109,7 +102,6 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
     }
     let is_new = follow_files(app, tx);
-    menu_bar::follow(app, is_new);
     keep(app);
     has_news || is_new
 }

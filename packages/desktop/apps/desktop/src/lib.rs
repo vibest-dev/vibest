@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod fonts;
+mod menu_bar;
 mod shell;
 
 use std::path::Path;
@@ -16,8 +17,8 @@ use vibest_ui::{look, stories};
 const TITLEBAR: f32 = 52.0;
 const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
 
-/// What the application is put together from.
-const PARTS: &[fn(&mut Builder)] = &[vibest_ui::register, shell::register];
+/// Every part of the app, in the order in which a list shows their commands.
+const PARTS: &[fn(&mut Builder)] = &[vibest_ui::register, shell::register, menu_bar::register];
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
 pub fn run() {
@@ -37,7 +38,7 @@ pub fn run() {
             eprintln!("vibest-desktop: {problem}");
             std::process::exit(2);
         });
-    shell::open(window, started)
+    let window = shell::open(window, started)
         .gpu_backend(GpuBackend::Metal)
         .lazy_pua_fonts(fonts::SYMBOLS)
         .titlebar(Titlebar::new(TITLEBAR))
@@ -47,8 +48,9 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .keep_running()
-        .run();
+        .keep_running();
+    menu_bar::attach(window.handle());
+    window.run();
 }
 
 /// The state fixture to play instead of a vibestd: `--fixture packages/state/fixtures/focus.json`.
@@ -70,12 +72,9 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
             None => shell::view(app, cx),
         };
-        let window = col()
-            .w_full()
-            .h_full()
+        app.listen(col().w_full().h_full())
             .child(page)
             .children(over)
-            .children(app.layers(cx));
-        app.listen(window)
+            .children(app.layers(cx))
     })
 }
