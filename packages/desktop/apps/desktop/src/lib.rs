@@ -6,10 +6,11 @@ mod fonts;
 mod menu_bar;
 mod window;
 
-use rune::tok::{self, type_};
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col, text};
+use rune_kit::KitCx as _;
 use serde_json::Value;
 use vibest_kernel::{App, Builder, Slot};
+use vibest_ui::{look, stories, style};
 
 const WINDOW: (f32, f32) = (1200.0, 760.0);
 const TITLEBAR: f32 = 52.0;
@@ -20,10 +21,12 @@ const PARTS: &[fn(&mut Builder)] = &[
     |app| {
         app.slot(&FIXTURE);
     },
+    vibest_ui::register,
     menu_bar::register,
     window::register,
 ];
 
+/// The state fixture that is played instead of a vibestd.
 static FIXTURE: Slot<Option<Value>> = Slot::new();
 
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
@@ -38,6 +41,7 @@ pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
+        scenes: stories::STORIES,
         setup: Some(App::start),
         poll: Some(App::poll),
         ..AppSpec::without_init("Vibest", WINDOW, view)
@@ -75,18 +79,31 @@ fn fixture(args: &[String]) -> Result<Option<Value>, String> {
 }
 
 fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let theme = tok::theme(cx.system_dark());
+    look::wear(app, cx, |cx| {
+        let k = cx.kit();
+        let mut over = vec![];
+        let page = match stories::shown(app) {
+            Some(story) => story(app, cx, &mut over),
+            None => page(app, cx),
+        };
+        app.listen(col().w_full().h_full())
+            .fill(k.c.bg_base)
+            .child(page)
+            .children(over)
+            .children(app.layers(cx))
+    })
+}
+
+fn page(app: &App, cx: &mut Cx<App>) -> El {
     let played = app[&FIXTURE]
         .as_ref()
         .and_then(|fixture| fixture["description"].as_str());
-    let page = col().w_full().h_full().center().fill(theme.bg).child(
-        text(played.unwrap_or("Vibest"))
-            .max_w(480.0)
-            .wrap()
-            .font(type_::BODY)
-            .color(theme.text),
-    );
-    app.listen(page).children(app.layers(cx))
+    let words = text(played.unwrap_or("Vibest"))
+        .max_w(480.0)
+        .wrap()
+        .font(style::BODY)
+        .color(cx.kit().c.text_base);
+    col().w_full().h_full().center().child(words)
 }
 
 #[cfg(test)]

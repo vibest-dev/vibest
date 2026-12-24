@@ -1,3 +1,32 @@
 //! The design system: colours, text styles, motion and the parts the features draw with.
+//!
+//! Controls are Rune's kit, which [`look`] draws in our colours and sizes: `Button`, `TextInput`, `Select`, `Switch`,
+//! `Menu`, `scroll_bar` and the others. What is here is what the kit does not have.
 
 #![forbid(unsafe_code)]
+
+pub mod dialog;
+pub mod feedback;
+pub mod icons;
+pub mod look;
+pub mod messages;
+pub mod motion;
+pub mod parts;
+pub mod stories;
+pub mod style;
+pub mod theme;
+
+use vibest_kernel::{Builder, Layer};
+
+/// Adds the look, the questions and the messages to the app.
+pub fn register(app: &mut Builder) {
+    app.slot(&look::LOOK)
+        .slot(&dialog::ASKED)
+        .slot(&messages::MESSAGES)
+        .slot(&feedback::COPIED)
+        .slot(&stories::SHOWN)
+        .layer(Layer::Dialog, dialog::draw)
+        .layer(Layer::Message, messages::draw)
+        .on_poll(messages::poll)
+        .on_poll(feedback::poll);
+}

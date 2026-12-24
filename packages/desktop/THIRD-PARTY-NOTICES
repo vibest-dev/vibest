@@ -15,6 +15,7 @@ Rune: MIT
 herdr-app: Apache License 2.0
   https://github.com/herdrdev/herdr-app at 3178841720b12451d9a09e21ec2a09a6b5279776
   Files of the terminal. Each one names its source and says what vibest changed at its top. herdr-app has no NOTICE file.
+  Some of crates/ui's icons and themes, which are listed in its assets/icons/LICENSES.md and assets/themes/LICENSES.md.
 
 The fonts have their notices beside them, in apps/desktop/assets/fonts.
 
