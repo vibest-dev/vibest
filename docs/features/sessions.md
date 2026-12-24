@@ -58,7 +58,7 @@ shows its reply. By default, the session that started the subagent hears about a
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
-first-line summary of its reply, or of its error when it left no reply, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
+first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
 (by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is

@@ -211,7 +211,7 @@ describe.concurrent("Session", () => {
         { id, harness: "claude", process: started.process?.id },
         JSON.stringify({
           type: "execution.end",
-          reply: "",
+          reply: "I start with the first page.",
           failure: "usage limit reached",
           rateLimits: [
             { kind: "five_hour", percentUsed: 100, resetsAt: "2099-01-01T00:00:00Z" },
