@@ -2,7 +2,7 @@
 //! project grouping, agent cards, the Overview focus, project marks and harness lists, and the logic behind each page,
 //! a module for each file there. Wire values are the generated `vibest_api::types`. packages/state/fixtures/*.json and
 //! fixtures/logic/*.json, computed by the TypeScript code, are its tests (tests/fixtures.rs, tests/logic): both
-//! implementations must give the same answers. Only [`chat`] and [`transcript`] are this client's own.
+//! implementations must give the same answers. Only [`chat`], [`controls`] and [`transcript`] are this client's own.
 //!
 //! Not ported, as only herdr-app uses them: the published view strings (`published`, `viewOf`, `placed`, `kindsOf`),
 //! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
@@ -13,6 +13,7 @@ pub mod branch;
 pub mod changes;
 pub mod chat;
 pub mod confirm_text;
+pub mod controls;
 mod cron_text;
 pub mod file_meta;
 pub mod focus;

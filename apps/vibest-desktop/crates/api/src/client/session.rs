@@ -109,6 +109,40 @@ impl Client {
         self.json(Method::DELETE, path, target, None).await
     }
 
+    /// `experimental.session.chat`: what the agent runs with, what the chat can change of it, and what became of the
+    /// changes asked.
+    pub async fn session_chat(&self, target: &Target, session_id: &str) -> Result<SessionChat, Error> {
+        self.get(format!("/api/experimental/session/{}/chat", encode(session_id)), target)
+            .await
+    }
+
+    /// `experimental.session.control`: changes the agent's model or effort, or gives it a command of the chat.
+    pub async fn session_control(
+        &self,
+        target: &Target,
+        session_id: &str,
+        control: &SessionChatControl,
+    ) -> Result<SessionChatAsked, Error> {
+        let path = format!("/api/experimental/session/{}/chat", encode(session_id));
+        self.post(path, target, Some(control)).await
+    }
+
+    /// `harness.models`: the models a harness can run, of one provider when it is named.
+    pub async fn harness_models(
+        &self,
+        target: &Target,
+        harness: &str,
+        provider: Option<&str>,
+    ) -> Result<Vec<HarnessModel>, Error> {
+        let path = format!("/api/harness/{}/model", encode(harness));
+        let path = match provider {
+            Some(provider) => format!("{path}?provider={}", encode(provider)),
+            None => path,
+        };
+        let page: HarnessModelPage = self.get(path, target).await?;
+        Ok(page.data)
+    }
+
     /// `experimental.session.requests`: what the agent asks and waits for, the first one first.
     pub async fn session_requests(&self, target: &Target, session_id: &str) -> Result<SessionRequests, Error> {
         self.get(

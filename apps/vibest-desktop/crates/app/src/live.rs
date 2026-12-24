@@ -39,6 +39,7 @@ pub struct Heard {
     pub transcript: u64,
     pub queue: u64,
     pub requests: u64,
+    pub chat: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -351,6 +352,10 @@ impl Live {
             }
             Event::SessionRequestChanged(e) => {
                 self.hear(&e.environment_id, &e.data.session_id).requests += 1;
+                true
+            }
+            Event::SessionChatChanged(e) => {
+                self.hear(&e.environment_id, &e.data.session_id).chat += 1;
                 true
             }
             Event::SessionInboxEnqueued(e) => {

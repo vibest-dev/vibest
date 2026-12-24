@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use gpui_kit::{Context, EventEmitter, Task};
 use vibest_api::types::{
-    SessionAck, SessionQueuedMessage, SessionRequest, SessionRequestAnswer, SessionSendInput, SessionSendInputDelivery,
-    SessionSendInputFilesItem, SessionTranscript, SessionTranscriptAnswer, SessionTranscriptLivePartsItem,
-    SessionTranscriptTurn, VibestUiMessage,
+    HarnessModel, SessionAck, SessionChat, SessionChatAsked, SessionChatControl, SessionQueuedMessage, SessionRequest,
+    SessionRequestAnswer, SessionSendInput, SessionSendInputDelivery, SessionSendInputFilesItem, SessionTranscript,
+    SessionTranscriptAnswer, SessionTranscriptLivePartsItem, SessionTranscriptTurn, VibestUiMessage,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::chat::{Chat, Item, Message, Outcome, Sender, Turn, TurnResult};
@@ -53,6 +53,12 @@ pub struct Conversation {
     sent: usize,
     /// What the agent asks and waits for, the first one first.
     requests: Vec<SessionRequest>,
+    /// The session's harness and provider, whose models the agent can change to.
+    harness: String,
+    provider: Option<String>,
+    /// What the agent runs with and what the chat can change of it; None until it was read.
+    agent: Option<SessionChat>,
+    models: Vec<HarnessModel>,
     chat: Chat,
 }
 
@@ -92,6 +98,11 @@ impl Conversation {
         snapshot: &Snapshot,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mut sessions = snapshot.state.sessions.iter();
+        let session = sessions.find(|s| s.environment_id() == environment_id && s.id() == session_id);
+        let (harness, provider) = session.map_or((String::new(), None), |s| {
+            (s.session.harness.clone(), s.session.provider.clone())
+        });
         let mut conversation = Self {
             client,
             environment_id: environment_id.into(),
@@ -113,6 +124,10 @@ impl Conversation {
             echoes: vec![],
             sent: 0,
             requests: vec![],
+            harness,
+            provider,
+            agent: None,
+            models: vec![],
             chat: Chat::default(),
         };
         conversation.heard = conversation.heard_in(snapshot);
@@ -150,6 +165,9 @@ impl Conversation {
         if again || heard.requests != was.requests {
             self.read_requests(cx);
         }
+        if again || heard.chat != was.chat {
+            self.read_agent(cx);
+        }
         if again && self.following.is_some() {
             self.follow(cx);
         }
@@ -164,6 +182,35 @@ impl Conversation {
             };
             let _ = this.update(cx, |this, cx| {
                 this.requests = requests.data;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Reads what the agent runs with, and the models it can change to once vibestd says that it can.
+    fn read_agent(&mut self, cx: &mut Context<Self>) {
+        let (client, target, session_id) = self.target();
+        let harness = self
+            .models
+            .is_empty()
+            .then(|| (self.harness.clone(), self.provider.clone()));
+        cx.spawn(async move |this, cx| {
+            let Ok(agent) = client.session_chat(&target, &session_id).await else {
+                return;
+            };
+            let models = match (harness, &agent.changes) {
+                (Some((harness, provider)), Some(_)) => {
+                    let models = client.harness_models(&target, &harness, provider.as_deref()).await;
+                    models.ok()
+                }
+                _ => None,
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.agent = Some(agent);
+                if let Some(models) = models {
+                    this.models = models;
+                }
                 cx.notify();
             });
         })
@@ -356,6 +403,7 @@ impl Conversation {
         if readable {
             self.read_queue(cx);
             self.read_requests(cx);
+            self.read_agent(cx);
         }
     }
 
@@ -412,6 +460,18 @@ impl Conversation {
 
     pub fn requests(&self) -> &[SessionRequest] {
         &self.requests
+    }
+
+    pub fn agent(&self) -> Option<&SessionChat> {
+        self.agent.as_ref()
+    }
+
+    pub fn models(&self) -> &[HarnessModel] {
+        &self.models
+    }
+
+    pub fn harness(&self) -> &str {
+        &self.harness
     }
 
     /// Whether its first page came in.
@@ -508,6 +568,26 @@ impl Conversation {
             }
         })
         .detach();
+    }
+
+    /// Changes the agent's model or effort, or gives it a command of the chat. It waits until the agent says what became
+    /// of it, which is read again with the rest of what the agent runs with.
+    pub fn control(
+        &mut self,
+        control: SessionChatControl,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<SessionChatAsked, Error>> {
+        let (client, target, session_id) = self.target();
+        cx.spawn(async move |this, cx| {
+            let asked = client.session_control(&target, &session_id, &control).await?;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(agent) = &mut this.agent {
+                    agent.controls.push(asked.clone());
+                }
+                cx.notify();
+            });
+            Ok::<_, Error>(asked)
+        })
     }
 
     /// Answers what the agent asks. When vibestd does not take the answer, what is still open is read again.
