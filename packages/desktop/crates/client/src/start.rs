@@ -8,6 +8,7 @@ use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -115,12 +116,15 @@ fn read(fixture: &Path) -> Result<Value, String> {
     Ok(fixture)
 }
 
-/// Runs a line in the person's shell, or says what it wrote last.
-fn shell(line: &str) -> Result<(), String> {
+/// Runs a line in the person's shell and answers what it wrote as errors; when it fails, the end of that.
+fn shell(line: &str) -> Result<String, String> {
     let var = |name| std::env::var(name).unwrap_or_default();
     let shell = Some(var("SHELL")).filter(|shell| !shell.is_empty());
     // A file, for a pipe would stay open as long as a server that the line starts.
-    let said = std::env::temp_dir().join(format!("vibest-desktop-{}.log", std::process::id()));
+    // One for each line: starting vibest and looking for herdr-core can run at the same time.
+    static LINES: AtomicU32 = AtomicU32::new(0);
+    let line_number = LINES.fetch_add(1, Ordering::Relaxed);
+    let said = std::env::temp_dir().join(format!("vibest-desktop-{}-{line_number}.log", std::process::id()));
     let log = File::create(&said).map_err(|error| error.to_string())?;
     // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
     let status = Command::new(shell.as_deref().unwrap_or("/bin/sh"))
@@ -134,7 +138,7 @@ fn shell(line: &str) -> Result<(), String> {
     let wrote = std::fs::read_to_string(&said).unwrap_or_default();
     std::fs::remove_file(said).ok();
     if status.map_err(|error| error.to_string())?.success() {
-        return Ok(());
+        return Ok(wrote);
     }
     let wrote: Vec<&str> = wrote.lines().filter(|line| !line.trim().is_empty()).collect();
     Err(wrote[wrote.len().saturating_sub(3)..].join("\n"))
