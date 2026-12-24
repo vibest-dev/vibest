@@ -43155,7 +43155,7 @@
               }
             ]
           },
-          "base": {
+          "worktreeBase": {
             "anyOf": [
               {
                 "type": "string",
