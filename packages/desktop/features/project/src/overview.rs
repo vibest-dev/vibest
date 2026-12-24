@@ -7,7 +7,7 @@
 use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
 use rune_kit::KitCx as _;
 use vibest_client::checkout::Checkout;
-use vibest_client::store::{ProjectData, STORE, Store};
+use vibest_client::store::{ProjectData, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind, waits_for_you};
