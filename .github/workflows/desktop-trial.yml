@@ -1,0 +1,119 @@
+name: Desktop trial
+
+# A trial build of the desktop client (apps/vibest-desktop) for an Apple silicon Mac: Vibest.app in release mode, signed
+# ad hoc, and the sample conversations, as one artifact. It lives on trial/all-2026-12-24 only and is never merged. It
+# does not wait for ci.yml. The steps up to the build are those of ci.yml's desktop job.
+on:
+  push:
+    branches: [trial/all-2026-12-24]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-trial
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      ZIG_VERSION: 0.16.0
+    defaults:
+      run:
+        working-directory: apps/vibest-desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      # Zig's own downloads fail now and then here. This is the zig command of crates/ghostty-sys/build.rs; what it could
+      # not get, curl gets.
+      - name: Fetch Zig's packages
+        run: |
+          cd vendor/ghostty
+          log=$RUNNER_TEMP/zig.log
+          for i in 1 2 3 4 5 6 7 8; do
+            if zig build -Demit-lib-vt -Demit-xcframework=false -Doptimize=ReleaseFast -Dtarget=aarch64-macos \
+              --prefix "$RUNNER_TEMP/zig-out" --cache-dir "$RUNNER_TEMP/zig-cache" > "$log" 2>&1; then
+              echo "Zig has everything after $i"
+              exit 0
+            fi
+            { grep -Eo 'https://[^" ]+' "$log" || true; } | sort -u | while read -r url; do
+              echo "curl: $url"
+              file=$RUNNER_TEMP/$(basename "$url")
+              curl -fsSL --retry 3 -o "$file" "$url" && zig fetch "$file" || true
+            done
+          done
+          cat "$log"
+          exit 1
+      - name: Metal compiler
+        run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: cargo build --locked --release --bin vibest-desktop
+      - name: Vibest.app
+        run: |
+          app=$RUNNER_TEMP/vibest-trial/Vibest.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp target/release/vibest-desktop "$app/Contents/MacOS/"
+          cp crates/app/assets/vibest-icon.icns THIRD-PARTY-NOTICES "$app/Contents/Resources/"
+          cp fixtures/chat.json "$RUNNER_TEMP/vibest-trial/"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Vibest</string>
+            <key>CFBundleDisplayName</key><string>Vibest</string>
+            <key>CFBundleIdentifier</key><string>dev.vibest.desktop.trial.all</string>
+            <key>CFBundleExecutable</key><string>vibest-desktop</string>
+            <key>CFBundleIconFile</key><string>vibest-icon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>0.0.0</string>
+            <key>CFBundleVersion</key><string>$GITHUB_RUN_NUMBER</string>
+            <key>LSMinimumSystemVersion</key><string>26.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          echo "== codesign -dv"
+          codesign -dv "$app" 2>&1
+          echo "== lipo -archs"
+          lipo -archs "$app/Contents/MacOS/vibest-desktop"
+          echo "== built for, linked with"
+          vtool -show-build "$app/Contents/MacOS/vibest-desktop"
+          otool -L "$app/Contents/MacOS/vibest-desktop"
+          COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/vibest-trial.tar.gz" -C "$RUNNER_TEMP" vibest-trial
+          ls -l "$RUNNER_TEMP/vibest-trial.tar.gz"
+      # As a person opens it: unpacked, by the Finder's rules, first with the sample conversations and then without. No
+      # vibestd runs here: the window says so.
+      - name: It opens
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "$RUNNER_TEMP/vibest-trial.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked/vibest-trial"
+          opens() {
+            open -n Vibest.app "$@"
+            sleep 10
+            pid=$(pgrep -x vibest-desktop) || { echo "It ended within 10 seconds"; exit 1; }
+            echo "Still running after 10 seconds: $(ps -ww -o command= -p "$pid")"
+            kill "$pid"
+            sleep 2
+          }
+          opens --args --fixture "$PWD/chat.json"
+          opens
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vibest-desktop-trial
+          path: ${{ runner.temp }}/vibest-trial.tar.gz
+          if-no-files-found: error
+          retention-days: 14
