@@ -316,13 +316,13 @@ impl Live {
 
     /// Reads what is used of a machine's limits, beside its lists: a vibestd that cannot say it shows the rest. False,
     /// as nothing has changed yet.
-    fn read_usage(&mut self, environment_id: &str, tasks: &mut Tasks) -> bool {
+    fn read_usage(&mut self, environment_id: &str, wait: Duration, tasks: &mut Tasks) -> bool {
         if !self.usage_reads.insert(environment_id.into()) {
             return false;
         }
         let (client, environment_id) = (self.client.clone(), environment_id.to_string());
         tasks.spawn(async move {
-            tokio::time::sleep(USAGE_WAIT).await;
+            tokio::time::sleep(wait).await;
             let usage = client.usage_list(&Target::environment(&environment_id)).await;
             Done::Usage(environment_id, usage)
         });
@@ -358,7 +358,7 @@ impl Live {
                         }
                     }
                     List::Sessions => {
-                        self.read_usage(&environment_id, tasks);
+                        self.read_usage(&environment_id, Duration::ZERO, tasks);
                     }
                     _ => {}
                 }
@@ -420,10 +420,10 @@ impl Live {
                 }
                 false
             }
-            Event::SessionExecutionCompleted(e) => self.read_usage(&e.environment_id, tasks),
-            Event::SessionExecutionFailed(e) => self.read_usage(&e.environment_id, tasks),
-            Event::SessionExecutionInterrupted(e) => self.read_usage(&e.environment_id, tasks),
-            Event::SessionExecutionUnresolved(e) => self.read_usage(&e.environment_id, tasks),
+            Event::SessionExecutionCompleted(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
+            Event::SessionExecutionFailed(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
+            Event::SessionExecutionInterrupted(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
+            Event::SessionExecutionUnresolved(e) => self.read_usage(&e.environment_id, USAGE_WAIT, tasks),
             Event::AttentionUpdated(e) => {
                 let item = &e.data.attention;
                 let Some(list) = self.snapshot.attention.get_mut(e.environment_id.as_str()) else {
