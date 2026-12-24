@@ -1,0 +1,1089 @@
+{
+  "description": "Conversations for the chat view, with every kind of message, step and request, in the form vibestd answers: experimental.session.transcript as transcript, experimental.session.queue as queue, experimental.session.requests as requests, the last item of experimental.session.live as live. Played with --fixture and by crates/app/tests/ui/chat.rs.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000001FixtureFixture",
+            "directory": "/work/atlas",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/atlas",
+                "identity": "h/atlas"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Drag the split",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "runtime": "hc",
+            "directory": "/work/atlas",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Review the split",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work/atlas",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799999880000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Check the release",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work/atlas",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "New session",
+            "agent": "general",
+            "harness": "grok",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work/atlas",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799999760000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Rename the setting",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work/atlas",
+            "terminal": null,
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799999700000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "status": "error",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "status": "blocked",
+            "git": null
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "claude",
+            "binary": "claude",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          },
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          },
+          {
+            "harnessId": "grok",
+            "binary": "grok",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ],
+        "localKind": "mac-studio"
+      }
+    }
+  ],
+  "issues": {},
+  "attention": {},
+  "chats": {
+    "00000000-0000-4000-8000-000000000001": {
+      "ses_000000000001FixtureFixture": {
+        "transcript": {
+          "messages": [
+            {
+              "id": "m1",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799997960000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "Let a drag on the gap between two panes change their sizes.\n\nKeep every pane at least 120 points wide."
+                }
+              ]
+            },
+            {
+              "id": "a1-1",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799997960000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "reasoning",
+                  "text": "A drag gives a place in the tab. The layout knows which two shares meet there, so it can move the border between them and leave the others alone.",
+                  "providerMetadata": {
+                    "vibest": {
+                      "ref": "r1",
+                      "size": 145
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "I'll look at how the layout keeps its shares first."
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "read",
+                  "toolCallId": "s1",
+                  "input": {
+                    "path": "crates/state/src/split_layout.rs"
+                  },
+                  "state": "output-available",
+                  "output": "pub struct SplitLayout {\n    root: Node,\n    used: Vec<String>,\n}\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s1",
+                      "size": 66,
+                      "title": "crates/state/src/split_layout.rs",
+                      "kind": "read"
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "search",
+                  "toolCallId": "s2",
+                  "input": {
+                    "pattern": "share("
+                  },
+                  "state": "output-available",
+                  "output": "src/ui/workspace/split.rs:183: let (x, y) = share(drag.event.position, drag.bounds);\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s2",
+                      "size": 85,
+                      "title": "share(",
+                      "kind": "search"
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "read",
+                  "toolCallId": "s3",
+                  "input": {
+                    "path": "crates/app/src/ui/workspace/split.rs"
+                  },
+                  "state": "output-available",
+                  "output": "",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s3",
+                      "size": 0,
+                      "title": "crates/app/src/ui/workspace/split.rs",
+                      "kind": "read"
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "edit",
+                  "toolCallId": "s4",
+                  "input": {
+                    "path": "crates/app/src/ui/workspace/split.rs"
+                  },
+                  "state": "output-available",
+                  "output": "diff --git a/crates/app/src/ui/workspace/split.rs b/crates/app/src/ui/workspace/split.rs\n--- a/crates/app/src/ui/workspace/split.rs\n+++ b/crates/app/src/ui/workspace/split.rs\n@@ -183,5 +183,8 @@ impl TabPanes {\n         let (x, y) = share(drag.event.position, drag.bounds);\n-        self.place(path, x, y);\n+        let DraggedDivider { path, after } = drag.drag(cx);\n+        let (path, after) = (path.clone(), *after);\n+        self.change(|layout| layout.place_divider(&path, after, x, y), cx);\n+        cx.notify();\n     }\n \n     fn drag_pane(\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s4",
+                      "size": 548,
+                      "title": "crates/app/src/ui/workspace/split.rs",
+                      "kind": "edit"
+                    }
+                  }
+                },
+                {
+                  "type": "data-vibest-edit",
+                  "data": {
+                    "toolCallId": "s4",
+                    "path": "crates/app/src/ui/workspace/split.rs",
+                    "added": 4,
+                    "removed": 1
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s5",
+                  "input": {
+                    "command": "cargo test -p atlas-state split",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "output-error",
+                  "errorText": "running 3 tests\ntest three_columns ... FAILED\n\nassertion failed: left == right\n  left: 0.25\n right: 0.3333\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s5",
+                      "size": 107,
+                      "title": "cargo test -p atlas-state split",
+                      "kind": "command",
+                      "startedAt": 1799998020000,
+                      "endedAt": 1799998029000,
+                      "exitCode": 101
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "edit",
+                  "toolCallId": "s6",
+                  "input": {
+                    "path": "crates/state/src/split_layout.rs"
+                  },
+                  "state": "output-available",
+                  "output": "diff --git a/crates/state/src/split_layout.rs b/crates/state/src/split_layout.rs\n--- a/crates/state/src/split_layout.rs\n+++ b/crates/state/src/split_layout.rs\n@@ -90,3 +90,6 @@ impl SplitLayout {\n     pub fn focused(&self) -> &str {\n-        self.used.last().unwrap()\n+        let last = self.used.last();\n+        last.expect(\"a layout has a pane\")\n     }\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s6",
+                      "size": 357,
+                      "title": "crates/state/src/split_layout.rs",
+                      "kind": "edit"
+                    }
+                  }
+                },
+                {
+                  "type": "data-vibest-edit",
+                  "data": {
+                    "toolCallId": "s6",
+                    "path": "crates/state/src/split_layout.rs",
+                    "added": 44,
+                    "removed": 5
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s7",
+                  "input": {
+                    "command": "cargo test -p atlas-state split",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "output-available",
+                  "output": "test split_layout::case_001 ... ok\ntest split_layout::case_002 ... ok\ntest split_layout::case_003 ... ok\ntest split_layout::case_004 ... ok\ntest split_layout::case_005 ... ok\ntest split_layout::case_006 ... ok\ntest split_layout::case_007 ... ok\ntest split_layout::case_008 ... ok\ntest split_layout::case_009 ... ok\ntest split_layout::case_010 ... ok\ntest split_layout::case_011 ... ok\ntest split_layout::case_012 ... ok\ntest split_layout::case_013 ... ok\ntest split_layout::case_014 ... ok\ntest split_layout::case_015 ... ok\ntest split_layout::case_016 ... ok\ntest split_layout::case_017 ... ok\ntest split_layout::case_018 ... ok\ntest split_layout::case_019 ... ok\ntest split_layout::case_020 ... ok\ntest split_layout::case_021 ... ok\ntest split_layout::case_022 ... ok\ntest split_layout::case_023 ... ok\ntest split_layout::case_024 ... ok\ntest split_layout::case_025 ... ok\ntest split_layout::case_026 ... ok\ntest split_layout::case_027 ... ok\ntest split_layout::case_028 ... ok\ntest split_layout::case_029 ... ok\ntest split_layout::case_030 ... ok\ntest split_layout::case_031 ... ok\ntest split_layout::case_032 ... ok\ntest split_layout::case_033 ... ok\ntest split_layout::case_034 ... ok\ntest split_layout::case_035 ... ok\ntest split_layout::case_036 ... ok\ntest split_layout::case_037 ... ok\ntest split_layout::case_038 ... ok\ntest split_layout::case_039 ... ok\ntest split_layout::case_040 ... ok\ntest split_layout::case_041 ... ok\ntest split_layout::case_042 ... ok\ntest split_layout::case_043 ... ok\ntest split_layout::case_044 ... ok\ntest split_layout::case_045 ... ok\ntest split_layout::case_046 ... ok\ntest split_layout::case_047 ... ok\ntest split_layout::case_048 ... ok\ntest split_layout::case_049 ... ok\ntest split_layout::case_050 ... ok\ntest split_layout::case_051 ... ok\ntest split_layout::case_052 ... ok\ntest split_layout::case_053 ... ok\ntest split_layout::case_054 ... ok\ntest split_layout::case_055 ... ok\ntest split_layout::case_056 ... ok\ntest split_layout::case_057 ... ok\ntest split_layout::case_058 ... ok\ntest split_layout::case_059 ... ok\ntest split_layout::case_060 ... ok\ntest split_layout::case_061 ... ok\ntest split_layout::case_062 ... ok\ntest split_layout::case_063 ... ok\ntest split_layout::case_064 ... ok\ntest split_layout::case_065 ... ok\ntest split_layout::case_066 ... ok\ntest split_layout::case_067 ... ok\ntest split_layout::case_068 ... ok\ntest split_layout::case_069 ... ok\ntest split_layout::case_070 ... ok\ntest split_layout::case_071 ... ok\ntest split_layout::case_072 ... ok\ntest split_layout::case_073 ... ok\ntest split_layout::case_074 ... ok\ntest split_layout::case_075 ... ok\ntest split_layout::case_076 ... ok\ntest split_layout::case_077 ... ok\ntest split_layout::case_078 ... ok\ntest split_layout::case_079 ... ok\ntest split_layout::case_080 ... ok\ntest split_layout::case_081 ... ok\ntest split_layout::case_082 ... ok\ntest split_layout::case_083 ... ok\ntest split_layout::case_084 ... ok\ntest split_layout::case_085 ... ok\ntest split_layout::case_086 ... ok\ntest split_layout::case_087 ... ok\ntest split_layout::case_088 ... ok\ntest split_layout::case_089 ... ok\ntest split_layout::case_090 ... ok\ntest split_layout::case_091 ... ok\ntest split_layout::case_092 ... ok\ntest split_layout::case_093 ... ok\ntest split_layout::case_094 ... ok\ntest split_layout::case_095 ... ok\ntest split_layout::case_096 ... ok\ntest split_layout::case_097 ... ok\ntest split_layout::case_098 ... ok\ntest split_layout::case_099 ... ok\ntest split_layout::case_100 ... ok\ntest split_layout::case_101 ... ok\ntest split_layout::case_102 ... ok\ntest split_layout::case_103 ... ok\ntest split_layout::case_104 ... ok\ntest split_layout::case_105 ... ok\ntest split_layout::case_106 ... ok\ntest split_layout::case_107 ... ok\ntest split_layout::case_108 ... ok\ntest split_layout::case_109 ... ok\ntest split_layout::case_110 ... ok\ntest split_layout::case_111 ... ok\ntest split_layout::case_112 ... ok\ntest split_layout::case_113 ... ok\ntest split_layout::case_114 ... ok\ntest split_layout::case_115 ... ok\ntest split_layout::case_116 ... ok\ntest split_layout::case_117 ... ok\ntest split_layout::case_118 ... ok\ntest split_layout::case_119 ... ok\ntest split_layout::case_120 ... ok\ntest split_layout::case_121 ... ok\ntest split_layout::case_122 ... ok\ntest split_layout::case_123 ... ok\ntest split_layout::case_124 ... ok\ntest split_layout::case_125 ... ok\ntest split_layout::case_126 ... ok\ntest split_layout::case_127 ... ok\ntest split_layout::case_128 ... ok\ntest split_layout::case_129 ... ok\ntest split_layout::case_130 ... ok\ntest split_layout::case_131 ... ok\ntest split_layout::case_132 ... ok\ntest split_layout::case_133 ... ok\ntest split_layout::case_134 ... ok\ntest split_layout::case_135 ... ok\ntest split_layout::case_136 ... ok\ntest split_layout::case_137 ... ok\ntest split_layout::case_138 ... ok\ntest split_layout::case_139 ... ok\ntest split_layout::case_140 ... ok\ntest split_layout::case_141 ... ok\ntest split_layout::case_142 ... ok\ntest split_layout::case_143 ... ok\ntest split_layout::case_144 ... ok\ntest split_layout::case_145 ... ok\ntest split_layout::case_146 ... ok\ntest split_layout::case_147 ... ok\ntest split_layout::case_148 ... ok\ntest split_layout::case_149 ... ok\ntest split_layout::case_150 ... ok\ntest split_layout::case_151 ... ok\ntest split_layout::case_152 ... ok\ntest split_layout::case_153 ... ok\ntest split_layout::case_154 ... ok\ntest split_layout::case_155 ... ok\ntest split_layout::case_156 ... ok\ntest split_layout::case_157 ... ok\ntest split_layout::case_158 ... ok\ntest split_layout::case_159 ... ok\ntest split_layout::case_160 ... ok\ntest split_layout::case_161 ... ok\ntest split_layout::case_162 ... ok\ntest split_layout::case_163 ... ok\ntest split_layout::case_164 ... ok\ntest split_layout::case_165 ... ok\ntest split_layout::case_166 ... ok\ntest split_layout::case_167 ... ok\ntest split_layout::case_168 ... ok\ntest split_layout::case_169 ... ok\ntest split_layout::case_170 ... ok\ntest split_layout::case_171 ... ok\ntest split_layout::case_172 ... ok\ntest split_layout::case_173 ... ok\ntest split_layout::case_174 ... ok\ntest split_layout::case_175 ... ok\ntest split_layout::case_176 ... ok\ntest split_layout::case_177 ... ok\ntest split_layout::case_178 ... ok\ntest split_layout::case_179 ... ok\ntest split_layout::case_180 ... ok\ntest split_layout::case_181 ... ok\ntest split_layout::case_182 ... ok\ntest split_layout::case_183 ... ok\ntest split_layout::case_184 ... ok\ntest split_layout::case_185 ... ok\ntest split_layout::case_186 ... ok\ntest split_layout::case_187 ... ok\ntest split_layout::case_188 ... ok\ntest split_layout::case_189 ... ok\ntest split_layout::case_190 ... ok\ntest split_layout::case_191 ... ok\ntest split_layout::case_192 ... ok\ntest split_layout::case_193 ... ok\ntest split_layout::case_194 ... ok\ntest split_layout::case_195 ... ok\ntest split_layout::case_196 ... ok\ntest split_layout::case_197 ... ok\ntest split_layout::case_198 ... ok\ntest split_layout::case_199 ... ok\ntest split_layout::case_200 ... ok\ntest split_layout::case_201 ... ok\ntest split_layout::case_202 ... ok\ntest split_layout::case_203 ... ok\ntest split_layout::case_204 ... ok\ntest split_layout::case_205 ... ok\ntest split_layout::case_206 ... ok\ntest split_layout::case_207 ... ok\ntest split_layout::case_208 ... ok\ntest split_layout::case_209 ... ok\ntest split_layout::case_210 ... ok\ntest split_layout::case_211 ... ok\ntest split_layout::case_212 ... ok\ntest split_layout::case_213 ... ok\ntest split_layout::case_214 ... ok\ntest split_layout::case_215 ... ok\ntest split_layout::case_216 ... ok\ntest split_layout::case_217 ... ok\ntest split_layout::case_218 ... ok\ntest split_layout::case_219 ... ok\ntest split_layout::case_220 ... ok\ntest split_layout::case_221 ... ok\ntest split_layout::case_222 ... ok\ntest split_layout::case_223 ... ok\ntest split_layout::case_224 ... ok\ntest split_layout::case_225 ... ok\ntest split_layout::case_226 ... ok\ntest split_layout::case_227 ... ok\ntest split_layout::case_228 ... ok\ntest split_layout::case_229 ... ok\ntest split_layout::case_230 ... ok\ntest split_layout::case_231 ... ok\ntest split_layout::case_232 ... ok\ntest split_layout::case_233 ... ok\ntest split_layout::case_234 ... ok\ntest split_layout::case_235 ... ok\ntest split_layout::case_236 ... ok\ntest split_layout::case_237 ... ok\ntest split_layout::case_238 ... ok\ntest split_layout::case_239 ... ok\ntest split_layout::case_240 ... ok\ntest split_layout::case_241 ... ok\ntest split_layout::case_242 ... ok\ntest split_layout::case_243 ... ok\ntest split_layout::case_244 ... ok\ntest split_layout::case_245 ... ok\ntest split_layout::case_246 ... ok\ntest split_layout::case_247 ... ok\ntest split_layout::case_248 ... ok\ntest split_layout::case_249 ... ok\ntest split_layout::case_250 ... ok\ntest split_layout::case_251 ... ok\ntest split_layout::case_252 ... ok\ntest split_layout::case_253 ... ok\ntest split_layout::case_254 ... ok\ntest split_layout::case_255 ... ok\ntest split_layout::case_256 ... ok\ntest split_layout::case_257 ... ok\ntest split_layout::case_258 ... ok\ntest split_layout::case_259 ... ok\ntest split_layout::case_260 ... ok\n\ntest result: ok. 260 passed; 0 failed; finished in 1.92s\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s7",
+                      "size": 9158,
+                      "title": "cargo test -p atlas-state split",
+                      "kind": "command",
+                      "startedAt": 1799998140000,
+                      "endedAt": 1799998151000,
+                      "exitCode": 0
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "The gap between two panes can be dragged now, and the sizes come back after a restart.\n\n- `SplitLayout::place_divider` keeps every pane at least 120 points wide.\n- A double click on the gap makes both sides the same.\n\n| Where | What changed |\n|---|---|\n| `split_layout.rs` | places a divider, and its test |\n| `split.rs` | the drag, and the gap under the pointer |\n\n```rust\nlayout.place_divider(&path, after, x, y);\n```\n\nI did not change how a tab closes."
+                }
+              ]
+            },
+            {
+              "id": "m2",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799998800000,
+                "executionId": 2
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "Clean up the build folder too."
+                }
+              ]
+            },
+            {
+              "id": "a2-1",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799998800000,
+                "executionId": 2
+              },
+              "parts": [
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s8",
+                  "input": {
+                    "command": "du -sh target/*",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "output-available",
+                  "output": "31G\ttarget/debug\n9.2G\ttarget/release\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s8",
+                      "size": 37,
+                      "title": "du -sh target/*",
+                      "kind": "command",
+                      "startedAt": 1799998800000,
+                      "endedAt": 1799998801400
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "`target/debug` is the large one, with 31 GB."
+                }
+              ]
+            },
+            {
+              "id": "a3-1",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999760000,
+                "executionId": 3
+              },
+              "parts": [
+                {
+                  "type": "data-vibest-notice",
+                  "data": {
+                    "kind": "compacted",
+                    "text": "Conversation compacted · 142k → 31k"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "m3",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999760000,
+                "executionId": 3,
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_000000000002FixtureFixture",
+                  "title": "Review the split"
+                }
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "Two remarks.\n\n1. `neighbour` picks the first pane when two are equally near; take the one that was used last.\n2. The test for three columns does not check the widths.\n\nThe rest reads well.\nThe names are clear.\nNothing else blocks this.\nI looked at the head of the branch."
+                }
+              ]
+            },
+            {
+              "id": "m4",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999760000,
+                "executionId": 3,
+                "sender": {
+                  "type": "vibest"
+                }
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "The terminal of this session was restarted.\nIts conversation goes on."
+                }
+              ]
+            },
+            {
+              "id": "a3-2",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999760000,
+                "executionId": 3
+              },
+              "parts": [
+                {
+                  "type": "reasoning",
+                  "text": "",
+                  "providerMetadata": {
+                    "vibest": {
+                      "ref": "r2",
+                      "size": 0
+                    }
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "Both are right. I take the pane used last, and the test checks the widths."
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "todo",
+                  "toolCallId": "s9",
+                  "input": {},
+                  "state": "output-available",
+                  "output": "",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s9",
+                      "size": 0,
+                      "title": "Update the task list",
+                      "kind": "other"
+                    }
+                  }
+                },
+                {
+                  "type": "data-vibest-todos",
+                  "data": {
+                    "toolCallId": "s9",
+                    "items": [
+                      {
+                        "text": "Take the pane that was used last",
+                        "status": "completed"
+                      },
+                      {
+                        "text": "Check the widths of three columns",
+                        "status": "completed"
+                      },
+                      {
+                        "text": "Run every check",
+                        "status": "in_progress"
+                      },
+                      {
+                        "text": "Tell the reviewer",
+                        "status": "pending"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "read",
+                  "toolCallId": "s10",
+                  "input": {
+                    "path": "crates/state/src/split_layout.rs"
+                  },
+                  "state": "output-available",
+                  "output": "",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s10",
+                      "size": 0,
+                      "title": "crates/state/src/split_layout.rs",
+                      "kind": "read"
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "fetch",
+                  "toolCallId": "s11",
+                  "input": {
+                    "url": "docs.rs/gpui"
+                  },
+                  "state": "output-available",
+                  "output": "GPUI is a hybrid immediate and retained mode UI framework.",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s11",
+                      "size": 58,
+                      "title": "docs.rs/gpui",
+                      "kind": "web"
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "agent",
+                  "toolCallId": "s12",
+                  "input": {},
+                  "state": "output-available",
+                  "output": "",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s12",
+                      "size": 0,
+                      "title": "Review the split",
+                      "kind": "agent"
+                    }
+                  }
+                },
+                {
+                  "type": "data-vibest-session",
+                  "data": {
+                    "toolCallId": "s12",
+                    "sessionId": "ses_000000000002FixtureFixture",
+                    "environmentId": "00000000-0000-4000-8000-000000000001",
+                    "title": "Review the split"
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "edit",
+                  "toolCallId": "s13",
+                  "input": {
+                    "path": "crates/state/src/split_layout.rs"
+                  },
+                  "state": "output-available",
+                  "output": "",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s13",
+                      "size": 0,
+                      "title": "crates/state/src/split_layout.rs",
+                      "kind": "edit"
+                    }
+                  }
+                },
+                {
+                  "type": "data-vibest-edit",
+                  "data": {
+                    "toolCallId": "s13",
+                    "path": "crates/state/src/split_layout.rs",
+                    "added": 2,
+                    "removed": 0,
+                    "removedUnknown": true
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s14",
+                  "input": {
+                    "command": "pnpm check",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "output-available",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s14",
+                      "size": 22,
+                      "title": "pnpm check",
+                      "kind": "command",
+                      "startedAt": 1799999976000,
+                      "endedAt": 1799999994000,
+                      "exitCode": 0
+                    }
+                  },
+                  "output": "All 412 tasks passed.\n"
+                }
+              ]
+            }
+          ],
+          "turns": [
+            {
+              "executionId": 1,
+              "allocatedAt": 1799997960000,
+              "endedAt": 1799998212000,
+              "outcome": "completed",
+              "failure": null,
+              "files": [
+                {
+                  "path": "crates/app/src/ui/workspace/split.rs",
+                  "added": 4,
+                  "removed": 1
+                },
+                {
+                  "path": "crates/state/src/split_layout.rs",
+                  "added": 44,
+                  "removed": 5
+                }
+              ],
+              "commands": {
+                "total": 2,
+                "failed": 1
+              }
+            },
+            {
+              "executionId": 2,
+              "allocatedAt": 1799998800000,
+              "endedAt": 1799998848000,
+              "outcome": "interrupted",
+              "failure": null,
+              "files": [],
+              "commands": {
+                "total": 1,
+                "failed": 0
+              }
+            },
+            {
+              "executionId": 3,
+              "allocatedAt": 1799999760000,
+              "endedAt": null,
+              "outcome": null,
+              "failure": null,
+              "files": [
+                {
+                  "path": "crates/state/src/split_layout.rs",
+                  "added": 2,
+                  "removed": 0,
+                  "removedUnknown": true
+                }
+              ],
+              "commands": {
+                "total": 1,
+                "failed": 0
+              }
+            }
+          ],
+          "cursor": {
+            "before": null,
+            "after": null
+          },
+          "replaced": false
+        },
+        "queue": {
+          "data": [
+            {
+              "messageId": 1,
+              "text": "Then run the tests on the other Mac and send me the video.",
+              "files": [],
+              "delivery": "queue"
+            },
+            {
+              "messageId": 2,
+              "sender": {
+                "type": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "ses_000000000002FixtureFixture",
+                "title": "Review the split"
+              },
+              "text": "The test for three columns is still missing.",
+              "files": [],
+              "delivery": "queue"
+            },
+            {
+              "messageId": 3,
+              "text": "Update the page about terminals.",
+              "files": [],
+              "delivery": "queue"
+            }
+          ],
+          "cursor": {
+            "next": null
+          }
+        },
+        "live": {
+          "parts": [
+            {
+              "type": "reasoning",
+              "text": "Every check passed. The reviewer should hear which test covers three columns."
+            },
+            {
+              "type": "text",
+              "text": "Every check passes. I am writing to the reviewer that the split now keeps the pane used last, and that"
+            }
+          ]
+        }
+      },
+      "ses_000000000003FixtureFixture": {
+        "transcript": {
+          "messages": [
+            {
+              "id": "m1",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799994600000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "Run the whole check again."
+                }
+              ]
+            },
+            {
+              "id": "a1-1",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799994600000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s1",
+                  "input": {
+                    "command": "pnpm check",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "output-available",
+                  "output": "All 412 tasks passed.\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s1",
+                      "size": 22,
+                      "title": "pnpm check",
+                      "kind": "command",
+                      "startedAt": 1799994600000,
+                      "endedAt": 1799994631000,
+                      "exitCode": 0
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "turns": [
+            {
+              "executionId": 1,
+              "allocatedAt": 1799994600000,
+              "endedAt": 1799994638000,
+              "outcome": "failed",
+              "failure": "The plan’s five-hour limit is used up. It ends at 16:00.",
+              "files": [],
+              "commands": {
+                "total": 1,
+                "failed": 0
+              }
+            }
+          ],
+          "cursor": {
+            "before": null,
+            "after": null
+          },
+          "replaced": false
+        }
+      },
+      "ses_000000000004FixtureFixture": {},
+      "ses_000000000005FixtureFixture": {
+        "transcript": {
+          "messages": [
+            {
+              "id": "m1",
+              "role": "user",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999400000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "Rename the setting scrollback to history, everywhere."
+                }
+              ]
+            },
+            {
+              "id": "a1-1",
+              "role": "assistant",
+              "metadata": {
+                "harness": "claude",
+                "time": 1799999404000,
+                "executionId": 1
+              },
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "I will find every use of the old name first."
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "grep",
+                  "toolCallId": "s1",
+                  "input": {
+                    "pattern": "scrollback"
+                  },
+                  "state": "output-available",
+                  "output": "14 matches in 6 files\n",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s1",
+                      "size": 22,
+                      "title": "scrollback",
+                      "kind": "search",
+                      "startedAt": 1799999404000,
+                      "endedAt": 1799999405000
+                    }
+                  }
+                },
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "shell",
+                  "toolCallId": "s2",
+                  "input": {
+                    "command": "git mv docs/scrollback.md docs/history.md",
+                    "folder": "/work/atlas"
+                  },
+                  "state": "input-available",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "s2",
+                      "size": 0,
+                      "title": "git mv docs/scrollback.md docs/history.md",
+                      "kind": "command",
+                      "startedAt": 1799999406000
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "turns": [
+            {
+              "executionId": 1,
+              "allocatedAt": 1799999400000,
+              "endedAt": null,
+              "outcome": null,
+              "failure": null,
+              "files": [],
+              "commands": {
+                "total": 1,
+                "failed": 0
+              }
+            }
+          ],
+          "cursor": {
+            "before": null,
+            "after": null
+          },
+          "replaced": false
+        },
+        "requests": {
+          "data": [
+            {
+              "requestId": "r1",
+              "asked": {
+                "type": "permission",
+                "toolName": "Bash",
+                "kind": "command",
+                "title": "git mv docs/scrollback.md docs/history.md",
+                "detail": "git mv docs/scrollback.md docs/history.md",
+                "facts": ["Runs outside the sandbox"],
+                "options": [
+                  {
+                    "optionId": "allow",
+                    "label": "Yes",
+                    "effect": "allow"
+                  },
+                  {
+                    "optionId": "allow_always",
+                    "label": "Yes, and allow git mv in this folder",
+                    "effect": "allow_always"
+                  },
+                  {
+                    "optionId": "deny",
+                    "label": "No",
+                    "effect": "deny"
+                  }
+                ]
+              }
+            },
+            {
+              "requestId": "r2",
+              "asked": {
+                "type": "plan",
+                "plan": "# Rename scrollback to history\n\n1. Rename the setting in the config schema.\n2. Read the old name once and write the new one.\n3. Update the docs and the settings page.\n\nNothing else changes.",
+                "facts": ["Also asks to allow Bash: run any test command"],
+                "options": [
+                  {
+                    "optionId": "allow",
+                    "label": "Yes",
+                    "effect": "allow"
+                  },
+                  {
+                    "optionId": "deny",
+                    "label": "No",
+                    "effect": "deny"
+                  }
+                ]
+              }
+            },
+            {
+              "requestId": "r3",
+              "asked": {
+                "type": "question",
+                "questions": [
+                  {
+                    "question": "Should the old name still be read?",
+                    "header": "Old name",
+                    "options": [
+                      {
+                        "label": "Yes, once",
+                        "description": "Read scrollback and write history"
+                      },
+                      {
+                        "label": "No",
+                        "description": "A clean break"
+                      }
+                    ],
+                    "multiple": false
+                  },
+                  {
+                    "question": "Which pages change?",
+                    "header": "Docs",
+                    "options": [
+                      {
+                        "label": "Settings"
+                      },
+                      {
+                        "label": "Terminals"
+                      },
+                      {
+                        "label": "Changelog"
+                      }
+                    ],
+                    "multiple": true
+                  }
+                ]
+              }
+            },
+            {
+              "requestId": "r4",
+              "asked": {
+                "type": "permission",
+                "toolName": "Write",
+                "kind": "edit",
+                "title": "docs/features/terminal/history-and-scrollback-settings-after-the-rename.md",
+                "detail": "# History\n\nThe terminal keeps the last 10 000 lines of each session.\n\nSet `terminal.history` in vibest.json to keep more or fewer.\n",
+                "facts": ["Replaces the whole file if it exists"],
+                "options": [
+                  {
+                    "optionId": "allow",
+                    "label": "Yes",
+                    "effect": "allow"
+                  },
+                  {
+                    "optionId": "deny",
+                    "label": "No",
+                    "effect": "deny"
+                  }
+                ]
+              }
+            }
+          ],
+          "cursor": {
+            "next": null
+          }
+        }
+      }
+    }
+  }
+}

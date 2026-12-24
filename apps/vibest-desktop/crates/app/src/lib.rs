@@ -6,6 +6,7 @@ extern crate gpui_kit as gpui;
 pub mod a2ui;
 pub mod alerts;
 pub mod assets;
+pub mod conversation;
 pub mod exec;
 pub mod fake;
 pub mod glass;

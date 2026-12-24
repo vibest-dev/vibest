@@ -14,12 +14,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
-use gpui_kit::{App, Context, Entity, EntityId, EventEmitter, Task, Window};
+use gpui_kit::{App, AppContext as _, Context, Entity, EntityId, EventEmitter, Task, Window};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use vibest_api::Client;
+use vibest_state::chat::Chat;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member, main_session, project_groups};
 use vibest_state::model::{Session, is_connected};
@@ -31,6 +32,7 @@ use vibest_state::terminal_tabs::CoreTerminals;
 use vibest_state::watch::pending_environments;
 use vibest_state::worktrees::{ProjectPlace, place_in};
 
+use crate::conversation::Conversation;
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
@@ -71,8 +73,12 @@ impl PanelMode {
     }
 }
 
-/// The person chose the project, the tab or the start page on screen: its terminal, or its box, takes the keyboard.
+/// The person chose the project, the tab or the start page on screen: its terminal, its conversation's field, or its
+/// box, takes the keyboard.
 pub struct TerminalChosen;
+
+/// The name of the panes kept in state.json whose session shows its terminal and not its conversation.
+const IN_TERMINAL: &str = "inTerminal";
 
 pub struct Store {
     snapshot: Arc<Snapshot>,
@@ -113,6 +119,8 @@ pub struct Store {
     resets: Option<(i64, Task<()>)>,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    /// The conversations that can be shown, by the key of their session's tab.
+    conversations: HashMap<String, Entity<Conversation>>,
 }
 
 impl EventEmitter<TerminalChosen> for Store {}
@@ -146,6 +154,7 @@ impl Store {
             covers: vec![],
             resets: None,
             kept: Saved::new(),
+            conversations: HashMap::new(),
         };
         store.derive();
         store
@@ -432,6 +441,50 @@ impl Store {
     pub fn session_in<'g>(&self, group: &'g ProjectGroup, tab: &TabEntry) -> Option<&'g Session> {
         let layout = self.splits.of(&tab.key());
         layout.recent().find_map(|pane| session_of(group, pane))
+    }
+
+    pub fn set_chats(&mut self, chats: HashMap<String, Chat>, cx: &mut Context<Self>) {
+        let chats = chats.into_iter();
+        self.conversations = chats
+            .map(|(tab, chat)| (tab, cx.new(|_| Conversation::new(chat))))
+            .collect();
+        cx.notify();
+    }
+
+    pub fn conversation(&self, pane: &str) -> Option<&Entity<Conversation>> {
+        self.conversations.get(pane)
+    }
+
+    /// Whether a session's pane shows its conversation, as it does until the person chose its terminal.
+    pub fn shows_chat(&self, pane: &str) -> bool {
+        let in_terminal = || self.kept::<Vec<String>>(IN_TERMINAL).unwrap_or_default();
+        self.conversations.contains_key(pane) && !in_terminal().iter().any(|key| key == pane)
+    }
+
+    /// The pane of the tab on screen that has a conversation: the one with the keyboard, or the one that had it last.
+    pub fn chat_pane(&self) -> Option<String> {
+        let layout = self.splits.of(&self.tab()?.key());
+        let mut panes = layout.recent();
+        panes
+            .find(|pane| self.conversations.contains_key(*pane))
+            .map(str::to_string)
+    }
+
+    /// Changes that pane between its conversation and its terminal.
+    pub fn show_chat(&mut self, chat: bool, cx: &mut Context<Self>) {
+        let Some(pane) = self.chat_pane() else { return };
+        let mut in_terminal: Vec<String> = self.kept(IN_TERMINAL).unwrap_or_default();
+        in_terminal.retain(|key| *key != pane);
+        if !chat {
+            in_terminal.push(pane);
+        }
+        self.keep(IN_TERMINAL, in_terminal, cx);
+        cx.emit(TerminalChosen);
+    }
+
+    pub fn toggle_chat(&mut self, cx: &mut Context<Self>) {
+        let shown = self.chat_pane().is_some_and(|pane| self.shows_chat(&pane));
+        self.show_chat(!shown, cx);
     }
 
     /// The folders the project on screen works in: those of its conversation, else of its start page.

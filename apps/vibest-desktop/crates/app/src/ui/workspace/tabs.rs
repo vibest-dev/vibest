@@ -3,6 +3,7 @@
 use gpui_kit::base::{self, ElementExt as _, Tab, TestSupportExt as _};
 use gpui_kit::component::h_flex;
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
@@ -16,13 +17,14 @@ use vibest_state::split_layout::terminal_of;
 
 use crate::icons::{Card, Stack, program, row_of};
 use crate::store::{PanelMode, Store, session_of};
-use crate::style::{INLINE_ICON, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
-use crate::terminals;
+use crate::style::{CONTROL_INSET_X, INLINE_ICON, META, RADIUS, RADIUS_SMALL, TAB_HEIGHT, palette, scaled};
 use crate::ui::parts::{
-    Reveal, TabMark, bar, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text, tip, tone,
+    Reveal, TabMark, bar, card_tab, color, harness_label, icon, icon_button, id, machine_icon, menu_button, tab_text,
+    tip, tone,
 };
 use crate::ui::shell::first_bar;
 use crate::ui::workspace::{new_menu, tab_menu};
+use crate::{keys, terminals};
 
 const TAB_WIDTH: f32 = 152.;
 const PROGRAM_TILE: f32 = 18.;
@@ -67,6 +69,37 @@ impl Tabs {
             terminals::close(&store, &project, std::slice::from_ref(&tab), window, cx);
         };
         close_button(key, close, cx)
+    }
+
+    /// Changes the pane with the keyboard between its conversation and its terminal, when it has a conversation. Its
+    /// tooltip says the key.
+    fn views(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        let store = self.store.read(cx);
+        let (p, chat) = (palette(cx), store.shows_chat(&store.chat_pane()?));
+        let view = |name: &str, label: &'static str, shows: bool| {
+            card_tab(Tab::new(id(name)), chat == shows, p)
+                .selected(chat == shows)
+                .accessibility_label(label)
+                .h(scaled(TAB_HEIGHT - 4.))
+                .px(scaled(CONTROL_INSET_X))
+                .text_size(scaled(META))
+                .child(label)
+                .on_click(Store::on(&self.store, move |store, cx| store.show_chat(shows, cx)))
+        };
+        let views = base::Tabs::new("chat-or-terminal")
+            .flex()
+            .flex_none()
+            .items_center()
+            .p(scaled(2.))
+            .rounded(scaled(RADIUS))
+            .bg(color(p.hover))
+            .child(view("show-chat", "Chat", true))
+            .child(view("show-terminal", "Terminal", false));
+        let tooltip = |window: &mut Window, cx: &mut App| {
+            let says = Tooltip::new("Show the chat or the terminal").action(&keys::ToggleChat, None);
+            says.build(window, cx)
+        };
+        Some(div().id("chat-toggle").flex_none().tooltip(tooltip).child(views))
     }
 
     /// The tab of the start page, while that is on screen.
@@ -273,6 +306,7 @@ impl Render for Tabs {
         )
         .children(add)
         .child(div().flex_1().min_w(scaled(DRAG_MIN_W)))
+        .children(self.views(cx))
         .children(show_panel)
     }
 }

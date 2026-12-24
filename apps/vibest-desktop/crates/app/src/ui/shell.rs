@@ -311,6 +311,13 @@ fn project_actions(window: Div, store: &Entity<Store>, cx: &App) -> Div {
             };
             store.set_panel_mode(mode, cx);
         }))
+        .on_action({
+            let store = store.clone();
+            move |_: &keys::ToggleChat, _, cx| match store.read(cx).chat_pane().is_some() {
+                true => store.update(cx, Store::toggle_chat),
+                false => cx.propagate(),
+            }
+        })
         .on_action(Store::on::<keys::NewSession, _>(store, |store, cx| {
             if let Some(project) = store.group().map(|group| group.key.clone()) {
                 store.open_start(&project, None, cx);

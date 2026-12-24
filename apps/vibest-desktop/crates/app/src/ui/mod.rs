@@ -1,6 +1,7 @@
 //! The window's views. Each is a type of its own that draws from the [`Store`] and holds what belongs to it alone;
 //! [`shell::Shell`] puts them together.
 
+pub mod chat;
 pub mod feedback;
 pub mod hub;
 pub mod live_terminal;

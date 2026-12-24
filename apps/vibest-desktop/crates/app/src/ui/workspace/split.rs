@@ -1,6 +1,6 @@
-//! The terminals of the tab on screen, side by side when it is split: which of them has the keyboard, the dividers that
-//! are dragged to give them other sizes, and the grip that moves one to another place in the tab (herdr-app
-//! src/window/pane_drag.rs).
+//! The terminals of the tab on screen, side by side when it is split, and the conversation of a session in the place of
+//! its terminal while the person looks at that: which of them has the keyboard, the dividers that are dragged to give
+//! them other sizes, and the grip that moves one to another place in the tab (herdr-app src/window/pane_drag.rs).
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,6 +17,7 @@ use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
 use super::terminal::{TerminalPane, place_of};
 use crate::store::{Store, TerminalChosen};
 use crate::style::{EDGE, PANE_GAP, RADIUS_SMALL, palette, scaled};
+use crate::ui::chat::ChatView;
 use crate::ui::parts::{color, id};
 use crate::{keys, terminals};
 
@@ -24,6 +25,8 @@ pub struct TabPanes {
     store: Entity<Store>,
     /// Each pane shown so far, by its key, until it goes. Hidden ones stay attached.
     panes: HashMap<String, Entity<TerminalPane>>,
+    /// The conversations shown so far, by the same key.
+    chats: HashMap<String, Entity<ChatView>>,
     /// The keyboard is for the next pane that can take it: after a start, when the person chose one, and when the one
     /// that had it is gone. It is not once the person is in a field or a dialog.
     wants_keyboard: bool,
@@ -53,6 +56,7 @@ impl TabPanes {
             _following: terminals::follow(&store, cx),
             store,
             panes: HashMap::new(),
+            chats: HashMap::new(),
             wants_keyboard: true,
             dragged: None,
         };
@@ -68,6 +72,7 @@ impl TabPanes {
 
     fn has_focus(&self, window: &Window, cx: &App) -> bool {
         self.panes.values().any(|pane| pane.read(cx).has_focus(window, cx))
+            || self.chats.values().any(|chat| chat.read(cx).has_focus(window, cx))
     }
 
     /// Lets go of the panes that are gone. Whether one of them had the keyboard. A pane in whose terminal a session was
@@ -82,6 +87,7 @@ impl TabPanes {
             })
             .collect();
         let had_keyboard = self.has_focus(window, cx);
+        self.chats.retain(|key, _| open.contains(key));
         let gone: Vec<_> = self.panes.extract_if(|key, _| !open.contains(key)).collect();
         for (_, pane) in gone {
             let place = pane.read(cx).place(cx);
@@ -103,12 +109,28 @@ impl TabPanes {
         let store = self.store.read(cx);
         let layout = store.shown_layout();
         let shown = layout.as_ref().map(SplitLayout::shown).unwrap_or_default();
+        let shows_chat = |key: &str| self.store.read(cx).shows_chat(key);
+        let (chats, shown): (Vec<_>, Vec<_>) = shown.into_iter().map(|(key, _)| key).partition(|key| shows_chat(key));
         for (hidden, pane) in &self.panes {
-            if !shown.iter().any(|(shown, _)| shown == hidden) {
+            if !shown.contains(&hidden.as_str()) {
                 pane.update(cx, |pane, cx| pane.hide(cx));
             }
         }
-        for (key, _) in shown {
+        for key in chats {
+            let Some(conversation) = self.store.read(cx).conversation(key).cloned() else {
+                continue;
+            };
+            let store = self.store.clone();
+            let chat = self
+                .chats
+                .entry(key.into())
+                .or_insert_with(|| cx.new(|cx| ChatView::new(store, key.into(), conversation, window, cx)));
+            if self.wants_keyboard && layout.as_ref().is_some_and(|layout| layout.focused() == key) {
+                chat.update(cx, |chat, cx| chat.focus(window, cx));
+                self.wants_keyboard = false;
+            }
+        }
+        for key in shown {
             let store = self.store.clone();
             let pane = self
                 .panes
@@ -248,10 +270,13 @@ impl Render for TabPanes {
             let held = dragged.is_some_and(|dragged| dragged.pane == key);
             let pressed = key.to_string();
             let press = cx.listener(move |this, _: &MouseDownEvent, window, cx| this.press(&pressed, window, cx));
+            let chat = self.chats.get(key).filter(|_| store.shows_chat(key)).cloned();
+            let terminal = self.panes.get(key).filter(|_| chat.is_none()).cloned();
             place(area)
                 .id(id(format!("pane-{key}")))
                 .capture_any_mouse_down(press)
-                .children(self.panes.get(key).cloned())
+                .children(chat)
+                .children(terminal)
                 .children(movable.then(|| grip(key, held, cx)))
                 .test_support()
                 .into_any_element()

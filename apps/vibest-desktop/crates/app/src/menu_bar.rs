@@ -54,6 +54,7 @@ pub fn menus(commands: &[Command]) -> Vec<Menu> {
         Menu::new("View").items([
             item("sidebar.toggle"),
             item("panel.toggle"),
+            item("chat.toggle"),
             item("pane.zoom"),
             line(),
             item("zoom.reset"),

@@ -60,6 +60,31 @@ terminal, such as `t7`, opens a look into that session when it is clicked with C
 one that is too old, the pane says so and gives the command that helps, with a button that copies it; the app runs no
 installer itself.
 
+## Chat
+
+A session shows its conversation in the place of its terminal, and "Chat" and "Terminal" above it, or `` ctrl-` ``, change
+between the two at any time; the agent runs on. Each session keeps the one chosen last; in a split the control stands
+for the pane with the keyboard. vibestd does not serve conversations
+yet: a session has one only with `--fixture apps/vibest-desktop/fixtures/chat.json`, and the others show their terminal.
+
+The conversation opens at its end and follows what comes, until you scroll up; a button leads back. Your messages stand
+at the right, those of other agents and of vibest look different and say who sent them. A step of the agent is one line
+that opens to its output, its diff or its text, and several steps that only look at something share a line. A turn that
+is over folds its steps and keeps the answer, how long it took, its files and its commands, and a copy button. An
+agent it started is a card with its status, which opens that agent.
+
+The field grows with its text and keeps a draft for each session, also over a restart. Enter sends, shift-enter makes a
+new line, and up brings back earlier messages. While the agent works a message waits above the field: yours can be
+sent now or taken back into the field to be changed. `cmd-enter` gives a message to the agent at once. Escape
+in the field, or the button while the field is empty, stops the agent, and the button says so for a moment.
+
+What the agent asks stands above the field, one request at a time: a tool that wants to run with its command or diff,
+questions with a page each, or a plan that opens in full. The keyboard stays in the field, so that nothing typed answers
+a request; Tab or a click goes to the request, where 1 to 9 take an answer, Enter the first yes and Escape goes back.
+The answers are those the agent offers, and a no takes along what you write in the line below it. While a request is
+open the turn says that the agent waits for you. An agent that asks only in its terminal says so, with a button that
+shows the terminal.
+
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something. A
