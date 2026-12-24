@@ -299,7 +299,10 @@ impl Store {
     }
 
     fn fail(&mut self, title: impl Into<String>, refusal: impl Into<Refusal>) {
-        self.opening = false;
+        if std::mem::take(&mut self.opening) {
+            // What had the keyboard before gets it back.
+            self.events.push(Event::TerminalChosen);
+        }
         self.events.push(Event::Failed {
             title: title.into(),
             refusal: refusal.into(),
