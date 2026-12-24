@@ -1,15 +1,18 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/keys.rs and ui/shell.rs at 281337fb5; changed: what a
 //! command does stands beside its name.
 //!
-//! The commands of the tabs and of the agents in them.
+//! The commands of the tabs, of their panes and of the agents in them.
 
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Builder, Command, Family};
+use vibest_state::split_layout::Side;
 
-use crate::{close, tabs};
+use crate::{close, split, tabs};
 
 /// The tabs a key shows: Command with their number.
 const NUMBERED: usize = 9;
+/// How far a key moves a divider.
+const RESIZE: f32 = 40.0;
 
 pub fn register(app: &mut Builder) {
     let has_project = |app: &App| app[&STORE].group().is_some();
@@ -67,6 +70,7 @@ pub fn register(app: &mut Builder) {
     for command in commands {
         app.command(command);
     }
+    panes(app);
     for at in 1..=NUMBERED {
         app.command(select(at).keys(&[&format!("cmd-{at}")]).when(has_project));
     }
@@ -95,6 +99,88 @@ pub fn register(app: &mut Builder) {
             ))
         },
     });
+}
+
+/// The commands of the panes of the tab on screen.
+fn panes(app: &mut Builder) {
+    let has_tab = |app: &App| app[&STORE].shown_layout().is_some();
+    let commands = [
+        Command::new("pane.close", "Close pane", |app, _| split::close_pane(app, None)).keys(&["cmd-shift-w"]),
+        Command::new("pane.split-right", "Split right", |app, _| {
+            app[&STORE].split(Side::Right)
+        })
+        .keys(&["cmd-d"]),
+        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)).keys(&["cmd-shift-d"]),
+        Command::new("pane.rename", "Rename pane", |app, _| split::rename(app, None)),
+    ];
+    for command in commands {
+        app.command(command.when(has_tab));
+    }
+    let send_back = Command::new("pane.send-back", "Send the helper back", |app, _| {
+        if let Some(helper) = shown_helper(app) {
+            app[&STORE].send_back(&helper);
+        }
+    });
+    app.command(send_back.when(|app| shown_helper(app).is_some()));
+    // In a tab with one pane their keys go on to the program.
+    let is_split = |app: &App| split::layout(app).is_some();
+    let zoom = Command::new("pane.zoom", "Zoom pane", |app, tx| {
+        if let Some(layout) = split::layout(app) {
+            split::zoom(app, layout.focused(), tx);
+        }
+    });
+    app.command(zoom.keys(&["cmd-shift-enter"]).when(is_split));
+    for (side, name, there) in SIDES {
+        let label = format!("Go to the pane {there}");
+        let go = Command::new(format!("pane.{name}"), label, move |app, tx| {
+            split::go(app, side, false, tx);
+        });
+        app.command(go.keys(&[&format!("cmd-alt-{name}")]).when(is_split));
+    }
+    for (side, name, there) in SIDES {
+        let label = format!("Swap with the pane {there}");
+        let swap = Command::new(format!("pane.swap-{name}"), label, move |app, tx| {
+            split::go(app, side, true, tx);
+        });
+        app.command(swap.keys(&[&format!("cmd-alt-shift-{name}")]).when(is_split));
+    }
+    for (side, name, _) in SIDES {
+        app.command(resize(side, name, RESIZE).when(is_split));
+    }
+    app.family(Family {
+        name: "pane.resize",
+        takes: &["direction", "px"],
+        read: |args: &Args| {
+            let direction = args.text("direction")?;
+            let (side, name, _) = SIDES.into_iter().find(|(_, name, _)| *name == direction)?;
+            Some(resize(side, name, args.number("px")? as f32))
+        },
+    });
+}
+
+/// The pane with the keyboard, when it shows an agent that a listed session started.
+fn shown_helper(app: &App) -> Option<String> {
+    let layout = app[&STORE].shown_layout()?;
+    let pane = layout.focused();
+    app[&STORE].parent_of(pane).map(|_| pane.to_string())
+}
+
+/// The sides of a pane, each with its name in a command and its words in a list.
+const SIDES: [(Side, &str, &str); 4] = [
+    (Side::Left, "left", "on the left"),
+    (Side::Right, "right", "on the right"),
+    (Side::Up, "up", "above"),
+    (Side::Down, "down", "below"),
+];
+
+fn resize(side: Side, name: &str, px: f32) -> Command {
+    Command::new(
+        format!("pane.resize:{name}"),
+        format!("Resize pane {name}"),
+        move |app, _| {
+            split::resize(app, side, px);
+        },
+    )
 }
 
 /// A place in a row, from 1.

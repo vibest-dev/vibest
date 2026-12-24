@@ -13,7 +13,6 @@ use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::{TabEntry, out_of_sight};
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
-use vibest_ui::dialog;
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
@@ -294,14 +293,12 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, at: usize, is_on: bool, 
 
 /// Asks for the name of a tab.
 pub fn rename(app: &mut App, project: &str, tab: &str) {
-    if let Some(renaming) = app[&STORE].renaming_tab(project, tab) {
-        let (title, now) = (renaming.title, renaming.now.clone());
-        dialog::rename(app, title, now, move |app, name, _| app[&STORE].rename(renaming, name));
-    }
+    let renaming = app[&STORE].renaming_tab(project, tab);
+    crate::rename(app, renaming);
 }
 
 /// What runs in a pane.
-fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
+pub fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
     if let Some(address) = terminal_of(pane) {
         let argv = store.terminals().and_then(|terminals| terminals.argv(address));
         return program(argv.unwrap_or_default());

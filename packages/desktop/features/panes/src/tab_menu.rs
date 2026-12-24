@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/tab_menu.rs at 03220b032; changed: Rune's menus,
 //! and the sessions that stop are a job that a tick takes the answer of.
 //!
-//! What a right-click on a tab offers, and stopping a session.
+//! What a right-click on a tab or on the line over a pane offers, and stopping a session.
 
 use rune::{Icon, Tx};
 use rune_kit::{Kit, MenuEntry, MenuItem};
@@ -16,7 +16,7 @@ use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::{icons, messages};
 
-use crate::{PANES, close, new_menu, tabs};
+use crate::{PANES, close, new_menu, split, tabs};
 
 /// Sessions that are being stopped. The job ends with why some did not.
 pub type Stopping = Job<Vec<String>>;
@@ -51,6 +51,39 @@ pub fn entries(app: &App, project: &str, key: &str, k: &Kit) -> Vec<MenuEntry> {
         entries.push(MenuEntry::Separator);
     }
     entries.extend(own.into_iter().chain(others));
+    entries
+}
+
+/// The menu of a pane of the split tab on screen.
+pub fn of_split(app: &App, project: &str, pane: &str, k: &Kit) -> Vec<MenuEntry> {
+    let store = &app[&STORE];
+    let Some((tab, layout)) = store.tab().zip(store.shown_layout()) else {
+        return vec![];
+    };
+    let (renamed, zoomed, closed) = (pane.to_string(), pane.to_string(), pane.to_string());
+    let mut entries = vec![item(
+        "rename-pane",
+        &icons::SQUARE_PEN,
+        "Rename pane…",
+        move |app, _| {
+            split::rename(app, Some(&renamed));
+        },
+    )];
+    entries.extend(splits(app, project, &tab.key(), pane, k));
+    let (glyph, label) = match layout.zoomed() {
+        Some(_) => (&icons::UNZOOM, "Show all panes"),
+        None => (&icons::ZOOM, "Zoom pane"),
+    };
+    entries.push(item("zoom", glyph, label, move |app, tx| split::zoom(app, &zoomed, tx)));
+    entries.push(MenuEntry::Separator);
+    entries.extend(of_pane(store, pane));
+    entries.extend(of_session(store, project, pane));
+    if tab.closes(pane) {
+        entries.push(MenuEntry::Separator);
+        entries.push(item("close-pane", &icons::X, "Close pane", move |app, _| {
+            split::close_pane(app, Some(&closed));
+        }));
+    }
     entries
 }
 

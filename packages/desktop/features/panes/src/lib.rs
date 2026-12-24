@@ -1,26 +1,55 @@
-//! The conversation of a project: the tabs of its sessions and terminals, what opens, moves and closes them, and the start
-//! page.
+//! The conversation of a project: the tabs of its sessions and terminals, the panes of a tab side by side, what opens,
+//! moves and closes them, and the start page.
 
 #![forbid(unsafe_code)]
 
 mod commands;
 mod new_menu;
+mod pane_head;
+mod screen;
+mod split;
 mod start;
 mod tab_menu;
 mod tabs;
 
+use std::collections::HashSet;
+
 use rune::{Cx, El, Tx, col};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
-use vibest_client::store::{Closing, STORE, Store};
+use vibest_client::cores::Refusal;
+use vibest_client::store::{Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, is_reading, unread_lines};
-use vibest_ui::dialog::confirm;
+use vibest_ui::dialog::{self, confirm};
 use vibest_ui::parts::{empty_state, pill};
 use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
+use pane_head::Branches;
+use screen::Screens;
+use split::Dragged;
 use start::Start;
 use tab_menu::Stopping;
+
+/// The live terminals of panes. Another part of the app has them, and the app hands them over with [`join`].
+#[derive(Clone, Copy)]
+pub struct Terminals {
+    /// How far the terminal of a pane is. None when it has none here.
+    pub link: fn(&App, &str) -> Option<Link>,
+    /// The terminal of a pane in a place of this size, once it is live.
+    pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
+    /// The key of the element in it that takes the keyboard, also before it is live.
+    pub key: fn(&App, &str) -> Option<String>,
+}
+
+/// The way to a terminal. Until it is live, the last screen of its session shows.
+pub enum Link {
+    Coming,
+    Live,
+    /// Why it cannot be attached, and what helps.
+    Refused(Refusal),
+}
 
 /// What the open menu is of.
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +64,10 @@ pub(crate) enum MenuOf {
     /// A right-click on the tab with this key.
     Tab(String, f32, f32),
     StartTab(f32, f32),
+    /// A right-click on the line over this pane.
+    Pane(String, f32, f32),
+    /// The button that opens something beside a pane.
+    Beside(Beside),
     /// The start page's choices.
     Harness,
     Machine,
@@ -50,6 +83,14 @@ pub(crate) struct Panes {
     unseen: (usize, usize),
     start: Start,
     stopping: Vec<Stopping>,
+    terminals: Option<Terminals>,
+    screens: Screens,
+    branches: Branches,
+    /// The room of the panes, as it was last laid out.
+    room: (f32, f32),
+    dragged: Option<Dragged>,
+    /// The terminal that the keyboard was last meant for.
+    typed_into: Option<String>,
 }
 
 pub(crate) static PANES: Slot<Panes> = Slot::new();
@@ -57,6 +98,29 @@ pub(crate) static PANES: Slot<Panes> = Slot::new();
 pub fn register(app: &mut Builder) {
     app.slot(&PANES).layer(Layer::Menu, menus).on_poll(poll);
     commands::register(app);
+}
+
+/// Hands over the live terminals, before the window opens.
+pub fn join(app: &mut App, terminals: Terminals) {
+    app[&PANES].terminals = Some(terminals);
+}
+
+/// The panes that show now: those of the tab on screen.
+pub fn shown(app: &App) -> Vec<String> {
+    let layout = app[&STORE].shown_layout();
+    let panes = layout.iter().flat_map(|layout| layout.shown());
+    panes.map(|(pane, _)| pane.to_string()).collect()
+}
+
+/// Every pane that a tab has, also one that was put away. The terminals of the others can be closed.
+pub fn kept(app: &App) -> HashSet<String> {
+    let store = &app[&STORE];
+    let projects = store.groups().iter().map(|group| group.key.as_str());
+    let tabs = projects.flat_map(|project| store.tabs(project).iter().chain(store.away(project)));
+    let layouts = tabs.map(|tab| store.splits().of(&tab.key()));
+    layouts
+        .flat_map(|layout| layout.recent().map(String::from).collect::<Vec<_>>())
+        .collect()
 }
 
 /// The conversation on screen under the row of its tabs, which stands in this bar; or why there is none.
@@ -68,7 +132,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     } else if store.start().is_some() {
         start::view(app, cx)
     } else if store.tab().is_some() {
-        col()
+        split::view(app, cx)
     } else {
         empty_state(
             "No conversation is running",
@@ -116,14 +180,41 @@ fn without_project(store: &Store, k: &Kit) -> El {
 pub fn focus(app: &App, tx: &mut Tx) {
     if app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
+    } else if let Some(terminal) = typed_into(app) {
+        tx.focus_when_shown(terminal, false);
     }
 }
 
-fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    let has_started = start::poll(app, tx);
-    let has_stopped = tab_menu::poll(app, tx);
-    let has_moved = tabs::poll(app, tx);
-    has_started || has_stopped || has_moved
+/// The element of the terminal that takes the keyboard on this page.
+fn typed_into(app: &App) -> Option<String> {
+    (app[&PANES].terminals?.key)(app, app[&STORE].shown_layout()?.focused())
+}
+
+/// Asks for the name of a tab or of a pane.
+pub(crate) fn rename(app: &mut App, renaming: Option<Renaming>) {
+    if let Some(renaming) = renaming {
+        let (title, now) = (renaming.title, renaming.now.clone());
+        dialog::rename(app, title, now, move |app, name, _| app[&STORE].rename(renaming, name));
+    }
+}
+
+fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let polled = [
+        start::poll(app, tx),
+        tab_menu::poll(app, tx),
+        tabs::poll(app, tx),
+        screen::poll(app),
+        pane_head::poll(app, now, tx),
+    ];
+    // Another terminal takes the keyboard when nothing else on the page has it.
+    let terminal = typed_into(app);
+    if app[&PANES].typed_into != terminal {
+        if terminal.is_some() && tx.focused().is_none() {
+            focus(app, tx);
+        }
+        app[&PANES].typed_into = terminal;
+    }
+    polled.contains(&true)
 }
 
 impl Panes {
@@ -145,6 +236,11 @@ fn menu(of: &MenuOf) -> Menu {
         MenuOf::After => Menu::new("tabs-after-menu"),
         MenuOf::Away => Menu::new("tabs-away-menu"),
         MenuOf::Tab(_, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
+        MenuOf::Pane(_, x, y) => Menu::new("pane-menu").at(*x, *y),
+        MenuOf::Beside(to) => Menu::new(match to.side {
+            Side::Down => format!("split-down-menu-{}", to.pane),
+            _ => format!("split-right-menu-{}", to.pane),
+        }),
         MenuOf::Harness => Menu::new("start-harness-menu"),
         MenuOf::Machine => Menu::new("start-place-menu"),
     }
@@ -172,6 +268,8 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::Before | MenuOf::After | MenuOf::Away => tabs::listed(app, of, &k),
         MenuOf::Tab(tab, ..) => tab_menu::entries(app, project, tab, &k),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
+        MenuOf::Pane(pane, ..) => tab_menu::of_split(app, project, pane, &k),
+        MenuOf::Beside(to) => new_menu::entries(app, project, Some(to), &k),
         MenuOf::Harness => start::harnesses(app, &k),
         MenuOf::Machine => start::machines(app),
     };
