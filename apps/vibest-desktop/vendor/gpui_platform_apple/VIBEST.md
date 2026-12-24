@@ -7,8 +7,7 @@ of the published crate. `Cargo.lock`, `Cargo.toml.orig` and `.cargo_vcs_info.jso
 
 ## What is changed
 
-What frosted glass needs, and one change to when a window draws. Every changed place in an upstream file has a comment
-that starts with `vibest:`.
+Only what frosted glass needs. Every changed place in an upstream file has a comment that starts with `vibest:`.
 
 - `src/glass.rs` (new): `tint`, the fill that marks a glass surface; `join`, which puts a surface back together that GPUI
   has split into pieces; and the blur behind it.
@@ -20,8 +19,6 @@ that starts with `vibest:`.
     texture.
   - `configure_layer` lets the renderer read the window's drawable in every build.
 - `src/gpui_platform_apple.rs`: `pub mod glass`.
-- `src/display_link.rs`: `DisplayLinkFrames` draws each tick from the main queue, behind the work already waiting there,
-  as herdr-app does (https://github.com/herdrdev/herdr-app/pull/1755). `Cargo.toml` turns on dispatch2's `objc2` for it.
 - `build.rs`: asks for gpui's folder from the vibest-desktop workspace, because this copy is excluded from it.
 
 Marking a surface with a hue that a grey does not show is Monocode's idea (https://github.com/hardbeat920/monocode, MIT,
