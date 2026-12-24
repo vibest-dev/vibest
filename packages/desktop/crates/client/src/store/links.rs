@@ -1,18 +1,12 @@
+//! From apps/vibest-desktop/crates/app/src/ui/panel/files/link.rs at 90756ef52; changed: a method of the store.
+//!
 //! A path in the text of a terminal leads to its file, on the machine of the terminal.
 
-use std::path::Path;
-
-use gpui_kit::component::WindowExt as _;
-use gpui_kit::{App, Entity, Window};
 use vibest_state::file_links::meanings;
 use vibest_state::panel_tabs::PanelFile;
 
-use super::super::library::is_markdown;
-use super::change_panel;
-use super::preview::image_format;
-use crate::exec::Command;
-use crate::store::Store;
-use crate::ui::overlay::toast;
+use super::{Event, Store};
+use crate::exec::{Command, Output};
 
 const PROBLEM: &str = "Cannot open this link";
 
@@ -40,39 +34,40 @@ for path do
 done
 exit 3"#;
 
-/// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in. What the page
-/// cannot show opens in its own program.
-pub fn open(
-    store: &Entity<Store>,
-    on: Option<String>,
-    folder: Option<&str>,
-    link: &str,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let mut meanings = meanings(link);
-    let paths = meanings.iter().map(|meaning| meaning.path.as_str());
-    let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
-    let found = store.read(cx).exec().run(Command::new(on.as_deref(), folder, &argv));
-    let (store, link) = (store.clone(), link.to_string());
-    let opened = window.spawn(cx, async move |cx| {
-        let found = found.await.map(|output| output.text());
-        let _ = cx.update(|window, cx| {
+fn is_image(path: &str) -> bool {
+    let extension = path.rsplit_once('.').map(|(_, extension)| extension.to_lowercase());
+    let images = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
+    extension.is_some_and(|extension| images.contains(&extension.as_str()))
+}
+
+fn is_markdown(path: &str) -> bool {
+    path.ends_with(".md") || path.ends_with(".markdown")
+}
+
+impl Store {
+    /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
+    /// machine. What the page cannot show opens in its own program.
+    pub fn open_link(&self, on: Option<String>, folder: Option<String>, link: String) {
+        let mut meanings = meanings(&link);
+        let paths = meanings.iter().map(|meaning| meaning.path.as_str());
+        let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
+        let found = self.exec.run(Command::new(on.as_deref(), folder.as_deref(), &argv));
+        let open = move |store: &mut Self, found: Result<Output, String>| {
             let text = match found {
-                Ok(text) => text,
-                Err(why) => return toast::failed(PROBLEM, why, window, cx),
+                Ok(output) => output.text(),
+                Err(why) => return store.fail(PROBLEM, why),
             };
             let mut fields = text.splitn(3, '\0');
             let number: Option<usize> = fields.next().and_then(|number| number.parse().ok());
             let (Some(number), Some(kind), Some(path)) = (number, fields.next(), fields.next()) else {
-                return toast::failed(PROBLEM, format!("There is no {link}"), window, cx);
+                return store.fail(PROBLEM, format!("There is no {link}"));
             };
             match (kind, &on) {
                 ("folder", Some(machine)) => {
-                    return toast::failed(PROBLEM, format!("{path} is a folder on {machine}"), window, cx);
+                    return store.fail(PROBLEM, format!("{path} is a folder on {machine}"));
                 }
-                ("folder", None) => return cx.open_with_system(Path::new(path)),
-                ("binary", None) if image_format(path).is_none() => return cx.open_with_system(Path::new(path)),
+                ("folder", None) => return store.events.push(Event::OpenOutside(path.into())),
+                ("binary", None) if !is_image(path) => return store.events.push(Event::OpenOutside(path.into())),
                 _ => {}
             }
             let lines = meanings.swap_remove(number - 1).lines;
@@ -83,15 +78,12 @@ pub fn open(
                 on,
                 ..PanelFile::default()
             };
-            store.update(cx, |store, cx| store.open_file(file, lines, cx));
-            if as_source {
-                change_panel(&store, |panel| panel.md_source = true, cx);
+            store.open_file(file, lines);
+            if let Some(project) = store.group().map(|group| group.key.clone()).filter(|_| as_source) {
+                store.update_panel(&project, |panel| panel.md_source = true);
             }
-            // The look into a terminal would cover the page.
-            if window.has_active_dialog(cx) {
-                window.close_dialog(cx);
-            }
-        });
-    });
-    opened.detach();
+            store.events.push(Event::LinkOpened);
+        };
+        self.after(found, open).detach();
+    }
 }
