@@ -62,7 +62,6 @@ pub fn run() {
             drag_regions: true,
         })
         .tab_visits_controls(true)
-        .modifier_keys()
         .on_ime(vibest_feature_terminal::on_ime)
         .on_focus(vibest_feature_terminal::on_window_focus)
         .settle_ready(Duration::from_secs(5), vibest_feature_terminal::ready)
