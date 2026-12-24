@@ -118,11 +118,13 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.333, agy 1.5.20, opencode 2.4.5). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.333, pi 0.84.3, agy 1.5.20, opencode 2.4.5). vibestd reads the
 installed version of every installed harness, whether or not it declares a minimum, from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run vibest harness upgrade <id>`, with `status.update` the argv
-`["vibest", "harness", "upgrade", "<id>"]` (H25), and a session on it does not start. A version that cannot be read does not block.
+`["vibest", "harness", "upgrade", "<id>"]` (H25), and a session on it does not start. When the minimum itself needs something, the message says so
+(`version.needs`). Pi 0.84.3 is the first that takes `--` before the prompt, which every task is started with; it needs Node.js 22.19, and npm on
+Node.js 20 installs Pi 0.74.2 instead. A version that cannot be read does not block.
 `vibest harness ls` shows `version` and `minVersion`.
 
 ## H16. Grok Build (grok)

@@ -59,6 +59,7 @@ export interface Setup {
 
 export interface HarnessVersion {
   readonly min: string
+  readonly needs?: string
 }
 
 export interface SelfUpdate {
