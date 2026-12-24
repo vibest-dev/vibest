@@ -10,6 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, Titlebar, col};
+use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_kernel::{App, Builder};
 use vibest_ui::{look, stories};

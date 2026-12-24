@@ -4,7 +4,7 @@
 //! The project switcher: a card for each project while Control is held, the one opened last before this one chosen first.
 //! Tab goes on to the next card, letting go of Control opens the chosen one, and Escape opens none.
 
-use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Mods, Tx, WakeKey, col, el, row, text};
+use rune::{Color, Cursor, Cx, El, Key, KeyEvent, Tx, WakeKey, col, row, text};
 use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
