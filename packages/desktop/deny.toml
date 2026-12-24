@@ -21,10 +21,7 @@ allow = [
 ]
 # MPL-2.0 is file-level copyleft, not GPL. version-ranges (typify's tree) is build-time only and unmodified. OFL-1.1 is
 # the licence of the fonts Rune can bundle.
-exceptions = [
-  { allow = ["MPL-2.0"], crate = "version-ranges" },
-  { allow = ["OFL-1.1"], crate = "rune-text-fonts" },
-]
+exceptions = [{ allow = ["MPL-2.0"], crate = "version-ranges" }, { allow = ["OFL-1.1"], crate = "rune-text-fonts" }]
 
 [advisories]
 yanked = "deny"
