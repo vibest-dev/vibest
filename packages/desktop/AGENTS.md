@@ -85,8 +85,11 @@ shortest.
 
 - `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
   ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
-- `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
+- `expect` are jq filters over the tree of the page one second after the last step; each has to be true, and Rune may
+  have no `warnings` in it, such as text that runs past its box. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+- A script may have `programs` and `answers` of its own, which stand on top of those of its fixture: what git, gh and
+  other programs write, and what vibestd answers to a call.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
