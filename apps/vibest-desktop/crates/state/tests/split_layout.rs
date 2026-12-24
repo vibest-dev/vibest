@@ -194,6 +194,7 @@ fn only_a_running_main_session_keeps_its_own_pane() {
         environment_id: "e1".into(),
         session_id: "s1".into(),
         title: String::new(),
+        name: None,
         top_level,
         running,
     };
