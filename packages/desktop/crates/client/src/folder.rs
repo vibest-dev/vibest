@@ -38,14 +38,11 @@ const FIND: &str = r#"for root do
   find "$root" \( -name .git -o -name node_modules -o -name dist -o -name build -o -name target -o -name .turbo -o -name .next -o -name .cache \) -prune -o -type f -print
 done | sed "s|^\./||" | head -n 4001"#;
 
-/// What the jobs of a folder find.
+/// What comes while the folder is followed and read.
 enum Found {
     /// The folder should be read again.
     Due,
     Listed(String, Result<Vec<FolderEntry>, String>),
-    /// All of it was read, with the names when a search asked for them.
-    Read(Marks, Option<RepoFiles>),
-    Names(RepoFiles),
 }
 
 /// Where the jobs leave it for the window.
@@ -81,10 +78,11 @@ pub struct Folder {
     searched: bool,
     /// Why the folder cannot be shown.
     problem: Option<String>,
-    reading: Option<Job<()>>,
+    /// Reads all of it: the marks, and the names when a search asked for them.
+    reading: Option<Job<(Marks, Option<RepoFiles>)>>,
     /// How long the last read took, in milliseconds.
     took: Arc<AtomicU64>,
-    finding: Option<Job<()>>,
+    finding: Option<Job<RepoFiles>>,
     following: Option<Job<()>>,
 }
 
@@ -119,32 +117,33 @@ impl Folder {
 
     /// Whether something was found since the last `poll`.
     pub fn has_news(&self) -> bool {
-        !self.found.is_empty()
+        let is_read = self.reading.as_ref().is_some_and(Job::is_ready);
+        let are_found = self.finding.as_ref().is_some_and(Job::is_ready);
+        is_read || are_found || !self.found.is_empty()
     }
 
     /// Takes what was found, and tells whether all of the folder was read again.
     pub fn poll(&mut self) -> bool {
-        let mut read = false;
         while let Ok(found) = self.found.try_recv() {
             match found {
                 Found::Due if self.reading.is_none() => self.refresh(),
                 Found::Due => {}
                 Found::Listed(folder, listed) => self.listed(folder, listed),
-                Found::Read(marks, files) => {
-                    self.marks = marks;
-                    if self.searched && files.is_some() {
-                        self.files = files;
-                    }
-                    self.reading = None;
-                    read = true;
-                }
-                Found::Names(files) => {
-                    self.files = Some(files);
-                    self.finding = None;
-                }
             }
         }
-        read
+        if let Some(files) = self.finding.as_mut().and_then(Job::take) {
+            self.files = Some(files);
+            self.finding = None;
+        }
+        let Some((marks, files)) = self.reading.as_mut().and_then(Job::take) else {
+            return false;
+        };
+        self.reading = None;
+        self.marks = marks;
+        if self.searched && files.is_some() {
+            self.files = files;
+        }
+        true
     }
 
     pub fn root(&self) -> &TreeRoot {
@@ -250,7 +249,7 @@ impl Folder {
             };
             let millis = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             took.store(millis, Ordering::Relaxed);
-            finds.send(Found::Read(marks, files));
+            (marks, files)
         }));
     }
 
@@ -282,10 +281,7 @@ impl Folder {
             return;
         }
         let (exec, root) = (self.exec.clone(), self.root.clone());
-        let finds = self.finds.clone();
-        self.finding = Some(self.work.start(async move {
-            finds.send(Found::Names(find(&exec, &root).await));
-        }));
+        self.finding = Some(self.work.start(async move { find(&exec, &root).await }));
     }
 
     pub fn open(&mut self, folder: &str) {

@@ -63,6 +63,11 @@ impl<T> Job<T> {
         (done, Self { answer, task: None })
     }
 
+    /// Whether `take` gives something. A slot is read for this and changed only then.
+    pub fn is_ready(&self) -> bool {
+        !self.answer.is_empty()
+    }
+
     /// What the work found, once: None while it runs, and after it was taken.
     pub fn take(&mut self) -> Option<T> {
         self.answer.try_recv().ok()
