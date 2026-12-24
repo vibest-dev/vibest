@@ -7,9 +7,9 @@
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Command, Family};
+use vibest_ui::choose::{Choice, Choices, Section};
 
-use crate::list::{Choice, Choices, Section};
-use crate::{IS_DARK, Shows, caps};
+use crate::{IS_DARK, LISTS, PALETTE, caps};
 
 /// The name in state.json of the commands that ran last.
 const RECENT: &str = "recentCommands";
@@ -74,7 +74,7 @@ fn is_listed(name: &str) -> bool {
     !numbered && name != "palette.open" && !name.starts_with("send:") && !name.starts_with("terminal.adjust-selection")
 }
 
-pub fn choices(app: &App) -> Shows {
+pub fn choices(app: &App) -> Choices {
     let commands = app.commands().iter();
     let commands = commands.filter(|command| is_listed(&command.name) && command.can_run(app));
     let mut commands: Vec<Command> = commands.cloned().collect();
@@ -98,7 +98,12 @@ pub fn choices(app: &App) -> Shows {
             None => sections.push((title.into(), vec![choice])),
         }
     }
-    Shows::Choices(Choices::new("Run a command", sections))
+    Choices {
+        own: PALETTE,
+        heard: LISTS,
+        asks: "Run a command",
+        sections,
+    }
 }
 
 fn choice(app: &App, command: Command) -> Choice {

@@ -13,6 +13,7 @@ use vibest_state::model::{Session, shown_status, status_label_of};
 use vibest_state::project_tabs::{LiveTerminal, TabEntry, session_tab_key};
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Badge, program, row_of};
+use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::dialog::confirm;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, tone};
@@ -20,12 +21,11 @@ use vibest_ui::style::{CHROME_ICON, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::Shows;
-use crate::list::{Choice, Choices};
+use crate::{GO_TO, LISTS};
 
 const TILE: f32 = 18.0;
 
-pub fn choices(app: &App) -> Shows {
+pub fn choices(app: &App) -> Choices {
     let store = &app[&STORE];
     let live = store.terminals().map(|core| core.in_projects(store.groups()));
     let live = live.unwrap_or_default();
@@ -63,8 +63,12 @@ pub fn choices(app: &App) -> Shows {
         ("Terminals".into(), terminals),
         ("New".into(), more.collect()),
     ];
-    let asks = "Go to a project, a session or a terminal; ⌃D closes its tab";
-    Shows::Choices(Choices::new(asks, sections))
+    Choices {
+        own: GO_TO,
+        heard: LISTS,
+        asks: "Go to a project, a session or a terminal; ⌃D closes its tab",
+        sections,
+    }
 }
 
 /// The project or the machine a row is of, at its end.
