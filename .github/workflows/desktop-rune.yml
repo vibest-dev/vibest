@@ -12,7 +12,6 @@ on:
       - apps/vibest-desktop/crates/ghostty-sys/**
       - apps/vibest-desktop/crates/state/**
       - apps/vibest-desktop/vendor/ghostty
-      - apps/vibest-herdr-app-layout/src/themes/**
       - .gitmodules
       - packages/herdr-core-sdk/schema/hc-version.json
       - packages/protocol/openapi.json

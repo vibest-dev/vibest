@@ -6,10 +6,12 @@ set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
 
+cargo build --locked --quiet
+desktop=${CARGO_TARGET_DIR:-target}/debug/vibest-desktop
 stories=
 if [ $# -eq 0 ]; then
   set -- {apps,crates,features}/*/scripts/*.json
-  stories=$(cargo run --locked --quiet -- --list-scenes)
+  stories=$("$desktop" --list-scenes)
 fi
 mkdir -p captures
 failed=0
@@ -21,7 +23,8 @@ for file; do
     programs: ((.[1].programs // []) + (.[0].programs // [])),
     answers: ((.[0].answers // {}) + (.[1].answers // {}))
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
-  cargo run --locked --quiet -- --fixture "$out.fixture.json" --script "$file" --settle --scale 2 \
+  scene=$(jq -r '.scene // empty' "$file")
+  "$desktop" --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$file" --settle --scale 2 \
     --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
   while IFS= read -r wanted; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
@@ -31,7 +34,7 @@ for story in $stories; do
   for theme in light dark; do
     out=captures/story-$story-$theme
     echo "$out"
-    cargo run --locked --quiet -- --scene "$story" --theme "$theme" --settle --scale 2 \
+    "$desktop" --scene "$story" --theme "$theme" --settle --scale 2 \
       --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
     jq -e '.warnings == []' "$out.tree.json" > /dev/null || { jq .warnings "$out.tree.json"; failed=1; }
   done
