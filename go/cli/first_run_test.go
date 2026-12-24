@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,12 +26,14 @@ func harnessRow(id, status string) string {
 }
 
 type firstRunWorld struct {
-	mu        sync.Mutex
-	place     string
-	harnesses map[string]string
-	starts    []string
-	env       HostEnv
-	client    *api.Client
+	mu             sync.Mutex
+	place          string
+	harnesses      map[string]string
+	onNewLoginPath map[string]string
+	loginPathReads int
+	starts         []string
+	env            HostEnv
+	client         *api.Client
 }
 
 func newFirstRunWorld(t *testing.T, harnesses map[string]string) *firstRunWorld {
@@ -59,6 +62,10 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 			}
 		}
 		return 200, `{"data":[` + strings.Join(rows, ",") + `],"cursor":{}}`
+	case "/api/harness/claude":
+		w.loginPathReads++
+		maps.Copy(w.harnesses, w.onNewLoginPath)
+		return 200, harnessRow("claude", w.harnesses["claude"])
 	case "/api/harness/agy":
 		return 200, harnessRow("agy", w.harnesses["agy"])
 	case "/api/experimental/harness/agy/setup":
@@ -178,6 +185,21 @@ func TestFirstRunWithoutAUsableHarnessSaysWhatToDoBeforeItAsksAnything(t *testin
 				t.Fatal("vibest.json written")
 			}
 		}
+	}
+}
+
+func TestAHarnessInstalledWhereOnlyANewTerminalLooksIsFoundByTheNextRun(t *testing.T) {
+	w := newFirstRunWorld(t, map[string]string{"claude": notOnPath, "pi": notOnPath})
+	if err := w.run(entryArgs{}, newScriptedUI(true, "\n")); err == nil || w.loginPathReads != 1 {
+		t.Fatalf("%v after %d reads", err, w.loginPathReads)
+	}
+	w.onNewLoginPath = map[string]string{"pi": available}
+	if err := w.run(entryArgs{}, newScriptedUI(true, "\n")); err != nil {
+		t.Fatal(err)
+	}
+	w.started(t, "pi", "coordinator")
+	if err := w.run(entryArgs{}, newScriptedUI(true, "\n")); err != nil || w.loginPathReads != 2 {
+		t.Fatalf("%v after %d reads", err, w.loginPathReads)
 	}
 }
 

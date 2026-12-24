@@ -54,7 +54,8 @@ runtime or a harness only when this run needs it and nothing supplies it, and sa
 separate confirm. A missing `vibest.json` means no value is set, the first saved choice creates it, and nothing records
 that a first run happened. A file with comments is left as it is, saying what to add.
 
-Without `--harness` and without a saved `defaultVibestHarness`, it first looks whether any harness can start. When none can, it asks and
+Without `--harness` and without a saved `defaultVibestHarness`, it first looks whether any harness can start. When none can,
+it reads the login shell's `PATH` once more ([H8](harnesses.md#h8-every-shipped-harness-is-loaded)), so one installed since vibestd started is found. When there is still none, it asks and
 installs nothing and fails naming what to install, or, for a harness that is too old, the command that updates it ([H15](harnesses.md#h15-a-harness-older-than-its-minimum-version-cannot-start)).
 
 **Runtime.** On an interactive terminal outside any runtime's terminal, without `--runtime`, it uses `defaultVibestRuntime`

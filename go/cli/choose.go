@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -79,10 +80,35 @@ func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
 		return nil, nil, err
 	}
+	found, labels, help := usableAmong(rows.Data)
+	missing := slices.IndexFunc(rows.Data, func(row api.HarnessInfo) bool { return row.Status.Missing != nil })
+	if len(found) == 0 && missing >= 0 {
+		var err error
+		if rows, err = listAfterReadingLoginPathAgain(client, rows.Data[missing].HarnessId); err != nil {
+			return nil, nil, err
+		}
+		found, labels, help = usableAmong(rows.Data)
+	}
+	if len(found) == 0 {
+		return nil, nil, errors.New(launchFailed(help))
+	}
+	return found, labels, nil
+}
+
+func listAfterReadingLoginPathAgain(client *api.Client, missing string) (api.HarnessListResponse, error) {
+	var rows api.HarnessListResponse
+	if err := client.GetJSON(harnessGetPath(missing), new(api.HarnessInfo)); err != nil {
+		return rows, err
+	}
+	err := client.GetJSON(api.EndpointHarnessList.Path, &rows)
+	return rows, err
+}
+
+func usableAmong(rows []api.HarnessInfo) ([]api.HarnessInfo, []string, string) {
 	var found []api.HarnessInfo
 	var labels []string
 	help := noHarnessHelp
-	for _, row := range rows.Data {
+	for _, row := range rows {
 		switch {
 		case row.Status.Available != nil:
 			labels = append(labels, row.HarnessId)
@@ -96,10 +122,7 @@ func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 		}
 		found = append(found, row)
 	}
-	if len(found) == 0 {
-		return nil, nil, errors.New(launchFailed(help))
-	}
-	return found, labels, nil
+	return found, labels, help
 }
 
 func refuseWithoutHarness(client *api.Client, named *string, home string) error {

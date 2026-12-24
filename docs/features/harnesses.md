@@ -66,7 +66,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. Vibest reads the login shell’s `PATH` on the first
 miss and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
-install works without restarting vibestd. Remove a definition with `-vibest.harness-<id>` in `plugins`.
+install works without restarting vibestd. So does bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
 
