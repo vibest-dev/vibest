@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
 
+use gpui_kit::App;
+
+use crate::settings::{self, Settings};
+
 const SOUNDS: &str = "/System/Library/Sounds";
 
 /// The sounds macOS has, by name.
@@ -26,7 +30,12 @@ fn file(sound: &str) -> PathBuf {
     }
 }
 
-pub fn play(sound: &str) {
-    let file = file(sound);
-    std::thread::spawn(move || Command::new("/usr/bin/afplay").arg(file).status());
+/// Plays one of the person's sounds, and the usual one in place of a file that is gone or cannot be played.
+pub fn play(which: fn(&Settings) -> &str, cx: &App) {
+    let usual = Settings::default();
+    let files = [which(settings::get(cx)), which(&usual)].map(file);
+    std::thread::spawn(move || {
+        let play = |file: &PathBuf| Command::new("/usr/bin/afplay").arg(file).status();
+        files.iter().any(|file| play(file).is_ok_and(|status| status.success()))
+    });
 }

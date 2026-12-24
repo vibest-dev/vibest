@@ -11,7 +11,7 @@ use vibest_state::focus::needs;
 use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
 use vibest_state::project_tabs::session_tab_key;
 
-use crate::settings::{self, files};
+use crate::settings::{self, Settings, files};
 use crate::sound;
 use crate::store::Store;
 
@@ -64,15 +64,15 @@ fn tell(store: &Entity<Store>, before: &Watched, after: &Watched, window: &mut W
     let looking: Vec<&str> = looking.map(|(_, pane)| pane).collect();
     let news = news(before, after, &looking);
     let settings = settings::get(cx);
-    let sounds = [
-        (News::NeedsYou, &settings.sound_needs_you),
-        (News::Finished, &settings.sound_finished),
+    let sounds: [(News, fn(&Settings) -> &str); 2] = [
+        (News::NeedsYou, |settings| &settings.sound_needs_you),
+        (News::Finished, |settings| &settings.sound_finished),
     ];
     let sound = sounds
         .into_iter()
         .find(|(kind, _)| news.iter().any(|(news, _)| news == kind));
     if let Some((_, sound)) = sound.filter(|_| settings.sounds) {
-        sound::play(sound);
+        sound::play(sound, cx);
     }
     for (news, session) in news {
         let key = SharedString::from(session.key());

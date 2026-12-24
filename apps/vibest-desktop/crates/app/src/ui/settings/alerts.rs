@@ -2,12 +2,16 @@
 
 use std::path::Path;
 
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::h_flex;
 use gpui_kit::component::setting::{SettingField, SettingItem, SettingPage};
-use gpui_kit::{App, PathPromptOptions};
+use gpui_kit::{App, ParentElement, PathPromptOptions, SharedString, StatefulInteractiveElement, Styled};
 
 use super::{group, option, page as page_of, switch};
 use crate::settings::{self, Settings};
 use crate::sound;
+use crate::style::{INLINE_GAP, scaled};
+use crate::ui::parts::pill;
 
 const FILE: &str = "Choose a file…";
 
@@ -26,17 +30,34 @@ pub fn page() -> SettingPage {
                 |s| &s.sound_finished,
                 |s, sound| s.sound_finished = sound,
             ),
+            listen(),
         ],
     );
     let page = page_of("Alerts", [sounds]);
     page.description("When an agent needs you, and when one finishes while you look at something else.")
 }
 
+/// Plays each of the two.
+fn listen() -> SettingItem {
+    let field = SettingField::<SharedString>::render(|_, _, cx| {
+        let play = |name: &str, label: &'static str, get: fn(&Settings) -> &str| {
+            pill(name, label, false, false, cx)
+                .on_click(move |_, _, cx| sound::play(get, cx))
+                .test_support()
+        };
+        h_flex()
+            .gap(scaled(INLINE_GAP))
+            .child(play("play-needs-you", "Needs you", |s| &s.sound_needs_you))
+            .child(play("play-finished", "Finished", |s| &s.sound_finished))
+    });
+    SettingItem::new("Listen", field)
+}
+
 /// A sound of macOS or a file; choosing one plays it.
 fn chosen(title: &'static str, get: fn(&Settings) -> &str, set: fn(&mut Settings, String)) -> SettingItem {
     let take = move |sound: String, cx: &mut App| {
-        sound::play(&sound);
         settings::change(cx, |settings| set(settings, sound));
+        sound::play(get, cx);
     };
     let field = SettingField::scrollable_dropdown(
         sound::NAMES
