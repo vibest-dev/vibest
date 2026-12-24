@@ -79,6 +79,11 @@ impl TabEntry {
         )
     }
 
+    /// Whether this pane of the tab can be closed: a running main session keeps its own.
+    pub fn closes(&self, pane: &str) -> bool {
+        self.closable() || pane != self.key()
+    }
+
     fn is_main(&self) -> bool {
         matches!(self, TabEntry::Session { top_level: true, .. })
     }

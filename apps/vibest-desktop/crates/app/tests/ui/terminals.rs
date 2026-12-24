@@ -894,6 +894,35 @@ fn the_menu_of_a_terminal_starts_with_paste_while_nothing_is_selected(cx: &mut T
 }
 
 #[gpui_kit::test]
+fn the_menu_closes_the_only_pane_of_a_helper(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let id = "ses_000000000002FixtureFixture";
+    let snapshot = machines(|sessions| {
+        for session in sessions.iter_mut().filter(|session| session["sessionId"] == id) {
+            session["terminal"] = json!({ "runtime": "hc", "target": { "address": "t5" } });
+        }
+    });
+    let group = groups_of(&snapshot).remove(0);
+    let helper = group.sessions.iter().find(|session| session.id() == id).unwrap();
+    let (calls, _core) = default_core("helper", vec![]);
+    let here = Cores::new(|name| (name == "HC_SOCKET").then(|| socket_of("helper")));
+    let (window, store) = open_on_core(cx, &with_screens(&snapshot), snapshot, no_start(), here);
+    store.update(cx, |store, cx| store.open_session(helper.environment_id(), id, cx));
+    until(cx, window, |window| live(window) && channel_of(&calls, "t5").is_some());
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, cx| window.right_click("live-terminal", cx))
+        .unwrap();
+    until(cx, window, |window| window.try_find("popup-menu").is_some());
+    // The last line of the menu.
+    press(cx, window, "up");
+    press(cx, window, "enter");
+    until(cx, window, |window| {
+        window.try_find(tab(helper)).is_none() && window.try_find(tab(&group.tops[0])).is_some()
+    });
+    assert!(asked(&calls, "terminal.kill").is_empty());
+}
+
+#[gpui_kit::test]
 fn a_program_gets_the_right_clicks_once_a_person_says_so(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let snapshot = snapshot_of("machines");

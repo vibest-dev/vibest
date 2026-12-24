@@ -208,12 +208,15 @@ pub fn close(store: &Entity<Store>, project: &str, keys: &[String], window: &mut
 pub fn close_pane(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
     let shown = store.read(cx);
     let Some(tab) = shown.tab() else { return };
-    let (closable, tab) = (tab.closable(), tab.key());
-    let layout = shown.splits().of(&tab);
+    let layout = shown.splits().of(&tab.key());
+    let pane = layout.focused();
+    if !tab.closes(pane) {
+        return;
+    }
+    let tab = tab.key();
     if !layout.is_split() {
         return close_shown(store, window, cx);
     }
-    let pane = layout.focused();
     match terminal_of(pane) {
         Some(address) => end(
             store,
@@ -224,13 +227,12 @@ pub fn close_pane(store: &Entity<Store>, window: &mut Window, cx: &mut App) {
             cx,
         ),
         // A session runs on; the tab goes on as the terminal used before it.
-        None if closable || pane != tab => store.update(cx, |store, cx| {
+        None => store.update(cx, |store, cx| {
             let close = |layout: &mut SplitLayout| {
                 layout.close(pane);
             };
             store.change_splits(|splits| splits.change(&tab, close), cx);
         }),
-        None => {}
     }
 }
 

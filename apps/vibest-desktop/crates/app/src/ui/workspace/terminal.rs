@@ -11,7 +11,7 @@ use gpui_kit::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, is_disconnected};
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::project_tabs::session_tab_key;
 use vibest_state::right_clicks;
 use vibest_state::split_layout::{SplitLayout, environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
@@ -145,9 +145,7 @@ impl TerminalPane {
         }
         let place = place_of(&self.key, store);
         let in_split = store.shown_layout().as_ref().is_some_and(SplitLayout::is_split);
-        // A session's own tab stays, and with it the session's pane.
-        let own_tab = |tab: &TabEntry| !tab.closable() && tab.key() == self.key;
-        let closable = !plain && in_split && !store.tab().is_some_and(own_tab);
+        let closable = !plain && store.tab().is_some_and(|tab| tab.closes(&self.key));
         let right_clicks: Vec<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
         let others = place.iter().flat_map(|place| neighbours(place, store));
         let others: Vec<String> = others.map(|(address, _)| address).collect();

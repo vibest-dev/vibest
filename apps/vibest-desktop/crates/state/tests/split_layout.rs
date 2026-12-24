@@ -173,6 +173,21 @@ fn follow(splits: &mut Splits, tabs: &mut ProjectTabs, mut live: LiveSessions) -
 const SESSION: &str = "session:e1:s1";
 
 #[test]
+fn only_a_running_main_session_keeps_its_own_pane() {
+    let tab = |top_level, running| TabEntry::Session {
+        environment_id: "e1".into(),
+        session_id: "s1".into(),
+        title: String::new(),
+        top_level,
+        running,
+    };
+    assert!(!tab(true, true).closes(SESSION));
+    assert!(tab(true, true).closes(&terminal_tab_key("e1", "t1")));
+    assert!(tab(false, true).closes(SESSION));
+    assert!(tab(true, false).closes(SESSION));
+}
+
+#[test]
 fn the_terminals_of_a_split_tab_have_no_tab_of_their_own_and_go_with_what_runs_in_them() {
     let [t1, t2, t3] = ["t1", "t2", "t3"].map(|id| terminal_tab_key("e1", id));
     let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
