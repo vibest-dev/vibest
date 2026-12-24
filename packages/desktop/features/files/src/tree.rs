@@ -16,6 +16,7 @@ use vibest_state::file_meta::{dirty_folder_marks, filter_repo_files, is_muted_tr
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::{status_color, status_letter};
+use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_glyph, icon_button};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, TAB_HEIGHT};
@@ -295,12 +296,18 @@ fn all(app: &App, k: &Kit, p: &Palette) -> El {
         }
     })
     // A file's kind stands where a folder has its chevron.
-    .row_el(move |_, entry, row, drawn| match row.expanded {
-        Some(_) => drawn,
-        None => {
-            let left = INSET + row.depth as f32 * INDENT;
-            let glyph = file_glyph(&entry.name, &mark_p).h(ROW);
-            drawn.child(glyph.pin(Some(left), Some(0.0), None, None).a11y_hidden())
+    .row_el(move |app: &App, entry, row, drawn| {
+        let drawn = match app[&PAGE].page.folder() {
+            Some(folder) => draggable(drawn, folder.root().file(row.id)),
+            None => drawn,
+        };
+        match row.expanded {
+            Some(_) => drawn,
+            None => {
+                let left = INSET + row.depth as f32 * INDENT;
+                let glyph = file_glyph(&entry.name, &mark_p).h(ROW);
+                drawn.child(glyph.pin(Some(left), Some(0.0), None, None).a11y_hidden())
+            }
         }
     })
     .on_select_with(|app: &mut App, path, cause, _| {
@@ -381,6 +388,7 @@ fn found(tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> El {
             true => row.fill(p.hover),
             false => row,
         };
+        let row = draggable(row, folder.root().file(path));
         match at == tree.chosen {
             true => row.outline(1.0, -1.0, p.accent),
             false => row,

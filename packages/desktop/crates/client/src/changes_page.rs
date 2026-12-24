@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use vibest_api::Target as At;
 use vibest_state::changes::{
-    BranchOption, FileStatus, Selection, Target, files_to_commit, kept_selection, repository_options, worktree_of,
+    BranchOption, ChangedFile, FileStatus, Selection, Target, files_to_commit, kept_selection, repository_options,
+    worktree_of,
 };
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_state::worktrees::OwnerSession;
 
 use crate::changes::{Read, read};
@@ -305,6 +306,16 @@ impl ChangesPage {
     /// None while git was not read yet.
     pub fn read(&self) -> Option<&Read> {
         self.read.as_ref()
+    }
+
+    /// Where a changed file is; None on a branch without a folder, and for a deleted file.
+    pub fn on_disk(&self, file: &ChangedFile) -> Option<PanelFile> {
+        let read = self.read.as_ref().filter(|read| read.branch.reference.is_none())?;
+        (file.status != FileStatus::Deleted).then(|| PanelFile {
+            path: format!("{}/{}", read.branch.path, file.path),
+            on: read.on.clone(),
+            ..PanelFile::default()
+        })
     }
 
     /// Why git could not be read the last time.

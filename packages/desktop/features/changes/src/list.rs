@@ -11,6 +11,7 @@ use vibest_client::changes_page::ChangesPage;
 use vibest_kernel::App;
 use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
+use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::chevron;
 use vibest_ui::style::{
@@ -177,6 +178,10 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palet
         let seen = icon(&icons::CHECK, INLINE_ICON).color(p.dim);
         seen.key(format!("seen-{:?}-{}", selection.group, selection.path))
     });
+    let line = match page.on_disk(file) {
+        Some(there) => draggable(line, there),
+        None => line,
+    };
     line.label(file.path.as_str())
         .help(file.path.as_str())
         .focus_selected(is_open)

@@ -15,6 +15,7 @@ use vibest_state::library::{
     LibraryColumn, LibraryEntry, LibrarySort, file_size, folder_key, library_rows, modified_date, recent_files,
 };
 use vibest_state::panel_tabs::file_name;
+use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, file_badge, icon_button};
 use vibest_ui::style::{BODY, BODY_MEDIUM, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
@@ -161,7 +162,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, p: &Palette) -> El {
     };
     let about = format!("{kind} · {}", modified_date(entry.modified));
     let path = entry.path.clone();
-    col()
+    dragged(col(), library, &entry.path)
         .key(format!("recent-{path}"))
         .label(name)
         .help(path.as_str())
@@ -221,7 +222,7 @@ fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
         file_size(entry.size)
     };
     let is_open = library.open.contains(&key);
-    let row = row()
+    let row = dragged(row(), &library.page, &entry.path)
         .key(key.clone())
         .label(file_name(&entry.path))
         .help(entry.path.as_str())
@@ -253,6 +254,14 @@ fn listed(library: &Library, entry: &LibraryEntry, p: &Palette) -> El {
                 folders.insert(key.clone());
             }
         })
+}
+
+/// A row or card that can be dragged as its file.
+fn dragged(row: El, library: &LibraryPage, path: &str) -> El {
+    match library.file(path) {
+        Some(file) => draggable(row, file),
+        None => row,
+    }
 }
 
 /// The two columns on the right.
