@@ -136,6 +136,37 @@ describe("the user on A and sessions created on B", () => {
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
+  it.effect("the user on A cannot follow or lead the chat of a session another environment started on B", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines()
+      const sessionId = SessionId.make(newSessionId())
+      const now = yield* Clock.currentTimeMillis
+      yield* b.db.session.insertSession(
+        peerRow(sessionId, { name: "from-another-a", createdAt: now, lastActiveAt: now }),
+        b.project,
+        { origin: { environmentId: Environment.Id.make(newUuid()), projectId: b.project } },
+      )
+      const params = { sessionId }
+      const session = a.raw["server.session"]
+      const asUser = { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id }
+
+      for (const call of [
+        session["experimental.session.transcript"]({ params, query: {} }),
+        session["experimental.session.live"]({ params }),
+        session["experimental.session.queue"]({ params }),
+        session["experimental.session.takeBack"]({ params: { sessionId, messageId: 1 } }),
+        session["experimental.session.requests"]({ params }),
+        session["experimental.session.answer"]({
+          params: { sessionId, requestId: "req_1" },
+          payload: { type: "option", optionId: "allow" },
+        }),
+        session["experimental.session.chat"]({ params }),
+        session["experimental.session.control"]({ params, payload: { type: "effort", effort: "low" } }),
+      ] as ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>>)
+        assert.strictEqual((yield* Effect.flip(withHeaders(call, asUser)))._tag, "SessionNotFound")
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
   it.effect(
     "the user on A in a project lists only the sessions that project started on B, and still gets a B-local session by id",
     () =>

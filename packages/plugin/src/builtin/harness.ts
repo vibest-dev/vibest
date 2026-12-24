@@ -1,3 +1,4 @@
+import type { Chat } from "@vibest/schema/chat"
 import type { Request } from "@vibest/schema/request"
 import type { SubscriptionAccount, SubscriptionLimit } from "@vibest/schema/subscription"
 import type { Transcript } from "@vibest/schema/transcript"
@@ -28,6 +29,8 @@ export interface RawModel {
   readonly name?: string | undefined
   readonly description?: string | undefined
   readonly default: boolean
+  readonly resolved?: string | undefined
+  readonly efforts?: ReadonlyArray<string> | undefined
 }
 
 export interface ModelLister {
@@ -128,6 +131,7 @@ export interface HarnessDefinition {
   readonly request?: (event: HarnessEvent) => HarnessRequest | undefined
   readonly harnessSessionIdOf?: (event: HarnessEvent) => string | undefined
   readonly transcript?: TranscriptReader
+  readonly changes?: Chat.Changes
 }
 
 export interface HarnessEditor {

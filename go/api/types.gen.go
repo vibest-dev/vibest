@@ -49,6 +49,8 @@ var EndpointExperimentalMcpSkills = Endpoint{ID: "experimental.mcp.skills", Meth
 var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.doctor", Method: "POST", Path: "/api/experimental/runtime/doctor", SSE: false, JSON: true}
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
+var EndpointExperimentalSessionChat = Endpoint{ID: "experimental.session.chat", Method: "GET", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: true}
+var EndpointExperimentalSessionControl = Endpoint{ID: "experimental.session.control", Method: "POST", Path: "/api/experimental/session/{sessionId}/chat", SSE: false, JSON: true}
 var EndpointExperimentalSessionTurns = Endpoint{ID: "experimental.session.turns", Method: "GET", Path: "/api/experimental/session/{sessionId}/execution", SSE: false, JSON: true}
 var EndpointExperimentalSessionTurnDiff = Endpoint{ID: "experimental.session.turnDiff", Method: "GET", Path: "/api/experimental/session/{sessionId}/execution/{executionId}/diff", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
@@ -65,6 +67,7 @@ var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read"
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
 var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/harness/{harness}", SSE: false, JSON: true}
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
+var EndpointHookChat = Endpoint{ID: "hook.chat", Method: "POST", Path: "/api/hook/{harness}/chat", SSE: false, JSON: false}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
 var EndpointHookLive = Endpoint{ID: "hook.live", Method: "POST", Path: "/api/hook/{harness}/live", SSE: false, JSON: true}
@@ -181,6 +184,8 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalRuntimeDoctor,
 	EndpointExperimentalServerConcurrency,
 	EndpointExperimentalServerRequests,
+	EndpointExperimentalSessionChat,
+	EndpointExperimentalSessionControl,
 	EndpointExperimentalSessionTurns,
 	EndpointExperimentalSessionTurnDiff,
 	EndpointExperimentalSessionLog,
@@ -197,6 +202,7 @@ var AllEndpoints = []Endpoint{
 	EndpointHarnessList,
 	EndpointHarnessGet,
 	EndpointHarnessModels,
+	EndpointHookChat,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
 	EndpointHookLive,
@@ -309,6 +315,8 @@ var RouteExperimentalMcpSkills = Route[ExperimentalMcpSkillsResponse]{EndpointEx
 var RouteExperimentalRuntimeDoctor = Route[ExperimentalRuntimeDoctorResponse]{EndpointExperimentalRuntimeDoctor}
 var RouteExperimentalServerConcurrency = Route[ExperimentalServerConcurrencyResponse]{EndpointExperimentalServerConcurrency}
 var RouteExperimentalServerRequests = Route[ExperimentalServerRequestsResponse]{EndpointExperimentalServerRequests}
+var RouteExperimentalSessionChat = Route[ExperimentalSessionChatResponse]{EndpointExperimentalSessionChat}
+var RouteExperimentalSessionControl = Route[ExperimentalSessionControlResponse]{EndpointExperimentalSessionControl}
 var RouteExperimentalSessionTurns = Route[ExperimentalSessionTurnsResponse]{EndpointExperimentalSessionTurns}
 var RouteExperimentalSessionTurnDiff = Route[ExperimentalSessionTurnDiffResponse]{EndpointExperimentalSessionTurnDiff}
 var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{EndpointExperimentalSessionLog}
@@ -459,6 +467,10 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerConcurrency.Decode(data)
 	case "experimental.server.requests":
 		return true, RouteExperimentalServerRequests.Decode(data)
+	case "experimental.session.chat":
+		return true, RouteExperimentalSessionChat.Decode(data)
+	case "experimental.session.control":
+		return true, RouteExperimentalSessionControl.Decode(data)
 	case "experimental.session.turns":
 		return true, RouteExperimentalSessionTurns.Decode(data)
 	case "experimental.session.turnDiff":
@@ -1882,6 +1894,22 @@ func (v ConnectionStatus) MarshalJSON() ([]byte, error) {
 }
 
 func (v *ConnectionStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type ControlNotOfferedEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+}
+
+func (v ControlNotOfferedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ControlNotOfferedEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -4317,7 +4345,9 @@ func (v *HookReadyInput) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
-type InboxSignalWake struct{}
+type InboxSignalWake struct {
+	Controls []SessionChatOrder `json:"controls,omitzero"`
+}
 
 func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
@@ -7299,6 +7329,262 @@ func (v *SessionBusyEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionChatChanges string
+
+const SessionChatChangesSession SessionChatChanges = "session"
+const SessionChatChangesDefault SessionChatChanges = "default"
+
+func (v SessionChatChanges) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatChanges", variants: []string{"session", "default"}}
+}
+
+func (v *SessionChatChanges) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChat struct {
+	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
+	Effort           *string              `json:"effort" vibest:"nullable"`
+	Efforts          []string             `json:"efforts"`
+	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
+	Commands         []SessionChatCommand `json:"commands"`
+	TerminalCommands []string             `json:"terminalCommands"`
+	Changes          *SessionChatChanges  `json:"changes" vibest:"nullable"`
+	Controls         []SessionChatAsked   `json:"controls"`
+}
+
+func (v SessionChat) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChat) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatAskedStatus string
+
+const SessionChatAskedStatusWaiting SessionChatAskedStatus = "waiting"
+const SessionChatAskedStatusDone SessionChatAskedStatus = "done"
+const SessionChatAskedStatusFailed SessionChatAskedStatus = "failed"
+
+func (v SessionChatAskedStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatAskedStatus", variants: []string{"waiting", "done", "failed"}}
+}
+
+func (v *SessionChatAskedStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatAsked struct {
+	ControlId string                 `json:"controlId"`
+	Control   SessionChatControl     `json:"control"`
+	Status    SessionChatAskedStatus `json:"status"`
+	Text      *string                `json:"text" vibest:"nullable"`
+}
+
+func (v SessionChatAsked) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatAsked) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatCommand struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func (v SessionChatCommand) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatCommand) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatContext struct {
+	Tokens *Float `json:"tokens" vibest:"nullable"`
+	Window Float  `json:"window"`
+}
+
+func (v SessionChatContext) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatContext) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatControlModel struct {
+	Provider *string `json:"provider" vibest:"nullable"`
+	Model    string  `json:"model"`
+}
+
+func (v SessionChatControlModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatControlModel) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatControlEffort struct {
+	Effort string `json:"effort"`
+}
+
+func (v SessionChatControlEffort) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatControlEffort) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatControlCommand struct {
+	Name string `json:"name"`
+	Args string `json:"args"`
+}
+
+func (v SessionChatControlCommand) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatControlCommand) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatControl struct {
+	Model   *SessionChatControlModel
+	Effort  *SessionChatControlEffort
+	Command *SessionChatControlCommand
+}
+
+func (v SessionChatControl) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.Model != nil:
+		return marshalTagged("type", "model", v.Model)
+	case v.Effort != nil:
+		return marshalTagged("type", "effort", v.Effort)
+	case v.Command != nil:
+		return marshalTagged("type", "command", v.Command)
+	}
+	return nil, emptyEnum("SessionChatControl")
+}
+
+func (v SessionChatControl) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatControl", tag: "type", variants: []string{"model", "effort", "command"}}
+}
+
+func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatEnded struct {
+	Outcome SessionChatOutcome `json:"outcome"`
+}
+
+func (v SessionChatEnded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatEnded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatFacts struct {
+	Model            *SessionChatModel    `json:"model" vibest:"nullable"`
+	Effort           *string              `json:"effort" vibest:"nullable"`
+	Efforts          []string             `json:"efforts" vibest:"nullable"`
+	Context          *SessionChatContext  `json:"context" vibest:"nullable"`
+	Commands         []SessionChatCommand `json:"commands"`
+	TerminalCommands []string             `json:"terminalCommands"`
+}
+
+func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatFacts) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatModel struct {
+	Provider *string `json:"provider" vibest:"nullable"`
+	Model    string  `json:"model"`
+}
+
+func (v SessionChatModel) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatModel) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatOrder struct {
+	ControlId string             `json:"controlId"`
+	Control   SessionChatControl `json:"control"`
+}
+
+func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatOrder) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatOutcomeStatus string
+
+const SessionChatOutcomeStatusDone SessionChatOutcomeStatus = "done"
+const SessionChatOutcomeStatusFailed SessionChatOutcomeStatus = "failed"
+
+func (v SessionChatOutcomeStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatOutcomeStatus", variants: []string{"done", "failed"}}
+}
+
+func (v *SessionChatOutcomeStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatOutcome struct {
+	ControlId string                   `json:"controlId"`
+	Status    SessionChatOutcomeStatus `json:"status"`
+	Text      *string                  `json:"text" vibest:"nullable"`
+}
+
+func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionChatOutcome) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionChatReport struct {
+	SessionChatFacts *SessionChatFacts
+	SessionChatEnded *SessionChatEnded
+}
+
+func (v SessionChatReport) MarshalJSON() ([]byte, error) {
+	switch {
+	case v.SessionChatFacts != nil:
+		return json.Marshal(v.SessionChatFacts)
+	case v.SessionChatEnded != nil:
+		return json.Marshal(v.SessionChatEnded)
+	}
+	return nil, emptyEnum("SessionChatReport")
+}
+
+func (v SessionChatReport) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionChatReport", untagged: true}
+}
+
+func (v *SessionChatReport) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionEdge struct {
 	From SessionRef `json:"from"`
 	To   SessionRef `json:"to"`
@@ -9970,6 +10256,7 @@ const EventSubscribeQueryTypesStringSessionRemoved EventSubscribeQueryTypesStrin
 const EventSubscribeQueryTypesStringSessionStatus EventSubscribeQueryTypesString = "session.status"
 const EventSubscribeQueryTypesStringSessionTranscriptChanged EventSubscribeQueryTypesString = "session.transcript.changed"
 const EventSubscribeQueryTypesStringSessionRequestChanged EventSubscribeQueryTypesString = "session.request.changed"
+const EventSubscribeQueryTypesStringSessionChatChanged EventSubscribeQueryTypesString = "session.chat.changed"
 const EventSubscribeQueryTypesStringEnvironmentUpdated EventSubscribeQueryTypesString = "environment.updated"
 const EventSubscribeQueryTypesStringRuntimeStatus EventSubscribeQueryTypesString = "runtime.status"
 const EventSubscribeQueryTypesStringHarnessUpdated EventSubscribeQueryTypesString = "harness.updated"
@@ -10002,7 +10289,7 @@ const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesStr
 const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
 
 func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
@@ -10019,6 +10306,7 @@ const EventSubscribeQueryTypesVariant2ItemSessionRemoved EventSubscribeQueryType
 const EventSubscribeQueryTypesVariant2ItemSessionStatus EventSubscribeQueryTypesVariant2Item = "session.status"
 const EventSubscribeQueryTypesVariant2ItemSessionTranscriptChanged EventSubscribeQueryTypesVariant2Item = "session.transcript.changed"
 const EventSubscribeQueryTypesVariant2ItemSessionRequestChanged EventSubscribeQueryTypesVariant2Item = "session.request.changed"
+const EventSubscribeQueryTypesVariant2ItemSessionChatChanged EventSubscribeQueryTypesVariant2Item = "session.chat.changed"
 const EventSubscribeQueryTypesVariant2ItemEnvironmentUpdated EventSubscribeQueryTypesVariant2Item = "environment.updated"
 const EventSubscribeQueryTypesVariant2ItemRuntimeStatus EventSubscribeQueryTypesVariant2Item = "runtime.status"
 const EventSubscribeQueryTypesVariant2ItemHarnessUpdated EventSubscribeQueryTypesVariant2Item = "harness.updated"
@@ -10051,7 +10339,7 @@ const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTy
 const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
 
 func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
@@ -10187,6 +10475,18 @@ func (v EventSubscribeEventSessionRequestChangedData) MarshalJSON() ([]byte, err
 }
 
 func (v *EventSubscribeEventSessionRequestChangedData) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type EventSubscribeEventSessionChatChangedData struct {
+	SessionId string `json:"sessionId"`
+}
+
+func (v EventSubscribeEventSessionChatChangedData) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionChatChangedData) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -11644,6 +11944,21 @@ func (v *EventSubscribeEventSessionRequestChanged) UnmarshalJSON(data []byte) er
 	return serdeUnmarshal(data, v)
 }
 
+type EventSubscribeEventSessionChatChanged struct {
+	EventId       string                                    `json:"eventId"`
+	CreatedAt     int64                                     `json:"createdAt"`
+	EnvironmentID EnvironmentID                             `json:"environmentId"`
+	Data          EventSubscribeEventSessionChatChangedData `json:"data"`
+}
+
+func (v EventSubscribeEventSessionChatChanged) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *EventSubscribeEventSessionChatChanged) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type EventSubscribeEventEnvironmentUpdated struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -12126,6 +12441,7 @@ type EventSubscribeEvent struct {
 	SessionStatus               *EventSubscribeEventSessionStatus
 	SessionTranscriptChanged    *EventSubscribeEventSessionTranscriptChanged
 	SessionRequestChanged       *EventSubscribeEventSessionRequestChanged
+	SessionChatChanged          *EventSubscribeEventSessionChatChanged
 	EnvironmentUpdated          *EventSubscribeEventEnvironmentUpdated
 	RuntimeStatus               *EventSubscribeEventRuntimeStatus
 	HarnessUpdated              *EventSubscribeEventHarnessUpdated
@@ -12176,6 +12492,8 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 		return marshalTagged("type", "session.transcript.changed", v.SessionTranscriptChanged)
 	case v.SessionRequestChanged != nil:
 		return marshalTagged("type", "session.request.changed", v.SessionRequestChanged)
+	case v.SessionChatChanged != nil:
+		return marshalTagged("type", "session.chat.changed", v.SessionChatChanged)
 	case v.EnvironmentUpdated != nil:
 		return marshalTagged("type", "environment.updated", v.EnvironmentUpdated)
 	case v.RuntimeStatus != nil:
@@ -12241,7 +12559,7 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 }
 
 func (v EventSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
@@ -12374,6 +12692,12 @@ type ExperimentalServerConcurrencyResponse = ServerConcurrency
 
 type ExperimentalServerRequestsResponse = RequestCountPage
 
+type ExperimentalSessionChatResponse = SessionChat
+
+type ExperimentalSessionControlRequest = SessionChatControl
+
+type ExperimentalSessionControlResponse = SessionChatAsked
+
 type ExperimentalSessionTurnsQuery struct {
 	Limit  *string `json:"limit,omitzero"`
 	Cursor *string `json:"cursor,omitzero"`
@@ -12502,6 +12826,8 @@ func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
 }
 
 type HarnessModelsResponse = HarnessModelPage
+
+type HookChatRequest = SessionChatReport
 
 type HookGuardResponse = json.RawMessage
 
@@ -12667,8 +12993,9 @@ func (v *InboxTakeResponse) UnmarshalJSON(data []byte) error {
 }
 
 type InboxWaitResponse struct {
-	Ready                bool   `json:"ready"`
-	InterruptExecutionId *Float `json:"interruptExecutionId,omitzero"`
+	Ready                bool               `json:"ready"`
+	InterruptExecutionId *Float             `json:"interruptExecutionId,omitzero"`
+	Controls             []SessionChatOrder `json:"controls,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

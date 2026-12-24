@@ -1,4 +1,5 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
+import { Chat } from "@vibest/schema/chat"
 import { Entry } from "@vibest/schema/entry"
 import {
   Environment,
@@ -505,6 +506,27 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Read the session transcript", "user", {
       description:
         "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). turns says what each turn on the page did. Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.chat", "/api/experimental/session/:sessionId/chat", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Chat.Info,
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Get a session's model, effort, context and commands", "user", {
+      description:
+        "What the running harness reports: the model and effort in use, how full the context is, the commands and skills that can be finished in the chat, and what became of the changes asked of it. A harness that reports nothing answers the model it was started with. session.chat.changed on event.subscribe says when to read again.",
+    }),
+  ),
+  HttpApiEndpoint.post("experimental.session.control", "/api/experimental/session/:sessionId/chat", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    payload: Chat.Control,
+    success: Chat.Asked,
+    error: [Forbidden, SessionNotFound, Chat.ControlNotOffered, ...LINE_ERRORS],
+  }).pipe(
+    described("Change a running session's model or effort, or run a command of its harness", "user", {
+      description:
+        "Asks it of the running harness and answers its id; controls of experimental.session.chat says under that id that it waits, that it is done, or why it failed. A command waits until the turn has ended. What the harness does not take within 10 seconds has failed. harness.models lists the models.",
     }),
   ),
   HttpApiEndpoint.get("experimental.session.live", "/api/experimental/session/:sessionId/transcript/live", {

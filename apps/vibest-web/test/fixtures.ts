@@ -177,14 +177,17 @@ export const connected = (n: number, environmentId = LOCAL) =>
     data: { stream: `s${n}` },
   })
 
-export const transcriptChanged = (n: number, sessionId: string) =>
+const changed = (type: "session.transcript.changed" | "session.chat.changed") => (n: number, sessionId: string) =>
   decode({
     eventId: `evt_${String(n).padStart(12, "0")}TestTestTestTe`,
     createdAt: n,
     environmentId: LOCAL,
-    type: "session.transcript.changed",
+    type,
     data: { sessionId },
   })
+
+export const transcriptChanged = changed("session.transcript.changed")
+export const chatChanged = changed("session.chat.changed")
 
 export const queueChanged = (n: number, sessionId: string) =>
   decode({

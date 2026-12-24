@@ -176,6 +176,31 @@ describe("phone app", () => {
     expect(screen.getAllByText("Open the PR")).toHaveLength(1)
   })
 
+  it("shows what the agent runs with, changes its effort and offers its commands", async () => {
+    const app = open()
+    const user = userEvent.setup()
+
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.runner} />)
+
+    await screen.findByRole("button", { name: "GLM 5.4" })
+    expect(screen.getByText("21% of context used")).toBeTruthy()
+
+    await user.click(screen.getByRole("button", { name: "high" }))
+    await user.click(screen.getByRole("button", { name: "low" }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "high" })).toBeNull())
+
+    await user.click(screen.getByRole("button", { name: "Commands" }))
+    await user.click(screen.getByRole("button", { name: "/compact" }))
+    expect(screen.getByDisplayValue("/compact")).toBeTruthy()
+
+    const field = screen.getByLabelText("Message Live state")
+    await user.clear(field)
+    await user.type(field, "/quit")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByText("/quit works only in the agent's terminal.")).toBeTruthy()
+    expect(screen.getByDisplayValue("/quit")).toBeTruthy()
+  })
+
   it("moves an issue to done", async () => {
     const app = open()
     const user = userEvent.setup()
