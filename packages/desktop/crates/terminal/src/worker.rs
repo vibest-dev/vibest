@@ -64,6 +64,8 @@ pub(crate) struct Worker {
     /// It was attached at least once; its last screen stays after the program ends or the core goes away.
     pub(crate) live: bool,
     pub(crate) refusal: Option<Refusal>,
+    /// What was typed before it was attached the first time.
+    pub(crate) early: Vec<Command>,
     pub(crate) told: Option<Display>,
     pub(crate) focused: bool,
     pub(crate) folder: Option<PathBuf>,
@@ -104,6 +106,7 @@ impl Worker {
             attempt: 0,
             live: false,
             refusal: None,
+            early: Vec::new(),
             told: None,
             focused: false,
             folder: None,
@@ -284,7 +287,11 @@ impl Worker {
         pictures
     }
 
-    fn obey(&mut self, command: Command) {
+    pub(crate) fn obey(&mut self, command: Command) {
+        let attaches = matches!(self.connection, Connection::Lost(_) | Connection::Attaching(..));
+        if attaches && !self.live && self.refusal.is_none() && command.is_typed() {
+            return self.early.push(command);
+        }
         match command {
             Command::Look(look) => {
                 self.vt.set_theme(look.theme.clone());

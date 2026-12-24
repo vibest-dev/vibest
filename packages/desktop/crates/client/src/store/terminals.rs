@@ -205,10 +205,13 @@ impl Store {
             params["line"] = format!("trap : INT; {line}; exec \"${{SHELL:-/bin/sh}}\" -l").into();
         }
         let environment_id = place.environment_id.clone();
+        self.opens();
         self.ask("terminal.run", params, NOT_OPENED, move |store, record| {
+            store.opening = false;
             if let Some(address) = record["address"].as_str() {
-                store.events.push(Event::TerminalOpened);
-                show(store, terminal_tab_key(&environment_id, address));
+                let key = terminal_tab_key(&environment_id, address);
+                store.events.push(Event::TerminalOpened(key.clone()));
+                show(store, key);
             }
         });
     }

@@ -38,6 +38,8 @@ pub struct Terminals {
     pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn.
     pub choose: fn(&mut App, &str),
+    /// Takes the keyboard for a terminal or an agent that the person asked for, until it is there.
+    pub wait: fn(&mut App, &mut Tx),
 }
 
 /// What the open menu is of.
@@ -163,7 +165,10 @@ fn without_project(store: &Store, k: &Kit) -> El {
 
 /// Gives the keyboard to the conversation on screen, which the person chose, or to the session that is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
-    if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
+    let terminals = app[&PANES].terminals;
+    if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
+        (terminals.wait)(app, tx);
+    } else if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
     } else if let Some((terminals, pane)) = app[&PANES].terminals.zip(typed_into(app)) {
         (terminals.choose)(app, &pane);

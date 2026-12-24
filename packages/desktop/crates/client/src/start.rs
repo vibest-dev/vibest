@@ -43,9 +43,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let fixture = fixture.map(read).transpose()?;
     // A fixture names terminals and folders that are not on this machine.
     let played = fixture.is_some();
-    let cores = match played {
-        true => Cores::new(|_| None),
-        false => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
+    let cores = match &fixture {
+        Some(fixture) => Cores::new(|_| None).played(fixture["answers"].clone()),
+        None => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
     };
     let exec = match &fixture {
         Some(fixture) => Exec::played(&fixture["programs"]),

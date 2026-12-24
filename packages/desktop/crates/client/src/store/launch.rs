@@ -12,7 +12,7 @@ use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
-use super::{Page, Store, session_of};
+use super::{Event, Page, Store, session_of};
 use crate::work::Job;
 
 /// The runtime whose terminals this window shows.
@@ -71,6 +71,17 @@ impl Store {
     pub fn starting(&self) -> Option<&str> {
         self.start()?;
         self.start.as_ref()?.starting.as_deref()
+    }
+
+    /// Whether a terminal or an agent that the person asked for on this page is still to come. It gets the keyboard then,
+    /// and no other one until then.
+    pub fn is_opening(&self) -> bool {
+        self.opening
+    }
+
+    pub(super) fn opens(&mut self) {
+        self.opening = true;
+        self.events.push(Event::TerminalChosen);
     }
 
     /// Where the project can start a session: on this machine, else on that of its last tab, else on its first one.
@@ -184,13 +195,18 @@ impl Store {
             }
         };
         let Some(to) = to else {
-            return drop(self.launch_then(project, environment_id, harness, "", tell));
+            if let Some(asked) = self.launch_then(project, environment_id, harness, "", tell) {
+                self.opens();
+                asked.detach();
+            }
+            return;
         };
         let Some(place) = self.start_place(&to.project, Some(environment_id)) else {
             return;
         };
         self.show_place(&to);
         let at = Target::project(&place.environment_id, &place.project_id);
+        self.opens();
         let answer = self.ask_to_launch(at, harness, "");
         let seat = move |store: &mut Self, answer: Result<EntryLaunched, Error>| {
             let answer = answer.map(|launched| {
@@ -228,6 +244,8 @@ impl Store {
         let (here, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.seats).into_iter().partition(listed);
         self.seats = waiting;
         for (pane, to) in here {
+            self.opening = false;
+            self.events.push(Event::TerminalOpened(pane.clone()));
             self.seat(&pane, &to);
         }
     }
@@ -255,6 +273,8 @@ impl Store {
         let session = request.and_then(|request| followed_top(self.group_of(&request.key)?, Some(request)));
         let session = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
         if let Some((environment_id, session_id)) = session {
+            let key = session_tab_key(&environment_id, &session_id);
+            self.events.push(Event::TerminalOpened(key));
             self.open_session(&environment_id, &session_id);
         }
     }

@@ -1,0 +1,69 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "terminal.run": {
+      "afterMs": 500,
+      "result": {
+        "address": "t9",
+        "state": "live",
+        "created_ms": 9,
+        "cwd": "/work/vibest",
+        "labels": {
+          "vibest.runtime": "hc",
+          "vibest.project": "prj_000000000001FixtureFixture"
+        },
+        "title": "",
+        "pid": 100
+      }
+    }
+  },
+  "terminals": {
+    "t9": "$ "
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "t",
+      "logo": true
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "new-session"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "new-terminal",
+      "hold": 0
+    },
+    {
+      "t": 2.12,
+      "type": "type",
+      "text": "make test"
+    },
+    {
+      "t": 2.14,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-terminal:00000000-0000-4000-8000-000000000001:t9\" and .itemSelected)",
+    "any(.elements[]; .key == \"terminal-t9\" and .focused)",
+    "all(.elements[]; (.text // \"\") | contains(\"make test\") | not)"
+  ]
+}

@@ -170,10 +170,14 @@ impl Worker {
                 queue.send(Message::Core(attempt, item)).ok();
             }),
         );
+        for command in std::mem::take(&mut self.early) {
+            self.obey(command);
+        }
     }
 
     fn unattached(&mut self, why: Failure) {
         self.changed = true;
+        self.early.clear();
         let refusal = match why {
             Failure::Core(refusal) => refusal,
             Failure::Attach(why) => {
