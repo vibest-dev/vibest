@@ -17,9 +17,10 @@ use vibest_client::settings::ColorMode;
 use vibest_client::settings::files::FILES;
 use vibest_client::start::Started;
 use vibest_client::store::{Event, STORE};
+use vibest_feature_panes::Terminals;
+use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Slot};
 use vibest_ui::look::{self, Look};
-use vibest_ui::messages;
 
 pub use banner::STORIES;
 pub use view::view;
@@ -77,6 +78,11 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
                     files: None,
                 },
             );
+            let terminals = Terminals {
+                view: panes::pane,
+                choose: panes::choose,
+            };
+            vibest_feature_panes::join(&mut app, terminals);
             app
         })
         .transparent(true)
@@ -104,10 +110,11 @@ fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&STORE].poll();
         for event in app[&STORE].take_events() {
             match event {
-                Event::Failed { title, refusal } => messages::failed(app, title, refusal.to_string(), tx),
+                Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
+                Event::CoreAnswers => herdr_core::answers(app, tx),
                 Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
                 Event::LinkOpened => vibest_feature_panes::close_look(app),
-                Event::TerminalOpened | Event::CoreAnswers => {}
+                Event::TerminalOpened => {}
             }
         }
     }

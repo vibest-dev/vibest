@@ -2411,6 +2411,7 @@ dependencies = [
  "rune",
  "rune-kit-core",
  "serde_json",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

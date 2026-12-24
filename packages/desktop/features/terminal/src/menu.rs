@@ -6,7 +6,7 @@ use rune::{Cx, El, Mods, PointerPress, Tx};
 use rune_kit::{KitCx as _, Menu, MenuItem};
 use vibest_kernel::App;
 
-use crate::{TERMINALS, key};
+use crate::{TERMINALS, Wish, key};
 
 /// The menu of a terminal and where it was asked for.
 pub(crate) struct Asked {
@@ -70,10 +70,11 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     });
     let clicks = clicks.on_select_tx(move |app: &mut App, tx: &mut Tx| {
         close(app, tx);
-        let right_clicks = &mut app[&TERMINALS].right_clicks;
-        if !right_clicks.remove(&chosen) {
-            right_clicks.insert(chosen.clone());
+        let terminals = &mut app[&TERMINALS];
+        if !terminals.right_clicks.remove(&chosen) {
+            terminals.right_clicks.insert(chosen.clone());
         }
+        terminals.wishes.push((chosen.clone(), Wish::RightClicks(!to_program)));
     });
     let menu = Menu::new("terminal-menu")
         .at(at.x, at.y)

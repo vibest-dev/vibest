@@ -17,7 +17,6 @@ use crate::drag_paths::DraggedPaths;
 use crate::files::Sent;
 use crate::hc::{Stream, Unclaimed};
 use crate::keys::{Key, Mods};
-use crate::links::Resolved;
 use crate::place::Place;
 use crate::pointer::{At, Button, Scroll, Turn};
 use crate::publish::{Handoff, monotonic_ns};
@@ -92,8 +91,10 @@ pub enum Event {
     Title(String),
     /// Text for the clipboard.
     Clipboard(String),
-    /// The person followed a link.
-    Open(Resolved),
+    /// The person followed a web address, or another one the system opens.
+    Url(String),
+    /// The person followed a path or a `file:` address: the link as it is written, with its line.
+    File(String),
     /// The person followed the address of another terminal.
     Terminal(String),
     Notice {
