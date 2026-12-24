@@ -45,7 +45,6 @@ describe("Claude plugin chat", () => {
         const message = { type: "user", content: [{ type: "text", text: row }] }
         const append = { door: "command", origin: { kind }, message }
         await h.hooks["session.append"]!(h.$, append, async (e: HookEvent) => e)
-        await settle()
       },
       ask: async (...given: ReadonlyArray<object>) => {
         orders.push(...given.map((control, i) => ({ controlId: `c${i + 1}`, control })))
@@ -182,6 +181,7 @@ describe("Claude plugin chat", () => {
     await settle()
     Object.assign(h.$.session, { cwd: async () => "/work" })
     await prints("Set effort level to low", "composer")
+    await settle()
     go()
     await settle()
     assert.deepStrictEqual(
@@ -236,6 +236,7 @@ describe("Claude plugin chat", () => {
     await effort("Set effort level to low")
 
     await prints("Set effort level to \u001b[1mmedium\u001b[22m", "composer")
+    await settle()
     assert.strictEqual(reported().at(-1)!.effort, "medium", "Claude says it only in the conversation")
 
     switchTo("claude-haiku-5-5")

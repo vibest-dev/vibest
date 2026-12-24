@@ -131,7 +131,7 @@ test(
     assert.deepInclude(yield* read, { controls: [low] })
 
     const next = yield* nextProcess(id)
-    const controls = [{ ...low, status: "failed", text: "The agent stopped before it was done" }]
+    const controls = [{ ...low, status: "failed" as const, text: "The agent stopped before it was done" }]
     yield* until(read, (chat) => chat.controls.some(({ status }) => status === "failed"))
     assert.deepInclude(yield* read, { changes: null, controls })
     yield* nothingFor(id, next)
