@@ -379,8 +379,9 @@ fn asked(app: &App, session: &Session, id: &str, has_form: bool, open: Option<El
         let said = scrolled(format!("attention-reply-{id}"), reply, REPLY_MAX, k);
         part("Last message", said, &p)
     });
-    let open = open.map(|open| row().w_full().justify_end().child(open));
+    let open = open.map(|open| row().key("asked-open").w_full().justify_end().child(open));
     col()
+        .key("asked")
         .w_full()
         .gap(PART_GAP)
         .child(part("Asked by", who, &p))

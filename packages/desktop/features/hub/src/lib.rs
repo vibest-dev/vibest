@@ -139,6 +139,7 @@ fn tile(app: &App, group: &ProjectGroup) -> El {
 
 fn part(label: &str, body: El, p: &Palette) -> El {
     col()
+        .key(label)
         .w_full()
         .gap(INLINE_GAP)
         .child(text(label).font(META_MEDIUM).color(p.dim))
