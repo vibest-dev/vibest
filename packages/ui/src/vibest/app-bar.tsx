@@ -29,9 +29,13 @@ export function Logo({ name, render, ...props }: useRender.ComponentProps<"a"> &
   const defaultProps = {
     "aria-label": name,
     className:
-      "relative flex size-7 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-sm pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+      "relative flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
     "data-slot": "logo",
-    children: name.slice(0, 1),
+    children: (
+      <svg width="18" height="15" viewBox="0 0 6 5" fill="currentColor" aria-hidden="true">
+        <path d="M0 0h2v2h2V0h2v2H5v2H4v1H2V4H1V2H0z" />
+      </svg>
+    ),
   }
 
   return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })

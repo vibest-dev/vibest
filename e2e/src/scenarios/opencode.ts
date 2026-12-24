@@ -397,7 +397,7 @@ const draftAndChild: Check = {
       expect(o.executions(id)[settled]!.reply === "OC-PONG", `delivery: ${shown(o, id)}`)
       expect((await terminal.screen(id)).includes("my draft"), "the draft left OpenCode's input box")
       const screen = await terminal.screen(id)
-      expect(screen.includes("Message from You"), `no sender header on screen: ${screen}`)
+      expect(screen.includes("Message from User"), `no sender header on screen: ${screen}`)
       expect(
         !o.model.requests.some((m) => m.some((x) => text(x).includes("my draft"))),
         "the draft was sent to the model",

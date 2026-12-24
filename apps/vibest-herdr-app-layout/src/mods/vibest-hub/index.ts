@@ -64,7 +64,7 @@ import {
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { drawnUi, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
-import { layout, type Surface, surfaceOf } from "./attention-ui.ts"
+import { hasForm, layout, type Surface, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
 const PAGE_TOP = 2
@@ -242,15 +242,14 @@ export default class Hub extends View {
     return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.dim)
   }
 
-  contextOf(item: VibestAttention, disconnected: boolean): AskContext | null | "loading" {
+  contextOf(item: VibestAttention, disconnected: boolean, withForm: boolean): AskContext | null | "loading" {
     if (item.sessionId === null || checking()) return null
 
     const key = askKey(item)
 
-    const replyId = lastReplyId(this.feed.replies, {
-      sessionId: item.sessionId,
-      environmentId: item.environmentId,
-    })
+    const replyId = withForm
+      ? null
+      : lastReplyId(this.feed.replies, { sessionId: item.sessionId, environmentId: item.environmentId })
 
     const known = this.asked?.key === key ? this.asked : null
 
@@ -436,13 +435,14 @@ export default class Hub extends View {
     item: VibestAttention,
     context: AskContext | null | "loading",
     open: Element | null,
+    withForm: boolean,
     prose: (id: string, text: string) => Element,
   ): Element | null {
     if (context === null) return null
 
     if (context === "loading") return div().text_size(META).text_color(t.dim).child("Loading the session…")
 
-    return v_flex()
+    const asked = v_flex()
       .gap(SECTION_GAP)
       .child(
         this.part(
@@ -463,6 +463,10 @@ export default class Hub extends View {
             .when(open !== null, (el) => el.child(open!)),
         ),
       )
+
+    if (withForm) return asked
+
+    return asked
       .when(context.task !== "", (el) =>
         el.child(this.part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
       )
@@ -484,7 +488,6 @@ export default class Hub extends View {
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention): Element {
     const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
     const disconnected = isDisconnected(state, item.environmentId)
-    const context = this.contextOf(item, disconnected)
     const issue = this.issueOfItem(item, disconnected)
 
     const issueLine =
@@ -494,6 +497,8 @@ export default class Hub extends View {
 
     const shown = disconnected ? null : this.uiOf(item)
     const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
+    const withForm = hasForm(shown?.state ?? null, tree)
+    const context = this.contextOf(item, disconnected, withForm)
     const sending = this.busy.has(askKey(item))
 
     const prose = (id: string, text: string): Element =>
@@ -514,7 +519,7 @@ export default class Hub extends View {
             (cx) => openSessionOrStart(group, target, cx),
           )
 
-    const asker = this.askerPart(t, item, context, open, prose)
+    const asker = this.askerPart(t, item, context, open, withForm, prose)
 
     const answer =
       shown?.state === "drawn" && tree !== null

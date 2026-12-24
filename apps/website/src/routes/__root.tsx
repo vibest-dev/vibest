@@ -38,7 +38,10 @@ export const Route = createRootRoute({
           "One coding agent starts many, on different harnesses, each in its own terminal of the runtime you already use.",
       },
     ],
-    links: [{ rel: "stylesheet", href: css }],
+    links: [
+      { rel: "stylesheet", href: css },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+    ],
   }),
   shellComponent: Shell,
   notFoundComponent: NotFound,

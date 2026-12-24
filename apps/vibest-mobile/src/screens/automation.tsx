@@ -4,6 +4,7 @@ import { useApp } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
 import type { Automation } from "@vibest/schema/automation"
+import { nextRun } from "@vibest/state/automations"
 import { relativeTime } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect } from "react"
@@ -13,8 +14,6 @@ import { automationHref } from "../routes.ts"
 import { Body, Ghost, ListRow, Note, Screen, Section, StaleBanner, Status, success } from "../ui.tsx"
 
 const since = (span: string) => (span === "now" ? "just now" : `${span} ago`)
-
-const until = (span: string) => (span === "now" ? "due now" : `in ${span}`)
 
 export const triggerText = (trigger: typeof Automation.Trigger.Encoded): string => {
   switch (trigger.type) {
@@ -52,7 +51,7 @@ function AutomationCard({
     ...(item.lastOutcome === undefined ? [] : [`last ${item.lastOutcome}`]),
     ...(item.nextDueAt === undefined || item.status !== "active" || disconnected
       ? []
-      : [`next ${until(relativeTime(now, item.nextDueAt))}`]),
+      : [`next run ${nextRun(item, now)}`]),
   ]
 
   return (
@@ -180,7 +179,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           />
         )}
         {item.nextDueAt === undefined || item.status !== "active" || disconnected ? null : (
-          <ListRow detail={until(relativeTime(now, item.nextDueAt))} title="Next run" />
+          <ListRow detail={nextRun(item, now)} title="Next run" />
         )}
       </Section>
       {item.status === "done" || disconnected ? null : (

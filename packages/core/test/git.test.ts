@@ -261,6 +261,32 @@ it.effect("Git.layer makes a list through an alias wait for the same repository'
   }).pipe(Effect.provide(files)),
 )
 
+it.effect(
+  "Git.addWorktree says that the repository has no commit yet, and keeps git's words for any other failure",
+  () =>
+    Effect.gen(function* () {
+      const repo = yield* tempDirectory("vibest-unborn-")
+
+      const refusalWith = (head: FakeSpawner.Process) => {
+        const { spawner } = FakeSpawner.make((call) => {
+          if (call.args[1] === "worktree") return { exitCode: 128, stderr: "fatal: invalid reference: HEAD" }
+
+          return call.args.includes("--git-common-dir") ? { stdout: repo } : head
+        })
+
+        return Git.Service.use((git) => Effect.flip(git.addWorktree(repo, `${repo}/added`))).pipe(
+          Effect.provide(Git.layer),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        )
+      }
+
+      const unborn = yield* refusalWith({ exitCode: 1 })
+      assert.strictEqual(unborn.message, `${repo} has no commit yet`)
+      assert.strictEqual(unborn.action, "Make one, then run vibest again.")
+      assert.strictEqual((yield* refusalWith({ stdout: "aaaaaaa\n" })).message, "fatal: invalid reference: HEAD")
+    }).pipe(Effect.provide(files), Effect.scoped),
+)
+
 it.effect("Git.startCommit fetches a branch of a remote first and reads a local branch as it is", () =>
   Effect.gen(function* () {
     const repo = yield* tempDirectory("vibest-base-")

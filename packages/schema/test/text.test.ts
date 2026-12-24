@@ -39,7 +39,7 @@ describe("Text.cut", () => {
   it("a delivery preview marks a message with more lines and never splits a character", () => {
     const shown = formatDelivery([{ sender: { type: "user" }, text: `${"x".repeat(118)}😀 tail\nsecond` }])
 
-    assert.strictEqual(shown, `Message from You\n${"x".repeat(118)}…`)
-    assert.strictEqual(formatDelivery([{ sender: { type: "user" }, text: "hi\nthere" }]), "Message from You\nhi…")
+    assert.strictEqual(shown, `Message from User\n${"x".repeat(118)}…`)
+    assert.strictEqual(formatDelivery([{ sender: { type: "user" }, text: "hi\nthere" }]), "Message from User\nhi…")
   })
 })

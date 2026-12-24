@@ -185,7 +185,7 @@ export const senderHead = (sender: Detail["sender"]) => {
     case "vibest":
       return "Message from Vibest"
     case "user":
-      return "Message from You"
+      return "Message from User"
     case "plugin":
       return `Message from Vibest · ${sender.plugin}`
     case "unresolved":

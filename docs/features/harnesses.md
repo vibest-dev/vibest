@@ -27,7 +27,7 @@ after a failure) and lists again in the background when someone asks after that;
 `Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
 herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
 counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line; an outdated harness's or one that needs setup's Fix is its status argv joined (`vibest harness upgrade <id>`, `vibest harness setup <id>`). When
-one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
+one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue; a runtime that runs but cannot be used (an incompatible version) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)` and is not an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`. A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
 `✔ No issues found.`, or `✘ N issues: <short list>. Run the Fix lines above.`. The
 command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
 (`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`); `--verbose` adds every
@@ -66,7 +66,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. Vibest reads the login shell’s `PATH` on the first
 miss and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
-install works without restarting vibestd. Remove a definition with `-vibest.harness-<id>` in `plugins`.
+install works without restarting vibestd. So does bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
 
@@ -118,11 +118,13 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.333, agy 1.5.20, opencode 2.4.5). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.333, pi 0.84.3, agy 1.5.20, opencode 2.4.5). vibestd reads the
 installed version of every installed harness, whether or not it declares a minimum, from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run vibest harness upgrade <id>`, with `status.update` the argv
-`["vibest", "harness", "upgrade", "<id>"]` (H25), and a session on it does not start. A version that cannot be read does not block.
+`["vibest", "harness", "upgrade", "<id>"]` (H25), and a session on it does not start: not a new one, and not one that `--continue`, `--resume` or a message would start again. It is refused before a terminal opens and before a running session is moved. What has to happen before the update
+(`version.beforeUpdate`) stands before that command: for Pi, `Update Node.js first if it is older than 22.19.` Pi 0.84.3 is the first that
+takes `--` before the prompt, which every task is started with. On Node.js 20, npm installs Pi 0.74.2, and a newer Pi does not start. A version that cannot be read does not block.
 `vibest harness ls` shows `version` and `minVersion`.
 
 ## H16. Grok Build (grok)

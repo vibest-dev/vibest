@@ -270,7 +270,13 @@ func TestUpgradeToInstallsExactlyThatVersion(t *testing.T) {
 	}
 }
 
-func TestUpgradeToOfAPackageInstallAlsoRestartsTheAgents(t *testing.T) {
+func TestUpgradeOfAPackageInstallHandsOverTheVersionItInstalledAndRestartsTheAgents(t *testing.T) {
+	for _, args := range [][]string{{"upgrade", "--to", "998.0.0", "--yes"}, {"upgrade", "--yes"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) { upgradePackageInstall(t, args) })
+	}
+}
+
+func upgradePackageInstall(t *testing.T, args []string) {
 	version := testVersion(t)
 	h := harnessWithHomeAndWorkdir(t)
 	command, err := filepath.EvalSymlinks(h.bin)
@@ -286,7 +292,7 @@ func TestUpgradeToOfAPackageInstallAlsoRestartsTheAgents(t *testing.T) {
 	testkit.WriteExecutable(t, installed, string(data))
 	added, handed, next := filepath.Join(h.dir, "added"), filepath.Join(h.dir, "handed"), filepath.Join(h.dir, "next-vibest")
 	testkit.WriteExecutable(t, next, "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'vibest v998.0.0'; exit 0; fi\necho \"$*\" > "+update.ShellQuote(handed)+"\nexec "+update.ShellQuote(command)+" upgrade --installed-version "+version+" \"$4\"\n")
-	testkit.WriteExecutable(t, filepath.Join(bunHome, "bin", "bun"), "#!/bin/sh\necho \"$*\" > "+update.ShellQuote(added)+"\ncp "+update.ShellQuote(next)+" "+update.ShellQuote(filepath.Join(bunHome, "bin", "vibest"))+"\n")
+	testkit.WriteExecutable(t, filepath.Join(bunHome, "bin", "bun"), "#!/bin/sh\nif [ \"$1\" = pm ]; then echo '\"998.0.0\"'; exit 0; fi\necho \"$*\" > "+update.ShellQuote(added)+"\ncp "+update.ShellQuote(next)+" "+update.ShellQuote(filepath.Join(bunHome, "bin", "vibest"))+"\n")
 	var stopped, restarted atomic.Bool
 	spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
 		switch {
@@ -306,9 +312,9 @@ func TestUpgradeToOfAPackageInstallAlsoRestartsTheAgents(t *testing.T) {
 		return "404 Not Found", "{}"
 	})
 
-	out := invocation{bin: installed, args: []string{"upgrade", "--to", "998.0.0", "--yes"}, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "PATH=/usr/bin:/bin")}.run(t)
+	out := invocation{bin: installed, args: args, dir: h.workdir, env: append(hostEnv(), "VIBEST_HOME="+h.home, "PATH=/usr/bin:/bin")}.run(t)
 	if out.Code != 0 || !stopped.Load() || !restarted.Load() {
-		t.Fatalf("upgrade --to: %+v stopped %t restarted %t", out, stopped.Load(), restarted.Load())
+		t.Fatalf("%+v stopped %t restarted %t", out, stopped.Load(), restarted.Load())
 	}
 	if got := readTrimmed(t, added); !strings.HasPrefix(got, "add -g @vibest/cli@998.0.0 ") {
 		t.Fatalf("installed with: %q", got)
