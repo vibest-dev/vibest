@@ -3,7 +3,9 @@
 //!
 //! The visual order of rows with right-to-left text, for the drawing and for the pointer.
 
-use crate::Cell;
+use std::ops::Range;
+
+use crate::vt::Cell;
 
 pub struct BidiRow {
     pub cells: Vec<Cell>,
