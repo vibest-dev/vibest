@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use vibest_api::types::IssueStatus;
+use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
@@ -21,7 +22,9 @@ use vibest_client::folder::Folder;
 use vibest_client::live::Live;
 use vibest_client::store::{Event, Page, Store};
 use vibest_client::work::Work;
+use vibest_state::changes::Target;
 use vibest_state::file_meta::TreeRoot;
+use vibest_state::worktrees::{Place, Repository};
 
 fn fixture(name: &str) -> Value {
     let path = format!(
@@ -126,6 +129,45 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     // The source has the line, the document does not.
     assert!(store.panel().md_source);
     assert_eq!(store.take_lines(&file), Some(3..=3));
+}
+
+#[tokio::test]
+async fn changes_are_those_of_the_repository_a_terminal_is_in() {
+    let tree = |folder: &str| format!("worktree {folder}\nHEAD aaa\nbranch refs/heads/main\n");
+    let exec = Exec::played(&json!([
+        { "words": ["--show-toplevel"], "in": "/beside/src", "stdout": "/beside\n" },
+        { "words": ["--show-toplevel"], "code": 128, "stderr": "fatal: not a git repository" },
+        { "words": ["worktree", "list"], "in": "/work", "stdout": tree("/work") },
+        { "words": ["worktree", "list"], "in": "/beside", "stdout": tree("/beside") },
+        { "words": ["refs/heads"], "stdout": "main\n" },
+        { "words": ["for-each-ref"] },
+        { "words": ["--cached"] },
+        { "words": ["--name-status"], "in": "/beside", "stdout": "M\0beside.rs\0" },
+        { "words": ["--numstat"], "in": "/beside", "stdout": "1\t1\tbeside.rs\0" },
+        { "words": ["sh"] },
+    ]));
+    let target = |folder: &str| Target {
+        key: folder.into(),
+        place: Place {
+            project_id: "prj".into(),
+            environment_id: "env".into(),
+            project: "h/work".into(),
+            key: folder.into(),
+            repositories: vec![Repository {
+                path: "/work".into(),
+                label: None,
+            }],
+            on: None,
+            wanted: folder.into(),
+            owners: vec![],
+        },
+        picked: None,
+        terminal: true,
+    };
+    let beside = read(&exec, &target("/beside/src")).await.unwrap();
+    assert_eq!(beside.branch.path, "/beside");
+    assert_eq!(beside.groups[0].files[0].path, "beside.rs");
+    assert_eq!(read(&exec, &target("/nowhere")).await.unwrap_err(), NO_REPOSITORY);
 }
 
 #[tokio::test]
