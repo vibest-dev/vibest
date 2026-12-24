@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use rune::{El, TextStyle, col, row, rule, text};
+use rune::{El, TextStyle, Tx, col, row, rule, text};
 use rune_kit::{Kit, NumberField, NumberFieldState, Select, SelectAppearance, Switch};
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{Range, Settings};
@@ -30,13 +30,13 @@ const LIST_WIDTH: f32 = 200.0;
 /// Something a control does to the app.
 type Change = Rc<dyn Fn(&mut App)>;
 type Names = Rc<dyn Fn(&App) -> Vec<String>>;
-type Choose = Rc<dyn Fn(&mut Settings, &str)>;
+type Choose = Rc<dyn Fn(&mut App, &str, &mut Tx)>;
 
 pub struct Row {
     /// What tells it from the others of its page.
     pub key: String,
     title: String,
-    about: &'static str,
+    about: String,
     control: Control,
     /// Brings the usual value back. None while it has that.
     reset: Option<Change>,
@@ -55,7 +55,7 @@ enum Control {
     List {
         chosen: String,
         names: Names,
-        set: Choose,
+        choose: Choose,
     },
     Own(El),
 }
@@ -65,7 +65,7 @@ impl Row {
         Self {
             key: title.to_lowercase().replace(' ', "-"),
             title: title.into(),
-            about: "",
+            about: String::new(),
             control,
             reset: None,
         }
@@ -79,8 +79,23 @@ impl Row {
         }
     }
 
-    pub fn about(mut self, words: &'static str) -> Self {
-        self.about = words;
+    /// A row with a list of names, and what choosing one does.
+    pub fn list(
+        title: &str,
+        chosen: &str,
+        names: impl Fn(&App) -> Vec<String> + 'static,
+        choose: impl Fn(&mut App, &str, &mut Tx) + 'static,
+    ) -> Self {
+        let list = Control::List {
+            chosen: chosen.into(),
+            names: Rc::new(names),
+            choose: Rc::new(choose),
+        };
+        Self::new(title, list)
+    }
+
+    pub fn about(mut self, words: impl Into<String>) -> Self {
+        self.about = words.into();
         self
     }
 
@@ -92,8 +107,8 @@ impl Row {
 
     /// The open list of its values, over the window.
     pub fn open_list(self, app: &App, k: &Kit, over: &mut Vec<El>) {
-        if let Control::List { chosen, names, set } = self.control {
-            list(app, (&self.key, &self.title), &chosen, &names(app), set).build_overlay(k, over);
+        if let Control::List { chosen, names, choose } = self.control {
+            list(app, (&self.key, &self.title), &chosen, &names(app), choose).build_overlay(k, over);
         }
     }
 }
@@ -124,14 +139,13 @@ pub fn named(
 ) -> Row {
     let chosen = get(app[&FILES].settings());
     let usual = get(&Settings::default());
-    let (is_usual, set): (bool, Choose) = (chosen == usual, Rc::new(set));
-    let list = Control::List {
-        chosen,
-        names: Rc::new(names),
-        set: set.clone(),
-    };
-    Row::new(title, list).usual(is_usual, move |app| {
-        app[&FILES].change(|settings| set(settings, &usual));
+    let back = Rc::new(set);
+    let set = back.clone();
+    let list = Row::list(title, &chosen, names, move |app, name, _| {
+        app[&FILES].change(|settings| set(settings, name));
+    });
+    list.usual(chosen == usual, move |app| {
+        app[&FILES].change(|settings| back(settings, &usual));
     })
 }
 
@@ -175,7 +189,7 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
 
 fn setting(app: &App, item: Row, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let about = (!item.about.is_empty()).then(|| text(item.about).font(ABOUT).color(p.muted).wrap());
+    let about = (!item.about.is_empty()).then(|| text(item.about.as_str()).font(ABOUT).color(p.muted).wrap());
     let words = col()
         .grow(1.0)
         .shrink()
@@ -237,12 +251,12 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             .on_toggle(move |app: &mut App| app[&FILES].change(|settings| set(settings, !is_on)))
             .build(k),
         // Its values are read once it is open: there can be hundreds of fonts.
-        Control::List { chosen, set, .. } => list(app, (&key, &title), &chosen, &[], set).build_trigger(k),
+        Control::List { chosen, choose, .. } => list(app, (&key, &title), &chosen, &[], choose).build_trigger(k),
         Control::Own(control) => control,
     }
 }
 
-fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], set: Choose) -> Select {
+fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], choose: Choose) -> Select {
     let of = key.to_string();
     Select::new(key, names)
         .label(title)
@@ -260,8 +274,8 @@ fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], s
             };
         })
         .on_close(|app: &mut App| app[&OPEN].list = None)
-        .on_choose(move |app: &mut App, name: &str, _| {
+        .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| {
             app[&OPEN].list = None;
-            app[&FILES].change(|settings| set(settings, name));
+            choose(app, name, tx);
         })
 }

@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-machine"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "add-by-code"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"and paste its code.\"))",
+    "all(.elements[]; (.text // \"\") | contains(\"user@host:port\") | not)"
+  ]
+}

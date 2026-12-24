@@ -1,25 +1,29 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/settings/machines.rs at aa0908a79; changed: Rune's
+//! elements, the rows are those of `rows`, and what is asked is a job that a tick takes the answer of.
+//!
 //! The Machines page: the machines whose projects are shown here. A machine is an environment of vibestd.
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::setting::{SettingField, SettingItem, SettingPage};
-use gpui_kit::component::{Sizable as _, h_flex};
-use gpui_kit::{App, Entity, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window};
+use rune::{El, Tx, row};
+use rune_kit::{Kit, Menu, MenuItem, MenuState};
 use serde_json::{Value, json};
+use vibest_api::Error;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
+use vibest_client::cores::{Fix, Refusal};
+use vibest_client::store::STORE;
+use vibest_client::work::Job;
+use vibest_kernel::{App, Slot};
 use vibest_state::machine_links::{Help, MachineCore, MachineLinkRow, advice, away, core_of, machine_link_rows};
 use vibest_state::model::is_connected;
+use vibest_ui::dialog::confirm;
+use vibest_ui::feedback::copy_button;
+use vibest_ui::messages;
+use vibest_ui::parts::{icon_button, machine_icon, pill};
+use vibest_ui::style::INLINE_GAP;
 
-use super::{group, page as page_of};
-use crate::herdr_core::{Fix, button};
-use crate::store::Store;
-use crate::style::{INLINE_GAP, scaled};
-use crate::ui::live_terminal::Refusal;
-use crate::ui::overlay::confirm::confirm;
-use crate::ui::overlay::machine::{command, copy, open};
-use crate::ui::overlay::toast;
-use crate::ui::parts::{id, machine_icon, pill};
+use crate::rows::Row;
+use crate::{Group, add_machine, is_shown};
+
+pub const NAME: &str = "Machines";
 
 static KINDS: [(EnvironmentInfoKind, &str); 7] = [
     (EnvironmentInfoKind::Laptop, "Laptop"),
@@ -31,77 +35,127 @@ static KINDS: [(EnvironmentInfoKind, &str); 7] = [
     (EnvironmentInfoKind::Cloud, "Cloud"),
 ];
 
-/// `known` is what the herdr-core of this computer says of its machines.
-pub fn page(store: &Entity<Store>, known: &[Value], cx: &App) -> SettingPage {
-    let cores = store.read(cx).cores().clone();
-    let state = &store.read(cx).snapshot().state;
+pub(crate) static MACHINES: Slot<Machines> = Slot::new();
+
+/// The version of the herdr-core of this computer, or why there is none, and what it says of its machines.
+type Core = (Result<String, Refusal>, Vec<Value>);
+
+#[derive(Default)]
+pub(crate) struct Machines {
+    /// The page was on screen at the last tick.
+    is_shown: bool,
+    core: Option<Core>,
+    reading: Option<Job<Core>>,
+    fixing: Option<(Fix, Job<Result<String, String>>)>,
+    asked: Vec<Asked>,
+    icons: MenuState,
+    /// The machine whose icon is being chosen.
+    icons_of: String,
+}
+
+/// What vibestd was asked about a machine, and has not answered yet.
+struct Asked {
+    id: String,
+    name: String,
+    verb: &'static str,
+    /// The machine as it is after that; None when it is gone.
+    job: Job<Result<Option<EnvironmentInfo>, Error>>,
+}
+
+pub fn page(app: &App, k: &Kit) -> Vec<Group> {
+    let state = &app[&STORE].snapshot().state;
     let mut links = machine_link_rows(&state.environments);
-    let core = cores.version();
-    let version = core.clone().and_then(Result::ok);
-    let here = state.local_environment_id.clone().map(|id| here(store, id, core));
+    let core = app[&MACHINES].core.as_ref();
+    let version = core.and_then(|(version, _)| version.as_deref().ok());
+    let known = core.map_or(&[][..], |(_, known)| known);
+    let here = state.local_environment_id.as_ref();
+    let here = here.map(|id| here_row(app, id, k));
     let machines = state.environments.iter().flat_map(|environment| {
         let id = environment.environment_id.as_str();
         let at = links.iter().position(|link| link.environment_id == id);
-        let core = core_of(environment, known, version.as_deref());
-        let stops = core.as_ref().and_then(|core| stops(core, environment.name.as_str()));
         let link = at.map(|at| links.swap_remove(at));
-        std::iter::once(row(store, environment, link, core)).chain(stops)
+        let core = core_of(environment, known, version);
+        let stops = core
+            .as_ref()
+            .and_then(|core| stops(app, core, environment.name.as_str(), k));
+        std::iter::once(machine_row(app, environment, link.as_ref(), core.as_ref(), k)).chain(stops)
     });
-    let on = store.clone();
-    let add = SettingField::<SharedString>::render(move |_, _, cx| {
-        let store = on.clone();
-        pill("add-machine", "Add…", false, false, cx)
-            .on_click(move |_, window, cx| open(store.clone(), window, cx))
-            .test_support()
-    });
-    let add = SettingItem::new("Another machine", add).description("Over SSH, or with an invite code from it.");
-    let items: Vec<SettingItem> = here.into_iter().chain(machines).chain([add]).collect();
-    page_of("Machines", [group("Machines", items)])
+    let add = pill("Add…", false).on_press(add_machine::open);
+    let add = Row::own("another-machine", "Another machine", add.build(k).key("add-machine"));
+    let add = add.about("Over SSH, or with an invite code from it.");
+    vec![(NAME, here.into_iter().chain(machines).chain([add]).collect())]
 }
 
 /// This computer, with its herdr-core and the button that helps it.
-fn here(store: &Entity<Store>, id: String, core: Option<Result<String, Refusal>>) -> SettingItem {
-    let (says, fix) = match core {
-        Some(Ok(version)) => (format!("herdr-core {version}"), Some(Fix::Update)),
-        Some(Err(refusal)) => (refusal.why, refusal.fix),
-        None => (String::new(), None),
+fn here_row(app: &App, id: &str, k: &Kit) -> Row {
+    let machines = &app[&MACHINES];
+    let core = machines.core.as_ref().map(|(version, _)| version);
+    let (says, fix) = match (&machines.fixing, core) {
+        (Some((fix, _)), _) => (fix.doing().into(), None),
+        (None, Some(Ok(version))) => (format!("herdr-core {version}"), Some(Fix::Update)),
+        (None, Some(Err(refusal))) => (refusal.why.clone(), Fix::of(refusal)),
+        (None, None) => (String::new(), None),
     };
-    let store = store.clone();
-    let field = SettingField::<SharedString>::render(move |_, _, cx| {
-        let help = fix.and_then(|fix| button(fix, false, store.read(cx).cores(), cx));
-        h_flex()
-            .gap(scaled(INLINE_GAP))
-            .child(icon_menu(&store, &id, cx))
-            .children(help.map(|help| help.test_support()))
+    let fix = fix.filter(|_| app[&STORE].cores().can_fix()).map(|fix| {
+        pill(fix.label(), false)
+            .on_press(move |app: &mut App| help_core(app, fix))
+            .build(k)
+            .key("fix-core-here")
     });
-    SettingItem::new("This computer", field).description(says)
+    let control = row()
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(icon_menu(app, id, k))
+        .children(fix);
+    Row::own("machine-here", "This computer", control).about(says)
 }
 
 /// What to do about a machine that ends the agents with the last login.
-fn stops(core: &MachineCore, machine: &str) -> Option<SettingItem> {
+fn stops(app: &App, core: &MachineCore, machine: &str, k: &Kit) -> Option<Row> {
     let line = core.linger()?;
     let about = format!("Its server ends your programs with your last login. Run this on {machine} once:\n{line}");
     let name = format!("linger-{}", core.name);
-    let field = SettingField::<SharedString>::render(move |_, _, cx| copy(&name, line.clone(), cx).test_support());
-    Some(SettingItem::new("Its agents stop when you disconnect", field).description(about))
+    let copy = copy_button(app, &format!("copy-{name}"), "Copy command", line, k);
+    Some(Row::own(name, "Its agents stop when you disconnect", copy).about(about))
 }
 
 /// The icon of a machine, which opens a menu with the others.
-fn icon_menu(store: &Entity<Store>, environment_id: &str, cx: &App) -> impl IntoElement + use<> {
-    let button = Button::new(id(format!("machine-icon-{environment_id}")))
-        .ghost()
-        .small()
-        .icon(machine_icon(store.read(cx), environment_id))
-        .tooltip("Choose its icon");
-    let (store, machine) = (store.clone(), environment_id.to_string());
-    button.dropdown_menu(move |menu, _, _| {
-        KINDS.iter().fold(menu, |menu, (kind, label)| {
-            let (store, machine) = (store.clone(), machine.clone());
-            menu.item(PopupMenuItem::new(*label).on_click(move |_, _, cx| {
-                store.update(cx, |store, cx| store.choose_machine_kind(&machine, *kind, cx));
-            }))
+fn icon_menu(app: &App, environment_id: &str, k: &Kit) -> El {
+    let machines = &app[&MACHINES];
+    let glyph = machine_icon(app[&STORE].machine_kind(environment_id));
+    let button = icon_button(glyph, "Choose its icon", false).build(k);
+    let of = environment_id.to_string();
+    let is_open = machines.icons.is_open() && machines.icons_of == of;
+    Menu::new(icons_key(environment_id))
+        .trigger(button.key(format!("machine-icon-{environment_id}")))
+        .open(is_open)
+        .on_toggle(move |app: &mut App| {
+            let machines = &mut app[&MACHINES];
+            machines.icons = MenuState::with_open(!is_open);
+            machines.icons_of.clone_from(&of);
         })
-    })
+        .build_trigger(k)
+}
+
+fn icons_key(environment_id: &str) -> String {
+    format!("machine-icons-{environment_id}")
+}
+
+/// The open menu with the icons, over the page.
+pub fn open_icons(app: &App, k: &Kit, over: &mut Vec<El>) {
+    let machines = &app[&MACHINES];
+    if !machines.icons.is_open() {
+        return;
+    }
+    let now = app[&STORE].machine_kind(&machines.icons_of);
+    let menu = Menu::new(icons_key(&machines.icons_of));
+    let menu = KINDS.iter().fold(menu, |menu, (kind, label)| {
+        let (of, kind) = (machines.icons_of.clone(), *kind);
+        let item = MenuItem::new(*label).icon(machine_icon(kind)).checked(kind == now);
+        menu.item(item.on_select(move |app: &mut App| app[&STORE].choose_machine_kind(&of, kind)))
+    });
+    menu.open_state(&machines.icons, |app: &mut App| &mut app[&MACHINES].icons)
+        .build_overlay(k, over);
 }
 
 /// Where the machine is, how it is doing, and what helps.
@@ -128,83 +182,154 @@ fn about(
     }
 }
 
-fn row(
-    store: &Entity<Store>,
+fn machine_row(
+    app: &App,
     environment: &EnvironmentInfo,
-    link: Option<MachineLinkRow>,
-    core: Option<MachineCore>,
-) -> SettingItem {
-    let connected = is_connected(environment);
-    let help = link.as_ref().and_then(MachineLinkRow::help);
-    let help = help.or_else(|| core.as_ref().filter(|_| connected)?.update());
-    let about = about(environment, link.as_ref(), help.as_ref(), core.as_ref());
+    link: Option<&MachineLinkRow>,
+    core: Option<&MachineCore>,
+    k: &Kit,
+) -> Row {
+    let is_connected = is_connected(environment);
+    let help = link.and_then(MachineLinkRow::help);
+    let help = help.or_else(|| core.filter(|_| is_connected)?.update());
+    let about = about(environment, link, help.as_ref(), core);
     let (id, name) = (environment.environment_id.to_string(), environment.name.to_string());
-    let store = store.clone();
-    let title = name.clone();
-    let field = SettingField::<SharedString>::render(move |_, _, cx| {
-        let help = help
-            .clone()
-            .map(|help| command(&format!("{}-{id}", help.name), help.label.into(), help.line, &store, cx));
-        let (on, machine) = (store.clone(), (id.clone(), name.clone()));
-        let connect = (!connected).then(|| {
-            pill(format!("connect-{id}"), "Connect", false, false, cx)
-                .on_click(move |_, window, cx| connect(&on, machine.clone(), window, cx))
-                .test_support()
-        });
-        let (on, machine) = (store.clone(), (id.clone(), name.clone()));
-        let remove = pill(format!("remove-{id}"), "Remove", false, false, cx)
-            .on_click(move |_, window, cx| ask_remove(on.clone(), machine.clone(), window, cx))
-            .test_support();
-        h_flex()
-            .gap(scaled(INLINE_GAP))
-            .child(icon_menu(&store, &id, cx))
-            .children(help)
-            .children(connect)
-            .child(remove)
+    let is_asked = app[&MACHINES].asked.iter().any(|asked| asked.id == id);
+    let help = help.map(|help| command(app, &format!("{}-{id}", help.name), &help.label, help.line, k));
+    let machine = (id.clone(), name.clone());
+    let connect = (!is_connected).then(|| {
+        pill("Connect", false)
+            .disabled(is_asked)
+            .on_press(move |app: &mut App| connect(app, machine.clone()))
+            .build(k)
+            .key(format!("connect-{id}"))
     });
-    SettingItem::new(title, field).description(about)
+    let machine = (id.clone(), name.clone());
+    let remove = pill("Remove", false)
+        .disabled(is_asked)
+        .on_press(move |app: &mut App| ask_remove(app, machine.clone()))
+        .build(k)
+        .key(format!("remove-{id}"));
+    let control = row()
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(icon_menu(app, &id, k))
+        .children(help)
+        .children(connect)
+        .child(remove);
+    Row::own(format!("machine-{id}"), &name, control).about(about)
+}
+
+/// A command for the person: one button runs it in a terminal, the one beside it copies it.
+pub fn command(app: &App, name: &str, label: &str, line: String, k: &Kit) -> El {
+    let copy = copy_button(app, &format!("copy-{name}"), "Copy command", line.clone(), k);
+    let run = pill(label, false).on_press(move |app: &mut App| {
+        add_machine::close(app);
+        app[&STORE].run_line(line.clone());
+    });
+    row()
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(run.build(k).key(name.to_string()))
+        .child(copy)
 }
 
 /// The id and the name of a machine.
 type Machine = (String, String);
 
-fn connect(store: &Entity<Store>, (id, name): Machine, window: &mut Window, cx: &mut App) {
-    let store = store.clone();
-    let client = store.read(cx).client().clone();
-    let tried = window.spawn(cx, async move |cx| {
-        let answer = client.environment_connect(&id).await;
-        let _ = cx.update(|window, cx| {
-            let why = match answer {
-                Ok(environment) if is_connected(&environment) => {
-                    return toast::done(format!("{name} is connected"), window, cx);
-                }
-                Ok(environment) => {
-                    let environments = &store.read(cx).snapshot().state.environments;
-                    away(environments, &environment).unwrap_or_default()
-                }
-                Err(error) => error.message(),
-            };
-            toast::failed(format!("Couldn't connect {name}"), why, window, cx);
-        });
-    });
-    tried.detach();
+fn connect(app: &mut App, (id, name): Machine) {
+    let (client, machine) = (app[&STORE].client().clone(), id.clone());
+    let job = app[&STORE]
+        .work()
+        .start(async move { client.environment_connect(&machine).await.map(Some) });
+    let verb = "connect";
+    app[&MACHINES].asked.push(Asked { id, name, verb, job });
 }
 
-fn ask_remove(store: Entity<Store>, (id, name): Machine, window: &mut Window, cx: &mut App) {
+fn ask_remove(app: &mut App, (id, name): Machine) {
     let title = format!("Remove {name}?");
-    let text = "Its projects are no longer shown here. Nothing on the machine changes.";
-    let remove = move |window: &mut Window, cx: &mut App| {
-        let client = store.read(cx).client().clone();
-        let (id, name) = (id.clone(), name.clone());
-        let removed = window.spawn(cx, async move |cx| {
-            let answer = client.environment_remove(&id).await;
-            let _ = cx.update(|window, cx| {
-                if let Err(error) = answer {
-                    toast::failed(format!("Couldn't remove {name}"), error.message(), window, cx);
+    let words = "Its projects are no longer shown here. Nothing on the machine changes.";
+    confirm(app, title, words, "Remove", move |app, _| {
+        let (client, machine) = (app[&STORE].client().clone(), id.clone());
+        let job = app[&STORE]
+            .work()
+            .start(async move { client.environment_remove(&machine).await.map(|()| None) });
+        let verb = "remove";
+        app[&MACHINES].asked.push(Asked { id, name, verb, job });
+    });
+}
+
+/// Installs the herdr-core of this computer, starts it or updates it.
+fn help_core(app: &mut App, fix: Fix) {
+    let store = &app[&STORE];
+    if let Some(job) = store.cores().fix(fix, store.work()) {
+        app[&MACHINES].fixing = Some((fix, job));
+    }
+}
+
+fn read_core(app: &mut App) {
+    let cores = app[&STORE].cores().clone();
+    let job = app[&STORE].work().start(async move {
+        let version = cores.version().await;
+        let known = cores.ask("machine.list", json!({})).await.unwrap_or_default();
+        let known = known["machines"].as_array().cloned().unwrap_or_default();
+        (version, known)
+    });
+    app[&MACHINES].reading = Some(job);
+}
+
+pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    let mut has_changed = false;
+    let is_shown = is_shown(app, NAME);
+    if app[&MACHINES].is_shown != is_shown {
+        app[&MACHINES].is_shown = is_shown;
+        if is_shown {
+            read_core(app);
+        }
+        has_changed = true;
+    }
+    if app[&MACHINES].reading.as_ref().is_some_and(Job::is_ready) {
+        let machines = &mut app[&MACHINES];
+        machines.core = machines.reading.take().and_then(|mut job| job.take());
+        has_changed = true;
+    }
+    if app[&MACHINES].fixing.as_ref().is_some_and(|(_, job)| job.is_ready()) {
+        if let Some((fix, mut job)) = app[&MACHINES].fixing.take() {
+            match job.take() {
+                Some(Ok(version)) => messages::done(app, format!("herdr-core {version} is running"), tx),
+                Some(Err(why)) => {
+                    let failed = format!("Couldn't {} herdr-core", fix.label().to_lowercase());
+                    messages::failed(app, failed, why, tx);
                 }
-            });
-        });
-        removed.detach();
+                None => {}
+            }
+        }
+        read_core(app);
+        has_changed = true;
+    }
+    while let Some(at) = app[&MACHINES].asked.iter().position(|asked| asked.job.is_ready()) {
+        let asked = app[&MACHINES].asked.swap_remove(at);
+        tell(app, asked, tx);
+        has_changed = true;
+    }
+    has_changed
+}
+
+/// Says how it went. The list of machines changes by itself.
+fn tell(app: &mut App, asked: Asked, tx: &mut Tx) {
+    let Asked {
+        name, verb, mut job, ..
+    } = asked;
+    let why = match job.take() {
+        Some(Ok(Some(environment))) if is_connected(&environment) => {
+            return messages::done(app, format!("{name} is connected"), tx);
+        }
+        Some(Ok(Some(environment))) => {
+            let environments = &app[&STORE].snapshot().state.environments;
+            away(environments, &environment).unwrap_or_default()
+        }
+        Some(Ok(None)) | None => return,
+        Some(Err(error)) => error.message(),
     };
-    confirm(title, text, "Remove", remove, window, cx);
+    messages::failed(app, format!("Couldn't {verb} {name}"), why, tx);
 }
