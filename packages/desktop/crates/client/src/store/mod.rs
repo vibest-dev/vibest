@@ -41,7 +41,7 @@ use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
-use vibest_state::terminal_tabs::CoreTerminals;
+use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::pending_environments;
 
 use crate::cores::{Cores, Refusal};
@@ -147,6 +147,8 @@ pub struct Store {
     display: Value,
     /// What the sessions, also those that ended, and the programs of the terminals are called, by the key of a pane.
     titles: HashMap<String, String>,
+    /// What tells terminals apart whose program has no name.
+    numbers: Numbers,
     /// What brings a tab back that was put away.
     statuses: Statuses,
     start: Option<launch::Start>,
@@ -213,6 +215,7 @@ impl Store {
             terminals: None,
             display: Value::Null,
             titles: HashMap::new(),
+            numbers: Numbers::default(),
             statuses: Statuses::default(),
             start: None,
             seats: vec![],
@@ -315,6 +318,7 @@ impl Store {
         read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
         read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
         read(&mut saved, "splits", &mut self.splits);
+        read(&mut saved, "terminalNumbers", &mut self.numbers);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
@@ -330,6 +334,7 @@ impl Store {
             "page": self.page,
             "tabs": self.tabs,
             "splits": self.splits,
+            "terminalNumbers": self.numbers,
             "panels": self.panels,
             "panelMode": self.panel_mode,
             "mainShare": self.main_share,
@@ -382,7 +387,10 @@ impl Store {
             .flatten()
             .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
             .count();
-        let mut live = self.live_sessions();
+        let mut numbers = std::mem::take(&mut self.numbers);
+        numbers.retain(|pane| self.has_place(pane));
+        let mut live = self.live_sessions(&mut numbers);
+        self.numbers = numbers;
         let terminals = live.terminals.iter().flatten();
         self.titles
             .extend(terminals.map(|terminal| (terminal.key(), terminal.title.clone())));
@@ -423,7 +431,7 @@ impl Store {
     }
 
     /// What the tabs follow. Every listed session runs.
-    fn live_sessions(&self) -> LiveSessions {
+    fn live_sessions(&self, numbers: &mut Numbers) -> LiveSessions {
         let state = &self.snapshot.state;
         let mut sessions = vec![];
         for group in &self.groups {
@@ -444,7 +452,10 @@ impl Store {
         }
         LiveSessions {
             sessions,
-            terminals: self.terminals.as_ref().map(|core| core.in_projects(&self.groups)),
+            terminals: self
+                .terminals
+                .as_ref()
+                .map(|core| core.in_projects(&self.groups, numbers)),
             pending_environments: pending_environments(state)
                 .map(|pending| pending.into_iter().map(String::from).collect()),
             down_environments: state
