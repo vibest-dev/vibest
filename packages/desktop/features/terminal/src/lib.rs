@@ -13,12 +13,15 @@
 mod commands;
 mod draw;
 mod find;
+pub mod herdr_core;
 mod ime;
 mod input;
 mod menu;
 mod metrics;
+pub mod panes;
 mod rows;
 mod screen;
+mod still;
 pub mod stories;
 
 use std::cell::{Cell, RefCell};
@@ -32,7 +35,6 @@ use rune::{
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_terminal::drag_paths::DraggedPaths;
-use vibest_terminal::links::Target;
 use vibest_terminal::pointer::{At, Button, Turn};
 use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
 use vibest_terminal::vt::{Rgb, SearchProgress, Theme};
@@ -216,6 +218,20 @@ pub struct Terminals {
     /// The terminals whose program gets the right clicks.
     right_clicks: BTreeSet<String>,
     menu: Option<menu::Asked>,
+    /// The window has the keyboard.
+    in_front: bool,
+    /// What the person asked for that is not in a terminal itself, each with the id of the terminal.
+    wishes: Vec<(String, Wish)>,
+}
+
+/// What a terminal leaves to the part around it.
+enum Wish {
+    /// A file, as the text of the terminal names it.
+    File(String),
+    /// The terminal with this address.
+    Terminal(String),
+    /// From now on the program gets the right clicks, or does not.
+    RightClicks(bool),
 }
 
 impl Terminals {
@@ -558,7 +574,9 @@ pub fn on_ime(app: &mut App, ime: &Ime, _: &mut Tx) -> bool {
 
 /// Hears that the window got or lost the keyboard.
 pub fn on_window_focus(app: &mut App, on: bool, _: &mut Tx) {
-    app[&TERMINALS].option.take();
+    let terminals = &mut app[&TERMINALS];
+    terminals.in_front = on;
+    terminals.option.take();
     tell(app, Command::Focus(on));
 }
 
@@ -581,18 +599,16 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 }
             }
             Event::Clipboard(text) => tx.copy(text),
-            Event::Open(link) => {
-                if let Some(Target::Url(url)) = link.native {
-                    // Rune says no to an address the system has no app for.
-                    tx.open_url(&url).ok();
-                }
+            Event::Url(url) => {
+                // Rune says no to an address the system has no app for.
+                tx.open_url(&url).ok();
             }
+            Event::File(link) => app[&TERMINALS].wishes.push((id, Wish::File(link))),
             Event::Notice { title, body } => {
                 messages::failed(app, title, body, tx);
                 redraw = true;
             }
-            // ponytail: this opens a tab, and a link to a file opens Files; neither is there yet.
-            Event::Terminal(_) => {}
+            Event::Terminal(address) => app[&TERMINALS].wishes.push((id, Wish::Terminal(address))),
         }
     }
     redraw
