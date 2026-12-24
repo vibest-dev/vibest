@@ -17,6 +17,7 @@ new iroh endpoint from opening. A missing file means no settings.
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                          |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                |
 | `worktree`             | Where vibest makes new worktrees (CFG2) and the command it runs in each (CFG4)                                                                |
+| `keepAwake`            | `false` lets a Mac go to sleep while agents work (CFG5)                                                                                       |
 | `relays`               | Allowed iroh relays. Restart an active endpoint with `vibest server restart` after editing ([environments.md](environments.md)).              |
 
 The descriptions come from `Config.Info` (`packages/schema/src/config.ts`). Working means each key above takes effect
@@ -75,3 +76,17 @@ is archived. An exit other than 0 is a failed start: no agent starts, the worktr
 started the session, from another environment too, gets a message with the exit code, the command, that file's path and the last 10 lines.
 The next message to the session starts the agent in that worktree without the command. Working means the agent finds what the command
 installed, and a failing command is reported instead of an agent starting in an unready worktree.
+
+## CFG5. A Mac stays awake while agents work
+
+While at least one session of this environment works, vibestd keeps the Mac it runs on from going to sleep by itself. A
+session works from the moment its agent is started until its execution ends. A session queued for a free place does not
+count, and neither does one whose terminal runtime reports that it waits for an answer. When no session works any more,
+the Mac may sleep as usual.
+
+The screen still turns off, and closing the lid or choosing Sleep still puts the Mac to sleep. Battery power makes no
+difference. vibestd uses macOS's `caffeinate`, bound to its own process, so the hold ends with vibestd too;
+`pmset -g assertions` lists it. On Linux nothing happens.
+
+`{ "keepAwake": false }` turns it off, and an edit applies at once. Working means `caffeinate -i -w <pid of vibestd>`
+runs while an agent works, is gone when all of them wait or have ended, and never runs with the setting off.

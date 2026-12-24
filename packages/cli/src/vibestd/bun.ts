@@ -13,6 +13,7 @@ import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, Defaults, defaultsNode, pluginLoaderNode } from "@vibest/core/plugin"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { KeepAwake } from "@vibest/core/session/keep-awake"
 import { Mcp } from "@vibest/mcp/index"
 import { McpOAuthCallback } from "@vibest/mcp/oauth-callback"
 import * as McpOAuthCallbackNode from "@vibest/mcp/oauth-callback.node"
@@ -137,6 +138,11 @@ export const replacements: LayerNode.Replacements = [
       service: Load.HostSample,
       layer: hostSample,
       deps: [PlatformNode.fileSystem, PlatformNode.childProcessSpawner],
+    }),
+  ),
+  KeepAwake.commandNode.replace(
+    Layer.succeed(KeepAwake.Command, {
+      argv: process.platform === "darwin" ? ["/usr/bin/caffeinate", "-i", "-w", String(process.pid)] : undefined,
     }),
   ),
   CoreMcp.node.replace(Mcp.node),

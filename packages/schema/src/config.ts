@@ -154,6 +154,11 @@ export const Info = Schema.Struct({
   worktree: Schema.optional(
     ConfigWorktree.Info.annotate({ description: "Where vibest makes new worktrees and what it runs in them" }),
   ),
+  keepAwake: Schema.optional(
+    Schema.Boolean.annotate({
+      description: "Keep a Mac from going to sleep while an agent works (true unless set to false)",
+    }),
+  ),
   relays: Schema.optional(
     Relays.annotate({
       description:
@@ -203,6 +208,8 @@ export interface Diagnosed {
   readonly codemodeProblem: string | undefined
   readonly worktree: ConfigWorktree.Info | undefined
   readonly worktreeInvalid: boolean
+  readonly keepAwake: boolean | undefined
+  readonly keepAwakeInvalid: boolean
   readonly relays: ReadonlyArray<string> | undefined
   readonly problems: ReadonlyArray<string>
 }
@@ -224,6 +231,8 @@ const EMPTY: Diagnosed = {
   codemodeProblem: undefined,
   worktree: undefined,
   worktreeInvalid: false,
+  keepAwake: undefined,
+  keepAwakeInvalid: false,
   relays: [],
   problems: [],
 }
@@ -311,6 +320,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
       providersProblem: "vibest.json is not a JSON object, so its settings are not applied",
       codemodeProblem: "vibest.json is not a JSON object, so the codemode.vibest allowlist is not applied",
       worktreeInvalid: true,
+      keepAwakeInvalid: true,
       relays: undefined,
       defaultVibestHarnessInvalid: true,
       defaultVibestRuntimeInvalid: true,
@@ -429,6 +439,11 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     }
   }
 
+  const keepAwake = raw.keepAwake === undefined ? undefined : success(Schema.Boolean, raw.keepAwake)
+  const keepAwakeInvalid = raw.keepAwake !== undefined && keepAwake === undefined
+
+  if (keepAwakeInvalid) problems.push("vibest.json keepAwake: expected true or false; it is not applied")
+
   const relays = raw.relays === undefined ? [] : success(Relays, raw.relays)
 
   if (relays === undefined)
@@ -455,6 +470,8 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     codemodeProblem,
     worktree,
     worktreeInvalid,
+    keepAwake,
+    keepAwakeInvalid,
     relays,
     problems,
   }

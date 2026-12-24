@@ -66,6 +66,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "packages/core/test/worktree-setup.test.ts, packages/schema/test/config.test.ts and packages/cli/test/integration/sessions/sessions-setup.test.ts",
   ],
   ["CFG3", "go/cli/config_test.go and the config cases of go/cli/testdata/argv_parity.jsonl"],
+  ["CFG5", "packages/core/test/keep-awake.test.ts and packages/schema/test/config.test.ts"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
   [

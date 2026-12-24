@@ -42,6 +42,7 @@ import { Delivery } from "@vibest/core/session/delivery"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Executions } from "@vibest/core/session/executions"
 import { Exits } from "@vibest/core/session/exits"
+import { KeepAwake } from "@vibest/core/session/keep-awake"
 import { Launcher } from "@vibest/core/session/launcher"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks } from "@vibest/core/session/locks"
@@ -115,6 +116,7 @@ export const services = LayerNode.group([
   Archive.node,
   Delivery.node,
   Exits.node,
+  KeepAwake.node,
   Reconcile.node,
   Update.node,
   Session.node,
