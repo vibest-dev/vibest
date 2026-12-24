@@ -27,7 +27,8 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 
 Most of this package is copied from OpenCode's desktop app, herdr-app and the present client.
 
-- Copy a file whole in a commit of its own that names the source and its commit, and change it in the next.
+- Copy a file when the first feature uses it, and only if `rune_kit` has nothing that does the same.
+- Copy it whole in a commit of its own that names the source and its commit, and change it in the next.
 - Its first lines say where it is from: `//! From OpenCode, packages/desktop/crates/opencode-ui/src/toast.rs at
   43d7c61db (MIT); changed: ...`.
 - What the client does not have goes out of a copied file, with everything that served only that.
@@ -82,14 +83,17 @@ shortest.
 }
 ```
 
-- `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key` (with `cmd`, `shift`, `alt`, `ctrl`),
-  `paste`, `ime`. `t` is in seconds. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
-- `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
+- `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key`, `paste`, `ime`. `t` is in seconds. Our
+  ⌘ keys are `"logo": true` on Linux, beside `ctrl`, `alt` and `shift`; `"cmd": true` is Ctrl there, as in copying from a field. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
+- `expect` are jq filters over the tree of the page one second after the last step; each has to be true, and Rune may
+  have no `warnings` in it, such as text that runs past its box. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+- A script may have `programs` and `answers` of its own, which stand on top of those of its fixture: what git, gh and
+  other programs write, and what vibestd answers to a call.
 - The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
   script compares pictures.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
-  substitute, and is tried on the cloud Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
+  substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
 
 ## Before a pull request
 

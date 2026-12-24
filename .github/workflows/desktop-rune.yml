@@ -12,6 +12,7 @@ on:
       - apps/vibest-desktop/crates/ghostty-sys/**
       - apps/vibest-desktop/crates/state/**
       - apps/vibest-desktop/vendor/ghostty
+      - apps/vibest-herdr-app-layout/src/themes/**
       - .gitmodules
       - packages/herdr-core-sdk/schema/hc-version.json
       - packages/protocol/openapi.json
@@ -23,8 +24,9 @@ on:
 permissions:
   contents: read
 
+# Every push to desktop/rune is checked to its end; a pull request only at its newest commit.
 concurrency:
-  group: desktop-rune-${{ github.ref }}
+  group: desktop-rune-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
