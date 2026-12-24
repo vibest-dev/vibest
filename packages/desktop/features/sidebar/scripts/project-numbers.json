@@ -1,0 +1,11 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    { "t": 0.1, "hold": "ctrl" },
+    { "t": 2.5, "type": "move", "key": "main" }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"⌃1\")",
+    "any(.elements[]; .text == \"⌃4\")"
+  ]
+}

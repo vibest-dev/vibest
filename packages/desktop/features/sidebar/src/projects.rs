@@ -1,0 +1,518 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/sidebar/projects.rs at 281337fb5; changed: Rune's
+//! elements and menus, and what was asked of vibestd is a job that a tick takes the answer of.
+//!
+//! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
+//! done with a project here: opening it, adding it, starting a session in it, archiving it.
+
+use rune::{Cx, El, FileDialogOptions, Mods, PointerPress, Tx, WakeKey, col, el, icon, row, text};
+use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, context_menu};
+use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
+use vibest_api::{Error, Target};
+use vibest_client::live::now;
+use vibest_client::settings::Marks;
+use vibest_client::settings::files::FILES;
+use vibest_client::store::{Page, STORE, Store};
+use vibest_client::work::Job;
+use vibest_kernel::{App, Args, Builder, Command, Family};
+use vibest_state::automations::ago;
+use vibest_state::confirm_text::confirm_title;
+use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::mark::{COLORS, project_mark};
+use vibest_state::model::project_status;
+use vibest_state::project_card::{self, archive_asks, archive_failure};
+use vibest_state::project_tabs::TabEntry;
+use vibest_state::switcher::step_pick;
+use vibest_ui::dialog::confirm;
+use vibest_ui::parts::{icon_button, machine_icon, status_word};
+use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
+use vibest_ui::theme::Palette;
+use vibest_ui::tile::project_tile;
+use vibest_ui::{icons, messages};
+
+use super::{SIDEBAR, line, name};
+
+pub const TILE: f32 = 22.0;
+/// The dot that marks a project by its colour, and its room.
+const DOT: f32 = 9.0;
+const DOT_ROOM: f32 = 14.0;
+const CARD_WIDTH: f32 = 280.0;
+const CARD_PAD: f32 = 6.0;
+/// How many seconds the pointer rests on a project before its card opens.
+const CARD_DELAY: f64 = 0.5;
+/// How many seconds Control is held before the projects show their numbers.
+const NUMBERS_DELAY: f64 = 2.0;
+/// The projects a key opens: Control with their number.
+const NUMBERED: usize = 9;
+
+const CARD_WAKE: WakeKey = WakeKey::new(0x7669_6265_6361_7264);
+const NUMBERS_WAKE: WakeKey = WakeKey::new(0x7669_6265_6e75_6d62);
+
+/// The id of the project that a folder has become, or why it did not.
+pub type Added = Result<String, String>;
+
+/// A project's menu.
+pub struct Open {
+    project: String,
+    at: PointerPress,
+    shows_colors: bool,
+}
+
+/// A project that is being archived. The job ends with the first machine that refuses, and why.
+pub struct Archiving {
+    project: String,
+    name: String,
+    force: bool,
+    job: Job<Option<(Option<String>, Error)>>,
+}
+
+pub fn register(app: &mut Builder) {
+    let commands = [
+        Command::new("project.next", "Next project", |app, _| step(app, 1)).keys(&["cmd-alt-]"]),
+        Command::new("project.previous", "Previous project", |app, _| step(app, -1)).keys(&["cmd-alt-["]),
+        Command::new("project.add", "Add project…", add),
+        Command::new("project.archive", "Archive project", |app, _| {
+            if let Some(project) = app[&STORE].group().map(|group| group.key.clone()) {
+                archive(app, &project, false);
+            }
+        })
+        .when(|app| app[&STORE].group().is_some()),
+    ];
+    for command in commands {
+        app.command(command);
+    }
+    for at in 1..=NUMBERED {
+        app.command(select(at).keys(&[&format!("ctrl-{at}")]));
+    }
+    app.family(Family {
+        name: "project.select",
+        takes: &["index"],
+        read: |args: &Args| {
+            let at = usize::try_from(args.whole("index")?).ok()?;
+            (at > 0).then(|| select(at))
+        },
+    });
+}
+
+/// Shows a project by its place in the sidebar, from 1.
+fn select(at: usize) -> Command {
+    Command::new(
+        format!("project.select:{at}"),
+        format!("Go to project {at}"),
+        move |app, _| {
+            let project = app[&STORE].groups().get(at - 1).map(|group| group.key.clone());
+            if let Some(project) = project {
+                app[&STORE].open(Page::Project(project));
+            }
+        },
+    )
+}
+
+fn step(app: &mut App, by: isize) {
+    let store = &app[&STORE];
+    let groups = store.groups();
+    let shown = store.group().map(|group| group.key.as_str());
+    let next = match groups.iter().position(|group| Some(group.key.as_str()) == shown) {
+        Some(at) => step_pick(at, groups.len(), by),
+        None => 0,
+    };
+    if let Some(project) = groups.get(next).map(|group| group.key.clone()) {
+        app[&STORE].open(Page::Project(project));
+    }
+}
+
+/// Follows the Control key.
+pub fn control(app: &mut App, held: Mods, tx: &mut Tx) {
+    if !held.ctrl && app[&SIDEBAR].control.is_none() {
+        return;
+    }
+    let now = tx.clock();
+    let sidebar = &mut app[&SIDEBAR];
+    sidebar.is_numbered = false;
+    sidebar.control = held.ctrl.then_some(now);
+    if held.ctrl {
+        tx.wake_at_key(NUMBERS_WAKE, now + NUMBERS_DELAY);
+    }
+}
+
+/// Takes what vibestd answered, opens the card once the pointer rested, and scrolls to the project on screen.
+pub fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let mut has_changed = false;
+    while let Some(at) = app[&SIDEBAR].archiving.iter().position(|each| each.job.is_ready()) {
+        let archiving = app[&SIDEBAR].archiving.remove(at);
+        archived(app, archiving, tx);
+        has_changed = true;
+    }
+    if app[&SIDEBAR].adding.as_ref().is_some_and(Job::is_ready) {
+        match app[&SIDEBAR].adding.take().and_then(|mut job| job.take()) {
+            Some(Ok(project)) => app[&SIDEBAR].added = Some(project),
+            Some(Err(why)) => messages::failed(app, "Couldn't add the project", why, tx),
+            None => {}
+        }
+        has_changed = true;
+    }
+    has_changed |= open_added(app);
+    let is_due = |since: f64, delay: f64| now + 1e-3 >= since + delay;
+    let sidebar = &app[&SIDEBAR];
+    if !sidebar.is_numbered && sidebar.control.is_some_and(|since| is_due(since, NUMBERS_DELAY)) {
+        app[&SIDEBAR].is_numbered = true;
+        has_changed = true;
+    }
+    let sidebar = &app[&SIDEBAR];
+    let rested = sidebar.hovered.as_ref().filter(|(_, since)| is_due(*since, CARD_DELAY));
+    let rested = rested.map(|(project, _)| project.clone());
+    if sidebar.card != rested {
+        app[&SIDEBAR].card = rested;
+        has_changed = true;
+    }
+    let shown = app[&STORE].group().map(|group| group.key.as_str());
+    if app[&SIDEBAR].shown.as_deref() != shown {
+        let shown = shown.map(String::from);
+        if let Some(project) = &shown {
+            tx.scroll_into_view(row_key(project));
+        }
+        app[&SIDEBAR].shown = shown;
+    }
+    has_changed
+}
+
+/// Asks for a folder and makes it a project on this machine.
+pub fn add(_: &mut App, tx: &mut Tx) {
+    let options = FileDialogOptions {
+        title: "Add project".into(),
+        ..FileDialogOptions::default()
+    };
+    tx.open_folder(options, |app: &mut App, picked, tx| {
+        let folder = match picked {
+            Ok(Some(folder)) => folder,
+            Ok(None) => return,
+            Err(error) => return messages::failed(app, "Couldn't add the project", error.to_string(), tx),
+        };
+        let store = &app[&STORE];
+        let client = store.client().clone();
+        let input = ProjectAddInput {
+            directory: folder.to_string_lossy().into_owned(),
+        };
+        let job = store.work().start(async move {
+            let added = client.project_add(&Target::default(), &input).await;
+            added
+                .map(|project| project.project_id.to_string())
+                .map_err(|error| error.message())
+        });
+        app[&SIDEBAR].adding = Some(job);
+    });
+}
+
+/// Shows the project that was just added, once the lists have it: its start page while it has no session.
+fn open_added(app: &mut App) -> bool {
+    let Some(added) = &app[&SIDEBAR].added else {
+        return false;
+    };
+    let listed = app[&STORE].groups().iter().find_map(|group| {
+        let here = |m: &&ProjectMember| m.place.label.is_none() && m.project.id() == added;
+        let member = group.members.iter().find(here)?;
+        let environment_id = member.place.environment_id.clone();
+        Some((group.key.clone(), environment_id, group.tops.is_empty()))
+    });
+    let Some((project, environment_id, is_new)) = listed else {
+        return false;
+    };
+    app[&SIDEBAR].added = None;
+    match is_new {
+        true => app[&STORE].open_start(&project, Some(&environment_id)),
+        false => app[&STORE].open(Page::Project(project)),
+    }
+    true
+}
+
+/// Archives a project on each of its machines. Its live sessions, on any of them, are asked about before the first one.
+fn archive(app: &mut App, project: &str, force: bool) {
+    let store = &app[&STORE];
+    let Some(group) = store.group_of(project) else { return };
+    let (project, name) = (project.to_string(), group.full_name());
+    if !force && !group.sessions.is_empty() {
+        return ask_archive(app, project, &name);
+    }
+    let members = group.members.clone();
+    let client = store.client().clone();
+    let input = ProjectArchiveInput {
+        force: force.then_some(true),
+    };
+    let job = store.work().start(async move {
+        for member in members {
+            let on = Target::environment(&member.place.environment_id);
+            if let Err(error) = client.project_archive(&on, member.project.id(), &input).await {
+                return Some((member.place.label, error));
+            }
+        }
+        None
+    });
+    app[&SIDEBAR].archiving.push(Archiving {
+        project,
+        name,
+        force,
+        job,
+    });
+}
+
+fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
+    let Some((machine, error)) = archiving.job.take().flatten() else {
+        if *app[&STORE].page() == Page::Project(archiving.project) {
+            app[&STORE].open(Page::Home);
+        }
+        return;
+    };
+    let asks = matches!(
+        &error,
+        Error::Api { tag, reason, .. } if archive_asks(archiving.force, tag, reason.as_deref())
+    );
+    match asks {
+        // One that this window does not know of, as when the sessions of a machine could not be read.
+        true => ask_archive(app, archiving.project, &archiving.name),
+        false => messages::failed(app, archive_failure(machine.as_deref()), error.message(), tx),
+    }
+}
+
+fn ask_archive(app: &mut App, project: String, name: &str) {
+    confirm(
+        app,
+        confirm_title("Archive", name),
+        "It still has live sessions. Archive them too?",
+        "Archive",
+        move |app, _| archive(app, &project, true),
+    );
+}
+
+/// An item of a project's menu, which closes the menu and then does this with the project.
+fn item(label: &str, act: impl Fn(&mut App, &str, &mut Tx) + 'static) -> MenuItem {
+    MenuItem::new(label).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+        if let Some(menu) = app[&SIDEBAR].menu.take() {
+            act(app, &menu.project, tx);
+        }
+    })
+}
+
+/// The menu of the right mouse button on a project.
+pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(open) = &app[&SIDEBAR].menu else { return };
+    let store = &app[&STORE];
+    let Some(group) = store.group_of(&open.project) else {
+        return;
+    };
+    let mut menu = context_menu("project-menu", el(), Some(open.at))
+        .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
+        .item(item("New session…", |app, project, _| {
+            app[&STORE].open_start(project, None);
+        }))
+        .separator();
+    let folder = |member: &ProjectMember| member.project.project.directory.clone();
+    if let Some(folder) = group.members.first().map(folder) {
+        menu = menu.item(item("Copy path", move |_, _, tx| tx.copy(folder.as_str())));
+    }
+    if let Some(folder) = group.members.iter().find(|m| m.place.label.is_none()).map(folder) {
+        menu = menu.item(item("Open in Finder", move |app, _, tx| {
+            if let Err(error) = tx.open_path(&folder) {
+                messages::failed(app, "Couldn't open the folder", error.to_string(), tx);
+            }
+        }));
+    }
+    if store.tabs(&open.project).iter().any(TabEntry::closable) {
+        menu = menu.item(item("Close extra tabs", |app, project, _| close_extra(app, project)));
+    }
+    let colors = MenuItem::new("Color")
+        .submenu(color_items(store.project_color(group)), open.shows_colors)
+        .on_submenu(|app: &mut App, shows| {
+            if let Some(menu) = &mut app[&SIDEBAR].menu {
+                menu.shows_colors = shows;
+            }
+        });
+    menu.item(colors)
+        .separator()
+        .item(item("Archive project", |app, project, _| archive(app, project, false)))
+        .build_overlay(&cx.kit(), over);
+}
+
+fn close_extra(app: &mut App, project: &str) {
+    let extra = app[&STORE].tabs(project).iter().filter(|tab| tab.closable());
+    let extra: Vec<String> = extra.map(TabEntry::key).collect();
+    if let Some(closing) = app[&STORE].close_tabs(project, &extra) {
+        let (title, words) = (closing.title.clone(), closing.text.clone());
+        confirm(app, title, words, "Close", move |app, _| app[&STORE].close(closing));
+    }
+}
+
+/// The colours a project can have.
+fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
+    let choose = |label: &str, color: Option<&'static str>| {
+        item(label, move |app, project, _| {
+            app[&STORE].choose_project_color(project, color);
+        })
+    };
+    let names = ["Teal", "Orange", "Blue", "Violet", "Green", "Pink"];
+    let colors = COLORS.into_iter().zip(names).map(|(color, name)| {
+        let row = choose(name, Some(color))
+            .lead(dot(color))
+            .checked(chosen == Some(color));
+        MenuEntry::item(row)
+    });
+    let usual = MenuEntry::item(choose("Usual color", None));
+    colors.chain([MenuEntry::Separator, usual]).collect()
+}
+
+/// What the card beside a project says: its machines and folders, its agents, and when one was last active.
+pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let sidebar = &app[&SIDEBAR];
+    let store = &app[&STORE];
+    let project = sidebar.card.as_ref().filter(|_| sidebar.menu.is_none());
+    let Some(group) = project.and_then(|project| store.group_of(project)) else {
+        return;
+    };
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let home = store.cores().home().unwrap_or_default();
+    let card = project_card::project_card(group, &home.to_string_lossy());
+    let active = card.last_active.map(|at| format!("Active {}", ago(at as i64, now())));
+    let places = group.members.iter().zip(card.places).map(|(member, place)| {
+        let kind = store.machine_kind(&member.place.environment_id);
+        row()
+            .w_full()
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(icon(machine_icon(kind), INLINE_ICON).color(p.dim))
+            .child(text(place.machine).font(META).color(p.foreground))
+            .child(
+                text(place.folder)
+                    .font(META)
+                    .color(p.dim)
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0),
+            )
+    });
+    let title = row()
+        .w_full()
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(tile(app, group, TILE))
+        .child(name(&group.label, &p).grow(1.0))
+        .children(status_word(project_status(&group.sessions, 0), &p));
+    let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
+    let agents = text(agents.join(" · ")).font(META).color(p.dim);
+    let body = col()
+        .w_full()
+        .padding(CARD_PAD)
+        .gap(INLINE_GAP)
+        .child(title)
+        .children(places)
+        .child(el().w_full().h(1.0).fill(p.border))
+        .child(agents);
+    HoverCard::new("project-card")
+        .anchor_key(row_key(&group.key))
+        .placement(Placement::Right)
+        .width(CARD_WIDTH)
+        .open(true)
+        .child(body)
+        .build_overlay(&k, over);
+}
+
+/// A colour that is written as in a theme's file. Ours all are.
+fn hex(color: &str) -> rune::Color {
+    rune::hex(color).unwrap_or(rune::Color::BLACK)
+}
+
+fn dot(color: &str) -> El {
+    el().size(DOT, DOT).radius(DOT / 2.0).fill(hex(color))
+}
+
+fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
+    store
+        .project_color(group)
+        .unwrap_or_else(|| project_mark(&group.name).color)
+}
+
+/// A project's app icon: its favicon when its folder has one on this machine, else its letters on its colour, as also
+/// once the person chose one.
+pub fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
+    let store = &app[&STORE];
+    let is_chosen = store.project_color(group).is_some();
+    let favicon = store.favicon(group).filter(|_| !is_chosen);
+    let letters = project_mark(&group.name).text;
+    project_tile(app, &letters, hex(color_of(store, group)), favicon, size)
+}
+
+/// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
+fn mark(app: &App, group: &ProjectGroup) -> El {
+    match app[&FILES].settings().project_marks {
+        Marks::Letter => tile(app, group, TILE),
+        Marks::Color => row()
+            .size(DOT_ROOM, DOT_ROOM)
+            .center()
+            .child(dot(color_of(&app[&STORE], group))),
+    }
+}
+
+fn row_key(project: &str) -> String {
+    format!("project-{project}")
+}
+
+/// A project of the list. Its right end says its status, starts a session under the pointer, and is its number while
+/// Control is held.
+pub fn project_row(app: &App, at: usize, group: &ProjectGroup, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let sidebar = &app[&SIDEBAR];
+    let on = app[&STORE].group().is_some_and(|shown| shown.key == group.key);
+    let is_hovered = sidebar
+        .hovered
+        .as_ref()
+        .is_some_and(|(project, _)| *project == group.key);
+    let end = if sidebar.is_numbered && at < NUMBERED {
+        Some(text(format!("⌃{}", at + 1)).font(META).color(p.dim))
+    } else if is_hovered {
+        let label = format!("New session in {}", group.full_name());
+        let project = group.key.clone();
+        let start = icon_button(&icons::PLUS, &label, false)
+            .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open_start(&project, None));
+        Some(start.build(k).key("new-session"))
+    } else {
+        status_word(project_status(&group.sessions, 0), &p)
+    };
+    // The machine stands after the name while another machine has a project of that name.
+    let machine = group.machine.as_ref();
+    let machine = machine.map(|machine| text(machine).font(META).color(p.dim).truncate().shrink().min_w(0.0));
+    let words = row()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(name(&group.label, &p))
+        .children(machine);
+    let (over, opened, asked) = (group.key.clone(), group.key.clone(), group.key.clone());
+    line(on, &p)
+        .key(row_key(&group.key))
+        .child(mark(app, group))
+        .child(words)
+        .children(end)
+        .on_hover_change(move |app: &mut App, is_over, tx| hover(app, &over, is_over, tx))
+        .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(Page::Project(opened.clone())))
+        .on_secondary_press(move |app: &mut App, at, _| {
+            app[&SIDEBAR].menu = Some(Open {
+                project: asked.clone(),
+                at,
+                shows_colors: false,
+            });
+        })
+}
+
+fn hover(app: &mut App, project: &str, is_over: bool, tx: &mut Tx) {
+    let now = tx.clock();
+    let hovered = &mut app[&SIDEBAR].hovered;
+    match is_over {
+        true => {
+            *hovered = Some((project.into(), now));
+            tx.wake_at_key(CARD_WAKE, now + CARD_DELAY);
+        }
+        // The pointer can be on the next project before it has left this one.
+        false if hovered.as_ref().is_some_and(|(over, _)| over == project) => *hovered = None,
+        false => {}
+    }
+}

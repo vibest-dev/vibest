@@ -1,0 +1,10 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    { "t": 0.1, "type": "move", "key": "project-h/cards" },
+    { "t": 0.9, "type": "move", "key": "project-h/cards" }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"/work/cards\")"
+  ]
+}

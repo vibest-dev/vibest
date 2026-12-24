@@ -15,6 +15,7 @@ pub mod parts;
 pub mod stories;
 pub mod style;
 pub mod theme;
+pub mod tile;
 
 use vibest_kernel::{Builder, Layer};
 
@@ -25,6 +26,8 @@ pub fn register(app: &mut Builder) {
         .slot(&messages::MESSAGES)
         .slot(&feedback::COPIED)
         .slot(&stories::SHOWN)
+        .slot(&tile::PICTURES)
+        .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))
         .layer(Layer::Dialog, dialog::draw)
         .layer(Layer::Message, messages::draw)
         .on_poll(messages::poll)
