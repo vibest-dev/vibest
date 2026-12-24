@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::connection::Failure;
+use crate::connection::{Connection, Failure};
 use crate::cores::{Cores, Refusal};
 use crate::drag_paths::DraggedPaths;
 use crate::files::Sent;
@@ -251,6 +251,19 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn new(place: Place, cores: Cores, look: Look, wake: Wake) -> std::io::Result<Self> {
+        Self::start(place, cores, look, wake, Connection::Apart)
+    }
+
+    /// A terminal without a core, whose program wrote this and takes no input.
+    pub fn played(output: Vec<u8>, look: Look, wake: Wake) -> std::io::Result<Self> {
+        let nowhere = Place {
+            socket: PathBuf::new(),
+            address: String::new(),
+        };
+        Self::start(nowhere, Cores::new(|_| None), look, wake, Connection::Played(output))
+    }
+
+    fn start(place: Place, cores: Cores, look: Look, wake: Wake, connection: Connection) -> std::io::Result<Self> {
         let (queue, messages) = mpsc::channel();
         let shared = Arc::new(Shared {
             screen: Mutex::new(Arc::new(Screen::blank(&look.theme))),
@@ -263,7 +276,7 @@ impl Terminal {
         let (worker_shared, worker_queue) = (shared.clone(), queue.clone());
         std::thread::Builder::new()
             .name("terminal".into())
-            .spawn(move || Worker::new(place, cores, look, worker_shared, worker_queue).run(&messages))?;
+            .spawn(move || Worker::new(place, cores, look, connection, worker_shared, worker_queue).run(&messages))?;
         Ok(Self { shared, queue })
     }
 

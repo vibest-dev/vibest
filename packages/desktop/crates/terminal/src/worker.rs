@@ -81,7 +81,14 @@ pub(crate) struct Worker {
 }
 
 impl Worker {
-    pub(crate) fn new(place: Place, cores: Cores, look: Look, shared: Arc<Shared>, queue: Sender<Message>) -> Self {
+    pub(crate) fn new(
+        place: Place,
+        cores: Cores,
+        look: Look,
+        connection: Connection,
+        shared: Arc<Shared>,
+        queue: Sender<Message>,
+    ) -> Self {
         Self {
             title: place.address.clone(),
             place,
@@ -93,7 +100,7 @@ impl Worker {
             look,
             fit: None,
             shown: false,
-            connection: Connection::Apart,
+            connection,
             attempt: 0,
             live: false,
             refusal: None,
@@ -219,6 +226,7 @@ impl Worker {
     fn status(&self) -> Status {
         match &self.connection {
             Connection::Attached(_) => Status::Live,
+            Connection::Played(_) if self.live => Status::Live,
             Connection::Ended(why) => Status::Ended(why.clone()),
             _ if self.live => Status::Reconnecting,
             _ => self.refusal.clone().map_or(Status::Connecting, Status::Refused),
