@@ -98,6 +98,7 @@ export interface RunInput {
   readonly runtime?: string | undefined
   readonly parentSessionId?: string | undefined
   readonly request?: string | undefined
+  readonly worktreeBase?: string | undefined
   readonly commit?: string | undefined
   readonly folders?: ReadonlyArray<PinnedFolder> | undefined
   readonly origin?: RemoteStart | undefined
@@ -413,7 +414,11 @@ export const make = Effect.gen(function* () {
 
             const cwd =
               shared === undefined
-                ? yield* prepare(root, { commit: input.commit, folders: input.folders }, handedOver)
+                ? yield* prepare(
+                    root,
+                    { base: input.worktreeBase, commit: input.commit, folders: input.folders },
+                    handedOver,
+                  )
                 : shared
 
             if (

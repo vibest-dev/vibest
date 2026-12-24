@@ -218,7 +218,11 @@ export const make = Effect.gen(function* () {
 
   const prepare = (
     root: string,
-    pin: { readonly commit?: string | undefined; readonly folders?: ReadonlyArray<PinnedFolder> | undefined },
+    pin: {
+      readonly base?: string | undefined
+      readonly commit?: string | undefined
+      readonly folders?: ReadonlyArray<PinnedFolder> | undefined
+    },
     owned: Ref.Ref<boolean>,
   ) =>
     Effect.gen(function* () {
@@ -227,6 +231,23 @@ export const make = Effect.gen(function* () {
       )
 
       const folders = pin.folders ?? listed
+      const { base } = pin
+
+      if (base !== undefined && folders)
+        return yield* new ExecutionAllocationFailed({
+          message: `--worktree-base ${base}: this project has several repositories; leave --worktree-base out`,
+        })
+
+      const commit =
+        base === undefined
+          ? pin.commit
+          : yield* git
+              .startCommit(root, base)
+              .pipe(
+                Effect.mapError(
+                  (e) => new ExecutionAllocationFailed({ message: `--worktree-base ${base}: ${e.message}` }),
+                ),
+              )
 
       const cwd = yield* undoUnlessOwned(reserveWorktree(root, listed !== undefined), owned, (reserved) =>
         fs.remove(reserved, { recursive: true }),
@@ -237,7 +258,7 @@ export const make = Effect.gen(function* () {
           discardIsolatedWorktrees(cwd),
         )
       else
-        yield* undoUnlessOwned(addWorktree(root, cwd, pin.commit).pipe(Effect.mapError(allocating)), owned, () =>
+        yield* undoUnlessOwned(addWorktree(root, cwd, commit).pipe(Effect.mapError(allocating)), owned, () =>
           removeWorktree(root, cwd),
         )
 
