@@ -6,6 +6,7 @@
 mod commands;
 mod new_menu;
 mod pane_head;
+mod peek;
 mod screen;
 mod split;
 mod start;
@@ -19,6 +20,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
 use vibest_client::cores::Refusal;
 use vibest_client::store::{Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::model::Session;
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
@@ -27,6 +29,7 @@ use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
 use pane_head::Branches;
+pub use peek::look;
 use screen::Screens;
 use split::Dragged;
 use start::Start;
@@ -68,6 +71,8 @@ pub(crate) enum MenuOf {
     Pane(String, f32, f32),
     /// The button that opens something beside a pane.
     Beside(Beside),
+    /// A right-click on the card of the agent with this pane.
+    Agent(String, f32, f32),
     /// The start page's choices.
     Harness,
     Machine,
@@ -89,6 +94,8 @@ pub(crate) struct Panes {
     /// The room of the panes, as it was last laid out.
     room: (f32, f32),
     dragged: Option<Dragged>,
+    /// The session that is looked into, as it was when that began.
+    peek: Option<Session>,
     /// The terminal that the keyboard was last meant for.
     typed_into: Option<String>,
 }
@@ -96,7 +103,10 @@ pub(crate) struct Panes {
 pub(crate) static PANES: Slot<Panes> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    app.slot(&PANES).layer(Layer::Menu, menus).on_poll(poll);
+    app.slot(&PANES)
+        .layer(Layer::Sheet, peek::draw)
+        .layer(Layer::Menu, menus)
+        .on_poll(poll);
     commands::register(app);
 }
 
@@ -105,14 +115,22 @@ pub fn join(app: &mut App, terminals: Terminals) {
     app[&PANES].terminals = Some(terminals);
 }
 
-/// The panes that show now: those of the tab on screen.
+/// Opens the menu of an agent's card, where the pointer is in the window.
+pub fn open_agent_menu(app: &mut App, agent: &Session, x: f32, y: f32) {
+    app[&PANES].open_menu(MenuOf::Agent(peek::pane_of(agent), x, y));
+}
+
+/// The panes that show now: those of the tab on screen, and the one of the session that is looked into.
 pub fn shown(app: &App) -> Vec<String> {
     let layout = app[&STORE].shown_layout();
     let panes = layout.iter().flat_map(|layout| layout.shown());
-    panes.map(|(pane, _)| pane.to_string()).collect()
+    let mut panes: Vec<String> = panes.map(|(pane, _)| pane.to_string()).collect();
+    panes.extend(peek::pane(app).filter(|pane| !panes.contains(pane)));
+    panes
 }
 
-/// Every pane that a tab has, also one that was put away. The terminals of the others can be closed.
+/// Every pane that a tab has, also one that was put away, and the one of the session that is looked into. The terminals
+/// of the others can be closed.
 pub fn kept(app: &App) -> HashSet<String> {
     let store = &app[&STORE];
     let projects = store.groups().iter().map(|group| group.key.as_str());
@@ -120,6 +138,7 @@ pub fn kept(app: &App) -> HashSet<String> {
     let layouts = tabs.map(|tab| store.splits().of(&tab.key()));
     layouts
         .flat_map(|layout| layout.recent().map(String::from).collect::<Vec<_>>())
+        .chain(peek::pane(app))
         .collect()
 }
 
@@ -176,9 +195,9 @@ fn without_project(store: &Store, k: &Kit) -> El {
         .child(choose.build(k).key("add-first-project"))
 }
 
-/// Gives the keyboard to the conversation on screen, which the person chose.
+/// Gives the keyboard to the conversation on screen, which the person chose, or to the session that is looked into.
 pub fn focus(app: &App, tx: &mut Tx) {
-    if app[&STORE].start().is_some() {
+    if app[&PANES].peek.is_none() && app[&STORE].start().is_some() {
         tx.focus_when_shown(start::TASK, false);
     } else if let Some(terminal) = typed_into(app) {
         tx.focus_when_shown(terminal, false);
@@ -187,7 +206,8 @@ pub fn focus(app: &App, tx: &mut Tx) {
 
 /// The element of the terminal that takes the keyboard on this page.
 fn typed_into(app: &App) -> Option<String> {
-    (app[&PANES].terminals?.key)(app, app[&STORE].shown_layout()?.focused())
+    let of_tab = || Some(app[&STORE].shown_layout()?.focused().to_string());
+    (app[&PANES].terminals?.key)(app, &peek::pane(app).or_else(of_tab)?)
 }
 
 /// Asks for the name of a tab or of a pane.
@@ -206,10 +226,10 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         screen::poll(app),
         pane_head::poll(app, now, tx),
     ];
-    // Another terminal takes the keyboard when nothing else on the page has it.
+    // Another terminal takes the keyboard when nothing else on the page has it, and one that is looked into always.
     let terminal = typed_into(app);
     if app[&PANES].typed_into != terminal {
-        if terminal.is_some() && tx.focused().is_none() {
+        if terminal.is_some() && (app[&PANES].peek.is_some() || tx.focused().is_none()) {
             focus(app, tx);
         }
         app[&PANES].typed_into = terminal;
@@ -241,6 +261,7 @@ fn menu(of: &MenuOf) -> Menu {
             Side::Down => format!("split-down-menu-{}", to.pane),
             _ => format!("split-right-menu-{}", to.pane),
         }),
+        MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => Menu::new("start-harness-menu"),
         MenuOf::Machine => Menu::new("start-place-menu"),
     }
@@ -270,6 +291,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Pane(pane, ..) => tab_menu::of_split(app, project, pane, &k),
         MenuOf::Beside(to) => new_menu::entries(app, project, Some(to), &k),
+        MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),
         MenuOf::Machine => start::machines(app),
     };

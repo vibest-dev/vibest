@@ -8,7 +8,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, M
 use vibest_client::store::{PanelMode, STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{AgentStatus, environment_down, environment_place, status_label_of};
+use vibest_state::model::{AgentStatus, Session, environment_down, environment_place, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::{TabEntry, out_of_sight};
 use vibest_state::split_layout::terminal_of;
@@ -125,30 +125,33 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             .build(&k)
             .key("show-panel")
     });
+    let starter = store.session().and_then(|shown| store.snapshot().state.starter(shown));
+    let back = starter.map(|starter| {
+        let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
+        let back = back_button(starter, &k, move |app| app[&STORE].open_session(&environment_id, &id));
+        back.key("back-to-starter")
+    });
     bar.children(before)
         .child(strip)
         .children(after)
         .child(add)
         .children(away)
         .child(spacer().min_w(DRAG_MIN_W))
-        .children(back_button(store, &k))
+        .children(back)
         .children(panel)
 }
 
 /// The way from a helper back to the session that started it.
-fn back_button(store: &Store, k: &Kit) -> Option<El> {
-    let starter = store.snapshot().state.starter(store.session()?)?;
+pub fn back_button(starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
     let title = starter.session.title.clone();
-    let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .icon(&icons::CHEVRON_LEFT)
         .help(format!("Back to {title}"))
         .label_with(move |_, ink| text(title).font(META).color(ink).truncate().shrink().min_w(0.0))
-        .on_press(move |app: &mut App| app[&STORE].open_session(&environment_id, &id));
-    let button = button.build(k).key("back-to-starter");
-    Some(button.shrink().min_w(HIT_BOX).max_w(BACK_WIDTH))
+        .on_press(move |app: &mut App| go(app));
+    button.build(k).shrink().min_w(HIT_BOX).max_w(BACK_WIDTH)
 }
 
 /// What a tab is, for its hint and a screen reader: the harness, the title, the machine, and why it does not go on.

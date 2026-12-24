@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/tab_menu.rs at 03220b032; changed: Rune's menus,
 //! and the sessions that stop are a job that a tick takes the answer of.
 //!
-//! What a right-click on a tab or on the line over a pane offers, and stopping a session.
+//! What a right-click on a tab, on the line over a pane or on an agent's card offers, and stopping a session.
 
 use rune::{Icon, Tx};
 use rune_kit::{Kit, MenuEntry, MenuItem};
@@ -16,7 +16,7 @@ use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::{icons, messages};
 
-use crate::{PANES, close, new_menu, split, tabs};
+use crate::{PANES, close, new_menu, peek, split, tabs};
 
 /// Sessions that are being stopped. The job ends with why some did not.
 pub type Stopping = Job<Vec<String>>;
@@ -85,6 +85,62 @@ pub fn of_split(app: &App, project: &str, pane: &str, k: &Kit) -> Vec<MenuEntry>
         }));
     }
     entries
+}
+
+/// The menu of an agent's card.
+pub fn of_agent(app: &App, project: &str, pane: &str) -> Vec<MenuEntry> {
+    let store = &app[&STORE];
+    let Some(session) = store.session_at(pane) else {
+        return vec![];
+    };
+    let mut entries = match session.address {
+        Some(_) => ways_to(store, session),
+        None => vec![],
+    };
+    entries.extend(of_pane(store, pane));
+    entries.extend(of_session(store, project, pane));
+    entries
+}
+
+/// The ways to see a helper: over the window, in a tab, and beside the pane with the keyboard.
+fn ways_to(store: &Store, session: &Session) -> Vec<MenuEntry> {
+    let pane = peek::pane_of(session);
+    let looked = session.clone();
+    let look = item("look", &icons::SEARCH, "Look into it", move |app, _| {
+        peek::look(app, &looked);
+    });
+    let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+    let label = open_label(store.has_place(&pane));
+    let open = item("open", &icons::TERMINAL, label, move |app, _| {
+        app[&STORE].open_session(&environment_id, &id);
+    });
+    let keep = |name: &str, glyph, side: Side| {
+        let pane = pane.clone();
+        item(name, glyph, keep_label(side), move |app, _| {
+            app[&STORE].keep_beside(&pane, side);
+        })
+    };
+    let mut entries = vec![look, open];
+    if store.can_keep(&pane) {
+        entries.push(keep("keep-right", &icons::SPLIT_RIGHT, Side::Right));
+        entries.push(keep("keep-down", &icons::SPLIT_DOWN, Side::Down));
+    }
+    entries
+}
+
+/// What shows a helper in the tabs. It is placed when it has a tab or a pane there.
+pub fn open_label(is_placed: bool) -> &'static str {
+    match is_placed {
+        true => "Go to it",
+        false => "Open as tab",
+    }
+}
+
+pub fn keep_label(side: Side) -> &'static str {
+    match side {
+        Side::Down => "Keep below this pane",
+        _ => "Keep beside this pane",
+    }
 }
 
 pub fn close_start() -> MenuEntry {
@@ -163,7 +219,7 @@ fn closes(name: &str, label: &str, project: &str, tabs: Vec<String>) -> MenuEntr
 }
 
 /// Stops a session, and with it the agents it started that still run: then it asks first and names them.
-fn stop(app: &mut App, environment_id: &str, id: &str) {
+pub fn stop(app: &mut App, environment_id: &str, id: &str) {
     let sessions = &app[&STORE].snapshot().state.sessions;
     let Some(session) = sessions.iter().find(|session| session.is(environment_id, id)) else {
         return;

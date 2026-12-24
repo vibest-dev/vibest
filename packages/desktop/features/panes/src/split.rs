@@ -14,7 +14,7 @@ use vibest_ui::style::{EDGE, GAP, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::pane_head::{self, Head};
-use crate::{PANES, close, focus, screen};
+use crate::{PANES, close, focus, peek, screen};
 
 const ROOM: &str = "panes";
 /// A press that moves less than this is a click.
@@ -98,6 +98,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let layout = store.splits().of(&tab.key());
     let is_split = layout.is_split();
     let dragged = app[&PANES].dragged.as_ref();
+    let looked_into = peek::pane(app);
     let fade = app[&FILES].settings().pane_fade as f32;
     let mut parts = vec![];
     for (pane, area) in layout.shown() {
@@ -124,8 +125,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let cover = cover.fill(p.background.alpha(fade)).a11y_hidden();
             cover.key(format!("pane-faded-{pane}"))
         });
-        let terminal = el().size(size.0, size.1);
-        let terminal = terminal.child(screen::view(app, cx, pane, size)).children(faded);
+        // It stands in the look over the window while there is one into it.
+        let is_here = looked_into.as_deref() != Some(pane);
+        let screen = is_here.then(|| screen::view(app, cx, pane, size));
+        let terminal = el().size(size.0, size.1).children(screen).children(faded);
         let chosen = pane.to_string();
         let whole = col()
             .key(format!("pane-{pane}"))

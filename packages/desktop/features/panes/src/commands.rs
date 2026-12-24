@@ -7,7 +7,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Builder, Command, Family};
 use vibest_state::split_layout::Side;
 
-use crate::{close, split, tabs};
+use crate::{close, new_menu, split, tabs};
 
 /// The tabs a key shows: Command with their number.
 const NUMBERED: usize = 9;
@@ -111,6 +111,12 @@ fn panes(app: &mut Builder) {
         })
         .keys(&["cmd-d"]),
         Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)).keys(&["cmd-shift-d"]),
+        Command::new("pane.split-right-with", "Split right with…", |app, _| {
+            new_menu::split_with(app, Side::Right);
+        }),
+        Command::new("pane.split-down-with", "Split down with…", |app, _| {
+            new_menu::split_with(app, Side::Down);
+        }),
         Command::new("pane.rename", "Rename pane", |app, _| split::rename(app, None)),
     ];
     for command in commands {

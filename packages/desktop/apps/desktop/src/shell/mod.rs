@@ -56,6 +56,13 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     window
         .init(move || {
             let mut app = App::new(crate::PARTS);
+            vibest_feature_project::join(
+                &mut app,
+                vibest_feature_project::Agents {
+                    look: vibest_feature_panes::look,
+                    menu: vibest_feature_panes::open_agent_menu,
+                },
+            );
             app.put(&STORE, started.store);
             app.put(&FILES, started.files);
             app.put(
