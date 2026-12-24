@@ -207,9 +207,7 @@ pub(super) fn kitty_placeholder_diacritic_index(codepoint: u32) -> Option<u32> {
     let map = KITTY_PLACEHOLDER_DIACRITICS.get_or_init(|| {
         // Reuse Ghostty's vendored table so this decodes the same placeholder
         // row/column diacritics that libghostty accepts.
-        let source = include_str!(
-            "../../../../../../apps/vibest-desktop/vendor/ghostty/src/terminal/kitty/graphics_unicode.zig"
-        );
+        let source = include_str!("../../../../vendor/ghostty/src/terminal/kitty/graphics_unicode.zig");
         let mut map = HashMap::new();
         let mut in_table = false;
         for line in source.lines() {
