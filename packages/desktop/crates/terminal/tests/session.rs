@@ -301,14 +301,13 @@ fn the_last_screen_stays_until_the_core_is_back() {
 }
 
 #[test]
-fn a_program_that_ends_is_told_and_its_screen_stays() {
+fn the_screen_of_a_program_that_ended_stays() {
     let host = host("end", &[], || Ok(json!({"channel": 5})));
     let pane = pane(&host);
     let core = host.core();
     core.send(5, hc::DATA, b"bye");
     pane.shows("bye");
     core.send(5, hc::CLOSE, br#"{"reason":"exited"}"#);
-    assert_eq!(pane.heard(), Event::Ended);
     let screen = pane.until(|screen| screen.status == Status::Ended("exited".into()));
     assert_eq!(first_row(&screen), "bye");
 }

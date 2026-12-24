@@ -100,8 +100,6 @@ pub enum Event {
         title: String,
         body: String,
     },
-    /// The program is over.
-    Ended,
 }
 
 /// The settings a terminal works with.
@@ -311,6 +309,15 @@ impl Terminal {
     /// doesn't count as read, so the worker publishes no new one for it.
     pub fn peek(&self) -> Arc<Screen> {
         lock(&self.shared.screen).clone()
+    }
+
+    /// The screen after everything the terminal was told so far, for pictures and tests.
+    pub fn settled(&self) -> Arc<Screen> {
+        let (shown, wait) = mpsc::channel();
+        if self.queue.send(Message::Show(shown)).is_ok() {
+            wait.recv().ok();
+        }
+        self.peek()
     }
 
     /// Changes with every new screen, without reading it.

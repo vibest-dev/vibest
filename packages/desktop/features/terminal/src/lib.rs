@@ -10,7 +10,9 @@
 
 #![forbid(unsafe_code)]
 
+mod commands;
 mod draw;
+mod find;
 mod ime;
 mod input;
 mod metrics;
@@ -23,8 +25,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use rune::{
-    ClipboardContent, Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels,
-    PointerButton, PointerEvent, RetainedRegion, Tx, WheelEvent, el,
+    Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, Pixels, PointerButton,
+    PointerEvent, RetainedRegion, Tx, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Slot};
@@ -32,9 +34,11 @@ use vibest_terminal::drag_paths::DraggedPaths;
 use vibest_terminal::links::Target;
 use vibest_terminal::pointer::{At, Button, Turn};
 use vibest_terminal::session::{Command, Event, Fit, Image, Look, Screen, Status, Terminal};
-use vibest_terminal::vt::{Rgb, Theme};
+use vibest_terminal::vt::{Rgb, SearchProgress, Theme};
+use vibest_ui::messages;
 use vibest_ui::theme::Palette;
 
+use find::Find;
 use ime::{ImeSyncEvent, ImeSyncState, apply_ime_effects};
 use input::{Held, Preedit};
 pub use metrics::Font;
@@ -104,16 +108,17 @@ impl Settings {
 }
 
 /// What is drawn beside the screen, and only drawn again when it changes.
-type Beside = (Status, bool, Option<&'static str>);
+type Beside = (Status, bool, Option<&'static str>, SearchProgress);
 
 fn beside(screen: &Screen) -> Beside {
-    (screen.status.clone(), screen.other_size, screen.sending)
+    (screen.status.clone(), screen.other_size, screen.sending, screen.search)
 }
 
 /// A terminal and how it was last drawn.
 struct Pane {
     terminal: Terminal,
     title: String,
+    find: Find,
     /// What the terminal was told last.
     look: RefCell<Option<Look>>,
     fit: Cell<Option<Fit>>,
@@ -134,6 +139,7 @@ impl Pane {
         Self {
             terminal,
             title: String::new(),
+            find: Find::default(),
             look: RefCell::default(),
             fit: Cell::default(),
             shown: Cell::default(),
@@ -233,19 +239,7 @@ impl Terminals {
 pub static TERMINALS: Slot<Terminals> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    let command = |name: &str, label: &str, keys: &[&str], command: fn() -> Command| {
-        vibest_kernel::Command::new(name, label, move |app, _| tell(app, command()))
-            .keys(keys)
-            .when(has_keyboard)
-    };
-    let paste = vibest_kernel::Command::new("terminal.paste", "Paste", |_, tx| tx.read_clipboard(paste));
-    app.slot(&TERMINALS)
-        .command(command("terminal.copy", "Copy", &["cmd-c"], || Command::Copy))
-        .command(paste.keys(&["cmd-v"]).when(has_keyboard))
-        .command(command("terminal.select-all", "Select all", &["cmd-a"], || {
-            Command::SelectAll
-        }))
-        .on_poll(poll);
+    commands::register(app.slot(&TERMINALS).on_poll(poll));
 }
 
 fn has_keyboard(app: &App) -> bool {
@@ -276,7 +270,8 @@ pub fn close(app: &mut App, id: &str) {
 pub fn ready(app: &App) -> bool {
     let mut drawn = app[&TERMINALS].open.values().filter(|pane| pane.shown.get());
     drawn.all(|pane| {
-        let shows = pane.terminal.peek().status != Status::Connecting;
+        let screen = pane.terminal.settled();
+        let shows = screen.status != Status::Connecting && screen.search.complete;
         shows && pane.drawn.get() == pane.terminal.generation()
     })
 }
@@ -346,11 +341,18 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
     });
 
     let caret = caret(terminals, pane, id, &now, &layout, &colors);
-    pointer(room.key(format!("pane-{id}")), id, layout.origin)
+    let top = if pane.find.open { find::BELOW } else { 8.0 };
+    let terminal = pointer(room.key(format!("pane-{id}")), id, layout.origin)
         .child(screen)
         .child(scrollbar)
         .children(caret)
-        .children(screen::notes(id, &now, size, &p, &k))
+        .children(screen::notes(id, &now, size, top, &p, &k));
+    let bar = pane
+        .find
+        .open
+        .then(|| find::bar(id, &pane.find, now.search, size.0, &p, &k));
+    // What is typed into the bar stays out of the terminal, so it stands beside it.
+    el().size(size.0, size.1).child(terminal).children(bar)
 }
 
 /// Where the input method shows what it offers, and what it is composing there.
@@ -530,20 +532,6 @@ fn typed(app: &mut App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     heard && !modifier
 }
 
-/// Pastes files as their paths, text, or an image, whichever the clipboard has first.
-fn paste(app: &mut App, clipboard: &ClipboardContent, _: &mut Tx) {
-    let command = if !clipboard.files().is_empty() {
-        dropped(clipboard.files())
-    } else if !clipboard.text().is_empty() {
-        Command::Paste(clipboard.text().to_owned())
-    } else if let Some(image) = clipboard.image() {
-        Command::PasteImage(Some(image.png().to_vec()))
-    } else {
-        return;
-    };
-    tell(app, command);
-}
-
 /// Hears the input method of the window. Answers whether it is for a terminal.
 pub fn on_ime(app: &mut App, ime: &Ime, _: &mut Tx) -> bool {
     if !has_keyboard(app) {
@@ -591,8 +579,12 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                     tx.open_url(&url).ok();
                 }
             }
-            // ponytail: these belong to the tabs, the alerts and Files, which are not there yet.
-            Event::Terminal(_) | Event::Notice { .. } | Event::Ended => {}
+            Event::Notice { title, body } => {
+                messages::failed(app, title, body, tx);
+                redraw = true;
+            }
+            // ponytail: this opens a tab, and a link to a file opens Files; neither is there yet.
+            Event::Terminal(_) => {}
         }
     }
     redraw

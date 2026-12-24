@@ -188,9 +188,6 @@ impl Worker {
                     // It ended while the core was away, or the core does not know it any more.
                     let finished = kind == Some("finished");
                     self.connection = Connection::Ended(if finished { "finished".into() } else { text });
-                    if finished {
-                        self.shared.tell(Event::Ended);
-                    }
                     return;
                 } else {
                     let text = if kind == Some("finished") { "finished" } else { &text };
@@ -237,7 +234,6 @@ impl Worker {
                     self.lost();
                 } else {
                     self.connection = Connection::Ended(reason.to_owned());
-                    self.shared.tell(Event::Ended);
                     self.changed = true;
                 }
                 0

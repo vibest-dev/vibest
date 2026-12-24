@@ -50,9 +50,15 @@ fn play(app: &mut App, output: &str) {
     });
 }
 
+fn history(app: &mut App) {
+    let lines: Vec<_> = (1..=200).map(|at| format!("line {at}")).collect();
+    play(app, &lines.join("\r\n"));
+}
+
 pub const STORIES: &[Story] = &[
     ("terminal", |app| play(app, SHELL)),
     ("terminal-program", |app| play(app, PROGRAM)),
+    ("terminal-history", history),
     ("terminal-composing", |app| {
         play(app, SHELL);
         app[&TERMINALS].preedit = Some(Preedit {
