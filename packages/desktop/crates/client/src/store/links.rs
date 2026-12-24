@@ -9,6 +9,8 @@ use super::{Event, Store};
 use crate::exec::{Command, Output};
 
 const PROBLEM: &str = "Cannot open this link";
+/// Opens a file or a folder of this computer in its own program.
+const OPEN: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
 
 /// Looks for each path of its arguments, and tells of the first that is there: which one it is, what it is, and where.
 const FIND: &str = r#"export LC_ALL=C; n=0
@@ -66,8 +68,8 @@ impl Store {
                 ("folder", Some(machine)) => {
                     return store.fail(PROBLEM, format!("{path} is a folder on {machine}"));
                 }
-                ("folder", None) => return store.events.push(Event::OpenOutside(path.into())),
-                ("binary", None) if !is_image(path) => return store.events.push(Event::OpenOutside(path.into())),
+                ("folder", None) => return store.open_outside(path),
+                ("binary", None) if !is_image(path) => return store.open_outside(path),
                 _ => {}
             }
             let lines = meanings.swap_remove(number - 1).lines;
@@ -85,5 +87,15 @@ impl Store {
             store.events.push(Event::LinkOpened);
         };
         self.after(found, open).detach();
+    }
+
+    fn open_outside(&self, path: &str) {
+        let opened = self.exec.run(Command::new(None, None, &[OPEN, path]));
+        let tell = |store: &mut Self, opened: Result<Output, String>| match opened {
+            Ok(output) if output.ok() => {}
+            Ok(output) => store.fail(PROBLEM, output.stderr),
+            Err(why) => store.fail(PROBLEM, why),
+        };
+        self.after(opened, tell).detach();
     }
 }
