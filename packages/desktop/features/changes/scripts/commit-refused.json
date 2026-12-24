@@ -84,21 +84,27 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-changes",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "commit-message"
+      "key": "panel-add-item3",
+      "wait_s": 2
     },
     {
       "t": 1.6,
+      "type": "tap",
+      "key": "commit-message"
+    },
+    {
+      "t": 2.1,
       "type": "type",
       "text": "Cut the film"
     },
     {
-      "t": 2.1,
+      "t": 2.6,
       "type": "tap",
       "key": "commit"
     }

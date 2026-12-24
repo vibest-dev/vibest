@@ -55,41 +55,42 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-files",
+      "key": "panel-add-button",
       "wait_s": 2
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "src",
+      "key": "panel-add-item2",
       "wait_s": 2
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "src/main.rs",
+      "key": "src",
       "wait_s": 2
     },
     {
       "t": 2.1,
       "type": "tap",
-      "key": "file-path-part-2",
+      "key": "src/main.rs",
       "wait_s": 2
     },
     {
       "t": 2.6,
-      "type": "key",
-      "name": "Down"
+      "type": "tap",
+      "key": "file-path-part-2",
+      "wait_s": 2
     },
     {
       "t": 3.1,
       "type": "key",
-      "name": "Enter"
+      "name": "Down"
     },
     {
       "t": 3.6,
       "type": "key",
-      "name": "Down"
+      "name": "Enter"
     },
     {
       "t": 4.1,
@@ -98,6 +99,11 @@
     },
     {
       "t": 4.6,
+      "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 5.1,
       "type": "key",
       "name": "Enter"
     }
