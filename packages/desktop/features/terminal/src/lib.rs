@@ -416,6 +416,7 @@ fn keyboard(target: El, id: &str, title: &str, origin: (f32, f32)) -> El {
     target
         .key(key(id))
         .focusable(true)
+        .focus_on_press()
         .landmark_entry()
         .no_focus_ring()
         .role("terminal")

@@ -69,7 +69,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let tabs = store.tabs(&group.key);
-    let on = selected(store).map(|(_, at)| at);
+    let (chosen, on) = selected(store).unzip();
     let start = store.start().map(|_| start_tab(&k, &p));
     let count = tabs.len();
     let wide = (count + usize::from(start.is_some())) as f32 * STEP - PANEL_TAB_GAP;
@@ -90,6 +90,16 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             match app[&PANES].unseen == now {
                 true => tx.live_only(),
                 false => app[&PANES].unseen = now,
+            }
+        })
+        // The tab on screen stays in view when the row gets narrower.
+        .on_layout_tx(move |app: &mut App, [_, _, width, _], tx: &mut Tx| {
+            if app[&PANES].row == width {
+                return tx.live_only();
+            }
+            app[&PANES].row = width;
+            if let Some(tab) = &chosen {
+                tx.scroll_into_view_in(STRIP, tab.as_str());
             }
         })
         .children(on.map(|at| tab_mark(at, STEP, WIDTH, &p).key(format!("mark-{}", group.key))))
