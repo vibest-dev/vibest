@@ -154,10 +154,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palet
         None => ("", file.path.as_str()),
     };
     let is_open = page.open() == Some(selection);
-    let toggles = |selection: &Selection| {
-        let selection = selection.clone();
-        move |app: &mut App| with_page(app, |page, store| page.toggle(store, selection.clone()))
-    };
+    let chosen = selection.clone();
     let path = row()
         .grow(1.0)
         .shrink()
@@ -195,7 +192,5 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palet
         .children(comments)
         .children(seen)
         .children(line_counts(file.stat.add, file.stat.del, p))
-        .on_press(toggles(selection))
-        // The second click of two at once is about the same file.
-        .on_double_press(toggles(selection))
+        .on_press(move |app: &mut App| with_page(app, |page, store| page.choose(store, chosen.clone())))
 }

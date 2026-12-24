@@ -61,8 +61,6 @@ pub struct ChangesPage {
     read: Option<Read>,
     problem: Option<String>,
     open: Option<Selection>,
-    /// The person closed the diff: no other file opens by itself.
-    closed: bool,
     patch: String,
     unread: Option<String>,
     following: Option<Following>,
@@ -178,7 +176,6 @@ impl ChangesPage {
             self.problem = None;
             self.refused = None;
             self.open = None;
-            self.closed = false;
             self.leave_patch();
             self.comments.leave();
         }
@@ -205,13 +202,13 @@ impl ChangesPage {
             self.following = None;
             return;
         };
-        let (exec, open, closed) = (store.exec().clone(), self.open.clone(), self.closed);
+        let (exec, open) = (store.exec().clone(), self.open.clone());
         let reviews = self.comments.reviews.clone().unwrap_or_default();
         self.following = Some(Following::Reading(store.work().start(async move {
             let start = Instant::now();
             let said = async {
                 let read = read(&exec, &target).await?;
-                let open = kept_selection(&read.groups, open.as_ref()).filter(|_| !closed);
+                let open = kept_selection(&read.groups, open.as_ref());
                 let mut files = reviewed(reviews.get(&read.key()), &read);
                 files.extend(open);
                 let patches = read.patches(&exec, files).await?;
@@ -258,7 +255,7 @@ impl ChangesPage {
         if before.is_some_and(|before| *before != read.branch.path) {
             self.refused = None;
         }
-        self.open = kept_selection(&read.groups, self.open.as_ref()).filter(|_| !self.closed);
+        self.open = kept_selection(&read.groups, self.open.as_ref());
         self.comments.follow(read.key(), &patches);
         self.comments.forget_seen(&read, &patches);
         self.read = Some(read);
@@ -279,10 +276,12 @@ impl ChangesPage {
         self.loading = None;
     }
 
-    /// Opens a file, or closes the open one.
-    pub fn toggle(&mut self, store: &Store, file: Selection) {
-        self.closed = self.open.as_ref() == Some(&file);
-        self.open = (!self.closed).then_some(file);
+    /// Opens a file. The open one stays as it is.
+    pub fn choose(&mut self, store: &Store, file: Selection) {
+        if self.open.as_ref() == Some(&file) {
+            return;
+        }
+        self.open = Some(file);
         self.leave_patch();
         self.load(store);
     }

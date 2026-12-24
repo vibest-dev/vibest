@@ -240,11 +240,8 @@ impl ChangesPage {
             path: comment.file.path.clone(),
         };
         let found = kept_selection(&read.groups, Some(&file)).filter(|found| found.path == file.path);
-        if found.is_some() && found != self.open {
-            self.closed = false;
-            self.open = found;
-            self.leave_patch();
-            self.load(store);
+        if let Some(found) = found {
+            self.choose(store, found);
         }
     }
 

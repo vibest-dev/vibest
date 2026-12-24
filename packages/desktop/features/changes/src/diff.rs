@@ -59,8 +59,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
     let open = page.open();
     let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
-        let hint = text("Select a file to see its changes").font(META).color(p.dim);
-        return part().child(note(hint).key("diff-hint"));
+        return part();
     };
     let state = match file.status {
         FileStatus::Added => "Added",
