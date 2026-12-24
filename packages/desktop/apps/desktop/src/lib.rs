@@ -113,7 +113,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         // to stand where the last one was.
         cx.keyboard_focus_only();
         cx.no_focus_rescue();
-        // What Tab reached opens with Enter too, not only with Space.
+        // Enter presses the button that has the keyboard, as Space does.
         cx.press_on_return();
         app.listen(col().w_full().h_full())
             .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {

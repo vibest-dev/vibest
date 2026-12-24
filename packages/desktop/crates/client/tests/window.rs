@@ -280,6 +280,33 @@ async fn a_hidden_window_reads_nothing() {
 }
 
 #[tokio::test]
+async fn a_project_that_got_a_remote_keeps_its_page_and_its_tabs() {
+    let mut before = store().await;
+    before.open(Page::Project("h/cards".into()));
+    before.show_tab(PanelTab::Issues);
+    before.move_tab(1);
+    let saved = json!(before.saved()).to_string();
+    let folder = "environment:00000000-0000-4000-8000-000000000001:/work/cards";
+    let earlier = saved.replace("\"h/cards\"", &format!("\"{folder}\""));
+    assert_ne!(earlier, saved);
+    let mut after = store().await;
+    after.restore(serde_json::from_str(&earlier).unwrap());
+    assert_eq!(after.saved(), before.saved());
+}
+
+#[tokio::test]
+async fn a_page_without_a_project_leads_back_to_the_one_before() {
+    let mut store = store().await;
+    let last = Page::Project(store.groups().last().unwrap().key.clone());
+    store.open(last.clone());
+    assert!(!store.leave_page());
+    store.open(Page::Settings);
+    store.open(Page::Attention);
+    assert!(store.leave_page());
+    assert_eq!(store.page(), &last);
+}
+
+#[tokio::test]
 async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
     let mut store = store().await;
     let first = store.groups()[0].key.clone();

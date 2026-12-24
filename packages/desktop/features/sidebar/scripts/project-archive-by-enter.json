@@ -3,12 +3,13 @@
   "events": [
     {
       "t": 0.1,
-      "type": "tap",
+      "type": "secondary-click",
       "key": "project-h/cards"
     },
     {
       "t": 0.6,
-      "focus_key": "attention"
+      "type": "tap",
+      "key": "project-menu-archive"
     },
     {
       "t": 1.1,
@@ -16,5 +17,5 @@
       "name": "Enter"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"attention\" and .itemSelected)"]
+  "expect": ["any(.elements[]; .text == \"The fixture has no answer to this.\")"]
 }
