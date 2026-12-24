@@ -9,6 +9,7 @@ macro_rules! icons {
 }
 
 icons! {
+    ARCHIVE "archive"
     ARROW_UP "arrow-up"
     ATTENTION "attention"
     AUTOMATION "automation"
@@ -44,6 +45,8 @@ icons! {
     PANEL_LEFT_OPEN "panel-left-open"
     PANEL_LEFT "panel-left"
     PANEL_RIGHT "panel-right"
+    PIN_OFF "pin-off"
+    PIN "pin"
     PLUS "plus"
     PULL_REQUEST_CLOSED "pull-request-closed"
     PULL_REQUEST_DRAFT "pull-request-draft"
@@ -53,6 +56,8 @@ icons! {
     SERVER "server"
     SETTINGS "settings"
     SIDEBAR "sidebar"
+    SPLIT_DOWN "split-down"
+    SPLIT_RIGHT "split-right"
     SQUARE_PEN "square-pen"
     SQUARE "square"
     STATUS_BACKLOG "status-backlog"
@@ -63,7 +68,9 @@ icons! {
     STATUS_IN_REVIEW "status-in_review"
     STATUS_TODO "status-todo"
     TERMINAL "terminal"
+    UNZOOM "unzoom"
     VIEW_BOARD "view-board"
     VIEW_LIST "view-list"
     X "x"
+    ZOOM "zoom"
 }

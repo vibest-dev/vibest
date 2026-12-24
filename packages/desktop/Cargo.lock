@@ -2335,6 +2335,8 @@ name = "vibest-feature-panes"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
+ "vibest-api",
  "vibest-client",
  "vibest-kernel",
  "vibest-state",

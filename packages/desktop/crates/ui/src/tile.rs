@@ -7,6 +7,7 @@ use std::path::Path;
 
 use rune::{Color, El, ImageCache, SurfaceFit, TextStyle, el, row, text};
 use vibest_kernel::{App, Slot};
+use vibest_state::mark::project_mark;
 
 /// The corner of a card, and the size of its letters, in sizes of the card.
 const CORNER: f32 = 0.3;
@@ -27,11 +28,15 @@ pub(crate) fn card(fill: Color, size: f32) -> El {
         .border(0.5, Color::BLACK.alpha(0.15))
 }
 
-/// A project's favicon on white, or its letters in white on its colour.
-pub fn project_tile(app: &App, letters: &str, fill: Color, favicon: Option<&Path>, size: f32) -> El {
+/// A project's app icon: its favicon on white when its folder has one on this machine, else its letters on its colour, as
+/// also once the person `chose` a colour.
+pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32) -> El {
+    let favicon = favicon.filter(|_| chose.is_none());
     let Some((picture, pictures)) = favicon.zip(app[&PICTURES].as_ref()) else {
+        let mark = project_mark(name);
+        let fill = rune::hex(chose.unwrap_or(mark.color)).unwrap_or(Color::BLACK);
         let font = TextStyle::new(size * LETTERS, 600.0).lh(size);
-        let letters = text(letters).font(font).color(Color::WHITE);
+        let letters = text(mark.text).font(font).color(Color::WHITE);
         return card(fill, size).a11y_hidden().child(letters);
     };
     let room = size - 2.0;

@@ -1,312 +1,294 @@
-//! The start page of a project (herdr-app vibest-start): what to ask an agent, which one, and on which machine.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/start.rs at 03220b032; changed: Rune's elements
+//! and menus, and a session that starts is a job that a tick takes the answer of.
+//!
+//! The start page of a project: what to ask an agent, which one, and on which machine.
 
 use std::collections::HashMap;
 
-use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::menu::DropdownMenu as _;
-use gpui_kit::component::{Disableable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
-use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, Styled, Window, div,
+use rune::{Cx, El, TextEdit, Tx, col, icon, row, text};
+use rune_kit::{
+    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem, TextArea,
 };
+use vibest_api::Error;
+use vibest_client::store::{STORE, Store};
+use vibest_client::work::Job;
+use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::project_page::StartPlace;
 use vibest_state::start::{chosen_harness, first_prompt, short_path, switch_draft};
+use vibest_ui::apps::{self, harness_label, row_of};
+use vibest_ui::icons;
+use vibest_ui::parts::{machine_icon, working_mark};
+use vibest_ui::style::{CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, TITLE};
+use vibest_ui::theme::Palette;
+use vibest_ui::tile::project_tile;
 
-use super::new_menu;
-use crate::store::{Store, TerminalChosen};
-use crate::style::{
-    BODY, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, INLINE_GAP, INLINE_ICON, META, RADIUS, SECTION_GAP, TITLE, palette,
-    scaled,
-};
-use crate::ui::parts::{color, harness_label, harness_tile, icon, machine_icon, tile};
-use crate::ui::sidebar::projects::machine_note;
+use crate::{MenuOf, PANES, new_menu, opens};
 
-const WIDTH: f32 = 720.;
+/// The box for the task.
+pub const TASK: &str = "start-task";
+const WIDTH: f32 = 720.0;
+const INSET: f32 = 16.0;
+const TILE: f32 = 24.0;
+const CARET: f32 = 12.0;
 const ROWS: usize = 3;
 const MAX_ROWS: usize = 12;
 
-pub struct StartPage {
-    store: Entity<Store>,
-    task: Entity<TextareaState>,
+#[derive(Default)]
+pub struct Start {
+    task: TextEdit,
     /// What was typed for a project and not sent.
     drafts: HashMap<String, String>,
     /// The project the box has the draft of.
     project: Option<String>,
-    shown: bool,
+    is_shown: bool,
     /// The harness the person chose last.
     picked: Option<String>,
     /// Why the last start did not work.
     note: Option<String>,
+    starting: Vec<Starting>,
 }
 
-impl StartPage {
-    pub fn new(store: Entity<Store>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let task = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder("What should the agent do?")
-                .auto_grow(ROWS, MAX_ROWS)
-                .submit_on_enter(true)
-        });
-        cx.subscribe_in(&task, window, |this, _, event: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.send(window, cx);
-            }
-        })
-        .detach();
-        cx.observe_in(&store, window, |this, _, window, cx| {
-            let typing = window.has_focused_input(cx) || window.has_active_dialog(cx);
-            this.follow(!typing, window, cx);
-        })
-        .detach();
-        cx.subscribe_in(&store, window, |this, _, _: &TerminalChosen, window, cx| {
-            if this.store.read(cx).start().is_some() {
-                this.task.update(cx, |task, cx| task.focus(window, cx));
-            }
-        })
-        .detach();
-        let mut page = Self {
-            store,
-            task,
-            drafts: HashMap::new(),
-            project: None,
-            shown: false,
-            picked: None,
-            note: None,
-        };
-        page.follow(true, window, cx);
-        page
-    }
+/// A session that is being started.
+struct Starting {
+    project: String,
+    harness: String,
+    job: Job<Result<(), Error>>,
+}
 
-    /// Takes the draft of the project whose start page is on screen, and a `free` keyboard when it comes there.
-    fn follow(&mut self, free: bool, window: &mut Window, cx: &mut Context<Self>) {
-        cx.notify();
-        let store = self.store.read(cx);
-        let project = store.start().and(store.group()).map(|group| group.key.clone());
-        let shown = std::mem::replace(&mut self.shown, project.is_some());
-        let Some(project) = project else { return };
-        if self.project.as_ref() != Some(&project) {
-            let typed = self.task.read(cx).value();
-            let draft = switch_draft(&mut self.drafts, self.project.as_deref(), &typed, &project);
-            self.task.update(cx, |task, cx| task.set_value(draft, window, cx));
-            self.project = Some(project);
-            self.note = None;
-        }
-        if !shown && free {
-            self.task.update(cx, |task, cx| task.focus(window, cx));
-        }
-    }
-
-    /// The harness that starts: the one the person chose last, when it can on the page's machine.
-    fn chosen(&self, cx: &App) -> Option<String> {
-        let store = self.store.read(cx);
-        let view = harness_view(&store.snapshot().state, &store.start()?.environment_id);
-        Some(chosen_harness(&view.harnesses, self.picked.as_deref())?.id.clone())
-    }
-
-    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        let page = store.group().zip(store.start()).filter(|_| store.starting().is_none());
-        let Some((project, environment_id)) = page.map(|(group, at)| (group.key.clone(), at.environment_id.clone()))
-        else {
-            return;
-        };
-        let Some(harness) = self.chosen(cx) else { return };
-        let typed = self.task.read(cx).value();
-        let started = self.store.update(cx, |store, cx| {
-            store.launch(&project, &environment_id, &harness, first_prompt(&typed), cx)
-        });
-        self.note = None;
-        cx.spawn_in(window, async move |this, cx| {
-            let started = started.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                let on_screen = this.project.as_ref() == Some(&project);
-                match started {
-                    Ok(()) => {
-                        this.drafts.remove(&project);
-                        if on_screen {
-                            this.task.update(cx, |task, cx| task.set_value("", window, cx));
-                        }
-                    }
-                    Err(error) if on_screen => {
-                        let harness = harness_label(&harness);
-                        this.note = Some(format!("Couldn't start {harness}: {}", error.message()));
-                    }
-                    Err(_) => {}
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn harness_picker(&self, chosen: Option<&str>, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let page = cx.entity();
-        let label = chosen.map_or("No harness", harness_label).to_string();
-        let tile = chosen.map(|harness| harness_tile(harness, CHROME_ICON, None, color(palette(cx).background)));
-        Button::new("start-harness")
-            .ghost()
-            .small()
-            .accessibility_label(format!("Choose harness: {label}"))
-            .children(tile)
-            .child(label)
-            .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, cx| {
-                let shown = page.read(cx);
-                let store = shown.store.clone();
-                let Some(at) = store.read(cx).start().map(|at| at.environment_id.clone()) else {
-                    return menu;
-                };
-                let chosen = shown.chosen(cx);
-                let page = page.clone();
-                let pick = move |harness: &str, _: &mut Window, cx: &mut App| {
-                    page.update(cx, |page, cx| {
-                        page.picked = Some(harness.into());
-                        cx.notify();
-                    });
-                };
-                new_menu::harnesses(menu, &store, &at, chosen.as_deref(), pick, cx)
-            })
-    }
-
-    /// Offers the machines a project is on when there are several.
-    fn place_picker(&self, group: &ProjectGroup, at: &StartPlace, cx: &App) -> Option<AnyElement> {
-        let place = |environment_id: &str| {
-            let mut places = group.members.iter().map(|member| &member.place);
-            places.find(|place| place.environment_id == environment_id)
-        };
-        let here = place(&at.environment_id).filter(|_| group.members.len() > 1)?;
-        let label = new_menu::machine_label(here);
-        let (store, project) = (self.store.clone(), group.key.clone());
-        let button = Button::new("start-place")
-            .ghost()
-            .small()
-            .accessibility_label(format!("Choose machine: {label}"))
-            .icon(machine_icon(self.store.read(cx), &here.environment_id))
-            .label(label)
-            .dropdown_caret(true)
-            .dropdown_menu(move |mut menu, _, cx| {
-                let shown = store.read(cx);
-                let at = shown.start().map(|at| at.environment_id.clone());
-                for member in shown.group_of(&project).into_iter().flat_map(|group| &group.members) {
-                    let (project, environment_id) = (project.clone(), member.place.environment_id.clone());
-                    let machine = machine_icon(shown, &environment_id);
-                    let lead = move |_: &App| machine.clone().into_any_element();
-                    let label = new_menu::machine_label(&member.place);
-                    let item = new_menu::entry(format!("machine-{environment_id}"), lead, label, String::new())
-                        .checked(at.as_ref() == Some(&environment_id))
-                        .on_click(Store::on(&store, move |store, cx| {
-                            store.open_start(&project, Some(&environment_id), cx)
-                        }));
-                    menu = menu.item(item);
-                }
-                menu
-            });
-        Some(button.into_any_element())
+impl Start {
+    fn write(&mut self, words: String) {
+        let focused = self.task.focused;
+        self.task = TextEdit::new(words);
+        self.task.focused = focused;
     }
 }
 
-impl Render for StartPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = palette(cx);
-        let store = self.store.read(cx);
-        let page = v_flex()
-            .flex_1()
-            .min_h_0()
-            .px(scaled(16.))
-            .items_center()
-            .justify_center();
-        let Some((group, at)) = store.group().zip(store.start()) else {
-            return page;
-        };
-        let here = group
-            .members
-            .iter()
-            .find(|m| m.place.environment_id == at.environment_id);
-        let home = std::env::var("HOME").unwrap_or_default();
-        let folder = here.map(|member| short_path(&member.project.project.directory, &home));
-        let view = harness_view(&store.snapshot().state, &at.environment_id);
-        let chosen = self.chosen(cx);
-        let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
-        let status = match store.starting() {
-            Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
-            None if view.loading => Some("Loading harnesses…".into()),
-            None => None,
-        };
-        let (says, tone) = match self.note.clone().or(failed) {
-            Some(problem) => (Some(problem), p.blocked),
-            None => (status, p.dim),
-        };
-        let heading = h_flex()
-            .pb(scaled(4.))
-            .gap(scaled(INLINE_GAP))
-            .child(tile(&group.name, store.favicon(group), 24.))
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(scaled(TITLE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(group.label.clone()),
-            )
-            .children(machine_note(group, cx))
-            .children(folder.map(|folder| {
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(scaled(META))
-                    .text_color(color(p.dim))
-                    .child(folder)
-            }));
-        let send = Button::new("start-send")
-            .primary()
-            .small()
-            .icon(icon("mods/vibest-start/arrow-up.svg", INLINE_ICON))
-            .tooltip("Send")
-            .loading(store.starting().is_some())
-            .disabled(chosen.is_none())
-            .on_click(cx.listener(|this, _, window, cx| this.send(window, cx)));
-        let task = h_flex()
-            .px(scaled(CARD_INSET_X))
-            .py(scaled(CARD_INSET_Y))
-            .gap(scaled(INLINE_GAP))
-            .items_end()
-            .rounded(scaled(RADIUS))
-            .border_1()
-            .border_color(color(p.border))
-            .child(
-                Textarea::new(&self.task)
-                    .appearance(false)
-                    .bordered(false)
-                    .aria_label("Task")
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(scaled(BODY)),
-            )
-            .child(send);
-        let choices = h_flex()
-            .gap(scaled(4.))
-            .children((!view.harnesses.is_empty()).then(|| self.harness_picker(chosen.as_deref(), cx)))
-            .children(self.place_picker(group, at, cx));
-        page.child(
-            v_flex()
-                .w_full()
-                .max_w(scaled(WIDTH))
-                .gap(scaled(SECTION_GAP))
-                .child(heading)
-                .child(task)
-                .child(choices)
-                .children(says.map(|says| {
-                    div()
-                        .id("start-says")
-                        .text_size(scaled(META))
-                        .text_color(color(tone))
-                        .child(says)
-                        .test_support()
-                })),
-        )
+/// Takes the answers of the sessions that started, and the draft of the project whose start page is on screen.
+pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
+    let mut has_changed = false;
+    while let Some(at) = app[&PANES].start.starting.iter().position(|each| each.job.is_ready()) {
+        let mut started = app[&PANES].start.starting.remove(at);
+        if let Some(answer) = started.job.take() {
+            take(&mut app[&PANES].start, &started, answer);
+        }
+        has_changed = true;
     }
+    let store = &app[&STORE];
+    let project = store.start().and(store.group()).map(|group| group.key.clone());
+    let start = &app[&PANES].start;
+    let was_shown = start.is_shown;
+    if was_shown == project.is_some() && (project.is_none() || start.project == project) {
+        return has_changed;
+    }
+    let start = &mut app[&PANES].start;
+    start.is_shown = project.is_some();
+    let Some(project) = project else { return true };
+    if start.project.as_ref() != Some(&project) {
+        let typed = std::mem::take(&mut start.task.text);
+        let draft = switch_draft(&mut start.drafts, start.project.as_deref(), &typed, &project);
+        start.write(draft);
+        start.project = Some(project);
+        start.note = None;
+    }
+    // One that comes by itself leaves the keyboard to the field in use.
+    let is_typing = tx.focused().is_some_and(|field| tx.input_caret(field).is_some());
+    if !was_shown && !is_typing {
+        tx.focus_when_shown(TASK, false);
+    }
+    true
+}
+
+fn take(start: &mut Start, started: &Starting, answer: Result<(), Error>) {
+    let is_on_screen = start.project.as_ref() == Some(&started.project);
+    match answer {
+        Ok(()) => {
+            start.drafts.remove(&started.project);
+            if is_on_screen {
+                start.write(String::new());
+            }
+        }
+        Err(error) if is_on_screen => {
+            let harness = harness_label(&started.harness);
+            start.note = Some(format!("Couldn't start {harness}: {}", error.message()));
+        }
+        Err(_) => {}
+    }
+}
+
+/// The harness that starts: the one the person chose last, when it can on the page's machine.
+fn chosen(app: &App) -> Option<String> {
+    let store = &app[&STORE];
+    let view = harness_view(&store.snapshot().state, &store.start()?.environment_id);
+    let picked = app[&PANES].start.picked.as_deref();
+    Some(chosen_harness(&view.harnesses, picked)?.id.clone())
+}
+
+fn send(app: &mut App) {
+    let store = &app[&STORE];
+    let page = store.group().zip(store.start()).filter(|_| store.starting().is_none());
+    let page = page.map(|(group, at)| (group.key.clone(), at.environment_id.clone()));
+    let Some(((project, on), harness)) = page.zip(chosen(app)) else {
+        return;
+    };
+    let typed = app[&PANES].start.task.text.clone();
+    let job = app[&STORE].launch(&project, &on, &harness, first_prompt(&typed));
+    let start = &mut app[&PANES].start;
+    start.note = None;
+    start.starting.extend(job.map(|job| Starting { project, harness, job }));
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let page = col().px(INSET).center();
+    let store = &app[&STORE];
+    let Some((group, at)) = store.group().zip(store.start()) else {
+        return page;
+    };
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let start = &app[&PANES].start;
+    let view = harness_view(&store.snapshot().state, &at.environment_id);
+    let chosen = chosen(app);
+    let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
+    let status = match store.starting() {
+        Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
+        None if view.loading => Some("Loading harnesses…".into()),
+        None => None,
+    };
+    let (says, tone) = match start.note.clone().or(failed) {
+        Some(problem) => (Some(problem), p.blocked),
+        None => (status, p.dim),
+    };
+    let says = says.map(|says| {
+        let says = text(says).font(META).color(tone).wrap().w_full();
+        says.key("start-says")
+    });
+    let task = TextArea::new(&start.task)
+        .label("Task")
+        .placeholder("What should the agent do?")
+        .auto_grow(ROWS, MAX_ROWS)
+        .plain()
+        .width(None)
+        .on_edit(|app: &mut App| &mut app[&PANES].start.task)
+        .on_submit(|app: &mut App, _: &mut Tx| send(app))
+        .build(&k);
+    let is_starting = store.starting().is_some();
+    let arrow = match is_starting {
+        true => IconButton::from_el(working_mark(&p)),
+        false => IconButton::new(&icons::ARROW_UP),
+    };
+    let arrow = arrow
+        .variant(IconButtonVariant::Contrast)
+        .help("Send")
+        .disabled(is_starting || chosen.is_none())
+        .on_press(send)
+        .build(&k);
+    let task = row()
+        .w_full()
+        .items_end()
+        .gap(INLINE_GAP)
+        .px(CARD_INSET_X)
+        .py(CARD_INSET_Y)
+        .radius(RADIUS)
+        .border(1.0, p.border)
+        .child(task.key(TASK).grow(1.0).shrink().min_w(0.0))
+        .child(arrow.key("start-send"));
+    let harness = (!view.harnesses.is_empty()).then(|| harness_picker(app, chosen.as_deref(), &k));
+    let choices = row()
+        .gap(INLINE_GAP_TIGHT)
+        .children(harness)
+        .children(machine_picker(app, group, at, &k));
+    page.child(
+        col()
+            .w_full()
+            .max_w(WIDTH)
+            .gap(INLINE_GAP)
+            .child(heading(app, group, at, &p))
+            .child(task)
+            .child(choices)
+            .children(says),
+    )
+}
+
+/// The project, and the folder the session starts in.
+fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El {
+    let store = &app[&STORE];
+    let mut members = group.members.iter();
+    let here = members.find(|member| member.place.environment_id == at.environment_id);
+    let home = store.cores().home().unwrap_or_default();
+    let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
+    let quiet = |words: &str| text(words).font(META).color(p.dim).truncate();
+    row()
+        .w_full()
+        .pb(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(project_tile(
+            app,
+            &group.name,
+            store.project_color(group),
+            store.favicon(group),
+            TILE,
+        ))
+        .child(text(group.label.as_str()).font(TITLE).color(p.foreground))
+        .children(group.machine.as_deref().map(quiet))
+        .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)))
+}
+
+/// A button that says what is chosen and opens the menu to choose another.
+fn picker(app: &App, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
+    let button = button
+        .variant(ButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, CARET).color(ink))
+        .build(k);
+    opens(app, of, button.key(name).label(label), k)
+}
+
+fn harness_picker(app: &App, chosen: Option<&str>, k: &Kit) -> El {
+    let name = chosen.map_or("No harness", harness_label);
+    let button = Button::new(name);
+    let button = match chosen {
+        Some(harness) => button.leading(apps::tile(row_of(harness), CHROME_ICON, None, k)),
+        None => button,
+    };
+    let label = format!("Choose harness: {name}");
+    picker(app, MenuOf::Harness, "start-harness", &label, button, k)
+}
+
+/// The harnesses of the page's machine, to pick one.
+pub fn harnesses(app: &App, k: &Kit) -> Vec<MenuEntry> {
+    let Some(at) = app[&STORE].start() else { return vec![] };
+    let pick = |app: &mut App, harness: &str| app[&PANES].start.picked = Some(harness.into());
+    let chosen = chosen(app).unwrap_or_default();
+    new_menu::harnesses(app, &at.environment_id, Some(&chosen), pick, k)
+}
+
+/// Offers the machines a project is on when there are several.
+fn machine_picker(app: &App, group: &ProjectGroup, at: &StartPlace, k: &Kit) -> Option<El> {
+    let mut places = group.members.iter().map(|member| &member.place);
+    let here = places.find(|place| place.environment_id == at.environment_id);
+    let here = here.filter(|_| group.members.len() > 1)?;
+    let name = new_menu::machine_label(here);
+    let label = format!("Choose machine: {name}");
+    let kind = app[&STORE].machine_kind(&here.environment_id);
+    let button = Button::new(name).icon(machine_icon(kind));
+    Some(picker(app, MenuOf::Machine, "start-place", &label, button, k))
+}
+
+/// The machines the project on screen is on.
+pub fn machines(app: &App) -> Vec<MenuEntry> {
+    let store: &Store = &app[&STORE];
+    let at = store.start().map(|at| at.environment_id.as_str());
+    let Some(group) = store.group() else { return vec![] };
+    let rows = group.members.iter().map(|member| {
+        let (project, on) = (group.key.clone(), member.place.environment_id.clone());
+        let row = MenuItem::new(new_menu::machine_label(&member.place))
+            .key(format!("machine-{on}"))
+            .icon(machine_icon(store.machine_kind(&on)))
+            .checked(at == Some(on.as_str()));
+        MenuEntry::item(row.on_select(move |app: &mut App| app[&STORE].open_start(&project, Some(&on))))
+    });
+    rows.collect()
 }
