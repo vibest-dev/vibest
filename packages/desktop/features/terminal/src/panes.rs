@@ -133,6 +133,10 @@ pub fn wait(app: &mut App, tx: &mut Tx) {
     tx.focus_when_shown(crate::key(crate::NEXT), false);
 }
 
+pub fn is_waiting(app: &App) -> bool {
+    app[&PANES].waits
+}
+
 /// The pane with this key is what the person asked for: its terminal gets what was typed since.
 pub fn opened(app: &mut App, key: String) {
     app[&PANES].opened = Some(key);

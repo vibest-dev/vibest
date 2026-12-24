@@ -41,6 +41,8 @@ pub struct Terminals {
     pub choose: fn(&mut App, &str, &mut Tx),
     /// Takes the keyboard for a terminal or an agent that the person asked for, until it is there.
     pub wait: fn(&mut App, &mut Tx),
+    /// Whether it still waits for one.
+    pub is_waiting: fn(&App) -> bool,
 }
 
 /// What the open menu is of.
@@ -201,10 +203,14 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         tabs::poll(app, tx),
         pane_head::poll(app, now, tx),
     ];
-    // Another terminal takes the keyboard when nothing else on the page has it, and one that is looked into always.
+    // Another terminal takes the keyboard when nothing else on the page has it, also from one that is waited for and
+    // closed before it was there, and one that is looked into always.
     let pane = typed_into(app);
     if app[&PANES].typed_into != pane {
-        if pane.is_some() && (app[&PANES].peek.is_some() || tx.focused().is_none()) {
+        let is_waiting = app[&PANES]
+            .terminals
+            .is_some_and(|terminals| (terminals.is_waiting)(app));
+        if pane.is_some() && (app[&PANES].peek.is_some() || is_waiting || tx.focused().is_none()) {
             focus(app, tx);
         }
         app[&PANES].typed_into = pane;

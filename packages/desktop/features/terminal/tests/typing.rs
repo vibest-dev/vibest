@@ -210,18 +210,19 @@ fn what_is_typed_before_a_terminal_is_there_reaches_its_program_in_order() {
     runtime.frame(0.0);
     runtime.click(&key(NEXT));
     runtime.frame(0.016);
-    for (key, physical, base) in [
-        (Key::Text("l".into()), PhysicalKeyCode::KeyL, Some('l')),
-        (Key::Text("s".into()), PhysicalKeyCode::KeyS, Some('s')),
-        (Key::Enter, PhysicalKeyCode::Enter, None),
+    for (key, physical, base, at) in [
+        (Key::Text("l".into()), PhysicalKeyCode::KeyL, Some('l'), 0.032),
+        (Key::Text("s".into()), PhysicalKeyCode::KeyS, Some('s'), 0.048),
+        (Key::Enter, PhysicalKeyCode::Enter, None, 0.064),
     ] {
         let mods = Mods::NONE;
         runtime.key_with(KeyEvent { key, mods }, physical, base);
+        runtime.frame(at);
     }
     open(&mut runtime.state, "t7", program.terminal);
     hand_over(&runtime.state, "t7");
     runtime.invalidate();
-    runtime.frame(0.032);
+    runtime.frame(0.08);
     let core = program.cores.recv_timeout(WAIT).expect("a connection");
     assert_eq!([typed(&core), typed(&core), typed(&core)], ["l", "s", "\r"]);
 }
