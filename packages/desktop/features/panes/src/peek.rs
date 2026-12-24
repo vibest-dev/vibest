@@ -19,7 +19,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::tab_menu::{self, keep_label, open_label};
-use crate::{PANES, screen, tabs};
+use crate::{PANES, tabs, terminal};
 
 /// Its part of the window, each way.
 const SHARE: f32 = 0.8;
@@ -28,10 +28,13 @@ const HARNESS_TILE: f32 = 18.0;
 /// Looks into a session, in place of one that is looked into already.
 pub fn look(app: &mut App, session: &Session) {
     app[&PANES].peek = Some(session.clone());
+    app[&PANES].typed_into = None;
 }
 
-fn close(app: &mut App) {
+/// Goes back to the page, which gets the keyboard.
+pub fn close(app: &mut App) {
     app[&PANES].peek = None;
+    app[&PANES].typed_into = None;
 }
 
 pub fn pane_of(session: &Session) -> String {
@@ -53,8 +56,8 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let window = cx.window_size();
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
     let inside = (width - 4.0 * EDGE, height - BAR_HEIGHT - 4.0 * EDGE);
-    let terminal = el().size(inside.0, inside.1);
-    let terminal = terminal.child(screen::view(app, cx, &pane_of(session), inside));
+    let terminal = terminal(app, cx, &pane_of(session), inside);
+    let terminal = el().size(inside.0, inside.1).children(terminal);
     let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(terminal);
     let sheet = col()
         .size(width, height)
