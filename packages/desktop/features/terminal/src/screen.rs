@@ -46,13 +46,12 @@ impl Layout {
         let room = |size: f32, padding: f32, cell: f32| ((size - 2.0 * padding) / cell).floor().max(1.0);
         let cols = room(size.0, padding.0, cell_w).max(2.0);
         let rows = room(size.1, padding.1, cell_h);
-        // Rows rarely fill the height exactly: what is left goes above and below.
-        let spare = (size.1 - 2.0 * padding.1 - rows * cell_h).max(0.0);
         let snap = |points: f32| (points * metrics.scale).round() / metrics.scale;
         Self {
             size,
             metrics,
-            origin: (snap(padding.0), snap(padding.1 + (spare / 2.0).floor())),
+            // Rows rarely fill the height exactly. What is left goes below, so that panes side by side begin alike.
+            origin: (snap(padding.0), snap(padding.1)),
             fit: Fit {
                 cols: cols as u16,
                 rows: rows as u16,
@@ -436,7 +435,10 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
             let note = along("status", bottom).justify_end().inert();
             notes.push(note.child(said("Reconnecting to herdr-core…")));
         }
-        Status::Ended(why) => notes.push(along("status", bottom).justify_end().inert().child(said(why))),
+        Status::Ended(_) => {
+            let note = along("status", bottom).justify_end().inert();
+            notes.push(note.child(said("The program has ended.")));
+        }
         Status::Connecting | Status::Live => {}
     }
     notes.extend(
