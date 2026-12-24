@@ -4,7 +4,7 @@
 //!
 //! The first terminal has the left half. `--option none|left|right|both` says which Option key is Alt, which Cmd-1 to
 //! Cmd-4 change; `--contrast`, `--opacity` and `--window 1200x760` take numbers; `--rtl` draws Hebrew and Arabic from
-//! the right, `--ligatures` joins letters, and `--glass` shows what is behind the window at its edge. Cmd-D opens a question.
+//! the right, `--ligatures` joins letters if the `--font` can, and `--glass` shows what is behind the window at its edge. Cmd-D opens a question.
 
 #![allow(
     clippy::disallowed_methods,
@@ -14,7 +14,7 @@
 #[path = "../../../apps/desktop/src/fonts.rs"]
 mod fonts;
 
-use rune::{AppSpec, Cx, El, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
+use rune::{AppSpec, Cx, El, Family, GpuBackend, OptionAsAlt, SystemMaterial, Waker, el};
 use rune_kit::KitCx as _;
 use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::{App, Builder, Command, Slot};
@@ -92,6 +92,7 @@ fn settings() -> Settings {
         right_to_left: has("--rtl"),
         font: Font {
             ligatures: has("--ligatures"),
+            family: after("--font").map_or(usual.font.family, Family::intern),
             ..usual.font
         },
         ..usual
