@@ -64,8 +64,8 @@ fn not_live(app: &mut App) {
         let away = Refusal::from("mini is offline.".to_owned());
         let last = still::screen(app, cx, "$ git status\nnothing to commit", Some(&away), size);
         let none = Refusal {
-            why: "No herdr-core is running on this computer.".into(),
-            fix: Some(Fix::Start.line()),
+            why: "Live terminal needs herdr-core, and none answers at /tmp/fresh/.local/state/herdr-core/default/default.sock.".into(),
+            fix: Some(Fix::Install.line()),
         };
         let none = still::placeholder(app, cx, &none, size);
         let k = cx.kit();

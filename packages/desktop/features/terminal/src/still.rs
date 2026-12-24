@@ -148,7 +148,7 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
             .px(CARD_INSET_X)
             .py(CARD_INSET_Y)
             .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
-            .child(text(why.why.clone()).font(META).color(p.muted).wrap().w_full())
+            .child(text(why.why.clone()).font(META).color(p.muted).wrap_anywhere().w_full())
             .children(Fix::of(why).map(|fix| help(app, fix, &k)))
     });
     over(size).fill(p.background).child(screen).children(why)
@@ -161,7 +161,7 @@ pub(crate) fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32
     let words = text(why.why.clone())
         .font(META)
         .color(p.muted)
-        .wrap()
+        .wrap_anywhere()
         .align(rune::Align::Center)
         .max_w(WORDS);
     let card = col()

@@ -10,28 +10,42 @@ use rune_kit::{Kit, KitCx as _, glyphs};
 use vibest_client::live::{Problem, Snapshot};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
+use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{beside_lights, pill, working_mark};
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, EDGE, INLINE_GAP, RADIUS};
+use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, CHROME_ICON, CODE, EDGE, INLINE_GAP, RADIUS};
 use vibest_ui::theme::Palette;
 
 use super::FRAME;
+
+/// How the README installs vibest.
+const INSTALL: &str = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh";
+
+/// What became of starting vibest from here.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    Offered,
+    Runs,
+    /// There is nothing to start.
+    Missing,
+}
 
 /// What was shown when vibest was started from here; the next snapshot ends the wait.
 pub static STARTING: Slot<Option<Arc<Snapshot>>> = Slot::new();
 
 pub const STORIES: &[Story] = &[("banner", |app| {
-    stories::show(app, |_, cx, _| {
+    stories::show(app, |app, cx, _| {
         let k = cx.kit();
         let refused = |action: Option<&str>| Problem::Refused {
             message: "This client is newer than the server.".into(),
             action: action.map(Into::into),
         };
         col().w_full().padding(24.0).gap(24.0).children([
-            card(&Problem::NotRunning, false, &k),
-            card(&Problem::NotRunning, true, &k),
-            card(&refused(Some("vibest server restart")), false, &k),
-            card(&refused(None), false, &k),
+            card(app, &Problem::NotRunning, Start::Offered, &k),
+            card(app, &Problem::NotRunning, Start::Runs, &k),
+            card(app, &Problem::NotRunning, Start::Missing, &k),
+            card(app, &refused(Some("vibest server restart")), Start::Offered, &k),
+            card(app, &refused(None), Start::Offered, &k),
         ])
     });
 })];
@@ -42,7 +56,12 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     let is_starting = app[&STARTING]
         .as_ref()
         .is_some_and(|shown| Arc::ptr_eq(shown, snapshot));
-    let banner = card(snapshot.problem.as_ref()?, is_starting, &cx.kit());
+    let start = match is_starting {
+        true => Start::Runs,
+        false if store.is_installed() => Start::Offered,
+        false => Start::Missing,
+    };
+    let banner = card(app, snapshot.problem.as_ref()?, start, &cx.kit());
     let banner = row().key("banner").w_full().pb(EDGE).child(banner);
     // With the sidebar hidden the traffic lights stand over the banner.
     Some(match store.sidebar_open() {
@@ -51,9 +70,14 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     })
 }
 
-fn card(problem: &Problem, is_starting: bool, k: &Kit) -> El {
+fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
     let p = k.ext::<Palette>();
+    let is_missing = *problem == Problem::NotRunning && start == Start::Missing;
     let (title, words) = match problem {
+        Problem::NotRunning if is_missing => (
+            "Vibest is not installed on this Mac",
+            "Install it with this command in a terminal, then press Start vibest.".to_string(),
+        ),
         Problem::NotRunning => (
             "vibest is not running",
             "Start it to see your projects and agents.".to_string(),
@@ -64,7 +88,17 @@ fn card(problem: &Problem, is_starting: bool, k: &Kit) -> El {
         } => ("vibest refused the connection", format!("{message} Run: {action}")),
         Problem::Refused { message, action: None } => ("vibest refused the connection", message.clone()),
     };
+    let install = is_missing.then(|| {
+        let line = text(INSTALL).font(CODE).color(p.foreground);
+        row()
+            .key("install-vibest")
+            .center_y()
+            .gap(INLINE_GAP)
+            .child(line.wrap_anywhere().shrink().min_w(0.0))
+            .child(copy_button(app, "copy-install", "Copy command", INSTALL.into(), k))
+    });
     let start = (*problem == Problem::NotRunning).then(|| {
+        let is_starting = start == Start::Runs;
         let start = pill("Start vibest", true).disabled(is_starting).on_press(start_vibest);
         let start = match is_starting {
             true => start.leading(working_mark(&p)),
@@ -77,7 +111,8 @@ fn card(problem: &Problem, is_starting: bool, k: &Kit) -> El {
         .shrink()
         .min_w(0.0)
         .child(text(title).font(BODY_MEDIUM).color(p.foreground).wrap().w_full())
-        .child(text(words).font(BODY).color(p.muted).wrap_anywhere().w_full());
+        .child(text(words).font(BODY).color(p.muted).wrap_anywhere().w_full())
+        .children(install);
     row()
         .role("alert")
         .grow(1.0)
