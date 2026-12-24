@@ -7,6 +7,7 @@
 
 mod empty;
 mod find;
+pub mod library;
 mod menu;
 mod path;
 mod picture;
@@ -53,6 +54,8 @@ pub(crate) static PAGE: Slot<Files> = Slot::new();
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
         .on_poll(poll)
+        .slot(&library::LIBRARY)
+        .on_poll(library::poll)
         .layer(Layer::Dialog, picture::over)
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu);

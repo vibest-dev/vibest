@@ -124,6 +124,7 @@ fn panel_page(app: &App, cx: &mut Cx<App>) -> Option<El> {
     match panel_child(&app[&STORE].panel().active) {
         PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
         PanelTab::Files => Some(vibest_feature_files::view(app, cx)),
+        PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),
         PanelTab::Prs => Some(vibest_feature_pulls::view(app, cx)),
         _ => vibest_feature_project::page(app, cx),
     }
