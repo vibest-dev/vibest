@@ -25,6 +25,7 @@ pub fn pane(p: &Palette) -> El {
         .h_full()
         .min_w(0.0)
         .fill(p.background)
+        .radius(RADIUS)
         .border(1.0, p.border)
         .clip_rounded(RADIUS)
 }

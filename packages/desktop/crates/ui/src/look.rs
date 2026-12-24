@@ -232,7 +232,7 @@ fn colors(k: &mut Kit, p: &Palette) {
     let dark = k.dark;
     let c = &mut k.c;
     (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.chrome, p.chrome, p.background, p.background);
-    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.selected);
+    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.border);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.hover, p.hover);
     (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) = (p.solid, p.solid, p.solid, p.solid);
