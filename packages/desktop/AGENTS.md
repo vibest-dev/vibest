@@ -1,8 +1,7 @@
 # Vibest desktop on Rune (`packages/desktop`)
 
-The native client drawn with [Rune](https://github.com/anomalyco/rune), built beside `apps/vibest-desktop`, which it
-replaces at the end. Paths below are relative to this folder, and cargo runs here. The rules of the repository
-(`/.agents/rules/`) hold too.
+The native client drawn with [Rune](https://github.com/anomalyco/rune). Paths below are relative to this folder, and
+cargo runs here. The rules of the repository (`/.agents/rules/`) hold too.
 
 ## Layers
 
@@ -16,8 +15,7 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 | `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings                                                                         |
 | `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                                                                                 |
 
-- `vibest-state` and `vibest-api` stay in `apps/vibest-desktop/crates` until the present client goes. A new rule goes
-  there with a test, so that both clients follow it.
+- What the client decides goes into `vibest-state` with a test. `vibest-api` is generated from the API document.
 - Features and `crates/ui` touch no files, programs, sockets, threads or environment: a feature asks `crates/client` or
   `crates/terminal`. `clippy.toml` refuses the calls, and `deny.toml` refuses a feature that uses another one.
 - What two features share goes into a crate below them. What one tells another goes through the kernel.

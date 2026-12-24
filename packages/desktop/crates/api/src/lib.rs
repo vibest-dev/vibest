@@ -1,6 +1,11 @@
 //! The vibestd HTTP API for the desktop client: types generated from packages/protocol/openapi.json at build time,
 //! a client for the operations the desktop calls, the event stream, and the transport under them.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the socket's folder is named by the environment"
+)]
+
 pub mod client;
 pub mod manual;
 pub mod sse;

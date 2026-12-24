@@ -1,6 +1,8 @@
 //! Runs packages/state/fixtures/logic/*.json: a file for each module, a case for each rule, with what the TypeScript code
 //! answered. See docs/testing/client-state-fixtures.md.
 
+#![allow(clippy::disallowed_methods, reason = "the tests are read from files")]
+
 mod input;
 #[path = "../scenario/mod.rs"]
 mod scenario;

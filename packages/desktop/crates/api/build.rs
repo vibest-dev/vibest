@@ -2,6 +2,11 @@
 //! that the document declares inline (the event stream item and the session.archive answer), and PROTOCOL from
 //! info.version. A schema typify cannot express is replaced by a hand-written type in src/manual.rs (HAND_WRITTEN).
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "a build script reads the document and writes the types"
+)]
+
 use std::{env, fs, path::Path};
 
 /// Schemas typify 0.11 cannot generate, by typify's type name, and the hand-written type used instead.

@@ -1,4 +1,4 @@
-//! A pure port of `@vibest/state` (packages/state) with no GPUI and no IO: the event.subscribe reducer with its model,
+//! A pure port of `@vibest/state` (packages/state) without drawing or IO: the event.subscribe reducer with its model,
 //! project grouping, agent cards, the Overview focus, project marks and harness lists, and the logic behind each page,
 //! a module for each file there. Wire values are the generated `vibest_api::types`. packages/state/fixtures/*.json and
 //! fixtures/logic/*.json, computed by the TypeScript code, are its tests (tests/fixtures.rs, tests/logic): both

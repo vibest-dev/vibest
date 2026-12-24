@@ -1,7 +1,14 @@
 //! Builds libghostty-vt from vendor/ghostty with Zig and generates bindings from its headers.
 //!
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (crates/ghostty-sys/build.rs), Apache-2.0.
-//! Changed by vibest: a checkout without the submodule, whose folder is there but empty, says how to get it.
+//! Changed by vibest: a checkout without the submodule, whose folder is there but empty, says how to get it,
+//! and the lints allow it to start programs.
+
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "a build script starts Zig and copies what it built"
+)]
 
 use std::path::PathBuf;
 use std::process::Command;

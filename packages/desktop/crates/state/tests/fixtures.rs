@@ -1,6 +1,8 @@
 //! Runs packages/state/fixtures/*.json, which the TypeScript code computed, through the Rust port and compares every
 //! projection. See docs/testing/client-state-fixtures.md.
 
+#![allow(clippy::disallowed_methods, reason = "the tests are read from files")]
+
 mod scenario;
 
 use std::collections::HashMap;

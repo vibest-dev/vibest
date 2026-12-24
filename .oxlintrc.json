@@ -219,7 +219,7 @@
   ],
   "ignorePatterns": [
     "apps/vibest-herdr-app-layout/types",
-    "apps/vibest-desktop/vendor",
+    "packages/desktop/vendor",
     "apps/vibest-web/src/routeTree.gen.ts",
     "apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/spaces.js",
     "dist",
