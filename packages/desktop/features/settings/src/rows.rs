@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use rune::{El, TextStyle, Tx, col, row, rule, text};
-use rune_kit::{Kit, NumberField, NumberFieldState, Select, SelectAppearance, Switch};
+use rune_kit::{Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption, Switch};
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
@@ -258,7 +258,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
 
 fn list(app: &App, (key, title): (&str, &str), chosen: &str, names: &[String], choose: Choose) -> Select {
     let of = key.to_string();
-    Select::new(key, names)
+    Select::options(key, names.iter().map(|name| SelectOption::new(name, name)))
         .label(title)
         .appearance(SelectAppearance::Field)
         .width(LIST_WIDTH)

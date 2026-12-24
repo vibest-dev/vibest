@@ -194,6 +194,9 @@ impl Choosing {
             .on_change(|app: &mut App, _: &mut Tx| mark(app, 0))
             .autofocus()
             .build(k);
+        // The kit marks the chosen row like one under the pointer, which is faint here.
+        let mut marked = k.clone();
+        marked.c.hover = k.c.pressed;
         let list = PopupList::new(LIST, "")
             .label(asks)
             .max_height(HEIGHT)
@@ -202,7 +205,7 @@ impl Choosing {
             .active(chosen.map(|(line, _)| *line))
             .on_active(point)
             .on_choose(|app: &mut App, id: &str, tx: &mut Tx| pick(app, id, tx))
-            .build_list(k);
+            .build_list(&marked);
         col().w(WIDTH).on_key_preview(hear).child(list)
     }
 }
