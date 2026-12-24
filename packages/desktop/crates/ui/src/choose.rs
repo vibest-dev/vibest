@@ -1,93 +1,180 @@
-//! The command palette: every command the window can run now, found by its name; and the list it shares with Go to….
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/palette.rs at 03220b032; changed: the dialog,
+//! the field and the list of Rune's kit, and a row does its own thing when it is chosen. The palette of the commands is
+//! not here.
+//!
+//! A list to choose from by typing.
 
-use std::rc::Rc;
+use rune::{Cx, El, KeyEvent, TextEdit, Transition, Tx, col, el};
+use rune_kit::headless::Dialog;
+use rune_kit::list_nav::{NavAction, NavPolicy};
+use rune_kit::{Kit, KitCx as _, PopupItem, PopupList, TextInput, popover};
+use vibest_kernel::{App, Slot};
 
-use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
-use gpui_kit::component::dialog::DialogEntrance;
-use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::{IndexPath, WindowExt as _, h_flex};
-use gpui_kit::{
-    AnyElement, App, AppContext as _, IntoElement, ParentElement, SharedString, Styled, Window, div, px,
-    transparent_black,
-};
+use crate::motion;
+use crate::style::RADIUS;
 
-use super::Opens;
-use crate::{glass, keys};
+const WIDTH: f32 = 560.0;
+const HEIGHT: f32 = 300.0;
+/// How far under the top of the window it is.
+const TOP: f32 = 70.0;
+/// The rows that Page Up and Page Down go over.
+const PAGE: usize = 8;
 
-pub const OPEN: Opens = Some(|_, window, cx| open(window, cx));
+type Lead = Box<dyn Fn(&Kit) -> El>;
+type Pick = Box<dyn FnOnce(&mut App, &mut Tx)>;
 
-const WIDTH: f32 = 560.;
-
-fn open(window: &mut Window, cx: &mut App) {
-    let mut commands = keys::commands();
-    // The numbered ones are for keys: Go to… finds a tab or a project by its name.
-    commands.retain(|command| {
-        let numbered = command.name.contains(':');
-        !numbered && command.name != "palette.open" && window.is_action_available(command.action.as_ref(), cx)
-    });
-    let rows = commands.iter().map(|command| {
-        let hint = Kbd::global_binding_for_action(command.action.as_ref(), window);
-        row(
-            &command.label,
-            |_, _| None,
-            move |_, _| hint.clone().map(IntoElement::into_any_element),
-        )
-    });
-    let rows = CommandGroup::new().items(rows.collect::<Vec<_>>());
-    let run = move |at: IndexPath, window: &mut Window, cx: &mut App| {
-        window.dispatch_action(commands[at.row].action.boxed_clone(), cx);
-    };
-    choose("Run a command", vec![rows], run, window, cx);
+/// A row of the list.
+pub struct Choice {
+    name: String,
+    lead: Option<Lead>,
+    pick: Pick,
 }
 
-/// A row of a list: its name between what stands before it and what stands at its end.
-pub fn row(
-    name: &str,
-    before: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
-    end: impl Fn(&mut Window, &mut App) -> Option<AnyElement> + 'static,
-) -> CommandItem {
-    let name = SharedString::from(name.to_string());
-    CommandItem::new().label(name.clone()).child(move |window, cx| {
-        h_flex()
-            .w_full()
-            .gap_2()
-            .children(before(window, cx))
-            .child(div().flex_1().min_w_0().truncate().child(name.clone()))
-            .children(end(window, cx))
-    })
+impl Choice {
+    /// `pick` runs once the list is gone and the keyboard is back where it was.
+    pub fn new(name: impl Into<String>, pick: impl FnOnce(&mut App, &mut Tx) + 'static) -> Self {
+        Self {
+            name: name.into(),
+            lead: None,
+            pick: Box::new(pick),
+        }
+    }
+
+    /// Draws what stands before the name.
+    pub fn lead(mut self, lead: impl Fn(&Kit) -> El + 'static) -> Self {
+        self.lead = Some(Box::new(lead));
+        self
+    }
 }
 
-/// Opens a list to choose from by typing. `on_pick` gets the place of the chosen row once the list is gone and the
-/// keyboard is back where it was.
-pub fn choose(
-    placeholder: &'static str,
-    groups: Vec<CommandGroup>,
-    on_pick: impl Fn(IndexPath, &mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let state = cx.new(|cx| CommandState::new(window, cx));
-    let field = state.clone();
-    let on_pick = Rc::new(on_pick);
-    window.open_dialog(cx, move |dialog, _, cx| {
-        let on_pick = on_pick.clone();
-        let list = groups.iter().cloned().fold(Command::new(&state), Command::group);
-        glass::surface(dialog, cx)
-            .entrance(DialogEntrance::FadeSlide)
-            .w(px(WIDTH))
-            .close_button(false)
-            .p_0()
-            .child(
-                list.placeholder(placeholder)
-                    .bordered(false)
-                    // The dialog has the glass.
-                    .bg(transparent_black())
-                    .on_confirm(move |at, window, cx| {
-                        window.close_dialog(cx);
-                        on_pick(at, window, cx);
-                    }),
-            )
+/// The open list.
+pub(crate) struct Choosing {
+    words: &'static str,
+    groups: Vec<(String, Vec<Choice>)>,
+    typed: TextEdit,
+    /// The row that was gone to by key, and what was typed then: more typing marks the first row again.
+    moved: (String, usize),
+}
+
+pub(crate) static CHOOSING: Slot<Option<Choosing>> = Slot::new();
+
+/// Opens a list of groups, each under its heading. `words` stand in the empty field.
+pub fn choose(app: &mut App, words: &'static str, groups: Vec<(String, Vec<Choice>)>) {
+    app[&CHOOSING] = Some(Choosing {
+        words,
+        groups,
+        typed: TextEdit::default(),
+        moved: (String::new(), 0),
     });
-    // Kit gives the dialog the keyboard when it opens, so the field asks for it after that.
-    field.update(cx, |field, cx| field.focus(window, cx));
+}
+
+impl Choosing {
+    /// The rows whose name has what is typed in it, each by its group and its place there.
+    fn fitting(&self) -> Vec<(usize, usize)> {
+        let typed = self.typed.text.to_lowercase();
+        let groups = self.groups.iter().enumerate();
+        let rows = groups.flat_map(|(group, (_, rows))| rows.iter().enumerate().map(move |(at, row)| (group, at, row)));
+        rows.filter(|(.., row)| row.name.to_lowercase().contains(&typed))
+            .map(|(group, at, _)| (group, at))
+            .collect()
+    }
+
+    /// The marked row, by its place among those that fit.
+    fn marked(&self) -> usize {
+        if self.moved.0 == self.typed.text {
+            self.moved.1
+        } else {
+            0
+        }
+    }
+}
+
+fn close(app: &mut App) {
+    app[&CHOOSING] = None;
+}
+
+fn pick(app: &mut App, (group, at): (usize, usize), tx: &mut Tx) {
+    if let Some(mut open) = app[&CHOOSING].take() {
+        let row = open.groups.swap_remove(group).1.swap_remove(at);
+        (row.pick)(app, tx);
+    }
+}
+
+fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(open) = &app[&CHOOSING] else { return false };
+    let (fitting, marked) = (open.fitting(), open.marked());
+    match NavPolicy::search_list(open.typed.text.is_empty()).decode(event, PAGE) {
+        Some(NavAction::Move { step, .. }) => {
+            if let (Some(to), Some(open)) = (step.target(Some(marked), fitting.len(), true), &mut app[&CHOOSING]) {
+                open.moved = (open.typed.text.to_string(), to);
+            }
+            true
+        }
+        Some(NavAction::Activate) => {
+            if let Some(row) = fitting.get(marked) {
+                pick(app, *row, tx);
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(open) = &app[&CHOOSING] else { return };
+    let k = cx.kit();
+    let field = TextInput::new(&open.typed)
+        .label(open.words)
+        .placeholder(open.words)
+        .large()
+        .plain()
+        .width(None)
+        .on_edit_opt(|app: &mut App| Some(&mut app[&CHOOSING].as_mut()?.typed))
+        .autofocus()
+        .build(&k)
+        .key("choose-field");
+    let (fitting, now) = (open.fitting(), open.marked());
+    let mut items = vec![];
+    let mut marked = None;
+    for (at, &(group, place)) in fitting.iter().enumerate() {
+        let (heading, rows) = &open.groups[group];
+        if at == 0 || fitting[at - 1].0 != group {
+            items.push(PopupItem::section_header(format!("group-{group}"), heading.as_str()));
+        }
+        if at == now {
+            marked = Some(items.len());
+        }
+        let row = &rows[place];
+        let item = PopupItem::new(format!("{group}-{place}"), row.name.as_str());
+        items.push(match &row.lead {
+            Some(lead) => item.leading(lead(&k)),
+            None => item,
+        });
+    }
+    let list = PopupList::new("choices", "")
+        .label(open.words)
+        .max_height(HEIGHT)
+        .header(field)
+        .items(items)
+        .active(marked)
+        .on_choose(|app: &mut App, id: &str, tx: &mut Tx| {
+            let row = id
+                .split_once('-')
+                .and_then(|(group, at)| Some((group.parse().ok()?, at.parse().ok()?)));
+            if let Some(row) = row {
+                pick(app, row, tx);
+            }
+        })
+        .build_list(&k);
+    let list = col().w(WIDTH).on_key_preview(key).child(list);
+    let list = popover::raised(&k, list, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    Dialog::new("choose")
+        .open(true)
+        .modal(true)
+        .label(open.words)
+        .scrim(el().fill(k.c.scrim).transition(motion::fade()))
+        .layer_box(col().items_center().pt(TOP))
+        .on_close(close)
+        .content(list)
+        .build(over);
 }
