@@ -6,15 +6,15 @@ replaces at the end. Paths below are relative to this folder, and cargo runs her
 
 ## Layers
 
-| Folder            | What is in it                                                                            | May use                           |
-| ----------------- | ---------------------------------------------------------------------------------------- | --------------------------------- |
-| `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                  |
-| `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature |
-| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | Rune                              |
-| `crates/kernel`   | what a feature registers with: slots, overlays, commands, the scheduler                  | Rune                              |
-| `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `vibest-api`, `vibest-state`      |
-| `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings              |
-| `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                      |
+| Folder            | What is in it                                                                            | May use                                         |
+| ----------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `apps/desktop`    | the window, the command line, fonts, menus, and what puts the features together          | everything below                                |
+| `features/*`      | one part of the window each: its state, its view, its commands                           | `crates/*`, never another feature               |
+| `crates/ui`       | colours, text styles, motion, and the parts features draw with                           | Rune                                            |
+| `crates/kernel`   | what a feature registers with: slots, overlays, commands, the scheduler                  | Rune                                            |
+| `crates/client`   | vibestd, herdr-core, git, the person's files, programs: every socket, process and thread | `crates/terminal`, `vibest-state`, `vibest-api` |
+| `crates/terminal` | a terminal without its drawing: connection, emulator, frames                             | the Ghostty bindings                            |
+| `vibest-state`    | what the client decides, without drawing or files, with its tests                        | `vibest-api`                                    |
 
 - `vibest-state` and `vibest-api` stay in `apps/vibest-desktop/crates` until the present client goes. A new rule goes
   there with a test, so that both clients follow it.
@@ -64,10 +64,37 @@ Most of this package is copied from OpenCode's desktop app, herdr-app and the pr
   text.
 - A view that is new or changed has a story, which shows it with made-up state. There are no tests of drawing.
 
+## Scripts
+
+What a person can do on a page has a script beside the feature, `features/<name>/scripts/<what>.json`, which plays without a
+window, on Linux too. `bash scripts/play.sh <file>` plays one; [`apps/desktop/scripts/fixture.json`](apps/desktop/scripts/fixture.json) is the
+shortest.
+
+```json
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "issues-search" },
+    { "t": 0.3, "type": "type", "text": "tabs" },
+    { "t": 0.6, "type": "key", "name": "enter" }
+  ],
+  "expect": ["any(.elements[]; .key == \"issue-I-7\" and .focused)"]
+}
+```
+
+- `events` are the steps of Rune's `--script`: `tap`, `drag`, `wheel`, `type`, `key` (with `cmd`, `shift`, `alt`, `ctrl`),
+  `paste`, `ime`. `t` is in seconds. A step finds its element by its `.key(..)`, so what is clicked has a key that stays.
+- `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
+  `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+- The picture and the tree are in `captures/`, and on GitHub under the run's `pictures`. A person looks at them; no
+  script compares pictures.
+- The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
+  substitute, and is tried on the cloud Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
+
 ## Before a pull request
 
 - `cargo fmt` here, and `pnpm exec oxfmt` for the other files. A file of Rust has at most 800 lines.
-- `.github/workflows/desktop-rune.yml` checks the rest: clippy without warnings, tests, licences, and pictures without a
-  window, which it keeps.
+- `.github/workflows/desktop-rune.yml` checks the rest on Linux: clippy without warnings, tests, licences and the scripts.
+  On `desktop/rune` it also builds on a Mac.
 - A new dependency is a line in the root `Cargo.toml` and `cargo metadata` for the lock file. After a merge conflict in
   `Cargo.lock`, take the base's and run `cargo metadata` again.
