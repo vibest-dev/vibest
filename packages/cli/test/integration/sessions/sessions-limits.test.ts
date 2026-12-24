@@ -206,7 +206,7 @@ describe.concurrent("Session", () => {
   test(
     "a harness that reports its usage windows with the execution end has them listed, and its limit names the last reset",
     Effect.gen(function* () {
-      const { id, row: started, sessionStore } = yield* runWorking(yield* makeRepository, "claude")
+      const { id, row: started, sessions } = yield* runWorking(yield* makeRepository, "claude")
       yield* (yield* Integration.Service).executionEnd(
         { id, harness: "claude", process: started.process?.id },
         JSON.stringify({
@@ -219,7 +219,7 @@ describe.concurrent("Session", () => {
           ],
         }),
       )
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
+      assert.deepInclude((yield* sessions.get(id)).execution, { outcome: "failed", summary: "usage limit reached" })
       assert.include(
         (yield* sqlNotices(id)).at(-1),
         "(claude) hit a usage limit: usage limit reached (5h, 7d exhausted; resets 2099-01-03T00:00:00.000Z)",

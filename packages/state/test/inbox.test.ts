@@ -22,6 +22,12 @@ describe("inbox order", () => {
     expect(inbox({ status: "done", needs: null })).toBe("idle")
   })
 
+  it("puts a failed agent with those that need you until it was seen", () => {
+    const execution = { executionId: 1, outcome: "failed", summary: "usage limit reached", endedAt: 1 } as const
+
+    expect([inbox({ needs: "look", execution }), inbox({ needs: null, execution })]).toEqual(["needs-you", "idle"])
+  })
+
   it("goes by the terminal's status for a vibestd that does not say what a session needs", () => {
     expect([inbox({ status: "done" }), inbox({ status: "blocked" })]).toEqual(["done", "needs-you"])
   })
