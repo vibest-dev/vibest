@@ -207,10 +207,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     // closed before it was there, and one that is looked into always.
     let pane = typed_into(app);
     if app[&PANES].typed_into != pane {
-        let is_waiting = app[&PANES]
-            .terminals
-            .is_some_and(|terminals| (terminals.is_waiting)(app));
-        if pane.is_some() && (app[&PANES].peek.is_some() || is_waiting || tx.focused().is_none()) {
+        if pane.is_some() && (app[&PANES].peek.is_some() || is_waiting(app) || tx.focused().is_none()) {
             focus(app, tx);
         }
         app[&PANES].typed_into = pane;
@@ -285,6 +282,19 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     menu.show_access_keys(false)
         .open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
         .build_overlay(&k, over);
+}
+
+/// Whether the keyboard waits for a terminal or an agent that the person asked for.
+fn is_waiting(app: &App) -> bool {
+    app[&PANES]
+        .terminals
+        .is_some_and(|terminals| (terminals.is_waiting)(app))
+}
+
+/// Whether the pane in front is one that is still to come. Until it is there, a command means it and not the pane that was
+/// in front before.
+pub(crate) fn is_awaited(app: &App) -> bool {
+    is_waiting(app) && app[&STORE].is_opening()
 }
 
 /// Closes tabs or a pane once the person said yes, when there is something to ask first.

@@ -177,6 +177,7 @@ fn card(app: &App, at: usize, card: &SwitcherCard, on: bool, k: &Kit) -> El {
         .border(2.0, if on { p.accent } else { Color::TRANSPARENT })
         .fill(if on { p.selected } else { p.hover })
         .cursor(Cursor::Pointer)
+        .focusable(true)
         .on_press(move |app: &mut App, _: &mut Tx| choose(app, at))
         // With Control held macOS sends a click as one of the right button.
         .on_secondary_press(move |app: &mut App, _, _| choose(app, at))

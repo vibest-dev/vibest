@@ -34,6 +34,7 @@ pub fn layout(app: &App) -> Option<SplitLayout> {
 /// Rearranges the tab on screen, and gives the keyboard to the pane that has it then.
 pub fn arrange(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut SplitLayout)) {
     app[&STORE].arrange_panes(change);
+    app[&STORE].set_in_panel(false);
     focus(app, tx);
 }
 
@@ -73,6 +74,9 @@ pub fn rename(app: &mut App, pane: Option<&str>) {
 
 /// Closes a pane of the tab on screen, the one with the keyboard when none is given.
 pub fn close_pane(app: &mut App, pane: Option<&str>) {
+    if pane.is_none() && crate::is_awaited(app) {
+        return app[&STORE].close_awaited();
+    }
     let closing = app[&STORE].close_pane(pane);
     close(app, closing);
 }

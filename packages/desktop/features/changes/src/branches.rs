@@ -31,6 +31,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let button = row()
         .key("changes-branch")
         .label(format!("Choose branch: {title}"))
+        .focusable(true)
         .h(ROW_HEIGHT)
         .shrink()
         .min_w(0.0)

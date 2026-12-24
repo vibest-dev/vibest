@@ -291,7 +291,8 @@ fn list_row(app: &App, ask: &OpenAsk, is_on: bool, k: &Kit) -> El {
         true => raised(row, &p),
         false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
     };
-    row.on_press(move |app: &mut App| app[&ATTENTION].select(key.clone()))
+    row.focusable(true)
+        .on_press(move |app: &mut App| app[&ATTENTION].select(key.clone()))
 }
 
 fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {

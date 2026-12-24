@@ -87,6 +87,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
     let link = row()
         .key("files-empty-open-changes")
         .label("Open diff")
+        .focusable(true)
         .child(text("Open diff →").font(META).color(p.accent))
         .on_press(|app: &mut App| app[&STORE].show_changes());
     let shown = changed.len().min(CHANGED);

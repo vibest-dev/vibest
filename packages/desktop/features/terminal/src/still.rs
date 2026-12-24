@@ -82,7 +82,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &str, pane: &Pane, size: (f
         _ => None,
     };
     let store = &app[&STORE];
-    let Some(session) = store.session_at(key) else {
+    let Some(session) = store.session_at(key).filter(|_| !store.has_ended(key)) else {
         let why = match terminal_of(key) {
             Some(_) => refusal?,
             None => without_session(key, store),
@@ -107,7 +107,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &str, pane: &Pane, size: (f
     Some(placeholder(app, cx, &why, size))
 }
 
-/// Why there is no screen of a session that is not listed.
+/// Why there is no screen of a session that has ended or is not listed.
 fn without_session(key: &str, store: &Store) -> Refusal {
     let state = &store.snapshot().state;
     let environment_id = environment_of(key).unwrap_or_default();
