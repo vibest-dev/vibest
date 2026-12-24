@@ -159,7 +159,11 @@ impl Pane {
             self.last.follow(session, store);
         }
         let Some(place) = store.place_of(key) else {
-            (self.id, self.told) = (None, None);
+            // Once its program has ended a session has no terminal. The one it had stays, with the last screen.
+            let has_none = session.is_some_and(|session| session.session.terminal.is_none());
+            if !(is_live && has_none) {
+                (self.id, self.told) = (None, None);
+            }
             return;
         };
         let told = Told {
@@ -198,14 +202,14 @@ impl Pane {
     }
 
     /// Whether it shows its session as it is now. The last picture of a terminal or of a machine that is away does not
-    /// count.
+    /// count, unless the session has no terminal any more.
     fn shows_now(&self, key: &str, app: &App) -> bool {
         let store = &app[&STORE];
         let Some(session) = store.session_at(key).filter(|_| self.drawn.is_mounted()) else {
             return false;
         };
         match self.status(app) {
-            Some(status) if is_live(&status) => status == Status::Live,
+            Some(status) if is_live(&status) => status == Status::Live || session.session.terminal.is_none(),
             _ => self.last.text().is_some() && !is_away(session, store),
         }
     }
