@@ -73,7 +73,7 @@ shows its reply. By default, the session that started the subagent hears about a
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
-first-line summary of its reply, or of its error when it left no reply, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
+first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
 (by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
@@ -92,6 +92,9 @@ After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set,
 | `answer` | It waits for you: a permission prompt, or an open attention item ([P11](project.md#p11-attention-queue)) | `Needs you`                                                        |
 | `look`   | It finished and you have not looked at it yet                                                            | `Done`, or `Error` when its last execution failed or never started |
 | `null`   | Nothing: it works, or it finished and you have seen it                                                   | its status                                                         |
+
+While a session reads `Error`, the Overview says that it stopped with an error, and why. Its page in the web UI keeps saying
+so after you looked, until its next execution starts.
 
 vibestd stores on each session whether it finished unseen, so the web UI, the phone app and herdr-app agree. What makes a session need a look:
 
