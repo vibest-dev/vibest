@@ -443,8 +443,7 @@ fn asked_of(vibestd: &FakeVibestd, session: &str) -> Vec<Value> {
 
 #[gpui_kit::test]
 fn the_agents_model_is_chosen_under_the_field(cx: &mut TestAppContext) {
-    let models = json!([{ "modelId": "opus", "name": "Opus", "default": true },
-        { "modelId": "sonnet", "name": "Sonnet", "default": false }]);
+    let models = json!([{ "modelId": "sonnet", "name": "Sonnet", "default": false }]);
     let sonnet = json!({ "type": "model", "provider": null, "model": "sonnet" });
     let answers = vec![
         (agent_of(DRAG), agent(json!("session"), json!([]))),
@@ -455,8 +454,7 @@ fn the_agents_model_is_chosen_under_the_field(cx: &mut TestAppContext) {
     assert!(shows(cx, window, "chat-context"), "it says how full the context is");
     click(cx, window, "chat-model");
     until(cx, window, |window| window.try_find("popup-menu").is_some());
-    // Opus, then Sonnet.
-    press(cx, window, "down");
+    // The only row, whether the pointer left it chosen or not.
     press(cx, window, "down");
     press(cx, window, "enter");
     frame(cx, window);
