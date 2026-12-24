@@ -1,10 +1,12 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
-//! The pages that go over every project: Attention, with what the agents wait for.
+//! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
+//! itself.
 
 #![forbid(unsafe_code)]
 
 mod attention;
+mod automation;
 mod form;
 mod last_reply;
 
@@ -28,16 +30,23 @@ const PART_GAP: f32 = 16.0;
 const TILE: f32 = 22.0;
 
 /// The pages of this feature, for `--scene`.
-pub const STORIES: &[Story] = &[("attention", |app| app[&STORE].open(Page::Attention))];
+pub const STORIES: &[Story] = &[
+    ("attention", |app| app[&STORE].open(Page::Attention)),
+    ("automation", |app| app[&STORE].open(Page::Automation)),
+];
 
 pub fn register(app: &mut Builder) {
     app.slot(&attention::ATTENTION).on_poll(attention::poll);
+    app.slot(&automation::AUTOMATION).on_poll(automation::poll);
     app.command(Command::new("go-to.needs-you", "Go to what needs you next", attention::next).keys(&["cmd-j"]));
 }
 
-/// The page Attention under the window's first bar.
+/// The page Attention or Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
-    attention::view(app, &cx.kit(), bar)
+    match app[&STORE].page() {
+        Page::Automation => automation::view(app, &cx.kit(), bar),
+        _ => attention::view(app, &cx.kit(), bar),
+    }
 }
 
 /// A page: its title level with the traffic lights, its one-line description, which machines could not say their part
@@ -82,22 +91,28 @@ fn empty(app: &App, list: &List, nothing: &str, p: &Palette) -> El {
     text(words).font(BODY).color(p.dim).wrap().w_full().py(24.0)
 }
 
-/// A list beside the item chosen from it.
-fn list_and_detail(name: &str, list: Vec<El>, detail: El, k: &Kit) -> El {
+/// A list beside the item chosen from it; the list has the whole page while none is.
+fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El {
     let column = |part: &str, contents: El| {
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);
         let bar = k.scroll_bar(contents.scroll(ScrollSpec::default()));
         col().h_full().min_w(0.0).child(bar)
     };
+    let list = column("list", col().gap(SECTION_GAP).children(list));
+    let list = match detail {
+        None => list.grow(1.0).shrink(),
+        Some(_) => list.w(LIST_WIDTH),
+    };
+    let detail = detail.map(|detail| column("detail", col().child(detail)).grow(1.0).shrink());
     row()
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .gap(PART_GAP)
-        .child(column("list", col().gap(SECTION_GAP).children(list)).w(LIST_WIDTH))
-        .child(column("detail", col().child(detail)).grow(1.0).shrink())
+        .child(list)
+        .children(detail)
 }
 
 /// The surface of the chosen item.
@@ -106,13 +121,14 @@ fn sheet(p: &Palette) -> El {
 }
 
 /// The first line of a sheet: the project of the item, and what else places it.
-fn heading(app: &App, group: &ProjectGroup, facts: &str, p: &Palette) -> El {
-    let facts = text(format!("{} · {facts}", group.label)).font(META).color(p.dim);
+fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) -> El {
+    let project = group.map_or("Unknown project", |group| &group.label);
+    let facts = text(format!("{project} · {facts}")).font(META).color(p.dim);
     row()
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(tile(app, group))
+        .children(group.map(|group| tile(app, group)))
         .child(facts.truncate())
 }
 
@@ -142,4 +158,11 @@ fn prose(name: String, words: &str, k: &Kit) -> El {
         .key(name)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .build(k)
+}
+
+/// Markdown that scrolls past this height.
+fn scrolled(name: String, words: &str, height: f32, k: &Kit) -> El {
+    let words = prose(format!("{name}-text"), words, k);
+    let scrolls = col().key(name).w_full().max_h(height);
+    scrolls.scroll(ScrollSpec::default()).child(words)
 }
