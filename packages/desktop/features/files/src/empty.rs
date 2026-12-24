@@ -10,6 +10,7 @@ use vibest_kernel::App;
 use vibest_state::model::locale_compare;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::status_letter;
+use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{empty_state, file_glyph};
 use vibest_ui::style::{BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, META, RADIUS};
@@ -42,7 +43,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {
         let (parent, _) = path.rsplit_once('/').unwrap_or_default();
         let file = root.file(path);
-        row()
+        draggable(row(), file.clone())
             .key(format!("changed-{path}"))
             .label(*path)
             .w_full()
