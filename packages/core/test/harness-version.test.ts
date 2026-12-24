@@ -133,14 +133,14 @@ describe("harness minimum version", () => {
     },
   )
 
-  it.effect("says what the minimum version itself needs", () => {
-    const w = world({ ...versioned, version: { min: "1.5.0", needs: "Node.js 22.19 or newer" } })
+  it.effect("says what to do before the update", () => {
+    const w = world({ ...versioned, version: { min: "1.5.0", beforeUpdate: "Update Node.js first." } })
     w.install("1.4.9")
 
     return Effect.gen(function* () {
       assert.strictEqual(
         (yield* Effect.flip(startable("versioned", null))).message,
-        "versioned 1.4.9 is too old (requires >= 1.5.0, which needs Node.js 22.19 or newer). Run vibest harness upgrade versioned",
+        "versioned 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade versioned",
       )
     }).pipe(Effect.provide(w.layer))
   })
