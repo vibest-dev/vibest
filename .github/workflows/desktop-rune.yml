@@ -9,7 +9,11 @@ on:
     paths: &paths
       - packages/desktop/**
       - apps/vibest-desktop/crates/api/**
+      - apps/vibest-desktop/crates/ghostty-sys/**
       - apps/vibest-desktop/crates/state/**
+      - apps/vibest-desktop/vendor/ghostty
+      - .gitmodules
+      - packages/herdr-core-sdk/schema/hc-version.json
       - packages/protocol/openapi.json
       - packages/state/fixtures/**
       - .github/workflows/desktop-rune.yml
@@ -26,7 +30,8 @@ concurrency:
 jobs:
   # Only a push to desktop/rune saves the cache of the registry, Rune's repository and target; the pull requests into it
   # restore it. That push is also the check of desktop/rune's own pull request, which would else run the same twice. The
-  # pictures are drawn by the processor, so that they are the same on every runner.
+  # pictures are drawn by the processor, so that they are the same on every runner. crates/ghostty-sys builds the Ghostty
+  # submodule with Zig, at the version Ghostty's build.zig.zon asks for, and keeps Zig's cache in target.
   rune:
     if: >-
       github.event_name != 'pull_request' ||
@@ -37,6 +42,8 @@ jobs:
       )
     runs-on: macos-26-intel
     timeout-minutes: 60
+    env:
+      ZIG_VERSION: 0.16.0
     defaults:
       run:
         working-directory: packages/desktop
@@ -44,7 +51,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          submodules: true
       - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
