@@ -16,7 +16,16 @@ On macOS or Linux, with one of these coding agents installed and signed in:
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
-If the script says to add `~/.local/bin` to your PATH, do that and open a new terminal. Or install it with npm or Bun instead:
+If your terminal does not find `vibest` afterwards, paste the line for your shell and open a new terminal:
+
+| Shell         | Line                                                             |
+| ------------- | ---------------------------------------------------------------- |
+| zsh           | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`        |
+| bash on Linux | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc`       |
+| bash on macOS | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bash_profile` |
+| fish          | `fish_add_path "$HOME/.local/bin"`                               |
+
+Or install it with npm or Bun instead:
 
 ```sh
 npm i -g @vibest/cli
@@ -26,7 +35,7 @@ npm i -g @vibest/cli
 bun add -g @vibest/cli
 ```
 
-Then, in a Git repository:
+Then, in a Git repository with at least one commit:
 
 ```sh
 vibest
@@ -56,7 +65,7 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 
 It also adds the Vibest layout to the app and shows it: your projects on the left, the conversation with your agent in the middle, and the agents it started and the project's issues on the right.
 
-![Vibest in the Herdr app: in the middle an agent has summed up the reports of the two agents it started; on the right are the project's two issues, with those agents beside the first one](docs/images/herdr-app.png)
+![Vibest in the Herdr app: in the middle an agent lists the plan and says what is done; on the right are the six agents it started, each with its state, its issue and its branch: two are done, three are working, one needs you](docs/images/herdr-app.png)
 
 Your own layout stays as it is. To go back to it, open Settings, the gear at the bottom of the sidebar, and click it under **Look**.
 
