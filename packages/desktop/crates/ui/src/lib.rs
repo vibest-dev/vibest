@@ -18,6 +18,7 @@ pub mod motion;
 pub mod parts;
 pub mod stories;
 pub mod style;
+pub mod tab_row;
 pub mod theme;
 pub mod tile;
 
