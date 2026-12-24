@@ -23,19 +23,22 @@
       "t": 1.6,
       "type": "key",
       "name": "}",
-      "logo": true
+      "logo": true,
+      "shift": true
     },
     {
       "t": 2.1,
       "type": "key",
       "name": "}",
-      "logo": true
+      "logo": true,
+      "shift": true
     },
     {
       "t": 2.6,
       "type": "key",
       "name": "{",
-      "logo": true
+      "logo": true,
+      "shift": true
     }
   ],
   "expect": [
