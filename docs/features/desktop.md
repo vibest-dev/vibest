@@ -93,9 +93,9 @@ tab slides along its row. An agent, an issue, a request or a project that comes 
 "Working" has a mark that moves. Dialogs fade in, a message about something that did not work shakes, and the tick of
 something done or copied pops in. With "Reduce motion" on in System Settings nothing moves.
 
-Overview says where the open conversation works: its machine, folder and branch, how far the branch is from its
-upstream and from the main branch, and what is changed, read again every ten seconds while the page is shown. Its cards
-open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
+Overview says where the open conversation works, or a terminal without one: its machine, folder and branch, how far the
+branch is from its upstream and from the main branch, and what is changed, read again every ten seconds while the page is
+shown. A click on what is changed leads to the changes of that folder. Its cards open the sessions that wait for you. Agents lists the agents under the open conversation, the newest first; a card opens
 its session, over the page, and an issue on it leads to Issues. Notes shows the project's `notes.md`, read again each
 time the page is shown, or that there is none.
 
@@ -108,9 +108,9 @@ artifact, pull request, link or session it leads to. Its icon sets the status, a
 Files shows the folder the open conversation works in, or the one a terminal without a session is in, on its own machine:
 a tree with git's marks, where ignored tooling is dim, that follows the disk. A click previews a file, a second one keeps
 its tab. Code opens in a read-only editor, Markdown as a document or as its source, images as a picture, and a file that
-is gone or has no text says so. A search finds a file by its name, and each part of the path lists its folder. Without an
-open file the page lists what is changed. The menus of a file copy its path, open it in its own program, show it in
-Finder and lead to Changes.
+is gone or has no text says so. A search finds a file by its name; up and down choose among what it found, and enter
+opens it. Each part of the path lists its folder. Without an open file the page lists what is changed. The menus of a
+file copy its path, open it in its own program, show it in Finder and lead to the changes of the folder.
 
 Code and diffs have the font and the size of the terminal, and code folds. Of a long text the first 400,000 characters
 show. A click with `cmd` on a path in a terminal opens the file here with its lines marked: `src/a.rs:12`,
@@ -122,7 +122,10 @@ Changes shows what differs in the worktree of the open conversation, or on a bra
 staged files, the unstaged ones, and those of the commits since main, each with its state and lines, in groups that fold.
 A click on a file shows its diff, and a click on the open file closes it. The page follows edits, staging and commits
 within seconds while it is on screen, less often where git is slow, and says so when nothing is changed or git cannot be
-read.
+read. When git stops answering, the files of the last time stay under a line that says why.
+
+Up and down go through the groups and files of Changes, through the pull requests, and through the lists that open from
+a button there or from the path of a file. Enter does what a click does.
 
 A message at the bottom and Commit make a commit: of the staged files, or of every change when nothing is staged. Enter
 does the same, shift-enter begins a new line. When git or a hook refuses, the page says why and keeps the message.
@@ -146,10 +149,11 @@ or the wheel with `cmd`, and moves by dragging. Close and Escape put it away.
 ## Pull requests
 
 The pull requests of the project's repositories on GitHub, read with `gh` on the project's machine: open, draft, merged
-and closed, in groups that fold. A row says what blocks it, which agent works on its branch, its lines and its age. A
-search finds words or a number, and filters keep a status, a blocker or an agent. One opens on a page with its
-description, changes, commits, checks and reviews, its link to copy and its page on GitHub. The page asks again every
-minute while it is on screen, and says what to do when `gh` is missing or not signed in.
+and closed, in groups that fold. A row says what blocks it, how far its checks and its review are, which agent works on
+its branch, its lines and its age. A search finds words or a number, and filters keep a status, a blocker or an agent.
+One opens on a page with its description, changes, commits, checks and reviews, which left and right go through, its link
+to copy and its page on GitHub. The page asks again every minute while it is on screen, or at once with Refresh, and says
+what to do when `gh` is missing or not signed in, or when no repository of the project has a GitHub remote.
 
 ## Attention and Automation
 
