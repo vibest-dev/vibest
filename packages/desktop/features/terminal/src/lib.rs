@@ -140,7 +140,7 @@ impl Pane {
     fn new(terminal: Terminal) -> Self {
         Self {
             terminal,
-            title: String::new(),
+            title: "Terminal".to_owned(),
             find: Find::default(),
             look: RefCell::default(),
             fit: Cell::default(),
@@ -362,7 +362,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32)) -> El {
 
     let caret = caret(terminals, pane, id, &now, &layout, &colors);
     let top = if pane.find.open { find::BELOW } else { 8.0 };
-    let terminal = pointer(room.key(format!("pane-{id}")), id, layout.origin)
+    let room = room.key(format!("pane-{id}")).label(pane.title.as_str());
+    let terminal = pointer(room, id, layout.origin)
         .child(screen)
         .child(scrollbar)
         .children(caret)
