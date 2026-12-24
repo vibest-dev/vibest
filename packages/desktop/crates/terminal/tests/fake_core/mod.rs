@@ -3,11 +3,11 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use vibest_terminal::hc::{self, Core};
+use vibest_terminal::hc;
 
 pub type Frame = (u32, u8, Vec<u8>);
 
@@ -17,15 +17,6 @@ pub struct FakeCore {
 }
 
 impl FakeCore {
-    pub fn open(
-        features: &[&str],
-        answer: impl FnMut(&Value) -> Result<Value, Value> + Send + 'static,
-    ) -> (Arc<Core>, FakeCore) {
-        let (client, socket) = UnixStream::pair().unwrap();
-        let fake = FakeCore::serve(socket, features, answer);
-        (Core::open(client).unwrap(), fake)
-    }
-
     pub fn serve(
         socket: UnixStream,
         features: &[&str],

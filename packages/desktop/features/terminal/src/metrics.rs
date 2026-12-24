@@ -5,6 +5,7 @@
 //! cell apart.
 
 use rune::{Family, TextStyle};
+use vibest_ui::look::MONO;
 
 /// The font a terminal writes in.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,7 +23,7 @@ pub struct Font {
 impl Default for Font {
     fn default() -> Self {
         Self {
-            family: Family::Named("Geist Mono"),
+            family: Family::Named(MONO),
             size: 14.0,
             weight: 500.0,
             bold: 700.0,
