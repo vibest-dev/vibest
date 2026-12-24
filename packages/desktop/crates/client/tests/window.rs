@@ -8,7 +8,7 @@
 )]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -16,6 +16,7 @@ use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
+use vibest_client::checkout::Checkout;
 use vibest_client::cores::Cores;
 use vibest_client::exec::{Exec, Output};
 use vibest_client::fake::FakeVibestd;
@@ -27,7 +28,7 @@ use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FilePull, PanelFile};
+use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
@@ -191,6 +192,37 @@ async fn the_window_comes_back_as_it_was() {
     assert_eq!(after.page(), &Page::Project(last));
     assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
     assert_eq!(after.saved(), before.saved());
+}
+
+#[tokio::test]
+async fn a_hidden_window_reads_nothing() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    let exec = Exec::fake(move |command| {
+        if command.argv.iter().any(|word| word == "status") {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+        Output {
+            code: Some(0),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_item(PanelItem::Tab(PanelTab::Overview), true);
+    store.set_visible(false);
+    let mut checkout = Checkout::default();
+    checkout.poll(&store);
+    assert!(!checkout.has_news(&store));
+    assert_eq!(asked.load(Ordering::Relaxed), 0);
+    store.set_visible(true);
+    until(&woken, || {
+        checkout.poll(&store);
+        checkout.said(&store).is_some()
+    })
+    .await;
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]
