@@ -58,7 +58,7 @@ impl Files {
         let exec = store.read(cx).exec().clone();
         let folder = cx.new(|_| Folder::new(exec.clone()));
         let tree = cx.new(|cx| FileTree::new(store.clone(), folder.clone(), window, cx));
-        let path = cx.new(|_| Breadcrumbs::new(store.clone(), exec.clone()));
+        let path = cx.new(|cx| Breadcrumbs::new(store.clone(), exec.clone(), cx));
         let preview = cx.new(|_| Preview::new(exec));
         let changes = [
             cx.observe_in(&store, window, |this, _, window, cx| this.locate(window, cx)),

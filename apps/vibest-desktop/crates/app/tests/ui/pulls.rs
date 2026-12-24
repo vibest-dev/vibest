@@ -13,7 +13,8 @@ use vibest_desktop::store::Store;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::{
-    click, counted, fixture, frame, groups_of, no_start, open_with, snapshot_from, snapshot_of, until, with_screens,
+    click, counted, fixture, frame, groups_of, no_start, open_with, press, snapshot_from, snapshot_of, until,
+    with_screens,
 };
 
 const ROW: &str = "pull-https://github.com/shop/web/pull/12";
@@ -114,6 +115,29 @@ fn a_pull_request_shows_its_five_parts_and_copies_its_link(cx: &mut TestAppConte
     until(cx, window, |window| window.try_find("tick").is_none());
     let open = store.read_with(cx, |store, _| store.panel().visible_doc().is_some());
     assert!(open);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_chooses_a_filter_and_opens_a_pull_request(cx: &mut TestAppContext) {
+    let (window, _) = open_pulls(cx, Exec::fake(github()));
+    shows(cx, window, "prs-group-Merged");
+    click(cx, window, "prs-filter-button");
+    shows(cx, window, "prs-filter-Status");
+    press(cx, window, "enter");
+    shows(cx, window, "prs-choice-Open");
+    press(cx, window, "enter");
+    until(cx, window, |window| window.try_find("prs-group-Merged").is_none());
+    press(cx, window, "escape");
+    until(cx, window, |window| window.try_find("prs-choice-Open").is_none());
+
+    click(cx, window, "prs-group-Open");
+    shows(cx, window, ROW);
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    shows(cx, window, "pull-section-Description");
+    press(cx, window, "right");
+    press(cx, window, "right");
+    shows(cx, window, "pull-commit-abc1234");
 }
 
 #[gpui_kit::test]

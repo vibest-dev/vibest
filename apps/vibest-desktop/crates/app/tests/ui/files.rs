@@ -214,6 +214,45 @@ fn a_search_finds_a_file_by_its_name(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_arrows_go_through_what_a_search_found(cx: &mut TestAppContext) {
+    let (window, store) = open_files(cx);
+    click(cx, window, "files-search");
+    frame(cx, window);
+    cx.update_window(window.into(), |_, window, cx| window.input("m", cx))
+        .unwrap();
+    // Under src/main.rs, whose name begins with it.
+    shows(cx, window, "filter-README.md");
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    let open = store.read_with(cx, |store, _| {
+        store.panel().visible_file().map(|file| file.path.clone())
+    });
+    assert_eq!(open.as_deref(), Some("/work/README.md"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_walks_the_folders_of_the_path(cx: &mut TestAppContext) {
+    let (window, _) = open_files(cx);
+    search(cx, window);
+    press(cx, window, "enter");
+    shows(cx, window, "file-code");
+    click(cx, window, ("file-path-part", 2_usize));
+    shows(cx, window, "file-path-/work/src/main.rs");
+    let keys = |cx: &mut TestAppContext, keys: &[&str]| {
+        for key in keys {
+            press(cx, window, key);
+        }
+    };
+    // The way up comes first, and the folders before the files.
+    keys(cx, &["down", "enter"]);
+    shows(cx, window, "file-path-/work/README.md");
+    keys(cx, &["down", "enter"]);
+    shows(cx, window, "file-path-/work/src/main.rs");
+    keys(cx, &["down", "down", "enter"]);
+    until(cx, window, |window| window.try_find("file-path-up").is_none());
+}
+
+#[gpui_kit::test]
 fn an_image_opens_over_the_window_and_zooms(cx: &mut TestAppContext) {
     let (window, _) = open_files(cx);
     click(cx, window, "file-logo.svg");

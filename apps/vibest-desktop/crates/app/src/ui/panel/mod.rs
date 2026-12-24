@@ -4,6 +4,7 @@
 
 pub mod agents;
 pub mod changes;
+mod cursor;
 pub mod files;
 pub mod issues;
 pub mod library;
@@ -107,6 +108,9 @@ pub struct Panel {
     pages: HashMap<PanelTab, AnyView>,
     /// Has the keyboard after a click in the panel, so that its keys are the panel's.
     focus: FocusHandle,
+    /// Around the page, whose lists have a focus of their own.
+    page_focus: FocusHandle,
+    shown: Option<PanelTab>,
 }
 
 impl Panel {
@@ -117,6 +121,8 @@ impl Panel {
             tabs,
             pages: HashMap::new(),
             focus: cx.focus_handle(),
+            page_focus: cx.focus_handle(),
+            shown: None,
         }
     }
 
@@ -126,6 +132,10 @@ impl Panel {
             PanelItem::Tab(tab) => *tab,
             file => panel_child(file),
         };
+        // The keyboard stays in the panel when the page that had it goes.
+        if self.shown.replace(tab) != Some(tab) && self.page_focus.contains_focused(window, cx) {
+            self.page_focus.focus(window, cx);
+        }
         if let Some(page) = self.pages.get(&tab) {
             return Some((tab, page.clone()));
         }
@@ -144,11 +154,9 @@ impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let page = self.page(window, cx).map(|(tab, page)| {
             let fade = Animation::new(motion::FAST);
-            v_flex().flex_1().min_h_0().child(page).with_animation(
-                id(format!("page-{}", tab.label())),
-                fade,
-                |page, at| page.opacity(at),
-            )
+            let page = v_flex().track_focus(&self.page_focus).flex_1().min_h_0().child(page);
+            let name = id(format!("page-{}", tab.label()));
+            page.with_animation(name, fade, |page, at| page.opacity(at))
         });
         pane(cx)
             .flex_1()

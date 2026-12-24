@@ -35,6 +35,15 @@ pub enum Section {
     Reviews,
 }
 
+/// In the order of their tabs.
+const SECTIONS: [Section; 5] = [
+    Section::Description,
+    Section::Changes,
+    Section::Commits,
+    Section::Checks,
+    Section::Reviews,
+];
+
 impl Pulls {
     pub(super) fn page(&mut self, pull: &Pull, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.pages.entry(pull.url.clone()).or_default();
@@ -147,6 +156,25 @@ impl Pulls {
             )
     }
 
+    pub(super) fn step_section(&mut self, by: isize, cx: &mut Context<Self>) {
+        let url = self.pull.as_ref().map(|pull| &pull.url);
+        let Some(shown) = url.and_then(|url| Some(self.pages.get(url)?.section)) else {
+            return;
+        };
+        let at = SECTIONS.iter().position(|section| *section == shown).unwrap_or(0);
+        let next = at.saturating_add_signed(by).min(SECTIONS.len() - 1);
+        self.show_section(SECTIONS[next], cx);
+    }
+
+    fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        let url = self.pull.as_ref().map(|pull| pull.url.clone());
+        if let Some(page) = url.and_then(|url| self.pages.get_mut(&url)) {
+            page.section = section;
+            self.read_patch(cx);
+            cx.notify();
+        }
+    }
+
     fn sections(&self, detail: &PullDetail, shown: Section, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let dim = color(palette(cx).dim);
         let count = |text: String| div().text_color(dim).child(text).into_any_element();
@@ -206,14 +234,7 @@ impl Pulls {
                 true => tab.bg(color(p.selected)),
                 false => tab.text_color(color(p.muted)).hover(move |tab| tab.bg(hover)),
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let url = this.pull.as_ref().map(|pull| pull.url.clone());
-                if let Some(page) = url.and_then(|url| this.pages.get_mut(&url)) {
-                    page.section = section;
-                    this.read_patch(cx);
-                    cx.notify();
-                }
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.show_section(section, cx)))
             .child(format!("{section:?}"))
             .children(extra)
             .test_support()

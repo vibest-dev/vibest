@@ -11,15 +11,16 @@ use gpui_kit::component::diff::DiffState;
 use gpui_kit::component::h_flex;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription,
-    Task, Window, div,
+    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
+    SharedString, Styled as _, Subscription, Task, Window, div,
 };
 use vibest_state::panel_tabs::{FilePull, PanelTab};
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
 
 use self::github::GitHub;
-use self::list::Menu;
+use self::list::{Entry, Menu, Row};
 use self::page::Section;
+use super::cursor::{Cursor, Pressed};
 use super::files::{change_panel, on_screen};
 use super::no_folder;
 use crate::exec::Exec;
@@ -130,7 +131,9 @@ pub struct Pulls {
     /// The project on screen, and the links of the pull requests that have a tab there.
     open: (String, Vec<String>),
     search: Entity<InputState>,
+    cursor: Cursor<Row>,
     menu: Option<Menu>,
+    menu_cursor: Cursor<Entry>,
     asking: Option<Task<()>>,
     _changes: [Subscription; 2],
 }
@@ -158,7 +161,9 @@ impl Pulls {
             pages: HashMap::new(),
             open: Default::default(),
             search,
+            cursor: Cursor::new(cx),
             menu: None,
+            menu_cursor: Cursor::new(cx),
             asking: None,
             _changes: changes,
         };
@@ -312,6 +317,30 @@ impl Pulls {
         self.tell(states, cx);
     }
 
+    /// The keys of the list; left and right go through the parts of an open pull request.
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let step = match event.keystroke.key.as_str() {
+            "left" => -1,
+            "right" => 1,
+            _ => 0,
+        };
+        if self.pull.is_some() {
+            if step == 0 || event.keystroke.modifiers.modified() || !self.cursor.focus.is_focused(window) {
+                return;
+            }
+            self.step_section(step, cx);
+        } else {
+            let rows = self.rows(cx);
+            match self.cursor.press(event, &rows, window) {
+                None => return,
+                Some(Pressed::Moved(_)) => {}
+                Some(Pressed::Chosen(row)) => self.choose(row, false, cx),
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     /// The tabs of the open pull requests show their state.
     fn tell(&self, states: HashMap<String, PullState>, cx: &mut Context<Self>) {
         change_panel(&self.store, |panel| panel.set_pull_states(&states), cx);
@@ -331,10 +360,16 @@ impl Render for Pulls {
             let why = no_folder(self.store.read(cx)).unwrap_or_else(|| NO_GITHUB.into());
             return list::note(why, cx).into_any_element();
         };
-        match self.pull.clone() {
+        let page = match self.pull.clone() {
             Some(pull) => self.page(&pull, window, cx),
-            None => self.list(repositories > 1, cx),
-        }
+            None => self.list(repositories > 1, window, cx),
+        };
+        div()
+            .size_full()
+            .track_focus(&self.cursor.focus)
+            .on_key_down(cx.listener(Self::key))
+            .child(page)
+            .into_any_element()
     }
 }
 

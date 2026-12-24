@@ -15,8 +15,9 @@ use gpui_kit::component::{Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, AppContext as _, AsyncWindowContext, ClickEvent, Context, Entity, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Task, WeakEntity, Window, div, px, uniform_list,
+    InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, UniformListScrollHandle, WeakEntity, Window, div,
+    px, uniform_list,
 };
 use vibest_api::Target as At;
 use vibest_state::changes::{
@@ -31,6 +32,7 @@ use vibest_state::worktrees::OwnerSession;
 use self::comments::Comments;
 use self::commit::Commit;
 use self::read::{Read, read, worktree_of};
+use super::cursor::{Cursor, Pressed};
 use super::files::drag::draggable;
 use super::files::{on_screen, status_color, status_letter};
 use super::no_folder;
@@ -68,11 +70,14 @@ pub struct Changes {
     exec: Exec,
     target: Option<Target>,
     picker_open: bool,
+    picker_cursor: Cursor<String>,
     /// The sessions that worked in the worktrees of a project, by `Place.project`; read for the picker.
     past: HashMap<String, Vec<OwnerSession>>,
     read: Option<Read>,
     problem: Option<String>,
     folded: HashSet<GroupKind>,
+    cursor: Cursor<Row>,
+    scroll: UniformListScrollHandle,
     open: Option<Selection>,
     /// The person closed the diff: no other file opens by itself.
     closed: bool,
@@ -87,7 +92,7 @@ pub struct Changes {
 }
 
 /// A row of the list.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Row {
     Group(GroupKind),
     File(Selection),
@@ -100,10 +105,13 @@ impl Changes {
             exec: store.read(cx).exec().clone(),
             target: None,
             picker_open: false,
+            picker_cursor: Cursor::new(cx),
             past: HashMap::new(),
             read: None,
             problem: None,
             folded: HashSet::new(),
+            cursor: Cursor::new(cx),
+            scroll: UniformListScrollHandle::new(),
             open: None,
             closed: false,
             shown: Shown::default(),
@@ -243,6 +251,35 @@ impl Changes {
         kept_selection(&read.groups, self.open.as_ref()).filter(|_| !self.closed)
     }
 
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cursor.at.is_none() {
+            self.cursor.at = self.open.clone().map(Row::File);
+        }
+        let rows = self.rows();
+        match self.cursor.press(event, &rows, window) {
+            None => return,
+            Some(Pressed::Moved(at)) => self.scroll.scroll_to_item(at, ScrollStrategy::Nearest),
+            Some(Pressed::Chosen(row)) => self.choose(row, cx),
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// What a click on a row does.
+    fn choose(&mut self, row: Row, cx: &mut Context<Self>) {
+        self.cursor.at = Some(row.clone());
+        match row {
+            Row::Group(kind) => {
+                if !self.folded.remove(&kind) {
+                    self.folded.insert(kind);
+                }
+                cx.notify();
+            }
+            Row::File(selection) => self.toggle(selection, cx),
+            Row::NoBase => {}
+        }
+    }
+
     /// Opens a file, or closes the open one.
     fn toggle(&mut self, selection: Selection, cx: &mut Context<Self>) {
         self.closed = self.open.as_ref() == Some(&selection);
@@ -317,8 +354,20 @@ impl Changes {
     fn set_picker(&mut self, open: bool, cx: &mut Context<Self>) {
         self.picker_open = open;
         if open {
+            self.picker_cursor.at = self.read.as_ref().map(|read| read.branch.key.clone());
             self.ask_past(cx);
         }
+        cx.notify();
+    }
+
+    fn picker_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keys: Vec<String> = self.options().into_iter().map(|option| option.key).collect();
+        match self.picker_cursor.press(event, &keys, window) {
+            None => return,
+            Some(Pressed::Moved(_)) => {}
+            Some(Pressed::Chosen(key)) => self.pick(key, cx),
+        }
+        cx.stop_propagation();
         cx.notify();
     }
 
@@ -430,18 +479,19 @@ impl Changes {
             .open(self.picker_open)
             .on_open_change(cx.listener(|this, open: &bool, _, cx| this.set_picker(*open, cx)))
             .trigger(trigger)
-            .content(move |_, _, cx| this.update(cx, |this, cx| this.branches(cx)))
+            .track_focus(&self.picker_cursor.focus)
+            .content(move |_, window, cx| this.update(cx, |this, cx| this.branches(window, cx)))
     }
 
     /// The worktrees and branches that can be shown.
-    fn branches(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn branches(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let p = palette(cx);
         let hover = color(p.hover);
         let key = self.read.as_ref().map(|read| read.branch.key.clone());
         let rows = self.options().into_iter().map(|option| {
             let picked = option.key.clone();
-            v_flex()
-                .id(id(format!("changes-branch-{}", option.key)))
+            let row = self.picker_cursor.mark(v_flex(), &option.key, window, cx);
+            row.id(id(format!("changes-branch-{}", option.key)))
                 .flex_none()
                 .px(scaled(CONTROL_INSET_X))
                 .py(scaled(INLINE_GAP_TIGHT))
@@ -467,6 +517,9 @@ impl Changes {
         });
         v_flex()
             .id("changes-branches")
+            .track_focus(&self.picker_cursor.focus)
+            .track_scroll(&self.picker_cursor.scroll)
+            .on_key_down(cx.listener(Self::picker_key))
             .w(scaled(320.))
             .max_h(scaled(360.))
             .overflow_y_scroll()
@@ -522,17 +575,17 @@ impl Changes {
         rows
     }
 
-    fn row(&self, row: &Row, cx: &mut Context<Self>) -> AnyElement {
+    fn row(&self, row: &Row, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(read) = &self.read else {
             return div().into_any_element();
         };
         match row {
             Row::Group(kind) => match read.groups.iter().find(|group| group.kind == *kind) {
-                Some(group) => self.group(group, cx).into_any_element(),
+                Some(group) => self.group(group, window, cx).into_any_element(),
                 None => div().h(scaled(ROW)).into_any_element(),
             },
             Row::File(selection) => match read.file(selection) {
-                Some(file) => self.file(selection.clone(), file, cx).into_any_element(),
+                Some(file) => self.file(selection, file, window, cx).into_any_element(),
                 None => div().h(scaled(ROW)).into_any_element(),
             },
             Row::NoBase => h_flex()
@@ -545,25 +598,22 @@ impl Changes {
         }
     }
 
-    fn group(&self, group: &FileGroup, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn group(&self, group: &FileGroup, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let p = palette(cx);
         let kind = group.kind;
         let folded = self.folded.contains(&kind);
         let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
-        h_flex()
+        self.cursor
+            .mark(h_flex(), &Row::Group(kind), window, cx)
             .id(id(format!("changes-{kind:?}")))
             .h(scaled(ROW))
             .w_full()
             .px(scaled(CONTROL_INSET_X))
             .gap(scaled(INLINE_GAP))
+            .rounded(scaled(RADIUS))
             .text_size(scaled(META))
             .cursor_pointer()
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if !this.folded.remove(&kind) {
-                    this.folded.insert(kind);
-                }
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.choose(Row::Group(kind), cx)))
             .child(icon(if folded { "chevron-right" } else { "chevron-down" }, INLINE_ICON).text_color(color(p.dim)))
             .child(
                 div()
@@ -583,17 +633,26 @@ impl Changes {
             .test_support()
     }
 
-    fn file(&self, selection: Selection, file: &ChangedFile, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn file(
+        &self,
+        selection: &Selection,
+        file: &ChangedFile,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let p = palette(cx);
         let hover = color(p.hover);
-        let open = self.open.as_ref() == Some(&selection);
-        let (comments, seen) = (self.comments_on(&selection), self.is_seen(&selection));
+        let open = self.open.as_ref() == Some(selection);
+        let (comments, seen) = (self.comments_on(selection), self.is_seen(selection));
+        let chosen = Row::File(selection.clone());
         let (folder, name) = match file.path.rfind('/') {
             Some(end) => file.path.split_at(end + 1),
             None => ("", file.path.as_str()),
         };
         let seen_id = format!("seen-{:?}-{}", selection.group, file.path);
-        let row = h_flex()
+        let row = self
+            .cursor
+            .mark(h_flex(), &chosen, window, cx)
             .id(id(format!("change-{:?}-{}", selection.group, file.path)))
             .h(scaled(ROW))
             .w_full()
@@ -606,7 +665,7 @@ impl Changes {
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 // The second click of two at once is about the same file.
                 if event.click_count() < 2 {
-                    this.toggle(selection.clone(), cx);
+                    this.choose(chosen.clone(), cx);
                 }
             }))
             .child(
@@ -742,6 +801,8 @@ impl Render for Changes {
         let rows = self.rows();
         let page = v_flex()
             .id("changes")
+            .track_focus(&self.cursor.focus)
+            .on_key_down(cx.listener(Self::key))
             .size_full()
             .min_h_0()
             .text_size(scaled(BODY))
@@ -765,10 +826,11 @@ impl Render for Changes {
         let list = uniform_list(
             "changes-list",
             rows.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                rows[range].iter().map(|row| this.row(row, cx)).collect()
+            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
+                rows[range].iter().map(|row| this.row(row, window, cx)).collect()
             }),
-        );
+        )
+        .track_scroll(&self.scroll);
         page.child(
             div()
                 .flex_1()

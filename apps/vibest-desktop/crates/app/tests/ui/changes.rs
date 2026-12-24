@@ -214,6 +214,24 @@ fn each_group_lists_its_files_and_folds(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_keyboard_walks_the_groups_and_their_files(cx: &mut TestAppContext) {
+    let (window, _) = open_changes(cx);
+    until(cx, window, |window| !window.find_all("source").is_empty());
+    click(cx, window, "changes-Staged");
+    until(cx, window, |window| !shows(window, "change-Staged-src/staged.rs"));
+    press(cx, window, "enter");
+    until(cx, window, |window| shows(window, "change-Staged-src/staged.rs"));
+    // The open file closes, and the one of the next group opens.
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    until(cx, window, |window| window.find_all("source").is_empty());
+    press(cx, window, "down");
+    press(cx, window, "down");
+    press(cx, window, "enter");
+    until(cx, window, |window| !window.find_all("source").is_empty());
+}
+
+#[gpui_kit::test]
 fn what_git_refuses_is_said_beside_the_files_of_the_last_time(cx: &mut TestAppContext) {
     let (repo, exec) = repository();
     let (window, ..) = open_on(cx, exec, snapshot_of("focus"), Value::Null);
