@@ -135,11 +135,12 @@ const releasesOn = (root: string, latest: string, listed: ReadonlyArray<string>)
     publishSums(download)
   }
 
-  return (args: ReadonlyArray<string>) => {
+  return (args: ReadonlyArray<string>, shell = "/bin/sh") => {
     const at = path.join(root, `install${args.join("")}`)
     const share = path.join(at, "share", "vibest")
 
     const out = childProcess.spawnSync("sh", [script, ...args, "--releases", `file://${releases}`, "--root", at], {
+      env: { ...process.env, HOME: root, SHELL: shell },
       encoding: "utf8",
     })
 
@@ -178,6 +179,28 @@ it("install.sh ends a first install with how to start, after the PATH line, and 
     const pathLine = `Add ${path.join(root, "install", "bin")} to your PATH to run vibest.\n`
     assert.isTrue(install([]).stdout.endsWith(`${pathLine}Run vibest in a Git repository to start.\n`))
     assert.isTrue(install([]).stdout.endsWith(pathLine))
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it("install.sh prints the line that puts its bin folder on PATH in the person's shell", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-"))
+  const bashFile = process.platform === "darwin" ? "~/.bash_profile" : "~/.bashrc"
+
+  try {
+    const install = releasesOn(root, "0.2.0", ["0.2.0"])
+    install([])
+
+    for (const [shell, line] of [
+      ["/bin/zsh", `echo 'export PATH="$HOME/install/bin:$PATH"' >> ~/.zshrc`],
+      ["/usr/bin/bash", `echo 'export PATH="$HOME/install/bin:$PATH"' >> ${bashFile}`],
+      ["/opt/homebrew/bin/fish", `fish_add_path "$HOME/install/bin"`],
+    ] as const)
+      assert.isTrue(
+        install([], shell).stdout.endsWith(`To run vibest, paste this line and open a new terminal:\n\n  ${line}\n\n`),
+        shell,
+      )
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
