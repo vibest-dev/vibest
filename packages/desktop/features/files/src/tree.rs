@@ -7,13 +7,12 @@ use std::collections::HashMap;
 
 use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, row, text};
 use rune_kit::{Kit, TextInput, Tree, TreeItem, TreeModel, TreeSelectCause, TreeStyle};
-use vibest_client::files_page::FilesPage;
+use vibest_client::files_page::{FilesPage, no_folder};
 use vibest_client::folder::{Folder, PER_FOLDER};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{dirty_folder_marks, filter_repo_files, is_muted_tree_entry};
-use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::{status_color, status_letter};
@@ -193,7 +192,7 @@ pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
         return page.child(found(&files.tree, folder, k, p));
     }
     let message = match folder.entries("") {
-        _ if folder.root().cwd.is_none() => no_folder(app).unwrap_or_else(|| "No folder".into()),
+        _ if folder.root().cwd.is_none() => no_folder(&app[&STORE]).unwrap_or_else(|| "No folder".into()),
         _ if folder.problem().is_some() => folder.problem().unwrap_or_default().to_string(),
         None => "Loading files…".into(),
         Some([]) => "No files".into(),
@@ -205,14 +204,6 @@ pub fn view(app: &App, k: &Kit, p: &Palette) -> El {
         }
     };
     page.child(note(&message, p).key("files-message"))
-}
-
-/// Why the project on screen has no folder to read; None when it has one.
-fn no_folder(app: &App) -> Option<String> {
-    let store = &app[&STORE];
-    let place = &store.project()?.member.place;
-    let none = store.project_place().is_none();
-    none.then(|| folder_unavailable(&store.snapshot().state, place))
 }
 
 fn header(tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {

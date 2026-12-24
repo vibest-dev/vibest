@@ -8,6 +8,7 @@
 )]
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -16,14 +17,18 @@ use tokio::sync::Notify;
 use vibest_api::types::IssueStatus;
 use vibest_client::changes::{NO_REPOSITORY, read};
 use vibest_client::cores::Cores;
-use vibest_client::exec::Exec;
+use vibest_client::exec::{Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::live::Live;
+use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::{Event, Page, Store};
 use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::file_meta::TreeRoot;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{FilePull, PanelFile};
+use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
 fn fixture(name: &str) -> Value {
@@ -60,12 +65,16 @@ async fn store() -> Store {
 
 /// The store over a played vibestd and these programs, once its projects are there, and what wakes it.
 async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Notify>) {
+    store_running(vibestd, Exec::played(programs)).await
+}
+
+async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Notify>) {
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
     let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
     tokio::spawn(live.run());
     let cores = Cores::new(|_| None);
-    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(programs), work);
+    let mut store = Store::new(snapshots, vibestd.client(), cores, exec, work);
     until(&woken, || {
         if store.has_news() {
             store.poll();
@@ -233,4 +242,62 @@ async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
     folder.open("src");
     until(&woken, || folder.poll()).await;
     assert_eq!(names(&folder, "src"), ["main.rs"]);
+}
+
+/// What GitHub replied in a case of the logic fixture.
+fn github(call: &str) -> String {
+    let cases = fixture("logic/pulls");
+    let case = cases.as_array().unwrap().iter().find(|case| case["call"] == call);
+    case.unwrap()["input"]["reply"].to_string()
+}
+
+#[tokio::test]
+async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
+    let (detail, refuses) = (github("pullDetail"), Arc::new(AtomicBool::new(true)));
+    let refused = refuses.clone();
+    let exec = Exec::fake(move |command| {
+        let is_diff = command.argv.last().is_some_and(|last| last.starts_with("repos/"));
+        let stdout = if is_diff {
+            "diff --git a/a b/a\n"
+        } else {
+            detail.as_str()
+        };
+        Output {
+            code: Some(i32::from(is_diff && refused.load(Ordering::Relaxed))),
+            stdout: stdout.into(),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("github.com/acme/vibest".into()));
+    let pull = PanelFile {
+        path: "https://github.com/acme/vibest/pull/25".into(),
+        pull: Some(FilePull {
+            number: 25,
+            state: PullState::Open,
+        }),
+        ..PanelFile::default()
+    };
+    store.open_item(PanelItem::File(pull), true);
+    let mut pulls = PullsPage::default();
+    until(&woken, || {
+        // GitHub says that it is merged, which its tab shows.
+        let states = pulls.poll(&store);
+        states.values().any(|state| *state == PullState::Merged)
+    })
+    .await;
+    pulls.show_section(&store, Section::Changes);
+    until(&woken, || {
+        pulls.poll(&store);
+        matches!(pulls.page().unwrap().patch, Patch::Missing(_))
+    })
+    .await;
+    refuses.store(false, Ordering::Relaxed);
+    pulls.refresh(&store);
+    until(&woken, || {
+        pulls.poll(&store);
+        matches!(pulls.page().unwrap().patch, Patch::Read(_))
+    })
+    .await;
 }

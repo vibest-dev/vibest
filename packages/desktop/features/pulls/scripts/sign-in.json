@@ -1,0 +1,23 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "programs": [
+    {
+      "words": ["gh"],
+      "code": 4
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-prs",
+      "wait_s": 2
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"prs-note\" and .text == \"Run gh auth login on this machine\")"]
+}

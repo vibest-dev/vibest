@@ -16,11 +16,11 @@ use rune::{Cx, El, TextEdit, Transition, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::ChangesPage;
+use vibest_client::files_page::no_folder;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
-use vibest_state::panel_data::folder_unavailable;
 use vibest_ui::icons;
 use vibest_ui::messages::done;
 use vibest_ui::parts::{icon_button, themed};
@@ -131,13 +131,6 @@ fn note(app: &App) -> String {
         (_, _, Some(read)) if read.base.is_none() => list::NO_BASE.into(),
         _ => "No changes on this branch".into(),
     }
-}
-
-/// Why the project on screen has no folder to read; None when it has one.
-fn no_folder(store: &Store) -> Option<String> {
-    let place = &store.project()?.member.place;
-    let none = store.project_place().is_none();
-    none.then(|| folder_unavailable(&store.snapshot().state, place))
 }
 
 /// Says that the files below are those of the last time git answered.

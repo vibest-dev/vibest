@@ -1,0 +1,20 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "programs": [],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-git.example.com/shop/api+git.example.com/shop/web"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-prs",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"prs-note\" and (.text | startswith(\"No repository of this project has a GitHub remote.\")))"
+  ]
+}

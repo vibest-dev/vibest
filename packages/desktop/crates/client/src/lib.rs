@@ -24,8 +24,8 @@
 //!   `Store::cores` reaches herdr-core, all in such work.
 //! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
 //!   them. `change`, `zoom_by`, `use_theme`, `change_keys` and `reset_keys` write the person's files.
-//! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`], [`folder::Folder`] for
-//!   Files, [`changes_page::ChangesPage`] for Changes, [`github::GitHub`] reads for the page of pull requests, and
+//! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`],
+//!   [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
 //! - [`saved::Keeper`] keeps state.json. [`a2ui`]: the forms of Attention.
@@ -50,6 +50,8 @@ pub mod issue_links;
 pub mod live;
 pub mod model;
 pub mod notes;
+pub mod preview;
+pub mod pulls_page;
 pub mod saved;
 pub mod settings;
 pub mod sound;

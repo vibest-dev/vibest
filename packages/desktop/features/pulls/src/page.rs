@@ -1,497 +1,318 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/pulls/page.rs at c1ba40413; changed: Rune's
+//! elements, the diff and the Markdown of its kit, and the card in a file of its own.
+//!
 //! The page of one pull request, in five parts.
 
-use std::time::Duration;
-
-use gpui_kit::base::{HoverCard, TestSupportExt as _};
-use gpui_kit::component::diff::{Diff, DiffFile, DiffParseOptions, DiffState};
-use gpui_kit::component::text::TextView;
-use gpui_kit::component::{h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
-    Anchor, AnyElement, App, AppContext as _, ClipboardItem, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-};
+use rune::{Color, El, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit::diff::DiffView;
+use rune_kit::{Kit, Markdown};
+use vibest_client::live::now;
+use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
+use vibest_client::settings::files::FILES;
+use vibest_kernel::App;
 use vibest_state::model::{ThemeColor, relative_time};
-use vibest_state::pulls::{CheckState, PullDetail, PullFile, PullReview, shown_of};
-
-use super::{Patch, Pull, Pulls, line_counts, pull_icon};
-use crate::glass;
-use crate::live::now;
-use crate::style::{
-    BODY, CARD_INSET_Y, CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, MONO,
-    PANEL_INSET, RADIUS, SECTION_GAP, TERMINAL, TITLE, color, palette, scaled, themed,
+use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
+use vibest_ui::changed::{code_font, line_counts, pull_icon};
+use vibest_ui::feedback::copy_button;
+use vibest_ui::icons;
+use vibest_ui::parts::{icon_button, themed};
+use vibest_ui::style::{
+    BODY, BODY_MEDIUM, CARD_INSET_Y, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
+    TITLE,
 };
-use crate::ui::feedback::CopyButton;
-use crate::ui::parts::{icon, icon_button, id, tip};
+use vibest_ui::theme::Palette;
 
-const CARD_DELAY: Duration = Duration::from_millis(300);
+use crate::{PULLS, ROW, card, with_page};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Description,
-    Changes,
-    Commits,
-    Checks,
-    Reviews,
+pub fn section_key(section: Section) -> String {
+    format!("pull-section-{section:?}")
 }
 
-/// In the order of their tabs.
-const SECTIONS: [Section; 5] = [
-    Section::Description,
-    Section::Changes,
-    Section::Commits,
-    Section::Checks,
-    Section::Reviews,
-];
-
-impl Pulls {
-    pub(super) fn page(&mut self, pull: &Pull, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        self.pages.entry(pull.url.clone()).or_default();
-        let page = &self.pages[&pull.url];
-        let p = palette(cx);
-        let notice = page.detail.notice.clone();
-        let shell = v_flex()
-            .id("pull")
-            .size_full()
-            .min_h_0()
-            .p(scaled(PANEL_INSET))
-            .gap(scaled(SECTION_GAP))
-            .text_size(scaled(BODY))
-            .child(self.header(pull, cx));
-        let Some(detail) = &page.detail.value else {
-            let text = match notice.is_empty() {
-                true => "Loading pull request…".into(),
-                false => notice,
-            };
-            return shell
-                .child(div().px(scaled(CONTROL_INSET_X)).text_color(color(p.muted)).child(text))
-                .into_any_element();
+pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
+    let page = app[&PULLS].page.page();
+    let detail = page.and_then(|page| page.detail.value.as_ref());
+    let state = detail.map_or(pull.tab.state, |detail| detail.state);
+    let notice = page.map_or("", |page| page.detail.notice.as_str());
+    let shell = col()
+        .key("pull")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .gap(INLINE_GAP)
+        .child(header(app, pull, state, k, p));
+    let (Some(page), Some(detail)) = (page, detail) else {
+        let words = if notice.is_empty() {
+            "Loading pull request…"
+        } else {
+            notice
         };
-        let branches = h_flex()
-            .flex_none()
-            .min_w_0()
-            .px(scaled(INLINE_GAP_TIGHT))
-            .gap(scaled(INLINE_GAP_TIGHT))
-            .children(detail.author.as_ref().map(|author| copy("author", author, true, cx)))
-            .child(copy("head branch", &detail.head, false, cx))
-            .child(div().flex_none().text_color(color(p.dim)).child("→"))
-            .child(copy("base branch", &detail.base, false, cx));
-        shell
-            .child(
-                div()
-                    .px(scaled(CONTROL_INSET_X))
-                    .text_size(scaled(TITLE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(detail.title.clone()),
-            )
-            .child(branches)
-            .when(!notice.is_empty(), |page| {
-                page.child(
-                    div()
-                        .px(scaled(CONTROL_INSET_X))
-                        .text_size(scaled(META))
-                        .text_color(color(p.muted))
-                        .child(notice),
-                )
-            })
-            .child(self.sections(detail, page.section, cx))
-            .child(self.section_body(detail, page.section, &page.patch, cx))
-            .into_any_element()
-    }
+        return shell.child(line(words, p).key("pull-note"));
+    };
+    let title = text(detail.title.as_str()).font(TITLE).color(p.foreground);
+    let author = detail.author.as_deref();
+    let branches = row()
+        .w_full()
+        .px(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .children(author.map(|author| copied("author", author, p.foreground, p)))
+        .child(copied("head branch", &detail.head, p.muted, p))
+        .child(text("→").font(BODY).color(p.dim))
+        .child(copied("base branch", &detail.base, p.muted, p));
+    shell
+        .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
+        .child(branches)
+        .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
+        .child(tabs(detail, page.section, p))
+        .child(part(app, pull, page, detail, k, p))
+}
 
-    fn header(&self, pull: &Pull, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let p = palette(cx);
-        let detail = self.pages.get(&pull.url).and_then(|page| page.detail.value.as_ref());
-        let state = detail.map_or(pull.tab.state, |detail| detail.state);
-        let tone = themed(state.color(), p);
-        let (copied, opened) = (pull.url.clone(), pull.url.clone());
-        h_flex()
-            .flex_none()
-            .h(scaled(HEADING_HEIGHT + PANEL_INSET))
-            .gap(scaled(INLINE_GAP))
-            .child(
-                h_flex()
-                    .flex_none()
-                    .h(scaled(HEADING_HEIGHT))
-                    .px(scaled(CONTROL_INSET_X))
-                    .gap(scaled(INLINE_GAP_TIGHT))
-                    .rounded_full()
-                    .bg(tone.alpha(0.15))
-                    .text_color(tone)
-                    .child(pull_icon(state, cx))
-                    .child(state.label()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .text_color(color(p.muted))
-                    .child(format!("#{}", pull.tab.number)),
-            )
-            .child(CopyButton {
-                name: "pull-copy-link",
-                glyph: "mods/vibest-prs/link.svg",
-                label: "Copy link",
-                text: copied,
-            })
-            .child(
-                icon_button(
-                    "pull-open",
-                    "mods/vibest-prs/external-link.svg",
-                    "Open on GitHub",
-                    false,
-                    cx,
-                )
-                .on_click(move |_, _, cx| cx.open_url(&opened)),
-            )
-            .child(
-                icon_button(
-                    "pull-refresh",
-                    "mods/vibest-agents/refresh-cw.svg",
-                    "Refresh",
-                    false,
-                    cx,
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
-                .test_support(),
-            )
-    }
-
-    pub(super) fn step_section(&mut self, by: isize, cx: &mut Context<Self>) {
-        let url = self.pull.as_ref().map(|pull| &pull.url);
-        let Some(shown) = url.and_then(|url| Some(self.pages.get(url)?.section)) else {
-            return;
-        };
-        let at = SECTIONS.iter().position(|section| *section == shown).unwrap_or(0);
-        let next = at.saturating_add_signed(by).min(SECTIONS.len() - 1);
-        self.show_section(SECTIONS[next], cx);
-    }
-
-    fn show_section(&mut self, section: Section, cx: &mut Context<Self>) {
-        let url = self.pull.as_ref().map(|pull| pull.url.clone());
-        if let Some(page) = url.and_then(|url| self.pages.get_mut(&url)) {
-            page.section = section;
-            self.read_patch(cx);
-            cx.notify();
-        }
-    }
-
-    fn sections(&self, detail: &PullDetail, shown: Section, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let dim = color(palette(cx).dim);
-        let count = |text: String| div().text_color(dim).child(text).into_any_element();
-        let reviews = (detail.review_count > 0).then(|| count(detail.review_count.to_string()));
-        let lines = line_counts(detail.additions, detail.deletions, BODY, cx).into_any_element();
-        let changes = self.tab(Section::Changes, shown, Some(lines), cx);
-        let changes = match detail.files.is_empty() {
-            true => changes.into_any_element(),
-            false => {
-                let files = detail.files.clone();
-                let more = shown_of(files.len(), detail.file_count, "files");
-                HoverCard::new("pull-changes-card")
-                    .anchor(Anchor::BottomLeft)
-                    .open_delay(CARD_DELAY)
-                    .close_delay(Duration::ZERO)
-                    .trigger(changes)
-                    .content(move |_, _, cx| files_card(&files, more.clone(), cx))
-                    .into_any_element()
-            }
-        };
-        let checks = count(format!("{}/{}", detail.passed, detail.check_count));
-        h_flex()
-            .id("pull-sections")
-            .flex_none()
-            .gap(scaled(INLINE_GAP_TIGHT))
-            .overflow_x_scroll()
-            .child(self.tab(Section::Description, shown, None, cx))
-            .child(changes)
-            .child(self.tab(
-                Section::Commits,
-                shown,
-                Some(count(detail.commit_count.to_string())),
-                cx,
-            ))
-            .child(self.tab(Section::Checks, shown, Some(checks), cx))
-            .child(self.tab(Section::Reviews, shown, reviews, cx))
-    }
-
-    fn tab(
-        &self,
-        section: Section,
-        shown: Section,
-        extra: Option<AnyElement>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let p = palette(cx);
-        let hover = color(p.hover);
-        h_flex()
-            .id(id(format!("pull-section-{section:?}")))
-            .flex_none()
-            .h(scaled(HEADING_HEIGHT))
-            .px(scaled(CONTROL_INSET_X))
-            .gap(scaled(INLINE_GAP_TIGHT))
-            .rounded(scaled(RADIUS))
-            .cursor_pointer()
-            .map(|tab| match section == shown {
-                true => tab.bg(hover),
-                false => tab.text_color(color(p.muted)).hover(move |tab| tab.bg(hover)),
-            })
-            .on_click(cx.listener(move |this, _, _, cx| this.show_section(section, cx)))
-            .child(format!("{section:?}"))
-            .children(extra)
-            .test_support()
-    }
-
-    /// Reads the diff when Changes is shown.
-    pub(super) fn read_patch(&mut self, cx: &mut Context<Self>) {
-        let (Some((_, github)), Some(pull)) = (self.project.clone(), self.pull.clone()) else {
-            return;
-        };
-        let Some(page) = self.pages.get_mut(&pull.url) else {
-            return;
-        };
-        if page.section != Section::Changes || !matches!(page.patch, Patch::Unread) {
-            return;
-        }
-        let exec = self.exec.clone();
-        let task = cx.spawn(async move |this, cx| {
-            let patch = github.diff(&exec, &pull.repository, pull.tab.number).await;
-            let parse = async move {
-                let options = DiffParseOptions::new().truncated_hunks(true);
-                match DiffFile::parse_with(&patch?, options) {
-                    Ok(files) if !files.is_empty() => Ok(files),
-                    _ => Err("Cannot preview this diff".to_string()),
-                }
-            };
-            let files = cx.background_executor().spawn(parse).await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(page) = this.pages.get_mut(&pull.url) {
-                    page.patch = match files {
-                        Ok(files) => Patch::Read(cx.new(|cx| DiffState::new(files, cx))),
-                        Err(problem) => Patch::Missing(problem.into()),
-                    };
-                }
-                cx.notify();
-            });
-        });
-        page.patch = Patch::Reading { _task: task };
-    }
-
-    fn section_body(&self, detail: &PullDetail, shown: Section, patch: &Patch, cx: &mut Context<Self>) -> AnyElement {
-        if let (Section::Changes, Patch::Read(diff)) = (shown, patch) {
-            return div()
-                .flex_1()
-                .min_h_0()
-                .child(
-                    Diff::new(diff)
-                        .font_family(MONO)
-                        .text_size(scaled(TERMINAL))
-                        .size_full(),
-                )
-                .into_any_element();
-        }
-        let p = palette(cx);
-        let line = |text: SharedString| {
-            let row = div().px(scaled(CONTROL_INSET_X)).text_color(color(p.muted)).child(text);
-            row.into_any_element()
-        };
-        let empty = |text: &'static str| vec![line(text.into())];
-        let missing = match patch {
-            Patch::Missing(why) => Some(line(why.clone())),
-            _ => None,
-        };
-        let (rows, more) = match shown {
-            Section::Description if detail.body.trim().is_empty() => (empty("No description provided."), None),
-            Section::Description => (vec![markdown("pull-body".into(), &detail.body)], None),
-            Section::Changes if matches!(patch, Patch::Unread | Patch::Reading { .. }) => {
-                (empty("Loading changes…"), None)
-            }
-            Section::Changes if detail.files.is_empty() => (empty("No changed files."), None),
-            Section::Changes => (
-                missing
-                    .into_iter()
-                    .chain(detail.files.iter().map(|file| file_row("pull-file", file, cx)))
-                    .collect(),
-                shown_of(detail.files.len(), detail.file_count, "files"),
-            ),
-            Section::Commits if detail.commits.is_empty() => (empty("No commits."), None),
-            Section::Commits => (
-                commits(detail, cx),
-                shown_of(detail.commits.len(), detail.commit_count, "commits"),
-            ),
-            Section::Checks if detail.checks.is_empty() => (empty("No checks."), None),
-            Section::Checks => (
-                checks(detail, cx),
-                shown_of(detail.checks.len(), detail.check_count, "checks"),
-            ),
-            Section::Reviews if detail.reviews.is_empty() => (empty("No reviews yet."), None),
-            Section::Reviews => (
-                (0..)
-                    .zip(&detail.reviews)
-                    .map(|(at, each)| review(at, each, cx))
-                    .collect(),
-                shown_of(detail.reviews.len(), detail.review_count, "reviews"),
-            ),
-        };
-        v_flex()
-            .id("pull-section-body")
-            .flex_1()
-            .min_h_0()
-            .gap(scaled(INLINE_GAP_TIGHT))
-            .px(scaled(CONTROL_INSET_X))
-            .overflow_y_scroll()
-            .children(rows)
-            .children(more.map(|more| cut_note(more, cx)))
-            .into_any_element()
-    }
+fn header(app: &App, pull: &Pull, state: PullState, k: &Kit, p: &Palette) -> El {
+    let tone = themed(state.color(), p);
+    let badge = row()
+        .h(ROW)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .radius(ROW / 2.0)
+        .fill(tone.alpha(0.15))
+        .child(pull_icon(state, p))
+        .child(text(state.label()).font(BODY).color(tone));
+    let url = pull.url.clone();
+    let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
+        .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));
+    let refresh =
+        icon_button(&icons::REFRESH_CW, "Refresh", false).on_press(|app: &mut App| with_page(app, PullsPage::refresh));
+    row()
+        .w_full()
+        .h(ROW + EDGE)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(badge.key("pull-state"))
+        .child(
+            text(format!("#{}", pull.tab.number))
+                .font(BODY)
+                .color(p.muted)
+                .grow(1.0),
+        )
+        .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
+        .child(open.build(k).key("pull-open"))
+        .child(refresh.build(k).key("pull-refresh"))
 }
 
 /// A word a click copies.
-fn copy(label: &str, text: &str, strong: bool, cx: &App) -> impl IntoElement + use<> {
-    let p = palette(cx);
-    let (hover, foreground) = (color(p.hover), color(p.foreground));
-    let copied = text.to_string();
-    let word = div()
-        .id(id(format!("pull-{label}")))
-        .min_w_0()
-        .truncate()
-        .px(scaled(INLINE_GAP_TIGHT))
-        .rounded(scaled(RADIUS))
-        .text_color(if strong { foreground } else { color(p.muted) })
-        .cursor_pointer()
-        .hover(move |word| word.bg(hover).text_color(foreground))
-        .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copied.clone())))
-        .child(text.to_string());
-    tip(word, format!("Copy {label}"))
+fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
+    let copied = words.to_string();
+    row()
+        .key(format!("pull-{}", label.replace(' ', "-")))
+        .shrink()
+        .min_w(0.0)
+        .px(INLINE_GAP_TIGHT)
+        .radius(RADIUS)
+        .hover_fill(p.hover)
+        .label(words)
+        .help(format!("Copy {label}"))
+        .child(text(words).font(BODY).color(tone).truncate().shrink().min_w(0.0))
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.as_str()))
 }
 
-fn cut_note(text: String, cx: &App) -> impl IntoElement + use<> {
-    div()
-        .px(scaled(CONTROL_INSET_X))
-        .text_size(scaled(META))
-        .text_color(color(palette(cx).dim))
-        .child(text)
-}
-
-fn list_row(name: String) -> gpui_kit::Stateful<gpui_kit::Div> {
-    h_flex()
-        .id(id(name))
-        .min_w_0()
-        .flex_none()
-        .min_h(scaled(HEADING_HEIGHT))
-        .px(scaled(CONTROL_INSET_X))
-        .gap(scaled(INLINE_GAP))
-}
-
-fn file_row(list: &str, file: &PullFile, cx: &App) -> AnyElement {
-    list_row(format!("{list}-{}", file.path))
-        .child(icon("file-text", INLINE_ICON).text_color(color(palette(cx).muted)))
-        .child(div().flex_1().min_w_0().truncate().child(file.path.clone()))
-        .child(line_counts(file.additions, file.deletions, META, cx))
-        .test_support()
-        .into_any_element()
-}
-
-/// The changed files, over the Changes tab.
-fn files_card(files: &[PullFile], more: Option<String>, cx: &App) -> gpui_kit::Stateful<gpui_kit::Div> {
-    let p = palette(cx);
-    glass::surface(v_flex(), cx)
-        .id("pull-changed-files")
-        .w(scaled(360.))
-        .max_h(scaled(320.))
-        .p(scaled(PANEL_INSET))
-        .rounded(scaled(RADIUS))
-        .border_1()
-        .border_color(color(p.border))
-        .shadow_md()
-        .text_size(scaled(BODY))
-        .child(
-            div()
-                .px(scaled(CONTROL_INSET_X))
-                .py(scaled(CARD_INSET_Y))
-                .text_size(scaled(META))
-                .text_color(color(p.muted))
-                .child("Changed Files"),
-        )
-        .child(
-            v_flex()
-                .id("pull-files-card")
-                .min_h_0()
-                .overflow_y_scroll()
-                .children(files.iter().map(|file| file_row("pull-card-file", file, cx))),
-        )
-        .children(more.map(|more| cut_note(more, cx)))
-}
-
-fn commits(detail: &PullDetail, cx: &App) -> Vec<AnyElement> {
-    let p = palette(cx);
-    let small = |text: String, tone| {
-        div()
-            .flex_none()
-            .text_size(scaled(META))
-            .text_color(color(tone))
-            .child(text)
-    };
-    let row = |commit: &vibest_state::pulls::PullCommit| {
-        list_row(format!("pull-commit-{}", commit.oid))
-            .child(small(commit.oid.clone(), p.dim))
-            .child(div().flex_1().min_w_0().truncate().child(commit.headline.clone()))
-            .children(commit.author.clone().map(|author| small(author, p.muted)))
-            .child(small(relative_time(Some(commit.at), now()), p.dim))
-            .test_support()
-            .into_any_element()
-    };
-    detail.commits.iter().map(row).collect()
-}
-
-fn checks(detail: &PullDetail, cx: &App) -> Vec<AnyElement> {
-    let mark = |state| match state {
-        CheckState::Pass => ("check", ThemeColor::Ansi2),
-        CheckState::Fail => ("x", ThemeColor::Ansi1),
-        CheckState::Pending => ("minus", ThemeColor::Ansi3),
-    };
-    let rows = detail.checks.iter().enumerate().map(|(at, check)| {
-        let (glyph, tone) = mark(check.state);
-        list_row(format!("pull-check-{at}"))
-            .child(icon(glyph, INLINE_ICON).text_color(themed(tone, palette(cx))))
-            .child(div().flex_1().min_w_0().truncate().child(check.name.clone()))
-            .test_support()
-            .into_any_element()
+/// The names of the five parts, and what is in them. Left and right go through them.
+fn tabs(detail: &PullDetail, shown: Section, p: &Palette) -> El {
+    let count = |words: String| vec![text(words).font(BODY).color(p.dim)];
+    let tabs = SECTIONS.map(|section| {
+        let extra = match section {
+            Section::Description => vec![],
+            Section::Changes => line_counts(detail.additions, detail.deletions, p).collect(),
+            Section::Commits => count(detail.commit_count.to_string()),
+            Section::Checks => count(format!("{}/{}", detail.passed, detail.check_count)),
+            Section::Reviews if detail.review_count == 0 => vec![],
+            Section::Reviews => count(detail.review_count.to_string()),
+        };
+        let is_on = section == shown;
+        let name = text(format!("{section:?}")).font(BODY);
+        let tab = row()
+            .key(section_key(section))
+            .role("tab")
+            .label(format!("{section:?}"))
+            .focus_selected(is_on)
+            .h(ROW)
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP_TIGHT)
+            .center_y()
+            .radius(RADIUS)
+            .hover_fill(p.hover)
+            .child(name.color(if is_on { p.foreground } else { p.muted }))
+            .children(extra)
+            .on_press(move |app: &mut App| with_page(app, |page, store| page.show_section(store, section)));
+        let tab = if is_on { tab.fill(p.hover) } else { tab };
+        match section == Section::Changes && !detail.files.is_empty() {
+            true => tab.on_hover_change(card::hover),
+            false => tab,
+        }
     });
-    rows.collect()
+    row()
+        .key("pull-sections")
+        .role("tablist")
+        .label("Pull request")
+        .focus_group()
+        .w_full()
+        .gap(INLINE_GAP_TIGHT)
+        .scroll_x()
+        .children(tabs)
 }
 
-fn review(at: usize, review: &PullReview, cx: &App) -> AnyElement {
-    let p = palette(cx);
-    v_flex()
-        .id(("pull-review", at))
-        .flex_none()
-        .gap(scaled(INLINE_GAP_TIGHT))
-        .px(scaled(CONTROL_INSET_X))
-        .py(scaled(CARD_INSET_Y))
-        .child(
-            h_flex()
-                .gap(scaled(INLINE_GAP))
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(review.author.clone().unwrap_or("ghost".into())),
-                )
-                .child(div().text_color(color(p.muted)).child(review.state.clone()))
-                .child(
-                    div()
-                        .text_size(scaled(META))
-                        .text_color(color(p.dim))
-                        .child(relative_time(review.at, now())),
-                ),
-        )
-        .when(!review.body.trim().is_empty(), |row| {
-            row.child(markdown(format!("pull-review-{at}").into(), &review.body))
-        })
-        .test_support()
-        .into_any_element()
+fn part(app: &App, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {
+    let number = pull.tab.number;
+    if page.section == Section::Changes && !app[&PULLS].diff.files().is_empty() {
+        let settings = app[&FILES].settings();
+        let diff = DiffView::new(|app: &App| &app[&PULLS].diff, |app: &mut App| &mut app[&PULLS].diff)
+            .key(format!("pull-diff-{number}"))
+            .focusable(true)
+            .scroll_bar(true)
+            .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+            .build(app, k);
+        return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
+    }
+    let missing = match &page.patch {
+        Patch::Missing(why) => Some(line(why, p).key("pull-missing")),
+        _ => None,
+    };
+    let empty = |words: &str| (vec![line(words, p)], None);
+    let markdown = |name: String, words: &str| {
+        Markdown::new(words)
+            .key(name)
+            .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
+            .build(k)
+    };
+    let (rows, more): (Vec<El>, Option<String>) = match page.section {
+        Section::Description if detail.body.trim().is_empty() => empty("No description provided."),
+        Section::Description => {
+            let words = markdown(format!("pull-body-{number}"), &detail.body);
+            (vec![col().w_full().px(CONTROL_INSET_X).child(words)], None)
+        }
+        Section::Changes if matches!(page.patch, Patch::Unread | Patch::Reading(_)) => empty("Loading changes…"),
+        Section::Changes if detail.files.is_empty() => empty("No changed files."),
+        Section::Changes => {
+            let files = detail.files.iter().map(|each| file("pull-file", each, p));
+            (
+                missing.into_iter().chain(files).collect(),
+                shown_of(detail.files.len(), detail.file_count, "files"),
+            )
+        }
+        Section::Commits if detail.commits.is_empty() => empty("No commits."),
+        Section::Commits => (
+            detail.commits.iter().map(|each| commit(each, p)).collect(),
+            shown_of(detail.commits.len(), detail.commit_count, "commits"),
+        ),
+        Section::Checks if detail.checks.is_empty() => empty("No checks."),
+        Section::Checks => (
+            detail
+                .checks
+                .iter()
+                .enumerate()
+                .map(|(at, each)| check(at, each, p))
+                .collect(),
+            shown_of(detail.checks.len(), detail.check_count, "checks"),
+        ),
+        Section::Reviews if detail.reviews.is_empty() => empty("No reviews yet."),
+        Section::Reviews => {
+            let reviews = detail.reviews.iter().enumerate().map(|(at, each)| {
+                let words =
+                    (!each.body.trim().is_empty()).then(|| markdown(format!("pull-review-{number}-{at}"), &each.body));
+                review(each, p).key(format!("pull-review-{at}")).children(words)
+            });
+            (
+                reviews.collect(),
+                shown_of(detail.reviews.len(), detail.review_count, "reviews"),
+            )
+        }
+    };
+    let part = col()
+        .key(format!("pull-{number}-{:?}", page.section))
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .gap(INLINE_GAP_TIGHT)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .children(rows)
+        .children(more.map(|more| cut(&more, p)));
+    k.scroll_bar(part)
 }
 
-fn markdown(name: SharedString, text: &str) -> AnyElement {
-    TextView::markdown(name, text.to_string())
-        .selectable(true)
-        .into_any_element()
+fn line(words: &str, p: &Palette) -> El {
+    let words = text(words).font(BODY).color(p.muted).wrap().w_full();
+    col().w_full().px(CONTROL_INSET_X).child(words)
+}
+
+/// Says how much of a list is shown.
+pub fn cut(words: &str, p: &Palette) -> El {
+    let words = text(words).font(META).color(p.dim).wrap().w_full();
+    col().w_full().px(CONTROL_INSET_X).child(words)
+}
+
+fn listed(key: String) -> El {
+    row()
+        .key(key)
+        .w_full()
+        .h(ROW)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP)
+        .center_y()
+}
+
+fn main_words(words: &str, p: &Palette) -> El {
+    text(words)
+        .font(BODY)
+        .color(p.foreground)
+        .truncate()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+}
+
+pub fn file(list: &str, file: &PullFile, p: &Palette) -> El {
+    listed(format!("{list}-{}", file.path))
+        .child(icon(&icons::FILE_TEXT, INLINE_ICON).color(p.muted))
+        .child(main_words(&file.path, p))
+        .children(line_counts(file.additions, file.deletions, p))
+}
+
+fn commit(commit: &PullCommit, p: &Palette) -> El {
+    let small = |words: &str, tone| text(words).font(META).color(tone);
+    let author = commit.author.as_deref();
+    listed(format!("pull-commit-{}", commit.oid))
+        .child(small(&commit.oid, p.dim))
+        .child(main_words(&commit.headline, p))
+        .children(author.map(|author| small(author, p.muted)))
+        .child(small(&relative_time(Some(commit.at), now()), p.dim))
+}
+
+fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
+    let (glyph, tone) = match check.state {
+        CheckState::Pass => (&icons::CHECK, ThemeColor::Ansi2),
+        CheckState::Fail => (&icons::X, ThemeColor::Ansi1),
+        CheckState::Pending => (&icons::MINUS, ThemeColor::Ansi3),
+    };
+    listed(format!("pull-check-{at}"))
+        .child(icon(glyph, INLINE_ICON).color(themed(tone, p)))
+        .child(main_words(&check.name, p))
+}
+
+fn review(review: &PullReview, p: &Palette) -> El {
+    let author = review.author.as_deref().unwrap_or("ghost");
+    let head = row()
+        .w_full()
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(text(author).font(BODY_MEDIUM).color(p.foreground))
+        .child(text(review.state.as_str()).font(BODY).color(p.muted))
+        .child(text(relative_time(review.at, now())).font(META).color(p.dim));
+    col()
+        .w_full()
+        .gap(INLINE_GAP_TIGHT)
+        .px(CONTROL_INSET_X)
+        .py(CARD_INSET_Y)
+        .child(head)
 }

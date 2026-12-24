@@ -119,7 +119,9 @@ pub fn is_markdown(path: &str) -> bool {
 }
 
 pub fn is_image(path: &str) -> bool {
-    let extension = file_name(path).rsplit_once('.').map(|(_, extension)| extension.to_lowercase());
+    let extension = file_name(path)
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_lowercase());
     extension.is_some_and(|extension| ["png", "jpg", "jpeg", "gif", "webp", "svg"].contains(&extension.as_str()))
 }
 
@@ -170,7 +172,10 @@ mod tests {
             document: document.map(String::from),
         };
         assert_eq!(content("/a/main.rs", read(0, b"fn")), text("fn", None));
-        assert_eq!(content("/a/plan.md", read(0, b"# Plan")), text("# Plan", Some("# Plan")));
+        assert_eq!(
+            content("/a/plan.md", read(0, b"# Plan")),
+            text("# Plan", Some("# Plan"))
+        );
         assert_eq!(content("/a/logo.PNG", read(0, b"\0")), Content::Image([0].into()));
         let binary = Content::Message("Binary file · no text preview".into());
         assert_eq!(content("/a/vibest", read(0, b"a\0b")), binary);

@@ -4,6 +4,7 @@
 //! What the Files page is about: the open file, the folder it is in, and a folder of its path that is listed.
 
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
+use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::panel_child;
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
@@ -53,13 +54,24 @@ pub struct FilesPage {
     listed: Option<Listed>,
 }
 
-/// The file the store has open, in the folder it belongs to; None while the page, or a file in it, is not on screen.
-fn wanted(store: &Store) -> Option<Asked> {
-    let is_shown = store.visible()
+/// Whether the panel shows this page, or a file of it.
+pub(crate) fn on_screen(store: &Store, tab: PanelTab) -> bool {
+    store.visible()
         && store.group().is_some()
         && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
-        && panel_child(&store.panel().active) == PanelTab::Files;
-    if !is_shown {
+        && panel_child(&store.panel().active) == tab
+}
+
+/// Why the project on screen has no folder to read; None when it has one.
+pub fn no_folder(store: &Store) -> Option<String> {
+    let place = &store.project()?.member.place;
+    let none = store.project_place().is_none();
+    none.then(|| folder_unavailable(&store.snapshot().state, place))
+}
+
+/// The file the store has open, in the folder it belongs to; None while the page, or a file in it, is not on screen.
+fn wanted(store: &Store) -> Option<Asked> {
+    if !on_screen(store, PanelTab::Files) {
         return None;
     }
     let file = store.panel().visible_file().cloned();
