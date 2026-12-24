@@ -1,0 +1,156 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/main.rs and ui/shell.rs at 1761c6f50; changed: Rune's
+//! window, and what follows the person's files and the store is one tick.
+//!
+//! The window: where it is, what it hears, and what it is drawn from. The parts of its page are in `view`.
+
+mod banner;
+mod commands;
+mod menu_bar;
+mod place;
+mod view;
+mod widths;
+
+use std::sync::Arc;
+
+use rune::{AppHandle, CloseResponse, ColorScheme, Tx};
+use vibest_client::saved::{Keeper, Place};
+use vibest_client::settings::ColorMode;
+use vibest_client::settings::files::FILES;
+use vibest_client::start::Started;
+use vibest_client::store::{Event, STORE};
+use vibest_kernel::{App, Builder, Slot};
+use vibest_ui::look::{self, Look};
+use vibest_ui::messages;
+
+pub use banner::STORIES;
+pub use view::view;
+
+/// What belongs to the window and is not drawn.
+struct Frame {
+    window: AppHandle<App>,
+    /// Starts vibest on this computer.
+    start_vibest: Arc<dyn Fn() + Send + Sync>,
+    /// Writes state.json; None while a fixture is played.
+    keeper: Option<Keeper>,
+    place: Place,
+    has_moved: bool,
+    /// The person never had this window before.
+    is_first: bool,
+    /// The versions of the store and of the person's files that the window last followed.
+    store: u64,
+    files: Option<u64>,
+    /// Which items of the menu bar can run.
+    can_run: Vec<bool>,
+}
+
+static FRAME: Slot<Frame> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&banner::STARTING).on_poll(tick);
+    commands::register(app);
+}
+
+/// The window with all that is in it, not yet opened.
+pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
+    let place = started.place.clone();
+    let handle = window.handle();
+    let window = match &place {
+        Some(place) => window.window_placement(place::restored(place)),
+        None => window.centered(),
+    };
+    window
+        .init(move || {
+            let mut app = App::new(crate::PARTS);
+            app.put(&STORE, started.store);
+            app.put(&FILES, started.files);
+            app.put(
+                &FRAME,
+                Frame {
+                    window: handle,
+                    start_vibest: started.start_vibest,
+                    keeper: started.keeper,
+                    is_first: place.is_none(),
+                    place: place.unwrap_or_else(place::first),
+                    has_moved: false,
+                    store: app.version(&STORE),
+                    files: None,
+                    can_run: vec![],
+                },
+            );
+            app
+        })
+        .transparent(true)
+        .on_placement(place::moved)
+        .on_visibility(|app, is_visible, _| app[&STORE].set_visible(is_visible))
+        // Closing the window hides the app; what runs in it goes on. Cmd-Q quits.
+        .on_close_request(|_, tx| {
+            tx.hide_app();
+            CloseResponse::Defer
+        })
+        .on_quit(|app, _| {
+            if let Some(mut keeper) = app[&FRAME].keeper.take() {
+                keeper.write(&app[&STORE], &app[&FRAME].place);
+            }
+        })
+}
+
+/// Takes what came from other threads and from the person's files, and has the window follow it.
+fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    if app[&FILES].has_news() {
+        app[&FILES].poll();
+    }
+    let has_news = app[&STORE].has_news();
+    if has_news {
+        app[&STORE].poll();
+        for event in app[&STORE].take_events() {
+            if let Event::Failed { title, refusal } = event {
+                messages::failed(app, title, refusal.to_string(), tx);
+            }
+        }
+    }
+    let is_new = follow_files(app, tx);
+    menu_bar::follow(app, is_new);
+    keep(app);
+    has_news || is_new
+}
+
+/// Gives the window the person's colours, fonts, zoom and keys, at the start and when they are different.
+fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
+    if app[&FRAME].files == Some(app.version(&FILES)) {
+        return false;
+    }
+    let files = &app[&FILES];
+    let settings = files.settings();
+    let look = Look {
+        mode: match settings.color_mode {
+            ColorMode::System => ColorScheme::System,
+            ColorMode::Light => ColorScheme::Light,
+            ColorMode::Dark => ColorScheme::Dark,
+        },
+        zoom: settings.zoom as f32,
+        sans: settings.interface_font.clone(),
+        mono: settings.terminal_font.clone(),
+        light: files.light().clone(),
+        dark: files.dark().clone(),
+    };
+    let keys = files.keys().clone();
+    look::set(app, look, tx);
+    let wrong = app.bind(&keys);
+    tx.set_keymap(app.keymap());
+    app[&FILES].set_wrong_keys(wrong);
+    let version = app.version(&FILES);
+    app[&FRAME].files = Some(version);
+    true
+}
+
+/// Has state.json follow the store and the window's place.
+fn keep(app: &mut App) {
+    let version = app.version(&STORE);
+    let frame = &mut app[&FRAME];
+    let has_changed = std::mem::replace(&mut frame.store, version) != version;
+    let has_moved = std::mem::take(&mut frame.has_moved);
+    if let Some(mut keeper) = frame.keeper.take() {
+        keeper.tick(has_changed || has_moved, &app[&STORE], &app[&FRAME].place);
+        app[&FRAME].keeper = Some(keeper);
+    }
+}
