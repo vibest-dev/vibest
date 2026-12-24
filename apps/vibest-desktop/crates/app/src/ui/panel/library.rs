@@ -19,6 +19,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FileProject, PanelFile, PanelTab, file_name};
 use vibest_state::worktrees::out_of_reach;
 
+use super::no_folder;
 use crate::store::Store;
 use crate::style::{BODY, CARD_INSET_X, INLINE_ICON, META, RADIUS, color, palette, scaled};
 use crate::ui::Slot;
@@ -96,7 +97,7 @@ impl Library {
             label: group.label.clone(),
         });
         let same = project == self.project;
-        if same && self.shown {
+        if same && self.shown && self.project.is_some() {
             return;
         }
         self.shown = true;
@@ -112,7 +113,8 @@ impl Library {
         cx.notify();
         let Some(project) = self.project.clone() else {
             self.reading = None;
-            self.message = "Project folder unavailable".into();
+            let why = no_folder(self.store.read(cx));
+            self.message = why.unwrap_or_else(|| "Project folder unavailable".into()).into();
             return;
         };
         if self.entries.is_empty() {

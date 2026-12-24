@@ -66,10 +66,7 @@ impl Waiting {
 /// Gives the key to the command, and asks first when another one has it.
 fn take(key: String, (name, label): (String, String), window: &mut Window, cx: &mut App) {
     let owner = keys::bound(cx).get(&key).filter(|owner| **owner != name);
-    let owner = keys::commands()
-        .into_iter()
-        .find(|command| Some(&command.name) == owner);
-    let Some(owner) = owner else {
+    let Some(owner) = owner.and_then(|owner| keys::command_of(owner).ok()?) else {
         return give_key(&key, &name, cx);
     };
     confirm(
@@ -96,8 +93,10 @@ pub fn page(waiting: &Entity<Waiting>, cx: &App) -> SettingPage {
         |s, key| s.option_key = key,
     )
     .description("Programs in a terminal get Alt; an Option key that isn't Alt types characters.");
-    let commands = keys::commands().into_iter().map(|command| row(command, waiting, cx));
-    page_of("Keyboard", [group("Terminal", [option]), group("Keys", commands)])
+    let (terminal, window) = keys::commands().into_iter().partition(Command::in_terminal);
+    let rows = |commands: Vec<Command>| commands.into_iter().map(|command| row(command, waiting, cx));
+    let terminal = std::iter::once(option).chain(rows(terminal));
+    page_of("Keyboard", [group("Window", rows(window)), group("Terminal", terminal)])
 }
 
 fn keys_of(name: &str, cx: &App) -> BTreeSet<String> {

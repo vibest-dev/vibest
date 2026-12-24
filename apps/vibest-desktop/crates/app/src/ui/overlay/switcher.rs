@@ -132,7 +132,8 @@ impl Switcher {
         let p = palette(cx);
         let on = at == self.pick;
         let store = self.store.read(cx);
-        let favicon = store.group_of(&card.key).and_then(|group| store.favicon(group));
+        let group = store.group_of(&card.key);
+        let mark = group.map(|group| tile(&group.name, store.favicon(group), TILE));
         let count = |count: usize, label: &str, tone: Hsla| {
             (count > 0).then(|| div().text_color(tone).child(format!("{count} {label}")))
         };
@@ -158,19 +159,15 @@ impl Switcher {
                 this.finish(true, window, cx);
             }))
             .child(
-                h_flex()
-                    .flex_none()
-                    .gap(scaled(8.))
-                    .child(tile(&card.label, favicon, TILE))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(scaled(BODY))
-                            .text_color(color(p.foreground))
-                            .child(card.label.clone()),
-                    ),
+                h_flex().flex_none().gap(scaled(8.)).children(mark).child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(scaled(BODY))
+                        .text_color(color(p.foreground))
+                        .child(card.label.clone()),
+                ),
             )
             .child(div().flex_none().truncate().child(card.machine.clone()))
             .child(

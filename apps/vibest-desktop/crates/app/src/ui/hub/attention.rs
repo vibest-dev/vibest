@@ -26,6 +26,7 @@ use crate::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION, SECTIO
 use crate::ui::overlay::toast;
 use crate::ui::parts::{color, harness_label, icon_button, id, pill, tile};
 use crate::ui::session_text::SessionText;
+use crate::ui::sidebar::projects::machine_note;
 
 /// The last message scrolls past this height (herdr-app vibest-hub REPLY_MAX).
 const REPLY_MAX: f32 = 240.;
@@ -417,18 +418,19 @@ impl Render for Attention {
                                     .items_center()
                                     .px(scaled(4.))
                                     .pb(scaled(4.))
-                                    .child(tile(&section.group.label, store.favicon(section.group), 22.))
+                                    .child(tile(&section.group.name, store.favicon(section.group), 22.))
                                     .child(
                                         div()
-                                            .flex_1()
                                             .min_w_0()
                                             .truncate()
                                             .text_size(scaled(SECTION + 1.))
                                             .text_color(color(p.muted))
                                             .child(section.group.label.clone()),
                                     )
+                                    .children(machine_note(section.group, cx))
                                     .child(
                                         div()
+                                            .ml_auto()
                                             .text_size(scaled(META))
                                             .text_color(color(p.dim))
                                             .child(waiting.to_string()),
