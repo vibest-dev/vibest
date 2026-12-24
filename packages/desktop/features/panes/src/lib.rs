@@ -72,6 +72,8 @@ pub(crate) struct Panes {
     shown: Option<(String, String)>,
     /// How many tabs are out of sight before and after what shows of the row.
     unseen: (usize, usize),
+    /// How wide the row of tabs was last laid out.
+    row: f32,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
