@@ -1,0 +1,447 @@
+//! Conversations with made-up messages, for `--scene`. Their times are so long ago as they are when somebody looks.
+
+use std::collections::HashMap;
+
+use rune::{Cx, El, col, el};
+use rune_kit::KitCx as _;
+use serde_json::{Value, json};
+use vibest_api::TranscriptQuery;
+use vibest_api::types::{SessionRequest, SessionTranscriptPart};
+use vibest_client::live::now;
+use vibest_client::store::STORE;
+use vibest_kernel::App;
+use vibest_state::chat::Chat;
+use vibest_state::model::AgentStatus;
+use vibest_state::project_tabs::session_tab_key;
+use vibest_ui::parts::pill;
+use vibest_ui::stories::{Story, show};
+use vibest_ui::style::EDGE;
+
+use crate::conversation::{CHATS, Page, view};
+use crate::request::put;
+
+const MACHINE: &str = "00000000-0000-4000-8000-000000000001";
+/// Sessions of the fixture that the stories are played with.
+const SHOWN: &str = "ses_000000000020FixtureFixture";
+const WORKS: &str = "ses_000000000016FixtureFixture";
+const DONE: &str = "ses_00000000002aFixtureFixture";
+/// The session of crates/state/fixtures/chat.json, for the scripts.
+const EXAMPLE: &str = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
+
+/// So many seconds ago.
+fn ago(seconds: i64) -> i64 {
+    now() - seconds * 1000
+}
+
+fn message(id: &str, role: &str, turn: i64, seconds: i64, parts: Value) -> Value {
+    let metadata = json!({ "harness": "claude", "time": ago(seconds), "executionId": turn });
+    json!({ "id": id, "role": role, "metadata": metadata, "parts": parts })
+}
+
+/// A message that came through Vibest.
+fn given(id: i64, turn: i64, seconds: i64, text: &str, sender: Value) -> Value {
+    let given = json!({ "messageId": id, "text": text, "sender": sender });
+    let mut message = message(&id.to_string(), "user", turn, seconds, json!([]));
+    message["metadata"]["delivered"] = json!([given]);
+    message
+}
+
+fn person() -> Value {
+    json!({ "type": "user" })
+}
+
+fn agent(session: &str, title: &str) -> Value {
+    json!({ "type": "session", "environmentId": MACHINE, "sessionId": session, "title": title })
+}
+
+fn says(text: &str) -> Value {
+    json!({ "type": "text", "text": text })
+}
+
+/// A step that was done: its kind and title, how many seconds ago it began, and how long it took.
+fn step(id: &str, kind: &str, title: &str, (seconds, took): (i64, i64)) -> Value {
+    let facts = json!({ "ref": id, "size": 1, "title": title, "kind": kind,
+        "startedAt": ago(seconds), "endedAt": ago(seconds - took) });
+    json!({ "type": "dynamic-tool", "toolName": "Tool", "toolCallId": id, "state": "output-available",
+        "input": null, "output": null, "callProviderMetadata": { "vibest": facts } })
+}
+
+fn running(mut step: Value) -> Value {
+    step["state"] = json!("input-available");
+    let step_facts = step["callProviderMetadata"]["vibest"].as_object_mut();
+    step_facts.map(|facts| facts.remove("endedAt"));
+    step.as_object_mut().map(|step| step.remove("output"));
+    step
+}
+
+fn failed(mut step: Value, exit_code: i64, why: &str) -> Value {
+    step["state"] = json!("output-error");
+    step["errorText"] = json!(why);
+    step["callProviderMetadata"]["vibest"]["exitCode"] = json!(exit_code);
+    step.as_object_mut().map(|step| step.remove("output"));
+    step
+}
+
+fn turn(id: i64, from: i64, to: Option<i64>, outcome: Value) -> Value {
+    json!({ "executionId": id, "allocatedAt": ago(from), "endedAt": to.map(ago), "outcome": outcome, "failure": null,
+        "files": [], "commands": { "total": 0, "failed": 0 } })
+}
+
+fn pane() -> String {
+    session_tab_key(MACHINE, SHOWN)
+}
+
+fn drawn(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let size = cx.window_size();
+    view(app, cx, &pane(), size)
+}
+
+fn chat(messages: Value, turns: Value) -> Chat {
+    let cursor = json!({ "before": null, "after": null });
+    let page = json!({ "messages": messages, "turns": turns, "cursor": cursor, "replaced": false });
+    let mut chat = Chat::default();
+    chat.take(
+        &TranscriptQuery::First,
+        serde_json::from_value(page).expect("a page as vibestd sends it"),
+    );
+    chat
+}
+
+/// Shows a conversation, with these lines open and these whole steps read.
+fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: Value) {
+    let mut page = Page::default();
+    page.open.extend(open.iter().map(|key| key.to_string()));
+    page.lay(chat, Some(status));
+    let parts: HashMap<String, SessionTranscriptPart> =
+        serde_json::from_value(parts).expect("steps as vibestd sends them");
+    page.unread_parts();
+    page.take_parts(|part| parts.get(part));
+    app[&CHATS].pages.insert(pane(), page);
+    show(app, drawn);
+}
+
+/// Claude works: a turn that is over, and one that goes on for a while.
+fn works(app: &mut App) {
+    let messages = json!([
+        given(1, 1, 400, "The retry test fails. Fix it.", person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([
+                step("a1", "command", "pnpm test retry", (390, 5)),
+                says("Fixed: the wait was in **seconds**, not in milliseconds."),
+            ])
+        ),
+        given(
+            2,
+            2,
+            73,
+            "Please also cover a wait of zero.\nIt fails on Linux.",
+            agent(DONE, "Check the retry")
+        ),
+        message(
+            "b",
+            "assistant",
+            2,
+            70,
+            json!([
+                says("I look at what the test does with a wait of zero."),
+                step("b1", "read", "test/retry.test.ts", (60, 0)),
+                step("b2", "search", "setTimeout\\(", (55, 1)),
+                step("b3", "read", "src/retry.ts", (50, 0)),
+                step("b4", "agent", "Look for other waits", (45, 1)),
+                { "type": "data-vibest-session", "data": { "sessionId": WORKS, "environmentId": MACHINE, "title": "Look for other waits" } },
+                running(step("b5", "command", "pnpm test retry --platform linux", (12, 0))),
+            ])
+        ),
+    ]);
+    let mut first = turn(1, 400, Some(380), json!("completed"));
+    first["files"] = json!([{ "path": "src/retry.ts", "added": 1, "removed": 1 }]);
+    first["commands"] = json!({ "total": 1, "failed": 0 });
+    let turns = json!([first, turn(2, 73, None, Value::Null)]);
+    play(app, &chat(messages, turns), AgentStatus::Working, &[], json!({}));
+}
+
+const ANSWER: &str = r#"The wait was in **seconds**, not in milliseconds, so the second try came at once.
+
+## What I changed
+
+1. `wait()` takes milliseconds everywhere now.
+2. The test covers a wait of zero, as [the issue](https://example.com/42) asks. See [src/retry.ts](src/retry.ts:8).
+
+```ts
+export async function retry<T>(run: () => Promise<T>, tries = 3): Promise<T> {
+  for (let at = 1; ; at++) {
+    try { return await run() } catch (error) { if (at === tries) throw error }
+    await wait(2000 * at) // two seconds more each time, which is what the service asks of its callers
+  }
+}
+```
+
+| Case | Before | Now |
+| --- | --- | --- |
+| Wait of zero | failed on Linux | passes |
+| Three tries | 0 s | 6 s |
+
+> The service itself was not touched."#;
+
+fn answered(app: &mut App) {
+    let messages = json!([
+        given(1, 1, 400, "The retry test fails. Fix it.", person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([step("a1", "command", "pnpm test", (390, 5)), says(ANSWER)])
+        ),
+    ]);
+    let mut turn = turn(1, 400, Some(148), json!("completed"));
+    turn["files"] = json!([{ "path": "a", "added": 40, "removed": 6 }, { "path": "b", "added": 8, "removed": 0 }]);
+    turn["commands"] = json!({ "total": 5, "failed": 1 });
+    play(app, &chat(messages, json!([turn])), AgentStatus::Idle, &[], json!({}));
+}
+
+/// What a turn did, with a command and an edit open.
+fn steps(app: &mut App) {
+    let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
+    let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
+    let messages = json!([
+        given(1, 1, 400, "The retry test fails. Fix it.", person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            390,
+            json!([
+                { "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": "a0", "size": 1 } } },
+                says("I run the test first."),
+                test,
+                step("a3", "read", "packages/core/src/retry.ts", (380, 0)),
+                step("a4", "web", "https://example.com/retry", (370, 2)),
+                edit,
+                { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
+                step("a6", "other", "Update the list of tasks", (350, 0)),
+                says("Fixed."),
+            ])
+        ),
+    ]);
+    let whole = |mut step: Value, input: Value, output: &str| {
+        let is_failed = step["state"] == "output-error";
+        step["input"] = input;
+        step[if is_failed { "errorText" } else { "output" }] = json!(output);
+        step
+    };
+    let log = "\x1b[31mFAIL\x1b[0m  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)";
+    let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
+    let parts = json!({
+        "a2": whole(test.clone(), json!({ "command": "pnpm test retry" }), log),
+        "a5": whole(edit.clone(), json!({}), patch),
+    });
+    let turns = json!([turn(1, 400, Some(340), json!("completed"))]);
+    let open = ["turn-1/worked", "a2", "a5"];
+    play(app, &chat(messages, turns), AgentStatus::Idle, &open, parts);
+}
+
+/// Turns that ended badly, and what is no turn.
+fn ended(app: &mut App) {
+    let notice = json!({ "type": "data-vibest-notice", "data": { "kind": "compacted", "text": "The conversation was compacted" } });
+    let messages = json!([
+        given(1, 1, 7400, "Run every check.", person()),
+        message("a", "assistant", 1, 7390, json!([says("I start with the types.")])),
+        given(2, 2, 7000, "Go on.", person()),
+        message(
+            "b",
+            "assistant",
+            2,
+            6990,
+            json!([
+                failed(step("b1", "command", "pnpm check", (6990, 40)), 2, ""),
+                running(step("b2", "command", "pnpm test", (6950, 0))),
+            ])
+        ),
+        message("c", "assistant", 2, 6900, json!([notice])),
+        given(
+            3,
+            3,
+            600,
+            "CI finished on #1420: 2 checks failed.\n- hosted-e2e-linux-1\n- rune",
+            json!({ "type": "vibest" })
+        ),
+        message(
+            "d",
+            "assistant",
+            3,
+            590,
+            json!([says("I look at the two that failed.")])
+        ),
+    ]);
+    let mut failed = turn(1, 7400, Some(7352), json!("failed"));
+    failed["failure"] = json!("API Error: 529 Overloaded. The service is busy; try again in a moment.");
+    let turns = json!([
+        failed,
+        turn(2, 7000, Some(6900), json!("interrupted")),
+        turn(3, 600, Some(580), json!("completed"))
+    ]);
+    let open = ["turn-2/worked", "message-3"];
+    play(app, &chat(messages, turns), AgentStatus::Idle, &open, json!({}));
+}
+
+/// Messages too long to stand in the conversation as they are.
+fn messages(app: &mut App) {
+    let lines = (1..=20).map(|at| format!("{at}. A thing that the page has to do, in a few words."));
+    let lines = lines.collect::<Vec<_>>().join("\n");
+    let report = "Done. The three checks pass on Linux and on macOS, and I looked at every picture.\n\n".repeat(6);
+    let messages = json!([
+        given(1, 1, 400, "Short.", person()),
+        given(2, 1, 300, &lines, person()),
+        given(
+            3,
+            1,
+            200,
+            &report,
+            agent(DONE, "Check every picture of the chat, in light and in dark")
+        ),
+        given(
+            4,
+            1,
+            100,
+            "Seen.",
+            agent("ses_0000000000ffFixtureFixture", "A session that is gone")
+        ),
+    ]);
+    play(app, &chat(messages, json!([])), AgentStatus::Blocked, &[], json!({}));
+}
+
+fn long(app: &mut App) {
+    let turns = 1..=60;
+    let messages = turns.clone().flat_map(|at| {
+        let ask = given(at, at, 6000 - at * 60, &format!("Question {at}"), person());
+        let answer = says(&format!(
+            "Answer {at}, in a line or two that say what there is to know about it."
+        ));
+        let (id, step) = (
+            format!("a{at}"),
+            step(&format!("s{at}"), "command", "pnpm check", (6000 - at * 60, 20)),
+        );
+        [
+            ask,
+            message(&id, "assistant", at, 5990 - at * 60, json!([step, answer])),
+        ]
+    });
+    let messages = messages.collect();
+    let turns = turns.map(|at| turn(at, 6000 - at * 60, Some(5970 - at * 60), json!("completed")));
+    play(app, &chat(messages, turns.collect()), AgentStatus::Idle, &[], json!({}));
+}
+
+/// A request over an empty conversation.
+fn asks(app: &mut App, asked: Value, many: usize, subagent: Option<&str>) {
+    let mut request = json!({ "requestId": "r1", "asked": asked });
+    if let Some(subagent) = subagent {
+        request["subagent"] = json!(subagent);
+    }
+    let request: SessionRequest = serde_json::from_value(request).expect("a request as vibestd sends it");
+    let messages = json!([
+        given(1, 1, 42, "The retry test fails. Fix it.", person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            40,
+            json!([says("I need your word for the next step.")])
+        ),
+    ]);
+    let mut chat = chat(messages, json!([turn(1, 42, None, Value::Null)]));
+    chat.requests = vec![request.clone()];
+    put(app, &pane(), request, many);
+    play(app, &chat, AgentStatus::Blocked, &[], json!({}));
+}
+
+fn permission(kind: &str, title: &str, detail: &str, facts: &[&str]) -> Value {
+    json!({ "type": "permission", "toolName": "Tool", "kind": kind, "title": title, "detail": detail, "facts": facts,
+        "options": [
+            { "optionId": "yes", "label": "Yes", "effect": "allow" },
+            { "optionId": "always", "label": "Yes, and don't ask again for pnpm test commands in this project", "effect": "allow_always" },
+            { "optionId": "no", "label": "No", "effect": "deny" },
+        ] })
+}
+
+fn question(header: &str, question: &str, options: &[(&str, &str)], multiple: bool) -> Value {
+    let options = options
+        .iter()
+        .map(|(label, description)| json!({ "label": label, "description": description }));
+    json!({ "header": header, "question": question, "options": options.collect::<Value>(), "multiple": multiple })
+}
+
+const PLAN: &str = "# Wait in milliseconds\n\nThe wait is given in seconds in one place and in milliseconds in the others.\n\n1. Change `wait()` to milliseconds.\n2. Change its two callers.\n3. Cover a wait of zero.\n\n```ts\nawait wait(2000)\n```\n";
+
+/// The conversation of the fixture's session, as the store reads it.
+fn example(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let pane = session_tab_key(MACHINE, EXAMPLE);
+    let (width, height) = cx.window_size();
+    let page = view(app, cx, &pane, (width, height));
+    let read = pill("Read", false).on_press(move |app: &mut App| app[&STORE].show_chat(&pane));
+    let read = col().absolute(EDGE, EDGE).child(read.build(&cx.kit()).key("chat-read"));
+    el().size(width, height).child(page).child(read)
+}
+
+pub const STORIES: &[Story] = &[
+    ("chat", |app| show(app, example)),
+    ("chat-works", works),
+    ("chat-answered", answered),
+    ("chat-steps", steps),
+    ("chat-ended", ended),
+    ("chat-messages", messages),
+    ("chat-long", long),
+    ("chat-asks-command", |app| {
+        let detail = "pnpm test retry --platform linux && \\\n  pnpm check";
+        let facts = ["Runs in /home/me/shop", "Also allows reading outside the project"];
+        asks(
+            app,
+            permission("command", "Run the retry test on Linux", detail, &facts),
+            3,
+            Some("Explore"),
+        );
+    }),
+    ("chat-asks-edit", |app| {
+        let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
+        asks(app, permission("edit", "Edit src/retry.ts", patch, &[]), 1, None);
+    }),
+    ("chat-asks-question", |app| {
+        let wait = question(
+            "Wait",
+            "How long should the client wait before it tries again?",
+            &[
+                ("Two seconds", "What the service asks of its callers"),
+                (
+                    "As long as the answer says",
+                    "Reads the Retry-After header; two seconds without one",
+                ),
+            ],
+            false,
+        );
+        let where_ = question(
+            "Where",
+            "Which calls try again?",
+            &[("Reads", ""), ("Writes", "")],
+            true,
+        );
+        asks(app, json!({ "type": "question", "questions": [wait, where_] }), 1, None);
+    }),
+    ("chat-asks-plan", |app| {
+        let options = json!([
+            { "optionId": "edits", "label": "Yes, and accept edits", "effect": "allow_always" },
+            { "optionId": "yes", "label": "Yes, and ask before each edit", "effect": "allow" },
+            { "optionId": "no", "label": "No, keep planning", "effect": "deny" },
+        ]);
+        let facts = ["Also allows: run the tests"];
+        asks(
+            app,
+            json!({ "type": "plan", "plan": PLAN, "facts": facts, "options": options }),
+            1,
+            None,
+        );
+    }),
+];

@@ -1,0 +1,30 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-asks-question",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-request-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 0.4,
+      "type": "type",
+      "text": "1"
+    },
+    {
+      "t": 0.7,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 1,
+      "type": "type",
+      "text": "2"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Question 2 of 2\"))",
+    "any(.elements[]; .key == \"chat-next-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\" and (.disabled | not))"
+  ]
+}
