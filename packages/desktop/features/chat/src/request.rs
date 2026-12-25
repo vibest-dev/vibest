@@ -455,7 +455,7 @@ impl Drawn<'_> {
     }
 
     fn title(&self, title: &str) -> El {
-        text(title).font(BODY_MEDIUM).color(self.p.foreground).wrap()
+        text(title).font(BODY_MEDIUM).color(self.p.foreground).wrap_anywhere()
     }
 
     /// A path from the session's folder on, as the steps say it.
@@ -528,7 +528,7 @@ impl Drawn<'_> {
     fn facts(&self, facts: &[String]) -> Option<El> {
         let lines = facts
             .iter()
-            .map(|fact| text(fact.as_str()).font(META).color(self.p.dim).wrap());
+            .map(|fact| text(fact.as_str()).font(META).color(self.p.dim).wrap_anywhere());
         (!facts.is_empty()).then(|| col().w_full().children(lines))
     }
 
