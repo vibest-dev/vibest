@@ -76,7 +76,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         <StatusPill tone={look.tone}>{look.text}</StatusPill>
         {environment.status === "connected" || environment.why === undefined || environment.why === look.text ? null : (
           <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
-            {environment.why}
+            <Coded>{environment.why}</Coded>
           </Txt>
         )}
         {seen === null ? null : (

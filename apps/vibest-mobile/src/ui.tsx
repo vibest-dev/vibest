@@ -296,7 +296,7 @@ export function Callout({
       <Icon color={colors.text} name={icon} size={20} />
       <View style={styles.fill}>
         <Txt kind="subhead" style={styles.strong}>
-          {title}
+          <Coded>{title}</Coded>
         </Txt>
         {text === undefined || text === "" ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
