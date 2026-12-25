@@ -14,6 +14,7 @@ use vibest_ui::style::{BAR_HEIGHT, BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
+use crate::tabs::SHORT_BAR;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
@@ -82,10 +83,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     let mut parts = vec![];
     for (project, area) in layout.shown() {
         let Some(group) = store.group_of(project) else { continue };
+        let (x, y, wide, tall) = place_in((width, height), area);
         let is_first = area.x == 0.0 && area.y == 0.0;
         let line = first.take_if(|_| is_first).unwrap_or_else(bar);
         let line = match layout.is_split() {
-            true => line.child(name(app, group, &layout, &k)),
+            true => line.child(name(app, group, &layout, wide >= SHORT_BAR, &k)),
             false => line,
         };
         // The button that shows the panel stands there, in the window.
@@ -97,11 +99,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             .into_iter()
             .flatten();
         let ends = ends.chain(toggle).collect();
-        let (x, y, wide, tall) = place_in((width, height), area);
         let contents = col()
             .w_full()
             .h_full()
-            .child(tabs::view(app, cx, group, line, ends))
+            .child(tabs::view(app, cx, group, line, wide, ends))
             .child(contents(app, cx, group, inside((wide, tall))));
         let used = project.to_string();
         let whole = frame(contents).absolute(x, y).size(wide, tall).on_any_press(
@@ -167,7 +168,7 @@ fn contents(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, room: (f32, f32))
 }
 
 /// The project over its tabs, by which it is moved.
-fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> El {
+fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, in_words: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let is_used = layout.focused() == group.key;
@@ -190,14 +191,14 @@ fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(tile)
-        .child(
+        .children(in_words.then(|| {
             text(group.label.as_str())
                 .font(BODY)
                 .color(tone)
                 .truncate()
                 .shrink()
-                .min_w(0.0),
-        );
+                .min_w(0.0)
+        }));
     match layout.zoomed() {
         Some(_) => name,
         None => {
