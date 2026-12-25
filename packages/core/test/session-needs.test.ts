@@ -127,9 +127,11 @@ describe("what a session needs from the user", () => {
         yield* typed(LEAD, 10)
         yield* finish(LEAD, 20, "waiting for the helper")
         yield* sessions.startOwnTurn(LEAD, 30)
+        yield* finish(LEAD, 35, "", true)
         assert.strictEqual(yield* needs(LEAD), "look")
         yield* sessions.markSeen(LEAD)
-        yield* finish(LEAD, 40, "the last word", true)
+        yield* sessions.startOwnTurn(LEAD, 40)
+        yield* finish(LEAD, 45, "the last word", true)
         assert.strictEqual(yield* needs(LEAD), "look")
 
         yield* sessions.startOwnTurn(HELPER, 50)
