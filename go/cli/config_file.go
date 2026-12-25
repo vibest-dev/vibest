@@ -137,7 +137,7 @@ func savedDefaults(home string) fileDefaults {
 			value, _ = number.Float64()
 		}
 		if one, err := json.Marshal(sock.NewObject().Set(key, value)); err == nil {
-			_ = json.Unmarshal(one, &defaults.ConfigDefaults)
+			_ = api.Decode(one, &defaults.ConfigDefaults)
 		}
 	}
 	return defaults

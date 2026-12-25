@@ -34,24 +34,6 @@ func FormatMegabytes(bytes uint64) string {
 	return strconv.FormatFloat(float64(bytes)/1_000_000.0, 'f', 1, 64) + " MB"
 }
 
-func SHA256Bytes(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
-func SHA256File(path string) (string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return "", ioError(err)
-	}
-	defer file.Close()
-	hasher := sha256.New()
-	if _, err := io.CopyBuffer(hasher, file, make([]byte, 32*1024)); err != nil {
-		return "", ioError(err)
-	}
-	return hex.EncodeToString(hasher.Sum(nil)), nil
-}
-
 func ParseChecksums(content string) ([]ChecksumEntry, error) {
 	var entries []ChecksumEntry
 	for _, raw := range strings.Split(content, "\n") {

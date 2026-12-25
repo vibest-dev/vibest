@@ -150,7 +150,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let shown = beside(diff, list, "changes-list-edge", changes.list_width, |app| {
         &mut app[&CHANGES].list_width
     });
-    page.child(shown).child(foot.children(commit::bar(changes, &k, &p)))
+    page.child(shown).child(foot.children(commit::bar(app, &k, &p)))
 }
 
 /// Whether the files are beside the diff. They cannot be hidden while none of them is open.

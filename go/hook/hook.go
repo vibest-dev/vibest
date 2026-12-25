@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -63,22 +62,12 @@ func buildHeaders(env hookEnv, headerLines []string) sock.Headers {
 		if !found {
 			continue
 		}
-		key := asciiLower(strings.TrimSpace(name))
+		key := sock.LowerASCII(strings.TrimSpace(name))
 		if key != "" {
 			headers.Set(key, strings.TrimSpace(value))
 		}
 	}
 	return headers
-}
-
-func asciiLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
 }
 
 func postOnce(socketPath, route string, headers sock.Headers, body []byte, timeout time.Duration) attempt {
@@ -90,7 +79,7 @@ func postOnce(socketPath, route string, headers sock.Headers, body []byte, timeo
 		status := strconv.Itoa(response.Status)
 		result := failed(response.Status == 503,
 			"vibest harness hook failed (HTTP "+status+")",
-			"http="+status+": "+lossyUTF8(response.Body))
+			"http="+status+": "+sock.LossyUTF8(response.Body))
 		result.final = response.Status < 500
 		return result
 	}
@@ -172,51 +161,6 @@ func logfmtValue(value string) string {
 	}
 	quoted.WriteByte('"')
 	return quoted.String()
-}
-
-func lossyUTF8(data []byte) string {
-	var out strings.Builder
-	for len(data) > 0 {
-		r, size := utf8.DecodeRune(data)
-		if r != utf8.RuneError || size > 1 {
-			out.Write(data[:size])
-			data = data[size:]
-			continue
-		}
-		out.WriteRune(utf8.RuneError)
-		data = data[invalidPrefixLen(data):]
-	}
-	return out.String()
-}
-
-func invalidPrefixLen(data []byte) int {
-	lead := data[0]
-	need := 0
-	low, high := byte(0x80), byte(0xBF)
-	switch {
-	case lead >= 0xC2 && lead <= 0xDF:
-		need = 1
-	case lead == 0xE0:
-		need, low = 2, 0xA0
-	case lead == 0xED:
-		need, high = 2, 0x9F
-	case lead >= 0xE1 && lead <= 0xEF:
-		need = 2
-	case lead == 0xF0:
-		need, low = 3, 0x90
-	case lead == 0xF4:
-		need, high = 3, 0x8F
-	case lead >= 0xF1 && lead <= 0xF3:
-		need = 3
-	default:
-		return 1
-	}
-	n := 1
-	for n <= need && n < len(data) && data[n] >= low && data[n] <= high {
-		n++
-		low, high = 0x80, 0xBF
-	}
-	return n
 }
 
 func runRoute(route string, headerLines []string, env hookEnv, body []byte, stdout, stderr io.Writer) int {
