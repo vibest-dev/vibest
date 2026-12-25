@@ -1,6 +1,8 @@
 //! Sessions: lists, a session's screen, last reply and transcript, and messages to it.
 
-use super::{Client, Error, Target, encode, knows};
+use hyper::Method;
+
+use super::{Client, Error, Target, encode, json_body, knows};
 use crate::PART_KINDS;
 use crate::types::*;
 
@@ -55,6 +57,26 @@ impl Client {
             }
         }
         serde_json::from_value(answer).map_err(Error::Decode)
+    }
+
+    /// `experimental.session.request.list`: what the agent asks now, the oldest first.
+    pub async fn session_request_list(&self, target: &Target, session_id: &str) -> Result<SessionRequests, Error> {
+        let path = format!("/api/experimental/session/{}/request", encode(session_id));
+        self.get(path, target).await
+    }
+
+    /// `experimental.session.request.reply`: refused as `RequestNotOpen` when its terminal was faster.
+    pub async fn session_request_reply(
+        &self,
+        target: &Target,
+        session_id: &str,
+        request_id: &str,
+        answer: &SessionRequestAnswer,
+    ) -> Result<(), Error> {
+        let (session_id, request_id) = (encode(session_id), encode(request_id));
+        let path = format!("/api/experimental/session/{session_id}/request/{request_id}/reply");
+        self.send(Method::POST, path, target, Some(json_body(answer)?)).await?;
+        Ok(())
     }
 
     /// Starts a session of the target's project in a terminal, or opens one again there.

@@ -13,6 +13,7 @@ pub mod attention;
 pub mod automations;
 pub mod branch;
 pub mod changes;
+pub mod chat;
 pub mod comments;
 pub mod confirm_text;
 mod cron_text;
