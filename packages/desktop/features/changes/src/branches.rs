@@ -77,16 +77,24 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             None => item,
         });
     }
-    // A branch with a worktree has an agent there, or is the person's own.
-    let shown = changes.page.read().and_then(|read| read.branch.reference.as_ref());
-    if let Some(branch) = shown {
-        let task = branch_task(branch);
+    if let Some(branch) = without_worktree(changes) {
+        let started = branch.to_string();
         let start = MenuItem::new(format!("Start an agent on {branch}…")).key("changes-start-agent");
         let start = start.icon(&icons::PLUS);
         menu = menu
             .separator()
-            .item(start.on_select(move |app: &mut App| app[&STORE].open_start_with(task.clone(), None)));
+            .item(start.on_select(move |app: &mut App| start_agent(app, &started)));
     }
     menu.open_state(&changes.branches, |app: &mut App| &mut app[&CHANGES].branches)
         .build_overlay(&cx.kit(), over);
+}
+
+/// The branch on screen, if it has no worktree. One with a worktree has an agent there, or is the person's own.
+pub(crate) fn without_worktree(changes: &Changes) -> Option<&str> {
+    changes.page.read()?.branch.reference.as_deref()
+}
+
+/// Opens the start page for an agent on this branch.
+pub(crate) fn start_agent(app: &mut App, branch: &str) {
+    app[&STORE].open_start_with(branch.into(), branch_task(branch), None);
 }

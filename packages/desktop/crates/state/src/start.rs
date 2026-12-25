@@ -65,11 +65,13 @@ pub fn with_task(draft: &str, before: Option<&str>, task: &str) -> String {
     }
 }
 
-/// Whether a text still names the issue it was begun for.
-pub fn names_issue(text: &str, issue: &IssueInfo) -> bool {
-    let name = format!("I-{}", issue.number);
-    text.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '-')
-        .any(|word| word == name)
+/// Whether a text still says what it was begun for: I-12, #12 or a branch.
+pub fn names(text: &str, what: &str) -> bool {
+    let goes_on = |letter: Option<char>| letter.is_some_and(|letter| letter.is_ascii_alphanumeric() || letter == '-');
+    text.match_indices(what).any(|(at, found)| {
+        let (before, after) = (&text[..at], &text[at + found.len()..]);
+        !goes_on(before.chars().next_back()) && !goes_on(after.chars().next())
+    })
 }
 
 /// The key that starts the nth usable row: 1 to 9, then none.
@@ -118,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_that_became_another_one_is_not_for_the_issue_any_more() {
+    fn a_text_that_became_another_one_is_not_what_it_was_begun_for_any_more() {
         let issue = json!({
             "issueId": "iss_000000000001FixtureFixture",
             "projectId": "prj_00000000000bFixtureFixture",
@@ -131,8 +133,11 @@ mod tests {
             "updatedAt": 1,
         });
         let issue: IssueInfo = serde_json::from_value(issue).unwrap();
-        assert!(names_issue(&format!("Hurry.\n\n{}", issue_task(&issue)), &issue));
-        assert!(names_issue("处理I-1的问题", &issue));
-        assert!(!names_issue("Fix the typo, not I-12", &issue));
+        assert!(names(&format!("Hurry.\n\n{}", issue_task(&issue)), "I-1"));
+        assert!(names("处理I-1的问题", "I-1"));
+        assert!(!names("Fix the typo, not I-12", "I-1"));
+        assert!(names(&pull_task(31, "Count the discounts", "fix/cart"), "#31"));
+        assert!(names(&branch_task("fix/cart"), "fix/cart"));
+        assert!(!names("Work on the branch fix/cart-2", "fix/cart"));
     }
 }

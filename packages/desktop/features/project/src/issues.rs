@@ -457,9 +457,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let rename = MenuItem::new("Rename").key("rename").icon(&icons::SQUARE_PEN);
             let started = issue.clone();
             let start = MenuItem::new("Start an agent…").key("start-agent").icon(&icons::PLUS);
-            let start = start.on_select(move |app: &mut App| {
-                app[&STORE].open_start_with(issue_task(&started), Some(&started));
-            });
+            let start = start.on_select(move |app: &mut App| start_agent(app, &started));
             Menu::new("issue-menu")
                 .at(*x, *y)
                 .item(start)
@@ -470,6 +468,12 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     menu.open_state(&issues.menu, |app: &mut App| &mut app[&ISSUES].menu)
         .build_overlay(&k, over);
+}
+
+/// Opens the start page for an agent on this issue.
+pub(crate) fn start_agent(app: &mut App, issue: &IssueInfo) {
+    let name = format!("I-{} {}", issue.number, *issue.title);
+    app[&STORE].open_start_with(name, issue_task(issue), Some(issue));
 }
 
 fn statuses(issue: &IssueInfo, p: &Palette) -> Vec<MenuItem> {

@@ -25,7 +25,7 @@ use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
 use vibest_ui::icons;
 use vibest_ui::messages::{done, failed};
-use vibest_ui::parts::{icon_button, themed};
+use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
 
@@ -113,12 +113,21 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let rows = list::rows(changes);
     if rows.is_empty() {
         let note = text(note(app)).font(BODY).color(p.dim).wrap().w_full();
+        let start = branches::without_worktree(changes).map(|branch| {
+            let branch = branch.to_string();
+            let start = pill("Start an agent", false);
+            let start = start.on_press(move |app: &mut App| branches::start_agent(app, &branch));
+            start.build(&k).key("changes-none-start")
+        });
         let note = col()
             .key("changes-none")
             .grow(1.0)
+            .items_start()
             .px(EDGE + INLINE_GAP)
             .py(NOTE_INSET_Y)
-            .child(note.key("changes-note"));
+            .gap(INLINE_GAP)
+            .child(note.key("changes-note"))
+            .children(start);
         return page.child(note).children(comments::bar(app, &k, &p));
     }
     page.child(list::view(rows, &k))

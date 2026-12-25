@@ -31,6 +31,7 @@ use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
@@ -125,7 +126,7 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
 }
 
 #[tokio::test]
-async fn an_agent_started_on_an_issue_is_linked_to_it() {
+async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_of_the_issue() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project("h/cards".into()));
@@ -137,8 +138,10 @@ async fn an_agent_started_on_an_issue_is_linked_to_it() {
     let issue = store.project().unwrap().issues[0].clone();
     let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
     vibestd.data().answers.insert(change.clone(), json!(issue));
+    // The new session is one that is listed already.
+    let started = store.group().unwrap().tops[1].id().to_string();
     let launched = json!({
-        "sessionId": "ses_000000000099FixtureFixture",
+        "sessionId": started,
         "projectId": issue.project_id,
         "runtime": "hc",
         "terminal": { "address": "t99" },
@@ -149,18 +152,19 @@ async fn an_agent_started_on_an_issue_is_linked_to_it() {
         .data()
         .answers
         .insert("POST /api/session/launch".into(), launched);
-    store.open_start_with("Work on it".into(), Some(&issue));
+    store.open_start_with("I-1 Cut the film".into(), "Work on it".into(), Some(&issue));
     let task = store.take_task().unwrap();
     assert_eq!(task.words, "Work on it");
     let on = store.start().unwrap().environment_id.clone();
-    let started = store.launch("h/cards", &on, "pi", "Work on it", task.issue);
+    let job = store.launch("h/cards", &on, "pi", "Work on it", Some(task));
     until(&woken, || {
         store.poll();
         !vibestd.asked(&change).is_empty()
     })
     .await;
-    assert!(started.is_some());
-    let session = json!({ "environmentId": on, "sessionId": "ses_000000000099FixtureFixture" });
+    assert!(job.is_some());
+    assert_eq!(store.tab().map(TabEntry::label), Some("I-1 Cut the film"));
+    let session = json!({ "environmentId": on, "sessionId": started });
     assert_eq!(
         vibestd.asked(&change)[0].body,
         Some(json!({ "addSessions": [session] }))

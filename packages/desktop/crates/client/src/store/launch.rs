@@ -28,11 +28,15 @@ pub(super) struct Start {
     starting: Option<String>,
     /// What to put into the box, until the page has it.
     task: Option<Task>,
+    /// The name of the tab it gives way to, when that is not its session's title.
+    name: Option<String>,
 }
 
 /// What a start page begins with.
 #[derive(Clone)]
 pub struct Task {
+    /// What it is about, I-12, #12 or a branch, and its title: the name of the tab.
+    pub name: String,
     pub words: String,
     /// The issue it is about, and where that is. The session is linked to it.
     pub issue: Option<(Target, IssueInfo)>,
@@ -67,6 +71,7 @@ impl Start {
             open: true,
             starting: None,
             task: None,
+            name: None,
         }
     }
 }
@@ -135,7 +140,7 @@ impl Store {
     }
 
     /// Opens the start page of the project on screen with a task in its box: for an issue, a pull request or a branch.
-    pub fn open_start_with(&mut self, words: String, issue: Option<&IssueInfo>) {
+    pub fn open_start_with(&mut self, name: String, words: String, issue: Option<&IssueInfo>) {
         let Some((group, data)) = self.group().zip(self.project()) else {
             return;
         };
@@ -143,7 +148,7 @@ impl Store {
         let issue = issue.map(|issue| (issues::target(data), issue.clone()));
         self.open_start(&project, Some(&on));
         if let Some(start) = &mut self.start {
-            start.task = Some(Task { words, issue });
+            start.task = Some(Task { name, words, issue });
         }
     }
 
@@ -186,25 +191,30 @@ impl Store {
         }
     }
 
-    /// Starts a session of a project, linked to an issue if one is given, and answers why it could not. Its tab shows once
-    /// vibestd lists it, unless the person went on to something else. The session starts also when nobody waits for the
-    /// answer.
+    /// Starts a session of a project, linked to the issue of the task it begins with, and answers why it could not. Its
+    /// tab shows once vibestd lists it, with the task's name, unless the person went on to something else. The session
+    /// starts also when nobody waits for the answer.
     pub fn launch(
         &mut self,
         project: &str,
         environment_id: &str,
         harness: &str,
         prompt: &str,
-        issue: Option<(Target, IssueInfo)>,
+        task: Option<Task>,
     ) -> Option<Job<Result<(), Error>>> {
         let on = environment_id.to_string();
-        self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
+        let (name, issue) = task.map(|task| (task.name, task.issue)).unzip();
+        let job = self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
             let launched = answer?;
-            if let Some((target, issue)) = issue {
+            if let Some((target, issue)) = issue.flatten() {
                 store.link_issue(target, &issue, &on, &launched.session_id);
             }
             Ok(())
-        })
+        })?;
+        if let Some(start) = &mut self.start {
+            start.name = name;
+        }
+        Some(job)
     }
 
     fn launch_then<A: Send + 'static>(
@@ -332,8 +342,13 @@ impl Store {
         let session = session.map(|session| (session.environment_id().to_string(), session.id().to_string()));
         if let Some((environment_id, session_id)) = session {
             let key = session_tab_key(&environment_id, &session_id);
-            self.events.push(Event::TerminalOpened(key));
+            let named = self.start.as_ref();
+            let named = named.and_then(|start| Some((start.request.key.clone(), start.name.clone()?)));
+            self.events.push(Event::TerminalOpened(key.clone()));
             self.open_session(&environment_id, &session_id);
+            if let Some((project, name)) = named {
+                self.rename_tab(&project, &key, Some(name));
+            }
         }
     }
 }
