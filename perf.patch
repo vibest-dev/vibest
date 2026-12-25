@@ -1,3 +1,58 @@
+diff --git a/packages/desktop/apps/desktop/src/lib.rs b/packages/desktop/apps/desktop/src/lib.rs
+index c9ff92690..2c9bf1384 100644
+--- a/packages/desktop/apps/desktop/src/lib.rs
++++ b/packages/desktop/apps/desktop/src/lib.rs
+@@ -19,7 +19,7 @@ use vibest_feature_hub as hub;
+ use vibest_feature_settings as settings;
+ use vibest_feature_terminal as terminal;
+ use vibest_kernel::{App, Builder};
+-use vibest_ui::{look, stories};
++use vibest_ui::{look, stories, tile};
+ 
+ const TITLEBAR: f32 = 52.0;
+ const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
+@@ -33,8 +33,9 @@ const PARTS: &[fn(&mut Builder)] = &[
+     vibest_feature_files::register,
+     vibest_feature_pulls::register,
+     vibest_feature_panes::register,
+-    vibest_feature_chat::register,
+     shell::register,
++    // After the shell takes what is new, so that a conversation has it in the same frame.
++    vibest_feature_chat::register,
+     finder::register,
+     hub::register,
+     settings::register,
+@@ -87,7 +88,9 @@ pub fn run() {
+         .tab_visits_controls(true)
+         .on_ime(terminal::on_ime)
+         .on_focus(shell::on_focus)
+-        .settle_ready(Duration::from_secs(5), terminal::panes::ready)
++        .settle_ready(Duration::from_secs(5), |app| {
++            terminal::panes::ready(app) && tile::ready(app)
++        })
+         .keep_running();
+     menu_bar::attach(window.handle());
+     window.run();
+diff --git a/packages/desktop/crates/ui/src/lib.rs b/packages/desktop/crates/ui/src/lib.rs
+index 13cb49193..d2ed9e81d 100644
+--- a/packages/desktop/crates/ui/src/lib.rs
++++ b/packages/desktop/crates/ui/src/lib.rs
+@@ -37,12 +37,13 @@ pub fn register(app: &mut Builder) {
+         .slot(&stories::SHOWN)
+         .slot(&tile::PICTURES)
+         .slot(&picture::OPEN)
+-        .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))
++        .on_start(|app, waker| app[&tile::PICTURES].read = Some(rune::ImageCache::new(waker)))
+         .layer(Layer::Dialog, picture::draw)
+         .layer(Layer::Dialog, choose::draw)
+         .layer(Layer::Dialog, dialog::draw)
+         .layer(Layer::Message, messages::draw)
+         .on_poll(messages::poll)
+         .on_poll(feedback::poll)
+-        .on_poll(picture::poll);
++        .on_poll(picture::poll)
++        .on_poll(tile::poll);
+ }
 diff --git a/packages/desktop/crates/ui/src/parts.rs b/packages/desktop/crates/ui/src/parts.rs
 index 747489881..ed994b192 100644
 --- a/packages/desktop/crates/ui/src/parts.rs
@@ -10,6 +65,88 @@ index 747489881..ed994b192 100644
 +            .a11y_hidden()
      };
      el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
+ }
+diff --git a/packages/desktop/crates/ui/src/tile.rs b/packages/desktop/crates/ui/src/tile.rs
+index 215aad4a3..21958d5b5 100644
+--- a/packages/desktop/crates/ui/src/tile.rs
++++ b/packages/desktop/crates/ui/src/tile.rs
+@@ -3,10 +3,11 @@
+ //!
+ //! The card of an app icon, and a project's.
+ 
++use std::cell::RefCell;
+ use std::path::Path;
+ use std::sync::Arc;
+ 
+-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, el, row, text};
++use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, el, row, text};
+ use vibest_kernel::{App, Slot};
+ use vibest_state::mark::project_mark;
+ 
+@@ -16,12 +17,37 @@ const LETTERS: f32 = 0.46;
+ /// Pixels of a picture for each point: as many as the finest screen has.
+ const SCALE: f32 = 2.0;
+ 
+-/// The pictures that were read. There are none before the window opens.
+-pub(crate) static PICTURES: Slot<Option<ImageCache>> = Slot::new();
++pub(crate) static PICTURES: Slot<Pictures> = Slot::new();
+ 
+-/// The picture in these bytes of a file. It is read beside the window, which draws it when it is there.
++#[derive(Default)]
++pub(crate) struct Pictures {
++    /// The pictures that were read. There are none before the window opens.
++    pub read: Option<ImageCache>,
++    /// Those of files that are not decoded yet.
++    decoding: RefCell<Vec<Image>>,
++}
++
++/// The picture in these bytes of a file. It is decoded beside the window, which draws it when it is there.
+ pub fn picture(app: &App, bytes: Arc<[u8]>) -> Option<Image> {
+-    Some(app[&PICTURES].as_ref()?.load(bytes))
++    let pictures = &app[&PICTURES];
++    let image = pictures.read.as_ref()?.load(bytes);
++    if !image.is_ready() {
++        pictures.decoding.borrow_mut().push(image.clone());
++    }
++    Some(image)
++}
++
++/// Whether a picture is there now that was not: it has a size only from then on, so the window lays it out anew.
++pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
++    let mut decoding = app[&PICTURES].decoding.borrow_mut();
++    let before = decoding.len();
++    decoding.retain(|image| !image.is_ready());
++    decoding.len() < before
++}
++
++/// Whether every picture is there, for `App::settle_ready`.
++pub fn ready(app: &App) -> bool {
++    app[&PICTURES].decoding.borrow().is_empty()
+ }
+ 
+ /// An app icon without what is on it.
+@@ -38,7 +64,7 @@ pub(crate) fn card(fill: Color, size: f32) -> El {
+ /// also once the person `chose` a colour.
+ pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32) -> El {
+     let favicon = favicon.filter(|_| chose.is_none());
+-    let Some((picture, pictures)) = favicon.zip(app[&PICTURES].as_ref()) else {
++    let Some((picture, pictures)) = favicon.zip(app[&PICTURES].read.as_ref()) else {
+         let mark = project_mark(name);
+         let fill = rune::hex(chose.unwrap_or(mark.color)).unwrap_or(Color::BLACK);
+         let font = TextStyle::new(size * LETTERS, 600.0).lh(size);
+diff --git a/packages/desktop/features/chat/scripts/shows-pictures.json b/packages/desktop/features/chat/scripts/shows-pictures.json
+index 470afa6a7..0f7e3ef02 100644
+--- a/packages/desktop/features/chat/scripts/shows-pictures.json
++++ b/packages/desktop/features/chat/scripts/shows-pictures.json
+@@ -213,5 +213,8 @@
+       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+     }
+   ],
+-  "expect": ["any(.elements[]; .key == \"chat-picture-c41:9\")", "any(.elements[]; .key == \"chat-file-c41:3\")"]
++  "expect": [
++    "[.elements[] | select(.path | endswith(\"/chat-picture-c41:1/#0\") or endswith(\"/chat-picture-c41:2/#0\") or endswith(\"/chat-picture-c41:9/#0\")) | .rect[2] > 0] == [true, true, true]",
++    "any(.elements[]; .key == \"chat-file-c41:3\")"
++  ]
  }
 diff --git a/packages/desktop/features/chat/scripts/switched.json b/packages/desktop/features/chat/scripts/switched.json
 index 595b56a65..0d0490559 100644
