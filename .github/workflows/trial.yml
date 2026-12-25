@@ -1,10 +1,11 @@
 name: Trial builds
 
 # Only on trial/chat-everywhere, which is never merged: everything a person needs to try the chat on every agent and on
-# the phone. No secret is used and nothing is signed with a real identity. desktop-app.yml builds Vibest.app beside this.
+# the phone. No secret is used and nothing is signed with a real identity. Macs are scarce: what needs one is built only
+# when the same commit is pushed to trial/handover, and desktop-app.yml builds Vibest.app there too.
 on:
   push:
-    branches: [trial/chat-everywhere]
+    branches: [trial/chat-everywhere, trial/handover]
 
 permissions:
   contents: read
@@ -21,9 +22,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: linux-x64, runner: ubuntu-latest }
-          - { target: darwin-arm64, runner: macos-26 }
+        include: >-
+          ${{ fromJSON(github.ref_name == 'trial/handover'
+          && '[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"darwin-arm64","runner":"macos-26"}]'
+          || '[{"target":"linux-x64","runner":"ubuntu-latest"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -48,6 +50,7 @@ jobs:
   # not signed, so somebody with an Apple ID has to sign it before the phone takes it.
   iphone:
     name: iPhone app
+    if: github.ref_name == 'trial/handover'
     runs-on: macos-26-intel
     timeout-minutes: 90
     defaults:
