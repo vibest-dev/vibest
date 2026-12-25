@@ -8,6 +8,7 @@
 mod card;
 mod filter;
 mod list;
+mod next;
 mod page;
 
 use rune::{Cx, El, TextEdit, Transition, Tx, col, text};

@@ -135,12 +135,3 @@ export const DeclarationsResult = Schema.Struct({
 }).annotate({ identifier: "CodeModeDeclarationsResult" })
 
 export type DeclarationsResult = typeof DeclarationsResult.Type
-
-export class Unavailable extends GuidedError<Unavailable>()(
-  "CodeModeUnavailable",
-  {
-    message: Schema.String,
-  },
-  503,
-  () => ({ action: "Retry once CodeMode is ready (`vibest doctor` shows why it is not); nothing ran." }),
-) {}
