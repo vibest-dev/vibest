@@ -52,6 +52,7 @@ const decide = (
   if (!starts.has(sid + kind)) {
     starts.add(sid + kind)
     add({ phase, kind: "start-text", who, harness: kind, bytes: bytes(system), toolBytes: bytes(toolsText) })
+    void fs.writeFile(path.join(out, "tools-" + who + "-" + kind + ".txt"), toolsText)
     void fs.writeFile(path.join(out, "system-" + who + "-" + kind + ".txt"), system)
   }
   const ran = running.get(sid)
@@ -594,6 +595,74 @@ try {
       },
       { say: "Checked." },
     )
+  })
+
+  await part("9b mistakes and memory", async () => {
+    await main(
+      "mistakes",
+      {
+        sh: [
+          "vibest issue get I-1",
+          "vibest result ses_d5",
+          "vibest send ses_0000000000ffeAAAAAAAAAAAAAA -- 'hello'",
+          "vibest ls --json",
+          "vibest issue show 1",
+          () => "vibest archive " + id("A") + " " + id("B"),
+        ],
+      },
+      {
+        sh: [
+          () => "vibest result " + id("A"),
+          () => "vibest api experimental.session.log --session-id " + id("A"),
+          () => "vibest api experimental.session.transcript --session-id " + id("A"),
+          "vibest api --search 'messages of a session'",
+        ],
+      },
+      { say: "Looked." },
+    )
+  })
+
+  await part("9c a helper dies", async () => {
+    const pid = rows<any>(w, "SELECT pid FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1", id("B"))[0].pid
+    when("B", "DIE NOW", { sh: ["sleep 20"] }, { say: "Survived." })
+    await main("die", { sh: [send("B", "DIE NOW")] }, { say: "Sent." })
+    await seen("B", "DIE NOW")
+    await Bun.sleep(1500)
+    process.kill(pid, "SIGKILL")
+    await seen("M", "exited", 60_000)
+    await quiet("M")
+    when("B", "COME BACK", { say: "Back." })
+    await main("come back", { sh: ["vibest ls", send("B", "COME BACK")] }, { say: "Sent." })
+    await seen("B", "COME BACK")
+    await quiet("B")
+  })
+
+  await part("9d only vibestd restarts", async () => {
+    when("F", "WORK ON", { sh: ["sleep 20"] }, { sh: [send("M", "Worked through the restart.")] }, { say: "Done." })
+    await main("work on", { sh: [send("F", "WORK ON the docs.")] }, { say: "Sent." })
+    await seen("F", "WORK ON")
+    await main(
+      "archive too early",
+      { sh: [() => "vibest send " + id("F") + " -- 'LATER ONE' && vibest archive " + id("F")] },
+      { say: "Refused." },
+    )
+    when(
+      "M",
+      "GO while down",
+      { sh: ["sleep 6; vibest ls", send("A", "SENT WHILE DOWN")] },
+      { sh: ["vibest ls"] },
+      { say: "Looked." },
+    )
+    await w.run(w.repository, ["vibest", "send", id("M"), "--", "GO while down"])
+    await seen("M", "GO while down")
+    await Bun.sleep(1500)
+    await person("stop", ["server", "stop"])
+    await seen("A", "SENT WHILE DOWN")
+    await seen("M", "Worked through the restart.")
+    await seen("F", "LATER ONE")
+    await quiet("F")
+    await quiet("M")
+    await person("ls", ["ls"])
   })
 
   await part("10 restart in the middle", async () => {
