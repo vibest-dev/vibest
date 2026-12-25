@@ -30,6 +30,7 @@ export interface Files {
   readonly type: "files"
   readonly id: string
   readonly mine: boolean
+  readonly sent: boolean
   readonly files: readonly Attached[]
 }
 
@@ -42,12 +43,14 @@ export interface Step {
   readonly size: number
   readonly state: StepState
   readonly kind: Schema.ToolKind
+  readonly own: boolean
   readonly title: string
   readonly startedAt: number | null
   readonly endedAt: number | null
   readonly exitCode: number | null
   readonly added: number
   readonly removed: number
+  readonly files: readonly Attached[]
   readonly agent: { readonly environmentId: string | null; readonly sessionId: string } | null
 }
 
@@ -159,7 +162,7 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
   }
 }
 
-const stepOf = (part: Schema.ToolPart, ended: boolean): Step => {
+const stepOf = (part: Schema.ToolPart, ended: boolean, own: boolean): Step => {
   const { ref, size, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
 
   return {
@@ -169,12 +172,14 @@ const stepOf = (part: Schema.ToolPart, ended: boolean): Step => {
     size,
     state: stateOf(part.state, ended),
     kind,
+    own,
     title: title === "" ? toolLabel(part.toolName) : title,
     startedAt: startedAt ?? null,
     endedAt: endedAt ?? null,
     exitCode: exitCode ?? null,
     added: 0,
     removed: 0,
+    files: [],
     agent: null,
   }
 }
@@ -186,11 +191,15 @@ const changeStep = (items: Item[], toolCallId: string | undefined, change: (step
   if (step?.type === "step") items[at] = { ...step, ...change(step) }
 }
 
+export const looks = (item: Item | undefined): item is Step =>
+  item?.type === "step" && (item.kind === "read" || item.kind === "search" || item.kind === "web")
+
 const addFile = (items: Item[], id: string, mine: boolean, file: Attached) => {
   const last = items.at(-1)
 
-  if (last?.type === "files" && last.mine === mine) items[items.length - 1] = { ...last, files: [...last.files, file] }
-  else items.push({ type: "files", id, mine, files: [file] })
+  if (looks(last) || (last?.type === "files" && last.mine === mine))
+    items[items.length - 1] = { ...last, files: [...last.files, file] }
+  else items.push({ type: "files", id, mine, sent: mine, files: [file] })
 }
 
 const textOf = (parts: readonly Schema.Part[]) =>
@@ -225,7 +234,13 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
     if (text !== "") items.push({ type: "message", id, from, text, sentAt, taken: true })
 
     if (files.length > 0)
-      items.push({ type: "files", id: `${id}/files`, mine: from.type === "person", files: files.map(attachedOf) })
+      items.push({
+        type: "files",
+        id: `${id}/files`,
+        mine: from.type === "person",
+        sent: true,
+        files: files.map(attachedOf),
+      })
   }
 
   for (const [n, part] of message.parts.entries()) {
@@ -245,7 +260,7 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
       }
 
       case "dynamic-tool":
-        items.push(stepOf(part, endedAt !== null))
+        items.push(stepOf(part, endedAt !== null, mine))
 
         break
       case "file":
@@ -277,6 +292,14 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
   }
 }
 
+const stoppedStep = (items: Item[]) => {
+  const at = items.findLastIndex((item) => item.type === "step" && !item.own)
+  const step = items[at]
+
+  if (step?.type === "step" && step.state === "failed" && step.exitCode === null)
+    items[at] = { ...step, state: "stopped" }
+}
+
 export const turnsOf = (
   messages: readonly Schema.Message[],
   facts: readonly Schema.Turn[],
@@ -299,6 +322,8 @@ export const turnsOf = (
     addMessage(turn, message)
     current = executionId
   }
+
+  for (const { outcome, items } of turns) if (outcome === "stopped") stoppedStep(items)
 
   const last = turns.at(-1)
 

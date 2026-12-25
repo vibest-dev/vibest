@@ -15,6 +15,7 @@ import { plainText, spanColor, spansOf } from "./ansi.ts"
 import { CodeCard } from "./code.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
 import { Took, useNow } from "./elapsed.tsx"
+import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Spinner } from "./spinner.tsx"
 
@@ -292,7 +293,11 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
         <Text style={[{ color: theme.foreground }, code ? styles.code : null]}>{object}</Text>
         {folder === "" ? null : <Text style={{ color: theme.faint }}>{`  ${folder}`}</Text>}
       </Fold>
-      {opened && agent === null ? <PartBody partRef={step.ref} title={object} version={step.state} /> : null}
+      {!opened || agent !== null ? null : step.files.length > 0 ? (
+        <FilesRow files={step.files} mine={false} />
+      ) : (
+        <PartBody partRef={step.ref} title={object} version={step.state} />
+      )}
     </View>
   )
 }

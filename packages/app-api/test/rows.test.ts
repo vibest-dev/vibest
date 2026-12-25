@@ -108,15 +108,32 @@ describe("the lines of a turn", () => {
     ])
   })
 
-  it("says once that a turn was stopped after some steps", () => {
-    const stopped = turnRows(turn([tool("s1", "command", "sleep 120")], fact(8000, { outcome: "interrupted" })), NONE)
+  it("says once that a turn was stopped, with no answer, and what came after it below", () => {
+    const parts = [
+      text("I wait for it."),
+      tool("s1", "command", "sleep 120", "output-error"),
+      Transcript.notice("compacted", "The conversation was compacted"),
+    ]
 
-    expect(stopped.map(({ line }) => line)).toMatchObject([
-      { type: "item" },
+    const [stopped] = turnsOf(
+      [message("a", "assistant", parts, { executionId: 1 })],
+      [fact(8000, { outcome: "interrupted" })],
+      false,
+    )
+
+    expect(turnRows(stopped!, NONE).map(({ line }) => line)).toMatchObject([
       { type: "worked", title: "Stopped after 8s · 1 step" },
-      { type: "item" },
-      { type: "ended", took: null },
+      { type: "item", item: { type: "note" } },
     ])
+    expect(stopped!.items[1]).toMatchObject({ type: "step", state: "stopped" })
+  })
+
+  it("says no time for less than a second", () => {
+    expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toEqual({
+      type: "worked",
+      title: "Worked · 1 step",
+    })
+    expect(turnRows(turn([], fact(900)), NONE).at(-1)!.line).toMatchObject({ type: "ended", took: null })
   })
 
   it("says why a turn failed and after how long", () => {
@@ -186,6 +203,19 @@ describe("the turns of a conversation", () => {
       { type: "files", mine: true, files: [{ ref: "f1" }, { ref: "f2" }] },
       { type: "step", kind: "agent", title: "Check the retry", agent: { sessionId: "s2" } },
     ])
+  })
+
+  it("keeps a picture with the step that read it", () => {
+    const picture: Transcript.Part = {
+      type: "file",
+      mediaType: "image/png",
+      url: "",
+      providerMetadata: { vibest: { ref: "f1", size: 9 } },
+    }
+
+    const [first] = turnsOf([message("n", "assistant", [tool("s", "read", "logo.png"), picture])], [], false)
+
+    expect(first!.items).toMatchObject([{ type: "step", kind: "read", files: [{ ref: "f1" }] }])
   })
 })
 

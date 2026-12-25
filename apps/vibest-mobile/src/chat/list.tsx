@@ -2,6 +2,7 @@ import { KeyboardAwareLegendList, useKeyboardScrollToEnd } from "@legendapp/list
 import type { LegendListRef } from "@legendapp/list/react-native"
 import type { Row } from "@vibest/app-api/rows"
 import { type ReactElement, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react"
+import { KeyboardEvents } from "react-native-keyboard-controller"
 import type { SharedValue } from "react-native-reanimated"
 import { useReducedMotion } from "react-native-reanimated"
 
@@ -55,6 +56,26 @@ export function ConversationList({
 
     return () => clearTimeout(timer)
   }, [])
+
+  useEffect(() => {
+    let stays = false
+
+    const opens = KeyboardEvents.addListener("keyboardWillShow", () => {
+      const state = list.current?.getState()
+
+      stays = state?.isAtEnd === true || state?.isFollowingEnd === true
+    })
+
+    const opened = KeyboardEvents.addListener("keyboardDidShow", () => {
+      if (stays && list.current?.getState().isAtEnd === false)
+        void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+    })
+
+    return () => {
+      opens.remove()
+      opened.remove()
+    }
+  }, [scrollMessageToEnd, still])
 
   useEffect(() => {
     const state = list.current?.getState()
