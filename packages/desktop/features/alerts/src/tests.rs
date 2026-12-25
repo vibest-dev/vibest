@@ -54,7 +54,12 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let session = failed.sessions.iter_mut().find(|session| is_main(session)).unwrap();
     let last = json!({ "executionId": 1, "outcome": "failed", "summary": "usage limit reached", "endedAt": 1 });
     session.session.execution = serde_json::from_value(last).unwrap();
+    session.status = AgentStatus::Working;
     assert_eq!(told(&works, &failed, &[]), [News::NeedsYou]);
+    let before = failed.clone();
+    let session = failed.sessions.iter_mut().find(|session| is_main(session)).unwrap();
+    session.status = AgentStatus::Error;
+    assert_eq!(told(&before, &failed, &[]), [], "its terminal says it too");
     assert_eq!(told(&asks, &works, &[]), []);
 
     let agent = listed.sessions.iter().find(|session| is_main(session)).unwrap();

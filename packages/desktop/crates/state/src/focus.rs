@@ -4,7 +4,7 @@ use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, Issue
 
 use crate::groups::{ProjectGroup, ProjectMember};
 use crate::model::{
-    AgentStatus, Session, Watched, failure, is_busy, is_disconnected, millis, project_status, shown_status,
+    AgentStatus, Session, Watched, failure, has_failed, is_busy, is_disconnected, millis, project_status, shown_status,
 };
 
 /// Issues read from the project merged with newer `issue.updated` events.
@@ -275,7 +275,10 @@ pub fn open_attention<'g, 'a>(
 pub fn needs(session: &Session) -> Option<SessionNeeds> {
     let status = shown_status(session);
     match session.session.needs {
-        Some(Some(SessionNeeds::Look)) if status == AgentStatus::Error => Some(SessionNeeds::Answer),
+        // vibestd can say that it failed before its terminal does, which still reads "Working" then.
+        Some(Some(SessionNeeds::Look)) if status == AgentStatus::Error || has_failed(session) => {
+            Some(SessionNeeds::Answer)
+        }
         Some(needs) => needs,
         None if status == AgentStatus::Done => Some(SessionNeeds::Look),
         None => waits_for_you(status).then_some(SessionNeeds::Answer),
