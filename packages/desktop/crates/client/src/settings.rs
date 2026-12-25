@@ -119,7 +119,8 @@ impl Default for Settings {
             terminal_font: MONO.into(),
             terminal_font_size: 14.,
             terminal_font_weight: 400,
-            terminal_font_weight_bold: 700,
+            // The boldest that PingFang has in the apps of macOS.
+            terminal_font_weight_bold: 600,
             terminal_ligatures: false,
             terminal_right_to_left: false,
             terminal_minimum_contrast: 1.,
