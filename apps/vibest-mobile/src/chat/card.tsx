@@ -69,7 +69,7 @@ export function DockCard({
           >
             {children}
           </ScrollView>
-          {actions === undefined ? null : <View style={styles.actions}>{actions}</View>}
+          {actions === undefined || typing ? null : <View style={styles.actions}>{actions}</View>}
         </>
       ) : null}
     </Surface>
