@@ -73,6 +73,9 @@ A prompt the user types in a subagent’s terminal starts one execution of that 
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
+A turn Claude Code starts by itself, such as after a background helper has ended, is an execution too: `vibest ls`,
+`vibest result` and the clients show its reply. Its end sends nothing, also when it fails.
+
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
 first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
 (by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
@@ -104,7 +107,8 @@ vibestd stores on each session whether it finished unseen, so the web UI, the ph
 - an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
   interrupted or is lost leaves `needs` as it was;
 - in a root session, and in a subagent whose starter is archived. While its starter lives, a subagent's result is the
-  starter's to read, so it needs a look only after an execution that you alone wrote to.
+  starter's to read, so it needs a look only after an execution that you alone wrote to. A turn a subagent starts by
+  itself is its starter's to read too.
 
 It is seen, on every client at once, when:
 
@@ -342,22 +346,72 @@ instead of a fresh one, and its handoff input holds only what happened since it 
 repeat the session instructions. A message waiting for the session during a handoff is delivered
 once, after the handoff input, to the new harness.
 
+## S95. Files with a message, and taking a message back
+
+`session.send` takes `files` from the person, 25 MiB together: each with its name and its content, so a photo of a phone
+needs no path on the machine that runs the agent. vibestd writes them to a folder of their own for each message,
+`<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
+`<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
+and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+
+The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
+lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
+
+A message in `waiting` with a `delivery` can be taken back: `queue` waits for the end of the turn, `steer` for the next
+step. So can one that failed. `experimental.session.takeBack` (the user only) takes it back: the agent never sees it, its folder is deleted, and
+the answer has its text and files, to change and send again. To send it now, a client takes it back and sends it with
+`delivery: "steer"` (S85). A message that is being handed to the agent or was handed to it, or that another agent sent,
+has no `delivery` and answers `MessageNotWaiting`.
+
+## S98. What an agent runs with, and changing it
+
+`experimental.session.chat` (the user only) says what the harness of a running session reports: its model, its effort and
+the efforts it can be set to (empty when they are not known), how full its context is, and its commands.
+`session.chat.changed` on the event stream says when to read it again. A change made in the terminal shows too.
+
+`experimental.session.control` changes the model or the effort, or runs one of the commands, and answers its id.
+`controls` of `experimental.session.chat` says under that id what became of it: `waiting`, `done` or `failed`, with what
+the harness answered or why it failed. The model must be in the harness's own list (`harness.models`); what is not
+offered, and a session that does not run, answers `ControlNotOffered`. A model or effort is changed at once, a command
+runs once the turn has ended. What the harness does not take within 10 seconds has failed, and so has what still waits
+when the process it was asked of ends. Vibest never asks a second time by itself.
+
+`changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
+the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here, and
+a client shows it. Claude asks in its terminal before it leaves a model whose cache is still warm; a model picked in the
+chat answers that with yes for the switch to that model only, unless a hook or a rule of the person decides otherwise.
+
+`commands` are the ones that can be finished in the chat: the person's and the plugins' commands and skills, and
+compacting. `terminalCommands` names the others: they open a dialog, sign in or out, or begin or leave a conversation.
+A client runs a message that starts with one of the commands (`/compact keep the plan`), says of a command of the
+terminal that it works there, and sends any other text with a slash in front (`/usr/bin/env is missing`) as a message.
+
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed; its efforts come from the
+list of models. OpenCode uses a model picked in its terminal from the next prompt on, and the chat shows it then; a
+`/compact` that still runs when another conversation is opened there fails as not confirmed. Grok and agy report nothing:
+a client shows the model the session started on, and the rest stays in the terminal. vibestd keeps the facts in memory.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
-typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the transcript
-file on the machine that runs the session; a call for a session on another environment is forwarded there. Claude and agy
-are read; another harness answers one `unsupported` notice, and what waits for it.
+typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`). vibestd reads the harness's
+record on the machine that runs the session; a call for a session on another environment is forwarded there. Claude, Pi,
+OpenCode, Grok and agy are read; another harness answers one `unsupported` notice, and what waits for it. A record whose
+form vibest does not know answers one `unsupported` notice too, and the terminal goes on working.
 
 A message has these parts:
 
 - text, and collapsed reasoning.
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
-  `other`), a title, when it started and ended, and a failed command's exit code. An edit's output is its patch. A command
-  the person ran themselves (`!git status`) is their message, with the command and its output as a step; a background task
-  that ended is a step of its own.
+  `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
+  client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
+  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
+  its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started.
+- a picture or a document the person added or a tool returned: its type, name and size in bytes. A page carries an empty
+  `url`; `part=<ref>` answers the content as a data URL.
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
@@ -367,6 +421,7 @@ worked belongs to the turn it was read in.
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed since the last one that was delivered, with the reason in `failed`. Older pages have no
 `waiting`.
@@ -386,7 +441,13 @@ or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it a
 its active branch (a rewound branch is left out; a compaction continues from the record before it), with every call of a
 parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
-so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.
+so each pairs with the next tool step after it, in order.
+
+Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
+read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
+(`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
+definition's `transcript` finds the record and reads it.
 
 ## S96. Answering what an agent asks
 
@@ -418,7 +479,22 @@ OpenCode, Grok and agy run without permission prompts, and Pi has none.
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. What stays in the
 terminal is not listed; the session needs an `answer` then when its terminal runtime reports that it is blocked. A "No"
-to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal. An
-answer that the request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest stores no
-request and answers none itself: a request is open only while the harness waits. After a restart of vibestd the harness's
-integration asks again, and the request is back. What may run without asking stays the harness's own setting.
+to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal,
+while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
+ended, and an answer there changes nothing. An answer that the request does not offer, or for a request that is closed,
+answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while the harness
+waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
+asking stays the harness's own setting.
+
+## S97. Text while it is written
+
+`experimental.session.live` (the user only) follows one session: a stream of the text and reasoning its agent is writing
+and the transcript does not have yet. The first item comes at once, so a client that opens the session midway gets what
+is there. Each item holds all of it and takes the place of the last one, about five times a second. An item without parts
+says that the transcript has the text now: the client reads on and drops what it showed. A harness may write its record a
+moment after it says it is done, so vibestd reads the transcript first and sends that item once the text is there, after
+two seconds at the latest. A turn that ends in any other way, such as a closed terminal, empties it too.
+
+Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps
+only the newest text of a turn that runs, in memory. While no client follows a session, its agent sends every two seconds
+instead. What a subagent inside the harness writes is not part of it.

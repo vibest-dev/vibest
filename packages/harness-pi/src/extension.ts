@@ -25,10 +25,14 @@ import {
 } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
+import type { Chat } from "@vibest/schema/chat"
 import { Config as ConfigFile } from "@vibest/schema/config"
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
+import { messageOf } from "@vibest/schema/error"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import { Detail, Taken } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import {
   Cause,
   Config,
@@ -45,6 +49,7 @@ import {
   Schedule,
   Schema,
   Scope,
+  Semaphore,
   Stream,
 } from "effect"
 
@@ -176,7 +181,160 @@ const interruption = Effect.gen(function* () {
 
 type Interruption = Effect.Success<typeof interruption>
 
-const session = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
+const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const
+
+const effortsOf = (model: ExtensionContext["model"]) =>
+  model?.reasoning === true
+    ? LEVELS.filter((level) => {
+        const mapped = model.thinkingLevelMap?.[level]
+
+        return mapped !== null && (mapped !== undefined || (level !== "xhigh" && level !== "max"))
+      })
+    : []
+
+const TURN_BEGINS = "1 second"
+
+const COMPACT = { name: "compact", description: "Compact the conversation" }
+
+const TERMINAL_COMMANDS = [
+  "settings",
+  "model",
+  "tree",
+  "thinking",
+  "scoped-models",
+  "export",
+  "import",
+  "share",
+  "bug",
+  "copy",
+  "name",
+  "session",
+  "changelog",
+  "hotkeys",
+  "fork",
+  "clone",
+  "trust",
+  "login",
+  "logout",
+  "new",
+  "resume",
+  "reload",
+  "quit",
+]
+
+const chatting = Effect.fn("chatting")(function* (sessionId: string, processId: Ref.Ref<string | undefined>) {
+  const pi = yield* Pi
+  const layout = yield* Layout
+  const commanded = yield* Ref.make<string | undefined>(undefined)
+  const reporting = yield* Semaphore.make(1)
+
+  const send = (ctx: ExtensionContext, payload: Chat.Report) =>
+    Effect.gen(function* () {
+      const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
+
+      yield* hookCall(layout.socket, headers, (client) =>
+        client["server.hook"]["hook.chat"]({ params: { harness: "pi" }, payload }),
+      )
+    }).pipe(Effect.ignore)
+
+  const report = (ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      if (ctx.mode !== "tui") return
+      const { model } = ctx
+      const usage = ctx.getContextUsage()
+      const commands = yield* pi.commands
+      const builtin = commands.filter(({ sourceInfo }) => sourceInfo.source === "builtin")
+
+      yield* send(ctx, {
+        model: model === undefined ? null : { provider: model.provider, model: model.id },
+        effort: model?.reasoning === true ? (ctx.thinkingLevel ?? null) : null,
+        efforts: effortsOf(model),
+        context: usage === undefined ? null : { tokens: usage.tokens, window: usage.contextWindow },
+        commands: [
+          COMPACT,
+          ...commands
+            .filter((command) => !builtin.includes(command))
+            .map(({ name, description }) => ({ name, description: description ?? "" })),
+        ],
+        terminalCommands: [...TERMINAL_COMMANDS, ...builtin.map(({ name }) => name)],
+      })
+    }).pipe(
+      Effect.catchCause(() => Effect.void),
+      reporting.withPermit,
+    )
+
+  const compact = (ctx: ExtensionContext, instructions: string) =>
+    Effect.callback<void, Error>((resume) =>
+      ctx.compact({
+        ...(instructions !== "" && { customInstructions: instructions }),
+        onComplete: () => resume(Effect.void),
+        onError: (error) => resume(Effect.fail(error)),
+      }),
+    )
+
+  const obey = (control: Chat.Control, ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      switch (control.type) {
+        case "model": {
+          const model = ctx.modelRegistry.find(control.provider ?? "", control.model)
+
+          if (model === undefined) return yield* Effect.fail(`Pi has no model ${control.model}`)
+
+          if (!(yield* pi.setModel(model))) return yield* Effect.fail(`Pi is not signed in to ${model.provider}`)
+
+          return
+        }
+
+        case "effort": {
+          const level = LEVELS.find((each) => each === control.effort)
+
+          return level === undefined
+            ? yield* Effect.fail(`Pi has no effort ${control.effort}`)
+            : yield* pi.setThinkingLevel(level)
+        }
+
+        case "command": {
+          if (control.name === COMPACT.name) return yield* compact(ctx, control.args)
+          const text = `/${control.name} ${control.args}`.trim()
+          yield* Ref.set(commanded, text)
+
+          return yield* pi.sendUserMessage(text, { expandPromptTemplates: true, deliverAs: "followUp" })
+        }
+      }
+    })
+
+  const ordered = ({ controlId, control }: Chat.Order, ctx: ExtensionContext) =>
+    obey(control, ctx).pipe(
+      Effect.matchCause({
+        onSuccess: (): Chat.Outcome => ({ controlId, status: "done", text: null }),
+        onFailure: (cause): Chat.Outcome => ({ controlId, status: "failed", text: messageOf(Cause.squash(cause)) }),
+      }),
+      Effect.tap(() => report(ctx)),
+      Effect.flatMap((outcome) => send(ctx, { outcome })),
+      Effect.andThen(control.type === "command" ? Effect.sleep(TURN_BEGINS) : Effect.void),
+    )
+
+  const byPerson = (e: { readonly source: string; readonly text: string }) =>
+    e.source === "extension"
+      ? Effect.map(Ref.getAndSet(commanded, undefined), (text) => text === e.text)
+      : Effect.succeed(true)
+
+  yield* pi.handle("model_select", (_e, ctx) => report(ctx))
+  yield* pi.handle("thinking_level_select", (_e, ctx) => report(ctx))
+  yield* pi.handle("session_compact", (_e, ctx) => report(ctx))
+  yield* pi.handle("agent_settled", (_e, ctx) => report(ctx))
+
+  return { report, ordered, byPerson }
+})
+
+type Chatting = Effect.Success<ReturnType<typeof chatting>>
+
+const session = (
+  sessionId: string,
+  processId: Ref.Ref<string | undefined>,
+  interrupts: Interruption,
+  chat: Chatting,
+): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
@@ -215,7 +373,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
       )
       yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
-          if (e.source === "extension" || e.text.trim() === "") return
+          if (e.text.trim() === "" || !(yield* chat.byPerson(e))) return
           const initial = yield* interrupts.initial
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
 
@@ -258,6 +416,47 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
           )
         }),
       )
+    }),
+  )
+
+const partsOf = (message: AgentMessage): Transcript.Live["parts"] =>
+  message.role === "assistant"
+    ? message.content.flatMap((part): Transcript.Live["parts"] => {
+        if (part.type === "text") return [{ type: "text", text: part.text }]
+
+        return part.type === "thinking" ? [{ type: "reasoning", text: part.thinking }] : []
+      })
+    : []
+
+const writing = (sessionId: string): Role =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const pi = yield* Pi
+      const layout = yield* Layout
+      const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
+
+      const live = liveText(
+        (written) =>
+          run(
+            Effect.gen(function* () {
+              const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+
+              return yield* Effect.flatten(
+                hookCall(layout.socket, headers, (client) =>
+                  client["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: written }),
+                ),
+              )
+            }),
+          ),
+        (ms, wake) => void setTimeout(wake, ms),
+      )
+
+      yield* pi.handle("message_update", (e, ctx) =>
+        Effect.sync(() => (ctx.mode === "tui" ? live.write(partsOf(e.message)) : undefined)),
+      )
+      yield* pi.handle("tool_execution_start", () => Effect.sync(live.clear))
+      yield* pi.handle("turn_end", () => Effect.sync(live.clear))
+      yield* pi.handle("agent_settled", () => Effect.sync(live.clear))
     }),
   )
 
@@ -450,7 +649,12 @@ const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role
     }),
   )
 
-const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interrupts: Interruption): Role =>
+const inbox = (
+  sessionId: string,
+  processId: Ref.Ref<string | undefined>,
+  interrupts: Interruption,
+  chat: Chatting,
+): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
@@ -480,10 +684,19 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
         Effect.flatMap(identity(ctx), (who) =>
           withVibest(who, (client) =>
             client["server.inbox"]["inbox.subscribe"]().pipe(
+              Effect.tap(() => chat.report(ctx)),
               Effect.flatMap((stream) =>
-                Stream.runForEach(stream, (signal) =>
-                  signal.type === "interrupt" ? interrupts.interrupt(signal.executionId, ctx) : takeNext(ctx),
-                ),
+                Stream.runForEach(stream, (signal) => {
+                  switch (signal.type) {
+                    case "interrupt":
+                      return interrupts.interrupt(signal.executionId, ctx)
+                    case "wake":
+                      return Effect.andThen(
+                        Effect.forEach(signal.controls ?? [], (order) => chat.ordered(order, ctx), { discard: true }),
+                        takeNext(ctx),
+                      )
+                  }
+                }),
               ),
               Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
             ),
@@ -560,14 +773,16 @@ export const extension = Layer.unwrap(
 
     if (!sessionId) return Layer.empty
     const processId = yield* Ref.make(Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_PROCESS_ID"))))
+    const chat = yield* chatting(sessionId, processId)
     const interrupts = yield* interruption
     const guard: Role = Layer.merge(Layer.effectDiscard(guarded(sessionId)), ready(sessionId, processId, interrupts))
 
     return terminal(sessionId).pipe(
       Layer.provideMerge(
         Layer.mergeAll(
-          session(sessionId, processId, interrupts),
-          inbox(sessionId, processId, interrupts),
+          writing(sessionId),
+          session(sessionId, processId, interrupts, chat),
+          inbox(sessionId, processId, interrupts, chat),
           asking(sessionId, processId),
         ).pipe(Layer.provideMerge(guard)),
       ),

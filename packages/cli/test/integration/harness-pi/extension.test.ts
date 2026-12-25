@@ -13,10 +13,12 @@ import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import type { Chat } from "@vibest/schema/chat"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import * as Server from "@vibest/server/server"
-import { Effect, Exit, FileSystem, Layer, Path, Scope } from "effect"
+import { Effect, Exit, FileSystem, Layer, Path, Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -787,6 +789,141 @@ describe("pi-vibest", () => {
         }>`SELECT outcome FROM execution WHERE session_id = ${id2} AND id = ${initial}`)[0]?.outcome,
         "lost",
       )
+    }),
+  )
+
+  const chatting = (id: Session.Id) =>
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const row = { id, ...idleRow("pi"), provider: "zai", exitedAt: null }
+      yield* sessionStore.insertSession(row, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const params = { sessionId: id }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_CLI_PATH: "vibest",
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+      })
+
+      const usage = { read: () => ({ tokens: 4200, contextWindow: 200_000 }) }
+
+      const ctx = {
+        ...tuiStart,
+        model: { provider: "zai", id: "glm-5.4", reasoning: true },
+        thinkingLevel: "high",
+        getContextUsage: () => usage.read(),
+        modelRegistry: { find: (provider: string, id: string) => ({ provider, id, reasoning: true }) },
+        compact: ({ onError }: { readonly onError: (error: Error) => void }) =>
+          onError(new Error("Nothing to compact (session too small)")),
+      }
+
+      yield* s.emit("session_start", { reason: "startup" }, ctx)
+      const read = user["experimental.session.chat"]({ params })
+
+      return {
+        s,
+        ctx,
+        usage,
+        read,
+        facts: yield* until(read, (chat) => chat.context !== null),
+        change: (payload: Chat.Control) => user["experimental.session.control"]({ params, payload }),
+        ended: (n: number) =>
+          until(read, ({ controls }) => controls.filter(({ status }) => status !== "waiting").length === n),
+      }
+    })
+
+  test(
+    "what Pi runs with is listed, and what the person changes in the chat reaches Pi",
+    Effect.gen(function* () {
+      const { s, ctx, read, facts, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000E"))
+
+      assert.deepInclude(facts, {
+        model: { provider: "zai", model: "glm-5.4" },
+        effort: "high",
+        efforts: ["off", "minimal", "low", "medium", "high"],
+        context: { tokens: 4200, window: 200_000 },
+        commands: [
+          { name: "compact", description: "Compact the conversation" },
+          { name: "fix", description: "Fix it" },
+        ],
+        changes: "session",
+      })
+      assert.includeMembers([...facts.terminalCommands], ["model", "quit", "llama"])
+
+      for (const control of [
+        { type: "model", provider: "zai", model: "glm-5.4-air" },
+        { type: "effort", effort: "low" },
+        { type: "command", name: "fix", args: "the test" },
+      ] as const) {
+        yield* change(control)
+        yield* ended(1)
+      }
+
+      assert.deepStrictEqual(s.controls, ["model zai/glm-5.4-air", "effort low", "say /fix the test"])
+
+      yield* s.emit(
+        "session_compact",
+        {},
+        { ...ctx, getContextUsage: () => ({ tokens: null, contextWindow: 200_000 }) },
+      )
+      yield* until(read, (chat) => chat.context?.tokens === null)
+    }),
+  )
+
+  test(
+    "a change that Pi refuses or fails at is told with its reason, and the next one still reaches Pi",
+    Effect.gen(function* () {
+      const { s, usage, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000F"))
+      const said: Array<string | null> = []
+
+      usage.read = () => {
+        throw new Error("no context now")
+      }
+
+      for (const control of [
+        { type: "model", provider: "zai", model: "locked" },
+        { type: "model", provider: "zai", model: "broken" },
+        { type: "effort", effort: "low" },
+        { type: "command", name: "compact", args: "" },
+      ] as const) {
+        yield* change(control)
+        const { controls } = yield* ended(1)
+        said.push(controls[0]!.text)
+      }
+
+      assert.deepStrictEqual(said, [
+        "Pi is not signed in to zai",
+        "the model list is broken",
+        null,
+        "Nothing to compact (session too small)",
+      ])
+      assert.include(s.controls, "effort low")
+    }),
+  )
+
+  test(
+    "the text Pi writes is live until its turn ends, also when a message sent meanwhile keeps Pi going",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_ffffffffffff0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const seen: Array<Transcript.Live["parts"]> = []
+      const written = yield* user["experimental.session.live"]({ params: { sessionId: id } })
+      yield* written.pipe(
+        Stream.runForEach(({ parts }) => Effect.sync(() => seen.push(parts))),
+        Effect.forkScoped,
+      )
+      const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" })
+      const count = Effect.sync(() => seen.length)
+      const message = { role: "assistant", content: [{ type: "text", text: "the first answer" }] }
+
+      yield* s.emit("message_update", { message }, tuiStart)
+      yield* until(count, (n) => n === 2)
+      yield* s.emit("turn_end", { message, toolResults: [] }, tuiStart)
+      yield* until(count, (n) => n === 3)
+      assert.deepStrictEqual(seen, [[], [{ type: "text", text: "the first answer" }], []])
     }),
   )
 
