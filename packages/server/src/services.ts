@@ -27,6 +27,7 @@ import { Plugins } from "@vibest/core/plugin"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
+import { ProjectRefresh } from "@vibest/core/project/refresh"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Credential } from "@vibest/core/provider/credential"
@@ -104,6 +105,7 @@ export const services = LayerNode.group([
   Secret.node,
   Generate.node,
   ProjectArchive.node,
+  ProjectRefresh.node,
   IssueStore.node,
   AttentionStore.node,
   AttentionUi.node,

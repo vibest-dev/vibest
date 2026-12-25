@@ -36,6 +36,16 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
+    projectAround: Effect.fn("ProjectStore.projectAround")((directory: string) =>
+      sql<StoredProject>`SELECT id, directory, archived_at FROM project
+        WHERE directory = ${directory}
+          OR (archived_at IS NULL AND substr(${directory}, 1, length(directory) + 1) = directory || '/')
+        ORDER BY length(directory) DESC LIMIT 1`.pipe(
+        Effect.map(([row]) => (row === undefined ? undefined : projectFrom(row))),
+        Effect.orDie,
+      ),
+    ),
+
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
         Effect.gen(function* () {
