@@ -2,13 +2,15 @@ import type { Transcript as Schema } from "@vibest/schema/transcript"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useApp } from "./context.ts"
+import type { Row } from "./rows.ts"
+import type { Attached } from "./turns.ts"
 
 type Message = Schema.Message
 
 export interface Sent {
   readonly id: number
   readonly text: string
-  readonly files: readonly string[]
+  readonly files: readonly Attached[]
   readonly at: number
   readonly rests: boolean
   readonly way: "sending" | "there" | "asked"
@@ -101,7 +103,44 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript => {
   }
 }
 
-export const saidNow = ({ sent }: Transcript): readonly Sent[] => sent.filter(({ rests }) => rests)
+const sentRows = ({ id, text, files, at }: Sent): readonly Row[] => {
+  const key = `sent${id}`
+  const line = { type: "item" as const, latest: false }
+
+  return [
+    ...(text === ""
+      ? []
+      : [
+          {
+            key,
+            inside: false,
+            line: {
+              ...line,
+              item: {
+                type: "message" as const,
+                id: key,
+                from: { type: "person" as const },
+                text,
+                sentAt: at,
+                taken: false,
+              },
+            },
+          },
+        ]),
+    ...(files.length === 0
+      ? []
+      : [
+          {
+            key: `${key}/files`,
+            inside: false,
+            line: { ...line, item: { type: "files" as const, id: `${key}/files`, mine: true, files } },
+          },
+        ]),
+  ]
+}
+
+export const saidNow = ({ sent }: Transcript): readonly Row[] =>
+  sent.filter(({ rests }) => rests).flatMap((each) => sentRows(each))
 
 export const waitingOf = ({ queued, sent }: Transcript): readonly Schema.InboxMessage[] => {
   const said = new Set(sent.flatMap(({ rests, text }) => (rests ? [text] : [])))
@@ -192,7 +231,7 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
   }, [readNewer, works])
 
   const sending = useCallback(
-    (text: string, { files = [], rests }: { readonly files?: readonly string[]; readonly rests: boolean }) => {
+    (text: string, { files = [], rests }: { readonly files?: readonly Attached[]; readonly rests: boolean }) => {
       count.current -= 1
       const id = count.current
 

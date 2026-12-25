@@ -16,12 +16,14 @@ export interface Said {
   readonly from: ShownActor
   readonly text: string
   readonly sentAt: number | null
+  readonly taken: boolean
 }
 
 export interface Attached {
-  readonly ref: string
+  readonly ref: string | null
   readonly mediaType: string
   readonly name: string
+  readonly url: string | null
 }
 
 export interface Files {
@@ -194,16 +196,37 @@ const addFile = (items: Item[], id: string, mine: boolean, file: Attached) => {
 const textOf = (parts: readonly Schema.Part[]) =>
   parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
 
+export const isPicture = ({ mediaType }: Pick<Attached, "mediaType">): boolean => mediaType.startsWith("image/")
+
+export const attachedOf = ({
+  mediaType,
+  filename,
+  providerMetadata,
+}: Extract<Schema.Part, { readonly type: "file" }>): Attached => ({
+  ref: providerMetadata.vibest.ref,
+  mediaType,
+  name: filename ?? (mediaType.startsWith("image/") ? "Picture" : "File"),
+  url: null,
+})
+
 const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
   const { delivered, time } = message.metadata
   const mine = message.role === "user"
   const sentAt = time ?? null
   const own = mine && delivered === undefined ? textOf(message.parts) : ""
 
-  if (own !== "") items.push({ type: "message", id: message.id, from: { type: "person" }, text: own, sentAt })
+  if (own !== "")
+    items.push({ type: "message", id: message.id, from: { type: "person" }, text: own, sentAt, taken: true })
 
-  for (const { messageId, sender, text } of delivered ?? [])
-    items.push({ type: "message", id: `message-${messageId}`, from: shownActor(sender), text, sentAt })
+  for (const { messageId, sender, text, files = [] } of delivered ?? []) {
+    const id = `message-${messageId}`
+    const from = shownActor(sender)
+
+    if (text !== "") items.push({ type: "message", id, from, text, sentAt, taken: true })
+
+    if (files.length > 0)
+      items.push({ type: "files", id: `${id}/files`, mine: from.type === "person", files: files.map(attachedOf) })
+  }
 
   for (const [n, part] of message.parts.entries()) {
     const id = `${message.id}/${n}`
@@ -226,11 +249,7 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
 
         break
       case "file":
-        addFile(items, id, mine, {
-          ref: part.providerMetadata.vibest.ref,
-          mediaType: part.mediaType,
-          name: part.filename ?? "File",
-        })
+        addFile(items, id, mine, attachedOf(part))
 
         break
       case "data-vibest-notice":
