@@ -792,6 +792,18 @@ export function Field({
   )
 }
 
+const MORE = 50
+
+export const useSome = <T,>(items: readonly T[], few: number): readonly [readonly T[], ReactNode] => {
+  const [shown, setShown] = useState(few)
+  const left = items.length - shown
+
+  return [
+    items.slice(0, shown),
+    left <= 0 ? null : <ListRow onPress={() => setShown(shown + MORE)} title={`Show ${Math.min(left, MORE)} more`} />,
+  ]
+}
+
 export function Row({ children }: { children: ReactNode }) {
   return <View style={styles.inline}>{children}</View>
 }
