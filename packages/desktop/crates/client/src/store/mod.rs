@@ -41,6 +41,7 @@ use vibest_state::groups::{
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::PanelFile;
+use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
@@ -166,6 +167,8 @@ pub struct Store {
     lines: Option<(PanelFile, RangeInclusive<usize>)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
+    /// The folder of a session whose changes were asked for, by project.
+    changes_of: HashMap<String, (StartPlace, String)>,
     panel_mode: PanelMode,
     /// The person's last click was in the panel.
     in_panel: bool,
@@ -235,6 +238,7 @@ impl Store {
             panels: Panels::new(),
             lines: None,
             picks: HashMap::new(),
+            changes_of: HashMap::new(),
             panel_mode: PanelMode::Split,
             in_panel: false,
             main_share: 1. / (1. + PANEL_WEIGHT),

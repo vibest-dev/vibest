@@ -14,7 +14,7 @@ mod tabs;
 
 use rune::{Cx, El, Tx, col};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
-use vibest_client::store::{Beside, Closing, Renaming, STORE, Store};
+use vibest_client::store::{AskKey, Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::split_layout::Side;
@@ -78,6 +78,8 @@ pub(crate) struct Panes {
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
+    /// Shows an item on the page Attention.
+    show_ask: Option<fn(&mut App, AskKey)>,
     branches: Branches,
     /// The room of the panes, as it was last laid out.
     room: (f32, f32),
@@ -99,9 +101,10 @@ pub fn register(app: &mut Builder) {
     commands::register(app);
 }
 
-/// Hands over the terminals, before the window opens.
-pub fn join(app: &mut App, terminals: Terminals) {
+/// Hands over the terminals and the way to an item of Attention, before the window opens.
+pub fn join(app: &mut App, terminals: Terminals, show_ask: fn(&mut App, AskKey)) {
     app[&PANES].terminals = Some(terminals);
+    app[&PANES].show_ask = Some(show_ask);
 }
 
 /// Opens the menu of an agent's card, where the pointer is in the window.

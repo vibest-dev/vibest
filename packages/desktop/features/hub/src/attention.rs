@@ -167,6 +167,12 @@ pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Op
     app[&ATTENTION] = page;
 }
 
+/// Shows an item on the page.
+pub fn show_ask(app: &mut App, ask: AskKey) {
+    app[&STORE].open(Page::Attention);
+    app[&ATTENTION].select(ask);
+}
+
 /// Goes to what needs the person next, over all projects.
 pub(crate) fn next(app: &mut App, tx: &mut Tx) {
     let selected = app[&ATTENTION].selected.clone();

@@ -1,20 +1,21 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/peek.rs at 03220b032; changed: the dialog of
 //! Rune's kit that has no look of its own, and the session is state.
 //!
-//! A look at a session's terminal without leaving the page: the terminal over the window, the ways to keep it, the pin
-//! and the end of the session.
+//! A look at a session's terminal without leaving the page: the terminal over the window, the question the session asks in
+//! Attention, its changes, the ways to keep it, the pin and the end of the session.
 
 use rune::{Cx, El, Transition, Tx, col, el, row, spacer, text};
 use rune_kit::headless::Dialog;
 use rune_kit::{Kit, KitCx as _, popover};
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::{STORE, Store, ask_key};
 use vibest_kernel::App;
+use vibest_state::attention::one_line;
 use vibest_state::model::{AgentStatus, Session, shown_status, status_label_of};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
-use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, EDGE, INLINE_GAP, RADIUS, SECTION};
+use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, RADIUS, SECTION};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -24,6 +25,8 @@ use crate::{PANES, tabs, terminal};
 /// Its part of the window, each way.
 const SHARE: f32 = 0.8;
 const HARNESS_TILE: f32 = 18.0;
+/// Two lines of a question.
+const QUESTION_HEIGHT: f32 = 44.0;
 
 /// Looks into a session, in place of one that is looked into already.
 pub fn look(app: &mut App, session: &Session) {
@@ -56,13 +59,16 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let session = listed.unwrap_or(opened);
     let window = cx.window_size();
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
-    let inside = (width - 4.0 * EDGE, height - BAR_HEIGHT - 4.0 * EDGE);
+    let question = question(app, session, &k);
+    let above = BAR_HEIGHT + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
+    let inside = (width - 4.0 * EDGE, height - above - 4.0 * EDGE);
     let terminal = terminal(app, cx, &pane_of(session), inside);
     let terminal = el().size(inside.0, inside.1).children(terminal);
     let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(terminal);
     let sheet = col()
         .size(width, height)
         .child(bar(&app[&STORE], session, listed.map(shown_status), &k))
+        .children(question)
         .child(col().padding(EDGE).child(page))
         .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
             close(app);
@@ -78,6 +84,37 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_close(close)
         .content(sheet)
         .build(over);
+}
+
+/// What a session asks the person in Attention, and the way to its answer there.
+fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
+    let p = k.ext::<Palette>();
+    let asks = app[&STORE].open_asks();
+    let ask = asks.iter().map(|open| open.ask).find(|ask| {
+        let id = ask.info.session_id.as_ref();
+        id.is_some_and(|id| session.is(ask.environment_id, id))
+    })?;
+    let key = ask_key(ask.environment_id, ask.info);
+    let words = text(one_line(&ask.info.summary))
+        .font(BODY)
+        .color(p.foreground)
+        .max_lines(2);
+    let answer = pill("Answer in Attention", true).on_press(move |app: &mut App| {
+        close(app);
+        if let Some(show_ask) = app[&PANES].show_ask {
+            show_ask(app, key.clone());
+        }
+    });
+    let question = row()
+        .key("peek-question")
+        .w_full()
+        .h(QUESTION_HEIGHT)
+        .px(2.0 * EDGE)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(words.grow(1.0).shrink().min_w(0.0))
+        .child(answer.build(k).key("peek-answer"));
+    Some(question)
 }
 
 /// The bar over the terminal. `status` is None once the session is not listed any more: then only the way back is left.
@@ -121,6 +158,14 @@ fn bar(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -
             keep("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
         ]
     });
+    let changes = (runs && session.parent.is_some() && store.has_changes_of(session)).then(|| {
+        let of = session.clone();
+        let button = icon_button(&icons::GIT_COMPARE, "Changes", false).on_press(move |app: &mut App| {
+            close(app);
+            app[&STORE].show_changes_of(&of);
+        });
+        button.build(k).key("peek-changes")
+    });
     let pin = store.pinned(&pane).filter(|_| runs).map(|is_pinned| {
         let pane = pane.clone();
         let (glyph, label) = match is_pinned {
@@ -158,6 +203,7 @@ fn bar(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -
         .children(status.and_then(|status| status_word(status, &p)))
         .children(back)
         .child(spacer())
+        .children(changes)
         .children(keeps.into_iter().flatten())
         .children(pin)
         .children(stop)

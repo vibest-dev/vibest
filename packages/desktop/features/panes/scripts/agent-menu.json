@@ -27,6 +27,7 @@
     "any(.elements[]; .text == \"Open as tab\")",
     "any(.elements[]; .text == \"Keep beside this pane\")",
     "any(.elements[]; .text == \"Keep below this pane\")",
+    "any(.elements[]; .key == \"tab-menu-changes\")",
     "any(.elements[]; .text == \"Copy session ID\")",
     "any(.elements[]; .text == \"Stop session\")"
   ]

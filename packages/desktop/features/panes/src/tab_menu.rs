@@ -186,7 +186,7 @@ fn of_pane(store: &Store, pane: &str) -> Vec<MenuEntry> {
     pin.into_iter().chain(back).collect()
 }
 
-/// What a session has and a terminal has not: its id, and an end that vibest knows of.
+/// What a session has and a terminal has not: the changes a helper made, its id, and an end that vibest knows of.
 fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
     let group = store.group_of(project);
     let Some(session) = group.and_then(|group| session_of(group, pane)) else {
@@ -194,7 +194,13 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
     };
     let copied = session.id().to_string();
     let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
-    vec![
+    let helper = Some(session).filter(|session| session.parent.is_some() && store.has_changes_of(session));
+    let changes = helper.cloned().map(|helper| {
+        item("changes", &icons::GIT_COMPARE, "Changes", move |app, _| {
+            app[&STORE].show_changes_of(&helper);
+        })
+    });
+    let own = [
         item("copy-id", &icons::FILES, "Copy session ID", move |_, tx| {
             tx.copy(copied.as_str());
         }),
@@ -202,7 +208,8 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
         item("stop", &icons::SQUARE, "Stop session", move |app, _| {
             stop(app, &environment_id, &id);
         }),
-    ]
+    ];
+    changes.into_iter().chain(own).collect()
 }
 
 fn item(name: &str, glyph: &'static Icon, label: &str, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEntry {
