@@ -11,7 +11,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
   project's last conversation shows its start page.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness.
-- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes, PRs (GitHub projects only) or a closed tab.
+- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
   Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -165,6 +165,10 @@ has checked out follow the worktrees and show only their commits. The list group
 Unstaged (new files included) and the branch's commits ahead of its base: local `main`, else `origin`'s default
 branch, else `origin/main`; without any of them the panel says the comparison is unavailable. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
+
+A project without a repository (`hasRepositories` in `packages/state/src/project-groups.ts`) has no Changes tab, no branch
+row in Overview, no "Show changes" in Files and no worktree actions in the new menu of a space in its folder. A project
+that is not listed yet counts as one with a repository.
 
 Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible
 (`panelShows` in `panel-tabs.ts`); Spaces reads git and the machines only while the window is visible, and notes which
