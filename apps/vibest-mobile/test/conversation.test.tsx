@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -8,8 +9,8 @@ import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-const open = (sessionId: string) => {
-  const app = mount()
+const open = (sessionId: string, own?: Partial<Api>) => {
+  const app = mount(own)
 
   mounted.push(app)
   app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={sessionId} />)
@@ -89,6 +90,22 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("Done: Leave the version alone", undefined, SOON)).toBeTruthy()
   })
 
+  it("keeps what was written when an answer did not arrive", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.permission, { replyTo: () => Promise.reject(new Error("offline")) })
+    await screen.findByText("Run this command?")
+
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Or tell the agent what to do instead")
+
+    await user.type(field, "Leave the version alone")
+    await user.click(await button("Send"))
+
+    expect(await screen.findByText("Couldn't send your answer. Try again.")).toBeTruthy()
+    expect(field.isConnected).toBe(true)
+    expect(field.value).toBe("Leave the version alone")
+  })
+
   it("asks one question after the other and sends all answers together", async () => {
     const user = userEvent.setup()
 
@@ -140,6 +157,21 @@ describe("the conversation of an agent", () => {
     await user.type(await screen.findByLabelText("Message New agent"), "Write a short poem")
     await user.click(await button("Send"))
     await waitFor(() => expect(screen.getAllByText("Done: Write a short poem")).toHaveLength(1), SOON)
+  })
+
+  it("follows the text again when its line broke", async () => {
+    const lines = ["The page asks", "The page asks the database"]
+
+    open(DEMO.chats.writing, {
+      followWriting: async (_, each) => {
+        const text = lines.shift()
+
+        if (text !== undefined) each({ parts: [{ type: "text", text }] })
+      },
+    })
+
+    expect(await screen.findByText("The page asks")).toBeTruthy()
+    expect(await screen.findByText("The page asks the database", undefined, SOON)).toBeTruthy()
   })
 
   it("sends a photo with a message and changes the model", async () => {

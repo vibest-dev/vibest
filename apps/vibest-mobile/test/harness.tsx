@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react"
+import type { Api } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, makeDemo } from "@vibest/app-api/demo"
 import { Fleet } from "@vibest/app-api/fleet"
@@ -11,14 +12,14 @@ import { pushed } from "./expo-router.tsx"
 
 const nothing = async () => undefined
 
-export const mount = () => {
+export const mount = (own: Partial<Api> = {}) => {
   const demo = makeDemo()
   const fleet = new Fleet(demo.links, demo.lastSeen)
   const queryClient = newQueryClient()
   const failures: string[] = []
 
   const services = {
-    api: fleet.api,
+    api: { ...fleet.api, ...own },
     live: fleet,
     notify: { done: () => undefined, failed: (title: string) => failures.push(title) },
   }

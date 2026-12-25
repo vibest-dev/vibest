@@ -91,8 +91,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
-  const watches = useIsFocused() && appOpen
-  const conversation = useConversation({ sessionId, environmentId }, status, { above, watches })
+  const watched = useIsFocused() && appOpen
+  const conversation = useConversation({ sessionId, environmentId }, status, { above, watched, connected })
   const { rows, open, toggle, newest, transcript, failed, unsupported, loadOlder } = conversation
 
   const chat = useChat({
@@ -107,7 +107,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   if (!above && leftAt !== newest) setLeftAt(newest)
 
-  useMarkSeen(session, watches)
+  useMarkSeen(session, watched)
   useStatusSaid(agent)
 
   useEffect(() => {

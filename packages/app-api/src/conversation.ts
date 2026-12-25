@@ -17,12 +17,23 @@ const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
 
 interface Reader {
   readonly above: boolean
-  readonly watches: boolean
+  readonly watched: boolean
+  readonly connected: boolean
 }
 
-export const useConversation = (session: SessionRequest, status: AgentStatus, { above, watches }: Reader) => {
+export const useConversation = (
+  session: SessionRequest,
+  status: AgentStatus,
+  { above, watched, connected }: Reader,
+) => {
   const works = status === "working"
-  const reading = useTranscript(session.sessionId, session.environmentId, works, watches)
+
+  const reading = useTranscript(session.sessionId, session.environmentId, {
+    works: works && connected,
+    watched,
+    follows: connected,
+  })
+
   const asking = useRequests(session)
   const { transcript, writing } = reading
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -45,18 +56,27 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, { 
   const doing = doingOf(status, turns, asking.requests)
   const since = doing?.type === "works" ? doing.since : undefined
 
-  const rows = useMemo(() => {
+  const said = useMemo(() => {
     before.current = kept(before.current, [
       ...turns.flatMap((turn) => turnRows(turn, open)),
       ...(transcript === null ? [] : saidNow(transcript)),
-      ...(transcript === null ? [] : writingRows(writing)),
-      ...(since === undefined
-        ? []
-        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } } as const]),
     ])
 
     return before.current
-  }, [open, since, transcript, turns, writing])
+  }, [open, transcript, turns])
+
+  const now = useMemo(
+    (): readonly Row[] =>
+      since === undefined
+        ? []
+        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } }],
+    [since],
+  )
+
+  const rows = useMemo(
+    () => [...said, ...(transcript === null ? [] : writingRows(writing)), ...now],
+    [now, said, transcript, writing],
+  )
 
   const toggle = useCallback(
     (key: string) =>
