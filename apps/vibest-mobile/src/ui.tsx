@@ -96,6 +96,7 @@ export function Screen({
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [refreshing, setRefreshing] = useState(false)
+  const [footerHeight, setFooterHeight] = useState(0)
   const Scroll = form ? KeyboardAwareScrollView : ScrollView
   const below = fab === undefined ? space.xxl : UNDER_THE_FAB
 
@@ -121,6 +122,7 @@ export function Screen({
         )
       }
       style={{ backgroundColor: theme.background }}
+      {...(form ? { bottomOffset: Math.max(0, footerHeight - insets.bottom) + space.lg } : null)}
     >
       {children}
     </Scroll>
@@ -140,6 +142,7 @@ export function Screen({
       {scroll}
       <KeyboardStickyView
         offset={{ opened: insets.bottom }}
+        onLayout={({ nativeEvent }) => setFooterHeight(nativeEvent.layout.height)}
         style={[styles.footer, { backgroundColor: theme.background, paddingBottom: insets.bottom + space.sm }]}
       >
         {footer}
