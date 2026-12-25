@@ -234,6 +234,13 @@ impl Store {
         }
     }
 
+    /// Changes the panel of the project on screen.
+    pub fn change_panel(&mut self, change: impl FnOnce(&mut PanelState)) {
+        if let Some(project) = self.group().map(|group| group.key.clone()) {
+            self.update_panel(&project, change);
+        }
+    }
+
     pub fn set_panel_mode(&mut self, mode: PanelMode) {
         self.panel_mode = mode;
         self.in_panel &= matches!(mode, PanelMode::Split | PanelMode::Panel);

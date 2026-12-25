@@ -23,6 +23,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
+use vibest_ui::beside::{ListWidth, beside, list_button};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, Kind, Message, failed};
 use vibest_ui::parts::{icon_button, pill, themed};
@@ -40,6 +41,7 @@ pub(crate) struct Changes {
     /// The diff of the open file.
     diff: diff::Shown,
     folded: HashSet<GroupKind>,
+    list_width: ListWidth,
     branches: MenuState,
     message: TextEdit,
     comments: comments::Comments,
@@ -117,7 +119,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(header(changes, &k, &p))
+        .child(header(app, &k, &p))
         .children(stale(&changes.page, &p))
         // Another page of the panel is there at once.
         .mount_whole()
@@ -143,24 +145,42 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(start);
         return page.child(note).child(foot);
     }
-    page.child(list::view(rows, &k))
-        .child(diff::view(app, &k, &p).key("changes-diff"))
-        .child(foot.children(commit::bar(changes, &k, &p)))
+    let diff = diff::view(app, &k, &p).key("changes-diff");
+    let list = has_list(app).then(|| list::view(rows, &k));
+    let shown = beside(diff, list, "changes-list-edge", changes.list_width, |app| {
+        &mut app[&CHANGES].list_width
+    });
+    page.child(shown).child(foot.children(commit::bar(changes, &k, &p)))
 }
 
-fn header(changes: &Changes, k: &Kit, p: &Palette) -> El {
+/// Whether the files are beside the diff. They cannot be hidden while none of them is open.
+fn has_list(app: &App) -> bool {
+    app[&CHANGES].page.open().is_none() || !app[&STORE].panel().changes_list_hidden
+}
+
+fn header(app: &App, k: &Kit, p: &Palette) -> El {
+    let changes = &app[&CHANGES];
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
         .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
+    let toggle = changes.page.open().map(|_| {
+        list_button(has_list(app))
+            .on_press(|app: &mut App| {
+                app[&STORE].change_panel(|panel| panel.changes_list_hidden = !panel.changes_list_hidden);
+            })
+            .build(k)
+            .key("changes-toggle-list")
+    });
     let controls = changes.page.target().map(|_| {
         row()
             .grow(1.0)
             .shrink()
             .min_w(0.0)
             .center_y()
-            .justify_between()
-            .gap(INLINE_GAP)
+            .gap(INLINE_GAP_TIGHT)
             .child(branches::button(changes, k, p))
+            .child(row().grow(1.0))
             .child(refresh.build(k).key("changes-refresh"))
+            .children(toggle)
     });
     row()
         .w_full()

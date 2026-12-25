@@ -11,8 +11,9 @@ use vibest_ui::parts::{pill, themed};
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
 use vibest_ui::theme::Palette;
 
+use crate::diff::LINES;
 use crate::list::LIST;
-use crate::{CHANGES, Changes, with_page};
+use crate::{CHANGES, Changes, has_list, with_page};
 
 const MAX_ROWS: usize = 8;
 const MAX_PROBLEM: f32 = 160.0;
@@ -48,10 +49,10 @@ pub fn bar(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
         .width(None)
         .on_edit(|app: &mut App| &mut app[&CHANGES].message)
         .on_submit(|app: &mut App, _: &mut Tx| commit(app))
-        .on_key_preview(|_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let leaves = event.key == Key::Escape;
             if leaves {
-                tx.focus(LIST, tx.by_keys());
+                tx.focus(if has_list(app) { LIST } else { LINES }, tx.by_keys());
             }
             leaves
         })

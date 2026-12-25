@@ -78,7 +78,8 @@ file into a terminal or the Finder. Library shows the files that agents and peop
 vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
-keyboard. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. What
+keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
+it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. What
 is staged is committed with a message. Comments on lines go in one message to the agent whose changes are open. When git
 refuses something, the page says what git said.
 
