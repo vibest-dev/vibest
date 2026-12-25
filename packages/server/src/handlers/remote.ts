@@ -43,7 +43,7 @@ type Reached =
   | { readonly c: undefined; readonly scope: RemoteScope }
   | { readonly c: Exclude<CallerIdentity, { readonly _tag: "Remote" }>; readonly scope: undefined }
 
-const reach = (method: CallerChecks.MethodOf<"agent" | "owner">): Effect.Effect<Reached, Forbidden, Caller> =>
+const reach = (method: CallerChecks.MethodOf<"agent" | "owner" | "user">): Effect.Effect<Reached, Forbidden, Caller> =>
   Effect.gen(function* () {
     const c = yield* Caller
 

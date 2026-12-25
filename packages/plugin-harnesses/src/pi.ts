@@ -83,4 +83,5 @@ export const pi: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
+  changes: "session",
 }

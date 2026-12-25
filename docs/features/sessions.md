@@ -359,6 +359,34 @@ the answer has its text and files, to change and send again. To send it now, a c
 `delivery: "steer"` (S85). A message that is being handed to the agent or was handed to it, or that another agent sent,
 has no `delivery` and answers `MessageNotWaiting`.
 
+## S98. What an agent runs with, and changing it
+
+`experimental.session.chat` (the user only) says what the harness of a running session reports: its model, its effort and
+the efforts it can be set to (empty when they are not known), how full its context is, and its commands.
+`session.chat.changed` on the event stream says when to read it again. A change made in the terminal shows too.
+
+`experimental.session.control` changes the model or the effort, or runs one of the commands, and answers its id.
+`controls` of `experimental.session.chat` says under that id what became of it: `waiting`, `done` or `failed`, with what
+the harness answered or why it failed. The model must be in the harness's own list (`harness.models`); what is not
+offered, and a session that does not run, answers `ControlNotOffered`. A model or effort is changed at once, a command
+runs once the turn has ended. What the harness does not take within 10 seconds has failed, and so has what still waits
+when the process it was asked of ends. Vibest never asks a second time by itself.
+
+`changes` says what a new model or effort reaches: `session` (Pi, OpenCode) or `default` (Claude, which also keeps it as
+the person's default for new sessions, as its own `/model` and `/effort` do); `null` means it cannot be changed here, and
+a client shows it. Claude asks in its terminal before it leaves a model whose cache is still warm; a model picked in the
+chat answers that with yes for the switch to that model only, unless a hook or a rule of the person decides otherwise.
+
+`commands` are the ones that can be finished in the chat: the person's and the plugins' commands and skills, and
+compacting. `terminalCommands` names the others: they open a dialog, sign in or out, or begin or leave a conversation.
+A client runs a message that starts with one of the commands (`/compact keep the plan`), says of a command of the
+terminal that it works there, and sends any other text with a slash in front (`/usr/bin/env is missing`) as a message.
+
+Claude, Pi and OpenCode report. Claude's effort is known once a turn ran or it was changed; its efforts come from the
+list of models. OpenCode uses a model picked in its terminal from the next prompt on, and the chat shows it then; a
+`/compact` that still runs when another conversation is opened there fails as not confirmed. Grok and agy report nothing:
+a client shows the model the session started on, and the rest stays in the terminal. vibestd keeps the facts in memory.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
