@@ -1,0 +1,16 @@
+{
+  "ref": "0f84a3d983c0842653a107709bff36bad2dba02e",
+  "pages": [
+    "away"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "away.yaml": "appId: dev.vibest.mobile\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n    visible: Try the demo\n    timeout: 60000\n- tapOn: Try the demo\n- extendedWaitUntil:\n    visible: Needs you\n    timeout: 30000\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000027DemoDemoDemoDe\n- tapOn:\n    text: Open\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn:\n    id: message\n- inputText: Write 700 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \".*plant 6 and.*\"\n    timeout: 15000\n- swipe:\n    start: 50%,20%\n    end: 50%,40%\n- waitForAnimationToEnd:\n    timeout: 500\n- takeScreenshot: away-700-then\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: away-700-after\n- tapOn: Jump to the end\n- waitForAnimationToEnd:\n    timeout: 2000\n- takeScreenshot: away-700-back\n- tapOn:\n    id: message\n- inputText: Write 900 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \".*plant 6 and.*\"\n    timeout: 15000\n- swipe:\n    start: 50%,20%\n    end: 50%,40%\n- waitForAnimationToEnd:\n    timeout: 500\n- takeScreenshot: away-900-then\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: away-900-after\n- tapOn: Jump to the end\n- waitForAnimationToEnd:\n    timeout: 2000\n- takeScreenshot: away-900-back\n"
+  }
+}
