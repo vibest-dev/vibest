@@ -9,7 +9,7 @@
       "cursor": {}
     },
     "POST /api/experimental/device": {
-      "url": "https://mac.tail1234.ts.net/#code=8f3b2c9d4e5f60718293a4b5",
+      "url": "https://mac.tail1234.ts.net/auth/enter?code=8f3b2c9d4e5f60718293a4b5",
       "expiresAt": 4102444800000
     }
   },

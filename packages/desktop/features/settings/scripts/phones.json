@@ -32,7 +32,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Pair a phone\")",
+    "any(.elements[]; .text == \"Sign a phone in\")",
     "any(.elements[]; .text == \"My iPhone\")",
     "any(.elements[]; .key == \"remove-dev_2ab7c0315002Qm4RtY8uIoPaSd\")",
     "any(.elements[]; .key == \"show-code\")"

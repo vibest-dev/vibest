@@ -131,9 +131,9 @@ conversation, the buttons under the changes. A helper's news goes to the agent t
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
-invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that pairs a phone over
-Tailscale, once and within five minutes; what is missing for it, with what helps; and the paired phones, each with when
-it was last used and a button that removes it.
+invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that signs a phone in over
+Tailscale, once and within five minutes; what is missing for it, with what helps; and the phones that are signed in,
+each with when it was last used and a button that removes it.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.
