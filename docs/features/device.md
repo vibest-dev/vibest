@@ -27,9 +27,9 @@ time.
 
 A phone stays signed in over restarts of vibestd. 30 days without use end it.
 
-The address in Tailscale is there only while it is of use. vibestd takes it down when it stops, when the last phone is
-removed and when a code ran out before any phone signed in; it puts it up at its start while a phone is signed in, again
-and again until Tailscale is there. `--https-port` with another port ends the address before it, so the phones signed in there
+The address in Tailscale is there only while it is of use. vibestd takes it down when it stops, a minute after the
+last phone was removed, so that the phone still hears that it is signed out, and when a code ran out before any phone
+signed in. It puts the address up at its start while a phone is signed in, and tries again until Tailscale is there. `--https-port` with another port ends the address before it, so the phones signed in there
 have to sign in again. After a crash the address stays, and the next start sets it right. vibestd remembers what its own
 address leads to and touches no other one of the computer.
 

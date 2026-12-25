@@ -196,6 +196,8 @@ describe("the address in Tailscale", () => {
       const deviceId = yield* second.devices.admit(token)
       assert.isDefined(deviceId)
       yield* second.devices.remove(deviceId!)
+      assert.deepStrictEqual(host.serving, { "443": moved, "3000": ELSEWHERE })
+      yield* TestClock.adjust(Devices.GRACE)
       yield* servingIs(host, { "3000": ELSEWHERE })
       yield* second.stop
     }).pipe(Effect.scoped, Effect.provide(computer(host)))

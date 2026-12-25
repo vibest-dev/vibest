@@ -16,6 +16,7 @@ export * as Devices from "./devices.ts"
 export const LINK = Duration.minutes(5)
 export const IDLE = Duration.days(30)
 const RENEW = Duration.days(1)
+export const GRACE = Duration.minutes(1)
 const STOP = Duration.seconds(5)
 const RETRY = Host.reconnectSchedule({ first: Duration.seconds(1), max: Duration.minutes(1) })
 
@@ -159,7 +160,7 @@ const make = Effect.gen(function* () {
     remove: Effect.fn("Devices.remove")(function* (deviceId: string) {
       if (!(yield* store.remove(deviceId))) return yield* new DeviceNotFound({ deviceId })
       yield* Deferred.succeed(gone(deviceId), undefined)
-      yield* Effect.forkIn(takeDownUnused, scope)
+      yield* takeDownUnused.pipe(Effect.delay(GRACE), Effect.forkIn(scope))
     }),
   }
 })

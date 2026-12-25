@@ -37,8 +37,10 @@ export const problemOf = (failure: Failure, { name, url }: Place): Problem => {
   if (status === 409)
     return { type: "version", message: `${name} runs another version of Vibest. Update this app or the computer.` }
 
-  if (status === 502 || status === 503 || /refused|could not connect to the server/i.test(text))
-    return { type: "stopped", message: `Vibest is not running on ${name}.` }
+  if (status === 502 || status === 503) return { type: "stopped", message: `Vibest is not running on ${name}.` }
+
+  if (/refused|could not connect to the server/i.test(text))
+    return { type: "stopped", message: `Vibest is not running on ${name}, or this phone was removed there.` }
 
   if (/appears to be offline|network is unreachable/i.test(text))
     return { type: "offline", message: "This phone has no internet connection." }
