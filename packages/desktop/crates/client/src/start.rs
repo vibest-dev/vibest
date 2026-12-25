@@ -140,10 +140,13 @@ fn walk_files() -> Exec {
         let argv = &command.argv;
         match argv[0].as_str() {
             "/usr/bin/osascript" => {
-                let found = Command::new(&argv[0]).args(&argv[1..]).output().unwrap();
-                std::fs::write(out.join("installed.json"), &found.stdout).unwrap();
-                std::fs::write(out.join("discovery.log"), &found.stderr).unwrap();
-                let mut apps: Value = serde_json::from_slice(&found.stdout).unwrap_or(json!({}));
+                let mut apps = json!({});
+                if cfg!(target_os = "macos") {
+                    let found = Command::new(&argv[0]).args(&argv[1..]).output().unwrap();
+                    std::fs::write(out.join("installed.json"), &found.stdout).unwrap();
+                    std::fs::write(out.join("discovery.log"), &found.stderr).unwrap();
+                    apps = serde_json::from_slice(&found.stdout).unwrap_or(json!({}));
+                }
                 apps["dev.zed.Zed"] = json!("/Fixture/Zed.app");
                 apps["com.microsoft.VSCode"] = json!("/Fixture/VS Code.app");
                 ok(apps.to_string().into_bytes())

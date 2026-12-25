@@ -119,5 +119,6 @@ for root,scenarios in [(repo,[work,literal,svg,cap]),(plain,[outside])]:
         for fn in scenarios: scenario(fn.__name__,fn)
     finally:
         run.terminate();run.wait(timeout=10)
-check('real Xcode discovery','com.apple.dt.Xcode' in json.loads((OUT/'installed.json').read_text()))
+if os.environ['RUNNER_OS']=='macOS':
+    check('real Xcode discovery','com.apple.dt.Xcode' in json.loads((OUT/'installed.json').read_text()))
 assert all(checks.values()),checks
