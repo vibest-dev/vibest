@@ -18,14 +18,11 @@ const home = "/Users/me"
 const live = { tag: "ProjectArchiveRefused", reason: { type: "live_sessions" } }
 
 export const projectCards = () => [
-  card(
-    "the card names each machine with its folder, this computer's under ~, and counts the agents that run and work",
-    {
-      scenario: "machines",
-      project: "github.com/acme/vibest",
-      home,
-    },
-  ),
+  card("the card names each machine with its folder, this computer's under ~, and counts only the agents that work", {
+    scenario: "machines",
+    project: "github.com/acme/vibest",
+    home,
+  }),
   card("the card says that agents wait for the person", { scenario: "focus", project: "h/focus", home }),
   card("no agent runs in the project", { scenario: "machines", project: "h/tool", home }),
   tail("a short folder is written whole", { folder: "~/code/shop" }),
