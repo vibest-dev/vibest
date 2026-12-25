@@ -172,13 +172,16 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             }),
         )
-        .child(at_once(hears_clicks(
-            pane(&p)
-                .key(format!("panel-of-{}", project.key))
-                .w(wide)
-                .child(vibest_feature_project::tabs(app, cx, bar()))
-                .children(panel_page(app, cx)),
-        )));
+        .child(at_once(
+            el().key(format!("panel-of-{}", project.key))
+                .h_full()
+                .child(hears_clicks(
+                    pane(&p)
+                        .w(wide)
+                        .child(vibest_feature_project::tabs(app, cx, bar()))
+                        .children(panel_page(app, cx)),
+                )),
+        ));
     page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
 }
 

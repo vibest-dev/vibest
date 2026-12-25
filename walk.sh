@@ -9,7 +9,7 @@ failed=0
 part() { local name=$1; shift; "$@" >"$out/$name.log" 2>&1 || { failed=1; echo "== $name"; tail -40 "$out/$name.log"; }; }
 part fmt cargo fmt --check
 part clippy cargo clippy --locked --all-targets --keep-going --no-deps --message-format short -- -D warnings
-part check cargo check --locked --all-targets --keep-going
+part logic cargo test --locked --no-fail-fast -p vibest-state -p vibest-client -p vibest-ui
 part test cargo test --locked --no-fail-fast
 part play bash scripts/play.sh
 cp -R captures "$out/" 2>/dev/null
