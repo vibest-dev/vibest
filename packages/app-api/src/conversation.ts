@@ -17,12 +17,26 @@ const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
 
 interface Reader {
   readonly above: boolean
-  readonly watches: boolean
+  readonly watched: boolean
+  readonly connected: boolean
+  readonly unpublished: boolean
 }
 
-export const useConversation = (session: SessionRequest, status: AgentStatus, { above, watches }: Reader) => {
+const PUBLISH: readonly Row[] = [{ key: "publish", inside: false, line: { type: "publish" } }]
+
+export const useConversation = (
+  session: SessionRequest,
+  status: AgentStatus,
+  { above, watched, connected, unpublished }: Reader,
+) => {
   const works = status === "working"
-  const reading = useTranscript(session.sessionId, session.environmentId, works, watches)
+
+  const reading = useTranscript(session.sessionId, session.environmentId, {
+    works: works && connected,
+    watched,
+    follows: connected,
+  })
+
   const asking = useRequests(session)
   const { transcript, writing } = reading
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -45,18 +59,33 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, { 
   const doing = doingOf(status, turns, asking.requests)
   const since = doing?.type === "works" ? doing.since : undefined
 
-  const rows = useMemo(() => {
+  const said = useMemo(() => {
     before.current = kept(before.current, [
       ...turns.flatMap((turn) => turnRows(turn, open)),
       ...(transcript === null ? [] : saidNow(transcript)),
-      ...(transcript === null ? [] : writingRows(writing)),
-      ...(since === undefined
-        ? []
-        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } } as const]),
     ])
 
     return before.current
-  }, [open, since, transcript, turns, writing])
+  }, [open, transcript, turns])
+
+  const now = useMemo(
+    (): readonly Row[] =>
+      since === undefined
+        ? []
+        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } }],
+    [since],
+  )
+
+  const waiting = transcript === null ? [] : waitingOf(transcript)
+  const turn = turns.at(-1)
+  const changed = turn?.outcome === "done" && turn.endedAt !== null && turn.result.files > 0
+  const rests = !BUSY[status] && transcript?.sent.length === 0 && waiting.length === 0
+  const publishes = unpublished && changed && rests
+
+  const rows = useMemo(
+    () => [...said, ...(transcript === null ? [] : writingRows(writing)), ...(publishes ? PUBLISH : []), ...now],
+    [now, publishes, said, transcript, writing],
+  )
 
   const toggle = useCallback(
     (key: string) =>
@@ -72,7 +101,7 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, { 
     rows,
     open,
     toggle,
-    waiting: transcript === null ? [] : waitingOf(transcript),
+    waiting,
     unsupported: transcript === null ? null : unsupportedOf(transcript),
     doing,
     busy: BUSY[status],

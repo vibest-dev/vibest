@@ -165,6 +165,16 @@ describe("phone app", () => {
     expect(await screen.findByText("Make the first page faster")).toBeTruthy()
   })
 
+  it("keeps the chosen project while its computer is away, and waits for it", async () => {
+    const app = open()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_LAPTOP, projectId: DEMO.notes }} />)
+    await userEvent.setup().type(await screen.findByLabelText("Task"), "Sort the notes")
+    expect(await button("Project: notes")).toBeTruthy()
+    expect(screen.getByText("MacBook Pro does not answer. It may be asleep or off.")).toBeTruthy()
+    expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
+  })
+
   it("shows a banner when an agent begins to need the person", async () => {
     const app = open()
 

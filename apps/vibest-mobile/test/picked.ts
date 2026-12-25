@@ -13,7 +13,9 @@ export const getDocumentAsync = async () => ({
   assets: [{ uri: "file:///notes.txt", name: "notes.txt", mimeType: "text/plain" }],
 })
 
-export const Paths = { document: "document" }
+export const Paths = { document: "document", cache: "cache" }
+
+export const previewed: string[] = []
 
 const written = new Map<string, string>()
 
@@ -33,7 +35,11 @@ export class File {
     return written.get(this.name) ?? ""
   }
 
-  write(text: string) {
-    written.set(this.name, text)
+  async write(text: string, { encoding = "utf8" } = {}) {
+    written.set(this.name, encoding === "base64" ? atob(text) : text)
+  }
+
+  async preview() {
+    previewed.push(this.textSync())
   }
 }

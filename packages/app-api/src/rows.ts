@@ -19,6 +19,7 @@ export type Line =
       readonly result: TurnResult
       readonly answer: string | null
     }
+  | { readonly type: "publish" }
   | { readonly type: "now"; readonly doing: Doing }
 
 export interface Row {

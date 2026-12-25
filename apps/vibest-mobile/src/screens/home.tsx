@@ -1,7 +1,6 @@
 import { CONNECTING } from "@vibest/app-api/live"
 import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
-import { useState } from "react"
 
 import { AgentRow } from "../agent-row.tsx"
 import { computerLook } from "../computer-state.ts"
@@ -14,7 +13,7 @@ import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { useRefresh } from "../refresh.ts"
 import { newAgentHref, SETTINGS } from "../routes.ts"
-import { Button, Callout, EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { Button, Callout, EmptyState, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner, useSome } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 import { AskRow } from "./attention.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
@@ -27,7 +26,7 @@ export function HomeScreen() {
   const { lastAnswer } = useComputers()
   const refresh = useRefresh()
   const now = useNow()
-  const [all, setAll] = useState(false)
+  const [earlier, moreEarlier] = useSome(home.earlier, FEW)
   const start = () => router.push(newAgentHref())
 
   const rows = (lines: readonly AgentLine[], old = false) =>
@@ -84,10 +83,8 @@ export function HomeScreen() {
         )}
         {home.earlier.length === 0 ? null : (
           <Section inset={MARK_ROW_INSET} title="Earlier">
-            {rows(all ? home.earlier : home.earlier.slice(0, FEW))}
-            {all || home.earlier.length <= FEW ? null : (
-              <ListRow onPress={() => setAll(true)} title={`Show ${home.earlier.length - FEW} more`} />
-            )}
+            {rows(earlier)}
+            {moreEarlier}
           </Section>
         )}
         {home.away.map(({ environment, agents }) => {

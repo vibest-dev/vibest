@@ -140,17 +140,6 @@ export const shownActor = (sender: Schema.InboxMessage["sender"]): ShownActor =>
   }
 }
 
-const TOOL_NAMES = new Map([
-  ["AskUserQuestion", "Question"],
-  ["ExitPlanMode", "Plan"],
-])
-
-export const toolLabel = (tool: string): string => {
-  const [, server, name] = /^mcp__(.+?)__(.+)$/.exec(tool) ?? []
-
-  return TOOL_NAMES.get(tool) ?? (server === undefined ? tool : `${server}: ${name}`.replaceAll("_", " "))
-}
-
 const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => {
   switch (state) {
     case "output-available":
@@ -173,7 +162,7 @@ const stepOf = (part: Schema.ToolPart, ended: boolean, own: boolean): Step => {
     state: stateOf(part.state, ended),
     kind,
     own,
-    title: title === "" ? toolLabel(part.toolName) : title,
+    title: title === "" ? part.toolName : title,
     startedAt: startedAt ?? null,
     endedAt: endedAt ?? null,
     exitCode: exitCode ?? null,

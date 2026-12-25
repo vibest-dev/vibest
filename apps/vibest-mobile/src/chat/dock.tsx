@@ -110,6 +110,7 @@ export function Dock({
       ) : null}
       {request === undefined ? null : (
         <AskedCard
+          busy={conversation.replying || !connected}
           directory={session.directory}
           key={request.requestId}
           many={requests.length}

@@ -22,6 +22,7 @@ export interface AskedCardProps {
   readonly many: number
   readonly directory: string
   readonly open: boolean
+  readonly busy: boolean
   readonly onToggle: () => void
   readonly onAnswer: (answer: Request.Answer) => void
 }
@@ -35,13 +36,16 @@ const SHORT = 10
 
 function Options({
   options,
+  busy,
   onChoose,
 }: {
   options: readonly Request.Option[]
+  busy: boolean
   onChoose: (option: Request.Option) => void
 }) {
   const button = (option: Request.Option) => (
     <Button
+      disabled={busy}
       key={option.optionId}
       kind={option.effect === "allow" ? "primary" : "secondary"}
       onPress={() => {
@@ -87,10 +91,12 @@ function Facts({ facts }: { facts: readonly string[] }) {
 function Refusing({
   asked,
   placeholder,
+  busy,
   onAnswer,
 }: {
   asked: AskedOf<"permission"> | AskedOf<"plan">
   placeholder: string
+  busy: boolean
   onAnswer: AskedCardProps["onAnswer"]
 }) {
   const [text, setText] = useState("")
@@ -100,7 +106,7 @@ function Refusing({
 
   return (
     <MessageField
-      canSend={text.trim() !== ""}
+      canSend={text.trim() !== "" && !busy}
       label={placeholder}
       onChange={setText}
       onSend={() => onAnswer({ type: "option", optionId: refusal.optionId, text: text.trim() })}
@@ -134,12 +140,16 @@ const PERMISSION_TITLES = new Map<string, string>([
   ["web", "Open this page?"],
 ])
 
-function Permission({ asked, detail, directory, open, onToggle, onAnswer }: PartProps<AskedOf<"permission">>) {
+function Permission({ asked, detail, directory, open, busy, onToggle, onAnswer }: PartProps<AskedOf<"permission">>) {
   return (
     <>
       <DockCard
         actions={
-          <Options onChoose={({ optionId }) => onAnswer({ type: "option", optionId })} options={asked.options} />
+          <Options
+            busy={busy}
+            onChoose={({ optionId }) => onAnswer({ type: "option", optionId })}
+            options={asked.options}
+          />
         }
         detail={detail}
         icon={ICONS.permission}
@@ -149,7 +159,9 @@ function Permission({ asked, detail, directory, open, onToggle, onAnswer }: Part
       >
         <Wanted asked={asked} directory={directory} />
       </DockCard>
-      {open ? <Refusing asked={asked} onAnswer={onAnswer} placeholder="Or tell the agent what to do instead" /> : null}
+      {open ? (
+        <Refusing asked={asked} busy={busy} onAnswer={onAnswer} placeholder="Or tell the agent what to do instead" />
+      ) : null}
     </>
   )
 }
@@ -158,7 +170,7 @@ const PLAN_LINES = 4
 
 const planStart = (plan: string) => plan.trim().split("\n").slice(0, PLAN_LINES).join("\n")
 
-function Plan({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"plan">>) {
+function Plan({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<AskedOf<"plan">>) {
   const { show } = useChatPlace()
 
   return (
@@ -182,7 +194,11 @@ function Plan({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"pl
             >
               Read plan
             </Button>
-            <Options onChoose={({ optionId }) => onAnswer({ type: "option", optionId })} options={asked.options} />
+            <Options
+              busy={busy}
+              onChoose={({ optionId }) => onAnswer({ type: "option", optionId })}
+              options={asked.options}
+            />
           </>
         }
         detail={detail}
@@ -194,7 +210,7 @@ function Plan({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"pl
         <Markdown text={planStart(asked.plan)} />
         <Facts facts={asked.facts} />
       </DockCard>
-      {open ? <Refusing asked={asked} onAnswer={onAnswer} placeholder="Or say what to change" /> : null}
+      {open ? <Refusing asked={asked} busy={busy} onAnswer={onAnswer} placeholder="Or say what to change" /> : null}
     </>
   )
 }
@@ -248,14 +264,14 @@ function Choice({
 
 const NONE: Given = { labels: [], own: "" }
 
-function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedOf<"question">>) {
+function Questions({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<AskedOf<"question">>) {
   const { questions } = asked
   const { answers, choices, pick, write } = useChoices(questions)
   const [at, setAt] = useState(0)
   const question = questions[at]
   const given = answers[at] ?? NONE
   const last = at === questions.length - 1
-  const answered = (choices[at]?.length ?? 0) > 0
+  const goes = (choices[at]?.length ?? 0) > 0 && !(last && busy)
   const ownWords = question?.options.length === 0 ? "Your answer" : "Or in your own words"
 
   const go = () => {
@@ -279,7 +295,7 @@ function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedO
               </View>
             )}
             <View style={styles.half}>
-              <Button disabled={!answered} onPress={go}>
+              <Button disabled={!goes} onPress={go}>
                 {last ? "Answer" : "Next"}
               </Button>
             </View>
@@ -307,7 +323,7 @@ function Questions({ asked, detail, open, onToggle, onAnswer }: PartProps<AskedO
       </DockCard>
       {open && question.ownWords !== false ? (
         <MessageField
-          canSend={answered}
+          canSend={goes}
           label={ownWords}
           onChange={(own) => write(at, own)}
           onSend={go}
