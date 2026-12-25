@@ -1,7 +1,7 @@
 import type { AgentChat } from "@vibest/app-api/chat"
 import type { Conversation } from "@vibest/app-api/conversation"
 import type { VibestSession } from "@vibest/state/vibest-model"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, StyleSheet, View } from "react-native"
 
 import { warn } from "../haptics.ts"
@@ -61,11 +61,19 @@ export function Dock({
     if (chat.draft.text !== "") setAway(new Set([...away, asks]))
   }
 
+  const known = useRef<string | null>(undefined)
+  const read = conversation.requests !== undefined
+
   useEffect(() => {
-    if (asks === undefined) return
+    if (!read) return
+    const before = known.current
+
+    known.current = asks ?? null
+
+    if (before === undefined || asks === undefined || asks === before) return
     warn()
     AccessibilityInfo.announceForAccessibility(`${session.title} asks you something`)
-  }, [asks, session.title])
+  }, [asks, read, session.title])
 
   const open = asks !== undefined && !away.has(asks)
 
