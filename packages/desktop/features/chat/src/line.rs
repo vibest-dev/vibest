@@ -97,7 +97,7 @@ impl Drawing<'_> {
                 let failed = failed.child(text("The turn failed").font(BODY_MEDIUM).color(p.foreground));
                 col().w_full().py(INLINE_GAP_TIGHT).child(failed.child(why))
             }
-            Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_deref()),
+            Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_ref()),
             Line::Now(now) => self.now(*now),
         };
         match line.is_inside {
@@ -118,7 +118,7 @@ impl Drawing<'_> {
                 } => self.agents_message(key, message, (environment_id, session_id), title),
                 Sender::System(name) => self.system_message(key, message, name),
             },
-            Item::Text { text, .. } => self.words(key, text, false),
+            Item::Text { id, text } => self.words(key, text, false).hover_group_shared(self.over(id)),
             Item::Reasoning { part, .. } => {
                 let detail = || self.shown(part.as_deref().unwrap_or_default());
                 self.thought(key, is_last, part.is_some(), detail)
@@ -138,6 +138,11 @@ impl Drawing<'_> {
     fn words(&self, key: &str, words: &str, is_live: bool) -> El {
         let words = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
         col().w_full().py(EDGE).child(words)
+    }
+
+    /// What an answer and the line under it share: the pointer over one is over both.
+    fn over(&self, answer: &str) -> String {
+        format!("chat-over-{}-{answer}", self.pane)
     }
 
     /// That the agent thought, or still does.
@@ -340,8 +345,9 @@ impl Drawing<'_> {
         [words].into_iter().chain(more).collect()
     }
 
-    /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed".
-    fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&str>) -> El {
+    /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed". What copies its answer shows while the pointer is over
+    /// them, and takes no room of its own.
+    fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
         let say = |words: String| text(words).font(META).color(p.muted);
         let files = (result.files > 0).then(|| {
@@ -366,19 +372,25 @@ impl Drawing<'_> {
             let dot = (at > 0).then(|| say("·".into()));
             dot.into_iter().chain([part])
         });
-        let copy = answer.map(|answer| {
+        let copy = answer.map(|(_, answer)| {
             let name = format!("chat-copy-{key}");
-            copy_button(self.app, &name, "Copy answer", answer.into(), self.k)
+            let copy = copy_button(self.app, &name, "Copy answer", answer.clone(), self.k);
+            row().group_opacity(0.0, 1.0).child(copy)
         });
+        let has_words = took.is_some() || result.files > 0 || result.commands > 0;
         let line = row()
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(if has_words { ROW_HEIGHT } else { CARD_INSET_X })
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .children(parts)
             .children(copy);
         // The next turn stands clear of this one.
-        col().w_full().pb(INLINE_GAP).child(line)
+        let line = col().w_full().pb(if has_words { INLINE_GAP } else { 0.0 }).child(line);
+        match answer {
+            Some((id, _)) => line.hover_group_shared(self.over(id)),
+            None => line,
+        }
     }
 
     /// What the agent does now. Where only its terminal can answer, a button leads there.
