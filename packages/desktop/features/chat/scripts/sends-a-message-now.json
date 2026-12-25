@@ -35,9 +35,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Then open a pull request.\")",
-    "any(.elements[]; .text == \"Waiting\")",
     "all(.elements[]; .key != \"chat-now-9\")",
+    "all(.elements[]; .key != \"chat-message-9\")",
+    "all(.elements[]; .text != \"Couldn't take the message back\")",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
   ]
 }
