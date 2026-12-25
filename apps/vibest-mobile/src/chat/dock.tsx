@@ -1,0 +1,142 @@
+import type { AgentChat } from "@vibest/app-api/chat"
+import type { Conversation } from "@vibest/app-api/conversation"
+import type { VibestSession } from "@vibest/state/vibest-model"
+import { type ReactNode, useEffect, useRef, useState } from "react"
+import { AccessibilityInfo, StyleSheet, View } from "react-native"
+
+import { warn } from "../haptics.ts"
+import { Icon, ICONS } from "../icon.tsx"
+import { harnessName } from "../marks.tsx"
+import { radius, space, useTheme } from "../theme.ts"
+import { StaleBanner, Txt } from "../ui.tsx"
+import { Composer } from "./composer.tsx"
+import { AskedCard } from "./request.tsx"
+import { TerminalCard } from "./terminal-card.tsx"
+import { Waiting } from "./waiting.tsx"
+
+function Says({ children }: { children: string }) {
+  const theme = useTheme()
+
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      accessibilityRole="alert"
+      style={[styles.says, { backgroundColor: theme.raised }]}
+    >
+      <Icon color={theme.mutedForeground} name={ICONS.details} size={15} />
+      <Txt color={theme.mutedForeground} kind="footnote" style={styles.words}>
+        {children}
+      </Txt>
+    </View>
+  )
+}
+
+export function Dock({
+  agent,
+  chat,
+  conversation,
+  connected,
+  onSent,
+  onStop,
+  children,
+}: {
+  agent: VibestSession
+  chat: AgentChat
+  conversation: Conversation
+  connected: boolean
+  onSent: () => void
+  onStop: () => void
+  children?: ReactNode
+}) {
+  const theme = useTheme()
+  const { session } = agent
+  const { doing, requests = [], waiting } = conversation
+  const [request] = requests
+  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
+  const [seen, setSeen] = useState<string>()
+  const asks = request?.requestId
+
+  if (asks !== undefined && asks !== seen) {
+    setSeen(asks)
+
+    if (chat.draft.text !== "") setAway(new Set([...away, asks]))
+  }
+
+  const known = useRef<string | null>(undefined)
+  const read = conversation.requests !== undefined
+
+  useEffect(() => {
+    if (!read) return
+    const before = known.current
+
+    known.current = asks ?? null
+
+    if (before === undefined || asks === undefined || asks === before) return
+    warn()
+    AccessibilityInfo.announceForAccessibility(`${session.title} asks you something`)
+  }, [asks, read, session.title])
+
+  const open = asks !== undefined && !away.has(asks)
+
+  const toggle = () => {
+    if (asks !== undefined)
+      setAway(open ? new Set([...away, asks]) : new Set([...away].filter((each) => each !== asks)))
+  }
+
+  return (
+    <View style={styles.dock}>
+      {children}
+      {[conversation.problem, ...chat.said].map((line) => (line === null ? null : <Says key={line}>{line}</Says>))}
+      {connected ? null : (
+        <View style={[styles.stale, { backgroundColor: theme.raised }]}>
+          <StaleBanner environmentId={session.environmentId} />
+        </View>
+      )}
+      {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
+      {doing?.type === "terminal" ? (
+        <TerminalCard
+          agent={harnessName(session.harness)}
+          environmentId={session.environmentId}
+          sessionId={session.sessionId}
+        />
+      ) : null}
+      {request === undefined ? null : (
+        <AskedCard
+          directory={session.directory}
+          key={request.requestId}
+          many={requests.length}
+          onAnswer={(answer) => conversation.reply(request.requestId, answer)}
+          onToggle={toggle}
+          open={open}
+          request={request}
+        />
+      )}
+      {open ? null : (
+        <Composer
+          chat={chat}
+          connected={connected}
+          conversation={conversation}
+          harness={session.harness}
+          onSent={onSent}
+          onStop={onStop}
+          title={session.title}
+        />
+      )}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  dock: { gap: space.sm },
+  stale: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
+  words: { flex: 1 },
+  says: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+})

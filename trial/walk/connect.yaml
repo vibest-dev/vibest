@@ -1,0 +1,24 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- tapOn: Server URL
+- inputText: ${URL}
+- tapOn: Token
+- inputText: ${TOKEN}
+- hideKeyboard
+- tapOn:
+    text: Connect
+    index: 1
+- extendedWaitUntil:
+    visible: shop
+    timeout: 30000
+- takeScreenshot: 01-projects
+- tapOn: shop
+- tapOn: Agents
+- waitForAnimationToEnd
+- takeScreenshot: 02-agents

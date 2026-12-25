@@ -1,0 +1,56 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000022DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Run this command.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: chat-permission
+- tapOn: "Yes"
+- extendedWaitUntil:
+    visible: "Make this edit.*"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: chat-permission-edit
+- tapOn:
+    id: message
+- waitForAnimationToEnd
+- takeScreenshot: chat-permission-typing
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000023DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Storage.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: chat-question
+- tapOn: "In an object store.*"
+- tapOn: Next
+- waitForAnimationToEnd
+- takeScreenshot: chat-question-second
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000024DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Go on with this plan.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: chat-plan
+- tapOn: Read plan
+- waitForAnimationToEnd
+- takeScreenshot: chat-plan-whole
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000025DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Grok Build waits.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: chat-terminal

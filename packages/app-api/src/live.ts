@@ -17,8 +17,6 @@ export const CONNECTING = "Connecting…"
 
 export const EXPIRED = "Session expired: open again from herdr-app or `vibest web`"
 
-export const TOKEN_REFUSED = "The token was refused. Connect again."
-
 export const RETRY_MS = 3000
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))

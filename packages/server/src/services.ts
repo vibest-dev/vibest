@@ -53,6 +53,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Typed } from "@vibest/core/session/typed"
 import { Update } from "@vibest/core/session/update"
+import { SessionWriting } from "@vibest/core/session/writing"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Vcs } from "@vibest/core/vcs"
 import { Workflow, WorkflowEngine, WorkflowStore } from "@vibest/core/workflow"
@@ -85,6 +86,7 @@ export const services = LayerNode.group([
   SessionMessages.node,
   SessionChat.node,
   Transcript.node,
+  SessionWriting.node,
   SessionRequests.node,
   Inbox.node,
   Subscriptions.node,
