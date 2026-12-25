@@ -155,7 +155,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .children(conversation)
         .children(tabs)
         .children((count > 0).then(|| unseen.line(stride, wide, &p)).flatten());
-    let strip = scrolls(strip, &strip_key, count, stride, Some(chosen(store, place)));
+    let chosen = selected.map(|at| (chosen(store, place), at));
+    let strip = scrolls(strip, &strip_key, count, stride, chosen);
     let [before, after] = unseen.buttons(&named("panel-tabs", id), &k);
     let before = before.map(|button| opens(app, MenuOf::Before(id.into()), button, &k));
     let after = after.map(|button| opens(app, MenuOf::After(id.into()), button, &k));
