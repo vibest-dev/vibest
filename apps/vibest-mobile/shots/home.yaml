@@ -1,0 +1,14 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- waitForAnimationToEnd
+- takeScreenshot: home
+- scrollUntilVisible:
+    element: "Working"
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: home-middle
+- scroll
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: home-end

@@ -2,7 +2,7 @@ import { type Actor } from "@vibest/schema/event"
 import { type Delivery, type InboxStatus, Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer, Predicate } from "effect"
 import { SecureRandom } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
@@ -23,9 +23,11 @@ import {
   insertInboxRow,
   linkTask,
   moveInbox,
+  nextMessageId,
   pendingBefore,
   queuedFrom,
   queueSend,
+  recallable,
   type Sent,
   tellSenders,
   undeliveredTo,
@@ -48,7 +50,7 @@ export const make = Effect.gen(function* () {
   const sendOnce = Effect.fn("InboxStore.sendOnce")(
     (
       recipient: string,
-      text: string,
+      text: string | ((messageId: number) => Effect.Effect<string>),
       sender: Actor = { type: "user" },
       request?: string,
       delivery?: Delivery,
@@ -61,9 +63,10 @@ export const make = Effect.gen(function* () {
           if (before !== undefined) return { row: (yield* inboxIn(sql, before.session, [before.id]))[0], queued: false }
 
           if (!(yield* isLiveSession(sql, recipient))) return undefined
+          const said = Predicate.isString(text) ? text : yield* text(yield* nextMessageId(sql, recipient))
 
           return {
-            row: yield* queueSend(sql, publish, recipient, sender, text, request, delivery, answers),
+            row: yield* queueSend(sql, publish, recipient, sender, said, request, delivery, answers),
             queued: true,
           }
         }),
@@ -167,6 +170,10 @@ export const make = Effect.gen(function* () {
 
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
       findSend(sql, sessionId, "pending").pipe(Effect.orDie),
+    ),
+
+    recallable: Effect.fn("InboxStore.recallable")((sessionId: string) =>
+      recallable(sql, sessionId).pipe(Effect.orDie),
     ),
 
     pendingBefore: Effect.fn("InboxStore.pendingBefore")((sessionId: string, at: number) =>

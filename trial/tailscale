@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# A pretend tailscale: answers what vibestd asks and keeps what is served in a file that trial/https.mjs reads.
+state=$HOME/pretend/tailscale.json
+echo "tailscale $*" >> "$HOME/pretend/calls"
+case "$1 $2" in
+  "status --json") jq '{BackendState: .state, Self: {DNSName: "mini.tail1.ts.net.", CapMap: {https: null}}}' "$state" ;;
+  "serve status") jq '{TCP: (.serve | map_values({HTTPS: true})), Web: (.serve | with_entries({key: "mini.tail1.ts.net:\(.key)", value: {Handlers: {"/": {Proxy: .value}}}}))}' "$state" ;;
+  "serve --bg") new=$(jq --arg port "${3#--https=}" --arg to "$4" '.serve[$port] = $to' "$state") && echo "$new" > "$state" ;;
+  *) echo "the pretend tailscale does not know: $*" >&2; exit 2 ;;
+esac

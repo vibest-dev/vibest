@@ -1,0 +1,10 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    stopApp: false
+    permissions: { all: unset }
+- extendedWaitUntil:
+    visible: "Connected"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 09-again
