@@ -70,6 +70,7 @@ export const AGY: HarnessDefinition = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"], stopped: (screen) => screen.includes("Interrupted") },
+  planWaits: (screen) => screen.includes("/artifact to review"),
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", "ctrl+u"],
   checkProvider: noProvider("agy"),

@@ -8,7 +8,7 @@ import { warn } from "../haptics.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { radius, space, useTheme } from "../theme.ts"
-import { StaleBanner, Txt } from "../ui.tsx"
+import { Button, StaleBanner, Txt } from "../ui.tsx"
 import { Composer } from "./composer.tsx"
 import { AskedCard } from "./request.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
@@ -31,8 +31,31 @@ function Says({ children }: { children: string }) {
   )
 }
 
+export const useAsked = ({ requests }: Conversation, typed: boolean) => {
+  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
+  const [seen, setSeen] = useState<string>()
+  const asks = requests?.[0]?.requestId
+
+  if (asks !== undefined && asks !== seen) {
+    setSeen(asks)
+
+    if (typed) setAway(new Set([...away, asks]))
+  }
+
+  const open = asks !== undefined && !away.has(asks)
+
+  return {
+    open,
+    toggle: () => {
+      if (asks !== undefined)
+        setAway(open ? new Set([...away, asks]) : new Set([...away].filter((each) => each !== asks)))
+    },
+  }
+}
+
 export function Dock({
   agent,
+  asked: { open, toggle },
   chat,
   conversation,
   connected,
@@ -41,6 +64,7 @@ export function Dock({
   children,
 }: {
   agent: VibestSession
+  asked: ReturnType<typeof useAsked>
   chat: AgentChat
   conversation: Conversation
   connected: boolean
@@ -52,16 +76,7 @@ export function Dock({
   const { session } = agent
   const { doing, requests = [], waiting } = conversation
   const [request] = requests
-  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
-  const [seen, setSeen] = useState<string>()
   const asks = request?.requestId
-
-  if (asks !== undefined && asks !== seen) {
-    setSeen(asks)
-
-    if (chat.draft.text !== "") setAway(new Set([...away, asks]))
-  }
-
   const known = useRef<string | null>(undefined)
   const read = conversation.requests !== undefined
 
@@ -84,13 +99,6 @@ export function Dock({
     before.current = terminal
   }, [chat.draft.text, terminal])
 
-  const open = asks !== undefined && !away.has(asks)
-
-  const toggle = () => {
-    if (asks !== undefined)
-      setAway(open ? new Set([...away, asks]) : new Set([...away].filter((each) => each !== asks)))
-  }
-
   return (
     <View style={styles.dock}>
       {children}
@@ -101,6 +109,16 @@ export function Dock({
         </View>
       )}
       {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
+      {conversation.requestsUnread && agent.status === "blocked" ? (
+        <View style={[styles.says, { backgroundColor: theme.raised }]}>
+          <Txt kind="subhead" style={styles.words}>
+            Couldn't read what the agent asks
+          </Txt>
+          <Button disabled={!connected} kind="secondary" onPress={conversation.readRequests} small>
+            Try again
+          </Button>
+        </View>
+      ) : null}
       {terminal ? (
         <TerminalCard
           agent={harnessName(session.harness)}

@@ -52,5 +52,5 @@ export const mount = (own: Partial<Api> = {}) => {
       </ThemeProvider>,
     )
 
-  return { show, pushed, failures, push: demo.push, done: () => fleet.stop() }
+  return { show, pushed, failures, api: fleet.api, push: demo.push, done: () => fleet.stop() }
 }

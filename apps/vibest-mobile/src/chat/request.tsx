@@ -52,6 +52,7 @@ function Options({
         success()
         onChoose(option)
       }}
+      small
     >
       {option.label}
     </Button>
@@ -91,18 +92,17 @@ function Facts({ facts }: { facts: readonly string[] }) {
 function Refusing({
   asked,
   placeholder,
+  open,
   busy,
   onAnswer,
-}: {
+}: Pick<AskedCardProps, "open" | "busy" | "onAnswer"> & {
   asked: AskedOf<"permission"> | AskedOf<"plan">
   placeholder: string
-  busy: boolean
-  onAnswer: AskedCardProps["onAnswer"]
 }) {
   const [text, setText] = useState("")
   const refusal = refusalOf(asked)
 
-  if (refusal === undefined) return null
+  if (refusal === undefined || !open) return null
 
   return (
     <MessageField
@@ -121,11 +121,13 @@ function Wanted({ asked, directory }: { asked: AskedOf<"permission">; directory:
 
   return (
     <>
-      {asked.title === asked.detail ? null : <Txt selectable>{localPath(asked.title, directory)}</Txt>}
+      {asked.title === asked.detail || files.length > 0 ? null : (
+        <Txt selectable>{localPath(asked.title, directory)}</Txt>
+      )}
       {files.length > 0 ? (
         <Diff files={files.map((file) => ({ ...file, path: localPath(file.path, directory) }))} />
       ) : asked.detail === "" ? null : (
-        <CodeBlock code={asked.detail} language={asked.kind === "command" ? "Terminal" : asked.toolName} />
+        <CodeBlock code={asked.detail} language={asked.kind === "command" ? "Terminal" : asked.toolName} wraps />
       )}
       <Facts facts={asked.facts} />
     </>
@@ -159,9 +161,13 @@ function Permission({ asked, detail, directory, open, busy, onToggle, onAnswer }
       >
         <Wanted asked={asked} directory={directory} />
       </DockCard>
-      {open ? (
-        <Refusing asked={asked} busy={busy} onAnswer={onAnswer} placeholder="Or tell the agent what to do instead" />
-      ) : null}
+      <Refusing
+        asked={asked}
+        busy={busy}
+        onAnswer={onAnswer}
+        open={open}
+        placeholder="Or tell the agent what to do instead"
+      />
     </>
   )
 }
@@ -177,29 +183,11 @@ function Plan({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<Asked
     <>
       <DockCard
         actions={
-          <>
-            <Button
-              icon={ICONS.plan}
-              kind="secondary"
-              onPress={() =>
-                show({
-                  title: "Plan",
-                  body: (
-                    <View style={styles.plan}>
-                      <Markdown text={asked.plan} />
-                    </View>
-                  ),
-                })
-              }
-            >
-              Read plan
-            </Button>
-            <Options
-              busy={busy}
-              onChoose={({ optionId }) => onAnswer({ type: "option", optionId })}
-              options={asked.options}
-            />
-          </>
+          <Options
+            busy={busy}
+            onChoose={({ optionId }) => onAnswer({ type: "option", optionId })}
+            options={asked.options}
+          />
         }
         detail={detail}
         icon={ICONS.plan}
@@ -208,9 +196,28 @@ function Plan({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<Asked
         title="Go on with this plan?"
       >
         <Markdown text={planStart(asked.plan)} />
+        <View style={styles.read}>
+          <Button
+            icon={ICONS.plan}
+            kind="secondary"
+            onPress={() =>
+              show({
+                title: "Plan",
+                body: (
+                  <View style={styles.plan}>
+                    <Markdown text={asked.plan} />
+                  </View>
+                ),
+              })
+            }
+            small
+          >
+            Read plan
+          </Button>
+        </View>
         <Facts facts={asked.facts} />
       </DockCard>
-      {open ? <Refusing asked={asked} busy={busy} onAnswer={onAnswer} placeholder="Or say what to change" /> : null}
+      <Refusing asked={asked} busy={busy} onAnswer={onAnswer} open={open} placeholder="Or say what to change" />
     </>
   )
 }
@@ -289,37 +296,36 @@ function Questions({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<
           <View style={styles.side}>
             {at === 0 ? null : (
               <View style={styles.half}>
-                <Button kind="secondary" onPress={() => setAt(at - 1)}>
+                <Button kind="secondary" onPress={() => setAt(at - 1)} small>
                   Back
                 </Button>
               </View>
             )}
             <View style={styles.half}>
-              <Button disabled={!goes} onPress={go}>
+              <Button disabled={!goes} onPress={go} small>
                 {last ? "Answer" : "Next"}
               </Button>
             </View>
           </View>
         }
+        answers={question.options.map(({ label, description }) => (
+          <Choice
+            description={description}
+            key={label}
+            label={label}
+            multiple={question.multiple}
+            onPress={() => pick(at, label)}
+            picked={given.labels.includes(label)}
+          />
+        ))}
         detail={questions.length === 1 ? detail : `Question ${at + 1} of ${questions.length}`}
         icon={ICONS.question}
+        key={at}
         onToggle={onToggle}
         open={open}
         title={question.header ?? "A question for you"}
       >
         <Txt kind="headline">{question.question}</Txt>
-        <View style={styles.choices}>
-          {question.options.map(({ label, description }) => (
-            <Choice
-              description={description}
-              key={label}
-              label={label}
-              multiple={question.multiple}
-              onPress={() => pick(at, label)}
-              picked={given.labels.includes(label)}
-            />
-          ))}
-        </View>
       </DockCard>
       {open && question.ownWords !== false ? (
         <MessageField
@@ -361,7 +367,7 @@ const styles = StyleSheet.create({
   half: { flex: 1 },
   fact: { flexDirection: "row", gap: space.sm, alignItems: "center" },
   factText: { flex: 1 },
-  choices: { gap: space.sm },
+  read: { alignSelf: "flex-start" },
   choice: {
     flexDirection: "row",
     alignItems: "center",

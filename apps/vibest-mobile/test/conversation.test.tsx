@@ -113,6 +113,50 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("Done: Leave the version alone", undefined, SOON)).toBeTruthy()
   })
 
+  it("keeps what was written while the card is folded to read the conversation", async () => {
+    const user = userEvent.setup()
+    const placeholder = "Or tell the agent what to do instead"
+
+    open(DEMO.chats.permission)
+    await user.type(await screen.findByLabelText(placeholder), "Leave the version alone")
+    await user.click(await button(/^Run this command\?/))
+    expect(screen.queryByLabelText(placeholder)).toBeNull()
+    await user.click(await button(/^Run this command\?/))
+    expect(screen.getByLabelText<HTMLTextAreaElement>(placeholder).value).toBe("Leave the version alone")
+  })
+
+  it("offers to read again what an agent asks when that failed", async () => {
+    const user = userEvent.setup()
+    let reads = 0
+
+    const app = open(DEMO.chats.permission, {
+      requests: (session) => {
+        reads += 1
+
+        return reads < 3 ? Promise.reject(new Error("offline")) : app.api.requests(session)
+      },
+    })
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }, SOON))
+    expect(await screen.findByText("Run this command?", undefined, SOON)).toBeTruthy()
+    expect(screen.queryByText(/waits for you in its terminal/)).toBeNull()
+  })
+
+  it("puts a message that was taken back into the field also when the person left before it came", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.retry)
+    await user.click(await button("1 more waiting"))
+    await user.click(await button("Edit the waiting message"))
+    cleanup()
+    open(DEMO.chats.retry)
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Fix the retry test")
+
+    await waitFor(() => expect(field.value).toContain("Then open a pull request for both."))
+    await user.clear(field)
+  })
+
   it("keeps what was written when an answer did not arrive", async () => {
     const user = userEvent.setup()
 

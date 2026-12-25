@@ -6,8 +6,6 @@ import type { SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import { requestsKey } from "./queries.ts"
 
-const NONE: readonly Request.Info[] = []
-
 export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
   const { api } = useApp()
   const client = useQueryClient()
@@ -15,7 +13,7 @@ export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
   const [answered, setAnswered] = useState<readonly string[]>([])
   const [problem, setProblem] = useState<string | null>(null)
 
-  const { data, isError } = useQuery({ queryKey, queryFn: () => api.requests({ sessionId, environmentId }) })
+  const { data, isError, refetch } = useQuery({ queryKey, queryFn: () => api.requests({ sessionId, environmentId }) })
 
   const reply = useMutation({
     mutationFn: (given: { readonly requestId: string; readonly answer: Request.Answer }) =>
@@ -27,7 +25,9 @@ export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
   })
 
   return {
-    requests: (data ?? (isError ? NONE : undefined))?.filter(({ requestId }) => !answered.includes(requestId)),
+    requests: data?.filter(({ requestId }) => !answered.includes(requestId)),
+    requestsUnread: isError && data === undefined,
+    readRequests: () => void refetch(),
     problem,
     replying: reply.isPending,
     reply: (requestId: string, answer: Request.Answer) => reply.mutate({ requestId, answer }),

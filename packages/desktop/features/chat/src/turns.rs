@@ -306,6 +306,10 @@ fn add(turn: &mut Turn, id: String, part: &Part) {
             id,
             text: notice.data.text.clone(),
         },
+        Part::File(file) => Item::Note {
+            id,
+            text: file.filename.clone().unwrap_or_else(|| "File".into()),
+        },
         Part::DynamicTool(step) => step!(
             step,
             match turn.ended_at {

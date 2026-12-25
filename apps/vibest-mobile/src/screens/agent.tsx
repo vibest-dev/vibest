@@ -19,7 +19,7 @@ import { useAppOpen } from "../app-open.ts"
 import { SessionAsks } from "../attention-form.tsx"
 import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
-import { Dock } from "../chat/dock.tsx"
+import { Dock, useAsked } from "../chat/dock.tsx"
 import { DRAFTS } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
 import { Spinner } from "../chat/spinner.tsx"
@@ -36,6 +36,8 @@ import { Button, EmptyState, IconButton, Loading, press, Screen, Txt } from "../
 const BOTTOM_GAP = 10
 
 const FIRST_HEIGHT = 130
+
+const UNDER_FIELD = 24
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
@@ -114,6 +116,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   })
 
   const { say } = chat
+  const asked = useAsked(conversation, chat.draft.text !== "")
   const [leftAt, setLeftAt] = useState(newest)
 
   if (!above && leftAt !== newest) setLeftAt(newest)
@@ -200,12 +203,25 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     <ChatPlaceProvider value={place}>
       <View style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}>
         {body()}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.head,
+            { height: top + StyleSheet.hairlineWidth, backgroundColor: theme.bar, borderBottomColor: theme.separator },
+          ]}
+        />
         <KeyboardStickyView
           offset={{ closed: 0, opened: underKeyboard }}
           pointerEvents="box-none"
           style={styles.sticky}
         >
-          {above ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {IOS ? (
+            <View
+              pointerEvents="none"
+              style={[styles.under, { height: bottom + UNDER_FIELD, backgroundColor: theme.bar }]}
+            />
+          ) : null}
           <View
             onLayout={({ nativeEvent }) => {
               dockHeight.value = nativeEvent.layout.height
@@ -219,6 +235,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             ) : (
               <Dock
                 agent={agent}
+                asked={asked}
                 chat={chat}
                 connected={connected}
                 conversation={conversation}
@@ -237,7 +254,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         open={about}
         task={detail?.session.task ?? session.task}
       />
-      <Sheet onClose={() => setShown(null)} open={shown !== null} tall title={shown?.title ?? ""}>
+      <Sheet onClose={() => setShown(null)} open={shown !== null} tall="whole" title={shown?.title ?? ""}>
         {shown?.body}
       </Sheet>
     </ChatPlaceProvider>
@@ -289,6 +306,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   title: { alignItems: IOS ? "center" : "flex-start", maxWidth: 240 },
   status: { flexDirection: "row", alignItems: "center", gap: 5 },
+  head: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  under: { position: "absolute", bottom: 0, left: 0, right: 0 },
   older: { paddingVertical: space.md },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingBottom: FIRST_HEIGHT },
   centered: { textAlign: "center" },
