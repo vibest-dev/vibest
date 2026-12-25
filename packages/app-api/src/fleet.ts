@@ -1,0 +1,261 @@
+import type { EventStream } from "@vibest/schema/event-stream"
+import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import type { VibestEnvironment, WatchedState } from "@vibest/state/vibest-model"
+import { Context, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { HttpClient } from "effect/http"
+
+import {
+  type Api,
+  type AppServices,
+  LiveEvents,
+  promiseApi,
+  readyClientLayer,
+  ReadyHttp,
+  type SignedOut,
+  Target,
+} from "./api.ts"
+import type { Live } from "./context.ts"
+import { CONNECTING, LiveStore, RETRY_MS, TOKEN_REFUSED } from "./live.ts"
+import type { Computer } from "./pairing.ts"
+
+export interface FleetLink {
+  readonly computer: Computer
+  readonly layer: (signedOut: SignedOut["Service"]) => Layer.Layer<AppServices>
+}
+
+export interface Seen {
+  readonly state: WatchedState
+  readonly at: number
+}
+
+export type LastSeen = Readonly<Record<string, Seen>>
+
+export interface SeenComputer {
+  readonly computer: Computer
+  readonly state: WatchedState
+}
+
+const answers = (seen: SeenComputer): boolean => seen.state.note === ""
+
+const reaches = (seen: SeenComputer, environmentId: string): boolean =>
+  seen.state.environments.some((each) => each.environmentId === environmentId && each.status === "connected")
+
+const knows = (seen: SeenComputer, environmentId: string): boolean =>
+  seen.state.environments.some((each) => each.environmentId === environmentId)
+
+export const hostOf = <Seen extends SeenComputer>(fleet: readonly Seen[], environmentId: string): Seen | undefined => {
+  const direct = fleet.find((each) => each.computer.id === environmentId)
+
+  if (direct !== undefined && answers(direct)) return direct
+
+  return (
+    fleet.find((each) => answers(each) && reaches(each, environmentId)) ??
+    direct ??
+    fleet.find((each) => knows(each, environmentId)) ??
+    fleet[0]
+  )
+}
+
+const statusOf = (note: string): Pick<VibestEnvironment, "status" | "why"> => {
+  if (note === "") return { status: "connected" }
+
+  if (note === CONNECTING) return { status: "connecting", why: note }
+
+  return note === TOKEN_REFUSED
+    ? { status: "needs_login", why: "Signed out" }
+    : { status: "unreachable", why: "Asleep" }
+}
+
+const asEnvironment = ({ computer, state }: SeenComputer): VibestEnvironment => ({
+  environmentId: computer.id,
+  name: computer.name,
+  target: { type: "iroh" },
+  kind: state.localKind ?? undefined,
+  ...statusOf(state.note),
+})
+
+const environmentsOf = (fleet: readonly SeenComputer[]): readonly VibestEnvironment[] => {
+  const ids = new Set(
+    fleet.flatMap((each) => [each.computer.id, ...each.state.environments.map((other) => other.environmentId)]),
+  )
+
+  return [...ids].flatMap((environmentId) => {
+    const host = hostOf(fleet, environmentId)
+
+    if (host === undefined) return []
+
+    if (host.computer.id === environmentId) return [asEnvironment(host)]
+
+    return host.state.environments.flatMap((each) => {
+      if (each.environmentId !== environmentId) return []
+
+      return [answers(host) ? each : { ...each, ...statusOf(host.state.note) }]
+    })
+  })
+}
+
+export const mergedState = (fleet: readonly SeenComputer[]): WatchedState => {
+  const environments = environmentsOf(fleet)
+  const [only, ...others] = environments
+  const first = fleet[0]?.state.note ?? CONNECTING
+
+  const seenBy =
+    (seen: SeenComputer) =>
+    ({ environmentId }: { readonly environmentId: string }): boolean =>
+      hostOf(fleet, environmentId) === seen
+
+  return {
+    projects: fleet.flatMap((each) => each.state.projects.filter(seenBy(each))),
+    sessions: fleet.flatMap((each) => each.state.sessions.filter(({ session }) => seenBy(each)(session))),
+    harnesses: fleet.flatMap((each) => each.state.harnesses.filter(seenBy(each))),
+    issues: fleet.flatMap((each) => each.state.issues.filter(seenBy(each))),
+    replies: fleet.flatMap((each) => each.state.replies.filter(seenBy(each))),
+    environments,
+    localEnvironmentId: only !== undefined && others.length === 0 ? only.environmentId : null,
+    localKind: null,
+    note: fleet.some(answers) ? "" : first,
+  }
+}
+
+const sameItems = <T>(before: readonly T[], next: readonly T[]): readonly T[] =>
+  before.length === next.length && before.every((each, i) => each === next[i]) ? before : next
+
+const steady = (before: WatchedState, next: WatchedState): WatchedState => ({
+  ...next,
+  projects: sameItems(before.projects, next.projects),
+  sessions: sameItems(before.sessions, next.sessions),
+  harnesses: sameItems(before.harnesses, next.harnesses),
+  issues: sameItems(before.issues, next.issues),
+  replies: sameItems(before.replies, next.replies),
+  environments:
+    JSON.stringify(before.environments) === JSON.stringify(next.environments) ? before.environments : next.environments,
+})
+
+interface Member {
+  readonly computer: Computer
+  readonly live: LiveStore
+  readonly runtime: ManagedRuntime.ManagedRuntime<AppServices, never>
+}
+
+class SignedOutRelay {
+  live: LiveStore | undefined
+}
+
+const join = (link: FleetLink, seen: Seen | undefined, retryMs: number): Member => {
+  const relay = new SignedOutRelay()
+  const runtime = ManagedRuntime.make(link.layer({ expired: () => relay.live?.signedOut() }))
+  const live = new LiveStore(promiseApi(runtime), () => undefined, retryMs, TOKEN_REFUSED)
+
+  if (seen !== undefined) live.state = { ...seen.state, note: CONNECTING }
+
+  relay.live = live
+
+  return { computer: link.computer, live, runtime }
+}
+
+export class Fleet implements Live {
+  readonly members: readonly Member[]
+  readonly runtime: ManagedRuntime.ManagedRuntime<AppServices, never>
+  readonly api: Api
+  state: WatchedState
+  readonly listeners = new Set<() => void>()
+  readonly hearers = new Set<(item: EventStream.Item) => void>()
+  readonly answeredAt: Map<string, number>
+
+  constructor(links: readonly FleetLink[], seen: LastSeen = {}, retryMs = RETRY_MS) {
+    this.members = links.map((link) => join(link, seen[link.computer.id], retryMs))
+    this.answeredAt = new Map(Object.entries(seen).map(([id, { at }]) => [id, at]))
+    this.state = mergedState(this.seen())
+    this.runtime = ManagedRuntime.make(this.routedLayer())
+    this.api = promiseApi(this.runtime)
+
+    for (const member of this.members) {
+      member.live.subscribe(() => this.changed(member))
+      member.live.hear((item) => this.heard(member, item))
+    }
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+
+    return () => this.listeners.delete(listener)
+  }
+
+  getSnapshot = (): WatchedState => this.state
+
+  hear = (hearer: (item: EventStream.Item) => void): (() => void) => {
+    this.hearers.add(hearer)
+
+    return () => this.hearers.delete(hearer)
+  }
+
+  seen(): readonly (Member & SeenComputer)[] {
+    return this.members.map((member) => ({ ...member, state: member.live.getSnapshot() }))
+  }
+
+  lastSeen(): LastSeen {
+    return Object.fromEntries(
+      this.seen().flatMap(({ computer, state }) => {
+        const at = this.answeredAt.get(computer.id)
+
+        return at === undefined ? [] : [[computer.id, { state, at }]]
+      }),
+    )
+  }
+
+  lastAnswer(environmentId: string): number | null {
+    const host = hostOf(this.seen(), environmentId)
+
+    return host === undefined || answers(host) ? null : (this.answeredAt.get(host.computer.id) ?? null)
+  }
+
+  start(): void {
+    for (const { live } of this.members) void live.start()
+  }
+
+  async stop(): Promise<void> {
+    for (const { live } of this.members) live.stop()
+
+    await Promise.all([this.runtime, ...this.members.map((member) => member.runtime)].map((each) => each.dispose()))
+  }
+
+  changed({ computer, live }: Member): void {
+    if (live.getSnapshot().note === "") this.answeredAt.set(computer.id, Date.now())
+
+    this.state = steady(this.state, mergedState(this.seen()))
+
+    for (const listener of this.listeners) listener()
+  }
+
+  heard(member: Member, item: EventStream.Item): void {
+    if (hostOf(this.seen(), item.environmentId)?.computer.id !== member.computer.id) return
+
+    for (const hearer of this.hearers) hearer(item)
+  }
+
+  routedLayer(): Layer.Layer<AppServices> {
+    const httpFor = (environmentId = "") => {
+      const host = hostOf(this.seen(), environmentId)
+
+      return host === undefined
+        ? Effect.never
+        : Effect.map(host.runtime.contextEffect, (services) => Context.get(services, ReadyHttp))
+    }
+
+    const routed = HttpClient.makeWith(
+      (request) =>
+        Effect.gen(function* () {
+          const headers = yield* Target
+          const http = yield* httpFor(headers[ENVIRONMENT_ID_HEADER])
+
+          return yield* http.execute(yield* request)
+        }),
+      Effect.succeed,
+    )
+
+    return Layer.merge(
+      readyClientLayer.pipe(Layer.provideMerge(Layer.succeed(ReadyHttp, routed))),
+      Layer.succeed(LiveEvents, { subscribe: Stream.never }),
+    )
+  }
+}

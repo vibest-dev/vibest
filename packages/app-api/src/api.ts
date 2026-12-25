@@ -58,7 +58,7 @@ export interface Remote {
   readonly token?: string
 }
 
-const Target = Context.Reference<Readonly<Record<string, string>>>("@vibest/app-api/Target", {
+export const Target = Context.Reference<Readonly<Record<string, string>>>("@vibest/app-api/Target", {
   defaultValue: () => ({}),
 })
 
@@ -95,14 +95,21 @@ export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["
     HttpClient.tap((response) => Effect.sync(() => (response.status === 401 ? signedOut.expired() : undefined))),
   )
 
-export const clientLayer = Layer.effect(
-  VibestClient,
-  Effect.gen(function* () {
-    const http = httpClient(yield* HttpClient.HttpClient, yield* SignedOut, yield* RemoteTarget)
+export class ReadyHttp extends Context.Service<ReadyHttp, HttpClient.HttpClient>()("@vibest/app-api/ReadyHttp") {}
 
-    return yield* HttpApiClient.makeWith(WebApi, { httpClient: http })
+const readyHttpLayer = Layer.effect(
+  ReadyHttp,
+  Effect.gen(function* () {
+    return httpClient(yield* HttpClient.HttpClient, yield* SignedOut, yield* RemoteTarget)
   }),
 )
+
+export const readyClientLayer = Layer.effect(
+  VibestClient,
+  Effect.flatMap(ReadyHttp, (http) => HttpApiClient.makeWith(WebApi, { httpClient: http })),
+)
+
+export const clientLayer = readyClientLayer.pipe(Layer.provideMerge(readyHttpLayer))
 
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
@@ -191,7 +198,7 @@ export type TranscriptQuery = { readonly before: string } | { readonly after: st
 
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
-export type AppServices = VibestClient | LiveEvents
+export type AppServices = VibestClient | LiveEvents | ReadyHttp
 
 export const READ_TIMEOUT: Duration.Input = "10 seconds"
 
