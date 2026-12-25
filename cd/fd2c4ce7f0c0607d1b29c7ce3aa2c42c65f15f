@@ -1,0 +1,33 @@
+packages/desktop/features/panes/scripts/handoff-root.json
+  s_028789e3bfa56f::t_6c863df18575f7 25-29
+  s_028789e3bfa56f::t_305ae5c0077d2c 1-24,30-38
+packages/desktop/crates/state/src/handoff.rs
+  s_028789e3bfa56f::t_6c863df18575f7 4-6,20-24,28-40,52-56
+  s_028789e3bfa56f::t_531fd57ee3276e 2,10-19,25-27,41-51,57-58
+packages/desktop/features/panes/src/handoff.rs
+  s_028789e3bfa56f::t_6c863df18575f7 80-82,192-195,198-201
+  s_028789e3bfa56f::t_42d179550bef1a 1-2,8,12,36-41,83-90,168,174-178,182,184-186,191,196-197,203
+packages/desktop/features/panes/scripts/handoff-refused.json
+  s_028789e3bfa56f::t_372e9463ede3ed 39
+packages/desktop/crates/state/tests/logic/status.rs
+  s_028789e3bfa56f::t_6c863df18575f7 54-67,69-71,75-82,84-85
+  s_028789e3bfa56f::t_f6df27991bcaf0 53
+  s_028789e3bfa56f::t_74bdb07b83e493 3,48-52,68,72-74,83,86
+  s_028789e3bfa56f::t_fb550e1b73c70e 87-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "cdfd2c4ce7f0c0607d1b29c7ce3aa2c42c65f15f",
+  "prompts": {},
+  "sessions": {
+    "s_028789e3bfa56f": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "f2420b77-6a81-4754-907a-9858e2c5db62",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
