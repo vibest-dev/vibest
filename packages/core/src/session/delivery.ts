@@ -205,7 +205,7 @@ export const make = Effect.gen(function* () {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
 
-    if (prompting || text?.trim() === "") return undefined
+    if (text !== undefined && (prompting || text.trim() === "")) return undefined
 
     return yield* sessionStore.startObserved(id, text, now, process, newTurn)
   })
