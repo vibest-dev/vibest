@@ -427,6 +427,8 @@ A prompt with which vibest delivered messages lists them in `delivered`: each wi
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
 began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
+The line vibest gives first to an agent that was started without a task, when its harness takes its instructions in the
+first prompt, is left out, read or waiting; the answer to it stays.
 The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other

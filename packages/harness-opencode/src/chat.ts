@@ -77,11 +77,7 @@ const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined
   return input + output + reasoning + cache.read + cache.write
 }
 
-export const factsOf = async (
-  ctx: ChatContext,
-  sessionID: string,
-  known?: ReadonlyArray<Message>,
-): Promise<Chat.Facts> => {
+export const factsOf = async (ctx: ChatContext, sessionID: string): Promise<Chat.Facts> => {
   const location = { directory: ctx.location.directory }
 
   const [{ model, revert }, models, commands, skills, messages] = await Promise.all([
@@ -89,7 +85,7 @@ export const factsOf = async (
     ctx.model.list({ location }),
     ctx.command.list({ location }),
     ctx.skill.list({ location }),
-    known ?? ctx.session.context({ sessionID }),
+    ctx.session.context({ sessionID }),
   ])
 
   const info = models.data.find((each) => each.id === model?.id && each.providerID === model.providerID)

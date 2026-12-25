@@ -288,6 +288,21 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("chat shows only the delivered texts for old file notices and inline batches with a waiting count", () =>
+    Effect.gen(function* () {
+      const { transcript, send, deliver } = yield* start
+      const old = yield* send("Old message", { type: "vibest" })
+      const next = yield* send("Current message", { type: "vibest" })
+      yield* deliver([old.id, next.id])
+      say("user", 100_500, text("3 queued messages were written to /scratchpad/inbox.md so you can review them"))
+      say("user", 101_000, text(next.text + "\n\n3 more messages wait."))
+      assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50 })), [
+        [[old.id, "vibest", "Old message"]],
+        [[next.id, "vibest", "Current message"]],
+      ])
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("an answer to an attention item is told without the item's id, which the agent still gets", () =>
     Effect.gen(function* () {
       const { inbox, transcript, deliver } = yield* start

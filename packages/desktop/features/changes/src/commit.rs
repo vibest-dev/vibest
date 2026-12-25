@@ -51,7 +51,8 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
             ChangesNext::Show(pull) => (format!("Pull request #{}", pull.number), false),
         };
         let button = pill(label, true).disabled(is_under_way).on_press(go_on).build(k);
-        row().w_full().justify_end().child(button.key("changes-next"))
+        let line = row().key("changes-next-line").w_full().justify_end();
+        line.child(button.key("changes-next"))
     });
     let commit = message(&app[&CHANGES], k, p);
     if commit.is_none() && next.is_none() {
@@ -117,10 +118,12 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
         .on_press(commit)
         .build(k);
     let line = row()
+        .key("commit-line")
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
         .child(field)
         .child(button.key("commit"));
-    Some(col().w_full().gap(INLINE_GAP_TIGHT).children(problem).child(line))
+    let shown = col().key("commit-box").w_full().gap(INLINE_GAP_TIGHT);
+    Some(shown.children(problem).child(line))
 }
