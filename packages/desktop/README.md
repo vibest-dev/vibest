@@ -9,6 +9,7 @@ It needs macOS 13 or later, Xcode or its Command Line Tools, and the Rust versio
 installs by itself. In this folder:
 
 ```sh
+bash scripts/rune.sh                                                     # once, and when Cargo.toml or vendor/rune.patch changes Rune
 cargo run
 cargo run -- --fixture ../state/fixtures/focus.json                      # without a vibestd
 cargo run -- --fixture ../state/fixtures/focus.json --snap window.png    # a picture, without a window

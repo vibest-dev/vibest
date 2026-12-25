@@ -4,6 +4,7 @@
 # signature: macOS opens one that came with a browser only after xattr -dr com.apple.quarantine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+bash scripts/rune.sh
 
 target=${1:-$(rustc -vV | sed -n 's/^host: //p')}
 rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)

@@ -3,6 +3,7 @@
 [workspace]
 resolver = "3"
 members = ["apps/desktop", "crates/*", "features/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -61,6 +62,11 @@ vibest-feature-pulls = { path = "features/pulls" }
 vibest-feature-settings = { path = "features/settings" }
 vibest-feature-sidebar = { path = "features/sidebar" }
 vibest-feature-terminal = { path = "features/terminal" }
+
+# scripts/rune.sh makes this folder: one crate of the revision above with vendor/rune.patch, which draws the Mac's Chinese
+# font as heavy as macOS does. It goes when Rune does so itself.
+[patch."https://github.com/anomalyco/rune"]
+rune-text-raster = { path = "vendor/rune/crates/rune-text-raster" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"
