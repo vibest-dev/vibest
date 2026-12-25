@@ -24,6 +24,7 @@ pub enum List {
     Projects,
     /// With their statuses.
     Sessions,
+    Earlier,
     Harnesses,
     Attention,
     Automations,
@@ -36,6 +37,7 @@ impl List {
         match self {
             List::Projects => "projects",
             List::Sessions => "sessions",
+            List::Earlier => "earlier agents",
             List::Harnesses => "harnesses",
             List::Attention => "attention",
             List::Automations => "automations",
@@ -252,12 +254,35 @@ pub fn projects_read(state: &mut Watched, environment_id: &str, projects: &[Proj
 
 pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo], statuses: &[SessionStatus]) {
     let before = state.sessions.clone();
-    state.keep_sessions(|s| s.environment_id() != environment_id);
-    for s in sessions.iter().filter(|s| s.state != SessionState::Archived) {
+    state.sessions.retain(|s| s.environment_id() != environment_id);
+    for s in sessions
+        .iter()
+        .filter(|s| !matches!(s.state, SessionState::Stopped | SessionState::Archived))
+    {
         put_session(state, s, Some(&before));
     }
     for status in statuses {
         with_status(&mut state.sessions, status);
+    }
+}
+
+/// History is a separate, slower read. Its copy of the running sessions must not replace the live list.
+pub fn earlier_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo]) {
+    state.earlier.retain(|_, s| s.environment_id() != environment_id);
+    let running: HashSet<_> = state
+        .sessions
+        .iter()
+        .filter(|s| s.environment_id() == environment_id)
+        .map(Session::id)
+        .collect();
+    for info in sessions {
+        if info.state == SessionState::Archived || running.contains(info.session_id.as_str()) {
+            continue;
+        }
+        let earlier = session(info, state.local_environment_id.as_deref(), None);
+        if !earlier.is_live() {
+            state.earlier.insert(earlier.key(), earlier.into());
+        }
     }
 }
 
@@ -458,7 +483,7 @@ pub fn news_of(event: &Event) -> Option<News> {
 fn changes(event: &Event, list: &List) -> bool {
     match list {
         List::Projects => matches!(event, Event::ProjectUpdated(_) | Event::ProjectRemoved(_)),
-        List::Sessions => matches!(
+        List::Sessions | List::Earlier => matches!(
             event,
             Event::SessionUpdated(_) | Event::SessionStatus(_) | Event::SessionRemoved(_) | Event::ProjectRemoved(_)
         ),
@@ -595,6 +620,7 @@ mod tests {
             info(4, 1, "archived", 5),
         ];
         sessions_read(&mut state, here, &sessions, &[]);
+        earlier_read(&mut state, here, &sessions);
         let groups = project_groups(&state);
         assert!(
             groups

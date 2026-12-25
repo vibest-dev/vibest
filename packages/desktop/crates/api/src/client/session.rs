@@ -16,8 +16,13 @@ pub enum TranscriptQuery {
 }
 
 impl Client {
-    /// Sessions of every project.
+    /// Running sessions of every project.
     pub async fn session_list(&self, target: &Target) -> Result<Vec<SessionInfo>, Error> {
+        self.list("/api/session", &[("allProjects", "true")], target).await
+    }
+
+    /// Includes stopped and archived sessions as well as the running ones.
+    pub async fn session_history(&self, target: &Target) -> Result<Vec<SessionInfo>, Error> {
         self.list("/api/session", &[("allProjects", "true"), ("stopped", "true")], target)
             .await
     }
