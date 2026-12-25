@@ -40,7 +40,7 @@ impl Store {
 
     /// Asks the agent in a pane for another model or effort.
     pub fn control(&mut self, pane: &str, control: SessionChatControl) {
-        self.ask(
+        self.order(
             pane,
             control,
             |running| &mut running.asked,
@@ -82,7 +82,7 @@ impl Store {
         let Some(control) = command else {
             return self.send_letter(pane, letter, None);
         };
-        self.ask(
+        self.order(
             pane,
             control,
             |running| &mut running.given,
@@ -95,7 +95,7 @@ impl Store {
     }
 
     /// Hands a change to the harness of an agent, and keeps its id where `ids` says.
-    fn ask(
+    fn order(
         &mut self,
         pane: &str,
         control: SessionChatControl,
