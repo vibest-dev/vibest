@@ -1,0 +1,15 @@
+{
+  "ref": "880ae17d8f3c0cdc2d66c7e6c8f5cda850e23cf8",
+  "pages": [
+    "drag"
+  ],
+  "devices": [
+    "android-small"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "drag.yaml": "appId: dev.vibest.mobile\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n    visible: Try the demo\n    timeout: 60000\n- tapOn: Try the demo\n- extendedWaitUntil:\n    visible: Needs you\n    timeout: 30000\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000027DemoDemoDemoDe\n- tapOn:\n    text: Open\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn:\n    id: message\n- inputText: Write 2700 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 15000\n    optional: true\n- swipe:\n    start: 25%,20%\n    end: 25%,33%\n    duration: 600\n- takeScreenshot: back-2700-up\n- swipe:\n    start: 25%,33%\n    end: 25%,12%\n    duration: 150\n- swipe:\n    start: 25%,33%\n    end: 25%,12%\n    duration: 150\n- takeScreenshot: back-2700-down\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 8000\n    optional: true\n- takeScreenshot: back-2700-goes\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 180000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: back-2700-after\n- tapOn:\n    id: message\n- inputText: Write 2900 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 15000\n    optional: true\n- swipe:\n    start: 25%,20%\n    end: 25%,33%\n    duration: 600\n- takeScreenshot: back-2900-up\n- swipe:\n    start: 25%,33%\n    end: 25%,12%\n    duration: 150\n- swipe:\n    start: 25%,33%\n    end: 25%,12%\n    duration: 150\n- takeScreenshot: back-2900-down\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 8000\n    optional: true\n- takeScreenshot: back-2900-goes\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 180000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: back-2900-after\n"
+  }
+}
