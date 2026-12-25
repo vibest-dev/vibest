@@ -256,6 +256,13 @@ pub fn environment_down(state: &Watched, environment_id: &str) -> Option<String>
     away(&state.environments, environment)
 }
 
+/// Why herdr-core of this computer reaches nothing on the machine of a project; None while it does.
+pub fn out_of_core(state: &Watched, place: &EnvironmentPlace) -> Option<String> {
+    let label = place.label.as_ref().filter(|_| place.machine.is_none())?;
+    let unknown = || Some(format!("herdr-core on this computer does not know {label}."));
+    environment_down(state, &place.environment_id).or_else(unknown)
+}
+
 /// Why herdr-core does not show a session's terminal on this machine.
 pub fn hidden_terminal_note(state: &Watched, session: &SessionInfo) -> Option<String> {
     let terminal = session.terminal.as_ref()?;
