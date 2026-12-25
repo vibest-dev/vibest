@@ -71,9 +71,7 @@
     },
     {
       "t": 2.6,
-      "type": "key",
-      "name": "2",
-      "logo": true
+      "menu": "tab.previous"
     },
     {
       "t": 3.1,

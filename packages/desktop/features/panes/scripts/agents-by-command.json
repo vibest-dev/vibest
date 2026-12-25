@@ -8,22 +8,16 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
-      "type": "key",
-      "name": "3",
-      "logo": true
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
     },
     {
       "t": 1.6,
-      "type": "key",
-      "name": "]",
-      "logo": true
+      "menu": "agent.next"
     }
   ],
   "expect": ["any(.elements[]; .role == \"tab\" and .label == \"Pi · Asker\" and .itemSelected)"]

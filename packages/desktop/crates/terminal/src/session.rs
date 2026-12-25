@@ -188,8 +188,6 @@ pub enum Command {
     SelectAll,
     /// Selects the cell, word or line the cursor is on.
     SelectAt(&'static str),
-    /// Moves the end of the selection.
-    MoveSelection(&'static str),
     ClearSelection,
     /// Looks for a text; None ends that.
     Find(Option<String>),

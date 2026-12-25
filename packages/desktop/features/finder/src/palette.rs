@@ -4,22 +4,17 @@
 //! The command palette: every command the window can run now, found by its name, its group and other words for it. The
 //! ones that ran last come first.
 
+use rune_kit::Keybind;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
-use vibest_kernel::{App, Args, Command, Family};
+use vibest_kernel::{App, Command};
 use vibest_ui::choose::{Choice, Choices, Section};
 
-use crate::{IS_DARK, LISTS, PALETTE, caps};
+use crate::{IS_DARK, PALETTE};
 
 /// The name in state.json of the commands that ran last.
 const RECENT: &str = "recentCommands";
 const KEPT: usize = 5;
-
-pub const THEMES: Family = Family {
-    name: "theme.use",
-    takes: &["name"],
-    read: |args: &Args| args.text("name").map(use_theme),
-};
 
 /// Uses a theme in the mode that is shown.
 fn use_theme(theme: &str) -> Command {
@@ -49,11 +44,8 @@ fn words(name: &str) -> &'static str {
         "panel.toggle" => "files changes issues right",
         "go-to.open" => "find search jump",
         "go-to.needs-you" => "attention waiting blocked",
-        "shortcuts.open" => "help keybindings hotkeys",
         "settings.open" => "preferences options",
-        "keys.reset" => "keyboard shortcuts keybindings default",
-        "settings.open:look" => "appearance theme font colors",
-        "settings.open:keyboard" => "shortcuts keybindings hotkeys",
+        "settings.open:look" => "appearance theme font colors option alt",
         "settings.open:alerts" => "sounds notifications",
         "settings.open:machines" => "computers servers ssh",
         "zoom.in" => "bigger larger font text size",
@@ -67,11 +59,9 @@ fn words(name: &str) -> &'static str {
     }
 }
 
-/// Whether the palette has it. The numbered ones are for keys, as Go to… finds a tab or a project by its name; so are
-/// those that type or move the end of a selection.
+/// Whether the palette has it. Those that type are for keys.
 fn is_listed(name: &str) -> bool {
-    let numbered = name.split_once(':').is_some_and(|(_, at)| at.parse::<usize>().is_ok());
-    !numbered && name != "palette.open" && !name.starts_with("send:") && !name.starts_with("terminal.adjust-selection")
+    name != PALETTE && !name.starts_with("send:")
 }
 
 pub fn choices(app: &App) -> Choices {
@@ -92,7 +82,7 @@ pub fn choices(app: &App) -> Choices {
     let mut sections: Vec<Section> = vec![];
     for command in commands {
         let title = last(&command).map_or(command.group(), |_| "Recent");
-        let choice = choice(app, command);
+        let choice = choice(command);
         match sections.iter_mut().find(|(other, _)| other == title) {
             Some((_, rows)) => rows.push(choice),
             None => sections.push((title.into(), vec![choice])),
@@ -100,16 +90,15 @@ pub fn choices(app: &App) -> Choices {
     }
     Choices {
         own: PALETTE,
-        heard: LISTS,
         asks: "Run a command",
         sections,
     }
 }
 
-fn choice(app: &App, command: Command) -> Choice {
+fn choice(command: Command) -> Choice {
     let (name, label) = (command.name.clone(), command.label.clone());
     let words = format!("{} {name} {}", command.group(), words(&name));
-    let key = app.keys_of(&name).into_iter().next();
+    let key = command.keys.first().cloned();
     let choice = Choice::new(name, label, move |app, tx| {
         let mut recent: Vec<String> = app[&STORE].kept(RECENT).unwrap_or_default();
         recent.retain(|other| *other != command.name);
@@ -120,7 +109,7 @@ fn choice(app: &App, command: Command) -> Choice {
     });
     let choice = choice.words(words);
     match key {
-        Some(key) => choice.end(move |_, k| caps(&key, k)),
+        Some(key) => choice.end(move |_, k| Keybind::new(&key.keycaps()).build(k)),
         None => choice,
     }
 }

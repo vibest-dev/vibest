@@ -20,10 +20,7 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
@@ -42,10 +39,7 @@
     },
     {
       "t": 2.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 3.1,
@@ -54,16 +48,21 @@
     },
     {
       "t": 3.6,
-      "type": "key",
-      "name": "ArrowLeft",
-      "logo": true,
-      "alt": true
+      "menu": "palette.open"
     },
     {
       "t": 4.1,
+      "type": "type",
+      "text": "go to left"
+    },
+    {
+      "t": 5.1,
       "type": "key",
-      "name": "w",
-      "logo": true
+      "name": "Enter"
+    },
+    {
+      "t": 5.6,
+      "menu": "tab.close"
     }
   ],
   "expect": ["any(.elements[]; .key == \"tab-agents\" and .itemSelected)"]

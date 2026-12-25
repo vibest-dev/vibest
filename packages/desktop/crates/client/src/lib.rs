@@ -25,8 +25,8 @@
 //! - [`work::Work`], from `Store::work`, runs a call and gives a [`work::Job`]: keep it in the feature's state and `take`
 //!   its answer in a later tick. `Store::client` calls vibestd, `Store::exec` runs git and programs where a project is,
 //!   `Store::cores` reaches herdr-core, all in such work.
-//! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings, the keys and the palettes in use, with `has_news` and `poll` as the store has
-//!   them. `change`, `zoom_by`, `use_theme`, `change_keys` and `reset_keys` write the person's files.
+//! - [`settings::files::Files`], in the slot [`settings::files::FILES`]: the settings and the palettes in use, with `has_news` and `poll` as the store has
+//!   them. `change`, `zoom_by` and `use_theme` write the person's files.
 //! - [`checkout::Checkout`] for the Overview, [`issue_links::Links`] for Issues, [`notes::Notes`],
 //!   [`library_page::LibraryPage`] for the Library, [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
