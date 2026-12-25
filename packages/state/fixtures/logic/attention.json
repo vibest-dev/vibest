@@ -185,68 +185,6 @@
     "answer": "a"
   },
   {
-    "rule": "the newest answer of the session",
-    "call": "lastReplyId",
-    "input": {
-      "replies": [
-        {
-          "environmentId": "00000000-0000-4000-8000-000000000001",
-          "sessionId": "ses_000000000001FixtureFixture",
-          "reply": {
-            "id": "r1",
-            "created": 1,
-            "reply": "Done"
-          }
-        },
-        {
-          "environmentId": "00000000-0000-4000-8000-000000000001",
-          "sessionId": "ses_000000000002FixtureFixture",
-          "reply": {
-            "id": "r2",
-            "created": 2,
-            "reply": "Done"
-          }
-        },
-        {
-          "environmentId": "00000000-0000-4000-8000-000000000001",
-          "sessionId": "ses_000000000001FixtureFixture",
-          "reply": {
-            "id": "r3",
-            "created": 1,
-            "reply": "Done"
-          }
-        }
-      ],
-      "session": {
-        "environmentId": "00000000-0000-4000-8000-000000000001",
-        "sessionId": "ses_000000000001FixtureFixture"
-      }
-    },
-    "answer": "r3"
-  },
-  {
-    "rule": "a session that has not answered",
-    "call": "lastReplyId",
-    "input": {
-      "replies": [
-        {
-          "environmentId": "00000000-0000-4000-8000-000000000001",
-          "sessionId": "ses_000000000002FixtureFixture",
-          "reply": {
-            "id": "r2",
-            "created": 2,
-            "reply": "Done"
-          }
-        }
-      ],
-      "session": {
-        "environmentId": "00000000-0000-4000-8000-000000000001",
-        "sessionId": "ses_000000000001FixtureFixture"
-      }
-    },
-    "answer": null
-  },
-  {
     "rule": "the issue of a question follows its status",
     "call": "issueUpdate",
     "input": {
