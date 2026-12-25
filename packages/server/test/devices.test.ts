@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { DeviceStore } from "@vibest/core/device/store"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
-import { until, yieldToIo } from "@vibest/core/fakes/observe"
+import { until } from "@vibest/core/fakes/observe"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import * as Spawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
@@ -11,28 +11,33 @@ import { TailscalePortTaken } from "@vibest/schema/device"
 import { Devices } from "@vibest/server/devices"
 import { Tailscale } from "@vibest/server/tailscale"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Duration, Effect, Fiber, Layer, type Scope } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
 import { Digest } from "effect/crypto"
 import { TestClock } from "effect/testing"
 
-const PORT = 4100
+const HERE = "http://127.0.0.1:4100"
+const ELSEWHERE = "http://127.0.0.1:3000"
 
 interface Host {
   state?: string
   https?: boolean
   denied?: boolean
   serving?: Record<string, string>
+  asked?: number
 }
 
 const tailscaleOf = (host: Host) =>
   Spawner.make(({ args }) => {
-    if (args[0] === "status")
+    if (args[0] === "status") {
+      host.asked = (host.asked ?? 0) + 1
+
       return {
         stdout: JSON.stringify({
           BackendState: host.state ?? "Running",
           Self: { DNSName: "Mini.tail1.ts.net.", CapMap: host.https === false ? {} : { https: null } },
         }),
       }
+    }
 
     const serving = (host.serving ??= {})
 
@@ -50,159 +55,111 @@ const tailscaleOf = (host: Host) =>
       }
 
     if (host.denied) return { exitCode: 1, stderr: "sending serve config: Access denied: serve config denied\n" }
-    serving[args[2]!.slice("--https=".length)] = args[3]!
+
+    if (args[2] === "off") delete serving[args[1]!.slice("--https=".length)]
+    else serving[args[2]!.slice("--https=".length)] = args[3]!
 
     return {}
   })
 
-const devicesOn = (spawner: Spawner.FakeSpawner) =>
-  LayerNode.compile(LayerNode.group([Devices.node, DeviceStore.node]), {
-    replacements: [
-      Identity.node.replace(testIdentityLayer),
-      PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
-      PlatformNode.secureRandom.replace(fakeRandom),
-      PlatformNode.digest.replace(Digest.layerWebCrypto),
-      PlatformNode.childProcessSpawner.replace(spawner.layer),
-    ],
-  })
+const at = (httpsPort = 443) =>
+  httpsPort === 443 ? "https://mini.tail1.ts.net" : `https://mini.tail1.ts.net:${httpsPort}`
 
 const codeOf = (url: string) => new URL(url).searchParams.get("code") ?? ""
 
-const signIn = (devices: Devices.Interface, url: string, via: "local" | "tailscale" = "tailscale") =>
-  devices.signIn(codeOf(url), "Phone").pipe(Effect.provideService(Devices.CurrentDoor, via))
+const signIn = (devices: Devices.Interface, url: string) => devices.signIn(codeOf(url), "Phone")
 
-const run = <A, E>(
-  host: Host,
-  test: (
-    devices: Devices.Interface,
-    calls: Spawner.FakeSpawner["calls"],
-  ) => Effect.Effect<A, E, DeviceStore.Service | Scope.Scope>,
-) => {
-  const spawner = tailscaleOf(host)
+const paired = (devices: Devices.Interface, httpsPort?: number) =>
+  Effect.flatMap(devices.add(httpsPort), ({ url }) => signIn(devices, url))
 
-  return Effect.gen(function* () {
-    const devices = yield* Devices.Service
-    yield* devices.listen(PORT)
+const servingIs = (host: Host, expected: Record<string, string>) =>
+  Effect.asVoid(
+    until(
+      Effect.sync(() => JSON.stringify(host.serving ?? {})),
+      (serving) => serving === JSON.stringify(expected),
+    ),
+  )
 
-    return yield* test(devices, spawner.calls)
-  }).pipe(Effect.scoped, Effect.provide(devicesOn(spawner)))
-}
+const vibestd = Effect.fnUntraced(function* (url = HERE) {
+  const scope = yield* Scope.fork(yield* Effect.scope)
+  const devices = Context.get(yield* Layer.buildWithScope(Layer.fresh(Devices.layer), scope), Devices.Service)
+  yield* devices.listen(url)
 
-describe("signed-in devices", () => {
-  it.effect(
-    "a link serves the address once, signs one phone in, and its token admits it there until it is removed",
-    () => {
-      const host: Host = {}
+  return { devices, stop: Scope.close(scope, Exit.void) }
+})
 
-      return run(host, (devices) =>
-        Effect.gen(function* () {
-          const { url } = yield* devices.add(undefined)
-          assert.match(url, /^https:\/\/mini\.tail1\.ts\.net\/auth\/enter\?code=[0-9a-f]{32}$/)
-          assert.deepStrictEqual(host.serving, { "443": `http://127.0.0.1:${PORT}` })
-          assert.strictEqual(devices.tailnet(), "mini.tail1.ts.net")
-
-          const other = (yield* devices.add(undefined)).url
-          yield* devices.spend(codeOf(other), "tailscale")
-          assert.strictEqual((yield* Effect.flip(signIn(devices, other)))._tag, "InvalidDeviceCode")
-
-          assert.strictEqual((yield* Effect.flip(signIn(devices, url, "local")))._tag, "InvalidDeviceCode")
-          const phone = yield* signIn(devices, url)
-          assert.deepInclude(phone, { environmentId: testIdentity.id, name: "test-host" })
-          assert.strictEqual((yield* Effect.flip(signIn(devices, url)))._tag, "InvalidDeviceCode")
-
-          assert.deepStrictEqual(yield* devices.admit(phone.token, "tailscale"), {
-            deviceId: phone.deviceId,
-            renewed: false,
-          })
-          assert.isUndefined(yield* devices.admit(phone.token, "local"))
-          assert.isUndefined(yield* devices.admit("0".repeat(64), "tailscale"))
-
-          const store = yield* DeviceStore.Service
-          assert.isUndefined(yield* store.byTokenHash(phone.token))
-          assert.deepStrictEqual(yield* devices.list, [
-            { deviceId: phone.deviceId, name: "Phone", via: "tailscale", createdAt: 0, usedAt: 0 },
-          ])
-
-          const open = yield* Effect.forkChild(devices.signedOut(phone.deviceId))
-          yield* Effect.yieldNow
-          yield* devices.remove(phone.deviceId)
-          yield* Fiber.join(open)
-          yield* devices.signedOut(phone.deviceId)
-          assert.isUndefined(yield* devices.admit(phone.token, "tailscale"))
-          assert.strictEqual((yield* Effect.flip(devices.remove(phone.deviceId)))._tag, "DeviceNotFound")
-        }),
-      )
+const computer = (host: Host) =>
+  LayerNode.compile(
+    LayerNode.group([DeviceStore.node, Tailscale.node, Identity.node, PlatformNode.secureRandom, PlatformNode.digest]),
+    {
+      replacements: [
+        Identity.node.replace(testIdentityLayer),
+        PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
+        PlatformNode.secureRandom.replace(fakeRandom),
+        PlatformNode.digest.replace(Digest.layerWebCrypto),
+        PlatformNode.childProcessSpawner.replace(tailscaleOf(host).layer),
+      ],
     },
   )
 
-  it.effect("a Tailscale code ends after 5 minutes and a local one after 60 seconds", () =>
-    run({}, (devices) =>
-      Effect.gen(function* () {
-        const far = (yield* devices.add(undefined)).url
-        const near = yield* devices.openLocal("/p/prj_1")
-        assert.match(near, /^http:\/\/127\.0\.0\.1:4100\/auth\/enter\?code=[0-9a-f]{32}&next=%2Fp%2Fprj_1$/)
-        yield* TestClock.adjust(Devices.LOCAL_LINK)
-        assert.isUndefined(yield* devices.enter(codeOf(near), "Safari", "local"))
-        yield* TestClock.adjust(Duration.subtract(Devices.TAILSCALE_LINK, Devices.LOCAL_LINK))
-        assert.isUndefined(yield* devices.enter(codeOf(far), "Safari", "tailscale"))
-      }),
-    ),
-  )
-
-  it.effect("a device stays signed in while it is used and ends 30 days after its last use", () =>
-    run({}, (devices) =>
-      Effect.gen(function* () {
-        const { token } = yield* signIn(devices, (yield* devices.add(undefined)).url)
-        yield* TestClock.adjust("20 days")
-        assert.isTrue((yield* devices.admit(token, "tailscale"))?.renewed)
-        assert.isFalse((yield* devices.admit(token, "tailscale"))?.renewed)
-        yield* TestClock.adjust("20 days")
-        assert.isDefined(yield* devices.admit(token, "tailscale"))
-        yield* TestClock.adjust("30 days")
-        assert.isUndefined(yield* devices.admit(token, "tailscale"))
-        assert.deepStrictEqual(yield* devices.list, [])
-      }),
-    ),
-  )
-
-  it.effect("an address of something else is left alone, and another port keeps its place in later links", () => {
-    const host: Host = { serving: { "443": "http://127.0.0.1:3000" } }
-
-    return run(host, (devices) =>
-      Effect.gen(function* () {
-        const taken = yield* Effect.flip(devices.add(undefined))
-        assert.instanceOf(taken, TailscalePortTaken)
-        assert.deepStrictEqual(host.serving, { "443": "http://127.0.0.1:3000" })
-
-        for (const asked of [8443, undefined])
-          assert.match((yield* devices.add(asked)).url, /^https:\/\/mini\.tail1\.ts\.net:8443\//)
-      }),
-    )
-  })
-
-  it.effect("the address follows vibestd to a new port, and is not made again once the person took it away", () => {
+describe("signed-in phones", () => {
+  it.effect("a link signs one phone in, and its token admits it until it is removed", () => {
     const host: Host = {}
 
-    return run(host, (devices, calls) =>
-      Effect.gen(function* () {
-        yield* devices.add(undefined)
-        yield* devices.listen(4200)
-        yield* until(
-          Effect.sync(() => host.serving?.["443"]),
-          (target) => target === "http://127.0.0.1:4200",
-        )
-        delete host.serving!["443"]
-        const before = calls.length
-        yield* devices.listen(4300)
-        yield* until(
-          Effect.sync(() => calls.length),
-          (count) => count > before,
-        )
-        yield* yieldToIo
-        assert.deepStrictEqual(host.serving, {})
-      }),
-    )
+    return Effect.gen(function* () {
+      const { devices } = yield* vibestd()
+      const { url } = yield* devices.add(undefined)
+      assert.match(url, /^https:\/\/mini\.tail1\.ts\.net\/auth\/enter\?code=[0-9a-f]{32}$/)
+      assert.deepStrictEqual(host.serving, { "443": HERE })
+      assert.strictEqual(devices.tailnet(), "mini.tail1.ts.net")
+
+      const phone = yield* signIn(devices, url)
+      assert.deepInclude(phone, { environmentId: testIdentity.id, name: "test-host" })
+      assert.strictEqual((yield* Effect.flip(signIn(devices, url)))._tag, "InvalidDeviceCode")
+      assert.strictEqual(yield* devices.admit(phone.token), phone.deviceId)
+      assert.isUndefined(yield* devices.admit("0".repeat(64)))
+
+      const store = yield* DeviceStore.Service
+      assert.isUndefined(yield* store.byTokenHash(phone.token))
+      assert.deepStrictEqual(yield* devices.list, [
+        { deviceId: phone.deviceId, name: "Phone", createdAt: 0, usedAt: 0 },
+      ])
+
+      const open = yield* Effect.forkChild(devices.signedOut(phone.deviceId))
+      yield* Effect.yieldNow
+      yield* devices.remove(phone.deviceId)
+      yield* Fiber.join(open)
+      yield* devices.signedOut(phone.deviceId)
+      assert.isUndefined(yield* devices.admit(phone.token))
+      assert.strictEqual((yield* Effect.flip(devices.remove(phone.deviceId)))._tag, "DeviceNotFound")
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
   })
+
+  it.effect("a code ends after 5 minutes, and the address with it when no phone signed in", () => {
+    const host: Host = {}
+
+    return Effect.gen(function* () {
+      const { devices } = yield* vibestd()
+      const { url } = yield* devices.add(undefined)
+      yield* TestClock.adjust(Devices.LINK)
+      assert.strictEqual((yield* Effect.flip(signIn(devices, url)))._tag, "InvalidDeviceCode")
+      yield* servingIs(host, {})
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
+  })
+
+  it.effect("a phone stays signed in while it is used and ends 30 days after its last use", () =>
+    Effect.gen(function* () {
+      const { devices } = yield* vibestd()
+      const { token } = yield* paired(devices)
+      yield* TestClock.adjust("20 days")
+      assert.isDefined(yield* devices.admit(token))
+      yield* TestClock.adjust("20 days")
+      assert.isDefined(yield* devices.admit(token))
+      yield* TestClock.adjust("30 days")
+      assert.isUndefined(yield* devices.admit(token))
+      assert.deepStrictEqual(yield* devices.list, [])
+    }).pipe(Effect.scoped, Effect.provide(computer({}))),
+  )
 
   it.effect("says what is missing in Tailscale", () =>
     Effect.gen(function* () {
@@ -211,11 +168,98 @@ describe("signed-in devices", () => {
         [{ https: false }, "https_off"],
         [{ denied: true }, "not_allowed"],
       ] as const) {
-        const error = yield* run(host, (devices) => Effect.flip(devices.add(undefined)))
+        const error = yield* Effect.flatMap(vibestd(), ({ devices }) => Effect.flip(devices.add(undefined))).pipe(
+          Effect.scoped,
+          Effect.provide(computer(host)),
+        )
+
         assert.deepInclude(error, { reason, actionBy: "user" })
       }
     }),
   )
+})
+
+describe("the address in Tailscale", () => {
+  it.effect("is there while vibestd runs and a phone is signed in, and nothing else of the computer is touched", () => {
+    const host: Host = { serving: { "3000": ELSEWHERE } }
+
+    return Effect.gen(function* () {
+      const first = yield* vibestd()
+      const { token } = yield* paired(first.devices)
+      assert.deepStrictEqual(host.serving, { "443": HERE, "3000": ELSEWHERE })
+      yield* first.stop
+      assert.deepStrictEqual(host.serving, { "3000": ELSEWHERE })
+
+      const moved = "http://127.0.0.1:4200"
+      const second = yield* vibestd(moved)
+      yield* servingIs(host, { "443": moved, "3000": ELSEWHERE })
+      const deviceId = yield* second.devices.admit(token)
+      assert.isDefined(deviceId)
+      yield* second.devices.remove(deviceId!)
+      yield* servingIs(host, { "3000": ELSEWHERE })
+      yield* second.stop
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
+  })
+
+  it.effect("left by a crash leads to the new vibestd after the next start", () => {
+    const host: Host = {}
+
+    return Effect.gen(function* () {
+      yield* paired((yield* vibestd()).devices)
+      const moved = "http://127.0.0.1:4200"
+      yield* vibestd(moved)
+      yield* servingIs(host, { "443": moved })
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
+  })
+
+  it.effect("moves with another port, and an address of something else is left alone", () => {
+    const host: Host = { serving: { "443": ELSEWHERE } }
+
+    return Effect.gen(function* () {
+      const { devices, stop } = yield* vibestd()
+      assert.instanceOf(yield* Effect.flip(devices.add(undefined)), TailscalePortTaken)
+      assert.deepStrictEqual(host.serving, { "443": ELSEWHERE })
+
+      for (const [asked, port] of [
+        [8443, 8443],
+        [undefined, 8443],
+        [10000, 10000],
+      ] as const) {
+        const { url } = yield* devices.add(asked)
+        assert.isTrue(url.startsWith(`${at(port)}/`), url)
+        assert.deepStrictEqual(host.serving, { "443": ELSEWHERE, [port]: HERE })
+      }
+
+      host.serving = { "443": ELSEWHERE, "10000": ELSEWHERE }
+      yield* stop
+      assert.deepStrictEqual(host.serving, { "443": ELSEWHERE, "10000": ELSEWHERE })
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
+  })
+
+  it.effect("comes as soon as Tailscale is there when it starts after vibestd", () => {
+    const host: Host = {}
+
+    return Effect.gen(function* () {
+      const first = yield* vibestd()
+      yield* paired(first.devices)
+      yield* first.stop
+      host.state = "NoState"
+      host.asked = 0
+      yield* vibestd()
+      yield* until(
+        Effect.sync(() => host.asked ?? 0),
+        (asked) => asked > 0,
+      )
+      host.state = "Running"
+      yield* until(
+        Effect.andThen(
+          TestClock.adjust("1 minute"),
+          Effect.sync(() => host.serving?.["443"]),
+        ),
+        (target) => target === HERE,
+      )
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
+  })
 })
 
 it.effect("the Tailscale app's own program is used when none is on the PATH", () =>
