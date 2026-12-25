@@ -4,7 +4,7 @@
 //! A look at a session's terminal without leaving the page: the terminal over the window, the ways to keep it, the pin
 //! and the end of the session.
 
-use rune::{Cx, El, Transition, Tx, col, el, row, spacer, text};
+use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, spacer, text};
 use rune_kit::headless::Dialog;
 use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::store::{STORE, Store};
@@ -67,11 +67,19 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
             close(app);
             true
+        })
+        .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+            let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
+            if !is_inside {
+                close(app);
+            }
         });
     let sheet = popover::raised(&k, sheet, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
     Dialog::new("peek")
         .open(true)
         .modal(true)
+        // It covers its own layer alone: the click that closes it also reaches the control it hits.
+        .modal_scope("peek-layer")
         .label(session.session.title.as_str())
         .scrim(el().fill(k.c.scrim).transition(motion::fade()))
         .layer_box(col().center())

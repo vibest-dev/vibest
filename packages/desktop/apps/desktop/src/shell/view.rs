@@ -127,7 +127,9 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
 /// Tells the store whether the last click was in the panel, for the key that closes a tab.
 fn hears_clicks(panel: El) -> El {
     panel.on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
-        let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
+        // A click in a look over the panel is none in the panel.
+        let is_inside =
+            (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !vibest_feature_panes::is_looking(app);
         if app[&STORE].in_panel() != is_inside {
             app[&STORE].set_in_panel(is_inside);
         }
