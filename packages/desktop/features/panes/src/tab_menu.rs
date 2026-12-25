@@ -200,11 +200,15 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
             app[&STORE].show_changes_of(&helper);
         })
     });
+    let handed = session.clone();
     let own = [
         item("copy-id", &icons::FILES, "Copy session ID", move |_, tx| {
             tx.copy(copied.as_str());
         }),
         MenuEntry::Separator,
+        item("handoff", &icons::ARROW_UP, "Hand off…", move |app, _| {
+            crate::handoff(app, &handed)
+        }),
         item("stop", &icons::SQUARE, "Stop session", move |app, _| {
             stop(app, &environment_id, &id);
         }),
