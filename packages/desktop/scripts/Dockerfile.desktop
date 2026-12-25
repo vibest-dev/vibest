@@ -39,5 +39,5 @@ RUN cd vibest/packages/desktop/vendor/ghostty \
 RUN cd vibest/packages/desktop \
   && rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2) \
   && cargo install --locked --quiet --git https://github.com/anomalyco/rune --rev "$rune" rune-cli \
-  && cargo build --locked --quiet -p vibest-desktop
+  && bash scripts/rune.sh && cargo build --locked --quiet -p vibest-desktop
 RUN cd vibest && pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout

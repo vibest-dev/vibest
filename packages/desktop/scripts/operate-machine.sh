@@ -6,13 +6,13 @@ set -euo pipefail
 
 step() { echo "$1: ${SECONDS} s"; }
 
-rsync -rlpc --delete --filter=':- .gitignore' --exclude=/.git --exclude=/.crabbox --exclude=/packages/desktop/vendor \
+rsync -rlpc --delete --filter=':- .gitignore' --exclude=/.git --exclude=/.crabbox --exclude=/packages/desktop/vendor/ghostty \
   ./ ~/vibest/
 cd ~/vibest
 step files
 { pnpm install --frozen-lockfile --prefer-offline \
   && pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout \
-  && (cd packages/desktop && cargo build --locked -p vibest-desktop); } > ~/build.log 2>&1 || { tail -40 ~/build.log; exit 1; }
+  && (cd packages/desktop && bash scripts/rune.sh && cargo build --locked -p vibest-desktop); } > ~/build.log 2>&1 || { tail -40 ~/build.log; exit 1; }
 step programs
 
 # A slot has a home of its own, where the shims of mise find no version: the real folders of node and bun go on PATH.
