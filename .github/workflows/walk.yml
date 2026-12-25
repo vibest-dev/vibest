@@ -1,0 +1,61 @@
+name: Desktop handoff walk
+on:
+  push:
+    branches: ["walk/desktop-handoff"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: 4
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_PROFILE_TEST_DEBUG: 0
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.16.0
+          use-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: i663-mac-${{ hashFiles('packages/desktop/Cargo.lock') }}
+          path: |
+            ~/.cargo/git
+            ~/.cargo/registry
+            packages/desktop/target
+            packages/desktop/vendor/rune
+            ~/i663-cli
+      - run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+          echo "$HOME/i663-cli/debug" >> "$GITHUB_PATH"
+          rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
+          bash scripts/rune.sh
+          cargo fmt --all --check
+      - run: cargo build --locked -p vibest-desktop
+      - run: cargo build --locked --manifest-path "$HOME"/.cargo/git/checkouts/rune-*/591bc51/Cargo.toml --target-dir "$HOME/i663-cli" -p rune-cli
+      - run: python3 walk.py
+      - if: always()
+        run: bash scripts/play.sh features/panes/scripts/{handoff,handoff-refused,agent-menu,tab-menu}.json features/project/scripts/{agent,overview}-failed.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-handoff
+          path: |
+            packages/desktop/walk-out/
+            packages/desktop/captures/
+          if-no-files-found: ignore
+      - if: always()
+        run: cargo clippy --locked --all-targets --no-deps -p vibest-feature-panes -p vibest-feature-chat -p vibest-feature-project -p vibest-ui -p vibest-client -- -D warnings
+      - if: always()
+        run: cargo test --locked -p vibest-client -p vibest-state -p vibest-api -p vibest-feature-panes -p vibest-feature-project -p vibest-feature-chat
