@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 use rune::{
     Color, Cx, Drag, El, GesturePhase, Ime, ImePurpose, KeyEvent, OptionAsAlt, Phase, PhysicalInput, Pixels,
-    PointerButton, PointerEvent, PointerPress, RetainedRegion, Tx, WheelEvent, el,
+    PointerButton, PointerEvent, PointerPress, RetainedRegion, Tx, WakeKey, WheelEvent, el,
 };
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -135,7 +135,17 @@ struct Pane {
     drawn: Cell<u64>,
     beside: RefCell<Option<Beside>>,
     caret: Cell<ImeSyncState>,
+    /// The person did something in it since the last poll, and when they did last.
+    touched: Cell<bool>,
+    touched_at: Cell<f64>,
 }
+
+/// Output is drawn on a clock that all terminals share, about 30 times a second, so that programs that write out of step
+/// share the pictures of the window. A terminal is drawn at once for a moment after the person did something in it. From
+/// redraw_soon in src/terminal.rs of https://github.com/herdrdev/herdr-app at 8ab0a55.
+const OUTPUT_SECS: f64 = 0.033;
+const AT_ONCE_SECS: f64 = 0.2;
+const OUTPUT_WAKE_KEY: WakeKey = WakeKey::new(0x5445_524D_4F55_5430);
 
 impl Pane {
     fn new(terminal: Terminal) -> Self {
@@ -153,31 +163,51 @@ impl Pane {
             drawn: Cell::default(),
             beside: RefCell::default(),
             caret: Cell::default(),
+            touched: Cell::default(),
+            touched_at: Cell::default(),
         }
+    }
+
+    fn send(&self, command: Command) {
+        self.touched.set(true);
+        self.terminal.send(command);
+    }
+
+    /// Whether its new screen is output, which waits for the clock.
+    fn waits(&self, now: f64) -> bool {
+        if self.touched.take() {
+            self.touched_at.set(now);
+        }
+        let is_new = self.shown.get() && self.drawn.get() != self.terminal.generation();
+        is_new && now - self.touched_at.get() >= AT_ONCE_SECS
     }
 
     /// Has the terminal fill its place, in these colours.
     fn show(&self, look: Look, fit: Fit) {
         if self.look.borrow().as_ref() != Some(&look) {
-            self.terminal.send(Command::Look(look.clone()));
+            self.send(Command::Look(look.clone()));
             self.look.replace(Some(look));
         }
         if !self.shown.replace(true) {
-            self.terminal.send(Command::Shown(true));
+            self.send(Command::Shown(true));
         }
         if self.fit.replace(Some(fit)) != Some(fit) {
-            self.terminal.send(Command::Fit(fit));
+            self.send(Command::Fit(fit));
         }
     }
 
-    /// Has a new screen drawn, and answers whether the window must be drawn again for it.
-    fn poll(&self, now: f64, keyboard: bool, right_to_left: bool, tx: &mut Tx) -> bool {
+    /// Has a new screen drawn, unless it waits, and answers whether the window must be drawn again for it.
+    fn poll(&self, now: f64, waits: bool, keyboard: bool, right_to_left: bool, tx: &mut Tx) -> bool {
         // Its scrollbar has a place wherever it is drawn.
         if self.shown.get() && !self.scrollbar.is_mounted() {
             self.shown.set(false);
-            self.terminal.send(Command::Shown(false));
+            self.send(Command::Shown(false));
         }
-        let generation = self.terminal.generation();
+        let generation = if waits {
+            self.drawn.get()
+        } else {
+            self.terminal.generation()
+        };
         let mut event = ImeSyncEvent::Tick { now };
         let mut redraw = false;
         if self.drawn.replace(generation) != generation && self.shown.get() {
@@ -222,6 +252,8 @@ pub struct Terminals {
     menu: Option<menu::Asked>,
     /// The window has the keyboard.
     in_front: bool,
+    /// When output that waits is drawn.
+    output_due: Cell<Option<f64>>,
     /// What the person asked for that is not in a terminal itself, each with the id of the terminal.
     wishes: Vec<(String, Wish)>,
 }
@@ -310,7 +342,7 @@ pub fn key(id: &str) -> String {
 fn send(app: &App, id: &str, command: Command) {
     let terminals = &app[&TERMINALS];
     if let Some(pane) = terminals.open.get(id) {
-        pane.terminal.send(command);
+        pane.send(command);
     } else if id == NEXT && command.is_typed() {
         terminals.ahead.borrow_mut().push(command);
     }
@@ -624,10 +656,22 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let right_to_left = terminals.settings.right_to_left;
     let mut redraw = false;
     let mut heard = vec![];
+    let is_due = terminals.output_due.get().is_some_and(|due| now >= due);
+    if is_due {
+        terminals.output_due.set(None);
+    }
+    let mut has_waiting = false;
     for (id, pane) in &terminals.open {
         heard.extend(pane.terminal.take_events().into_iter().map(|event| (id.clone(), event)));
         let keyboard = terminals.keyboard.as_ref() == Some(id);
-        redraw |= pane.poll(now, keyboard, right_to_left, tx);
+        let waits = pane.waits(now) && !is_due;
+        has_waiting |= waits;
+        redraw |= pane.poll(now, waits, keyboard, right_to_left, tx);
+    }
+    if has_waiting && terminals.output_due.get().is_none() {
+        let due = now + OUTPUT_SECS;
+        terminals.output_due.set(Some(due));
+        tx.wake_at_key(OUTPUT_WAKE_KEY, due);
     }
     for (id, event) in heard {
         match event {

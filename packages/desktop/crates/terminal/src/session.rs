@@ -298,14 +298,14 @@ impl Terminal {
     pub fn screen(&self) -> Arc<Screen> {
         let now = monotonic_ns(Instant::now());
         let last = self.shared.read_at.swap(now, Ordering::AcqRel);
-        if self.shared.handoff.read(now) {
+        if self.shared.handoff.read() {
             if now.saturating_sub(last) >= SHOWN_AGAIN.as_nanos() as u64 {
                 let (shown, wait) = mpsc::channel();
                 if self.queue.send(Message::Show(shown)).is_ok() {
                     wait.recv_timeout(SHOW_WAIT).ok();
                     // The fresh screen is this read's; if a newer change already marked `WANTED`
                     // while `Show` was publishing, wake the worker so the final screen never stalls.
-                    if self.shared.handoff.consume_shown(monotonic_ns(Instant::now())) {
+                    if self.shared.handoff.read() {
                         self.queue.send(Message::Nudge).ok();
                     }
                 }

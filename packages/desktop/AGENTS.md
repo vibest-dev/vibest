@@ -113,7 +113,8 @@ Most of this package is copied from OpenCode's desktop app, herdr-app and the pr
 - A growing list drawn in part (`.growth(..).virtual_rows(..)`) also has `.whole_rows()`.
 - A header that sticks (`.sticky_top(..)`) is filled with an opaque colour.
 - Switching a tab, page or project is at once: no fade and no delay.
-- What moves all the time, such as a working mark, draws at most 30 times a second.
+- What moves all the time, such as a working mark, draws at most 30 times a second. So does the output of terminals, on
+  one clock that all of them share; a terminal is drawn at once after the person did something in it.
 
 ## Drawing
 

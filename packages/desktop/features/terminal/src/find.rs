@@ -58,7 +58,7 @@ fn close(app: &mut App, id: &str, tx: &mut Tx) {
 
 fn search(app: &App, id: &str) {
     if let Some(pane) = app[&TERMINALS].open.get(id) {
-        pane.terminal.send(Command::Find(Some(pane.find.field.text.clone())));
+        pane.send(Command::Find(Some(pane.find.field.text.clone())));
     }
 }
 

@@ -19,7 +19,6 @@ use crate::keys::{Key, Mods, key_bytes};
 use crate::padding::padding_background;
 use crate::place::Place;
 use crate::pointer::Pointer;
-use crate::publish::{Event as Step, Publisher, Urgency};
 use crate::session::{Command, Event, Fit, Image, Look, Message, Screen, Scrolled, Shared, Status};
 use crate::title::shown_title;
 use crate::vt::{Rgb, Vt};
@@ -77,9 +76,10 @@ pub(crate) struct Worker {
     sends: u64,
     padding: Option<Option<Rgb>>,
     images: HashMap<ImageKey, Arc<Image>>,
-    pub(crate) publisher: Publisher,
     /// What a person sees changed other than by output.
     pub(crate) changed: bool,
+    /// The screen changed after the one the window was given.
+    behind: bool,
 }
 
 impl Worker {
@@ -117,8 +117,8 @@ impl Worker {
             sends: 0,
             padding: None,
             images: HashMap::new(),
-            publisher: Publisher::default(),
             changed: false,
+            behind: false,
         }
     }
 
@@ -162,9 +162,6 @@ impl Worker {
             self.tick(Instant::now());
             self.publish(fed > 0);
             if let Some(shown) = reader {
-                if self.publisher.behind() {
-                    self.step(Step::Show);
-                }
                 shown.send(()).ok();
             }
         }
@@ -174,7 +171,6 @@ impl Worker {
     fn deadline(&self) -> Option<Instant> {
         let searching = self.shown && self.find.as_ref().is_some_and(|find| find.busy);
         [
-            self.publisher.deadline(),
             self.vt.render_hold_deadline(),
             self.attach_deadline(),
             self.pointer.scrolls_at(),
@@ -209,18 +205,9 @@ impl Worker {
     }
 
     fn publish(&mut self, fed: bool) {
-        let step = if std::mem::take(&mut self.changed) {
-            Step::Changed(Urgency::Immediate)
-        } else if fed && (self.publisher.behind() || self.vt.shows_change()) {
-            Step::Changed(Urgency::Replaceable)
-        } else {
-            Step::Woke { immediate: false }
-        };
-        self.step(step);
-    }
-
-    fn step(&mut self, step: Step) {
-        if self.publisher.step(step, Instant::now(), &self.shared.handoff) {
+        self.behind |= std::mem::take(&mut self.changed) || (fed && !self.behind && self.vt.shows_change());
+        if self.behind && self.shared.handoff.claim() {
+            self.behind = false;
             let screen = self.screen();
             self.shared.publish(screen);
         }
@@ -431,7 +418,6 @@ impl Worker {
         if bytes.is_empty() {
             return false;
         }
-        self.publisher.note_user_input(Instant::now());
         viewer.core.input(viewer.channel, bytes);
         true
     }

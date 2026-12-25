@@ -98,6 +98,7 @@ fn typed(core: &FakeCore) -> String {
 struct Window {
     runtime: Runtime<App>,
     core: FakeCore,
+    woken: mpsc::Receiver<()>,
     clock: f64,
 }
 
@@ -113,10 +114,11 @@ impl Window {
         let mut window = Self {
             runtime,
             core,
+            woken: program.woken,
             clock: 0.0,
         };
         while !ready(&window.runtime.state) {
-            program.woken.recv_timeout(WAIT).expect("a screen");
+            window.woken.recv_timeout(WAIT).expect("a screen");
             window.frame();
         }
         window.runtime.click(&key("t7"));
@@ -154,6 +156,16 @@ impl Window {
 
     fn typed(&self) -> String {
         typed(&self.core)
+    }
+
+    /// The program writes something. Whether the next picture shows it.
+    fn shows_at_once(&mut self, wrote: &[u8]) -> bool {
+        assert!(ready(&self.runtime.state));
+        self.woken.try_recv().ok();
+        self.core.send(5, hc::DATA, wrote);
+        self.woken.recv_timeout(WAIT).expect("a screen");
+        self.frame();
+        ready(&self.runtime.state)
     }
 }
 
@@ -200,6 +212,21 @@ fn what_a_person_types_and_composes_reaches_the_program() {
     window.hold(PhysicalKeyCode::AltRight, true);
     window.press(Key::Text("@".into()), Mods::ALT, PhysicalKeyCode::KeyL, Some('l'));
     assert_eq!(window.typed(), "@");
+}
+
+#[test]
+fn output_waits_for_the_picture_all_terminals_share_and_what_a_person_types_does_not() {
+    let mut window = Window::open(Settings::default());
+    window.clock += 1.0;
+    window.frame();
+    assert!(!window.shows_at_once(b"output"));
+    window.clock += 0.033;
+    window.frame();
+    assert!(ready(&window.runtime.state));
+
+    window.press(Key::Text("a".into()), Mods::NONE, PhysicalKeyCode::KeyA, Some('a'));
+    assert_eq!(window.typed(), "a");
+    assert!(window.shows_at_once(b"a"));
 }
 
 #[test]
