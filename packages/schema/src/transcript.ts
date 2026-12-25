@@ -2,7 +2,7 @@ import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
-import { InboxActor } from "./session.ts"
+import { Delivery, InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
 export * as Transcript from "./transcript.ts"
@@ -98,6 +98,13 @@ export const InboxMessage = Schema.Struct({
   text: Schema.String,
   sender: Schema.optionalKey(InboxActor.annotate({ identifier: "SessionTranscriptActor" })).annotate({
     description: "Who sent it; absent for the person",
+  }),
+  files: Schema.optionalKey(Schema.Array(FilePart)).annotate({
+    description: "The files the person sent with it, by name: the content is empty here, part answers it",
+  }),
+  delivery: Schema.optionalKey(Delivery).annotate({
+    description:
+      "Only while the person can take it back (experimental.session.takeBack): queue waits for the end of the turn, steer for the next step",
   }),
   failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
 }).annotate({ identifier: "SessionInboxMessage" })
