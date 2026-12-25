@@ -5,7 +5,7 @@ name: Desktop app
 # to give. ci.yml checks the code, on Linux, and does not wait for this.
 on:
   push:
-    branches: [main, desktop/rune]
+    branches: [main, desktop/rune, trial/split-view]
     paths:
       - packages/desktop/**
       - .gitmodules
