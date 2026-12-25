@@ -410,6 +410,15 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     vibestd.stream(&live, &words);
     store.poll();
     assert_eq!(written(&store, &pane), None, "nobody sees it");
+
+    store.show_chat(&pane);
+    until(&woken, || {
+        store.poll();
+        written(&store, &pane).is_some()
+    })
+    .await;
+    let again = store.chat_live(&pane).next().map(|writing| writing.id);
+    assert_eq!(again, Some(2), "it is not the text from before");
 }
 
 #[tokio::test]

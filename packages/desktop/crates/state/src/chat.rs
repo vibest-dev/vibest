@@ -185,6 +185,8 @@ pub struct Chat {
     pub requests: Vec<SessionRequest>,
     /// Why the conversation cannot be read.
     pub unread: Option<String>,
+    /// Goes up when the messages and turns may be other ones.
+    version: u64,
     /// Where the older messages end; None when there are none.
     before: Option<String>,
     /// Where the newer messages begin; None before the first page.
@@ -201,6 +203,11 @@ pub struct Chat {
 }
 
 impl Chat {
+    /// Stays the same as long as the messages and turns do.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
     pub fn has_older(&self) -> bool {
         self.before.is_some()
     }
@@ -363,6 +370,7 @@ impl Chat {
 
     /// Shows what was sent from here at the end of the conversation, or with what waits.
     fn arrange(&mut self) {
+        self.version += 1;
         self.messages.retain(|message| !message.id.starts_with(SENT));
         let mut waiting = self.queued.clone().unwrap_or_default();
         waiting.retain(|each| !self.taken_back.contains(&each.message_id));
@@ -379,6 +387,7 @@ impl Chat {
 
     /// Nothing is told of what waits: that is said with the newest messages only.
     fn add_older(&mut self, page: SessionTranscript) {
+        self.version += 1;
         self.messages.splice(0..0, page.messages);
         let known = |turn: &SessionTranscriptTurn| self.turns.iter().any(|t| t.execution_id == turn.execution_id);
         let turns: Vec<_> = page.turns.into_iter().filter(|turn| !known(turn)).collect();
