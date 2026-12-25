@@ -262,6 +262,8 @@ export function register(on: On) {
   const forgetUnstarted = (host: Host, turnId: string) => {
     if (running !== undefined) return
     queued.splice(0, queued.length, ...queued.filter((q) => q.over !== turnId))
+
+    if (queue.length > 0) host.redraw()
     void ask(host)
   }
 
@@ -433,6 +435,7 @@ export function register(on: On) {
   })
 
   on("turn.start", async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
     turnSeen = true
     running = e.turnId
     void abortInterrupted(nativeHost($))
@@ -506,11 +509,7 @@ export function register(on: On) {
       running = undefined
 
       if (interruptFor === bound) interruptFor = undefined
-      queued.splice(
-        0,
-        queued.length,
-        ...(event.reason === "aborted" ? [] : queued.filter((q) => q.over === event.turnId)),
-      )
+      queued.splice(0, queued.length, ...queued.filter((q) => q.over === event.turnId))
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
 

@@ -13,11 +13,13 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
-  `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete`, and no
+  `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete` (a
+  subagent's turns carry an `agentId` and do not count), and no
   prompt the person typed over a running turn that has not started its own turn yet. Such a prompt is reported when its
-  turn starts (matched by its text in `turn.start`), so its execution and reply are its own; an Esc (`aborted`) puts
-  queued prompts back in the box and forgets them, and a queued prompt whose turn has not started 5 s after the turn it
-  waited behind ended (the person took it back to edit) is forgotten too. A prompt typed while idle holds the inbox from
+  turn starts (matched by its text in `turn.start`), so its execution and reply are its own, also after an Esc
+  (`aborted`), when Claude starts the queued prompt at once. A queued prompt whose turn has not started 5 s after the
+  turn it waited behind ended (Claude read it inside that turn, or the person took it back to edit) is forgotten, and a
+  batch that waited in the plugin is then submitted. A prompt typed while idle holds the inbox from
   its submit until its turn has started, so no batch is taken while that prompt is still entering. Reports to vibestd go out one at a time, retries
   included, so a turn's end arrives before the next prompt. Ordinary batches are taken only while idle.
   During a turn the plugin takes only steered messages with `{ turn: true }` and submits them
