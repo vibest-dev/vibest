@@ -54,8 +54,8 @@ pub const CODE: TextStyle = TextStyle::new(13.0, REGULAR).lh(18.0).mono();
 /// The text of a file and of its changes, as large as a terminal's usual text.
 pub const TERMINAL: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0).mono();
 
-/// How Markdown looks. Its bold is as bold as a heading: PingFang goes no further in the apps of macOS, and Rune's own
-/// goes to 670.
+/// How Markdown looks. Its bold is as bold as a heading. Rune's own goes to 670, which is heavy to read, Chinese most
+/// of all.
 pub fn markdown_look(k: &Kit) -> MarkdownStyle {
     MarkdownStyle::from_kit(k).strong_weight(SEMIBOLD)
 }
