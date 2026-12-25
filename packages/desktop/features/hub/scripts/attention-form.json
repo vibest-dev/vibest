@@ -50,40 +50,6 @@
       ],
       "cursor": {}
     },
-    "GET /api/session/ses_00000000001fFixtureFixture": {
-      "session": {
-        "environmentId": "00000000-0000-4000-8000-000000000001",
-        "sessionId": "ses_00000000001fFixtureFixture",
-        "projectId": "prj_00000000000cFixtureFixture",
-        "parentSessionId": "ses_000000000063FixtureFixture",
-        "title": "Asker",
-        "agent": "coordinator",
-        "harness": "pi",
-        "provider": null,
-        "model": null,
-        "runtime": "hc",
-        "directory": "/work",
-        "terminal": {
-          "runtime": "hc",
-          "target": {
-            "address": "t31"
-          }
-        },
-        "to": [],
-        "task": "Cut the release of the week.",
-        "execution": null,
-        "state": "running",
-        "createdAt": 1799999940000,
-        "activeAt": 1799999940000
-      },
-      "reply": {
-        "executionId": 1,
-        "outcome": "completed",
-        "text": "Both branches are **ready**.",
-        "failure": null,
-        "endedAt": 1
-      }
-    },
     "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
       "type": "a2ui",
       "messages": [
@@ -288,8 +254,10 @@
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-go\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-wait\")",
     "any(.elements[]; .text == \"Write a note first\")",
+    "all(.elements[]; .text != \"Your answer\")",
+    "(first(.elements[] | select(.text == \"Both are ready.\") | .rect) | .[1] + .[3] + 16) as $next | any(.elements[]; .text == \"Note\" and (.rect[1] - $next | fabs) < 1)",
     "any(.elements[]; .key == \"attention-open-att_000000000002FixtureFixture\")",
     "any(.elements[]; (.text // \"\") | contains(\"· Asker\"))",
-    "all(.elements[]; .text != \"Working on\" and .text != \"Last message\")"
+    "all(.elements[]; .text != \"Working on\")"
   ]
 }

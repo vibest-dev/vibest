@@ -8,7 +8,6 @@
 mod attention;
 mod automation;
 mod form;
-mod last_reply;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, Markdown};
