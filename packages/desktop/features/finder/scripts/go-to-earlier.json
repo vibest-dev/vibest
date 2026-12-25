@@ -1,0 +1,82 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "parentSessionId": "ses_000000000016FixtureFixture",
+          "title": "Check the order total after each return and explain the price adjustment in the customer receipt",
+          "agent": "helper",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "",
+            "endedAt": 1799999700000
+          },
+          "state": "stopped",
+          "createdAt": 1799999700000,
+          "activeAt": 1799999700000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000015FixtureFixture/transcript": {
+      "messages": [
+        {
+          "id": "one",
+          "role": "assistant",
+          "metadata": {
+            "harness": "pi"
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The receipt now shows the refund."
+            }
+          ]
+        }
+      ],
+      "turns": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    },
+    "GET /api/experimental/session/ses_000000000015FixtureFixture/request": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "go-to.open"
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "order total"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
+    "any(.elements[]; .text == \"The receipt now shows the refund.\")"
+  ]
+}

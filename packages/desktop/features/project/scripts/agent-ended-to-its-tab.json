@@ -1,6 +1,12 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/transcript": {
+      "messages": [],
+      "cursor": { "before": null, "after": null },
+      "replaced": false
+    },
+    "GET /api/experimental/session/ses_000000000017FixtureFixture/request": { "data": [], "cursor": {} },
     "POST /api/session/ses_000000000017FixtureFixture/stop": {
       "sessionId": "ses_000000000017FixtureFixture",
       "environmentId": "00000000-0000-4000-8000-000000000001"
@@ -90,11 +96,17 @@
     {
       "t": 4.1,
       "type": "tap",
+      "key": "agents-earlier"
+    },
+    {
+      "t": 4.6,
+      "type": "tap",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .itemSelected)",
-    "all(.elements[]; .key != \"peek-close\")"
+    "all(.elements[]; .key != \"peek-close\")",
+    "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")"
   ]
 }
