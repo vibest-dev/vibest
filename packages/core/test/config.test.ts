@@ -37,6 +37,7 @@ describe("Config", () => {
     assert.strictEqual(valid.maxMessagesPerTurn, 1)
     assert.isEmpty(valid.problems)
     assert.strictEqual(Config.merge(valid, { kind: "text", text: "{}" }).maxMessagesPerTurn, 3)
+
     for (const value of [0, -1, 1.5, "2", null, true]) {
       const text = JSON.stringify({ maxMessagesPerTurn: value, defaultVibestAgent: "general" })
       const loaded = Config.merge(valid, { kind: "text", text })

@@ -28,7 +28,7 @@ export const headed = (arrival: Arrival, text: string, remaining: number) => {
 
   if (remaining === 0) return body
 
-  return `${body}\n\n${remaining} more ${remaining === 1 ? "message waits" : "messages wait"} for your next turn.`
+  return `${body}\n\n${remaining} more ${remaining === 1 ? "message waits" : "messages wait"}.`
 }
 
 export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.text).join("\n\n")

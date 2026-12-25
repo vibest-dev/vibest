@@ -435,6 +435,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
 
   const maxMessagesPerTurn =
     raw.maxMessagesPerTurn === undefined ? undefined : success(MaxMessagesPerTurn, raw.maxMessagesPerTurn)
+
   if (raw.maxMessagesPerTurn !== undefined && maxMessagesPerTurn === undefined)
     problems.push(`vibest.json maxMessagesPerTurn: expected a positive integer; using ${DEFAULT_MAX_MESSAGES_PER_TURN}`)
 

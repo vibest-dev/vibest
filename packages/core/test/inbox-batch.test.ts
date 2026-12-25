@@ -21,7 +21,7 @@ const agent = (session: string): Actor => ({
 })
 
 describe("nextBatch", () => {
-  it("limits waiting messages across senders and counts only those left, even beyond a user message", () => {
+  it("takes user messages from anywhere in the queue first, then limits the others across senders", () => {
     const pending = [
       row(1, agent("ses_aaaaaaaaaaaa0000000000000A")),
       row(2, { type: "vibest" }),
@@ -29,10 +29,13 @@ describe("nextBatch", () => {
       row(4, { type: "plugin", plugin: "watcher" }),
       row(5, { type: "user" }),
       row(6, agent("ses_aaaaaaaaaaaa0000000000000A")),
+      row(7, { type: "user" }),
     ]
 
-    assert.deepStrictEqual(nextBatch(pending, 3), { rows: pending.slice(0, 3), remaining: 2 })
-    assert.deepStrictEqual(nextBatch(pending, 6), { rows: pending.slice(0, 4), remaining: 1 })
+    const others = pending.filter((r) => r.sender.type !== "user")
+    assert.deepStrictEqual(nextBatch(pending, 1), { rows: [pending[4], pending[6]], remaining: 5 })
+    assert.deepStrictEqual(nextBatch(others, 3), { rows: others.slice(0, 3), remaining: 2 })
+    assert.deepStrictEqual(nextBatch(others, 6), { rows: others, remaining: 0 })
     assert.deepStrictEqual(nextBatch([], 3), { rows: [], remaining: 0 })
   })
 
@@ -56,6 +59,10 @@ describe("nextBatch", () => {
     ]
 
     assert.deepStrictEqual(nextBatch(pending, 1), { rows: pending.slice(0, 3), remaining: 1 })
+    assert.deepStrictEqual(nextBatch([...pending, row(5, { type: "user" })], 1), {
+      rows: pending.slice(0, 2),
+      remaining: 2,
+    })
   })
 
   it("keeps ordinary messages with handoff-shaped retry tokens in the same batch", () => {

@@ -169,7 +169,7 @@ export const make = Effect.gen(function* () {
     yield* awaitReady(h, terminal, adapter, session.id)
 
     return (text: string, onHandover: Effect.Effect<void>) => prompt(h, session, terminal, kept, text, onHandover)
-  }, Effect.scoped)
+  })
 
   const openFirst = Effect.fn("Typed.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
     const { execution } = yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(id, at))

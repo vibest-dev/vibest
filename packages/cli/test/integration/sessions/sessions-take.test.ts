@@ -559,21 +559,31 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "twelve messages sent while busy reach four turns once, in order and in full",
+    "a user message goes first, then twelve messages sent while busy reach four turns once, in order and in full",
     Effect.gen(function* () {
       const { inboxStore, sessionStore, inbox, entryId } = yield* entryAsked
       const first = (yield* inbox.take(entryId, undefined))!
       const busy = (yield* sessionStore.acceptClaim(entryId, first.messageIds))!
       const queued: Array<InboxRow> = []
+
       for (let n = 1; n <= 12; n++) {
         const sent = yield* inboxStore.sendOnce(entryId, `report ${n}\nfull details ${n}`, {
           type: "plugin",
           plugin: "watcher",
         })
+
         queued.push(sent!.row!)
       }
+
+      yield* inboxStore.sendOnce(entryId, "Please check this first")
       assert.isUndefined(yield* inbox.take(entryId, undefined))
       yield* sessionStore.closeExecution(entryId, busy, "completed", {})
+      const user = (yield* inbox.take(entryId, undefined))!
+      assert.strictEqual(user.content, "Please check this first\n\n12 more messages wait.")
+      assert.lengthOf(user.messageIds, 1)
+      const personal = (yield* sessionStore.acceptClaim(entryId, user.messageIds))!
+      yield* sessionStore.closeExecution(entryId, personal, "completed", {})
+
       for (const start of [0, 3, 6, 9]) {
         assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
         const taken = (yield* inbox.take(entryId, undefined))!
@@ -582,11 +592,12 @@ describe.concurrent("an idle session takes its next batch", () => {
           taken.messageIds,
           expected.map((r) => r.id),
         )
-        const notice = start === 9 ? "" : `\n\n${9 - start} more messages wait for your next turn.`
+        const notice = start === 9 ? "" : `\n\n${9 - start} more messages wait.`
         assert.strictEqual(taken.content, expected.map((r) => r.text).join("\n\n") + notice)
         const execution = (yield* sessionStore.acceptClaim(entryId, taken.messageIds))!
         yield* sessionStore.closeExecution(entryId, execution, "completed", {})
       }
+
       assert.isUndefined(yield* inbox.take(entryId, undefined))
       assert.isEmpty(yield* inboxStore.pendingInbox(entryId))
     }),
@@ -618,15 +629,20 @@ describe.concurrent("an idle session takes its next batch", () => {
   test(
     "two short non-user messages stay inline and a user message is never batched with them",
     Effect.gen(function* () {
-      const { inboxStore, inbox, entryId } = yield* entryAsked
+      const { inboxStore, inbox, sessionStore, entryId } = yield* entryAsked
       yield* inboxStore.sendOnce(entryId, "a vibest notice", { type: "vibest" })
       yield* inboxStore.sendOnce(entryId, "from the user", { type: "user" })
       const first = (yield* inbox.take(entryId, undefined))!
 
-      assert.lengthOf(first.messageIds, 2)
-      assert.include(first.content, "a question")
-      assert.include(first.content, "a vibest notice")
-      assert.notInclude(first.content, "from the user")
+      assert.lengthOf(first.messageIds, 1)
+      assert.strictEqual(first.content, "from the user\n\n2 more messages wait.")
+      const execution = (yield* sessionStore.acceptClaim(entryId, first.messageIds))!
+      yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      const second = (yield* inbox.take(entryId, undefined))!
+      assert.lengthOf(second.messageIds, 2)
+      assert.include(second.content, "a question")
+      assert.include(second.content, "a vibest notice")
+      assert.notInclude(second.content, "from the user")
     }),
   )
 })
