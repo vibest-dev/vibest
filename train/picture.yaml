@@ -1,0 +1,49 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 25000
+- waitForAnimationToEnd
+- takeScreenshot: 11-list
+- tapOn: '.*[Ss]tart a helper.*'
+- extendedWaitUntil:
+    visible: 'A helper is checking.*'
+    timeout: 15000
+- takeScreenshot: 12-lead
+- addMedia:
+    - sign.png
+- tapOn:
+    id: add-files
+- waitForAnimationToEnd
+- takeScreenshot: 13-attach
+- tapOn: Choose photos
+- extendedWaitUntil:
+    visible: "Photo.*|Media.*|.*taken on.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 14-album
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "(Photo|Media item).* taken on.*|Photo taken.*"
+          index: 0
+- tapOn: 'Add.*|Done'
+- waitForAnimationToEnd
+- takeScreenshot: 15-attachment
+- tapOn:
+    id: message
+- inputText: What is in the picture
+- evalScript: ${http.get("http://127.0.0.1:18933/photo-send").body}
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: '.*picture came with your message.*'
+    timeout: 30000
+- evalScript: ${http.get("http://127.0.0.1:18933/photo-reply").body}
+- hideKeyboard:
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 16-photo-reply

@@ -1,0 +1,68 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 25000
+- waitForAnimationToEnd
+- tapOn: Projects
+- tapOn:
+    id: 'project-.*'
+    index: 0
+- extendedWaitUntil:
+    visible: Issues
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 17-project
+- tapOn: Issues
+- tapOn:
+    id: issue-1
+- extendedWaitUntil:
+    visible: 'Status.*'
+    timeout: 15000
+- takeScreenshot: 18-issue
+- tapOn:
+    id: start-on-issue
+- extendedWaitUntil:
+    visible: 'Work on I-1.*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 19-start
+- tapOn:
+    id: program
+- tapOn:
+    text: Pi
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: 20-pi
+- evalScript: ${http.get("http://127.0.0.1:18933/start").body}
+- tapOn:
+    id: start-agent
+- extendedWaitUntil:
+    visible: 'Understood: .*'
+    timeout: 35000
+- evalScript: ${http.get("http://127.0.0.1:18933/start-reply").body}
+- waitForAnimationToEnd
+- takeScreenshot: 21-new-chat
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 25000
+- tapOn: Projects
+- tapOn:
+    id: 'project-.*'
+    index: 0
+- tapOn: Issues
+- tapOn:
+    id: issue-1
+- waitForAnimationToEnd
+- takeScreenshot: 22-linked
+- tapOn:
+    id: issue-status
+- waitForAnimationToEnd
+- takeScreenshot: 23-choices
+- evalScript: ${http.get("http://127.0.0.1:18933/move").body}
+- tapOn: 'In review'
+- waitForAnimationToEnd
+- evalScript: ${http.get("http://127.0.0.1:18933/marked").body}
+- takeScreenshot: 24-moved
