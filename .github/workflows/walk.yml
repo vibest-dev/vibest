@@ -1,0 +1,45 @@
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: cd packages/desktop && rustup toolchain install
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+            packages/desktop/vendor/rune
+          key: split-content-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/vendor/rune.patch') }}
+      - run: bash walk.sh
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk-out/
+          if-no-files-found: ignore
