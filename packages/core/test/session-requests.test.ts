@@ -48,7 +48,11 @@ const command: Request.Asked = {
 const asks = (toolName: string, asked: Request.Asked, subagent?: string): Harness.HarnessRequest => ({
   toolName,
   detail: toolName,
-  asks: { asked, ...(subagent !== undefined && { subagent }), answer: (answer) => ({ ...answer }) },
+  asks: {
+    asked,
+    ...(subagent !== undefined && { subagent }),
+    answer: (answer) => ({ answered: JSON.stringify(answer) }),
+  },
 })
 
 const question: Request.Asked = {
@@ -77,8 +81,10 @@ describe("what a session's harness asks the person", () => {
 
       yield* service.reply(LEAD, open[0]!.requestId, { type: "option", optionId: "deny", text: "Use bun" })
       yield* service.reply(LEAD, open[1]!.requestId, { type: "choices", choices: [["B"]] })
-      assert.deepStrictEqual(yield* Fiber.join(first), { type: "option", optionId: "deny", text: "Use bun" })
-      assert.deepStrictEqual(yield* Fiber.join(second), { type: "choices", choices: [["B"]] })
+      assert.deepStrictEqual(yield* Fiber.join(first), {
+        answered: '{"type":"option","optionId":"deny","text":"Use bun"}',
+      })
+      assert.deepStrictEqual(yield* Fiber.join(second), { answered: '{"type":"choices","choices":[["B"]]}' })
       assert.deepStrictEqual(yield* service.list(LEAD), [])
       assert.deepStrictEqual(changes, [LEAD, LEAD, LEAD, LEAD])
     }).pipe(Effect.scoped, Effect.provide(requests)),
