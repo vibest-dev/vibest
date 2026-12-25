@@ -13,6 +13,27 @@ export const getDocumentAsync = async () => ({
   assets: [{ uri: "file:///notes.txt", name: "notes.txt", mimeType: "text/plain" }],
 })
 
+export const Paths = { document: "document" }
+
+const written = new Map<string, string>()
+
 export class File {
+  constructor(
+    readonly place: string,
+    readonly name = "",
+  ) {}
+
   readonly bytes = async () => new Uint8Array([1, 2, 3])
+
+  get exists() {
+    return written.has(this.name)
+  }
+
+  textSync() {
+    return written.get(this.name) ?? ""
+  }
+
+  write(text: string) {
+    written.set(this.name, text)
+  }
 }
