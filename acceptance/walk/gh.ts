@@ -87,13 +87,13 @@ if (query === undefined) {
 } else if (query.includes("headRefName:")) {
   const head = /headRefName: "([^"]+)"/.exec(query)?.[1]
   const own = pulls.filter((p) => p.head === head).slice(-1)
-  answer({ pullRequests: { nodes: own.map((p) => ({ number: p.number, url: `${base}/pull/${p.number}`, state: p.state, isDraft: p.isDraft, headRefOid: tip(p) })) } })
+  answer({ pullRequests: { nodes: own.map((p) => ({ number: p.number, url: `${base}/pull/${p.number}`, state: p.state, isDraft: p.isDraft, headRefOid: tip(p), isCrossRepository: false })) } })
 } else if (query.includes("viewerPermission")) {
   const p = find(Number(/number: (\d+)/.exec(query)?.[1]))
   const red = checks(p).some((c) => c.conclusion === "FAILURE")
   answer({
     viewerPermission: "ADMIN", squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true,
-    pullRequest: { id: `PR_${p.number}`, headRefOid: tip(p), mergeable: conflicts(p) ? "CONFLICTING" : "MERGEABLE",
+    pullRequest: { id: `PR_${p.number}`, headRefOid: tip(p), isCrossRepository: false, mergeable: conflicts(p) ? "CONFLICTING" : "MERGEABLE",
       mergeStateStatus: conflicts(p) ? "DIRTY" : p.isDraft ? "DRAFT" : red ? "UNSTABLE" : "CLEAN", reviewDecision: null },
   })
 } else if (query.includes("states: OPEN")) {

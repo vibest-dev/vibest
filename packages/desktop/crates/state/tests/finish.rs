@@ -4,10 +4,12 @@ use serde_json::{Value, json};
 use vibest_state::finish::{
     BranchPull, Changed, ChangesNext, LOOKS, PullNext, branch_pull, changes_next, gh_refused, pull_next,
 };
-use vibest_state::pulls::{CheckState, PullCheck, PullDetail, PullState};
+use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullState};
 
 const ON_A_BRANCH: Changed = Changed {
+    machine: "m1",
     folder: "/work/shop",
+    has_others: false,
     branch: Some("cart"),
     tip: "aaa",
     base: Some("origin/main"),
@@ -85,6 +87,41 @@ fn a_pull_request_gets_a_branch_of_its_own() {
 }
 
 #[test]
+fn one_agent_for_several_repositories_is_told_which() {
+    let one = Changed {
+        has_others: true,
+        ..ON_A_BRANCH
+    };
+    let words = |changed: &Changed| asked(changed).unwrap_or_default().1;
+    assert_eq!(words(&one), "Commit, push and open a pull request in shop.");
+    let on_main = Changed {
+        branch: Some("main"),
+        ..one
+    };
+    let new_branch = "Commit on a new branch, push it and open a pull request in shop.";
+    assert_eq!(words(&on_main), new_branch);
+}
+
+#[test]
+fn what_is_next_stays_about_the_same_while_the_agent_works() {
+    let about = |changed: &Changed| match changes_next(changed) {
+        Some(ChangesNext::Ask(errand)) => errand.about,
+        other => panic!("nothing is asked: {other:?}"),
+    };
+    let committed = Changed {
+        has_changes: false,
+        branch: Some("cart-2"),
+        ..ON_A_BRANCH
+    };
+    assert_eq!(about(&committed), about(&ON_A_BRANCH));
+    let elsewhere = Changed {
+        machine: "mini",
+        ..ON_A_BRANCH
+    };
+    assert_ne!(about(&elsewhere), about(&ON_A_BRANCH));
+}
+
+#[test]
 fn a_new_agent_is_told_where_the_changes_are() {
     let Some(ChangesNext::Ask(errand)) = changes_next(&ON_A_BRANCH) else {
         panic!("nothing is asked");
@@ -97,9 +134,12 @@ fn a_new_agent_is_told_where_the_changes_are() {
 fn a_branch_has_its_newest_pull_request_or_none() {
     let reply = |nodes: Value| json!({ "data": { "r0": { "pullRequests": { "nodes": nodes } } } }).to_string();
     let open = json!([{ "number": 12, "url": "https://github.com/shop/web/pull/12", "state": "OPEN", "isDraft": true,
-        "headRefOid": "aaa" }]);
+        "headRefOid": "aaa", "isCrossRepository": false }]);
+    let mut of_a_fork = open.clone();
+    of_a_fork[0]["isCrossRepository"] = json!(true);
     let pull = pull_of_the_branch(PullState::Draft, "aaa");
     assert_eq!(branch_pull(&reply(open)), Ok(Some(pull)));
+    assert_eq!(branch_pull(&reply(of_a_fork)), Ok(None));
     assert_eq!(branch_pull(&reply(json!([]))), Ok(None));
 }
 
@@ -138,7 +178,7 @@ fn detail(state: PullState, checks: &[(&str, CheckState)]) -> PullDetail {
 fn reply(but: &Value) -> String {
     let mut repository = json!({
         "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true, "rebaseMergeAllowed": true,
-        "pullRequest": { "id": "PR_1", "headRefOid": "aaa", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
+        "pullRequest": { "id": "PR_1", "headRefOid": "aaabbb", "isCrossRepository": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
             "reviewDecision": null },
     });
     for (name, value) in but.as_object().into_iter().flatten() {
@@ -171,7 +211,7 @@ fn a_pull_request_that_can_be_merged_is_merged_as_the_repository_allows() {
         merge(json!({})),
         (
             "mutation { mergePullRequest(input: {pullRequestId: \"PR_1\", mergeMethod: SQUASH, expectedHeadOid: \
-             \"aaa\"}) { clientMutationId } }"
+             \"aaabbb\"}) { clientMutationId } }"
                 .into(),
             "Add a cart goes into main as one commit.".into()
         )
@@ -182,6 +222,33 @@ fn a_pull_request_that_can_be_merged_is_merged_as_the_repository_allows() {
     assert!(merge(only_rebase).0.contains("mergeMethod: REBASE"));
     let reader = json!({ "viewerPermission": "READ" });
     assert_eq!(next(&reader, &green), PullNext::Wait("Can be merged"));
+    // A push came between the page and what GitHub says of its merge.
+    let shows = |oid: &str| {
+        let commit = PullCommit {
+            oid: oid.into(),
+            headline: "Add a cart".into(),
+            at: 0,
+            author: None,
+        };
+        let shown = PullDetail {
+            commits: vec![commit],
+            commit_count: 1,
+            ..green.clone()
+        };
+        next(&json!({}), &shown)
+    };
+    assert!(matches!(shows("aaa"), PullNext::Do(_)));
+    assert_eq!(shows("ccc"), PullNext::Wait(LOOKS));
+}
+
+#[test]
+fn a_pull_request_of_a_fork_is_on_no_branch_of_the_project() {
+    let red = detail(PullState::Open, &[("test", CheckState::Fail)]);
+    let branch = |is_fork: bool| match next(&json!({ "isCrossRepository": is_fork }), &red) {
+        PullNext::Ask(errand) => errand.branch,
+        other => panic!("no agent is asked: {other:?}"),
+    };
+    assert_eq!((branch(false), branch(true)), (Some("cart".into()), None));
 }
 
 #[test]
