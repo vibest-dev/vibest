@@ -235,9 +235,10 @@ kinds and restores the prior state when a dialog closes. Vibest writes no Pi sta
 Pi UI widget kinds describe how a prompt is drawn, not why it blocks, so vibest never maps them to permission,
 question or auth; an unknown blocked reason would omit kind, and native reports are left unchanged.
 
-The agy integration is described in [its README](../../packages/harness-agy/README.md). agy writes no OSC 7501:
-classic herdr detects its state from its screen (it finds agy by process name), and on herdr-core its status is `unknown`
-and its `execution` alone says whether it works. With the cursor on the last line, its
+The agy integration is described in [its README](../../packages/harness-agy/README.md). agy reports OSC 7501 itself
+since 1.4.0, seen with 1.6.4 on herdr-core: `working`, `done`, and `blocked` while a question or a permission is open in its
+terminal, and also after a turn that left a plan to review. Classic herdr detects its state from its screen (it finds agy
+by process name). With the cursor on the last line, its
 `clearKeys` (`ctrl+e`, then `ctrl+u` 40 times) empty a box of up to 20 lines; Esc and Ctrl+C leave the box as it is.
 
 Claude Code owns its OSC 7501 output; vibest adds no second writer. Claude negotiates support with the terminal
