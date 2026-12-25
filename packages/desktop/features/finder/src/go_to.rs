@@ -62,9 +62,9 @@ pub fn choices(app: &App) -> Choices {
     let sections = vec![
         ("Projects".into(), projects),
         ("Sessions".into(), sessions.into_iter().map(|(_, row)| row).collect()),
-        ("Earlier".into(), earlier.collect()),
         ("Terminals".into(), terminals),
         ("New".into(), more.collect()),
+        ("Earlier".into(), earlier.collect()),
     ];
     Choices {
         own: GO_TO,
