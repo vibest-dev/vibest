@@ -14,7 +14,7 @@
           "provider": null,
           "model": null,
           "runtime": "hc",
-          "directory": "/work",
+          "directory": "/work/cards",
           "terminal": {
             "runtime": "hc",
             "target": {
@@ -39,7 +39,7 @@
           "provider": null,
           "model": null,
           "runtime": "hc",
-          "directory": "/work",
+          "directory": "/work/cards",
           "terminal": {
             "runtime": "hc",
             "target": {
@@ -89,7 +89,7 @@
           "provider": null,
           "model": null,
           "runtime": "hc",
-          "directory": "/work",
+          "directory": "/work/cards",
           "terminal": {
             "runtime": "hc",
             "target": {
