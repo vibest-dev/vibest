@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
+import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY } from "@vibest/core/fakes/harnesses"
@@ -11,7 +11,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { CONFIRM_TIMEOUT } from "@vibest/core/session/typed"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
-import { Clock, Duration, Effect, Fiber } from "effect"
+import { Clock, Duration, Effect, Fiber, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -119,6 +119,38 @@ describe.concurrent("agy person turn", () => {
       yield* TestClock.adjust(Duration.millis(Duration.toMillis(CONFIRM_TIMEOUT) + 5_000))
       yield* sessions.check(id)
       assert.strictEqual(yield* sessionStore.openExecution(id), typed)
+    }),
+  )
+
+  test(
+    "agy: while its first pages wait for the person the first message stays open, and it starts when agy does",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      yield* Ref.set(herdr.onStarted, (session) =>
+        herdr.updateAgent(session, (a) => ({ ...a, status: "blocked", registerPrompt: false })),
+      )
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "agy"))
+      yield* until(sessionStore.getSession(id), (w) => (w?.process?.placedAt ?? null) !== null)
+      const first = yield* sessionStore.openExecution(id)
+      assert.isDefined(first)
+
+      for (let i = 0; i < 4; i++) {
+        yield* TestClock.adjust("5 seconds")
+        yield* sessions.check(id)
+      }
+
+      yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working" }))
+      yield* sessions.check(id)
+      assert.strictEqual(yield* sessionStore.openExecution(id), first)
+      const who = { id, harness: AGY.id }
+      yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop", text: "agy's reply" }))
+      const last = yield* sessionStore.latestReply(id)
+      assert.strictEqual(last?.executionId, first)
+      assert.strictEqual(last?.outcome, "completed")
     }),
   )
 
