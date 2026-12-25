@@ -1,0 +1,45 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        { "harnessId": "other", "binary": "other", "status": { "type": "available" }, "listing": { "type": "pending" } }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/usage 00000000-0000-4000-8000-000000000001": { "data": [], "cursor": {} },
+    "GET /api/harness/other/model 00000000-0000-4000-8000-000000000001": {
+      "data": [{ "modelId": "fast", "name": "Fast", "default": true, "provider": "demo" }],
+      "cursor": {}
+    },
+    "POST /api/session/ses_000000000017FixtureFixture/handoff 00000000-0000-4000-8000-000000000001": {
+      "_tag": "HandoffRefused",
+      "message": "The new program did not become ready."
+    }
+  },
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "project-h/cards" },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    { "t": 1.1, "type": "tap", "key": "tab-agents" },
+    {
+      "t": 1.6,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
+    },
+    { "t": 2.1, "type": "tap", "key": "tab-menu-handoff" },
+    { "t": 2.6, "type": "tap", "key": "handoff-other" },
+    { "t": 3.1, "type": "tap", "key": "choices-option-back" },
+    { "t": 3.6, "type": "tap", "key": "handoff-other" },
+    { "t": 4.1, "type": "key", "name": "Enter" },
+    { "t": 4.6, "type": "tap", "key": "question-yes" }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Couldn't hand off Reviewer\")",
+    "any(.elements[]; .text == \"The new program did not become ready.\")",
+    "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")"
+  ]
+}
