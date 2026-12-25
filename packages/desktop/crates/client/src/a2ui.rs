@@ -8,6 +8,10 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
+mod dock;
+
+pub use dock::{Dock, split};
+
 pub type Data = Map<String, Value>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,6 +107,36 @@ pub struct Choice {
     pub on: bool,
 }
 
+/// A button that answers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    pub id: String,
+    pub label: String,
+    pub primary: bool,
+    pub blocked: Option<Blocked>,
+    pub reply: Option<String>,
+}
+
+/// The first condition of a button that is not met.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Blocked {
+    pub why: String,
+    /// The component that enters the value it is about.
+    pub about: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextField {
+    pub id: String,
+    pub grow: bool,
+    pub label: String,
+    pub long: bool,
+    pub value: String,
+    pub placeholder: String,
+    pub path: Option<String>,
+    pub error: Option<String>,
+}
+
 /// A surface laid out against its data: what the detail draws.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drawn {
@@ -124,24 +158,8 @@ pub enum Drawn {
         caption: bool,
         text: String,
     },
-    Button {
-        id: String,
-        label: String,
-        primary: bool,
-        /// The first check that fails, which keeps the button disabled.
-        blocked: Option<String>,
-        reply: Option<String>,
-    },
-    Field {
-        id: String,
-        grow: bool,
-        label: String,
-        long: bool,
-        value: String,
-        placeholder: String,
-        path: Option<String>,
-        error: Option<String>,
-    },
+    Button(Button),
+    Field(TextField),
     Check {
         id: String,
         label: String,
@@ -450,11 +468,41 @@ fn resolve(value: &Dynamic, data: &Data) -> Value {
     }
 }
 
+fn failing<'c>(checks: &'c [Check], data: &Data) -> Option<&'c Check> {
+    checks.iter().find(|c| !truthy(&resolve(&c.condition, data)))
+}
+
 fn unmet(checks: &[Check], data: &Data) -> Option<String> {
-    checks
-        .iter()
-        .find(|c| !truthy(&resolve(&c.condition, data)))
-        .map(|c| c.message.clone())
+    failing(checks, data).map(|c| c.message.clone())
+}
+
+/// The value that keeps a condition from being met; of several together, that of the first one that fails.
+fn missing<'c>(condition: &'c Dynamic, data: &Data) -> Option<&'c str> {
+    match condition {
+        Dynamic::Literal(_) => None,
+        Dynamic::Path(path) => Some(path),
+        Dynamic::Call(_, args) => args.iter().find_map(|(_, arg)| missing(arg, data)),
+        Dynamic::List(all) => all
+            .iter()
+            .filter(|each| !truthy(&resolve(each, data)))
+            .find_map(|each| missing(each, data)),
+    }
+}
+
+fn blocked(checks: &[Check], surface: &Surface, data: &Data) -> Option<Blocked> {
+    let check = failing(checks, data)?;
+    let path = missing(&check.condition, data);
+    let enters = |component: &Component| match &component.kind {
+        Kind::TextField { value, .. } | Kind::CheckBox { value, .. } | Kind::ChoicePicker { value, .. } => {
+            path.is_some() && path_of(value).as_deref() == path
+        }
+        _ => false,
+    };
+    let about = surface.components.iter().find(|(_, component)| enters(component));
+    Some(Blocked {
+        why: check.message.clone(),
+        about: about.map(|(id, _)| id.clone()),
+    })
 }
 
 fn text(value: &Dynamic, data: &Data) -> String {
@@ -511,23 +559,23 @@ pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
                 primary,
                 reply,
                 checks,
-            } => Drawn::Button {
+            } => Drawn::Button(Button {
                 id,
                 label: match &surface.components[child].kind {
                     Kind::Text { text: t, .. } => text(t, data),
                     _ => String::new(),
                 },
                 primary: *primary,
-                blocked: unmet(checks, data),
+                blocked: blocked(checks, surface, data),
                 reply: reply.as_ref().map(|r| text(r, data)),
-            },
+            }),
             Kind::TextField {
                 label,
                 value,
                 placeholder,
                 long,
                 checks,
-            } => Drawn::Field {
+            } => Drawn::Field(TextField {
                 id,
                 grow: c.grow,
                 label: text(label, data),
@@ -536,7 +584,7 @@ pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
                 placeholder: text(placeholder, data),
                 path: path_of(value),
                 error: unmet(checks, data),
-            },
+            }),
             Kind::CheckBox { label, value, checks } => Drawn::Check {
                 id,
                 label: text(label, data),
@@ -581,9 +629,9 @@ pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
 }
 
 /// The text fields of a layout, in order.
-pub fn fields_of(node: &Drawn) -> Vec<&Drawn> {
+pub fn fields_of(node: &Drawn) -> Vec<&TextField> {
     match node {
-        Drawn::Field { .. } => vec![node],
+        Drawn::Field(field) => vec![field],
         Drawn::Card { child, .. } => fields_of(child),
         Drawn::Stack { children, .. } => children.iter().flat_map(fields_of).collect(),
         _ => vec![],
@@ -674,26 +722,20 @@ mod tests {
         }
         assert!(matches!(&parts[3], Drawn::Check { on: true, .. }));
         assert_eq!(parts[4], Drawn::Divider);
-        assert!(matches!(&parts[5], Drawn::Field { grow: true, long: false, placeholder, .. } if placeholder == "Why"));
+        assert!(
+            matches!(&parts[5], Drawn::Field(TextField { grow: true, long: false, placeholder, .. }) if placeholder == "Why")
+        );
         assert_eq!(fields_of(&root).len(), 1);
         match buttons(&root) {
-            [
-                Drawn::Button {
-                    label,
-                    primary: true,
-                    blocked,
-                    ..
-                },
-                Drawn::Button {
-                    primary: false,
-                    blocked: None,
-                    reply,
-                    ..
-                },
-            ] => {
-                assert_eq!(label, "Go");
-                assert_eq!(blocked.as_deref(), Some("Write a note first"));
-                assert_eq!(reply.as_deref(), Some("Wait."));
+            [Drawn::Button(go), Drawn::Button(wait)] => {
+                assert_eq!((go.label.as_str(), go.primary), ("Go", true));
+                let blocked = Blocked {
+                    why: "Write a note first".into(),
+                    about: Some("note".into()),
+                };
+                assert_eq!(go.blocked, Some(blocked));
+                assert_eq!((wait.primary, &wait.blocked), (false, &None));
+                assert_eq!(wait.reply.as_deref(), Some("Wait."));
             }
             other => panic!("{other:?}"),
         }
@@ -708,7 +750,7 @@ mod tests {
         set_at(&mut data, "/note", json!("after the release"));
         let root = layout(&surface, &data).unwrap();
         match &buttons(&root)[0] {
-            Drawn::Button { blocked, reply, .. } => {
+            Drawn::Button(Button { blocked, reply, .. }) => {
                 assert_eq!(*blocked, None);
                 assert_eq!(reply.as_deref(), Some("Plan a, keep false: after the release"));
             }

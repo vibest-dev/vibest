@@ -9,7 +9,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
-use vibest_client::a2ui::{Drawn, fields_of};
+use vibest_client::a2ui::{Drawn, fields_of, split};
 use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::{FakeVibestd, page};
@@ -95,7 +95,7 @@ async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &Ask
     })
     .await;
     match fields_of(&drawn(shown, key)).as_slice() {
-        [Drawn::Field { id, .. }] => id.clone(),
+        [field] => field.id.clone(),
         other => panic!("{other:?}"),
     }
 }
@@ -109,13 +109,9 @@ fn drawn(shown: &Attention, key: &AskKey) -> Drawn {
 
 /// What its button sends.
 fn reply(shown: &Attention, key: &AskKey) -> String {
-    match drawn(shown, key) {
-        Drawn::Stack { children, .. } => match &children[1] {
-            Drawn::Button { reply: Some(reply), .. } => reply.clone(),
-            other => panic!("{other:?}"),
-        },
-        other => panic!("{other:?}"),
-    }
+    let (_, dock) = split(drawn(shown, key));
+    let dock = dock.expect("the form ends with its button");
+    dock.buttons[0].reply.clone().unwrap()
 }
 
 #[tokio::test]
