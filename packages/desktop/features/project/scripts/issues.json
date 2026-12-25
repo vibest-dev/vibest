@@ -17,6 +17,7 @@
     "any(.elements[]; .text == \"I-1\")",
     "any(.elements[]; .key == \"issue-iss_000000000001FixtureFixture\")",
     "any(.elements[]; .key == \"issue-iss_000000000002FixtureFixture\")",
-    "any(.elements[]; .key == \"issue-iss_000000000003FixtureFixture\")"
+    "any(.elements[]; .key == \"issue-iss_000000000003FixtureFixture\")",
+    "any(.elements[]; .text == \"Idle · Helper A\") and all(.elements[]; .text != \"Idle\")"
   ]
 }

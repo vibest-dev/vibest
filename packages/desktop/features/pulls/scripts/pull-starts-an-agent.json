@@ -66,6 +66,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Work on pull request #31: Include discounts in the cart total\\nStart from its branch, fix/cart, in a worktree of its own.\\n\")"
+    "any(.elements[]; .text == \"Work on pull request #31: Include discounts in the cart total\\nStart from its branch, fix/cart, in a worktree of its own.\\n\")",
+    "any(.elements[]; .text == \"Start an agent\")"
   ]
 }

@@ -17,7 +17,7 @@ use vibest_state::start::pull_task;
 use vibest_ui::changed::{code_font, line_counts, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, themed};
+use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_Y, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
     TITLE,
@@ -89,9 +89,10 @@ fn header(app: &App, pull: &Pull, state: PullState, detail: Option<&PullDetail>,
     let refresh =
         icon_button(&icons::REFRESH_CW, "Refresh", false).on_press(|app: &mut App| with_page(app, PullsPage::refresh));
     let start = detail.map(|detail| {
+        let name = format!("#{} {}", pull.tab.number, detail.title);
         let task = pull_task(pull.tab.number, &detail.title, &detail.head);
-        icon_button(&icons::PLUS, "Start an agent", false)
-            .on_press(move |app: &mut App| app[&STORE].open_start_with(task.clone(), None))
+        pill("Start an agent", false)
+            .on_press(move |app: &mut App| app[&STORE].open_start_with(name.clone(), task.clone(), None))
             .build(k)
             .key("pull-start-agent")
     });
