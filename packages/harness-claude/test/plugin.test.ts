@@ -734,6 +734,59 @@ describe("Claude plugin inbox", () => {
     ])
   })
 
+  it("after an Esc, a prompt typed over the stopped turn holds the inbox and is reported when Claude starts it", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.prompt("first", { kind: "composer" })
+    await h.turnStart("first", "t1")
+    await h.hooks["prompt.submit"]!(
+      h.$,
+      { text: "typed over it", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
+    await h.executionComplete({ reason: "aborted", answer: "", turnId: "t1" })
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 0, "no take while the typed prompt waits its turn")
+    await h.turnStart("typed over it", "t2")
+    assert.deepStrictEqual(h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).at(-1)?.body, {
+      type: "input",
+      text: "typed over it",
+    })
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t2" })
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 1)
+  })
+
+  it("a taken batch that waited for a turn is drawn again although Claude read a prompt typed over that turn inside it", async () => {
+    const h = host()
+    let answerTake = (_a: Answer) => {}
+    const held = new Promise<Answer>((resolve) => (answerTake = resolve))
+    h.state.answer = (r) => (r.url.endsWith("/take") ? held : inbox(r, [batch(5, [], "unused")]))
+    await h.start()
+    await h.tick()
+    await h.prompt("TYPED-ASK", { kind: "composer" })
+    await h.turnStart("TYPED-ASK", "t1")
+    answerTake(batch(5, [{ sender: { type: "vibest" }, text: "BATCH" }], "BATCH"))
+    await settle()
+    await h.hooks["prompt.submit"]!(
+      h.$,
+      { text: "read inside the turn", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    await h.executionComplete({ reason: "answer", answer: "both answered", turnId: "t1" })
+    await settle()
+    await h.draw()
+    assert.deepStrictEqual(h.submitted, [], "no submit while the typed prompt may still start its turn")
+    const redraws = h.state.redraws
+    await h.tick(plugin.QUEUED_START_MS)
+    assert.isAbove(h.state.redraws, redraws)
+    await h.draw()
+    assert.deepStrictEqual(h.submitted, ["Message from Vibest\nBATCH"])
+  })
+
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]
