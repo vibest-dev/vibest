@@ -15,7 +15,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::changed::code_font;
-use vibest_ui::style::{BODY, INLINE_GAP};
+use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
 
 use crate::find::{self, Find};
@@ -176,7 +176,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .px(20.0)
                 .py(16.0)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(words.build(k));
+                .child(words.render(&markdown_look(k)));
             k.scroll_bar(page)
         }
         Content::Text { .. } => code(app, cx, k, p),

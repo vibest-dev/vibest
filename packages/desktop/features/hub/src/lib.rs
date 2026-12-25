@@ -18,7 +18,7 @@ use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::parts::raised;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE};
+use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE, markdown_look};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -164,7 +164,7 @@ fn prose(name: String, words: &str, k: &Kit) -> El {
     Markdown::new(words)
         .key(name)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .build(k)
+        .render(&markdown_look(k))
 }
 
 /// Markdown that scrolls past this height.

@@ -11,9 +11,11 @@ pub static FACES: &[&[u8]] = &[
     include_bytes!("../assets/fonts/Geist-Italic.ttf"),
     include_bytes!("../assets/fonts/GeistMono-Regular.ttf"),
     include_bytes!("../assets/fonts/GeistMono-Medium.ttf"),
+    include_bytes!("../assets/fonts/GeistMono-SemiBold.ttf"),
     include_bytes!("../assets/fonts/GeistMono-Bold.ttf"),
     include_bytes!("../assets/fonts/GeistMono-Italic.ttf"),
     include_bytes!("../assets/fonts/GeistMono-MediumItalic.ttf"),
+    include_bytes!("../assets/fonts/GeistMono-SemiBoldItalic.ttf"),
     include_bytes!("../assets/fonts/GeistMono-BoldItalic.ttf"),
 ];
 
