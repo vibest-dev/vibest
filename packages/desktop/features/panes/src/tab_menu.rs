@@ -35,6 +35,7 @@ pub fn entries(app: &App, project: &str, key: &str, k: &Kit) -> Vec<MenuEntry> {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
     entries.extend(splits(app, project, key, &pane, k));
+    entries.extend(joins(store, key));
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
@@ -163,6 +164,22 @@ fn splits(app: &App, project: &str, tab: &str, pane: &str, k: &Kit) -> [MenuEntr
         let row = MenuItem::new(label).key(name).icon(glyph);
         MenuEntry::item(row.submenu_entries(new_menu::entries(app, project, Some(&to), k)))
     })
+}
+
+/// The ways of a tab that is not on screen to a side of the pane with the keyboard.
+fn joins(store: &Store, key: &str) -> Vec<MenuEntry> {
+    let sides = [
+        ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
+        ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
+    ];
+    let ways = sides.into_iter().filter_map(|(name, glyph, label, side)| {
+        let to = store.beside(side).filter(|to| to.tab != key)?;
+        let joined = key.to_string();
+        Some(item(name, glyph, label, move |app, _| {
+            app[&STORE].join_tab(&joined, &to)
+        }))
+    });
+    ways.collect()
 }
 
 /// The pin, and for a helper that has a tab or a pane the way back under the session that started it.

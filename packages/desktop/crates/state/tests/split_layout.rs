@@ -310,6 +310,37 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
 }
 
 #[test]
+fn a_tab_joins_another_one_with_all_its_panes_and_its_name() {
+    let [t1, t2, t3] = ["t1", "t2", "t3"].map(|id| terminal_tab_key("e1", id));
+    let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
+    let all = || live(&["t1", "t2", "t3"]);
+    follow(&mut splits, &mut tabs, all());
+    splits.change(&t1, |layout| layout.split(&t1, Side::Down, &t2));
+    follow(&mut splits, &mut tabs, all());
+    tabs.rename("shop", &t1, Some("server".into()));
+    let server = tabs.by_project["shop"].entry(&t1).unwrap().clone();
+
+    splits.join(&server, &t1, &t2, Side::Left);
+    splits.join(&server, SESSION, &t3, Side::Left);
+    assert_eq!(
+        follow(&mut splits, &mut tabs, all()),
+        [SESSION, &t1, &t3],
+        "not beside itself, nor beside nothing"
+    );
+
+    splits.join(&server, SESSION, SESSION, Side::Left);
+    assert_eq!(follow(&mut splits, &mut tabs, all()), [SESSION, &t3]);
+    let layout = splits.of(SESSION);
+    let there = [
+        (t1.as_str(), [0, 0, 50, 50]),
+        (t2.as_str(), [0, 50, 50, 50]),
+        (SESSION, [50, 0, 50, 100]),
+    ];
+    assert_eq!(places(&layout), there);
+    assert_eq!((layout.focused(), layout.name(&t1)), (t2.as_str(), Some("server")));
+}
+
+#[test]
 fn a_session_that_ended_keeps_its_pane_until_it_is_closed() {
     let t1 = terminal_tab_key("e1", "t1");
     let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());

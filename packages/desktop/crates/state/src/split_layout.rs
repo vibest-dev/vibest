@@ -175,15 +175,14 @@ impl Node {
     }
 
     /// Puts `new` on a side of `target`; the two share the room `target` had.
-    fn insert(&mut self, target: &str, side: Side, new: &str) -> bool {
-        let new_pane = || Node::Pane(new.to_owned());
+    fn insert(&mut self, target: &str, side: Side, new: &Node) -> bool {
         match self {
             Node::Pane(id) if id == target => {
                 let old = Node::Pane(id.clone());
                 let pair = if side.after() {
-                    [old, new_pane()]
+                    [old, new.clone()]
                 } else {
-                    [new_pane(), old]
+                    [new.clone(), old]
                 };
                 *self = Node::Split {
                     axis: side.axis(),
@@ -197,7 +196,7 @@ impl Node {
                     parts[at].share /= 2.;
                     let new = Part {
                         share: parts[at].share,
-                        node: new_pane(),
+                        node: new.clone(),
                     };
                     parts.insert(at + usize::from(side.after()), new);
                     true
@@ -341,9 +340,15 @@ impl SplitLayout {
 
     /// Opens `new` on a side of `target` and gives it the keyboard.
     pub fn split(&mut self, target: &str, side: Side, new: &str) {
-        if self.root.insert(target, side, new) {
+        self.take_in(target, side, SplitLayout::new(new));
+    }
+
+    /// Puts the panes of `other` as they stand on a side of `target`. The one that has the keyboard there has it here.
+    pub fn take_in(&mut self, target: &str, side: Side, other: SplitLayout) {
+        if self.root.insert(target, side, &other.root) {
             self.zoomed = false;
-            self.focus(new);
+            self.used.extend(other.used);
+            self.names.extend(other.names);
         }
     }
 
@@ -418,7 +423,7 @@ impl SplitLayout {
     /// Takes a pane from its place and puts it on a side of another one.
     pub fn move_beside(&mut self, pane: &str, target: &str, side: Side) {
         if pane != target && self.root.holds(target) && self.root.remove(pane) {
-            self.root.insert(target, side, pane);
+            self.root.insert(target, side, &Node::Pane(pane.to_owned()));
             self.focus(pane);
         }
     }
@@ -504,6 +509,19 @@ impl Splits {
     pub fn tab_of(&self, pane: &str) -> Option<&str> {
         let (tab, _) = self.0.iter().find(|(_, layout)| layout.root.holds(pane))?;
         Some(tab)
+    }
+
+    /// Puts a whole tab on a side of a pane of the tab `to`. What the person calls the tab, its first pane is called then.
+    pub fn join(&mut self, tab: &TabEntry, to: &str, pane: &str, side: Side) {
+        let key = tab.key();
+        if key == to || !self.of(to).root.holds(pane) {
+            return;
+        }
+        let mut moved = self.0.remove(&key).unwrap_or_else(|| SplitLayout::new(&key));
+        if let Some(name) = tab.name() {
+            moved.names.entry(key).or_insert(name.into());
+        }
+        self.change(to, |layout| layout.take_in(pane, side, moved));
     }
 
     /// Gives a pane the keyboard; another one that fills the tab gives way. The tab it is in, when that is split.
