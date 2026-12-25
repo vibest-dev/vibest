@@ -1,0 +1,112 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": null,
+          "title": "Fix the retry test",
+          "agent": "general",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t1"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799996400000,
+          "activeAt": 1799996400000,
+          "needs": "answer"
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "title": "Check the retry",
+          "agent": "reviewer",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t2"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999400000,
+          "activeAt": 1799999400000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
+      "data": [
+        {
+          "requestId": "req_1",
+          "asked": {
+            "type": "permission",
+            "toolName": "Bash",
+            "kind": "command",
+            "title": "Run the retry test",
+            "detail": "pnpm test retry",
+            "facts": [],
+            "options": [
+              {
+                "optionId": "yes",
+                "label": "Yes",
+                "effect": "allow"
+              },
+              {
+                "optionId": "no",
+                "label": "No",
+                "effect": "deny"
+              }
+            ]
+          }
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Needs you\")",
+    "any(.elements[]; .key == \"chat-option-yes-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")",
+    "any(.elements[]; (.text // \"\") | startswith(\"Working\"))",
+    "all(.elements[]; (.text // \"\") | contains(\"in its terminal\") | not)"
+  ]
+}
