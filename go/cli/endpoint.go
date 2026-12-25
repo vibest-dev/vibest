@@ -229,7 +229,11 @@ func textValue(param Param, raw string) (any, bool) {
 		return fileValue(param, raw)
 	}
 	if param.Stdin {
-		text, err := readTextInput(raw, param.Name)
+		read := readTextInput
+		if param.Empty {
+			read = readText
+		}
+		text, err := read(raw, param.Name)
 		if err != nil {
 			exitWith(err)
 			return nil, false

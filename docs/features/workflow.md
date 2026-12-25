@@ -11,7 +11,11 @@ has reached the agent; one whose task still waits behind a turn takes no output.
 
 A step with a JSON Schema takes JSON that fits it. An output that does not fit is refused with `InvalidWorkflowOutput` and one
 line per problem (`- verdict: Expected "merge" | "fix first"`), nothing is stored, and the agent may submit again. Fields
-the schema does not name are kept, and `pattern` is not checked. A step without a schema takes any text.
+the schema does not name are kept, and `pattern` is not checked. A step without a schema takes any text, an empty one too.
+
+A schema cannot use every keyword of JSON Schema. Not taken are `if` with `then` or `else`, `not`, `contains`,
+`dependentRequired`, `dependentSchemas`, `unevaluatedItems`, `unevaluatedProperties` and `$dynamicRef`, a `$ref` to anything
+but `#/$defs/<name>`, and objects or arrays inside `enum` and `const`.
 
 An accepted output cannot be changed: a second one, or a call from a session with no open step, is refused with
 `NoOpenWorkflowStep`.

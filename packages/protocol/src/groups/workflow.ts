@@ -25,6 +25,7 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
             output: {
               help: "The output, as JSON when your task gives a JSON Schema, or - to read it from stdin",
               stdin: true,
+              nonEmpty: false,
             },
           },
         },

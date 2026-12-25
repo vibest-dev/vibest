@@ -134,6 +134,15 @@ func TestSendReadsStdinAndRefusesAnEmptyMessage(t *testing.T) {
 	}
 }
 
+func TestWorkflowSubmitPassesAnEmptyOutputOn(t *testing.T) {
+	for _, output := range []string{"", "-"} {
+		sent := callEndpoint(t, []string{"workflow", "submit", output}, []byte(""), reply("204 No Content", ""))
+		if sent.out.Code != 0 || len(sent.requests) != 1 || sent.requests[0].Body != `{"output":""}` {
+			t.Errorf("%q: %+v", output, sent)
+		}
+	}
+}
+
 const (
 	protocolRejected     = `{"_tag":"ProtocolRejected","protocol":999,"version":"9.0.0","message":"mismatch","action":"Upgrade it.","method":"session.send","callerProtocol":"20"}`
 	protocolRejectedText = "ProtocolRejected: mismatch\nNext: Upgrade it.\n"

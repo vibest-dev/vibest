@@ -45,14 +45,21 @@ func (e *textInputError) Error() string {
 	return guidance("InvalidInput", "the "+e.what+" is empty", "Give the "+e.what+"; nothing was sent.", "caller")
 }
 
+func readText(raw, what string) (string, error) {
+	if raw != "-" {
+		return raw, nil
+	}
+	data, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return "", &textInputError{kind: textInputStdin, what: what, cause: err}
+	}
+	return lossyString(data), nil
+}
+
 func readTextInput(raw, what string) (string, error) {
-	text := raw
-	if raw == "-" {
-		data, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return "", &textInputError{kind: textInputStdin, what: what, cause: err}
-		}
-		text = lossyString(data)
+	text, err := readText(raw, what)
+	if err != nil {
+		return "", err
 	}
 	if isEmptyInput(text) {
 		return "", &textInputError{kind: textInputEmpty, what: what}
