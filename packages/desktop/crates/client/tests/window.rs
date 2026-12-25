@@ -29,6 +29,7 @@ use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
+use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::pulls::PullState;
@@ -571,6 +572,20 @@ Say what it does.
 "
     );
     assert!(changes.review().unwrap().unsent().is_empty());
+}
+
+#[tokio::test]
+async fn the_comments_are_for_the_agent_whose_changes_are_open() {
+    let mut focus = fixture("focus");
+    let helpers = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let helper = helpers.iter_mut().find(|helper| helper["title"] == "Helper D").unwrap();
+    helper["directory"] = json!("/work/cards/src");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, woken) = store_running(&vibestd, repository().1).await;
+    let changes = changes_of(&mut store, &woken).await;
+    let title = |session: Option<&Session>| session.map(|session| session.session.title.to_string());
+    assert_ne!(title(store.session()), Some("Helper D".into()));
+    assert_eq!(title(changes.agent(&store)), Some("Helper D".into()));
 }
 
 #[tokio::test]
