@@ -11,6 +11,8 @@ import { ThemeProvider } from "../src/theme.ts"
 import { HomeProvider } from "../src/use-home.ts"
 import { pushed } from "./expo-router.tsx"
 
+Reflect.deleteProperty(Array.prototype, "toSorted")
+
 const nothing = async () => undefined
 
 export const mount = (own: Partial<Api> = {}, only?: string) => {
