@@ -21,6 +21,7 @@ use crate::place::Place;
 use crate::pointer::Pointer;
 use crate::publish::{Event as Step, Publisher, Urgency};
 use crate::session::{Command, Event, Fit, Image, Look, Message, Screen, Scrolled, Shared, Status};
+use crate::slide::Slide;
 use crate::title::shown_title;
 use crate::vt::{Rgb, Vt};
 
@@ -57,6 +58,8 @@ pub(crate) struct Worker {
     pub(crate) cell: (u32, u32),
     pub(crate) look: Look,
     pub(crate) fit: Option<Fit>,
+    /// While it is there no screen is handed over.
+    pub(crate) slide: Option<Slide>,
     pub(crate) shown: bool,
     pub(crate) connection: Connection,
     /// Counts the attaches, to tell an older one's messages from the present one's.
@@ -101,6 +104,7 @@ impl Worker {
             cell: (0, 0),
             look,
             fit: None,
+            slide: None,
             shown: false,
             connection,
             attempt: 0,
@@ -159,7 +163,12 @@ impl Worker {
                 }
                 next = kept.take().or_else(|| queue.try_recv().ok());
             }
-            self.tick(Instant::now());
+            let now = Instant::now();
+            let fits = self.fits();
+            if let Some(slide) = self.slide.as_mut().filter(|_| fed > 0 && fits) {
+                slide.drew = Some(now);
+            }
+            self.tick(now);
             self.publish(fed > 0);
             if let Some(shown) = reader {
                 if self.publisher.behind() {
@@ -174,7 +183,10 @@ impl Worker {
     fn deadline(&self) -> Option<Instant> {
         let searching = self.shown && self.find.as_ref().is_some_and(|find| find.busy);
         [
-            self.publisher.deadline(),
+            match &self.slide {
+                Some(slide) => Some(slide.ends()),
+                None => self.publisher.deadline(),
+            },
             self.vt.render_hold_deadline(),
             self.attach_deadline(),
             self.pointer.scrolls_at(),
@@ -198,6 +210,10 @@ impl Worker {
             self.vt.frame();
             self.changed = true;
         }
+        if self.slide.as_ref().is_some_and(|slide| now >= slide.ends()) {
+            self.slide = None;
+            self.changed = true;
+        }
         self.scroll_selection(now);
         self.search();
         for sending in &mut self.sending {
@@ -209,6 +225,9 @@ impl Worker {
     }
 
     fn publish(&mut self, fed: bool) {
+        if self.slide.is_some() {
+            return;
+        }
         let step = if std::mem::take(&mut self.changed) {
             Step::Changed(Urgency::Immediate)
         } else if fed && (self.publisher.behind() || self.vt.shows_change()) {
@@ -299,7 +318,7 @@ impl Worker {
                 self.tell_core(None);
                 self.changed = true;
             }
-            Command::Fit(fit) => self.resize(fit),
+            Command::Fit(fit, slides) => self.resize(fit, slides),
             Command::TakeSize => self.request_fit(),
             Command::Shown(shown) => {
                 self.shown = shown;
@@ -349,13 +368,6 @@ impl Worker {
             }
             Command::SelectAt(unit) => {
                 self.vt.select_at(None, unit).ok();
-                self.changed = true;
-            }
-            Command::MoveSelection(way) => {
-                if self.vt.selection_positions().is_none() {
-                    self.vt.select_at(None, "cell").ok();
-                }
-                self.vt.adjust_selection(way).ok();
                 self.changed = true;
             }
             Command::ClearSelection => self.clear_selection(),
@@ -551,7 +563,7 @@ impl Worker {
 
 /// Of moves of the pointer that wait one after another, or sizes of the pane, only the last one counts.
 fn newest(mut command: Command, queue: &Receiver<Message>) -> (Command, Option<Message>) {
-    while matches!(command, Command::Move { .. } | Command::Fit(_)) {
+    while matches!(command, Command::Move { .. } | Command::Fit(..)) {
         match queue.try_recv() {
             Ok(Message::Window(later)) if std::mem::discriminant(&later) == std::mem::discriminant(&command) => {
                 command = later;

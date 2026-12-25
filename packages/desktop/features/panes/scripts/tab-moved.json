@@ -8,16 +8,13 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
       "type": "drag",
       "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
-      "dx": -480,
+      "dx": -312,
       "dur": 0.3
     }
   ],

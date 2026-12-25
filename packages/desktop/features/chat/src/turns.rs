@@ -1,0 +1,349 @@
+//! From the first client's chat, apps/vibest-desktop/crates/state/src/chat.rs and transcript.rs at 3b9d93d4b
+//! (desktop/chat-live); changed: a message says itself whose words it brings, and a step only leads to what it did.
+//!
+//! The turns of a conversation as the page shows them. What a message, a step, its kind and a turn are, vibestd says;
+//! this puts them in order.
+
+use std::collections::HashMap;
+
+use vibest_api::types::{
+    SessionStepKind, SessionTranscriptActor, SessionTranscriptPart as Part, SessionTranscriptTurn,
+    SessionTranscriptTurnOutcome, VibestUiMessage, VibestUiMessageRole as Role,
+};
+use vibest_state::chat::SENT;
+use vibest_state::model::millis;
+
+/// What follows from one message, or from several that went in together.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Turn {
+    pub id: String,
+    pub started_at: i64,
+    /// None while it goes on.
+    pub ended_at: Option<i64>,
+    pub outcome: Outcome,
+    /// Why it failed.
+    pub error: Option<String>,
+    pub result: TurnResult,
+    pub items: Vec<Item>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Outcome {
+    #[default]
+    Done,
+    Failed,
+    Stopped,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TurnResult {
+    pub files: usize,
+    pub added: u64,
+    pub removed: u64,
+    pub commands: usize,
+    pub failed: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    Message(Message),
+    /// The agent's words, as Markdown.
+    Text {
+        id: String,
+        text: String,
+    },
+    /// That it thought; `part` leads to what, unless the harness does not say it.
+    Reasoning {
+        id: String,
+        part: Option<String>,
+    },
+    Step(Step),
+    /// Something that happened to the conversation, such as a compaction.
+    Note {
+        id: String,
+        text: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Message {
+    pub id: String,
+    pub from: Sender,
+    pub text: String,
+    pub sent_at: Option<i64>,
+    /// It was sent from here, and the agent has not taken it yet.
+    pub is_on_its_way: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Sender {
+    Person,
+    /// Another agent.
+    Session {
+        environment_id: String,
+        session_id: String,
+        title: String,
+    },
+    /// Vibest itself or a plugin, by name.
+    System(String),
+}
+
+/// One tool call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub id: String,
+    /// Leads to its whole input and output.
+    pub part: String,
+    pub state: StepState,
+    pub kind: SessionStepKind,
+    pub title: String,
+    pub started_at: Option<i64>,
+    pub ended_at: Option<i64>,
+    pub exit_code: Option<i64>,
+    /// The lines an edit added and took away.
+    pub lines: (u64, u64),
+    /// The agent it started: its machine and its session.
+    pub agent: Option<(String, String)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepState {
+    Running,
+    Done,
+    Failed,
+    /// Its turn was over first.
+    Stopped,
+}
+
+impl Item {
+    pub fn id(&self) -> &str {
+        match self {
+            Item::Message(Message { id, .. })
+            | Item::Text { id, .. }
+            | Item::Reasoning { id, .. }
+            | Item::Step(Step { id, .. })
+            | Item::Note { id, .. } => id,
+        }
+    }
+}
+
+/// The turns of a conversation, the first one first. A turn holds the messages of one execution; one that Vibest did not
+/// start begins with a message of the person. `works` says whether the agent is at it now.
+pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], works: bool) -> Vec<Turn> {
+    let facts: HashMap<i64, &SessionTranscriptTurn> = facts.iter().map(|turn| (turn.execution_id, turn)).collect();
+    let mut turns: Vec<Turn> = vec![];
+    let mut execution = None;
+    for message in messages {
+        let time = message.metadata.time.as_ref().map(|time| millis(time) as i64);
+        let id = message.metadata.execution_id;
+        let is_person = matches!(message.role, Role::User);
+        let last = match turns.pop() {
+            Some(last) if id == execution && (id.is_some() || !is_person) => last,
+            other => {
+                turns.extend(other);
+                let known = id.and_then(|id| facts.get(&id)).map(|facts| of(facts));
+                known.unwrap_or_else(|| Turn {
+                    id: message.id.clone(),
+                    started_at: time.unwrap_or_default(),
+                    ended_at: Some(time.unwrap_or_default()),
+                    ..Turn::default()
+                })
+            }
+        };
+        execution = id;
+        turns.push(with(last, message, time));
+    }
+    // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
+    let is_known = execution.is_some_and(|id| facts.contains_key(&id));
+    if let Some(last) = turns.last_mut().filter(|_| works && !is_known) {
+        last.ended_at = None;
+        for item in &mut last.items {
+            if let Item::Step(Step { state, .. }) = item
+                && *state == StepState::Stopped
+            {
+                *state = StepState::Running;
+            }
+        }
+    }
+    turns
+}
+
+fn of(facts: &SessionTranscriptTurn) -> Turn {
+    let files = &facts.files;
+    Turn {
+        id: format!("turn-{}", facts.execution_id),
+        started_at: facts.allocated_at,
+        ended_at: facts.ended_at,
+        outcome: match facts.outcome {
+            None | Some(SessionTranscriptTurnOutcome::Completed) => Outcome::Done,
+            Some(SessionTranscriptTurnOutcome::Interrupted) => Outcome::Stopped,
+            Some(_) => Outcome::Failed,
+        },
+        error: facts.failure.clone(),
+        result: TurnResult {
+            files: files.len(),
+            added: files.iter().map(|file| file.added as u64).sum(),
+            removed: files.iter().map(|file| file.removed as u64).sum(),
+            commands: facts.commands.total as usize,
+            failed: facts.commands.failed as usize,
+        },
+        items: vec![],
+    }
+}
+
+/// The turn with one more message in it.
+fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
+    if message.metadata.execution_id.is_none() {
+        turn.ended_at = turn.ended_at.max(time);
+    }
+    let is_person = matches!(message.role, Role::User);
+    let delivered = &message.metadata.delivered;
+    let text = match is_person && delivered.is_empty() {
+        true => texts(&message.parts),
+        false => String::new(),
+    };
+    let own = (!text.is_empty()).then(|| (message.id.clone(), Sender::Person, text));
+    // What Vibest gave the agent stands in its message with a wrapper; here it is without.
+    let given = delivered.iter().map(|given| {
+        let id = format!("message-{}", given.message_id);
+        (id, sender(given.sender.as_ref()), given.text.clone())
+    });
+    turn.items.extend(own.into_iter().chain(given).map(|(id, from, text)| {
+        Item::Message(Message {
+            is_on_its_way: id.starts_with(SENT),
+            id,
+            from,
+            text,
+            sent_at: time,
+        })
+    }));
+    for (at, part) in message.parts.iter().enumerate() {
+        if !(is_person && matches!(part, Part::Text(_))) {
+            add(&mut turn, format!("{}/{at}", message.id), part);
+        }
+    }
+    turn
+}
+
+fn texts(parts: &[Part]) -> String {
+    let texts = parts.iter().filter_map(|part| match part {
+        Part::Text(text) => Some(text.text.as_str()),
+        _ => None,
+    });
+    texts.collect::<Vec<_>>().join("\n\n")
+}
+
+/// Who a message is from. One without a sender is the person's.
+pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
+    match sender {
+        None | Some(SessionTranscriptActor::User(_)) => Sender::Person,
+        Some(SessionTranscriptActor::Session(session)) => {
+            let title = session.title.clone().or_else(|| session.agent.clone());
+            Sender::Session {
+                environment_id: session.environment_id.to_string(),
+                session_id: session.session_id.to_string(),
+                title: title.unwrap_or_default(),
+            }
+        }
+        Some(SessionTranscriptActor::Plugin(plugin)) => Sender::System(plugin.plugin.to_string()),
+        Some(SessionTranscriptActor::Vibest(_)) => Sender::System("Vibest".into()),
+        Some(SessionTranscriptActor::Unresolved(agent)) => {
+            let title = agent.title.clone().or_else(|| agent.agent.clone());
+            Sender::System(title.unwrap_or_else(|| agent.session_id.clone()))
+        }
+    }
+}
+
+/// What a step or a request without words of its own is called: by its tool, and in plain words where Claude's name is
+/// not one. A tool of an MCP server, `mcp__github__create_issue`, is "github: create issue".
+pub fn named(tool: &str) -> String {
+    match tool {
+        "AskUserQuestion" => "Question".into(),
+        "ExitPlanMode" => "Plan".into(),
+        tool => match tool.strip_prefix("mcp__").and_then(|tool| tool.split_once("__")) {
+            Some((server, tool)) => format!("{server}: {tool}").replace('_', " "),
+            None => tool.into(),
+        },
+    }
+}
+
+/// The step of a tool part, whose three states are three types.
+macro_rules! step {
+    ($part:expr, $state:expr) => {{
+        let facts = &$part.call_provider_metadata.vibest;
+        Item::Step(Step {
+            id: $part.tool_call_id.clone(),
+            part: facts.ref_.clone(),
+            state: $state,
+            kind: facts.kind.unwrap_or(SessionStepKind::Other),
+            title: match facts.title.as_str() {
+                "" => named(&$part.tool_name),
+                title => title.into(),
+            },
+            started_at: facts.started_at,
+            ended_at: facts.ended_at,
+            exit_code: facts.exit_code,
+            lines: (0, 0),
+            agent: None,
+        })
+    }};
+}
+
+/// Adds a part of a message to its turn. The facts that follow a step go into that step.
+fn add(turn: &mut Turn, id: String, part: &Part) {
+    let item = match part {
+        Part::Text(text) => Item::Text {
+            id,
+            text: text.text.clone(),
+        },
+        Part::Reasoning(reasoning) => Item::Reasoning {
+            id,
+            part: Some(&reasoning.provider_metadata.vibest)
+                .filter(|vibest| vibest.size > 0)
+                .map(|vibest| vibest.ref_.clone()),
+        },
+        Part::DataVibestNotice(notice) => Item::Note {
+            id,
+            text: notice.data.text.clone(),
+        },
+        Part::File(file) => Item::Note {
+            id,
+            text: file.filename.clone().unwrap_or_else(|| "File".into()),
+        },
+        Part::DynamicTool(step) => step!(
+            step,
+            match turn.ended_at {
+                None => StepState::Running,
+                Some(_) => StepState::Stopped,
+            }
+        ),
+        Part::DynamicTool3(step) => step!(step, StepState::Done),
+        Part::DynamicTool4(step) => step!(step, StepState::Failed),
+        Part::DataVibestEdit(edit) => {
+            let data = &edit.data;
+            if let Some(step) = step_of(turn, data.tool_call_id.as_deref()) {
+                step.lines.0 += data.added as u64;
+                step.lines.1 += data.removed as u64;
+            }
+            return;
+        }
+        Part::DataVibestSession(session) => {
+            let data = &session.data;
+            if let Some(step) = step_of(turn, None) {
+                step.kind = SessionStepKind::Agent;
+                step.agent = Some((data.environment_id.clone().unwrap_or_default(), data.session_id.clone()));
+                step.title = data.title.clone().unwrap_or_else(|| step.title.clone());
+            }
+            return;
+        }
+    };
+    turn.items.push(item);
+}
+
+/// The step with this id, or the last one.
+fn step_of<'t>(turn: &'t mut Turn, id: Option<&str>) -> Option<&'t mut Step> {
+    turn.items.iter_mut().rev().find_map(|item| match item {
+        Item::Step(step) if id.is_none_or(|id| step.id == id) => Some(step),
+        _ => None,
+    })
+}

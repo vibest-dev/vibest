@@ -34,8 +34,10 @@ import type {
   ModelEvent,
   ModelRef,
   PromptEvent,
+  Shown,
   ToolEvent,
 } from "./opencode.ts"
+import { SCREEN, sessionShown } from "./screen.ts"
 import { appendSystem } from "./system.ts"
 import { VERSION } from "./version.ts"
 
@@ -110,6 +112,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const scope = yield* Effect.scope
       const run = yield* FiberSet.makeRuntimePromise<Services>()
       const current = yield* Ref.make(Predicate.isString(ctx.options.session) ? ctx.options.session : undefined)
+      const screen = yield* Ref.make<Shown | undefined>(undefined)
       const processId = yield* Ref.make(yield* envString("VIBEST_PROCESS_ID"))
       const initial = yield* Ref.make<number | undefined>(undefined)
       const launchOpen = yield* Ref.make(true)
@@ -179,6 +182,31 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.ignore,
         )
 
+      const topLevel = (session: string) =>
+        Effect.tryPromise(() => ctx.session.get({ sessionID: session })).pipe(
+          Effect.map((info) => info.parentID === undefined),
+          Effect.orElseSucceed(() => false),
+        )
+
+      const follow = (session: string) =>
+        Effect.gen(function* () {
+          if (session === (yield* Ref.get(current))) return true
+
+          if (!(yield* topLevel(session))) return false
+          yield* Ref.set(current, session)
+          yield* ready({ harnessSessionId: conversationOf(session) })
+          yield* compactionsEnded("failed", "Not confirmed: another conversation was opened")
+
+          return true
+        })
+
+      const openShown = (shown: Shown) =>
+        Effect.gen(function* () {
+          const open = yield* Effect.tryPromise(() => sessionShown(ctx, shown))
+
+          return (yield* follow(open)) ? open : ((yield* Ref.get(current)) ?? open)
+        })
+
       const hand = (session: string, taken: Taken, delivery: "queue" | "steer") => {
         const message = {
           sessionID: session,
@@ -199,8 +227,9 @@ const integration = (ctx: Context, sessionId: string) =>
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
+          const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
 
-          if (session === undefined || (yield* Ref.get(initial)) !== undefined) return
+          if (shown === undefined || (yield* Ref.get(initial)) !== undefined) return
           const turn = yield* Ref.get(busy)
 
           const taken = yield* withVibest(yield* claim, (client) =>
@@ -209,9 +238,12 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (taken === undefined) return
 
-          if (turn) return yield* hand(session, taken, "steer")
+          if (turn && session !== undefined) return yield* hand(session, taken, "steer")
           yield* Ref.set(busy, true)
-          yield* hand(session, taken, "queue").pipe(Effect.tapError(() => Ref.set(busy, false)))
+          yield* openShown(shown).pipe(
+            Effect.flatMap((open) => hand(open, taken, "queue")),
+            Effect.tapError(() => Ref.set(busy, false)),
+          )
         }).pipe(Effect.ignore),
       )
 
@@ -263,24 +295,13 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* Effect.tryPromise(() => ctx.session.switchModel({ sessionID: session, model })).pipe(Effect.ignore)
         })
 
-      const topLevel = (session: string) =>
-        Effect.tryPromise(() => ctx.session.get({ sessionID: session })).pipe(
-          Effect.map((info) => info.parentID === undefined),
-          Effect.orElseSucceed(() => false),
-        )
-
       const prompted = (event: PromptEvent) =>
         Effect.gen(function* () {
           const delivered = decodeDelivered(event.metadata?.vibest)
 
           if (Option.isSome(delivered)) return yield* acknowledge(delivered.value.ids)
 
-          if (event.sessionID !== (yield* Ref.get(current))) {
-            if (!(yield* topLevel(event.sessionID))) return
-            yield* Ref.set(current, event.sessionID)
-            yield* ready({ harnessSessionId: conversationOf(event.sessionID) })
-            yield* compactionsEnded("failed", "Not confirmed: another conversation was opened")
-          }
+          if (!(yield* follow(event.sessionID))) return
 
           if (event.prompt.text.trim() === "") return
           yield* launchDecided
@@ -326,9 +347,21 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.forEach(asked, (controlId) => send({ outcome: { controlId, status, text } }), { discard: true }),
         )
 
+      const conversation = Effect.gen(function* () {
+        const session = yield* Ref.get(current)
+
+        if (session !== undefined && (yield* Ref.get(busy))) return session
+        const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+
+        return shown && (yield* openShown(shown))
+      }).pipe(
+        Effect.orElseSucceed(() => undefined),
+        taking.withPermit,
+      )
+
       const ordered = ({ controlId, control }: Chat.Order) =>
         Effect.gen(function* () {
-          const session = yield* Ref.get(current)
+          const session = yield* conversation
 
           if (session === undefined) return
 
@@ -410,6 +443,16 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.promise(() => registration.dispose()).pipe(Effect.ignore),
         )
 
+      yield* registered(() =>
+        ctx.rpc.register(SCREEN, {
+          shown: async (shown) => {
+            await run(Ref.set(screen, shown))
+            void run(Deferred.await(launched).pipe(Effect.andThen(takeNext)))
+
+            return {}
+          },
+        }),
+      )
       yield* registered(() =>
         ctx.tool.hook("execute.before", async (event) => {
           const refused = await run(guarded(event))

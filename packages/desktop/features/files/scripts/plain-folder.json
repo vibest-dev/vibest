@@ -1,0 +1,55 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "projectId": "prj_00000000000bFixtureFixture",
+          "directory": "/work/cards",
+          "archivedAt": null,
+          "repositories": []
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["git"],
+      "code": 128,
+      "stderr": "fatal: not a git repository (or any of the parent directories): .git\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-environment:00000000-0000-4000-8000-000000000001:/work/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"notes.txt\")",
+    "any(.elements[]; .key == \"files-search\")",
+    "all(.elements[]; .key != \"files-show-changes\")"
+  ]
+}

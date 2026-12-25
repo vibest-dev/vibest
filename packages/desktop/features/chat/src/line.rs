@@ -1,0 +1,447 @@
+//! From the first client's chat, apps/vibest-desktop/crates/app/src/ui/chat/line.rs at 3b9d93d4b (desktop/chat-live);
+//! changed: Rune's elements and the parts of its kit, and the mark of what works in place of a light over the words.
+//!
+//! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
+
+use std::rc::Rc;
+
+use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown};
+use vibest_client::live::now;
+use vibest_client::store::STORE;
+use vibest_kernel::App;
+use vibest_state::chat::Doing;
+use vibest_state::model::relative_time;
+use vibest_ui::apps::{harness_label, row_of, tile};
+use vibest_ui::changed::line_counts;
+use vibest_ui::feedback::{copies, copy_button, last_copied};
+use vibest_ui::icons;
+use vibest_ui::parts::{card, chevron, pill, raised, working_mark};
+use vibest_ui::style::{
+    BODY, BODY_MEDIUM, CARD_INSET_X, CODE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
+    RADIUS, ROW_HEIGHT, markdown_look,
+};
+use vibest_ui::theme::Palette;
+
+use crate::conversation::{Page, head_key, toggle};
+use crate::rows::{Line, Row, count};
+use crate::turns::{Item, Message, Sender, TurnResult};
+
+/// The words of a conversation, which stand further apart than those of the interface.
+pub const WORDS: TextStyle = BODY.lh(22.0);
+/// Code and output.
+pub const SOURCE: TextStyle = CODE.lh(20.0);
+/// The height of a line that opens.
+const STRIP: f32 = 28.0;
+/// How far what belongs to a line stands under it.
+pub const INSIDE: f32 = 22.0;
+/// The person's message takes at most this part of the column.
+const OWN_WIDTH: f32 = 0.8;
+/// The lines a long message folds to: the person's, and another agent's.
+const OWN_LINES: usize = 12;
+const OTHER_LINES: usize = 6;
+/// How much there is to see of a message that the agent has not taken yet.
+const ON_ITS_WAY: f32 = 0.6;
+/// About as many letters as a line of a message has.
+const LETTERS: usize = 80;
+const HARNESS_TILE: f32 = 18.0;
+
+/// What the lines of a page are drawn with.
+pub struct Drawing<'a> {
+    pub app: &'a App,
+    pub pane: &'a str,
+    pub page: &'a Page,
+    /// The width of the column.
+    pub width: f32,
+    pub k: &'a Rc<Kit>,
+    pub p: &'a Palette,
+}
+
+/// A line that says what was done, and may open.
+pub struct Strip<'a> {
+    pub key: &'a str,
+    pub glyph: &'static Icon,
+    /// What it tells still goes on.
+    pub is_running: bool,
+    pub name: String,
+    pub words: El,
+    /// What came of it, at the right end.
+    pub end: Option<El>,
+    pub opens: bool,
+}
+
+impl Drawing<'_> {
+    pub fn is_open(&self, key: &str) -> bool {
+        self.page.open.contains(key)
+    }
+
+    pub fn line(&self, line: &Row) -> El {
+        let (p, key) = (self.p, line.key.as_str());
+        let drawn = match &line.line {
+            Line::Item(item, is_last) => self.item(key, item, *is_last),
+            Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
+            Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
+            Line::Failed(why) => {
+                let why = text(why.as_str()).font(BODY).color(p.muted).wrap().selectable(true);
+                let failed = card(p).w_full().py(INLINE_GAP).border(1.0, p.blocked);
+                let failed = failed.child(text("The turn failed").font(BODY_MEDIUM).color(p.foreground));
+                col().w_full().py(INLINE_GAP_TIGHT).child(failed.child(why))
+            }
+            Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_deref()),
+            Line::Now(now) => self.now(*now),
+        };
+        match line.is_inside {
+            true => col().w_full().pl(INSIDE).child(drawn),
+            false => drawn,
+        }
+    }
+
+    fn item(&self, key: &str, item: &Item, is_last: bool) -> El {
+        let p = self.p;
+        match item {
+            Item::Message(message) => match &message.from {
+                Sender::Person => self.own_message(key, message),
+                Sender::Session {
+                    environment_id,
+                    session_id,
+                    title,
+                } => self.agents_message(key, message, (environment_id, session_id), title),
+                Sender::System(name) => self.system_message(key, message, name),
+            },
+            Item::Text { text, .. } => {
+                let words = markdown(self.app, self.pane, key, text, p.foreground, self.k);
+                col().w_full().py(EDGE).child(words)
+            }
+            Item::Reasoning { part, .. } => {
+                let words = if is_last { "Thinking…" } else { "Thought" };
+                let strip = Strip {
+                    key,
+                    glyph: &icons::LIGHTBULB,
+                    is_running: is_last,
+                    name: words.into(),
+                    words: text(words).font(BODY).color(p.muted),
+                    end: None,
+                    opens: part.is_some(),
+                };
+                self.opening(strip, || self.shown(part.as_deref().unwrap_or_default()))
+            }
+            Item::Step(step) => self.step(key, step),
+            Item::Note { text: note, .. } => {
+                let rule = || el().grow(1.0).h(1.0).fill(p.border);
+                let note = text(note.as_str()).font(META).color(p.dim);
+                let note = row().w_full().gap(CARD_INSET_X).center_y().child(rule()).child(note);
+                note.py(CARD_INSET_X).child(rule())
+            }
+        }
+    }
+
+    /// The line that others fold into.
+    fn fold(&self, key: &str, glyph: &'static Icon, title: &str, is_running: bool) -> El {
+        self.strip(Strip {
+            key,
+            glyph,
+            is_running,
+            name: title.into(),
+            words: text(title).font(BODY).color(self.p.muted).truncate(),
+            end: None,
+            opens: true,
+        })
+    }
+
+    fn strip(&self, strip: Strip) -> El {
+        let p = self.p;
+        let glyph = match strip.is_running {
+            true => working_mark(p),
+            false => icon(strip.glyph, INLINE_ICON).color(p.muted),
+        };
+        let line = row()
+            .key(head_key(strip.key))
+            .label(strip.name)
+            .w_full()
+            .h(STRIP)
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP)
+            .center_y()
+            .radius(RADIUS)
+            .child(row().w(INLINE_ICON).center().child(glyph))
+            .child(strip.words.shrink().min_w(0.0));
+        let line = match strip.opens {
+            true => {
+                let is_open = self.is_open(strip.key);
+                let (pane, key) = (self.pane.to_owned(), strip.key.to_owned());
+                line.child(chevron(is_open, p))
+                    .focusable(true)
+                    .expanded(is_open)
+                    .hover_fill(p.hover)
+                    .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &key, tx))
+            }
+            false => line,
+        };
+        line.child(spacer()).children(strip.end)
+    }
+
+    /// A line, and below it what it opened to.
+    pub fn opening(&self, strip: Strip, detail: impl FnOnce() -> El) -> El {
+        let is_open = strip.opens && self.is_open(strip.key);
+        let line = col().w_full().child(self.strip(strip));
+        match is_open {
+            true => line.child(detail()),
+            false => line,
+        }
+    }
+
+    fn own_message(&self, key: &str, message: &Message) -> El {
+        let p = self.p;
+        let below = row()
+            .h(ROW_HEIGHT)
+            .gap(INLINE_GAP_TIGHT)
+            .center_y()
+            .group_opacity(0.0, 1.0)
+            .children(self.time(message))
+            .child(copy_button(
+                self.app,
+                &format!("chat-copy-{key}"),
+                "Copy message",
+                message.text.clone(),
+                self.k,
+            ));
+        let card = raised(col(), p)
+            .opacity(if message.is_on_its_way { ON_ITS_WAY } else { 1.0 })
+            .max_w(self.width * OWN_WIDTH)
+            .px(CARD_INSET_X)
+            .py(INLINE_GAP)
+            .children(self.folded_text(key, &message.text, OWN_LINES));
+        col()
+            .key(format!("chat-message-{key}"))
+            .hover_group()
+            .w_full()
+            .items_end()
+            .pt(CARD_INSET_X)
+            .child(card)
+            .child(below)
+    }
+
+    /// When a message came: "2 minutes ago".
+    fn time(&self, message: &Message) -> Option<El> {
+        let time = relative_time(Some(message.sent_at?), now());
+        Some(text(time).font(META).color(self.p.dim))
+    }
+
+    /// A message of another agent: who sent it leads to that session.
+    fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
+        let p = self.p;
+        let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
+        let session = sessions.find(|session| session.is(machine, id));
+        let harness = session.map_or("", |session| session.session.harness.as_str());
+        let name = text(title).font(BODY_MEDIUM).color(p.foreground).truncate();
+        let name = match session {
+            Some(session) => {
+                let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
+                row()
+                    .key(format!("chat-sender-{key}"))
+                    .label(format!("Open {title}"))
+                    .focusable(true)
+                    .radius(RADIUS)
+                    .hover_fill(p.hover)
+                    .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
+                    .child(name)
+            }
+            None => name,
+        };
+        let head = row()
+            .w_full()
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(tile(row_of(harness), HARNESS_TILE, None, self.k))
+            .child(name.shrink().min_w(0.0))
+            .child(text("to this agent").font(BODY).color(p.dim))
+            .child(spacer())
+            .children(self.time(message));
+        let card = col()
+            .w_full()
+            .px(CARD_INSET_X)
+            .py(INLINE_GAP)
+            .gap(INLINE_GAP_TIGHT)
+            .radius(RADIUS)
+            .border(1.0, p.border)
+            .child(head)
+            .children(self.folded_text(key, &message.text, OTHER_LINES));
+        col()
+            .key(format!("chat-message-{key}"))
+            .w_full()
+            .py(INLINE_GAP)
+            .child(card)
+    }
+
+    /// A message of Vibest or a plugin: one quiet line that opens.
+    fn system_message(&self, key: &str, message: &Message, name: &str) -> El {
+        let first = message.text.lines().next().unwrap_or_default();
+        let title = format!("{name} · {first}");
+        let strip = Strip {
+            key,
+            glyph: &icons::LAYERS,
+            is_running: false,
+            words: text(title.as_str()).font(BODY).color(self.p.dim).truncate(),
+            name: title,
+            end: None,
+            opens: true,
+        };
+        self.opening(strip, || self.below(words(&message.text).color(self.p.muted)))
+    }
+
+    /// Words that belong to a line, under it.
+    pub fn below(&self, words: El) -> El {
+        let words = col().w_full().pl(CONTROL_INSET_X + INSIDE).pb(INLINE_GAP).child(words);
+        words.key("chat-below")
+    }
+
+    /// A message's text, folded to so many lines until it is opened.
+    fn folded_text(&self, key: &str, message: &str, lines: usize) -> Vec<El> {
+        let (is_open, is_long) = (self.is_open(key), is_long(message, lines));
+        let words = words(message).color(self.p.foreground);
+        let more = is_long.then(|| {
+            let (pane, of) = (self.pane.to_owned(), key.to_owned());
+            Button::new(if is_open { "Show less" } else { "Show all" })
+                .variant(ButtonVariant::GhostMuted)
+                .control_size(ControlSize::Small)
+                .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
+                .build(self.k)
+                .key(head_key(key))
+                .self_start()
+        });
+        let words = match is_long && !is_open {
+            true => words.max_lines(lines),
+            false => words,
+        };
+        [words].into_iter().chain(more).collect()
+    }
+
+    /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed".
+    fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&str>) -> El {
+        let p = self.p;
+        let say = |words: String| text(words).font(META).color(p.muted);
+        let files = (result.files > 0).then(|| {
+            row()
+                .gap(INLINE_GAP_TIGHT)
+                .child(say(count(result.files, "file", "files")))
+                .children(line_counts(result.added, result.removed, p))
+        });
+        let commands = (result.commands > 0).then(|| {
+            let commands = count(result.commands, "command", "commands");
+            say(match result.failed {
+                0 => commands,
+                failed => format!("{commands}, {failed} failed"),
+            })
+        });
+        let parts = took
+            .map(|took| say(took.into()))
+            .into_iter()
+            .chain(files)
+            .chain(commands);
+        let parts = parts.enumerate().flat_map(|(at, part)| {
+            let dot = (at > 0).then(|| say("·".into()));
+            dot.into_iter().chain([part])
+        });
+        let copy = answer.map(|answer| {
+            let name = format!("chat-copy-{key}");
+            copy_button(self.app, &name, "Copy answer", answer.into(), self.k)
+        });
+        let line = row()
+            .w_full()
+            .h(ROW_HEIGHT)
+            .gap(INLINE_GAP_TIGHT)
+            .center_y()
+            .children(parts)
+            .children(copy);
+        // The next turn stands clear of this one.
+        col().w_full().pb(INLINE_GAP).child(line)
+    }
+
+    /// What the agent does now. Where only its terminal can answer, a button leads there.
+    fn now(&self, does: Doing) -> El {
+        let p = self.p;
+        let session = self.app[&STORE].session_at(self.pane);
+        let agent = session.map_or("", |session| session.session.harness.as_str());
+        let words = does.words(harness_label(agent), now());
+        let (mark, tone) = match does {
+            Doing::Works { .. } => (working_mark(p), p.muted),
+            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, INLINE_ICON).color(p.blocked), p.blocked),
+        };
+        let to_terminal = (does == Doing::WaitsInTerminal).then(|| {
+            let pane = self.pane.to_owned();
+            let to_terminal = pill("Open terminal", false);
+            let to_terminal = to_terminal.on_press(move |app: &mut App| app[&STORE].switch_chat(&pane, false));
+            to_terminal.build(self.k).key(format!("chat-to-terminal-{}", self.pane))
+        });
+        row()
+            .key(format!("chat-now-{}", self.pane))
+            .w_full()
+            .min_h(STRIP)
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(row().w(INLINE_ICON).center().child(mark))
+            .child(text(words).font(BODY).color(tone))
+            .children(to_terminal)
+    }
+}
+
+/// The agent's words. A link leads to its page or its file, and code has a button that copies it.
+pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, k: &Rc<Kit>) -> El {
+    let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
+    let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
+    let style = markdown_look(k).text(tone).body_font(WORDS).code_block_font(SOURCE);
+    Markdown::new(words)
+        .key(format!("chat-text-{key}"))
+        .style(style)
+        .selectable(true)
+        .scroll_wide(true)
+        .wrap_anywhere(true)
+        .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
+        .code_frame_key((copied.clone(), k.dark))
+        .code_frame(move |code, frame| {
+            let name = format!("{name}-{}", frame.index);
+            let copy = copies(copied.as_deref(), &name, "Copy code", frame.source.to_owned(), &kit);
+            let corner = row().pin(None, Some(INLINE_GAP_TIGHT), Some(INLINE_GAP_TIGHT), None);
+            col()
+                .key(format!("{name}-frame"))
+                .w_full()
+                .hover_group()
+                .child(code)
+                .child(corner.group_opacity(0.0, 1.0).child(copy))
+        })
+        .build(k)
+}
+
+/// The text of a message as it was written.
+fn words(message: &str) -> El {
+    text(message).font(WORDS).wrap().selectable(true)
+}
+
+/// Whether a text takes more lines than these in a message.
+fn is_long(message: &str, lines: usize) -> bool {
+    let taken = message.lines().map(|line| 1 + line.chars().count() / LETTERS);
+    taken.sum::<usize>() > lines
+}
+
+/// A page opens in the browser, and a path is a file of the session's folder.
+fn open_link(app: &mut App, pane: &str, link: &str, tx: &mut Tx) {
+    if link.contains("://") || link.starts_with("mailto:") {
+        return drop(tx.open_url(link));
+    }
+    let store = &app[&STORE];
+    let (folder, machine) = store.folder_of(pane).unzip();
+    store.open_link(machine.flatten(), folder, link.to_owned());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_is_long_by_its_lines_and_by_their_length() {
+        assert!(!is_long("one\ntwo\nthree", 3));
+        assert!(is_long("one\ntwo\nthree\nfour", 3));
+        assert!(is_long(&"word ".repeat(80), 3));
+    }
+}

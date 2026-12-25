@@ -42,10 +42,14 @@ const SEMIBOLD: f32 = 600.0;
 pub const TITLE: TextStyle = TextStyle::new(18.0, SEMIBOLD).lh(24.0);
 /// The heading of a part of a page.
 pub const SECTION: TextStyle = TextStyle::new(13.0, SEMIBOLD).lh(18.0);
+pub const SECTION_MEDIUM: TextStyle = TextStyle::new(13.0, MEDIUM).lh(18.0);
 /// The heading of a dialog.
 pub const HEADING: TextStyle = TextStyle::new(16.0, SEMIBOLD).lh(24.0);
 pub const BODY: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0);
 pub const BODY_MEDIUM: TextStyle = TextStyle::new(14.0, MEDIUM).lh(20.0);
+/// What an agent asks the person, which a page is about, and the text under it.
+pub const QUESTION: TextStyle = TextStyle::new(25.0, SEMIBOLD).lh(34.0);
+pub const READING: TextStyle = TextStyle::new(15.0, REGULAR).lh(26.0);
 /// What stands beside or under something: a time, a count, a path.
 pub const META: TextStyle = TextStyle::new(12.0, REGULAR).lh(16.0);
 pub const META_MEDIUM: TextStyle = TextStyle::new(12.0, MEDIUM).lh(16.0);
@@ -54,8 +58,16 @@ pub const CODE: TextStyle = TextStyle::new(13.0, REGULAR).lh(18.0).mono();
 /// The text of a file and of its changes, as large as a terminal's usual text.
 pub const TERMINAL: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0).mono();
 
-/// How Markdown looks. Its bold is as bold as a heading: PingFang goes no further in the apps of macOS, and Rune's own
-/// goes to 670.
+/// How Markdown looks. Its bold is as bold as a heading. Rune's own goes to 670, which is heavy to read, Chinese most
+/// of all.
 pub fn markdown_look(k: &Kit) -> MarkdownStyle {
     MarkdownStyle::from_kit(k).strong_weight(SEMIBOLD)
+}
+
+/// Markdown that a page is about, a size larger than elsewhere.
+pub fn reading_look(k: &Kit) -> MarkdownStyle {
+    let heading = |size| TextStyle::new(size, SEMIBOLD).lh(26.0);
+    let look = markdown_look(k).body_font(READING);
+    let look = look.heading_font(1, heading(18.0)).heading_font(2, heading(16.0));
+    (3..=6).fold(look, |look, level| look.heading_font(level, heading(15.0)))
 }

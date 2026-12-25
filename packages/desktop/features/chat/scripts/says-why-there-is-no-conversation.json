@@ -1,0 +1,44 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "scene": "chat",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+      "messages": [
+        {
+          "id": "n",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude"
+          },
+          "parts": [
+            {
+              "type": "data-vibest-notice",
+              "data": {
+                "kind": "unsupported",
+                "text": "Vibest cannot read the conversations of this agent yet."
+              }
+            }
+          ]
+        }
+      ],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"This conversation cannot be shown\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"Vibest cannot read\"))"
+  ]
+}

@@ -1,5 +1,4 @@
-//! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/new_menu.rs at 03220b032; changed: Rune's menus,
-//! whose items have their own keys.
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/workspace/new_menu.rs at 03220b032; changed: Rune's menus.
 //!
 //! The menu of the button that adds a tab: a terminal and the agents a project can start, on each of its machines. The
 //! start page picks from the same list of harnesses, and a pane opens the same beside it.
@@ -28,7 +27,7 @@ pub fn machine_label(place: &EnvironmentPlace) -> String {
     place.label.clone().unwrap_or_else(|| HERE.into())
 }
 
-/// The harnesses of a machine. A click or its number picks one, and `picked` has a tick. One that cannot start says why,
+/// The harnesses of a machine. A click picks one, and `picked` has a tick. One that cannot start says why,
 /// and runs the command that helps when that is known and the machine is this one.
 pub fn harnesses(
     app: &App,
@@ -64,12 +63,11 @@ pub fn harnesses(
             let item = item.shortcut(format!("{} · {label}", row.hint));
             return MenuEntry::item(item.on_select(move |app: &mut App| app[&STORE].run_line(line.clone())));
         }
-        let item = match row.hint.chars().next().filter(|_| row.enabled) {
-            Some(number) => item.access_key(number),
-            None => item,
+        let item = match row.enabled {
+            true => item,
+            false => item.shortcut(row.hint).disabled(true),
         };
         let pick = pick.clone();
-        let item = item.shortcut(row.hint).disabled(!row.enabled);
         MenuEntry::item(item.on_select(move |app: &mut App| pick(app, &id)))
     });
     rows.collect()
@@ -106,11 +104,6 @@ pub fn entries(app: &App, project: &str, to: Option<&Beside>, k: &Kit) -> Vec<Me
             let project = project.to_string();
             move |app: &mut App| app[&STORE].open_start(&project, None)
         });
-    let keys = app.keys_of("session.new");
-    let task = match keys.first().map(|keys| keys.chords()) {
-        Some([key]) => task.shortcut(key.to_string()),
-        _ => task,
-    };
     entries.extend([MenuEntry::Separator, MenuEntry::item(task)]);
     entries
 }
@@ -121,8 +114,6 @@ fn on_machine(app: &App, project: &str, place: &EnvironmentPlace, to: Option<&Be
     let terminal = MenuItem::new("Terminal")
         .key("new-terminal")
         .icon(&icons::TERMINAL)
-        .shortcut("T")
-        .access_key('t')
         .on_select({
             let (project, on, to) = (project.clone(), on.clone(), to.cloned());
             move |app: &mut App| match to.clone() {
@@ -194,7 +185,6 @@ pub fn split_with(app: &mut App, side: Side) {
             Side::Down => DOWN_WITH,
             _ => RIGHT_WITH,
         },
-        heard: &[RIGHT_WITH, DOWN_WITH],
         asks: "Open a terminal or an agent beside this pane",
         sections: sections.collect(),
     };

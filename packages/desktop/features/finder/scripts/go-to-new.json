@@ -8,9 +8,7 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "p",
-      "logo": true
+      "menu": "go-to.open"
     },
     {
       "t": 1.1,
