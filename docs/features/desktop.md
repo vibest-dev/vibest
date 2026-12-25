@@ -40,16 +40,17 @@ this one and shows no cards.
 
 ## Tabs and splits
 
-The sessions a person started and the terminals of the open project, each in a tab: at most twelve, those that do not
-fit counted and in a list. A tab shows its agent's status, its name and the machine it is on, and says why it cannot be
-shown. It is moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in
-it. A session is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended
-stays until it is closed.
+The sessions a person started and the terminals of the open project, each in a tab; those that do not fit are counted
+and in a list. A tab shows its agent's status, its name and the machine it is on, and says why it cannot be shown. It is
+moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
+is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
+is closed.
 
-`cmd-t` offers the harnesses and a terminal for a new tab. The start page takes a task and starts a session with the
-harness, on the machine and in the project chosen there; a draft stays with its project, and a refusal says why. "Start
-an agent" on an issue, a pull request or a branch opens it with the task written, and the tab takes that name; a session
-started from an issue is linked to it.
+The plus button beside the tabs offers a terminal and the harnesses, on each machine of the project, and opens what is
+chosen in a new tab. `cmd-t` opens the start page instead: it takes a task and starts a session with the harness, on the
+machine and in the project chosen there; a draft stays with its project, and a refusal says why. "Start an agent" on an
+issue, a pull request or a branch opens it with the task written, and the tab takes that name; a session started from an
+issue is linked to it.
 
 `cmd-d` and `cmd-shift-d` split a tab with a new terminal, and an agent can stand there as well. The splits are resized,
 swapped, zoomed and closed, by pointer or by key. The line over a pane names its program, folder, branch and status.
@@ -93,13 +94,14 @@ Attention lists every open item of every project, with the session that asks and
 the item. An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next
 run, and one can be paused, resumed or run at once.
 
-When an agent finishes or needs you and is not on screen, a message says so, with a sound, and a click goes there.
+When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
+a click goes there. A helper's news goes to the agent that started it.
 
 ## Settings
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing. Keyboard: which Option key is Alt, and the keys
-of every command. Alerts: on or off, and their sounds. Machines: add one by its address, a host of the ssh settings or
-an invite code, remove it, log in, and update vibest there or herdr-core here.
+of every command. Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh
+settings or an invite code, remove it, log in, and update vibest there or herdr-core here.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.
