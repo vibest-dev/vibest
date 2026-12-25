@@ -104,11 +104,12 @@
       "t": 1.6,
       "type": "drag",
       "key": "changes-list-edge",
-      "dx": -60
+      "dx": -120
     }
   ],
   "expect": [
-    "(first(.elements[] | select(.key == \"changes-list\") | .rect) | .[2] - 271 | fabs) < 1",
+    "(first(.elements[] | select(.key == \"changes-list\") | .rect) | .[2] - 331 | fabs) < 1",
+    "any(.elements[]; .text == \"2 commits ahead of main\")",
     "first(.elements[] | select(.key == \"changes-list\") | .rect) as $list | first(.elements[] | select(.key == \"changes-diff\") | .rect) | .[0] + .[2] <= $list[0]"
   ]
 }
