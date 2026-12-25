@@ -1,7 +1,6 @@
-import { useDisconnected, useGroup, useOpenAttention } from "@vibest/app-api/project-data"
+import { useDisconnected, useGroup, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
 import type { OpenAsk } from "@vibest/state/project-focus"
 import { useRouter } from "expo-router"
-import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AskForm } from "../attention-form.tsx"
@@ -66,19 +65,19 @@ export function AskScreen({
   const place = useGroup(projectId, environmentId)
   const away = useDisconnected(environmentId)
   const item = open.find(({ ask }) => ask.attentionId === attentionId && ask.environmentId === environmentId)
-  const [answered, setAnswered] = useState(false)
+  const resolve = useResolve()
 
   if (item === undefined) {
     return (
       <Screen>
         <StaleBanner environmentId={environmentId} />
-        {(loading || place === null) && !away ? (
+        {resolve.isPending || ((loading || place === null) && !away) ? (
           <Loading />
         ) : (
           <EmptyState
             icon={ICONS.answered}
-            text={answered ? undefined : "It was answered on another device, or the agent took it back."}
-            title={answered ? "Answer sent" : "Already answered"}
+            text={resolve.isSuccess ? undefined : "It was answered on another device, or the agent took it back."}
+            title={resolve.isSuccess ? "Answer sent" : "Already answered"}
           >
             <Button kind="secondary" onPress={() => router.back()}>
               Close
@@ -100,10 +99,8 @@ export function AskScreen({
       </View>
       <AskForm
         item={item.ask}
-        onSent={() => {
-          setAnswered(true)
-          router.back()
-        }}
+        onSend={(message) => resolve.mutate({ item: item.ask, message }, { onSuccess: () => router.back() })}
+        sent={resolve.isPending || resolve.isSuccess}
       />
     </Screen>
   )

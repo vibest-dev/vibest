@@ -56,7 +56,7 @@ jobs:
     name: iPhone app
     if: github.ref_name == 'trial/handover'
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: apps/vibest-mobile
@@ -80,18 +80,25 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
           ditto -c -k --keepParent build/Build/Products/Release-iphonesimulator/*.app out/vibest-simulator.zip
+          cd out && shasum -a 256 vibest-simulator.zip | tee SHA256SUMS-simulator
+      # Before the archive, which takes as long again: the simulator's app does not wait for it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: iphone-simulator
+          path: apps/vibest-mobile/out
+          if-no-files-found: error
+          retention-days: 14
       - run: |
           xcodebuild archive -quiet -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath build -archivePath build/vibest.xcarchive \
             CODE_SIGNING_ALLOWED=NO
           mkdir build/Payload && cp -R build/vibest.xcarchive/Products/Applications/*.app build/Payload/
-          (cd build && zip -qry ../out/vibest-unsigned.ipa Payload)
-      - run: shasum -a 256 vibest* | tee SHA256SUMS-iphone
-        working-directory: apps/vibest-mobile/out
+          mkdir device && (cd build && zip -qry ../device/vibest-unsigned.ipa Payload)
+          cd device && shasum -a 256 vibest-unsigned.ipa | tee SHA256SUMS-device
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: iphone
-          path: apps/vibest-mobile/out
+          name: iphone-device
+          path: apps/vibest-mobile/device
           if-no-files-found: error
           retention-days: 14
 

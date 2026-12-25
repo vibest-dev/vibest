@@ -18,7 +18,7 @@ import { NewAgentOnIssue, NewAgentScreen } from "../src/screens/new-agent.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
-import { search } from "./expo-router.tsx"
+import { search, went } from "./expo-router.tsx"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -165,6 +165,22 @@ describe("phone app", () => {
       await screen.findByText(/^Set it up: place=.*same.*, keep .*90.* days, alert=true/, undefined, { timeout: 5000 }),
     ).toBeTruthy()
     expect(screen.queryByTestId("session-ask")).toBeNull()
+  })
+
+  it("goes back after one's own answer, also when the computer tells it to all before it replies", async () => {
+    const app = open({
+      resolveAttention: async (request) => {
+        await app.api.resolveAttention(request)
+        await waitFor(() => expect(screen.queryByText("What should change?")).toBeNull())
+        expect(screen.queryByText("Already answered")).toBeNull()
+      },
+    })
+
+    const before = went.back
+
+    app.show(<AskScreen attentionId={DEMO.ask} environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    await userEvent.setup().click(await button("Approve"))
+    await waitFor(() => expect(went.back).toBe(before + 1))
   })
 
   it("says so when an ask was answered elsewhere", async () => {
