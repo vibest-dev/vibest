@@ -594,6 +594,8 @@ mod tests {
             words(&chat, AgentStatus::Blocked).as_deref(),
             Some("Waits for your answer")
         );
+        let works = words(&chat, AgentStatus::Working);
+        assert_eq!(works.as_deref(), Some("Working · 1m 12s"), "a helper asks");
         // An older vibestd has no turns: the message that began it says when.
         chat.turns.clear();
         assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));
