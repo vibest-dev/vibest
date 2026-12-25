@@ -1,5 +1,6 @@
 {
   "fixture": "../state/fixtures/focus.json",
+  "core": [],
   "events": [
     {
       "t": 0.1,
