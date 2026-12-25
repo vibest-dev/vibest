@@ -53,6 +53,7 @@ pub struct Message {
     text: Option<String>,
     key: Option<String>,
     stays: bool,
+    foot: Option<&'static str>,
     press: Option<Press>,
     more: Option<More>,
 }
@@ -65,6 +66,7 @@ impl Message {
             text: None,
             key: None,
             stays: false,
+            foot: None,
             press: None,
             more: None,
         }
@@ -85,6 +87,12 @@ impl Message {
     /// It is there until it is closed.
     pub fn stays(mut self) -> Self {
         self.stays = true;
+        self
+    }
+
+    /// It stands above the element with this key, the buttons at the lower edge of the page it is about.
+    pub fn above(mut self, foot: &'static str) -> Self {
+        self.foot = Some(foot);
         self
     }
 
@@ -236,7 +244,10 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .transition(comes());
         stack = stack.child(card);
     }
-    over.push(stack.h(reach).pin(None, None, Some(INSET), Some(INSET)).raise());
+    let feet = messages.entries().iter().filter_map(|entry| entry.options.foot);
+    let foot = feet.filter_map(|key| cx.layout_size(key)).map(|[_, height]| height);
+    let foot = foot.fold(0.0, f32::max);
+    over.push(stack.h(reach).pin(None, None, Some(INSET), Some(INSET + foot)).raise());
 }
 
 /// One message; behind the front one its words are hidden.

@@ -280,6 +280,8 @@ fn colors(k: &mut Kit, p: &Palette) {
     };
     (c.danger, c.warning) = (state(p.blocked), state(p.blocked));
     (c.success, c.info) = (state(p.done), state(p.working));
+    // As red as the counts of removed lines.
+    k.roles.removed = Some(p.ansi[1]);
 }
 
 #[cfg(test)]
