@@ -6,7 +6,7 @@
 use rune::{Cx, Drag, El, Phase, PointerPress, Tx, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{PanelMode, STORE, Store, session_of};
-use vibest_kernel::{App, Slot};
+use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place, status_label_of};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
@@ -16,7 +16,7 @@ use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, lists, scrolls, short_tabs};
+use vibest_ui::tab_row::{lists, scrolls, short_tabs, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
@@ -31,7 +31,6 @@ const DRAG_MIN_W: f32 = 24.0;
 const BACK_WIDTH: f32 = 180.0;
 const STRIP: &str = "session-tabs";
 const FREE: &str = "session-tabs-free";
-pub(crate) static UNSEEN: Slot<Unseen> = Slot::new();
 /// The start page's tab, which stands after the others.
 const START: &str = "tab-start";
 
@@ -103,8 +102,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             tab(app, group, each, (at, width), is_on, &k)
         }))
         .children(start);
-    let strip = scrolls(strip, STRIP, &UNSEEN, count, step, chosen);
-    let [before, after] = app[&UNSEEN].buttons("tabs", &k);
+    let strip = scrolls(strip, STRIP, count, step, chosen);
+    let [before, after] = unseen(app, STRIP).buttons("tabs", &k);
     let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
     let after = after.map(|button| opens(app, MenuOf::After, button, &k));
     let add = icon_button(&icons::PLUS, "New session", false).build(&k);
@@ -339,8 +338,8 @@ pub fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuEntry> {
     let Some(group) = store.group() else { return vec![] };
     let tabs = store.tabs(&group.key);
     let tabs = match of {
-        MenuOf::Before => app[&UNSEEN].before(tabs),
-        MenuOf::After => app[&UNSEEN].after(tabs),
+        MenuOf::Before => unseen(app, STRIP).before(tabs),
+        MenuOf::After => unseen(app, STRIP).after(tabs),
         _ => store.away(&group.key),
     };
     let rows = tabs.iter().map(|tab| {

@@ -27,7 +27,6 @@ use vibest_ui::theme::Palette;
 use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
-use split::Dragged;
 use start::Start;
 use tab_menu::Stopping;
 
@@ -99,7 +98,6 @@ pub(crate) struct Panes {
     branches: Branches,
     /// The room of the panes, as it was last laid out.
     room: (f32, f32),
-    dragged: Option<Dragged>,
     peek: Option<Looked>,
     /// The pane that the keyboard was last meant for.
     typed_into: Option<String>,
@@ -109,7 +107,6 @@ pub(crate) static PANES: Slot<Panes> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PANES)
-        .slot(&tabs::UNSEEN)
         .layer(Layer::Sheet, peek::draw)
         .layer(Layer::Menu, menus)
         .on_poll(poll);

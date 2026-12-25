@@ -49,7 +49,6 @@ pub fn register(app: &mut Builder) {
         .slot(&issues::ISSUES)
         .slot(&issues::FOLLOWED)
         .slot(&panel::TABS)
-        .slot(&panel::UNSEEN)
         .slot(&panel::SHOWN)
         .on_poll(overview::poll)
         .on_poll(notes::poll)

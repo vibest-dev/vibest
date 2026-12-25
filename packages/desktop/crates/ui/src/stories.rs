@@ -9,6 +9,7 @@ use rune_kit::{
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
+use vibest_state::split_layout::Side;
 
 use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
 use crate::choose::{Choice, Choices, choose};
@@ -18,9 +19,10 @@ use crate::parts::{
     card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, menu_note, pane, pill,
     section_label, solid, status_icon, status_pill, status_word,
 };
+use crate::split::shade;
 use crate::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM, QUESTION,
-    READING, ROW_HEIGHT, TITLE,
+    RADIUS, READING, ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -60,6 +62,7 @@ pub const STORIES: &[Story] = &[
         show(app, choices);
     }),
     ("menu", |app| show(app, menu)),
+    ("drop", |app| show(app, dropped)),
     ("list", |app| show(app, list)),
     ("marks", |app| show(app, marks)),
     ("apps", |app| show(app, app_icons)),
@@ -270,6 +273,21 @@ fn choices(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
             vec![checkbox(on, "Viewed"), checkbox(!on, "Hide whitespace")],
         ),
         group("Select", &k, vec![select.build(&k, over)]),
+    ])
+}
+
+/// What is shaded while something is dragged over a pane: the half it would get, or all of it.
+fn dropped(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let size = (360.0, 200.0);
+    let under = |side, words| {
+        let pane = el().size(size.0, size.1).radius(RADIUS).border(1.0, p.border);
+        pane.child(shade(side, words, size, &p))
+    };
+    page(vec![
+        group("On a side", &k, vec![under(Some(Side::Right), "Open here")]),
+        group("In the middle", &k, vec![under(None, "Change places")]),
     ])
 }
 
