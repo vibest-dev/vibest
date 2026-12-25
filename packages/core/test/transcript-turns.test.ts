@@ -179,8 +179,10 @@ describe("Transcript turns", () => {
         say("assistant", 302_000, command("t5", { error: "Command aborted" }))
         yield* TestClock.setTime(310_000)
         yield* store.closeExecution(S, second, "interrupted")
+        say("user", 305_000, text("!git status"), command("t6", { output: "clean" }))
         const stopped = yield* transcript.page(S, { limit: 50 })
         assert.deepStrictEqual(stopped.turns?.at(-1)?.commands, { total: 1, failed: 0 })
+        assert.isUndefined(stopped.messages.at(-1)?.metadata.executionId)
       }).pipe(Effect.provide(layer)),
   )
 
