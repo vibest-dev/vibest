@@ -7,7 +7,7 @@ import { SqlClient } from "effect/sql"
 import { type FileChange, hunksOf, patchOf, replacing } from "./patch.ts"
 import { fieldsOf, type Fields } from "./protobuf.ts"
 import { SqliteFile } from "./sqlite-file.ts"
-import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
+import { type Step, TITLE_KEYS, todoLine, transcriptBuilder } from "./transcript.ts"
 
 const TURN = 1_000_000
 
@@ -83,10 +83,12 @@ const deleted = (success: Fields) => {
   return { path, patch: patchOf({ path, hunks: [replacing(success.text(4), "")] }) }
 }
 
+const TODO_STATES = ["", "pending", "in_progress", "completed"]
+
 const todoLines = (success: Fields) =>
   success
     .inners(1)
-    .map((todo) => todo.text(2))
+    .map((todo) => todoLine(todo.text(2), TODO_STATES[todo.number(3) ?? 0]))
     .join("\n")
 
 const shellOutput = (interleaved: number) => (result: Fields) =>
