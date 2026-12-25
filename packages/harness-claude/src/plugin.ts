@@ -128,6 +128,7 @@ export function register(on: On) {
   let woke = false
   let lastSent = ""
   const steers = new WeakSet<Taken>()
+  const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -395,6 +396,14 @@ export function register(on: On) {
     })
   }
 
+  const settled = (host: Host, { tool_use_id }: ToolCallInput) => {
+    const call = asked.get(tool_use_id)
+
+    if (call === undefined) return
+    asked.delete(tool_use_id)
+    void report(host, hookRoute("claude", "request"), { type: "settled", ...call })
+  }
+
   on("session.start", async ($, e, next) => {
     const host = nativeHost($)
     const ready = announce(host)
@@ -599,6 +608,21 @@ export function register(on: On) {
     }
   })
 
+  on("tool.check", async ($, event, next) => {
+    const verdict = await next(event)
+
+    if (verdict.decision === "ask" && event.tool_use_id !== undefined && (await nativeHost($).env("VIBEST_SESSION_ID")))
+      asked.set(event.tool_use_id, { tool_name: event.tool, tool_input: event.input })
+
+    return verdict
+  })
+
+  on("tool.run", ($, event, next) => {
+    settled(nativeHost($), event)
+
+    return next(event)
+  })
+
   on("tool.call", async ($, event, next) => {
     const host = nativeHost($)
 
@@ -612,7 +636,7 @@ export function register(on: On) {
         if (r.status === 200) {
           const deny = member(r.body, "deny")
 
-          return Predicate.isString(deny) ? { deny } : next(event)
+          return Predicate.isString(deny) ? { deny } : next(event).finally(() => settled(host, event))
         }
 
         if (r.status < 500) return { deny: `vibest refused the tool call: ${errorOf(r.body) ?? `status ${r.status}`}` }
