@@ -10,6 +10,7 @@
 
 pub mod agent_tree;
 pub mod agents;
+pub mod arrangements;
 pub mod attention;
 pub mod automations;
 pub mod branch;

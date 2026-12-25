@@ -410,7 +410,7 @@ impl SplitLayout {
     }
 
     /// A pane goes on under another name.
-    fn rename(&mut self, pane: &str, to: &str) {
+    pub fn rename(&mut self, pane: &str, to: &str) {
         if self.root.holds(pane) {
             self.root.swap(pane, to);
             let used = self.used.iter_mut().filter(|used| *used == pane);
