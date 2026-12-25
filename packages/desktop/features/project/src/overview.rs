@@ -5,7 +5,7 @@
 //! agents and issues.
 
 use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
-use rune_kit::KitCx as _;
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE};
@@ -47,7 +47,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let disconnected = is_disconnected(&store.snapshot().state, &data.member.place.environment_id);
     let focus = &data.focus;
     let cards = |items: &[FocusItem]| -> Vec<El> {
-        let card = |item: &FocusItem| focus_card(item, disconnected, &p);
+        let card = |item: &FocusItem| focus_card(item, disconnected, &k);
         items.iter().map(card).collect()
     };
     let problem = data.problem.as_ref();
@@ -157,7 +157,8 @@ fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p
         .children(details)
 }
 
-fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
+fn focus_card(item: &FocusItem, disconnected: bool, k: &Kit) -> El {
+    let p = &k.ext::<Palette>();
     let unanswerable = disconnected && item.kind == FocusKind::Attention;
     let detail = match (unanswerable, item.detail.as_str()) {
         (true, "") => "disconnected".to_string(),
@@ -180,7 +181,12 @@ fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
         FocusTarget::Session(session) => Some(session.clone()),
         FocusTarget::Issues => None,
     };
-    card.hover_fill(p.hover)
+    let recovery = session
+        .as_ref()
+        .filter(|_| item.kind == FocusKind::Session)
+        .and_then(|s| vibest_ui::recovery::recovery(s, k));
+    card.children(recovery)
+        .hover_fill(p.hover)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
             Some(session) => open_session(app, session),

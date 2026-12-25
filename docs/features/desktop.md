@@ -58,6 +58,12 @@ branch and status.
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
 
+“Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
+they list. Unavailable programs and accounts reported as signed out say why and cannot be picked. A handoff shows its
+progress and any refusal in the service’s own words. The session and its folder stay the same ([S72](sessions.md#s72-handing-a-session-to-another-harness)).
+When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
+same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+
 ## Conversation
 
 A session shows its terminal or its conversation, and "Terminal | Chat" over its pane, one button in a narrow pane, goes

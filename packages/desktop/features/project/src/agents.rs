@@ -127,6 +127,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .gap(CARD_PART_GAP)
         .child(first)
         .children(why.map(|why| why.key("agent-failure")))
+        .children(vibest_ui::recovery::recovery(s, k))
         .children((!second.is_empty()).then(|| {
             let second = row().w_full().center_y().gap(INLINE_GAP).children(second);
             second.key("agent-about")

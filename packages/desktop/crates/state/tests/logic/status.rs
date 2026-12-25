@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 use vibest_api::types::{SessionNeeds, SessionRef};
+use vibest_state::handoff::usage_limit;
 use vibest_state::model::{AgentStatus, failure, shown_status};
+use vibest_state::watch::apply_event;
 
 use crate::input::{arg, watched};
 
@@ -37,7 +39,33 @@ fn an_agent_that_failed_reads_error_until_somebody_has_looked() {
     session.session.needs = Some(Some(SessionNeeds::Look));
     assert_eq!(shown_status(&session), AgentStatus::Error);
     assert_eq!(failure(&session), Some("usage limit reached"));
+    assert_eq!(usage_limit(&session), None);
     session.session.needs = Some(None);
     assert_eq!(shown_status(&session), AgentStatus::Idle);
     assert_eq!(failure(&session), None);
+}
+
+#[test]
+fn a_reported_limit_belongs_only_to_the_failed_turn_on_its_machine() {
+    let mut state = watched(&json!({ "scenario": "machines" }));
+    let session = &state.sessions[0];
+    let mut info = json!(session.session);
+    let mut event = json!({
+        "type": "session.execution.failed", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+        "environmentId": session.environment_id(), "durable": {"aggregateId":session.id(),"seq":1,"version":1},
+        "data": {"sessionId":session.id(), "executionId": 42, "failure": {"kind":"limit", "message":"API error", "resetAt": 1800000000000_i64}}
+    });
+    let mut apply = |event| apply_event(&mut state, &serde_json::from_value(event).unwrap(), 1);
+    apply(event.clone());
+    info["execution"] = json!({"executionId":42,"outcome":"failed","summary":"API error","endedAt":1});
+    let update = json!({"type":"session.updated","eventId":"evt_000000000002FixtureFixture","createdAt":2,
+        "environmentId":event["environmentId"],"data":{"session":info}});
+    apply(update);
+    assert!(usage_limit(&state.sessions[0]).unwrap().reset_time().is_some());
+    event["data"]["failure"].as_object_mut().unwrap().remove("resetAt");
+    apply_event(&mut state, &serde_json::from_value(event).unwrap(), 1);
+    assert_eq!(usage_limit(&state.sessions[0]).unwrap().reset_time(), None);
+    info["execution"]["executionId"] = json!(43);
+    state.sessions[0].session = serde_json::from_value(info).unwrap();
+    assert_eq!(usage_limit(&state.sessions[0]), None);
 }

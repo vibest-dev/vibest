@@ -1,6 +1,66 @@
-use vibest_api::types::{HarnessModel, SessionHandoffInput, UsagePage, UsagePageDataItemAccountType};
+use jiff::Timestamp;
+use vibest_api::types::{
+    Event, EventSessionExecutionFailedDataFailureKind, EventSessionExecutionUnresolvedDataFailureKind, HarnessModel,
+    SessionExecutionExecutionId, SessionHandoffInput, UsagePage, UsagePageDataItemAccountType,
+};
 
 use crate::harness::Harness;
+use crate::model::{Session, has_failed, local_time, millis};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UsageLimit {
+    pub execution_id: u64,
+    reset_at: Option<Timestamp>,
+}
+
+impl UsageLimit {
+    pub fn reset_time(self) -> Option<String> {
+        self.reset_at.map(local_time)
+    }
+}
+
+pub fn usage_limit(session: &Session) -> Option<UsageLimit> {
+    let limit = session.limit?;
+    let last = session.session.execution.as_ref()?;
+    let SessionExecutionExecutionId::Number(id) = last.execution_id else {
+        return None;
+    };
+    (has_failed(session) && limit.execution_id as f64 == id).then_some(limit)
+}
+
+pub(crate) fn reported_limit(event: &Event) -> Option<(&str, UsageLimit)> {
+    let (id, execution_id, reset) = match event {
+        Event::SessionExecutionFailed(e) => {
+            let failure = &e.data.failure;
+            let EventSessionExecutionFailedDataFailureKind::Limit = failure.kind?;
+            (
+                e.durable.aggregate_id.as_str(),
+                e.data.execution_id,
+                failure.reset_at.as_ref().map(millis),
+            )
+        }
+        Event::SessionExecutionUnresolved(e) => {
+            let failure = e.data.failure.as_ref()?;
+            let EventSessionExecutionUnresolvedDataFailureKind::Limit = failure.kind?;
+            (
+                e.durable.aggregate_id.as_str(),
+                e.data.execution_id,
+                failure.reset_at.as_ref().map(millis),
+            )
+        }
+        _ => return None,
+    };
+    let reset_at = reset
+        .filter(|at| at.is_finite())
+        .and_then(|at| Timestamp::from_millisecond(at as i64).ok());
+    Some((
+        id,
+        UsageLimit {
+            execution_id: execution_id.get(),
+            reset_at,
+        },
+    ))
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Destination {

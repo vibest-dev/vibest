@@ -63,6 +63,22 @@
       "cursor": {}
     }
   },
+  "after": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": [
+      {
+        "type": "session.execution.failed",
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1799999700000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": { "aggregateId": "ses_000000000015FixtureFixture", "seq": 1, "version": 1 },
+        "data": {
+          "executionId": 1,
+          "sessionId": "ses_000000000015FixtureFixture",
+          "failure": { "kind": "limit", "message": "API error", "resetAt": 1800003600000 }
+        }
+      }
+    ]
+  },
   "events": [
     {
       "t": 0.1,
@@ -76,6 +92,8 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .text // \"\" | startswith(\"Usage limit · Resets \"))",
+    "any(.elements[]; .key == \"recover-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "any(.elements[]; .text == \"Error\")",
     "any(.elements[]; .key == \"agent-failure\" and .text == \"usage limit reached\")"

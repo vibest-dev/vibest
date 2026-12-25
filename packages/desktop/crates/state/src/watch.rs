@@ -74,6 +74,7 @@ fn branch_of(git: Option<&SessionGit>) -> String {
 fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&Session>) -> Session {
     Session {
         session: s.clone(),
+        limit: before.and_then(|s| s.limit),
         local: Some(s.environment_id.as_str()) == local_environment_id,
         parent: s.parent_session_id.as_ref().map(|id| id.to_string()),
         address: None,
@@ -267,7 +268,21 @@ pub fn read_ended(state: &mut Watched, environment_id: &str, list: List, how: Re
 
 /// Applies one event; false when the state has no part for it, so the event changed nothing.
 pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
+    if let Some((id, limit)) = crate::handoff::reported_limit(event)
+        && let Some(session) = state.sessions.iter_mut().find(|s| s.is(environment_of(event), id))
+    {
+        session.limit = Some(limit);
+    }
     match event {
+        Event::SessionHandoffDone(e) => {
+            if let Some(session) = state
+                .sessions
+                .iter_mut()
+                .find(|s| s.is(&e.environment_id, &e.durable.aggregate_id))
+            {
+                session.limit = None;
+            }
+        }
         Event::ProjectUpdated(e) => upsert_project(&mut state.projects, &e.data.project, &e.environment_id, now),
         Event::SessionUpdated(e) => {
             let s = &e.data.session;
@@ -456,7 +471,13 @@ fn changes(event: &Event, list: &List) -> bool {
         List::Projects => matches!(event, Event::ProjectUpdated(_) | Event::ProjectRemoved(_)),
         List::Sessions => matches!(
             event,
-            Event::SessionUpdated(_) | Event::SessionStatus(_) | Event::SessionRemoved(_) | Event::ProjectRemoved(_)
+            Event::SessionUpdated(_)
+                | Event::SessionStatus(_)
+                | Event::SessionRemoved(_)
+                | Event::ProjectRemoved(_)
+                | Event::SessionExecutionFailed(_)
+                | Event::SessionExecutionUnresolved(_)
+                | Event::SessionHandoffDone(_)
         ),
         List::Harnesses => matches!(event, Event::HarnessUpdated(_)),
         List::Attention => matches!(event, Event::AttentionUpdated(_)),

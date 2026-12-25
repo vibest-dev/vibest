@@ -26,6 +26,7 @@ fn session(number: u8, started_by: Option<u8>) -> Session {
     });
     Session {
         session: serde_json::from_value(info).unwrap(),
+        limit: None,
         local: true,
         parent: started_by.map(id),
         address: None,
