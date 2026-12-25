@@ -1,7 +1,7 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "settings": {
-    "zoom": 2
+    "zoom": 3
   },
   "events": [
     {

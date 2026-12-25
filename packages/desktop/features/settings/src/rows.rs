@@ -218,10 +218,12 @@ fn setting(app: &App, item: Row, k: &Kit) -> El {
         .child(words)
         .child(
             row()
+                .shrink()
+                .min_w(0.0)
                 .gap(INLINE_GAP)
                 .center_y()
                 .children(reset)
-                .child(control(app, item, k)),
+                .child(control(app, item, k).shrink().min_w(0.0)),
         )
 }
 
