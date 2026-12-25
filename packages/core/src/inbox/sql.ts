@@ -91,8 +91,8 @@ export const undeliveredTo = Effect.fnUntraced(function* (
     sql,
     sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending' OR ${sql.in("m.id", own)}
       OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL)
-      OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
-      OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND ended_at IS NULL))`,
+      OR (m.status IN ('delivering', 'failed', 'dropped') AND m.id > ${lastDelivered})
+      OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND owner = 1))`,
   )
 
   const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
