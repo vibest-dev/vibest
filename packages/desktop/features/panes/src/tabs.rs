@@ -138,7 +138,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
     // In a split tab each pane has its own, in the line over it.
     let alone = tab.map(|tab| store.splits().of(&tab.key()));
     let alone = alone.filter(|layout| !layout.is_split());
-    let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
+    let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split()) || app[&PANES].room.0 < 380.0;
     let switch = alone.and_then(|layout| match is_beside {
         true => small_switch(app, layout.focused(), &k),
         false => switch(app, layout.focused(), &k),

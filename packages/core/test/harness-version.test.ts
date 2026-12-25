@@ -84,7 +84,7 @@ const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
     Layer.provideMerge(memoryBus),
     Layer.provideMerge(harnessesLayer([definition])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
-    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped", skills: "/skills" }))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin" }))),
   )

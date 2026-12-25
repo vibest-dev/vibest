@@ -85,6 +85,7 @@ fn choose(app: &mut App, path: &str, is_folder: bool) {
                     app,
                     PanelFile {
                         path: path.into(),
+                        as_text: false,
                         ..file
                     },
                 );

@@ -436,9 +436,9 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     });
     let form = is_kept || (info.ui.is_some() && answering(store, ask).is_some());
     let form = form.then(|| form::view(app, &key_of(ask), info.project_id.as_str(), is_kept, k));
-    let (words, answer) = match form.flatten() {
-        Some((words, answer)) => (Some(words), answer),
-        None => (None, Some(without_form(app, ask, k))),
+    let (words, answer, open) = match form.flatten() {
+        Some((words, answer)) => (Some(words), answer, to_session(ask)),
+        None => (None, Some(without_form(app, ask, k)), None),
     };
 
     let answer_key = answer_key(id);
@@ -471,7 +471,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
         .scroll_margin(room)
         .child(words)
         .scroll(ScrollSpec::default());
-    let open = to_session(ask).map(|open| open.build(k).key(format!("attention-open-{id}")));
+    let open = open.map(|open| open.build(k).key(format!("attention-open-{id}")));
     col()
         .key("attention-detail-column")
         .h_full()
@@ -554,8 +554,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     };
     let words = text(words).font(BODY).color(k.ext::<Palette>().muted).wrap();
     let words = words.w_full().px(CONTROL_INSET_X).py(CONTROL_INSET_X);
-    let open = to_session(ask).filter(|_| info.session_id.is_some() && !is_away);
-    let open = open.map(|open| {
+    let open = to_session(ask).map(|open| {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
         open.control_size(ControlSize::Regular).build(k).key(key)
     });
