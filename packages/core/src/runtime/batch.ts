@@ -1,6 +1,6 @@
 import type { InboxRow } from "@vibest/schema/session"
 
-const fromUser = (row: InboxRow) => row.sender.type === "user"
+export const fromUser = (row: InboxRow) => row.sender.type === "user"
 
 export const nextBatch = (pending: ReadonlyArray<InboxRow & { readonly handoff?: boolean }>) => {
   const first = pending[0]

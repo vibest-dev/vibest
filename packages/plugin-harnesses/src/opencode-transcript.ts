@@ -1,7 +1,6 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, Option, Schema } from "effect"
-import { Base64 } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 
 import { openCodeSession } from "./opencode.ts"
@@ -70,6 +69,8 @@ interface MessageRow {
 
 const decodeData = Schema.decodeUnknownOption(Schema.fromJsonString(Data))
 
+const decodeRevert = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ messageID: Schema.String })))
+
 const decodeBlock = Schema.decodeUnknownOption(Schema.fromJsonString(Block))
 
 const UNREADABLE: Block = { type: "unreadable" }
@@ -133,31 +134,41 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
   const sql = yield* SqlClient.SqlClient
   const session = openCodeSession(conversation)
 
+  const [state] = yield* sql<{ readonly revert: string | null }>`SELECT revert FROM session_v2 WHERE id = ${session}`
+  const undone = Option.getOrUndefined(decodeRevert(state?.revert))
+
+  const [first] =
+    undone === undefined
+      ? []
+      : yield* sql<{ readonly seq: number }>`SELECT seq FROM session_message WHERE id = ${undone.messageID}`
+
+  const until = first?.seq ?? Number.MAX_SAFE_INTEGER
+
   const rows = yield* sql<MessageRow>`
     SELECT id, type, seq, time_created AS time, data FROM session_message
-    WHERE session_id = ${session} AND seq >= ${from} ORDER BY seq`
+    WHERE session_id = ${session} AND seq >= ${from} AND seq < ${until} ORDER BY seq`
 
   const parts = yield* sql<{ readonly message: string; readonly data: string }>`
     SELECT part.message_id AS message, json_set(part.data, '$.type', part.type) AS data
     FROM session_part part JOIN session_message message ON message.id = part.message_id
-    WHERE message.session_id = ${session} AND message.seq >= ${from} ORDER BY part.ordinal`
+    WHERE message.session_id = ${session} AND message.seq >= ${from} AND message.seq < ${until}
+    ORDER BY part.ordinal`
 
   const media = [...rows, ...parts].some(({ data }) => data.includes(MEDIA))
-    ? yield* sql<{ readonly hash: string; readonly data: Uint8Array }>`
-        SELECT blob.hash, blob.data FROM blob JOIN blob_ref ON blob_ref.hash = blob.hash
+    ? yield* sql<{ readonly hash: string; readonly size: number }>`
+        SELECT blob.hash, length(blob.data) AS size FROM blob JOIN blob_ref ON blob_ref.hash = blob.hash
         WHERE blob_ref.session_id = ${session}`
     : []
 
-  const bytes = new Map(media.map(({ hash, data }) => [`${MEDIA}${hash}`, data]))
+  const sizes = new Map(media.map(({ hash, size }) => [`${MEDIA}${hash}`, size]))
   const partsOf = Map.groupBy(parts, (part) => part.message)
 
   const attachedOf = ({ data, uri = "", mime, name }: Stored): ReadonlyArray<T.Attached> => {
     if (mime === undefined) return []
-    const stored = bytes.get(uri)
-    const base64 = data ?? (stored && Base64.encode(stored))
-    const url = base64 === undefined ? uri : `data:${mime};base64,${base64}`
+    const url = data === undefined ? uri : `data:${mime};base64,${data}`
+    const size = sizes.get(uri)
 
-    return url.startsWith("data:") ? [{ mediaType: mime, url, filename: name }] : []
+    return size !== undefined || url.startsWith("data:") ? [{ mediaType: mime, url, filename: name, size }] : []
   }
 
   const transcript = transcriptBuilder({
@@ -237,7 +248,7 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
     const data = Option.getOrUndefined(decodeData(row.data))
 
     if (data === undefined) {
-      transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${row.type} entry vibest cannot read`))
+      transcript.add(ref, time, T.notice("unsupported", `an OpenCode ${row.type} entry Vibest cannot read`))
       continue
     }
 
@@ -269,8 +280,20 @@ const read: SqliteFile.Read = Effect.fnUntraced(function* (conversation, from) {
   return transcript.messages
 })
 
+const blobData = Effect.fnUntraced(function* (hash: string) {
+  const sql = yield* SqlClient.SqlClient
+  const [blob] = yield* sql<{ readonly data: Uint8Array }>`SELECT data FROM blob WHERE hash = ${hash}`
+
+  return blob?.data
+})
+
 export const opencodeReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
   configDirEnv: "XDG_DATA_HOME",
   file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/opencode/opencode.db`),
   read: SqliteFile.readStore(sqlite, "opencode", read),
+  attachment: (file, url) =>
+    blobData(url.slice(MEDIA.length)).pipe(
+      Effect.provide(sqlite(file)),
+      Effect.orElseSucceed(() => undefined),
+    ),
 })

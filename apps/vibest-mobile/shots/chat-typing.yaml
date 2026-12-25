@@ -1,0 +1,66 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000026DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: ".*overloaded.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-rest
+- tapOn:
+    id: message
+- inputText: "Try again, but count them first"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-typing
+- launchApp
+- extendedWaitUntil:
+    visible: Needs you
+    timeout: 60000
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000026DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Try again, but count them first"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-typed-before
+- tapOn:
+    id: message
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: send-or-stop
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-sent
+- extendedWaitUntil:
+    visible: "Done: .*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-answered
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: settings
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings
+- tapOn: ".*GPT-6.3"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings-changed
+- tapOn: Close
+- tapOn:
+    id: add-files
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-attach
