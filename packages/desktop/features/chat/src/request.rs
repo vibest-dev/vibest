@@ -248,7 +248,7 @@ fn go_on(app: &mut App, pane: &str, tx: &mut Tx) {
 fn turn(app: &mut App, pane: &str, by: isize, tx: &mut Tx) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.at = card.at.saturating_add_signed(by);
-        tx.focus(key(pane), false);
+        tx.focus(key(pane), tx.by_keys());
     }
 }
 
