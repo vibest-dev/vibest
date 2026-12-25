@@ -29,8 +29,6 @@ const WIDTH: f32 = 340.0;
 /// From the window's right and bottom edge.
 const INSET: f32 = 16.0;
 const PADDING: f32 = 12.0;
-/// The key of what stands at the lower edge of a page, with the room under it: every message stands above it.
-pub const FOOT: &str = "messages-foot";
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6d73_6773);
 
 const MOVE: Anim = Anim::new(Curve::tween(MOVE_SECS, Easing::cubic(0.2, 0.0, 0.0, 1.0)));
@@ -55,7 +53,6 @@ pub struct Message {
     text: Option<String>,
     key: Option<String>,
     stays: bool,
-    foot: Option<&'static str>,
     press: Option<Press>,
     more: Option<More>,
 }
@@ -68,7 +65,6 @@ impl Message {
             text: None,
             key: None,
             stays: false,
-            foot: None,
             press: None,
             more: None,
         }
@@ -89,12 +85,6 @@ impl Message {
     /// It is there until it is closed.
     pub fn stays(mut self) -> Self {
         self.stays = true;
-        self
-    }
-
-    /// It stands above the element with this key, the buttons at the lower edge of the page it is about.
-    pub fn above(mut self, foot: &'static str) -> Self {
-        self.foot = Some(foot);
         self
     }
 
@@ -128,6 +118,16 @@ impl Message {
 }
 
 pub(crate) static MESSAGES: Slot<ToastStack<Message>> = Slot::new();
+
+/// The keys of what a person answers or writes with. One that is not on screen does no harm.
+pub type Places = fn(&App) -> Vec<String>;
+
+pub(crate) static PLACES: Slot<Vec<Places>> = Slot::new();
+
+/// Has every message stand above these places, whoever sends it.
+pub fn keep_off(app: &mut App, places: Places) {
+    app[&PLACES].push(places);
+}
 
 /// Says that something was done.
 pub fn done(app: &mut App, title: impl Into<String>, tx: &mut Tx) {
@@ -198,6 +198,19 @@ fn key_of(id: u64) -> String {
     format!("message-{id}")
 }
 
+/// How far from the lower edge of the window messages of this height stand, to lie over none of these places.
+fn inset((wide, high): (f32, f32), height: f32, mut places: Vec<[f32; 4]>) -> f32 {
+    // From the lowest up: over one there can be another.
+    places.sort_by(|a, b| b[1].total_cmp(&a[1]));
+    let mut end = high - INSET;
+    for [x, y, w, h] in places {
+        if x + w > wide - INSET - WIDTH && y < end && y + h > end - height {
+            end = y - INLINE_GAP;
+        }
+    }
+    high - end
+}
+
 pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let messages = &app[&MESSAGES];
     if messages.entries().is_empty() {
@@ -246,14 +259,10 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .transition(comes());
         stack = stack.child(card);
     }
-    let feet = messages
-        .entries()
-        .iter()
-        .filter_map(|entry| entry.options.foot)
-        .chain([FOOT]);
-    let foot = feet.filter_map(|key| cx.layout_size(key)).map(|[_, height]| height);
-    let foot = foot.fold(0.0, f32::max);
-    over.push(stack.h(reach).pin(None, None, Some(INSET), Some(INSET + foot)).raise());
+    let places = app[&PLACES].iter().flat_map(|places| places(app));
+    let places = places.filter_map(|key| cx.window_layout(&key)).collect();
+    let bottom = inset(cx.window_size(), reach, places);
+    over.push(stack.h(reach).pin(None, None, Some(INSET), Some(bottom)).raise());
 }
 
 /// One message; behind the front one its words are hidden.
@@ -318,5 +327,22 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
         }),
         // A press on a message does not reach the page under it.
         None => card.on_background_press(|_: &mut App| {}),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_lie_over_no_place_where_a_person_answers() {
+        let over = |places: &[[f32; 4]]| inset((1200.0, 760.0), 64.0, places.to_vec());
+        let field = [600.0, 690.0, 500.0, 46.0];
+        assert_eq!(over(&[]), INSET);
+        assert_eq!(over(&[field]), 70.0 + INLINE_GAP);
+        // At the left of the messages, and further up than they reach.
+        assert_eq!(over(&[[300.0, 690.0, 400.0, 46.0], [600.0, 400.0, 500.0, 46.0]]), INSET);
+        // One that the way over the first leads to.
+        assert_eq!(over(&[[600.0, 630.0, 500.0, 44.0], field]), 130.0 + INLINE_GAP);
     }
 }

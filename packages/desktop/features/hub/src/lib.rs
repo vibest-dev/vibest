@@ -16,6 +16,7 @@ use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
+use vibest_ui::messages;
 use vibest_ui::parts::raised;
 use vibest_ui::stories::Story;
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE, markdown_look};
@@ -37,7 +38,9 @@ pub const STORIES: &[Story] = &[
 ];
 
 pub fn register(app: &mut Builder) {
-    app.slot(&attention::ATTENTION).on_poll(attention::poll);
+    app.slot(&attention::ATTENTION)
+        .on_start(|app, _| messages::keep_off(app, attention::answers))
+        .on_poll(attention::poll);
     app.slot(&automation::AUTOMATION).on_poll(automation::poll);
     app.command(Command::new(
         "go-to.needs-you",

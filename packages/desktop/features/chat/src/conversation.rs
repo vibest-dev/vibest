@@ -15,11 +15,11 @@ use vibest_state::chat::{Chat, Doing};
 use vibest_state::model::{HERE, environment_place};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::icons;
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
 use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, messages};
 
 use crate::line::Drawing;
 use crate::request;
@@ -77,7 +77,9 @@ pub struct Page {
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&CHATS).on_poll(poll);
+    app.slot(&CHATS)
+        .on_start(|app, _| messages::keep_off(app, docks))
+        .on_poll(poll);
 }
 
 fn page_of<'a>(app: &'a mut App, pane: &str) -> &'a mut Page {
@@ -212,11 +214,19 @@ pub fn head_key(line: &str) -> String {
     format!("chat-{line}")
 }
 
+fn dock_key(pane: &str) -> String {
+    format!("chat-dock-{pane}")
+}
+
+fn docks(app: &App) -> Vec<String> {
+    app[&STORE].shown_chats().map(dock_key).collect()
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let column = COLUMN.min(width - 2.0 * SIDE);
-    let dock_key = format!("chat-dock-{pane}");
+    let dock_key = dock_key(pane);
     // The conversation goes on under the dock, and its end stands clear of it.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
     let dock = col().key(dock_key).w(column).child(crate::dock(app, cx, pane));

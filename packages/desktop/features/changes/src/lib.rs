@@ -25,7 +25,7 @@ use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
 use vibest_ui::beside::{ListWidth, beside, list_button};
 use vibest_ui::icons;
-use vibest_ui::messages::{self, Kind, Message, failed};
+use vibest_ui::messages::{self, failed};
 use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
@@ -51,6 +51,7 @@ pub(crate) static CHANGES: Slot<Changes> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&CHANGES)
+        .on_start(|app, _| messages::keep_off(app, |_| vec![FOOT.into()]))
         .on_poll(poll)
         .layer(Layer::Menu, branches::menu)
         .layer(Layer::Menu, comments::agents);
@@ -91,11 +92,10 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 if field.text == message {
                     field.replace_text("");
                 }
-                messages::show(app, Message::new(Kind::Done, "Committed").above(FOOT), tx);
+                messages::done(app, "Committed", tx);
             }
             News::NotSent(why) => {
-                let message = Message::new(Kind::Failed, "Couldn't send the comments").text(why);
-                messages::show(app, message.above(FOOT), tx);
+                failed(app, "Couldn't send the comments", why, tx);
             }
             News::Whole(Ok(text)) => {
                 app[&CHANGES].diff.diff.attach_file_text(0, text);

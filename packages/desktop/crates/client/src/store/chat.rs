@@ -109,6 +109,12 @@ impl Store {
         self.refresh_chat(pane);
     }
 
+    /// The panes on screen that show a conversation.
+    pub fn shown_chats(&self) -> impl Iterator<Item = &str> {
+        let shown = self.chats.iter().filter(|reading| reading.hears.is_some());
+        shown.map(|reading| reading.pane.as_str())
+    }
+
     /// Follows a conversation no more: it went off the screen.
     pub fn hide_chat(&mut self, pane: &str) {
         if let Some(reading) = self.reading_mut(pane) {

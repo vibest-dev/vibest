@@ -98,7 +98,8 @@ disconnected machine stays, and takes no answer. Automation lists every automati
 paused, resumed or run at once.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
-a click goes there. On Attention it stands above the answer. A helper's news goes to the agent that started it.
+a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
+conversation, the buttons under the changes. A helper's news goes to the agent that started it.
 
 ## Settings
 
