@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- tapOn:
+    id: "connect-link"
+- inputText: ${LINK}
+- hideKeyboard
+- waitForAnimationToEnd
+- takeScreenshot: 12-pasted
+- tapOn:
+    id: "connect-go"
+- extendedWaitUntil:
+    visible: ".*shop.*"
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: 13-signed-in-again
