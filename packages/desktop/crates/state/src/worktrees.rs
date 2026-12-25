@@ -1,5 +1,7 @@
 //! worktrees.ts: the worktrees of a repository, the session that works in each, and the place the panel reads.
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -37,6 +39,12 @@ pub fn owns_worktree(directory: &str, worktree: &str) -> bool {
         || worktree
             .rsplit_once('/')
             .is_some_and(|(parent, _)| directory == if parent.is_empty() { "/" } else { parent })
+}
+
+/// The one of these folders that another is in; the innermost, as one may be in another.
+pub fn holding<'a>(folders: impl IntoIterator<Item = &'a str>, folder: &str) -> Option<&'a str> {
+    let holds = |each: &&str| Path::new(folder).starts_with(each);
+    folders.into_iter().filter(holds).max_by_key(|each| each.len())
 }
 
 /// The worktrees of `git worktree list --porcelain` whose folder is there.
