@@ -248,7 +248,7 @@ type envEntry struct {
 }
 
 func envName(key string) string {
-	return strings.ReplaceAll(lowerASCII(key), "_", "-")
+	return strings.ReplaceAll(sock.LowerASCII(key), "_", "-")
 }
 
 func unquote(value string) string {

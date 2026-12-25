@@ -21,8 +21,7 @@ import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { Project, ProjectNotFound } from "@vibest/schema/project"
-import { AmbiguousSession } from "@vibest/schema/session"
-import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
 type Access = typeof ACCESS
 
@@ -45,23 +44,6 @@ const userActor = (c: CallerIdentity): UserActor => ({
 })
 
 export const projectOf = (c: CallerIdentity) => (c.projectId === "" ? undefined : c.projectId)
-
-export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
-  Predicate.isTagged(lookup, "Success")
-    ? [lookup.success]
-    : Predicate.isTagged(lookup.failure, "AmbiguousSession")
-      ? lookup.failure.matches
-      : []
-
-export const oneRemoteMatch = <M>(
-  prefix: string,
-  local: ReadonlyArray<string>,
-  remote: ReadonlyArray<M>,
-  idOf: (match: M) => string,
-) =>
-  local.length > 0 || remote.length > 1
-    ? Effect.fail(new AmbiguousSession({ prefix, matches: [...local, ...remote.map(idOf)] }))
-    : Effect.succeed(remote[0]!)
 
 interface UserOnly {
   readonly why: string

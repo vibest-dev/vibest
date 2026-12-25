@@ -2,6 +2,7 @@ package update
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,7 +15,6 @@ const probeTimeout = 15 * time.Second
 type FindingMark string
 
 const (
-	MarkOK      FindingMark = "ok"
 	MarkProblem FindingMark = "problem"
 	MarkNote    FindingMark = "note"
 )
@@ -46,7 +46,7 @@ func FindVibestsOnPath(pathEnv string) []PathVibest {
 			continue
 		}
 		linkDir, err := canonicalize(dir)
-		if err != nil || containsReal(found, real) {
+		if err != nil || slices.ContainsFunc(found, func(entry PathVibest) bool { return entry.Real == real }) {
 			continue
 		}
 		packages, _, _ := strings.Cut(real, "/@vibest/")
@@ -58,15 +58,6 @@ func FindVibestsOnPath(pathEnv string) []PathVibest {
 func needsRoot(dir string) bool {
 	const write = 2
 	return syscall.Access(dir, write) != nil
-}
-
-func containsReal(found []PathVibest, real string) bool {
-	for _, entry := range found {
-		if entry.Real == real {
-			return true
-		}
-	}
-	return false
 }
 
 func ExtraVibestsInPath(pathEnv string) []Finding {
