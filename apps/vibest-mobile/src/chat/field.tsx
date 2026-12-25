@@ -1,5 +1,5 @@
-import { type ReactNode, useState } from "react"
-import { Pressable, StyleSheet, TextInput, View } from "react-native"
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { Pressable, StyleSheet, TextInput, type TextInputInstance, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
 import { IOS } from "../platform.ts"
@@ -8,6 +8,8 @@ import { press } from "../ui.tsx"
 import { Surface } from "./surface.tsx"
 
 const HIGHEST = 160
+
+const KEYBOARD_GIVES_WITHIN = 60
 
 function RoundButton({
   icon,
@@ -66,11 +68,32 @@ export function MessageField({
   tools?: ReactNode
 }) {
   const theme = useTheme()
+  const input = useRef<TextInputInstance>(null)
   const [height, setHeight] = useState<number>()
+  const [sending, setSending] = useState(false)
+
+  const sendNow = useEffectEvent(() => {
+    setSending(false)
+
+    if (canSend) onSend()
+  })
+
+  useEffect(() => {
+    if (!sending) return
+    const timer = setTimeout(sendNow, KEYBOARD_GIVES_WITHIN)
+
+    return () => clearTimeout(timer)
+  }, [sending])
+
+  const send = () => {
+    if (!IOS) return onSend()
+    input.current?.setSelection(value.length, value.length)
+    setSending(true)
+  }
 
   const button =
     onStop === undefined || canSend ? (
-      <RoundButton disabled={!canSend} icon={ICONS.send} label="Send" onPress={onSend} />
+      <RoundButton disabled={!canSend} icon={ICONS.send} label="Send" onPress={send} />
     ) : (
       <RoundButton icon={ICONS.stop} label="Stop" onPress={onStop} />
     )
@@ -87,6 +110,7 @@ export function MessageField({
           onContentSizeChange={({ nativeEvent }) => setHeight(IOS ? undefined : nativeEvent.contentSize.height)}
           placeholder={placeholder}
           placeholderTextColor={theme.mutedForeground}
+          ref={input}
           selectionColor={IOS ? undefined : theme.tint}
           style={[
             type.body,
