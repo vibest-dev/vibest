@@ -342,6 +342,23 @@ instead of a fresh one, and its handoff input holds only what happened since it 
 repeat the session instructions. A message waiting for the session during a handoff is delivered
 once, after the handoff input, to the new harness.
 
+## S95. Files with a message, and taking a message back
+
+`session.send` takes `files` from the person, 25 MiB together: each with its name and its content, so a photo of a phone
+needs no path on the machine that runs the agent. vibestd writes them to a folder of their own for each message,
+`<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
+`<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
+and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+
+The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
+lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
+
+A message in `waiting` with a `delivery` can be taken back: `queue` waits for the end of the turn, `steer` for the next
+step. `experimental.session.takeBack` (the user only) takes it back: the agent never sees it, its folder is deleted, and
+the answer has its text and files, to change and send again. To send it now, a client takes it back and sends it with
+`delivery: "steer"` (S85). A message that is being handed to the agent or was handed to it, or that another agent sent,
+has no `delivery` and answers `MessageNotWaiting`.
+
 ## S89. A session's transcript
 
 `experimental.session.transcript` (the user only, as `fs.*`) reads a session's conversation as its harness recorded it,
@@ -367,6 +384,7 @@ worked belongs to the turn it was read in.
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
 item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed since the last one that was delivered, with the reason in `failed`. Older pages have no
 `waiting`.

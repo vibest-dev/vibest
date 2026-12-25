@@ -7,15 +7,17 @@ import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
-import { noticeEnvelope } from "@vibest/core/session/replies"
+import { Attachments } from "@vibest/core/session/attachments"
+import { noticeEnvelope, withAttachments } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Attention } from "@vibest/schema/attention"
 import { Harness } from "@vibest/schema/harness"
+import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Stream } from "effect"
+import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -31,6 +33,17 @@ const pi: LoadedHarness = {
     decode: (lines) => lines.map(({ ref, text }) => ({ ...JSON.parse(text), id: ref })),
   },
 }
+
+const attachments = Attachments.layer.pipe(
+  Layer.provide([
+    FileSystem.layerNoop({
+      readFile: (path) =>
+        path === "/vibest/ses/files/2/shot.png" ? Effect.succeed(new Uint8Array([1, 2, 3])) : Effect.die(path),
+    }),
+    Path.layer,
+    Layer.succeed(Layout, { sessionFolder: () => "/vibest/ses" } as never),
+  ]),
+)
 
 const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
@@ -48,6 +61,7 @@ const layerWith = (harness: LoadedHarness) =>
       }),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
       Layer.mock(HarnessHost.Service, {}),
+      attachments,
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ]),
   )
@@ -212,7 +226,7 @@ describe("Transcript turns", () => {
       assert.deepStrictEqual(page.messages[0]?.parts, [
         T.notice("unsupported", "vibest cannot read pi transcripts yet"),
       ])
-      assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push" }])
+      assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push", delivery: "queue" }])
     }).pipe(Effect.provide(layerWith(unread))),
   )
 
@@ -289,6 +303,39 @@ describe("Transcript turns", () => {
       yield* deliver([next.id], second)
       say("user", 300_500, text("Go on"))
       assert.deepStrictEqual(yield* waiting, [])
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a file the person sent is named with their message, without the line that names its path", () =>
+    Effect.gen(function* () {
+      const { transcript, send, deliver } = yield* start
+      const sent = withAttachments("What is wrong here?", ["/vibest/ses/files/2/shot.png"])
+      const row = yield* send(sent)
+
+      const shown = {
+        messageId: row.id,
+        text: "What is wrong here?",
+        files: [
+          {
+            type: "file" as const,
+            mediaType: "image/png",
+            filename: "shot.png",
+            url: "",
+            providerMetadata: { vibest: { ref: "file:2/shot.png", size: 0 } },
+          },
+        ],
+      }
+
+      assert.deepStrictEqual((yield* transcript.page(S, { limit: 50 })).waiting?.at(-1), {
+        ...shown,
+        delivery: "queue",
+      })
+      yield* deliver([row.id])
+      say("user", 100_500, text(sent))
+      assert.deepStrictEqual((yield* transcript.page(S, { limit: 50 })).messages[0]!.metadata.delivered, [shown])
+
+      const { part } = yield* transcript.part(S, "file:2/shot.png")
+      assert.strictEqual(part.type === "file" && part.url, "data:image/png;base64,AQID")
     }).pipe(Effect.provide(layer)),
   )
 
