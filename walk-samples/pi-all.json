@@ -1,0 +1,985 @@
+{
+ "fixture": "crates/state/fixtures/chat.json",
+ "answers": {
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
+   "messages": [
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:19583",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215286367,
+      "executionId": 1,
+      "delivered": [
+       {
+        "messageId": 1,
+        "text": "The cart asks for the stock of each plant on its own. Ask for all of them at once."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "The cart asks for the stock of each plant on its own. Ask for all of them at once."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:19851",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215286881,
+      "executionId": 1
+     },
+     "parts": [
+      {
+       "type": "reasoning",
+       "text": "",
+       "providerMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:19851.0",
+         "size": 54
+        }
+       }
+      },
+      {
+       "type": "text",
+       "text": "I'll read the cart first."
+      },
+      {
+       "type": "dynamic-tool",
+       "toolName": "read",
+       "toolCallId": "call_1",
+       "input": {
+        "path": "/home/runner/Projects/pi/shop/src/cart.js"
+       },
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:19851.2",
+         "size": 416,
+         "title": "src/cart.js",
+         "kind": "read",
+         "startedAt": 1798215286881,
+         "endedAt": 1798215286909
+        }
+       },
+       "state": "output-available",
+       "output": null
+      },
+      {
+       "type": "dynamic-tool",
+       "toolName": "bash",
+       "toolCallId": "call_2",
+       "input": null,
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:21318.0",
+         "size": 305,
+         "title": "npm test",
+         "kind": "command",
+         "startedAt": 1798215287319,
+         "endedAt": 1798215287593
+        }
+       },
+       "state": "output-available",
+       "output": null
+      },
+      {
+       "type": "dynamic-tool",
+       "toolName": "bash",
+       "toolCallId": "call_3",
+       "input": null,
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:22519.0",
+         "size": 360,
+         "title": "npm run lint",
+         "kind": "command",
+         "startedAt": 1798215288000,
+         "endedAt": 1798215288279,
+         "exitCode": 1
+        }
+       },
+       "state": "output-error",
+       "errorText": "failed"
+      },
+      {
+       "type": "dynamic-tool",
+       "toolName": "edit",
+       "toolCallId": "call_4",
+       "input": {
+        "path": "/home/runner/Projects/pi/shop/src/cart.js"
+       },
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:23746.0",
+         "size": 905,
+         "title": "src/cart.js",
+         "kind": "edit",
+         "startedAt": 1798215288687,
+         "endedAt": 1798215288754
+        }
+       },
+       "state": "output-available",
+       "output": null
+      },
+      {
+       "type": "data-vibest-edit",
+       "data": {
+        "toolCallId": "call_4",
+        "path": "src/cart.js",
+        "added": 2,
+        "removed": 5
+       }
+      },
+      {
+       "type": "dynamic-tool",
+       "toolName": "write",
+       "toolCallId": "call_5",
+       "input": {
+        "path": "/home/runner/Projects/pi/shop/docs/cart.md"
+       },
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:26164.0",
+         "size": 299,
+         "title": "docs/cart.md",
+         "kind": "edit",
+         "startedAt": 1798215289166,
+         "endedAt": 1798215289179
+        }
+       },
+       "state": "output-available",
+       "output": null
+      },
+      {
+       "type": "data-vibest-edit",
+       "data": {
+        "toolCallId": "call_5",
+        "path": "docs/cart.md",
+        "added": 3,
+        "removed": 0
+       }
+      },
+      {
+       "type": "text",
+       "text": "The cart now asks for the stock of all plants at once:\n\n- ten plants take **0.3 seconds** instead of 3\n- all tests pass\n\n`npm run lint` does not exist in this project, so I could not check the style."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:27963",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215291916,
+      "executionId": 2,
+      "delivered": [
+       {
+        "messageId": 2,
+        "text": "Wait until the warehouse answers."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nWait until the warehouse answers."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:28252",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215292362,
+      "executionId": 2
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "I'll wait for it."
+      },
+      {
+       "type": "dynamic-tool",
+       "toolName": "bash",
+       "toolCallId": "call_6",
+       "input": null,
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:28252.1",
+         "size": 42,
+         "title": "sleep 15 && echo ready",
+         "kind": "command",
+         "startedAt": 1798215292362,
+         "endedAt": 1798215307398
+        }
+       },
+       "state": "output-available",
+       "output": null
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:29196",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215307414,
+      "executionId": 2,
+      "delivered": [
+       {
+        "messageId": 3,
+        "text": "And tell me how long it took."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nAnd tell me how long it took."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:29513",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215307860,
+      "executionId": 2
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "It took 15 seconds."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:30079",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215307905,
+      "executionId": 3,
+      "delivered": [
+       {
+        "messageId": 4,
+        "text": "Then thank the warehouse."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nThen thank the warehouse."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:30352",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215308341,
+      "executionId": 3
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Thank you, warehouse."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:30920",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215315687,
+      "executionId": 4,
+      "delivered": [
+       {
+        "messageId": 5,
+        "text": "Ask a helper to check the prices."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nAsk a helper to check the prices."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:31209",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215316095,
+      "executionId": 4
+     },
+     "parts": [
+      {
+       "type": "dynamic-tool",
+       "toolName": "bash",
+       "toolCallId": "call_22",
+       "input": null,
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:31209.0",
+         "size": 224,
+         "title": "vibest run --harness pi --title \"Check the prices\" 'Compare the prices of all plants with the price list.'",
+         "kind": "command",
+         "startedAt": 1798215316095,
+         "endedAt": 1798215316298
+        }
+       },
+       "state": "output-available",
+       "output": null
+      },
+      {
+       "type": "data-vibest-session",
+       "data": {
+        "sessionId": "ses_d5203cd49ffeU3z4B600ljlqQA",
+        "environmentId": "f29624d7-0a7b-454a-a8a2-b4c43abdc363",
+        "title": "Check the prices"
+       }
+      },
+      {
+       "type": "text",
+       "text": "A helper compares the prices. I will tell you what it finds."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:32907",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215318046,
+      "executionId": 5,
+      "delivered": [
+       {
+        "messageId": 6,
+        "text": "All four prices are the same as in the price list.",
+        "sender": {
+         "type": "session",
+         "environmentId": "f29624d7-0a7b-454a-a8a2-b4c43abdc363",
+         "sessionId": "ses_d5203cd49ffeU3z4B600ljlqQA",
+         "agent": "general",
+         "title": "Check the prices"
+        }
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from @General · Check the prices (ses_d5203cd49ffeU3z4B600ljlqQA)"
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:33507",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215318511,
+      "executionId": 5
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "The helper found no wrong price."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:34086",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215347294,
+      "executionId": 6,
+      "delivered": [
+       {
+        "messageId": 7,
+        "text": "Look at the logo."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nLook at the logo."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:34343",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215347705,
+      "executionId": 6
+     },
+     "parts": [
+      {
+       "type": "dynamic-tool",
+       "toolName": "read",
+       "toolCallId": "call_48",
+       "input": {
+        "path": "/home/runner/Projects/pi/shop/logo.png"
+       },
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:34343.0",
+         "size": 76,
+         "title": "logo.png",
+         "kind": "read",
+         "startedAt": 1798215347705,
+         "endedAt": 1798215347876
+        }
+       },
+       "state": "output-available",
+       "output": null
+      },
+      {
+       "type": "file",
+       "mediaType": "image/png",
+       "filename": "logo.png",
+       "url": "",
+       "providerMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:34343.0.file0",
+         "size": 457
+        }
+       }
+      },
+      {
+       "type": "text",
+       "text": "The logo is a green leaf."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:36510",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215350476,
+      "executionId": 7,
+      "delivered": [
+       {
+        "messageId": 8,
+        "text": "Watch the server."
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nWatch the server."
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:36767",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215350882,
+      "executionId": 7
+     },
+     "parts": [
+      {
+       "type": "dynamic-tool",
+       "toolName": "bash",
+       "toolCallId": "call_51",
+       "input": null,
+       "callProviderMetadata": {
+        "vibest": {
+         "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:36767.0",
+         "size": 38,
+         "title": "sleep 120",
+         "kind": "command",
+         "startedAt": 1798215350882,
+         "endedAt": 1798215358601
+        }
+       },
+       "state": "output-error",
+       "errorText": "failed"
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:38147",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215361506,
+      "executionId": 8
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "1git status --short"
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:38352",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215361934,
+      "executionId": 8
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Nothing happened."
+      },
+      {
+       "type": "data-vibest-notice",
+       "data": {
+        "kind": "compacted",
+        "text": "The conversation was compacted"
+       }
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:59078",
+     "role": "user",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215378927,
+      "executionId": 9,
+      "delivered": [
+       {
+        "messageId": 9,
+        "text": "What do we sell?"
+       }
+      ]
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Message from User\nWhat do we sell?"
+      }
+     ]
+    },
+    {
+     "id": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:59333",
+     "role": "assistant",
+     "metadata": {
+      "harness": "pi",
+      "time": 1798215379455,
+      "executionId": 9
+     },
+     "parts": [
+      {
+       "type": "text",
+       "text": "Four plants: Boston fern, Snake plant, Peace lily and String of pearls."
+      }
+     ]
+    }
+   ],
+   "turns": [
+    {
+     "executionId": 1,
+     "allocatedAt": 1798215282947,
+     "endedAt": 1798215290015,
+     "outcome": "completed",
+     "failure": null,
+     "files": [
+      {
+       "path": "src/cart.js",
+       "added": 2,
+       "removed": 5
+      },
+      {
+       "path": "docs/cart.md",
+       "added": 3,
+       "removed": 0
+      }
+     ],
+     "commands": {
+      "total": 2,
+      "failed": 1
+     }
+    },
+    {
+     "executionId": 2,
+     "allocatedAt": 1798215291908,
+     "endedAt": 1798215307869,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 1,
+      "failed": 0
+     }
+    },
+    {
+     "executionId": 3,
+     "allocatedAt": 1798215307902,
+     "endedAt": 1798215308350,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 0,
+      "failed": 0
+     }
+    },
+    {
+     "executionId": 4,
+     "allocatedAt": 1798215315684,
+     "endedAt": 1798215316871,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 1,
+      "failed": 0
+     }
+    },
+    {
+     "executionId": 5,
+     "allocatedAt": 1798215318042,
+     "endedAt": 1798215318538,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 0,
+      "failed": 0
+     }
+    },
+    {
+     "executionId": 6,
+     "allocatedAt": 1798215347291,
+     "endedAt": 1798215348352,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 0,
+      "failed": 0
+     }
+    },
+    {
+     "executionId": 7,
+     "allocatedAt": 1798215350472,
+     "endedAt": 1798215358619,
+     "outcome": "interrupted",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 1,
+      "failed": 1
+     }
+    },
+    {
+     "executionId": 8,
+     "allocatedAt": 1798215361502,
+     "endedAt": 1798215361945,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 0,
+      "failed": 0
+     }
+    },
+    {
+     "executionId": 9,
+     "allocatedAt": 1798215378924,
+     "endedAt": 1798215379466,
+     "outcome": "completed",
+     "failure": null,
+     "files": [],
+     "commands": {
+      "total": 0,
+      "failed": 0
+     }
+    }
+   ],
+   "waiting": [],
+   "cursor": {
+    "before": null,
+    "after": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:59078"
+   },
+   "replaced": false
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A19851.0": {
+   "part": {
+    "type": "reasoning",
+    "text": "The cart asks in a loop. I read it before I change it.",
+    "providerMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:19851.0",
+      "size": 54
+     }
+    }
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A19851.2": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "read",
+    "toolCallId": "call_1",
+    "input": {
+     "path": "/home/runner/Projects/pi/shop/src/cart.js"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:19851.2",
+      "size": 416,
+      "title": "src/cart.js",
+      "kind": "read",
+      "startedAt": 1798215286881,
+      "endedAt": 1798215286909
+     }
+    },
+    "state": "output-available",
+    "output": "import { plant } from \"./catalog.js\"\nimport { inStock } from \"./stock.js\"\n\nexport const total = (cart) => cart.reduce((sum, line) => sum + plant(line.id).cents * line.count, 0)\n\nexport const checkCart = async (cart, ask = inStock) => {\n  const missing = []\n\n  for (const line of cart) {\n    if (!(await ask(line.id))) missing.push(line.id)\n  }\n\n  return missing\n}\n"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A21318.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "bash",
+    "toolCallId": "call_2",
+    "input": {
+     "command": "npm test"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:21318.0",
+      "size": 305,
+      "title": "npm test",
+      "kind": "command",
+      "startedAt": 1798215287319,
+      "endedAt": 1798215287593
+     }
+    },
+    "state": "output-available",
+    "output": "\n> test\n> node --test\n\n✔ adds up the cart (1.066482ms)\n✔ names what is sold out (0.942099ms)\n✔ pays for what is in stock (3.441867ms)\n✔ takes no money for a sold out plant (0.295923ms)\nℹ tests 4\nℹ suites 0\nℹ pass 4\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 83.419611\n"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A22519.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "bash",
+    "toolCallId": "call_3",
+    "input": {
+     "command": "npm run lint"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:22519.0",
+      "size": 360,
+      "title": "npm run lint",
+      "kind": "command",
+      "startedAt": 1798215288000,
+      "endedAt": 1798215288279,
+      "exitCode": 1
+     }
+    },
+    "state": "output-error",
+    "errorText": "npm error Missing script: \"lint\"\nnpm error\nnpm error Did you mean this?\nnpm error   npm link # Symlink a package folder\nnpm error\nnpm error To see a list of scripts, run:\nnpm error   npm run\nnpm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-12-25T16_14_48_087Z-debug-0.log\n\n\nCommand exited with code 1"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A23746.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "edit",
+    "toolCallId": "call_4",
+    "input": {
+     "path": "/home/runner/Projects/pi/shop/src/cart.js",
+     "edits": [
+      {
+       "oldText": "  const missing = []\n\n  for (const line of cart) {\n    if (!(await ask(line.id))) missing.push(line.id)\n  }\n\n",
+       "newText": "  const stock = await Promise.all(cart.map((line) => ask(line.id)))\n  const missing = cart.filter((_, n) => !stock[n]).map((line) => line.id)\n\n"
+      }
+     ]
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:23746.0",
+      "size": 905,
+      "title": "src/cart.js",
+      "kind": "edit",
+      "startedAt": 1798215288687,
+      "endedAt": 1798215288754
+     }
+    },
+    "state": "output-available",
+    "output": "--- /home/runner/Projects/pi/shop/src/cart.js\n+++ /home/runner/Projects/pi/shop/src/cart.js\n@@ -3,12 +3,9 @@\n \n export const total = (cart) => cart.reduce((sum, line) => sum + plant(line.id).cents * line.count, 0)\n \n export const checkCart = async (cart, ask = inStock) => {\n-  const missing = []\n+  const stock = await Promise.all(cart.map((line) => ask(line.id)))\n+  const missing = cart.filter((_, n) => !stock[n]).map((line) => line.id)\n \n-  for (const line of cart) {\n-    if (!(await ask(line.id))) missing.push(line.id)\n-  }\n-\n   return missing\n }"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A26164.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "write",
+    "toolCallId": "call_5",
+    "input": {
+     "path": "/home/runner/Projects/pi/shop/docs/cart.md",
+     "content": "# Cart\n\nThe cart asks for the stock of all plants at once.\n"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:26164.0",
+      "size": 299,
+      "title": "docs/cart.md",
+      "kind": "edit",
+      "startedAt": 1798215289166,
+      "endedAt": 1798215289179
+     }
+    },
+    "state": "output-available",
+    "output": "--- /home/runner/Projects/pi/shop/docs/cart.md\n+++ /home/runner/Projects/pi/shop/docs/cart.md\n@@ -0,0 +1,3 @@\n+# Cart\n+\n+The cart asks for the stock of all plants at once."
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A28252.1": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "bash",
+    "toolCallId": "call_6",
+    "input": {
+     "command": "sleep 15 && echo ready"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:28252.1",
+      "size": 42,
+      "title": "sleep 15 && echo ready",
+      "kind": "command",
+      "startedAt": 1798215292362,
+      "endedAt": 1798215307398
+     }
+    },
+    "state": "output-available",
+    "output": "ready\n"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A31209.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "bash",
+    "toolCallId": "call_22",
+    "input": {
+     "command": "vibest run --harness pi --title \"Check the prices\" 'Compare the prices of all plants with the price list.'"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:31209.0",
+      "size": 224,
+      "title": "vibest run --harness pi --title \"Check the prices\" 'Compare the prices of all plants with the price list.'",
+      "kind": "command",
+      "startedAt": 1798215316095,
+      "endedAt": 1798215316298
+     }
+    },
+    "state": "output-available",
+    "output": "{\"sessionId\":\"ses_d5203cd49ffeU3z4B600ljlqQA\",\"environmentId\":\"f29624d7-0a7b-454a-a8a2-b4c43abdc363\"}\n"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A34343.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "read",
+    "toolCallId": "call_48",
+    "input": {
+     "path": "/home/runner/Projects/pi/shop/logo.png"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:34343.0",
+      "size": 76,
+      "title": "logo.png",
+      "kind": "read",
+      "startedAt": 1798215347705,
+      "endedAt": 1798215347876
+     }
+    },
+    "state": "output-available",
+    "output": "Read image file [image/png]"
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A34343.0.file0": {
+   "part": {
+    "type": "file",
+    "mediaType": "image/png",
+    "filename": "logo.png",
+    "url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAABkElEQVR4nO3cMU4DQRBEUZ/Lh+BUXI+UUxCQWSLBIrAjwLbk7qru+sHPZ+cFE2zPHL5On9+k66BeQHoAAJAdAABkBwAA2QEAQHYAAJAdAABkBwAA2QEAQHYAAJDd0wHeP96uHV9f5B/oXinABeHe1JuxEuBRhDSYpwP8bFgFwlaUkkO4C2EDRhlAN8JUjFIAFcIkjHIANYI7RAsACAYADgiOEK0AIBgAuCC4QEgAQDAAAMEAAITC/wHTEKIBkhFsAFIRrAAcEOIB0hAsAZIQSqciJiMAEIJgD6BEAECMAEAAQvlo4nQEAMQIACxHaJmOno4AgBgBgMUIbRc0piMAIEYAQIwwHmA6AgBLEdpvSU5GWAEwGQEAMcIagKkIqwAmIgCwEEH+VsQ0hHUA0xBWAkxCWAuggngUYT2AO0IEgALiXoQoAEeEOIBuiFsIsQCdGP8hANCE8RcCAI0YHQirACpQfkMAoBkGAAMsAJYGAADZAQBAdgAAkB0AAGQHAADZAQBAdgAAkB0AAGQHAADZnQGusB/aLeg36wAAAABJRU5ErkJggg==",
+    "providerMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:34343.0.file0",
+      "size": 457
+     }
+    }
+   }
+  },
+  "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2%3A36767.0": {
+   "part": {
+    "type": "dynamic-tool",
+    "toolName": "bash",
+    "toolCallId": "call_51",
+    "input": {
+     "command": "sleep 120"
+    },
+    "callProviderMetadata": {
+     "vibest": {
+      "ref": "01a2adfb-b60a-73fd-ae79-ec39f2d8a7d2:36767.0",
+      "size": 38,
+      "title": "sleep 120",
+      "kind": "command",
+      "startedAt": 1798215350882,
+      "endedAt": 1798215358601
+     }
+    },
+    "state": "output-error",
+    "errorText": "Command aborted"
+   }
+  }
+ },
+ "events": [
+  {
+   "t": 0.1,
+   "type": "tap",
+   "key": "project-github.com/me/shop"
+  },
+  {
+   "t": 0.6,
+   "type": "tap",
+   "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+  },
+  {
+   "t": 1.1,
+   "type": "tap",
+   "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+  },
+  {
+   "t": 1.6,
+   "type": "tap",
+   "key": "toggle-panel",
+   "wait_s": 2
+  },
+  {
+   "t": 2.1,
+   "type": "tap",
+   "key": "toggle-sidebar",
+   "wait_s": 2
+  }
+ ],
+ "expect": []
+}
