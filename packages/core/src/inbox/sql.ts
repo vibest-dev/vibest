@@ -53,15 +53,15 @@ export const inboxWhere = (
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
   inboxWhere(sql, sql`m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}`)
 
-const notDelegation = (sql: SqlClient.SqlClient) =>
-  sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
+export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) => {
+  const notDelegation = sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
 
-export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) =>
-  inboxWhere(
+  return inboxWhere(
     sql,
-    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation(sql)}`,
+    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
     sql`handoff DESC, m.delivery = 'steer' DESC, m.id`,
   )
+}
 
 export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: number) =>
   inboxWhere(
@@ -74,11 +74,8 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
 export const TAKEN_BACK = "taken back"
 
 export const recallable = (sql: SqlClient.SqlClient, sessionId: string) =>
-  inboxWhere(
-    sql,
-    sql`m.recipient_session_id = ${sessionId} AND m.sender_type = 'user' AND ${notDelegation(sql)}
-      AND (m.status IN ('pending', 'failed') OR (m.status = 'delivering' AND EXISTS (SELECT 1 FROM execution e
-        WHERE e.session_id = m.recipient_session_id AND e.id = m.recipient_execution_id AND e.outcome = 'not_started')))`,
+  Effect.forEach(["pending", "failed"] as const, (status) => findSend(sql, sessionId, status)).pipe(
+    Effect.map((rows) => rows.flat().filter(({ sender }) => sender.type === "user")),
   )
 
 export const undeliveredTo = Effect.fnUntraced(function* (

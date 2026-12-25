@@ -117,11 +117,10 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
-    "a message the harness never reported still waits after another prompt was answered, and the person can take it back",
+    "a message the harness never reported still waits after another prompt was answered, and cannot be taken back: it was typed",
     Effect.gen(function* () {
       const grok = yield* idleGrok
       yield* grok.take("GONE")
-      assert.deepStrictEqual(yield* grok.recallable, [])
       yield* grok.confirmTimeout
       yield* grok.reports("typed by the person")
       yield* grok.ends("did that")
@@ -132,7 +131,7 @@ describe.concurrent("a message typed into a harness", () => {
       yield* grok.ends("did NEXT")
       assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
       assert.deepStrictEqual(yield* grok.waiting, ["GONE"])
-      assert.deepStrictEqual(yield* grok.recallable, ["GONE"])
+      assert.deepStrictEqual(yield* grok.recallable, [])
     }),
     { hooked: ["grok"] },
   )
