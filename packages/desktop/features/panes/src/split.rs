@@ -12,6 +12,7 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
+use vibest_ui::parts;
 use vibest_ui::split::{divider, movable, place, takes};
 use vibest_ui::style::{EDGE, GAP, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
@@ -93,7 +94,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
     let p = k.ext::<Palette>();
     let layout = store.splits().of(&tab.key());
     let is_split = layout.is_split();
-    let can_move = is_split && layout.zoomed().is_none();
+    let divided = is_split && layout.zoomed().is_none();
     let looked_into = peek::pane(app);
     let fade = app[&FILES].settings().pane_fade as f32;
     let mut parts = vec![];
@@ -119,7 +120,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
                 tab: tab.key(),
                 pane: Some(pane.into()),
             };
-            match can_move {
+            match divided {
                 true => movable(line, moved, app[&STORE].pane_title(&layout, pane)),
                 false => line,
             }
@@ -136,7 +137,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
         let contents = is_here.then(|| contents(app, cx, pane, size));
         let contents = el().size(size.0, size.1).children(contents).children(faded);
         let chosen = pane.to_string();
-        let whole = col()
+        let whole = if divided { parts::pane(&p) } else { col() };
+        let whole = whole
             .absolute(x, y)
             .size(wide, tall)
             .hover_group()
@@ -157,7 +159,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
             move |app, moved: &Moved, side, tx| put(app, moved, &onto, side, tx),
         ));
     }
-    let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
+    let dividers = divided.then(|| layout.dividers()).into_iter().flatten();
     parts.extend(dividers.map(|each| {
         divider("pane-edge", each, room, |app, moved, to, along| {
             app[&STORE].arrange_panes(|layout| layout.place_divider(&moved.path, moved.after, to, along));
@@ -165,7 +167,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
     }));
     // Half of the gap between two panes stands at every side of each.
     let panes = el().key(ROOM).size(room.0, room.1).children(parts);
-    col().padding(EDGE - GAP / 2.0).child(panes)
+    let whole = col().padding(EDGE - GAP / 2.0).child(panes);
+    if divided { whole.fill(p.canvas) } else { whole }
 }
 
 /// What a drop on this side of a pane does, or in its middle. A tab goes only to a side, and beside another tab.

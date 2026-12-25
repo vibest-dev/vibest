@@ -139,7 +139,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
     let alone = tab.map(|tab| store.splits().of(&tab.key()));
     let alone = alone.filter(|layout| !layout.is_split());
     let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
-    let switch = alone.and_then(|layout| match is_beside {
+    let is_narrow = is_beside || app[&PANES].room.0 < 380.0;
+    let switch = alone.and_then(|layout| match is_narrow {
         true => small_switch(app, layout.focused(), &k),
         false => switch(app, layout.focused(), &k),
     });
