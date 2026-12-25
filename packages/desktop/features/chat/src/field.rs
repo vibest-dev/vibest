@@ -168,14 +168,9 @@ fn take_task(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
-/// The key of what stands around the words, the files and the buttons.
-pub fn frame(pane: &str) -> String {
-    format!("chat-frame-{pane}")
-}
-
 /// The key of a part of a field. The start pages have the same ones, so that the keyboard stays in the field from one
 /// project to the next.
-fn name(part: &str, pane: &str) -> String {
+pub fn name(part: &str, pane: &str) -> String {
     match is_start(pane) {
         true => format!("start-{part}"),
         false => format!("chat-{part}-{pane}"),
@@ -230,10 +225,11 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let is_new = store
         .chat(pane)
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
-    let (label, asks, rows) = match (is_start(pane), is_new) {
-        (true, _) => ("Task", "What should the agent do?", TASK_ROWS),
-        (_, true) => ("Message", "Ask, or describe a task", 1),
-        _ => ("Message", "Send a follow-up", 1),
+    let (label, asks, rows) = match request::takes_words(app, pane) {
+        Some(asks) => (asks, asks, 1),
+        None if is_start(pane) => ("Task", "What should the agent do?", TASK_ROWS),
+        None if is_new => ("Message", "Ask, or describe a task", 1),
+        None => ("Message", "Send a follow-up", 1),
     };
     let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
     let area = TextArea::new(&draft.edit)
@@ -309,7 +305,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .child(el().key("go").py(BUTTON_INSET).child(button));
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()
-        .key(frame(pane))
+        .key(name("frame", pane))
         .w_full()
         .px(BUTTON_INSET)
         .radius(HEIGHT / 2.0)
@@ -330,10 +326,31 @@ fn changed(app: &mut App, pane: &str) {
     }
 }
 
+/// Whether the words in the field can answer what the agent asks. A file goes only with a message.
+pub fn has_words(app: &App, pane: &str) -> bool {
+    let draft = app[&DRAFTS].by_pane.get(pane);
+    let has_words = |draft: &Draft| !draft.edit.text.trim().is_empty() && draft.files.is_empty();
+    draft.is_some_and(has_words) && request::takes_words(app, pane).is_some()
+}
+
+/// Takes them for the answer.
+pub fn take_words(app: &mut App, pane: &str) -> Option<String> {
+    has_words(app, pane).then(|| app[&DRAFTS].of(pane).take().text)
+}
+
+/// Puts the words of an answer that is changed into the field again.
+pub fn give_words(app: &mut App, pane: &str, text: String) {
+    app[&DRAFTS].of(pane).put_back(Letter { text, files: vec![] });
+}
+
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
-/// is no session to send it to.
+/// is no session to send it to. While the agent asks something, the words are the answer.
 fn send(app: &mut App, pane: &str, tx: &mut Tx) {
     if !can_go(app, pane) {
+        return;
+    }
+    if let Some(words) = take_words(app, pane) {
+        request::answer(app, pane, words, tx);
         return;
     }
     let letter = app[&DRAFTS].of(pane).take();

@@ -15,7 +15,7 @@ use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, RADIUS_SMALL}
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
 
-use crate::field::{BUTTON, DRAFTS, choose};
+use crate::field::{BUTTON, DRAFTS, choose, name};
 
 const CHIP: f32 = 32.0;
 const PICTURE: f32 = 24.0;
@@ -46,7 +46,7 @@ pub fn button(pane: &str, k: &Kit) -> El {
         .side(BUTTON)
         .on_press(press);
     let button = button.build(k).radius(BUTTON / 2.0);
-    button.key(format!("chat-add-{pane}"))
+    button.key(name("add", pane))
 }
 
 /// Takes the files that are dropped on a conversation. One from the Files page is where the agent works, so that its path
@@ -122,11 +122,7 @@ pub fn files(app: &App, pane: &str, files: &[Attached], k: &Kit, p: &Palette) ->
         .iter()
         .enumerate()
         .map(|(at, file)| chip(app, pane, at, file, k, p));
-    let row = row()
-        .w_full()
-        .flex_wrap()
-        .gap(INLINE_GAP)
-        .key(format!("chat-files-{pane}"));
+    let row = row().w_full().flex_wrap().gap(INLINE_GAP).key(name("files", pane));
     (!files.is_empty()).then(|| row.children(chips))
 }
 

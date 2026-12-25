@@ -142,7 +142,7 @@ impl Store {
         self.derive_project();
     }
 
-    /// Opens the start page of the project on screen with a task in its field: for an issue, a pull request or a branch.
+    /// Opens the start page of the project on screen with a task: for an issue, a pull request or a branch.
     pub fn open_start_with(&mut self, name: String, words: String, issue: Option<&IssueInfo>) {
         let Some((group, data)) = self.group().zip(self.project()) else {
             return;

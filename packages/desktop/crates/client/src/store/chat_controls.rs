@@ -54,9 +54,11 @@ impl Store {
         Some((chat, models.map_or(&[], Vec::as_slice)))
     }
 
-    /// How much of its context the agent in a pane uses; None as long as that is not known.
+    /// How much of its context the agent in a pane uses; None before the first message and while it is not known.
     pub fn used(&self, pane: &str) -> Option<Used> {
-        used(self.reading(pane)?.running.chat.as_ref()?)
+        let reading = self.reading(pane)?;
+        let has_begun = !reading.chat.as_ref()?.messages.is_empty();
+        used(reading.running.chat.as_ref().filter(|_| has_begun)?)
     }
 
     /// Asks the agent in a pane for another model or effort. One that is not started yet will start with it.

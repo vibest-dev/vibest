@@ -14,7 +14,7 @@ use vibest_ui::parts::card;
 use vibest_ui::style::{BODY, INLINE_GAP, MENU_ROW};
 use vibest_ui::theme::Palette;
 
-use crate::field::{DRAFTS, choose, frame};
+use crate::field::{DRAFTS, choose, name};
 
 const LIST: &str = "chat-commands";
 /// The most of the list, and of what came of a command, that shows at once.
@@ -62,7 +62,7 @@ fn listed(app: &App, pane: &str) -> Vec<Row> {
 pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     for (pane, draft) in &app[&DRAFTS].by_pane {
         let rows = listed(app, pane);
-        let Some([width, _]) = cx.layout_size(&frame(pane)).filter(|_| !rows.is_empty()) else {
+        let Some([width, _]) = cx.layout_size(&name("frame", pane)).filter(|_| !rows.is_empty()) else {
             continue;
         };
         let at = draft.at.min(rows.len() - 1);
@@ -74,7 +74,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             None => "Commands",
         };
         let [marked, chosen] = [pane.clone(), pane.clone()];
-        PopupList::new(LIST, frame(pane))
+        PopupList::new(LIST, name("frame", pane))
             .label(label)
             .offset(INLINE_GAP)
             .width(width)
