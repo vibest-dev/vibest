@@ -93,7 +93,8 @@ that leads back to the conversation.
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.
 
-Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Expand
+Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Beside a
+plain terminal it keeps the helpers of the last conversation shown in this project. Expand
 Earlier to see the project's last twenty agents that ended. Search by name across all of them, or choose Show more for
 the next twenty. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the
 earlier messages or says why it cannot read them. Sending a message resumes the same session.
