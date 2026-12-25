@@ -129,6 +129,7 @@ type Login = Parameters<typeof Web.page>[1]
 
 const signIn = (valid: string): Login => ({
   enter: (code) => Effect.succeed(code === valid ? "c00k1e" : undefined),
+  spend: () => Effect.void,
 })
 
 const serve = (
@@ -198,7 +199,7 @@ describe("the pages vibestd serves at the root", () => {
     Effect.gen(function* () {
       const spent: Array<string> = []
 
-      const login: Login = { enter: (code) => Effect.sync(() => (spent.push(code), "c")) }
+      const login: Login = { ...signIn("t1"), enter: (code) => Effect.sync(() => (spent.push(code), "c")) }
 
       const enter = { code: "t1", next: "/" }
 

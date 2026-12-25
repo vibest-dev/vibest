@@ -185,7 +185,7 @@ const navigation = (request: PageRequest) => {
 
 export const page = Effect.fn("Web.page")(function* (
   request: PageRequest,
-  devices: Pick<Devices.Interface, "enter">,
+  devices: Pick<Devices.Interface, "enter" | "spend">,
   assets: WebAssets.Interface,
 ) {
   const { path, query, door } = request
@@ -196,8 +196,15 @@ export const page = Effect.fn("Web.page")(function* (
     const next = param(query, "next")
     const opened = HttpServerResponse.redirect(nextPattern.test(next) ? next : "/", { status: 303 })
 
-    if (request.signedIn) return secured(opened)
-    const token = yield* devices.enter(param(query, "code"), browserName(request.read("user-agent")), door.via)
+    const code = param(query, "code")
+
+    if (request.signedIn) {
+      yield* devices.spend(code, door.via)
+
+      return secured(opened)
+    }
+
+    const token = yield* devices.enter(code, browserName(request.read("user-agent")), door.via)
 
     if (token === undefined)
       return secured(

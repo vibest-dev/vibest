@@ -97,6 +97,10 @@ describe("signed-in devices", () => {
           assert.deepStrictEqual(host.serving, { "443": `http://127.0.0.1:${PORT}` })
           assert.strictEqual(devices.tailnet(), "mini.tail1.ts.net")
 
+          const other = (yield* devices.add(undefined)).url
+          yield* devices.spend(codeOf(other), "tailscale")
+          assert.strictEqual((yield* Effect.flip(signIn(devices, other)))._tag, "InvalidDeviceCode")
+
           assert.strictEqual((yield* Effect.flip(signIn(devices, url, "local")))._tag, "InvalidDeviceCode")
           const phone = yield* signIn(devices, url)
           assert.deepInclude(phone, { environmentId: testIdentity.id, name: "test-host" })

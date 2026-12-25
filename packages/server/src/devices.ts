@@ -75,18 +75,23 @@ const make = Effect.gen(function* () {
     }
   })
 
-  const redeem = Effect.fnUntraced(function* (code: string, name: string, via: Device.Via | undefined) {
+  const spend = Effect.fnUntraced(function* (code: string, via: Device.Via | undefined) {
     const key = yield* hash(code)
     const found = codes.get(key)
 
     if (found === undefined || found.via !== via) return undefined
     codes.delete(key)
-    const now = yield* Clock.currentTimeMillis
 
-    if (found.expiresAt <= now) return undefined
+    return found.expiresAt > (yield* Clock.currentTimeMillis) ? found.via : undefined
+  })
+
+  const redeem = Effect.fnUntraced(function* (code: string, name: string, door: Device.Via | undefined) {
+    const via = yield* spend(code, door)
+
+    if (via === undefined) return undefined
     const token = yield* secret(32)
-    const deviceId = Device.ID.make(`dev_${yield* nextId(now)}`)
-    yield* store.insert({ deviceId, name, via: found.via, tokenHash: yield* hash(token) })
+    const deviceId = Device.ID.make(`dev_${yield* nextId(yield* Clock.currentTimeMillis)}`)
+    yield* store.insert({ deviceId, name, via, tokenHash: yield* hash(token) })
 
     return { deviceId, token }
   })
@@ -144,6 +149,10 @@ const make = Effect.gen(function* () {
       tailnet = host
 
       return yield* link(`https://${host}`, "tailscale", "/")
+    }),
+
+    spend: Effect.fn("Devices.spend")(function* (code: string, via: Device.Via) {
+      yield* spend(code, via)
     }),
 
     enter: Effect.fn("Devices.enter")(function* (code: string, name: string, via: Device.Via | undefined) {
