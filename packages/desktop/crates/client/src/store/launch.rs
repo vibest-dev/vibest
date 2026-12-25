@@ -186,8 +186,9 @@ impl Store {
         }
     }
 
-    /// Starts a session of a project, linked to an issue if one is given, and answers why it could not. Its tab shows once vibestd lists it, unless the
-    /// person went on to something else. The session starts also when nobody waits for the answer.
+    /// Starts a session of a project, linked to an issue if one is given, and answers why it could not. Its tab shows once
+    /// vibestd lists it, unless the person went on to something else. The session starts also when nobody waits for the
+    /// answer.
     pub fn launch(
         &mut self,
         project: &str,
