@@ -17,7 +17,7 @@ impl WalkGrowth for El {
     fn walk_growth(self) -> Self {
         match std::env::var_os("WALK_NO_GROWTH") {
             None => self.growth(GrowthSpec::default()),
-            Some(_) => self,
+            Some(_) => self.growth(GrowthSpec { spring: Spring::new(0.01, 0.0), ..GrowthSpec::default() }),
         }
     }
 }
