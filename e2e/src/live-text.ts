@@ -47,6 +47,7 @@ export const followingText = async (
         const said = messages.flatMap(({ role, parts }) =>
           role === "assistant" ? parts.flatMap((part) => (part.type === "text" ? [part.text] : [])) : [],
         )
+
         expect(
           said.filter((text) => texts.includes(text)).join() === texts.join(),
           `the transcript says ${JSON.stringify(said)}, not ${JSON.stringify(texts)}`,
