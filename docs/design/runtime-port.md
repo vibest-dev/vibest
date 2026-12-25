@@ -119,11 +119,6 @@ online.
 `session`, `project` and `live` from `Launcher.show`; any other key is the caller's own, and a runtime shows only the keys it knows.
 
 Unit tests use fake clients, connections or sockets instead of installed runtimes.
-The `runtimeContract` helper in `@vibest/plugin/testing` checks required members, then each optional one present. It is framework-free and fails with
-`ContractFailure` naming the member and why, so a test file or a CLI check can drive it. `attach` is
-checked as a member only, never run. The suite types into the shell `open` started, so a read proves the program ran
-rather than its own echoed command; it follows `events` from the start, so a program that ends on its own is seen
-without a `close`, and `process` on it reports `running: false`, then `not_found` once the terminal is gone.
 
 ## 4. Choosing a runtime
 

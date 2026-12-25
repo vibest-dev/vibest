@@ -173,6 +173,16 @@ export class ProjectArchiveRefused extends GuidedError<ProjectArchiveRefused>()(
   }),
 ) {}
 
+export class ProjectFolderRefused extends GuidedError<ProjectFolderRefused>()(
+  "ProjectFolderRefused",
+  { directory: Schema.String },
+  422,
+  (e) => ({
+    message: `${e.directory} cannot be a project: it holds all your other folders`,
+    action: "Go to the folder you want to work in and open that one; nothing was recorded.",
+  }),
+) {}
+
 export class ProjectNotFound extends GuidedError<
   ProjectNotFound,
   | { readonly projectId: string; readonly directory?: never }

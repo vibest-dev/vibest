@@ -35,6 +35,7 @@ import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
+import { ROOT_FIRST_INPUT } from "./system-prompt.ts"
 
 export * as SessionLaunch from "./entry.ts"
 
@@ -71,9 +72,6 @@ export const sameTerminal = (current: SessionRow | undefined, runtime: string, t
 
   return place !== undefined && place.runtime === runtime && canonicalTarget(place.target) === canonicalTarget(target)
 }
-
-const ROOT_FIRST_INPUT =
-  "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
 const firstTexts = (
   existing: SessionRow | undefined,
@@ -411,6 +409,7 @@ const make = Effect.gen(function* () {
           harness: chosen,
           agent,
           projectId: id,
+          folder: yield* launcher.plainFolder(root),
           ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
           provider: decision.provider ?? null,
           model: decision.model ?? null,
@@ -569,6 +568,7 @@ const make = Effect.gen(function* () {
             harness: chosenHarness,
             agent,
             projectId,
+            folder: yield* launcher.plainFolder(directory),
             ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
             provider: decision.provider ?? null,
             model: decision.model ?? null,
