@@ -11,7 +11,7 @@ import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AccessibilityInfo, StyleSheet, View } from "react-native"
-import { KeyboardStickyView } from "react-native-keyboard-controller"
+import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
@@ -86,6 +86,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const top = IOS ? headerHeight : 0
   const bottom = Math.max(insets.bottom, BOTTOM_GAP)
   const underKeyboard = bottom - space.sm
+  const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
+  const [page, setPage] = useState<number>()
   const { session } = agent
   const { sessionId, environmentId } = session
   const connected = !useDisconnected(environmentId)
@@ -203,7 +205,10 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   return (
     <ChatPlaceProvider value={place}>
-      <View style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}>
+      <View
+        onLayout={({ nativeEvent }) => setPage(nativeEvent.layout.height)}
+        style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}
+      >
         {body()}
         <View
           pointerEvents="none"
@@ -228,7 +233,11 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             onLayout={({ nativeEvent }) => {
               dockHeight.value = nativeEvent.layout.height
             }}
-            style={[styles.dock, { paddingBottom: bottom, backgroundColor: IOS ? "transparent" : theme.background }]}
+            style={[
+              styles.dock,
+              { paddingBottom: bottom, backgroundColor: IOS ? "transparent" : theme.background },
+              page === undefined ? null : { maxHeight: page - top - keyboard },
+            ]}
           >
             {archived ? (
               <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>

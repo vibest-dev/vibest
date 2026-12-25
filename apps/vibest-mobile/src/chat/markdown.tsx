@@ -155,7 +155,7 @@ const NARROW = 72
 
 const WIDE = 240
 
-const LETTER = 8.4
+const LETTER = 9.4
 
 const FITS = 3
 

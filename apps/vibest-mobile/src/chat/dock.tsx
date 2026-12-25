@@ -154,7 +154,7 @@ export function Dock({
 }
 
 const styles = StyleSheet.create({
-  dock: { gap: space.sm },
+  dock: { flexShrink: 1, gap: space.sm },
   stale: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
   words: { flex: 1 },
   says: {
