@@ -26,6 +26,7 @@ use vibest_ui::theme::Palette;
 use crate::diff::Shown;
 use crate::{CHANGES, with_page};
 
+const EDITOR: &str = "comment-editor";
 const WORDS: &str = "comment-words";
 const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
@@ -82,6 +83,7 @@ fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
         end: line_of(range.end),
     };
     with_page(app, |page, _| page.write_on(lines));
+    tx.scroll_into_view(EDITOR);
     tx.focus_when_shown(WORDS, false);
 }
 
@@ -205,7 +207,7 @@ fn editor(app: &App, comment: &Comment, k: &Kit) -> El {
     let cancel = pill("Cancel", false).on_press(|app: &mut App| with_page(app, |page, _| page.stop_writing()));
     let keep = pill("Comment", true).on_press(|app: &mut App| with_page(app, |page, _| page.keep_writing()));
     card(&p)
-        .key("comment-editor")
+        .key(EDITOR)
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .child(text(about).font(META).color(p.dim).truncate())
