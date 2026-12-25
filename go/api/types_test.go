@@ -8,7 +8,7 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func TestTypesRoundTripLikeSerde(t *testing.T) {
+func TestTypesRoundTrip(t *testing.T) {
 	cases := []struct {
 		name   string
 		target func() any
@@ -41,7 +41,7 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 	}
 	for _, c := range cases {
 		target := c.target()
-		err := decodeInto([]byte(c.input), target)
+		err := Decode([]byte(c.input), target)
 		if c.want == "" {
 			if err == nil {
 				t.Errorf("%s %s: decoded, want an error", c.name, c.input)
@@ -58,10 +58,20 @@ func TestTypesRoundTripLikeSerde(t *testing.T) {
 	}
 }
 
+func TestCloneEventSelectsTheFirstCompleteVariant(t *testing.T) {
+	var event ProjectCloneEvent
+	if err := json.Unmarshal([]byte(`{"projectId":"p","directory":"/work"}`), &event); err != nil || event.ProjectId == nil || event.ProjectId.ProjectId != "p" || event.Progress != nil {
+		t.Fatalf("%+v: %v", event, err)
+	}
+	if err := json.Unmarshal([]byte(`{"projectId":"p"}`), &event); err == nil {
+		t.Fatal("accepted an incomplete clone result")
+	}
+}
+
 func TestStoredEventFields(t *testing.T) {
 	var event StoredEvent
 	raw := `{"eventId":"evt_1","type":"project.added","createdAt":1700000000,"durable":{"aggregateId":"prj_1","seq":1,"version":1},"data":{"directory":"/tmp/repo"}}`
-	if err := decodeInto([]byte(raw), &event); err != nil {
+	if err := Decode([]byte(raw), &event); err != nil {
 		t.Fatal(err)
 	}
 	if event.EventId != "evt_1" || event.Type != "project.added" || event.CreatedAt != 1700000000 || event.Durable.AggregateId != "prj_1" || event.Durable.Seq != 1 || event.Durable.Version != 1 {
@@ -75,7 +85,7 @@ func TestStoredEventFields(t *testing.T) {
 func TestPingResultFields(t *testing.T) {
 	var ping PingResult
 	raw := `{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":true}}`
-	if err := decodeInto([]byte(raw), &ping); err != nil {
+	if err := Decode([]byte(raw), &ping); err != nil {
 		t.Fatal(err)
 	}
 	if *ping.Protocol != 22 || ping.Version != "0.0.2-dev" || *ping.Pid != 1234 || *ping.Instance != "inst_1" || !ping.Capabilities["events"] {
@@ -92,7 +102,7 @@ func TestDiscriminatedUnionsBuildFromGo(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 	var event EventSubscribeEvent
-	if err := decodeInto([]byte(`{"type":"project.removed","eventId":"evt_1","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","data":{"projectId":"prj_1"}}`), &event); err != nil || event.ProjectRemoved == nil || event.ProjectRemoved.EnvironmentID != "00000000-0000-4000-8000-000000000001" || event.ProjectRemoved.Data.ProjectId != "prj_1" {
+	if err := Decode([]byte(`{"type":"project.removed","eventId":"evt_1","createdAt":1,"environmentId":"00000000-0000-4000-8000-000000000001","data":{"projectId":"prj_1"}}`), &event); err != nil || event.ProjectRemoved == nil || event.ProjectRemoved.EnvironmentID != "00000000-0000-4000-8000-000000000001" || event.ProjectRemoved.Data.ProjectId != "prj_1" {
 		t.Fatalf("decoded %+v, %v", event, err)
 	}
 }
@@ -139,7 +149,7 @@ func TestPublicDurableFactsLeaveOutRoutingAndTarget(t *testing.T) {
 	decode := func(raw string) EventSubscribeEvent {
 		t.Helper()
 		var event EventSubscribeEvent
-		if err := decodeInto([]byte(raw), &event); err != nil {
+		if err := Decode([]byte(raw), &event); err != nil {
 			t.Fatal(err)
 		}
 		return event

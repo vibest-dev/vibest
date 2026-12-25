@@ -169,6 +169,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let status = match store.starting() {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
+        None if chosen.is_none() && !view.harnesses.is_empty() => {
+            let programs = view.harnesses.iter().map(|h| harness_label(&h.id)).collect::<Vec<_>>();
+            Some(format!(
+                "Install one of these programs and sign in to it: {}.",
+                programs.join(", ")
+            ))
+        }
         None => None,
     };
     let (says, tone) = match start.note.clone().or(failed) {
@@ -262,7 +269,7 @@ fn picker(app: &App, of: MenuOf, name: &str, label: &str, button: Button, k: &Ki
 }
 
 fn harness_picker(app: &App, chosen: Option<&str>, k: &Kit) -> El {
-    let name = chosen.map_or("No harness", harness_label);
+    let name = chosen.map_or("Choose a program", harness_label);
     let button = Button::new(name);
     let button = match chosen {
         Some(harness) => button.leading(apps::tile(row_of(harness), CHROME_ICON, None, k)),

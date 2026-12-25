@@ -60,6 +60,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_project::Agents {
             look: vibest_feature_panes::look,
             menu: vibest_feature_panes::open_agent_menu,
+            show_ask: vibest_feature_hub::show_ask,
         },
     );
     app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);

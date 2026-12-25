@@ -10,6 +10,7 @@ use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::split_layout::{Area, Axis, Divider, Side, SplitLayout};
+use vibest_ui::parts;
 use vibest_ui::style::{EDGE, GAP, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
@@ -101,6 +102,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let layout = store.splits().of(&tab.key());
     let is_split = layout.is_split();
+    let divided = is_split && layout.zoomed().is_none();
+    let room = if divided { room.fill(p.canvas) } else { room };
     let dragged = app[&PANES].dragged.as_ref();
     let looked_into = peek::pane(app);
     let fade = app[&FILES].settings().pane_fade as f32;
@@ -134,7 +137,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let contents = is_here.then(|| contents(app, cx, pane, size));
         let contents = el().size(size.0, size.1).children(contents).children(faded);
         let chosen = pane.to_string();
-        let whole = col()
+        let whole = if divided { parts::pane(&p) } else { col() };
+        let whole = whole
             .key(format!("pane-{pane}"))
             .absolute(x, y)
             .size(wide, tall)
@@ -146,8 +150,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             });
         parts.push(whole.children(head).child(contents));
     }
-    let can_move = is_split && layout.zoomed().is_none();
-    let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
+    let dividers = divided.then(|| layout.dividers()).into_iter().flatten();
     parts.extend(dividers.map(|each| divider(each, (width, height))));
     let to = dragged.and_then(|dragged| {
         let (to, side) = dragged.to.as_ref()?;

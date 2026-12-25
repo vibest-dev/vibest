@@ -19,8 +19,8 @@ use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
 use vibest_state::watch::{
-    List, News, RECONNECTING, Reads, apply_event, empty_state, environment_of, news_of, projects_read, read_ended,
-    sessions_read, with_inventory,
+    List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
+    read_ended, sessions_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
@@ -172,6 +172,10 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                 }
                 sessions_read(state, &at, &sessions, &statuses);
             })
+        }
+        List::Earlier => {
+            let sessions = client.session_history(to).await?;
+            Box::new(move |s: &mut Snapshot| earlier_read(&mut s.state, &at, &sessions))
         }
         List::Harnesses => {
             let harnesses = client.harness_list(to).await?.data;
@@ -385,7 +389,10 @@ impl Live {
                             }
                         }
                     }
-                    List::Sessions => self.read_joining(&environment_id, 0, tasks),
+                    List::Sessions => {
+                        self.read_joining(&environment_id, 0, tasks);
+                        self.start(&environment_id, List::Earlier, tasks);
+                    }
                     _ => {}
                 }
                 true

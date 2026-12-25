@@ -4,8 +4,6 @@ import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/clie
 import { App } from "@vibest/core/app"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { livenessOf, Processes } from "@vibest/core/runtime/processes"
-import { SessionStore } from "@vibest/core/session/store"
-import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
 import { readServerInfo } from "@vibest/server/serve"
@@ -55,14 +53,6 @@ export const authed = <C extends object>(client: C, headers: Record<string, stri
 
   return wrapped
 }
-
-export const savedSession = (sessionId: string) =>
-  Effect.gen(function* () {
-    const sessionStore = yield* SessionStore.Service
-    const row = yield* sessionStore.getSession(SessionId.make(sessionId))
-
-    return row?.process?.harnessSessionId ?? null
-  })
 
 const STDIN_FROM_FILE = 'f=$1; shift; exec "$@" <"$f"'
 

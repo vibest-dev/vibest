@@ -8,8 +8,6 @@ import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
 
 import type { McpClient } from "./client.ts"
 
-export const decodeConfigFile = Schema.decodeUnknownOption(McpSchema.ConfigFile)
-
 const PreviousServer = Schema.Struct({
   cwd: Schema.optional(Schema.String),
   timeout: Schema.optional(

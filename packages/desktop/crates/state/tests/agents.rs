@@ -44,6 +44,7 @@ fn group(key: &str, tops: &[u8], helpers: &[(u8, u8)]) -> ProjectGroup {
         name: key.into(),
         machine: None,
         members: vec![],
+        earlier: vec![],
         sessions: tops.iter().cloned().chain(helpers).collect(),
         tops,
     }

@@ -29,7 +29,7 @@ const embeddedPluginDir = () => {
     Layer.provide(memoryBus),
     Layer.provideMerge(harnessesLayer([plain])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/root/vibest"))),
-    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: embedded, skills: "/root/skills" }))),
+    Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: embedded }))),
     Layer.provideMerge(Layer.mergeAll(noProcess, pathsLayer(new Map([[`${embedded}/plain`, 0]])), Path.layer)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ PATH: "/bin" }))),
   )

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -51,7 +52,7 @@ func PruneVersions(versionsDir string, keep []string, processes string) []string
 			if !strings.HasPrefix(name, ".download.") || !downloadAbandoned(name, pids) {
 				continue
 			}
-		} else if contains(keep, name) || strings.Contains(processes, joinPath(versionsDir, name)+"/") || strings.Contains(processes, joinPath(resolved, name)+"/") {
+		} else if slices.Contains(keep, name) || strings.Contains(processes, joinPath(versionsDir, name)+"/") || strings.Contains(processes, joinPath(resolved, name)+"/") {
 			continue
 		}
 		if os.RemoveAll(joinPath(versionsDir, name)) == nil {
@@ -67,13 +68,4 @@ func downloadAbandoned(name string, running map[string]bool) bool {
 		return false
 	}
 	return !running[pid]
-}
-
-func contains(list []string, value string) bool {
-	for _, item := range list {
-		if item == value {
-			return true
-		}
-	}
-	return false
 }
