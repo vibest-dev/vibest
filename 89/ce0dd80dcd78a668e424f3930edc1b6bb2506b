@@ -1,0 +1,26 @@
+.github/workflows/agents-day.yml
+  s_27c3506cdfedbf::t_7efbd44a928173 1-28
+walk/agents-day.ts
+  s_27c3506cdfedbf::t_2992cae468912a 1-372
+  s_27c3506cdfedbf::t_993f0dbae0f90e 373-673
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "89ce0dd80dcd78a668e424f3930edc1b6bb2506b",
+  "prompts": {},
+  "sessions": {
+    "s_27c3506cdfedbf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dabe9fbb-ee8d-4a19-8eed-05a501bc79a3",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2992cae468912a": 2,
+    "t_7efbd44a928173": 2
+  }
+}
