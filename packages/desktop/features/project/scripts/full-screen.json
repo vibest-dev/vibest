@@ -16,6 +16,7 @@
     "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-chat\")",
     "any(.elements[]; .key == \"page-Agents\")",
-    "all(.elements[]; .key != \"panel\")"
+    "all(.elements[]; .key != \"panel\")",
+    "[.elements[] | select(.key == \"tab-chat\" or .key == \"tab-agents\" or .key == \"tab-issues\") | .rect[2]] == [140, 140, 140]"
   ]
 }

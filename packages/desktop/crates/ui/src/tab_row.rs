@@ -14,12 +14,24 @@ use crate::style::TAB_HEIGHT;
 /// The widest a tab gets, enough for a title of a few words.
 const WIDEST: f32 = 240.0;
 
-/// How wide each of these tabs is. They share the room of the row; when there are more than fit at about their `usual` width,
-/// as many as do share it, so that the others are out of sight whole.
-pub fn tab_width(room: f32, tabs: usize, usual: f32) -> f32 {
+/// How many of these tabs show: as many as fit at about their `usual` width.
+fn showing(room: f32, tabs: usize, usual: f32) -> f32 {
     let fit = ((room + PANEL_TAB_GAP) / (usual + PANEL_TAB_GAP)).round();
-    let share = (room + PANEL_TAB_GAP) / fit.min(tabs as f32).max(1.0) - PANEL_TAB_GAP;
+    fit.min(tabs as f32).max(1.0)
+}
+
+/// How wide each of these tabs is. Those that show share the room, so that the others are out of sight whole.
+pub fn tab_width(room: f32, tabs: usize, usual: f32) -> f32 {
+    let share = (room + PANEL_TAB_GAP) / showing(room, tabs, usual) - PANEL_TAB_GAP;
     share.floor().clamp(TAB_HEIGHT, WIDEST)
+}
+
+/// The same for tabs that are never wider than usual: how wide each is, and their row. The rest of the room stays free,
+/// so that the others are out of sight whole here too.
+pub fn short_tabs(room: f32, tabs: usize, usual: f32) -> (f32, f32) {
+    let width = tab_width(room, tabs, usual).min(usual);
+    let row = showing(room, tabs, usual) * (width + PANEL_TAB_GAP) - PANEL_TAB_GAP;
+    (width, row)
 }
 
 /// What of a row is out of sight. Each row has a slot for it.
@@ -109,5 +121,13 @@ mod tests {
             ],
             [138.0, 133.0, 190.0]
         );
+    }
+
+    #[test]
+    fn short_tabs_leave_free_what_they_do_not_need() {
+        assert_eq!(short_tabs(424.0, 2, 140.0), (140.0, 284.0));
+        // Three of four that share the room, and two that leave some.
+        assert_eq!(short_tabs(424.0, 4, 140.0), (138.0, 422.0));
+        assert_eq!(short_tabs(340.0, 4, 140.0), (140.0, 284.0));
     }
 }
