@@ -24,6 +24,8 @@ use crate::{agents, change_panel, issues, notes, overview};
 
 const CLOSE_SLOT: f32 = 16.0;
 const FADE: f32 = 12.0;
+/// A narrower tab has no room for its name.
+const NAMED: f32 = 88.0;
 const STRIP: &str = "panel-tab-strip";
 const ADD: &str = "panel-add";
 /// The tab that leads back to the conversation from full screen.
@@ -93,7 +95,10 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let (is_chat, is_full) = (mode == PanelMode::Chat, mode.is_full());
     // Until the row was drawn once its tabs are as wide as they get.
     let room = cx.layout_size(STRIP).map_or(f32::INFINITY, |[room, _]| room);
-    let size = panel_tab_size(room);
+    // The chosen tab stands clear of the fade on both sides.
+    let size = panel_tab_size((room - 2.0 * FADE).max(TAB_HEIGHT));
+    let compact = size.width < NAMED;
+    let size = PanelTabSize { compact, ..size };
     let conversation = is_full.then(|| {
         let title = store.group().map(|group| group.full_name()).unwrap_or_default();
         let name = ink(text(title.as_str()).font(BODY).truncate(), is_chat, &p);
@@ -129,6 +134,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .h(TAB_HEIGHT)
         .gap(PANEL_TAB_GAP)
         .scroll_edge_fade(FADE)
+        .scroll_margin(FADE)
         .children(mark)
         .children(conversation)
         .children(tabs);
@@ -350,7 +356,8 @@ fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show:
                 false => text(label.title.as_str()),
             };
             let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
-            // One line high: the word wraps out of sight when the name takes the room.
+            // One line high: the word wraps out of sight when the name takes the room. The name is as high as the line, so
+            // that it stands the same with and without the word.
             let words = row()
                 .grow(1.0)
                 .shrink()
@@ -360,7 +367,7 @@ fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show:
                 .center_y()
                 .gap(INLINE_GAP)
                 .clip_soft(0.0)
-                .child(ink(title.font(BODY).truncate().max_w_full(), is_on, p))
+                .child(ink(title.font(BODY.lh(HIT_BOX)).truncate().max_w_full(), is_on, p))
                 .children(preview);
             body.child(words)
                 .child(close_slot(&item, &name, label.count, label.closable, k, p))
