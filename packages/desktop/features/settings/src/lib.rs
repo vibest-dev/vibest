@@ -31,6 +31,9 @@ use crate::rows::Row;
 const PAGE_X: f32 = 16.0;
 const NAMES_WIDTH: f32 = 160.0;
 const NAMES_GAP: f32 = 2.0;
+/// With less room, as with a large zoom, the names of the pages stand over the page.
+const NARROW: f32 = 520.0;
+const ROOM: &str = "settings-room";
 /// Wider than this a control is too far from its name.
 const PAGE_MAX: f32 = 720.0;
 const GROUP_GAP: f32 = 24.0;
@@ -137,16 +140,21 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .pr(PAGE_X)
         .child(col().w_full().max_w(PAGE_MAX).gap(GROUP_GAP).children(groups))
         .scroll(ScrollSpec::default());
-    let page = col().h_full().grow(1.0).shrink().min_w(0.0).child(k.scroll_bar(page));
-    let body = row()
+    let is_narrow = cx.layout_size(ROOM).is_some_and(|[room, _]| room < NARROW);
+    let page = col().grow(1.0).shrink().min_w(0.0).min_h(0.0).child(k.scroll_bar(page));
+    let (body, page) = match is_narrow {
+        true => (col().gap(EDGE), page.w_full()),
+        false => (row().gap(GROUP_GAP), page.h_full()),
+    };
+    let body = body
+        .key(ROOM)
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .pl(PAGE_X)
         .pt(EDGE)
-        .gap(GROUP_GAP)
-        .child(names(shown, &p))
+        .child(names(shown, is_narrow, &p))
         .child(page);
     col()
         .w_full()
@@ -159,7 +167,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 }
 
 /// The names of the pages, to go to one.
-fn names(shown: usize, p: &Palette) -> El {
+fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
     let names = PAGES.iter().enumerate().map(|(at, (name, _))| {
         let is_on = at == shown;
         let tone = if is_on { p.foreground } else { p.muted };
@@ -168,7 +176,6 @@ fn names(shown: usize, p: &Palette) -> El {
             .role("tab")
             .focusable(true)
             .focus_selected(is_on)
-            .w_full()
             .h(TAB_HEIGHT)
             .px(CARD_INSET_X)
             .center_y()
@@ -177,12 +184,15 @@ fn names(shown: usize, p: &Palette) -> El {
             true => raised(row, p),
             false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
         };
+        let row = if is_narrow { row } else { row.w_full() };
         row.on_press(move |app: &mut App| app[&OPEN].page = at)
     });
-    col()
-        .role("tablist")
+    let list = match is_narrow {
+        true => row().flex_wrap(),
+        false => col().w(NAMES_WIDTH),
+    };
+    list.role("tablist")
         .label("Settings")
-        .w(NAMES_WIDTH)
         .shrink_by(0.0)
         .gap(NAMES_GAP)
         .children(names)
