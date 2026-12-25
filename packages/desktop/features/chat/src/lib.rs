@@ -9,7 +9,7 @@ mod request;
 use rune::{Cx, El, col};
 use vibest_kernel::{App, Builder};
 
-pub use field::dock;
+pub use field::{choose, dock};
 pub use request::card;
 
 pub fn register(app: &mut Builder) {

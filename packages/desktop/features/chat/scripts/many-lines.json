@@ -1,0 +1,52 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "`",
+      "ctrl": true
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "Then three things:"
+    },
+    {
+      "t": 1.9,
+      "type": "key",
+      "name": "Enter",
+      "shift": true
+    },
+    {
+      "t": 2,
+      "type": "type",
+      "text": "the release notes, with a line for each change that a person can see and nothing about the ones that only we notice, however long that makes this line"
+    },
+    {
+      "t": 2.3,
+      "type": "key",
+      "name": "Enter",
+      "shift": true
+    },
+    {
+      "t": 2.4,
+      "type": "type",
+      "text": "and the tag"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "first(.elements[] | select(.key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect) | .[3] >= 96"
+  ]
+}

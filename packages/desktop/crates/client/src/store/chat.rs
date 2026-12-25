@@ -14,7 +14,7 @@ use vibest_state::model::AgentStatus;
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::News;
 
-use super::Store;
+use super::{Event, Store};
 use crate::live::now;
 use crate::work::Job;
 
@@ -63,10 +63,13 @@ impl Store {
         terminal_of(pane).is_none()
     }
 
-    /// Shows the conversation of the session in a pane, or its terminal. The next one that is opened shows it again.
+    /// Shows the conversation of the session in a pane, or its terminal, and gives it the keyboard. It is shown again
+    /// after a restart.
     pub fn switch_chat(&mut self, pane: &str, is_chat: bool) {
         if self.has_chat(pane) {
             self.views.show(pane, is_chat);
+            self.arrange_panes(|layout| layout.focus(pane));
+            self.events.push(Event::TerminalChosen);
         }
     }
 
@@ -78,6 +81,11 @@ impl Store {
     /// A whole step that was read, by its `ref`.
     pub fn chat_part(&self, pane: &str, part: &str) -> Option<&SessionTranscriptPart> {
         self.reading(pane)?.parts.get(part)
+    }
+
+    /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
+    pub fn is_busy(&self, pane: &str) -> bool {
+        matches!(self.status_of(pane), Some(AgentStatus::Working | AgentStatus::Blocked))
     }
 
     /// What the agent in a pane does, for the line at the end of its conversation.
@@ -147,7 +155,7 @@ impl Store {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return false;
         };
-        let rests = !matches!(self.status_of(pane), Some(AgentStatus::Working | AgentStatus::Blocked));
+        let rests = !self.is_busy(pane);
         let Some(reading) = self.reading_mut(pane) else {
             return false;
         };

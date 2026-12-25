@@ -1,0 +1,45 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "answers": {
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
+      "_tag": "SessionNotFound",
+      "message": "The session has ended"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "`",
+      "ctrl": true
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "On Windows too."
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Not delivered: The session has ended\")",
+    "any(.elements[]; .key == \"chat-edit--1\")",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
+  ]
+}

@@ -7,7 +7,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Args, Builder, Command, Family};
 use vibest_state::split_layout::Side;
 
-use crate::{close, is_awaited, new_menu, split, tabs};
+use crate::{close, is_awaited, new_menu, split, tabs, typed_into};
 
 /// The tabs a key shows: Command with their number.
 const NUMBERED: usize = 9;
@@ -129,6 +129,13 @@ fn panes(app: &mut Builder) {
     for command in commands {
         app.command(command.when(has_pane));
     }
+    let chat = Command::new("pane.toggle-chat", "Switch between terminal and chat", |app, _| {
+        if let Some(pane) = session_pane(app) {
+            let is_chat = app[&STORE].is_chat(&pane);
+            app[&STORE].switch_chat(&pane, !is_chat);
+        }
+    });
+    app.command(chat.keys(&["ctrl-`"]).when(|app| session_pane(app).is_some()));
     let send_back = Command::new("pane.send-back", "Send the helper back", |app, _| {
         if let Some(helper) = shown_helper(app) {
             app[&STORE].send_back(&helper);
@@ -169,6 +176,11 @@ fn panes(app: &mut Builder) {
             Some(resize(side, name, args.number("px")? as f32))
         },
     });
+}
+
+/// The pane with the keyboard, when it shows a session.
+fn session_pane(app: &App) -> Option<String> {
+    typed_into(app).filter(|pane| !is_awaited(app) && app[&STORE].has_chat(pane))
 }
 
 /// The pane with the keyboard, when it shows an agent that a listed session started.
