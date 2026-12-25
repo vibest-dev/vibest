@@ -178,16 +178,16 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 	}
 	u.say(id + " upgraded: " + versionText(row.Before) + " → " + versionText(row.After) + moved)
 	if sessions > 0 {
-		u.say(plural(sessions, id+" session", id+" sessions") + " that " + isOrAre(sessions) + " running keep " + versionText(row.Before) + " until they end; sessions started from now on run " + versionText(row.After) + ".")
+		u.say(sessionsKeepTheirVersion(id, sessions) + "; sessions started from now on run " + versionText(row.After) + ".")
 	}
 	return row, nil
 }
 
-func isOrAre(count int) string {
+func sessionsKeepTheirVersion(id string, count int) string {
 	if count == 1 {
-		return "is"
+		return "1 " + id + " session that is running keeps the version it started with until it ends"
 	}
-	return "are"
+	return strconv.Itoa(count) + " " + id + " sessions that are running keep the version they started with until they end"
 }
 
 func upgradePath(plan api.HarnessUpgradePlan) string {
