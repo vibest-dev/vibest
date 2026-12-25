@@ -115,13 +115,9 @@ export const make = Effect.gen(function* () {
     const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
     yield* planReview.watch(
       id,
-      state !== "blocked" || terminal === undefined || planWaits === undefined
+      state !== "blocked" || open || terminal === undefined || planWaits === undefined
         ? undefined
-        : Effect.zipWith(
-            showsPlan(h, terminal, planWaits),
-            sessionStore.openExecution(id),
-            (shows, execution) => shows && execution === undefined,
-          ),
+        : showsPlan(h, terminal, planWaits),
     )
 
     const exited =
@@ -325,6 +321,17 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0)
           yield* armClaim(SessionId.make(event.data.sessionId))
+      }),
+  )
+  yield* reactor.on(
+    [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
+    (event) =>
+      Effect.gen(function* () {
+        const id = SessionId.make(event.data.sessionId)
+        const session = yield* sessionStore.getSession(id)
+
+        if (session?.status === "blocked" && harnesses.find(harnessIdOf(session))?.planWaits !== undefined)
+          yield* checkSession(id)
       }),
   )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(SessionId.make(event.data.sessionId)))
