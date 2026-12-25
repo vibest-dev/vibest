@@ -169,7 +169,9 @@ the runtime owns its connections to its product.
   `vibest.sock`. Core records matched outcomes and replies. Neither an idle terminal nor a process exit proves success.
   An interrupt ([`vibest interrupt`](../../packages/core/src/session/delivery.ts), a steered send, stop, archive) is
   confirmed only when the open execution ends through its end hook (completed, failed or interrupted) within the stop
-  wait; the terminal status is not read. Unconfirmed, the command says so and the execution is unchanged.
+  wait; the terminal status is not read. A harness that reports no stop (agy) says in its definition how its screen
+  shows one (`interrupt.stopped`); core reads the screen during the stop wait and ends the execution interrupted when it
+  does. Unconfirmed, the command says so and the execution is unchanged.
 - Every runtime supplies `events`. Core [subscribes](../../packages/core/src/runtime/registry.ts) rather than polling in
   the background. It retries a failed stream, not a cancelled subscription. Core [reconciles](../../packages/core/src/session/reconcile.ts)
   at startup and each time the runtime comes online. An unknown [agent status](#3-the-interface) does not confirm message pickup.
@@ -181,7 +183,7 @@ the runtime owns its connections to its product.
   execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
   opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
   process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no
-  `Stop` after an Esc) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
+  `Stop` after an Esc the person pressed) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
   execution is open ends that execution interrupted, with no reply, and opens a new one; an open execution not yet
   started (a message vibest typed) is started instead. A later end hook without an execution id ends only the newest. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
@@ -214,7 +216,7 @@ the runtime owns its connections to its product.
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook, or as its screen shows it (agy), within the stop wait; the terminal status is not read. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
