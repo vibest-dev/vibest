@@ -11,13 +11,13 @@ use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
-use vibest_state::focus::{FocusItem, FocusKind, waits_for_you};
+use vibest_state::focus::{FocusItem, FocusKind};
 use vibest_state::groups::ProjectMember;
 use vibest_state::model::is_disconnected;
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
+use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -51,10 +51,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         items.iter().map(card).collect()
     };
     let problem = data.problem.as_ref();
-    let headline = waits_for_you(focus.status).then(|| {
-        let headline = text(focus.headline.as_str()).font(BODY_MEDIUM).color(p.foreground);
-        headline.wrap().w_full().key("overview-headline")
-    });
     let page = col()
         .key("overview")
         .label("Overview")
@@ -65,9 +61,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let problem = text(problem.as_str()).font(META).color(p.muted);
             problem.wrap().w_full().key("overview-problem")
         }))
-        .children(headline)
-        .children(focus_section("Waiting for you", p.blocked, cards(&focus.needs_you)))
-        .children(focus_section("Ready to review", p.done, cards(&focus.to_review)))
+        .children(focus_section(
+            "overview-needs-you",
+            &focus.headline,
+            p.blocked,
+            cards(&focus.needs_you),
+        ))
+        .children(focus_section(
+            "overview-to-review",
+            "Ready to review",
+            p.done,
+            cards(&focus.to_review),
+        ))
         .child(elsewhere(focus.working.len(), data.open_issues, &p));
     scrolls(page, &k)
 }
@@ -183,10 +188,10 @@ fn focus_card(item: &FocusItem, disconnected: bool, p: &Palette) -> El {
 }
 
 /// The cards under a heading, which goes with the last one.
-fn focus_section(title: &str, tone: Color, cards: Vec<El>) -> Option<El> {
+fn focus_section(name: &str, title: &str, tone: Color, cards: Vec<El>) -> Option<El> {
     (!cards.is_empty()).then(|| {
         col()
-            .key(title)
+            .key(name)
             .w_full()
             .gap(CARD_STACK_GAP)
             .child(section_label(title, tone))
