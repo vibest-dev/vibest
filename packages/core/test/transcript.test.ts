@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { PI } from "@vibest/core/fakes/harnesses"
+import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
@@ -17,7 +18,7 @@ const noop = FileSystem.makeNoop({})
 const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
   options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
 
-const state = { conversation: "c1" as string | null, harness: "fake" }
+const state = { conversation: "c1" as string | null, harness: "fake", configDir: undefined as string | undefined }
 
 const decode: T.Decode = (lines) =>
   lines.map((line) =>
@@ -46,13 +47,18 @@ const decode: T.Decode = (lines) =>
 const definition: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("fake"),
-  transcript: { path: (s) => `${s.userHome}/t/${s.directory}/${s.harnessSessionId}.jsonl`, decode },
+  transcript: {
+    configDirEnv: "FAKE_CONFIG_DIR",
+    path: (s) => `${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`,
+    decode,
+  },
 }
 
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       FileSystem.layerNoop({
+        exists: (path) => Effect.succeed(files.has(path)),
         stream: (path, options) => {
           const text = files.get(path)
           const offset = startOf(options)
@@ -80,6 +86,9 @@ const transcript = Transcript.layer.pipe(
       }),
       Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
+      Layer.mock(HarnessHost.Service, {
+        loginEnv: (name) => Effect.succeed(name === "FAKE_CONFIG_DIR" ? state.configDir : undefined),
+      }),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
     ),
   ),
@@ -141,6 +150,23 @@ describe("Transcript", () => {
       assert.isTrue(after.replaced)
       assert.deepStrictEqual(texts(after), ["new two", "new three"])
     }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect(
+    "reads the config folder the user's login shell names, and the usual one for a session from before it was set",
+    () =>
+      Effect.gen(function* () {
+        files.clear()
+        files.set(FILE, "before\n")
+        files.set("/home/u/other//work/c2.jsonl", "after\n")
+        state.harness = "fake"
+        state.configDir = "/home/u/other"
+
+        state.conversation = "c1"
+        assert.deepStrictEqual(texts(yield* page()), ["before"])
+        state.conversation = "c2"
+        assert.deepStrictEqual(texts(yield* page()), ["after"])
+      }).pipe(Effect.ensuring(Effect.sync(() => (state.configDir = undefined))), Effect.provide(transcript)),
   )
 
   it.effect("part=<ref> answers that part's full content; an edit's path is relative to the session's directory", () =>

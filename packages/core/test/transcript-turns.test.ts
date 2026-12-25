@@ -3,6 +3,7 @@ import { databaseWithSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
@@ -42,6 +43,7 @@ const layer = Transcript.layer.pipe(
       },
     }),
     Layer.mock(Harnesses.Service, { all: [pi], find: () => pi }),
+    Layer.mock(HarnessHost.Service, {}),
     ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
   ]),
 )

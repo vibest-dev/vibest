@@ -1,6 +1,6 @@
 [
   {
-    "rule": "the card names each machine with its folder, this computer's under ~, and counts the agents that run and work",
+    "rule": "the card names each machine with its folder, this computer's under ~, and counts only the agents that work",
     "call": "projectCard",
     "input": {
       "scenario": "machines",
@@ -20,7 +20,7 @@
           "folder": "/Volumes/SSD/vibest"
         }
       ],
-      "agents": "5 agents running · 3 working",
+      "agents": "3 agents running",
       "status": "Working",
       "lastActive": 1799999940000
     }
@@ -41,7 +41,7 @@
           "folder": "/work/focus"
         }
       ],
-      "agents": "5 agents running · 2 working · 1 needs you",
+      "agents": "2 agents running · 1 needs you",
       "status": "Needs you",
       "lastActive": 1799999940000
     }

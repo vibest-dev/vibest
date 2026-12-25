@@ -38,18 +38,13 @@ const note: Record<AgentStatus, "working" | "needs you" | null> = {
 }
 
 export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
-  const running = g.sessions
-  const waiting = running.filter((s) => note[shownStatus(s)] === "needs you").length
-  const working = running.filter((s) => note[shownStatus(s)] === "working").length
+  const running = g.sessions.filter((s) => note[shownStatus(s)] === "working").length
+  const waiting = g.sessions.filter((s) => note[shownStatus(s)] === "needs you").length
 
-  const agents =
-    running.length === 0
-      ? "No agent running"
-      : [
-          plural(running.length, "agent running", "agents running"),
-          ...(working > 0 ? [`${working} working`] : []),
-          ...(waiting > 0 ? [plural(waiting, "needs you", "need you")] : []),
-        ].join(" · ")
+  const agents = [
+    running === 0 ? "No agent running" : plural(running, "agent running", "agents running"),
+    ...(waiting > 0 ? [plural(waiting, "needs you", "need you")] : []),
+  ].join(" · ")
 
   const active = g.sessions.flatMap((s) => (s.session.activeAt === null ? [] : [s.session.activeAt]))
 

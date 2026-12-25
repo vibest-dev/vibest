@@ -43,16 +43,12 @@ fn agents_text(group: &ProjectGroup) -> String {
             .filter(|s| statuses.contains(&shown_status(s)))
             .count()
     };
-    let working = count(&[AgentStatus::Working]);
     let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
-    let mut text = match group.sessions.len() {
-        0 => return "No agent running".into(),
+    let mut text = match count(&[AgentStatus::Working]) {
+        0 => "No agent running".into(),
         1 => "1 agent running".into(),
         running => format!("{running} agents running"),
     };
-    if working > 0 {
-        text += &format!(" · {working} working");
-    }
     if waiting > 0 {
         text += &format!(" · {waiting} {}", if waiting == 1 { "needs you" } else { "need you" });
     }
