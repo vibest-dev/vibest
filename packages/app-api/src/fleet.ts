@@ -2,7 +2,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import type { VibestEnvironment, WatchedState } from "@vibest/state/vibest-model"
 import { Context, Effect, Layer, ManagedRuntime, Stream } from "effect"
-import { HttpClient } from "effect/http"
+import { HttpClient, type HttpClientError } from "effect/http"
 
 import {
   type Api,
@@ -242,7 +242,7 @@ export class Fleet implements Live {
         : Effect.map(host.runtime.contextEffect, (services) => Context.get(services, ReadyHttp))
     }
 
-    const routed = HttpClient.makeWith(
+    const routed = HttpClient.makeWith<never, never, HttpClientError.HttpClientError, never>(
       (request) =>
         Effect.gen(function* () {
           const headers = yield* Target

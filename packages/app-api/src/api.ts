@@ -1,3 +1,4 @@
+import { AgentGroup } from "@vibest/protocol/groups/agent"
 import { AttentionGroup } from "@vibest/protocol/groups/attention"
 import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { EnvironmentGroup } from "@vibest/protocol/groups/environment"
@@ -16,7 +17,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Request } from "@vibest/schema/request"
-import type { Delivery, HarnessModel, Session } from "@vibest/schema/session"
+import type { AgentEntry, Delivery, HarnessModel, Session } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -30,6 +31,7 @@ import { HttpApi, HttpApiClient } from "effect/http-api"
 export const WebApi = HttpApi.make("server")
   .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AgentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(HarnessGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -190,6 +192,14 @@ export interface SendRequest extends SessionRequest {
   readonly delivery: Delivery
 }
 
+export interface LaunchRequest {
+  readonly projectId: string
+  readonly environmentId: string
+  readonly harness: string
+  readonly agent?: string
+  readonly prompt?: string
+}
+
 export interface TakeBackRequest extends SessionRequest {
   readonly messageId: number
 }
@@ -335,6 +345,30 @@ export const promiseApi = (
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.get"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
+      ),
+    roles: (environmentId: string): Promise<readonly AgentEntry[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) => client["server.agent"]["agent.list"]()).pipe(
+          Effect.map((page) => page.data),
+          on(target(environmentId)),
+        ),
+      ),
+    launch: ({ projectId, environmentId, harness, agent, prompt }: LaunchRequest): Promise<string> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.launch"]({
+            headers: {},
+            payload: {
+              harness,
+              focus: false,
+              ...(agent !== undefined && { agent }),
+              ...(prompt !== undefined && { prompt }),
+            },
+          }),
+        ).pipe(
+          Effect.map(({ sessionId }) => sessionId),
+          on(target(environmentId, projectId)),
+        ),
       ),
     sendToSession: ({ sessionId, environmentId, text, files = [], delivery }: SendRequest): Promise<void> =>
       run(
