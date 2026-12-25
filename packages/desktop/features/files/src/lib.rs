@@ -129,6 +129,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             app[&PAGE].wide = Some(wanted.clamp(TREE_LEAST, TREE_MOST));
         });
         row()
+            .key("files-beside")
             .h_full()
             .child(edge)
             .child(col().w(wide).h_full().child(tree::view(app, &k, &p)))
