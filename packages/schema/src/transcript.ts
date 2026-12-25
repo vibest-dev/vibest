@@ -184,6 +184,12 @@ export const KnownPage = Page.mapFields(
   Struct.assign({ messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))) }),
 )
 
+export const Live = Schema.Struct({
+  parts: Schema.Array(Schema.Struct({ type: Schema.Literals(["text", "reasoning"]), text: Schema.String })),
+}).annotate({ identifier: "SessionTranscriptLive" })
+
+export type Live = typeof Live.Type
+
 export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })
 
 export type PartContent = typeof PartContent.Type

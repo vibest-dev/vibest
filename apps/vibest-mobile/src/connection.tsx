@@ -6,10 +6,9 @@ import { Fleet } from "@vibest/app-api/fleet"
 import type { Computer } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
-import { AppState } from "react-native"
 
+import { useAppOpen } from "./app-open.ts"
 import { type Computers, ComputersContext } from "./computers.ts"
-import { Connect } from "./connect.tsx"
 import type { ComputerStore } from "./credentials.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { useToast } from "./toast.tsx"
@@ -38,10 +37,11 @@ function Connected({
 }: {
   computers: readonly Computer[]
   store: ComputerStore
-  onChanged: () => void
+  onChanged: () => Promise<void>
   children: ReactNode
 }) {
   const toast = useToast()
+  const open = useAppOpen()
   const demo = isDemo(computers)
 
   const { fleet, queryClient } = useMemo(() => {
@@ -54,22 +54,26 @@ function Connected({
   }, [computers])
 
   useEffect(() => {
-    const save = () => {
-      if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
-    }
-
-    const watching = AppState.addEventListener("change", (state) => {
-      if (state === "background") save()
-    })
-
     fleet.start()
 
     return () => {
-      watching.remove()
-      save()
+      if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+
       void fleet.stop()
     }
   }, [demo, fleet, queryClient])
+
+  useEffect(() => {
+    if (open) {
+      fleet.resume()
+
+      return
+    }
+
+    if (!demo) writeLastSeen(queryClient, fleet.lastSeen())
+
+    fleet.pause()
+  }, [demo, fleet, open, queryClient])
 
   const services = useMemo(() => {
     const notify: Notify = {
@@ -85,7 +89,9 @@ function Connected({
       list: demo ? DEMO_COMPUTERS : computers,
       demo,
       refresh: onChanged,
-      remove: (id) => void store.remove(id).then(onChanged),
+      remove: (id) => store.remove(id).then(onChanged),
+      showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(onChanged),
+      leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(onChanged),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
     }),
     [computers, demo, fleet, onChanged, store],
@@ -102,9 +108,9 @@ function Connected({
 
 export function Connection({ store, children }: { store: ComputerStore; children: ReactNode }) {
   const [computers, setComputers] = useState<readonly Computer[] | null>(null)
-  const refresh = useCallback(() => void store.read().then(setComputers), [store])
+  const refresh = useCallback(() => store.read().then(setComputers), [store])
 
-  useEffect(refresh, [refresh])
+  useEffect(() => void refresh(), [refresh])
 
   if (computers === null) {
     return (
@@ -113,8 +119,6 @@ export function Connection({ store, children }: { store: ComputerStore; children
       </Screen>
     )
   }
-
-  if (computers.length === 0) return <Connect onConnected={refresh} store={store} />
 
   return (
     <Connected computers={computers} onChanged={refresh} store={store}>

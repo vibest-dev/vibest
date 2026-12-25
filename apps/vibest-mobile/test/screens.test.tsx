@@ -1,19 +1,14 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
-import type { Credentials } from "@vibest/app-api/pairing"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { Connect } from "../src/connect.tsx"
-import { Connection } from "../src/connection.tsx"
-import type { CredentialStore } from "../src/credentials.ts"
 import { AgentScreen } from "../src/screens/agent.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
 import { AutomationDetail, AutomationList } from "../src/screens/automation.tsx"
 import { IssueScreen } from "../src/screens/issue.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
-import { ThemeProvider } from "../src/theme.ts"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -37,62 +32,7 @@ afterEach(async () => {
   mounted.length = 0
 })
 
-const memoryStore = (demoOnly = false) => {
-  const saved: Credentials[] = []
-
-  const store: CredentialStore = {
-    demoOnly,
-    read: async () => saved.at(-1) ?? null,
-    write: async (credentials) => {
-      saved.push(credentials)
-    },
-    clear: async () => {
-      saved.length = 0
-    },
-  }
-
-  return { saved, store }
-}
-
 describe("phone app", () => {
-  it("saves a typed server URL and token, trimmed", async () => {
-    const { saved, store } = memoryStore()
-    const user = userEvent.setup()
-
-    const connected: string[] = []
-
-    render(
-      <ThemeProvider>
-        <Connect onConnected={() => connected.push("yes")} store={store} />
-      </ThemeProvider>,
-    )
-
-    await user.type(await screen.findByLabelText("Server URL"), " http://192.168.1.20:4096/ ")
-    await user.type(screen.getByLabelText("Token"), "secret")
-    await user.click(screen.getByRole("button", { name: "Connect" }))
-
-    await waitFor(() => expect(connected).toEqual(["yes"]))
-    expect(saved).toEqual([{ url: "http://192.168.1.20:4096", token: "secret" }])
-  })
-
-  it("opens the demo without a server; the web preview offers only the demo", async () => {
-    const { saved, store } = memoryStore(true)
-
-    render(
-      <ThemeProvider>
-        <Connection store={store}>
-          <ProjectsScreen />
-        </Connection>
-      </ThemeProvider>,
-    )
-
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Try the demo" }))
-    expect(screen.queryByLabelText("Server URL")).toBeNull()
-
-    expect(await screen.findByRole("button", { name: "vibest" })).toBeTruthy()
-    expect(saved[0]?.url).toBe("demo")
-  })
-
   it("lists projects per machine in inbox order and opens one", async () => {
     const app = open()
 
@@ -154,26 +94,15 @@ describe("phone app", () => {
     expect(screen.getByText("Requests agents send you, in any project, show up here.")).toBeTruthy()
   })
 
-  it("shows the conversation, pages older messages, expands a tool and gets the reply live", async () => {
+  it("reads older messages when the person scrolls up", async () => {
     const app = open()
-    const user = userEvent.setup()
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.runner} />)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={DEMO.chats.long} />)
+    await screen.findByText(/^Round 60: measure/)
+    expect(screen.queryByText(/^Round 20: measure/)).toBeNull()
 
-    await screen.findByText("Ran the web and phone tests")
-    expect(screen.queryByText("Make the live state survive a reconnect, then run the tests.")).toBeNull()
-
-    await user.click(screen.getByRole("button", { name: "Older messages" }))
-    await screen.findByText("Make the live state survive a reconnect, then run the tests.")
-
-    await user.click(screen.getByRole("button", { name: "bash pnpm check · done" }))
-    expect(await screen.findByText(/Tasks: 214 successful/)).toBeTruthy()
-
-    await user.type(screen.getByLabelText("Message Live state"), "Open the PR")
-    await user.click(screen.getByRole("button", { name: "Send" }))
-
-    expect(await screen.findByText("Done: Open the PR", undefined, { timeout: 4000 })).toBeTruthy()
-    expect(screen.getAllByText("Open the PR")).toHaveLength(1)
+    await userEvent.setup().click(screen.getByRole("button", { name: "Scroll to the start" }))
+    await waitFor(() => expect(screen.getAllByText(/^Round \d+: measure/).length).toBeGreaterThan(8))
   })
 
   it("moves an issue to done", async () => {

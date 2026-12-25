@@ -151,10 +151,23 @@ export const waitingOf = ({ queued, sent }: Transcript): readonly Schema.InboxMe
   ]
 }
 
+export type Writing = Schema.Live["parts"]
+
+export const writingRows = (writing: Writing): readonly Row[] =>
+  writing.map(({ type, text }, n) => {
+    const id = `writing/${n}`
+    const item = type === "text" ? { type, id, text } : { type: "thought" as const, id, ref: null }
+
+    return { key: id, inside: false, line: { type: "item", item, latest: n === writing.length - 1 } }
+  })
+
+const NOTHING: Writing = []
+
 const AGAIN = 2000
 
-export const useTranscript = (sessionId: string, environmentId: string, works = false) => {
+export const useTranscript = (sessionId: string, environmentId: string, works = false, follows = false) => {
   const { api, live } = useApp()
+  const [writing, setWriting] = useState(NOTHING)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [failed, setFailed] = useState(false)
   const current = useRef<Transcript | null>(null)
@@ -221,6 +234,34 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
   }, [live, readNewer, environmentId, sessionId])
 
   useEffect(() => {
+    if (!follows) return
+    let following = new AbortController()
+
+    const write = ({ parts }: Schema.Live) => {
+      if (parts.length > 0) return setWriting(parts)
+      readNewer()
+      enqueue(async () => setWriting(NOTHING))
+    }
+
+    const follow = () => {
+      following.abort()
+      following = new AbortController()
+      void api.followWriting({ sessionId, environmentId }, write, following.signal).catch(() => undefined)
+    }
+
+    follow()
+
+    const unhear = live.hear((item) => {
+      if (item.type === "server.connected" && item.environmentId === environmentId) follow()
+    })
+
+    return () => {
+      unhear()
+      following.abort()
+    }
+  }, [api, enqueue, environmentId, follows, live, readNewer, sessionId])
+
+  useEffect(() => {
     if (!works) return
     const timer = setInterval(readNewer, AGAIN)
 
@@ -252,5 +293,5 @@ export const useTranscript = (sessionId: string, environmentId: string, works = 
 
   const unsent = useCallback((id: number) => changeSent((all) => all.filter((each) => each.id !== id)), [changeSent])
 
-  return { transcript, failed, loadOlder, readNewer, sending, sent, unsent }
+  return { transcript, writing, failed, loadOlder, readNewer, sending, sent, unsent }
 }

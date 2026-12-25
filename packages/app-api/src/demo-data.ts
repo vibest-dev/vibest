@@ -178,7 +178,7 @@ export const demoAutomations = (now: number): DemoAutomation[] => [
     automationId: DEMO.gate,
     name: "PR gate",
     projectId: DEMO.vibest,
-    actor: { type: "session", sessionId: DEMO.release },
+    actor: { type: "session", environmentId: DEMO_MACHINE, sessionId: DEMO.release },
     trigger: { type: "every", every: "5m" },
     timeZone: "Europe/Berlin",
     action: { type: "prompt", prompt: "Check the open PR and wake me only on a result" },

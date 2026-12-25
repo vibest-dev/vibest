@@ -1,7 +1,10 @@
-export interface Credentials {
-  readonly url: string
-  readonly token: string
-}
+import { DEVICE_SIGN_IN_PATH } from "@vibest/protocol/groups/device"
+import { Device } from "@vibest/schema/device"
+import { PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PROTOCOL } from "@vibest/schema/version"
+import { Schema } from "effect"
+
+import { type Problem, problemOf } from "./connection-problem.ts"
 
 export interface Computer {
   readonly id: string
@@ -11,9 +14,87 @@ export interface Computer {
   readonly deviceId: string
 }
 
-export const credentialsFromManual = (url: string, token: string): Credentials => ({
-  url: url.trim().replace(/\/$/, ""),
-  token: token.trim(),
-})
+export interface Invite {
+  readonly url: string
+  readonly host: string
+  readonly code: string
+}
 
-export const credentialsFromPairing = (_payload: string): Credentials | null => null
+const SIGN_IN_MS = 20_000
+
+const ENTER = "/auth/enter"
+
+const parsed = (text: string): URL | null => {
+  try {
+    return new URL(text.trim())
+  } catch {
+    return null
+  }
+}
+
+export const inviteOf = (text: string): Invite | null => {
+  const link = parsed(text)
+
+  if (link?.protocol === "vibest:") return inviteOf(link.searchParams.get("link") ?? "")
+  const code = link?.searchParams.get("code") ?? ""
+
+  if (link === null || link.pathname !== ENTER || code === "") return null
+
+  const reachable =
+    (link.protocol === "https:" && link.hostname.endsWith(".ts.net")) ||
+    (link.protocol === "http:" && link.hostname === "127.0.0.1")
+
+  return reachable ? { url: `${link.protocol}//${link.host}`, host: link.host, code } : null
+}
+
+export class SignInFailed extends Error {
+  constructor(readonly problem: Problem) {
+    super(problem.message)
+  }
+}
+
+const refusal = (type: Problem["type"], message: string) => new SignInFailed({ type, message })
+
+const signedIn = Schema.decodeUnknownPromise(Device.SignedIn)
+
+export const signIn = async (
+  link: string,
+  phoneName: string,
+  fetch: typeof globalThis.fetch = globalThis.fetch,
+): Promise<Computer> => {
+  const invite = inviteOf(link)
+
+  if (invite === null)
+    throw refusal(
+      "other",
+      "This is not a code of Vibest. Run vibest device add on the computer and scan what it shows.",
+    )
+  const place = { name: invite.host.split(".")[0]!, url: invite.url }
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), SIGN_IN_MS)
+
+  try {
+    const response = await fetch(`${invite.url}${DEVICE_SIGN_IN_PATH}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [PROTOCOL_HEADER]: String(PROTOCOL) },
+      body: JSON.stringify({ code: invite.code, name: phoneName.slice(0, 80) }),
+      signal: abort.signal,
+    })
+
+    if (response.status === 410)
+      throw refusal("code", "This code was used or is too old. Run vibest device add on the computer for a new one.")
+
+    if (!response.ok) throw new SignInFailed(problemOf({ status: response.status }, place))
+    const { deviceId, token, environmentId, name } = await signedIn(await response.json())
+
+    return { id: environmentId, name, url: invite.url, token, deviceId }
+  } catch (error) {
+    if (error instanceof SignInFailed) throw error
+
+    const failure = error instanceof Error ? error : new Error(String(error))
+
+    throw new SignInFailed(problemOf(abort.signal.aborted ? new Error("timed out") : failure, place))
+  } finally {
+    clearTimeout(timer)
+  }
+}

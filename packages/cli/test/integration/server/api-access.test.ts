@@ -172,6 +172,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "experimental.session.transcript",
           c["server.session"]["experimental.session.transcript"]({ params: { sessionId: id }, query: {} }),
         ],
+        ["experimental.session.live", c["server.session"]["experimental.session.live"]({ params: { sessionId: id } })],
         [
           "experimental.session.requestList",
           c["server.session"]["experimental.session.requestList"]({ params: { sessionId: id } }),
@@ -196,6 +197,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           c["server.agent"]["experimental.agent.restart"]({ payload: { sessionIds: [id] } }),
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
+        ["hook.live", c["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: { parts: [] } })],
         ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],
         [
           "remote.hello",

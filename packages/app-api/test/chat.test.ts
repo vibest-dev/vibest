@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { enteredOf, fillOf, joined, mediaTypeOf, saidOf, tooLarge, withCommand } from "../src/chat.ts"
+import { enteredOf, fillOf, joined, mediaTypeOf, saidOf, tooLarge } from "../src/chat.ts"
 
 const offered = { commands: [{ name: "review", description: "" }], terminalCommands: ["login"] }
 const files = [{ name: "a.png", mediaType: "image/png", url: null, content: new Uint8Array(4) }]
@@ -17,12 +17,6 @@ describe("the field of the chat", () => {
     expect(entered("/usr/bin/env is missing")).toEqual({ type: "message" })
     expect(enteredOf({ text: "/review", files }, offered).type).toBe("refused")
     expect(enteredOf({ text: "Look", files }, offered).type).toBe("message")
-  })
-
-  it("puts a chosen command in front of the draft, and in the place of another command", () => {
-    expect(withCommand("review", "", offered)).toBe("/review ")
-    expect(withCommand("review", "the tests", offered)).toBe("/review the tests")
-    expect(withCommand("fix", "/review the tests", offered)).toBe("/fix the tests")
   })
 
   it("says what became of a change", () => {

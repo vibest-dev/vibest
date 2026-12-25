@@ -21,6 +21,7 @@ export const STORIES = {
   unsupported: id(29),
   markdown: id(30),
   helper: id(31),
+  writing: id(32),
 }
 
 const MODELS = new Map<string, readonly HarnessModel[]>([
@@ -159,6 +160,13 @@ alter table orders add column imported_from text;
 
 > The import can run twice: an order that is already there is left alone.`
 
+const SLOW_PAGE = `The page asks the database **62 times**, once for every picture and once for every size. That is 1.8 of the 2.1 seconds.
+
+What I would change:
+
+1. Read all pictures of a product with one question
+2. Keep the sizes with the picture, so that nothing`
+
 const TERMINAL = `  Grok Build 0.9.4
 
   An update is ready: 0.9.4 → 0.10.1
@@ -248,7 +256,7 @@ const session = (
 export const storyOf = (
   info: Mutable<SessionInfo>,
   status: AgentStatus,
-  others: Partial<Pick<Story, "waiting" | "requests" | "screen" | "chat">> = {},
+  others: Partial<Pick<Story, "waiting" | "requests" | "screen" | "writing" | "chat">> = {},
 ): Story => ({
   info,
   status,
@@ -257,6 +265,7 @@ export const storyOf = (
   waiting: [],
   requests: [],
   screen: "",
+  writing: [],
   chat: chatOf(info.harness),
   ...others,
 })
@@ -630,5 +639,17 @@ export const tellStories = (
     ],
   )
 
-  return [retry, permission, questions, plan, terminal, failed, markdown, long, empty, unsupported, helper]
+  const writing = storyOf(
+    session(STORIES.writing, "Explain the slow page", "pi", { ...place, activeAt: ago(0) }),
+    "working",
+    { writing: [{ type: "text", text: SLOW_PAGE }] },
+  )
+
+  tellTurn(writing, { startedAt: now - 23_000, said: [said(1, "Why is the page of a product so slow?")], runs: true }, [
+    tell.think("Measure before guessing."),
+    tell.run("pnpm bench product", "product 2140 ms, 1804 ms of it in 62 queries", 9),
+    tell.read("src/products/page.ts", "export const page = async (id) => {"),
+  ])
+
+  return [writing, retry, permission, questions, plan, terminal, failed, markdown, long, empty, unsupported, helper]
 }

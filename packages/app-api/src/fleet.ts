@@ -2,7 +2,7 @@ import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import type { VibestEnvironment, WatchedState } from "@vibest/state/vibest-model"
 import { Context, Effect, Layer, ManagedRuntime, Stream } from "effect"
-import { HttpClient } from "effect/http"
+import { HttpClient, type HttpClientError } from "effect/http"
 
 import {
   type Api,
@@ -14,8 +14,9 @@ import {
   type SignedOut,
   Target,
 } from "./api.ts"
+import { type Problem, problemOf } from "./connection-problem.ts"
 import type { Live } from "./context.ts"
-import { CONNECTING, LiveStore, RETRY_MS, TOKEN_REFUSED } from "./live.ts"
+import { CONNECTING, LiveStore, RETRY_MS } from "./live.ts"
 import type { Computer } from "./pairing.ts"
 
 export interface FleetLink {
@@ -33,6 +34,7 @@ export type LastSeen = Readonly<Record<string, Seen>>
 export interface SeenComputer {
   readonly computer: Computer
   readonly state: WatchedState
+  readonly problem: Problem | null
 }
 
 const answers = (seen: SeenComputer): boolean => seen.state.note === ""
@@ -56,22 +58,25 @@ export const hostOf = <Seen extends SeenComputer>(fleet: readonly Seen[], enviro
   )
 }
 
-const statusOf = (note: string): Pick<VibestEnvironment, "status" | "why"> => {
-  if (note === "") return { status: "connected" }
-
-  if (note === CONNECTING) return { status: "connecting", why: note }
-
-  return note === TOKEN_REFUSED
-    ? { status: "needs_login", why: "Signed out" }
-    : { status: "unreachable", why: "Asleep" }
+const STATUS: Readonly<Partial<Record<Problem["type"], VibestEnvironment["status"]>>> = {
+  signed_out: "needs_login",
+  version: "needs_upgrade",
 }
 
-const asEnvironment = ({ computer, state }: SeenComputer): VibestEnvironment => ({
-  environmentId: computer.id,
-  name: computer.name,
+const statusOf = ({ state, problem }: SeenComputer): Pick<VibestEnvironment, "status" | "why"> => {
+  if (state.note === "") return { status: "connected" }
+
+  return problem === null
+    ? { status: "connecting", why: CONNECTING }
+    : { status: STATUS[problem.type] ?? "unreachable", why: problem.message }
+}
+
+const asEnvironment = (seen: SeenComputer): VibestEnvironment => ({
+  environmentId: seen.computer.id,
+  name: seen.computer.name,
   target: { type: "iroh" },
-  kind: state.localKind ?? undefined,
-  ...statusOf(state.note),
+  kind: seen.state.localKind ?? undefined,
+  ...statusOf(seen),
 })
 
 const environmentsOf = (fleet: readonly SeenComputer[]): readonly VibestEnvironment[] => {
@@ -89,7 +94,7 @@ const environmentsOf = (fleet: readonly SeenComputer[]): readonly VibestEnvironm
     return host.state.environments.flatMap((each) => {
       if (each.environmentId !== environmentId) return []
 
-      return [answers(host) ? each : { ...each, ...statusOf(host.state.note) }]
+      return [answers(host) ? each : { ...each, ...statusOf(host) }]
     })
   })
 }
@@ -144,7 +149,14 @@ class SignedOutRelay {
 const join = (link: FleetLink, seen: Seen | undefined, retryMs: number): Member => {
   const relay = new SignedOutRelay()
   const runtime = ManagedRuntime.make(link.layer({ expired: () => relay.live?.signedOut() }))
-  const live = new LiveStore(promiseApi(runtime), () => undefined, retryMs, TOKEN_REFUSED)
+
+  const live = new LiveStore(
+    promiseApi(runtime),
+    () => undefined,
+    retryMs,
+    undefined,
+    (failure) => problemOf(failure, link.computer),
+  )
 
   if (seen !== undefined) live.state = { ...seen.state, note: CONNECTING }
 
@@ -190,7 +202,11 @@ export class Fleet implements Live {
   }
 
   seen(): readonly (Member & SeenComputer)[] {
-    return this.members.map((member) => ({ ...member, state: member.live.getSnapshot() }))
+    return this.members.map((member) => ({
+      ...member,
+      state: member.live.getSnapshot(),
+      problem: member.live.problem,
+    }))
   }
 
   lastSeen(): LastSeen {
@@ -211,6 +227,14 @@ export class Fleet implements Live {
 
   start(): void {
     for (const { live } of this.members) void live.start()
+  }
+
+  pause(): void {
+    for (const { live } of this.members) live.pause()
+  }
+
+  resume(): void {
+    for (const { live } of this.members) live.resume()
   }
 
   async stop(): Promise<void> {
@@ -234,19 +258,16 @@ export class Fleet implements Live {
   }
 
   routedLayer(): Layer.Layer<AppServices> {
-    const httpFor = (environmentId = "") => {
-      const host = hostOf(this.seen(), environmentId)
+    const services = Effect.flatMap(Target, (headers) => {
+      const host = hostOf(this.seen(), headers[ENVIRONMENT_ID_HEADER] ?? "")
 
-      return host === undefined
-        ? Effect.never
-        : Effect.map(host.runtime.contextEffect, (services) => Context.get(services, ReadyHttp))
-    }
+      return host === undefined ? Effect.never : host.runtime.contextEffect
+    })
 
-    const routed = HttpClient.makeWith(
+    const routed = HttpClient.makeWith<never, never, HttpClientError.HttpClientError, never>(
       (request) =>
         Effect.gen(function* () {
-          const headers = yield* Target
-          const http = yield* httpFor(headers[ENVIRONMENT_ID_HEADER])
+          const http = Context.get(yield* services, ReadyHttp)
 
           return yield* http.execute(yield* request)
         }),
@@ -255,7 +276,11 @@ export class Fleet implements Live {
 
     return Layer.merge(
       readyClientLayer.pipe(Layer.provideMerge(Layer.succeed(ReadyHttp, routed))),
-      Layer.succeed(LiveEvents, { subscribe: Stream.never }),
+      Layer.succeed(LiveEvents, {
+        subscribe: Stream.never,
+        writing: (sessionId) =>
+          Stream.unwrap(Effect.map(services, (each) => Context.get(each, LiveEvents).writing(sessionId))),
+      }),
     )
   }
 }

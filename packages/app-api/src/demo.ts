@@ -2,6 +2,7 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
 import type { AgentStatus, Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { applyLists, emptyState } from "@vibest/state/watch-state"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
@@ -103,7 +104,7 @@ export const makeDemo = () => {
       environmentId: machineOf(sessionId),
       sessionId,
       status: statuses.get(sessionId) ?? "idle",
-      git: branch === undefined ? null : { type: "known", branch, pushed: true, saved: true },
+      git: branch === undefined ? null : { type: "known", branch, pushed: true, saved: true, why: "" },
     }
   }
 
@@ -333,7 +334,15 @@ export const makeDemo = () => {
           ]),
         ),
         Layer.succeed(LiveEvents, {
-          subscribe: DEMO_ASLEEP.has(computerId) ? Stream.fail(new Error("asleep")) : eventsOf(computerId),
+          subscribe: DEMO_ASLEEP.has(computerId) ? Stream.fail(new Error("timed out")) : eventsOf(computerId),
+          writing: (sessionId) =>
+            Stream.unwrap(
+              Effect.map(Queue.unbounded<Transcript.Live>(), (queue) => {
+                const stop = chat.watch(sessionId, (live) => Queue.offerUnsafe(queue, live))
+
+                return Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(stop)))
+              }),
+            ),
         }),
       )
 
