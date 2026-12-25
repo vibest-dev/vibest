@@ -42,12 +42,10 @@ jobs:
           restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
       - run: |
           bash scripts/rune.sh
-          for state in before after; do
-            if [ $state = after ]; then git -C ../.. apply perf.patch; fi
-            cargo build --locked --profile release-quick -p vibest-desktop
-            mkdir -p "$RUNNER_TEMP/$state"
-            cp target/release-quick/vibest-desktop "$RUNNER_TEMP/$state/"
-          done
+          git -C ../.. apply perf.patch
+          python3 ../../switch.py
+          cargo build --locked --profile release-quick -p vibest-desktop
+          cp target/release-quick/vibest-desktop "$RUNNER_TEMP/"
         working-directory: packages/desktop
       - run: |
           rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)

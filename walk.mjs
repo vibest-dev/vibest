@@ -75,28 +75,44 @@ const spent = () => {
   }
   return by
 }
+const window = () => {
+  const all = JSON.parse(rune("windows", "--compact"))
+  const main = JSON.stringify(all)
+  return { frame: Number(/"frame":(\d+)/.exec(main)?.[1]), revision: Number(/"revision":(\d+)/.exec(main)?.[1]) }
+}
 const measure = async (what, times, seconds) => {
   for (let i = 0; i < times; i++) {
-    const [before, began] = [spent(), Date.now()]
+    const [before, shown, began] = [spent(), window(), Date.now()]
     await sleep(seconds * 1000)
-    const [took, after] = [(Date.now() - began) / 1000, spent()]
+    const [took, after, now] = [(Date.now() - began) / 1000, spent(), window()]
     const parts = Object.entries(after).map(([name, s]) => [name, (100 * (s - (before[name] ?? 0))) / took]).sort((a, b) => b[1] - a[1])
     const without = parts.filter(([name]) => !name.startsWith("llvmpipe")).reduce((sum, [, share]) => sum + share, 0)
-    console.log("MEASURE " + what + ": " + without.toFixed(1) + " % of one core without the pixels; " + parts.slice(0, 6).map(([name, share]) => name + " " + share.toFixed(1)).join(", "))
+    console.log("MEASURE " + process.env.RUN + ", " + what + ": " + ((now.frame - shown.frame) / took).toFixed(1) + " frames and " + ((now.revision - shown.revision) / took).toFixed(1) + " builds a second, " + without.toFixed(1) + " % of one core without the pixels; " + parts.slice(0, 5).map(([name, share]) => name + " " + share.toFixed(1)).join(", "))
   }
 }
 
+console.log("  windows:", rune("windows", "--compact").slice(0, 400))
 const pane = await openTab(pi.sessionId)
 await pic("chat")
-await measure("at rest", 2, 10)
+await measure("at rest", 1, 10)
 await tap("chat-field-" + pane)
-await type("Write a long answer")
-await enter()
-await until(hasWords(/plant 3 /), 30, "the first lines")
-await measure("while it writes", 5, 12)
-await pic("writes")
-console.log("  it still wrote:", !hasWords(/plant 120 /)(nodes()))
-await until(hasWords(/plant 120 /), 150, "the last line")
-await sleep(3000)
-await pic("written")
-await measure("after it", 1, 10)
+if (process.env.RUN === "marks") {
+  await type("Wait a while")
+  await enter()
+  await until(hasWords(/Ask the warehouse|wait\.mjs/), 30, "the command")
+  await sleep(3000)
+  await measure("a command runs, nothing is written", 4, 10)
+  await pic("works")
+} else {
+  await type("Write a long answer")
+  await enter()
+  await until(hasWords(/plant 3 /), 30, "the first lines")
+  await measure("while it writes", 5, 12)
+  await pic("writes")
+  console.log("  it still wrote:", !hasWords(/plant 120 /)(nodes()))
+  await tap("chat-field-" + pane)
+  await input({ type: "key", name: "Escape" })
+  await sleep(3000)
+  await pic("stopped")
+  await measure("after it", 1, 10)
+}
