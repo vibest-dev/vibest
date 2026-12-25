@@ -22,6 +22,7 @@ import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
+import { holds } from "./spill.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -52,15 +53,15 @@ export const inboxWhere = (
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
   inboxWhere(sql, sql`m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}`)
 
-export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) => {
-  const notDelegation = sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
+const notDelegation = (sql: SqlClient.SqlClient) =>
+  sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
 
-  return inboxWhere(
+export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) =>
+  inboxWhere(
     sql,
-    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
+    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation(sql)}`,
     sql`handoff DESC, m.delivery = 'steer' DESC, m.id`,
   )
-}
 
 export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: number) =>
   inboxWhere(
@@ -73,8 +74,11 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
 export const TAKEN_BACK = "taken back"
 
 export const recallable = (sql: SqlClient.SqlClient, sessionId: string) =>
-  Effect.forEach(["pending", "failed"] as const, (status) => findSend(sql, sessionId, status)).pipe(
-    Effect.map((rows) => rows.flat().filter(({ sender }) => sender.type === "user")),
+  inboxWhere(
+    sql,
+    sql`m.recipient_session_id = ${sessionId} AND m.sender_type = 'user' AND ${notDelegation(sql)}
+      AND (m.status IN ('pending', 'failed') OR (m.status = 'delivering' AND EXISTS (SELECT 1 FROM execution e
+        WHERE e.session_id = m.recipient_session_id AND e.id = m.recipient_execution_id AND e.outcome = 'not_started')))`,
   )
 
 export const undeliveredTo = Effect.fnUntraced(function* (
@@ -89,9 +93,8 @@ export const undeliveredTo = Effect.fnUntraced(function* (
 
   const rows = yield* inboxWhere(
     sql,
-    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending' OR ${sql.in("m.id", own)}
-      OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL)
-      OR (m.status IN ('delivering', 'failed', 'dropped') AND m.id > ${lastDelivered})
+    sql`m.recipient_session_id = ${sessionId} AND (m.status IN ('pending', 'delivering') OR ${sql.in("m.id", own)}
+      OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
       OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND owner = 1))`,
   )
 
@@ -245,6 +248,29 @@ export const linkTask = (
         { sessionId, messageId: task.id, executionId: execution },
         { at },
       )
+  })
+
+export const linkLate = (
+  sql: SqlClient.SqlClient,
+  publish: Bus.Interface["publish"],
+  sessionId: string,
+  execution: number,
+  prompt: string,
+  at: number,
+) =>
+  Effect.gen(function* () {
+    const batch = yield* inboxWhere(
+      sql,
+      sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = (
+        SELECT missed.id FROM execution missed JOIN execution e ON e.session_id = missed.session_id
+          AND e.process_id = missed.process_id AND missed.id = e.id - 1
+        WHERE e.session_id = ${sessionId} AND e.id = ${execution} AND missed.outcome = 'not_started')`,
+    )
+
+    if (!holds(prompt, batch)) return
+
+    for (const { id } of batch)
+      yield* publish(SessionEvent.InboxDeliveryStarted, { sessionId, messageId: id, executionId: execution }, { at })
   })
 
 export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: string) =>

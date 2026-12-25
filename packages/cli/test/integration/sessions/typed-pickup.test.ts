@@ -19,9 +19,18 @@ const idleGrok = Effect.gen(function* () {
   yield* rt.updateAgent(id, (agent) => ({ ...agent, registerPrompt: false }))
   const who = { id, harness: "grok", process: yield* sessionStore.currentProcessId(id) }
 
+  const typed = untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
+
   return {
     held: rt.hold("send", id),
     send: (text: string) => sessions.send(id, text),
+    take: Effect.fnUntraced(function* (text: string) {
+      const held = yield* rt.hold("send", id)
+      yield* sessions.send(id, text)
+      yield* held.reached
+      yield* held.release()
+      yield* typed
+    }),
     reports: (prompt: string) =>
       integration.prompt(who, JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt })),
     ends: (reply: string) =>
@@ -29,11 +38,17 @@ const idleGrok = Effect.gen(function* () {
         who,
         JSON.stringify({ hook_event_name: "Stop", reason: "end_turn", lastAssistantMessage: reply }),
       ),
-    typed: untilVirtual(sessions.inMemory, (memory) => memory.locks === 0),
+    typed,
     confirmTimeout: Effect.andThen(TestClock.adjust("9 seconds"), sessions.check(id)),
     state: Effect.map(sessionStore.getSession(id), (session) => executionStateOf(session!)),
     reply: replyOf(id),
+    handed: Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      return (yield* inboxStore.handedIn(id, session!.lastExecution!.id)).map(({ text, status }) => [text, status])
+    }),
     waiting: Effect.map(inboxStore.undeliveredTo(id), (rows) => rows.map(({ text }) => text)),
+    recallable: Effect.map(inboxStore.recallable(id), (rows) => rows.map(({ text }) => text)),
   }
 })
 
@@ -62,32 +77,46 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
-    "a report that comes after the confirm timeout still gets its reply, and holds neither the next message nor its own place among the waiting ones",
+    "a report that comes after the confirm timeout takes its message along: it is delivered into the turn that answers it, and the next message arrives",
     Effect.gen(function* () {
       const grok = yield* idleGrok
 
-      const take = (text: string) =>
-        Effect.gen(function* () {
-          const held = yield* grok.held
-          yield* grok.send(text)
-          yield* held.reached
-          yield* held.release()
-          yield* grok.typed
-        })
-
-      yield* take("SLOW")
+      yield* grok.take("SLOW")
       yield* grok.confirmTimeout
       assert.strictEqual(yield* grok.state, "not_started")
+      assert.deepStrictEqual(yield* grok.waiting, ["SLOW"])
       yield* grok.reports("SLOW")
       yield* grok.ends("did SLOW")
-      assert.strictEqual(yield* grok.state, "completed")
       assert.strictEqual(yield* grok.reply, "did SLOW")
+      assert.deepStrictEqual(yield* grok.handed, [["SLOW", "delivered"]])
+      assert.deepStrictEqual(yield* grok.waiting, [])
 
-      yield* take("NEXT")
+      yield* grok.take("NEXT")
       yield* grok.reports("NEXT")
       yield* grok.ends("did NEXT")
       assert.strictEqual(yield* grok.reply, "did NEXT")
       assert.deepStrictEqual(yield* grok.waiting, [])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
+    "a message the harness never reported still waits after another prompt was answered, and the person can take it back",
+    Effect.gen(function* () {
+      const grok = yield* idleGrok
+      yield* grok.take("GONE")
+      assert.deepStrictEqual(yield* grok.recallable, [])
+      yield* grok.confirmTimeout
+      yield* grok.reports("typed by the person")
+      yield* grok.ends("did that")
+      assert.strictEqual(yield* grok.reply, "did that")
+
+      yield* grok.take("NEXT")
+      yield* grok.reports("NEXT")
+      yield* grok.ends("did NEXT")
+      assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
+      assert.deepStrictEqual(yield* grok.waiting, ["GONE"])
+      assert.deepStrictEqual(yield* grok.recallable, ["GONE"])
     }),
     { hooked: ["grok"] },
   )

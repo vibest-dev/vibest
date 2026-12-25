@@ -189,7 +189,8 @@ the runtime owns its connections to its product.
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
   a report without an execution id could belong to an earlier unresolved execution of the same process; one that never
   started is none once the harness has reported a later one. A prompt hook that arrives while vibest still types a message
-  is that message's when it has no text or holds the message's; any other is left out. The confirm time of a message does
+  is that message's when it has no text or holds the message's; any other is left out. One that arrives after the confirm
+  time takes the message along into the execution it opens when it holds the message's text. The confirm time of a message does
   not run while the terminal reports `blocked`: the harness shows a dialog, such as the pages of its first start.
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
   place that joins a definition's arguments and a message: always `[binary, ...launchArgs, ...promptArgs, message]`,
