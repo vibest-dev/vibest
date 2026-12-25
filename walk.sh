@@ -1,5 +1,12 @@
 set -uo pipefail
 mkdir -p walk-out
+tools="$HOME/.cache/vibest-e2e-tools-newer"; bin="$HOME/.local/bin"; mkdir -p "$tools"
+npm install --prefix "$tools" --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 @opencode/cli@2.5.1 @anthropic-ai/claude-code-linux-x64@2.1.358 || exit 1
+chmod +x "$tools/node_modules/@anthropic-ai/claude-code-linux-x64/claude"
+curl -fsSL https://x.ai/cli/unified/agent-host-2.0.25-linux-x86_64.gz | gzip -dc > "$tools/grok" && chmod +x "$tools/grok" || exit 1
+ln -sf "$tools/node_modules/.bin/pi" "$bin/pi"; ln -sf "$tools/node_modules/.bin/opencode" "$bin/opencode"
+ln -sf "$tools/node_modules/@anthropic-ai/claude-code-linux-x64/claude" "$bin/claude"; ln -sf "$tools/grok" "$bin/grok"
+for b in hc pi claude opencode grok; do printf '%s: ' "$b"; "$b" --version 2>&1 | head -1; done | tee walk-out/versions.txt
 pnpm --filter @vibest/protocol contract > walk-out/contract.log 2>&1; echo "contract $?" | tee walk-out/summary.txt
 cp packages/protocol/openapi.json walk-out/openapi.json
 mkdir -p walk-out/go && cp -R go/api go/cli walk-out/go/
