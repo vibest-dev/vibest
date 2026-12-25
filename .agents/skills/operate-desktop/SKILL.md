@@ -53,7 +53,7 @@ Then act, and take a picture of every step you report. Open the picture and look
 something is cut off, covered, too pale or in the wrong place.
 
 ```sh
-on 'rune inspect input --socket $S --compact '"'"'[{"type":"tap","key":"hide-sidebar"}]'"'"'; rune inspect wait --socket $S --idle'
+on 'rune inspect input --socket $S --compact '"'"'[{"type":"tap","key":"toggle-sidebar"}]'"'"'; rune inspect wait --socket $S --idle'
 pic 01-sidebar-hidden
 ```
 
