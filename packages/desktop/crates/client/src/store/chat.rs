@@ -176,6 +176,7 @@ impl Store {
                 text,
                 actor: None,
                 delivery: None,
+                files: None,
                 request_id: None,
             };
             client.session_send(&target, &session_id, &input).await

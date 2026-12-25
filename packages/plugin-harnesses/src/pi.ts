@@ -2,6 +2,7 @@ import { Harness } from "@vibest/plugin/builtin"
 import { Schema } from "effect"
 
 import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
+import { piRequest } from "./pi-request.ts"
 
 const piState = findMessage(
   Schema.Struct({
@@ -83,4 +84,6 @@ export const pi: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
+  request: piRequest,
+  changes: "session",
 }

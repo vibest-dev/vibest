@@ -118,6 +118,8 @@ impl Sent {
             message_id: self.id,
             text: self.text.clone(),
             sender: None,
+            files: vec![],
+            delivery: None,
             failed: match &self.way {
                 Way::Failed(why) => Some(why.clone()),
                 _ => None,
