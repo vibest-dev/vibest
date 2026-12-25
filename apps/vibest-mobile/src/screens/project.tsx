@@ -90,10 +90,7 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
   const rows = useMemo(() => treeOf(group), [group])
   const [some, more] = useSome(rows, FEW)
 
-  const ended = useEnded(
-    group.members.map(({ environmentId, project }) => ({ environmentId, projectId: project.project.projectId })),
-  )
-
+  const ended = useEnded([group])
   const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
   const several = group.members.length > 1
 
@@ -111,19 +108,21 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
 
   return (
     <>
-      <Section inset={MARK_ROW_INSET}>
-        {some.map(({ session, depth }) => {
-          const line = {
-            session,
-            text: textOf(session),
-            place: whereOf(state, session) ?? group.label,
-            helpers: 0,
-          }
+      {rows.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET}>
+          {some.map(({ session, depth }) => {
+            const line = {
+              session,
+              text: textOf(session),
+              place: whereOf(state, session) ?? group.label,
+              helpers: 0,
+            }
 
-          return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
-        })}
-        {more}
-      </Section>
+            return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
+          })}
+          {more}
+        </Section>
+      )}
       {ended.lines.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
           {earlier.map((line) => (
