@@ -184,7 +184,7 @@ fn first_bar(app: &App, cx: &mut Cx<App>) -> El {
         return bar();
     }
     let bar = match store.snapshot().problem {
-        None => bar().pl(beside_lights(app, cx)),
+        None => bar().pl(beside_lights(cx)),
         Some(_) => bar(),
     };
     let show = icon_button(&icons::PANEL_LEFT_OPEN, "Show sidebar", false).on_press(|app: &mut App, tx: &mut Tx| {
