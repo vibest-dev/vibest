@@ -86,7 +86,7 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
         .unwrap_or_default();
     app[&STORE].open_item(item, keep);
     if tx.by_keys() {
-        tx.focus_when_shown(page::section_key(section), true);
+        tx.focus_when_shown_in(page::scope(&pull.url), page::section_key(section), true);
     }
 }
 
@@ -181,14 +181,13 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
             Row::Pull(_) => PULL,
         });
     let list = col()
-        .key("prs-list")
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(list)
+    bars.scroll_bar(vibest_ui::reading::remember(list, &id.key("prs"), "prs-list"))
 }
 
 fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {

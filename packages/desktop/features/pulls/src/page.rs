@@ -26,6 +26,10 @@ use vibest_ui::theme::Palette;
 
 use crate::{PULLS, PageId, ROW, card, with_page};
 
+pub fn scope(url: &str) -> String {
+    format!("pull-{url}")
+}
+
 pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
@@ -36,7 +40,7 @@ pub fn view(app: &App, id: PageId, pull: &Pull, k: &Kit, p: &Palette) -> El {
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
     let notice = page.map_or("", |page| page.detail.notice.as_str());
     let shell = col()
-        .key("pull")
+        .key(scope(&pull.url))
         .w_full()
         .grow(1.0)
         .shrink()
@@ -259,7 +263,6 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         }
     };
     let part = col()
-        .key(format!("pull-{number}-{:?}", page.section))
         .w_full()
         .grow(1.0)
         .shrink()
@@ -268,7 +271,8 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
         .children(more.map(|more| cut(&more, p)));
-    k.scroll_bar(part)
+    let key = id.key(&format!("pull-{number}-{:?}", page.section));
+    k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
 }
 
 fn line(words: &str, p: &Palette) -> El {
