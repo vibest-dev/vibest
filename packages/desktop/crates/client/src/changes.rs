@@ -275,6 +275,21 @@ impl Read {
         Ok(patches)
     }
 
+    /// The whole of a file that its diff ends with, for the lines between the changes.
+    pub async fn text(&self, exec: &Exec, selection: &Selection) -> Result<String, String> {
+        let file = self.file(selection).ok_or("It is not changed any more")?;
+        let (on, folder, path) = (self.on.as_deref(), self.branch.path.as_str(), file.path.as_str());
+        let kept = match self.against(selection, file)[..] {
+            ["--cached"] => format!(":{path}"),
+            [_, tip] => format!("{tip}:{path}"),
+            _ => {
+                let read = exec.run(Command::new(on, Some(folder), &["cat", "--", path])).await?;
+                return if read.ok() { Ok(read.text()) } else { Err(read.stderr) };
+            }
+        };
+        exec.git(on, folder, &["cat-file", "blob", &kept]).await
+    }
+
     /// What git compares a file with.
     fn against(&self, selection: &Selection, file: &ChangedFile) -> Vec<&str> {
         match (selection.group, &self.range) {

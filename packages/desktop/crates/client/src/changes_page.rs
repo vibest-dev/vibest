@@ -51,6 +51,8 @@ pub enum News {
     Committed(String),
     /// Why the comments did not go to the agent.
     NotSent(String),
+    /// The whole of the open file, or why it could not be read.
+    Whole(Result<String, String>),
 }
 
 #[derive(Default)]
@@ -67,6 +69,8 @@ pub struct ChangesPage {
     unread: Option<String>,
     following: Option<Following>,
     loading: Option<Job<Result<String, String>>>,
+    /// The whole of the open file, and the patch it goes with.
+    whole: Option<(String, Job<Result<String, String>>)>,
     /// The sessions that worked in the worktrees of a project, by `Place.project`; read for the menu of branches.
     past: HashMap<String, Vec<OwnerSession>>,
     asking: Option<(String, Job<Vec<OwnerSession>>)>,
@@ -89,6 +93,7 @@ impl ChangesPage {
         };
         follows
             || self.loading.as_ref().is_some_and(Job::is_ready)
+            || self.whole.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.committing.as_ref().is_some_and(Job::is_ready)
             || self.comments.sending.as_ref().is_some_and(Job::is_ready)
@@ -149,6 +154,15 @@ impl ChangesPage {
                 Ok((branch, went)) => self.comments.change(&branch, |review| review.sent(&went)),
                 Err(why) => news.push(News::NotSent(why)),
             }
+        }
+        if let Some((patch, job)) = &mut self.whole
+            && let Some(whole) = job.take()
+        {
+            // With another diff on screen, nothing waits for it.
+            if *patch == self.patch {
+                news.push(News::Whole(whole));
+            }
+            self.whole = None;
         }
         news
     }
@@ -297,6 +311,16 @@ impl ChangesPage {
             let mut patches = read.patches(&exec, HashSet::from([open.clone()])).await?;
             Ok(patches.remove(&open).unwrap_or_default())
         }));
+    }
+
+    /// Reads the whole of the open file, for the lines that its diff leaves out.
+    pub fn ask_whole(&mut self, store: &Store) {
+        let (Some(read), Some(open)) = (self.read.clone(), self.open.clone()) else {
+            return;
+        };
+        let exec = store.exec().clone();
+        let whole = store.work().start(async move { read.text(&exec, &open).await });
+        self.whole = Some((self.patch.clone(), whole));
     }
 
     pub fn target(&self) -> Option<&Target> {
