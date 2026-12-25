@@ -25,8 +25,10 @@ acts_of() {
   case $1 in
     claude) echo read everything stop queue steer photo model commands edit permission question ;;
     pi) echo read everything stop queue steer photo model commands edit question form new ;;
-    opencode | agy) echo read everything stop queue steer photo model commands edit permission question ;;
-    grok) echo read everything stop queue steer photo model commands question ;;
+    opencode) echo read everything stop queue steer photo model commands edit permission question ;;
+    # These two cannot change the model of a running session.
+    agy) echo read everything stop queue steer photo settings commands edit permission question ;;
+    grok) echo read everything stop queue steer photo settings commands question ;;
   esac
 }
 names() { case $1 in claude) echo "Claude Code" ;; pi) echo Pi ;; opencode) echo OpenCode ;; grok) echo "Grok Build" ;; agy) echo Antigravity ;; esac; }
@@ -34,7 +36,7 @@ order=(connect)
 for each in "${who[@]}"; do
   chat=$(jq -r --arg harness "$each" '[.data[] | select(.harness == $harness)][0] | "vibest://agent/\(.environmentId)/\(.projectId)/\(.sessionId)"' "$OUT/sessions.json")
   model="Local Large"
-  if [ "$each" = claude ]; then model=".*Sonnet.*"; elif [ "$each" = agy ]; then model=".*Flash.*"; fi
+  if [ "$each" = claude ]; then model=".*Sonnet.*"; fi
   for act in ${ACTS:-$(acts_of "$each")}; do
     printf 'appId: dev.vibest.mobile\n---\n- runFlow:\n    file: %s.yaml\n    env:\n      WHO: %s\n      NAME: %s\n      CHAT: %s\n      MODEL: "%s"\n' \
       "$act" "$each" "$(names "$each")" "$chat" "$model" > "$flows/$each-$act.yaml"
