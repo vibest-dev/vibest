@@ -78,7 +78,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let tabs = store.tabs(&group.key);
-    let (chosen, on) = selected(store).unzip();
+    let chosen = selected(store);
+    let on = chosen.as_ref().map(|(_, at)| *at);
     let count = tabs.len();
     let all = count + usize::from(store.start().is_some());
     // What is free beside the row is there for its tabs too.
