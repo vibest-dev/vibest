@@ -196,7 +196,6 @@ impl Store {
         let answer = async move {
             let input = SessionSendInput {
                 text,
-                files: vec![],
                 actor: None,
                 delivery: None,
                 files: None,
