@@ -1,0 +1,9 @@
+<a2ui>
+surface("main")
+$/plan = ["b"]
+root = Column([
+  Text("The orders table has 3 foreign keys. Changing it in place locks it for 40 seconds."),
+  ChoicePicker(options=[{label: "A in place: 2 minutes, a short lock", value: "a"}, {label: "B shadow table: 10 minutes more, no lock", value: "b"}], value=$/plan),
+  Button(Text("Do the chosen plan"), "primary", action=Event("reply", userMessage=formatString("Plan ${/plan}")))
+])
+</a2ui>
