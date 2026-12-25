@@ -74,7 +74,7 @@ Screenshots: `xcrun simctl io vibest-demo screenshot 01-projects.png`.
 
 Labels below are the accessibility labels, so they also work for UI automation.
 
-1. **Connect**: large title _Connect_, a grouped _Server_ section with fields _Server URL_ and _Token_, a filled _Connect_ button and a plain _Try the demo_ button. Tap **Try the demo**.
+1. **Connect**: large title _Connect_, a filled button _Scan the code_, a section _Or paste the link_ with the field _Link_, and a plain _Try the demo_ button. With text in the field a _Connect_ button appears. Tap **Try the demo**. To connect to a vibestd on the same Mac instead, see _Connect to a computer_ in [README.md](README.md).
 2. **Projects tab**: large title _Projects_. Pull down to show the search field. The section _THIS COMPUTER_ lists _vibest_ (orange dot, _Needs you_) above _website_ (_Idle_), as inset grouped rows with chevrons. The native tab bar (liquid glass on iOS 26) has _Projects_, _Attention_ with badge _1_, and _Automation_. Type "web" in search: only _website_ stays. Cancel the search.
 3. Tap **vibest**: a native segmented control _Overview / Agents / Issues_. Overview shows the section _1 WAITING FOR YOU_ with the row _Approve the web UI spec?_ and _TO REVIEW_ with _I-2 Web UI spec_.
 4. Tap **I-2 Web UI spec**: title _Web UI spec_, a _STATUS_ checklist (checkmark on _In review_), agent _Spec writer_, artifact _artifacts/web-ui.md_. Go **Back**.
