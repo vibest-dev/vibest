@@ -290,7 +290,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
           </ScrollView>
           <Section footer={linked === null ? undefined : `I-${linked.number} will show this agent.`}>
             <Field
-              autoFocus
+              autoFocus={online}
               label="Task"
               multiline
               onChange={setTask}
