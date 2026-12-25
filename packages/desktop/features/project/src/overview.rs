@@ -77,7 +77,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     scrolls(page, &k)
 }
 
-/// Where the open conversation or terminal works: its machine, its folder and its branch, and what is changed there.
+/// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch
+/// and what is changed there.
 fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
     let store = &app[&STORE];
     let place = store.work_place();
@@ -102,7 +103,7 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
         None => (&icons::MONITOR, HERE),
     };
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
-    let own = *directory == data.directory && directory != root;
+    let own = store.has_repositories() && *directory == data.directory && directory != root;
     let worktree = own.then(|| "worktree".to_string());
     let folder = short_folder(directory, root);
     raised(col(), p)
@@ -111,7 +112,7 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
         .padding(CARD_PART_GAP)
         .child(detail_row("machine", glyph, machine, vec![], p))
         .child(detail_row("folder", &icons::FOLDER, &folder, said_of(worktree, p), p))
-        .children(branch.map(|branch| {
+        .children(branch.filter(|_| store.has_repositories()).map(|branch| {
             let sync = said_of(work.map(sync_label), p);
             detail_row("branch", &icons::GIT_BRANCH, &branch, sync, p)
         }))

@@ -162,8 +162,8 @@ The Changes picker reads Git's worktree list. For detached worktrees it also ask
 project's recorded owners (`worktree.list`), so stopped and archived sessions can still supply a title. An unowned
 worktree shows its folder instead; picking a row still selects its exact checkout path. Local branches no worktree
 has checked out follow the worktrees and show only their commits. The list groups a checkout's changes into Staged,
-Unstaged (new files included) and the branch's commits ahead of its base: local `main`, else `origin`'s default
-branch, else `origin/main`; without any of them the panel says the comparison is unavailable. While files change in a
+Unstaged (new files included) and the branch's commits ahead of its base: `origin`'s default branch, else
+`origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
 
 Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible

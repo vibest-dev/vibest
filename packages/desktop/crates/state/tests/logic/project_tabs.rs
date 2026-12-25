@@ -20,7 +20,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
         }
         "previousProjectTab" => json!(tabs.previous("shop")),
         "lastActiveProjectTab" => json!(tabs.last_active("shop")),
-        "projectTabAtIndex" => json!(tabs.at("shop", arg(input, "index"))),
         "findProjectForSession" => {
             let TabEntry::Session {
                 environment_id,

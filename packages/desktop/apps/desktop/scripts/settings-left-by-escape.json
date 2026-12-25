@@ -8,9 +8,7 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true
+      "menu": "sidebar.toggle"
     },
     {
       "t": 1.1,

@@ -15,7 +15,7 @@ use crate::model::{AgentStatus, millis};
 /// So many sessions keep that they show their conversation.
 const VIEWS: usize = 200;
 /// The ids of messages that no page has yet begin with this.
-const SENT: &str = "sent:";
+pub const SENT: &str = "sent:";
 
 /// The sessions that show their conversation, by the key of a pane, the last chosen one last. All others show their
 /// terminal.
@@ -118,6 +118,8 @@ impl Sent {
             message_id: self.id,
             text: self.text.clone(),
             sender: None,
+            files: vec![],
+            delivery: None,
             failed: match &self.way {
                 Way::Failed(why) => Some(why.clone()),
                 _ => None,
@@ -594,6 +596,8 @@ mod tests {
             words(&chat, AgentStatus::Blocked).as_deref(),
             Some("Waits for your answer")
         );
+        let works = words(&chat, AgentStatus::Working);
+        assert_eq!(works.as_deref(), Some("Working · 1m 12s"), "a helper asks");
         // An older vibestd has no turns: the message that began it says when.
         chat.turns.clear();
         assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));

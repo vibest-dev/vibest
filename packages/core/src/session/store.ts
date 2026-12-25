@@ -141,6 +141,21 @@ export const make = Effect.gen(function* () {
     AND m.enqueued_at > coalesce((SELECT max(p.ended_at) FROM process p
       WHERE p.session_id = s.id AND p.end_reason = 'stopped'), -1))`
 
+  const turnBegan = (id: string, input: Omit<Extract<Input, { type: "typed" }>, "type">) =>
+    Effect.gen(function* () {
+      if (!(yield* isLiveSession(sql, id))) return undefined
+      const { verdict } = yield* applyTransition(id, { type: "typed", ...input })
+
+      return verdict.kind === "typed" ? verdict.execution : undefined
+    })
+
+  const leftToItsStarter = (id: string) =>
+    sql`SELECT 1 FROM session s WHERE s.id = ${id} AND s.needs_look = 0
+      AND (s.origin_session_id IS NOT NULL
+        OR EXISTS (SELECT 1 FROM session p WHERE p.id = s.parent_session_id AND p.ended_at IS NULL))`.pipe(
+      Effect.map((rows) => rows.length > 0),
+    )
+
   const environmentId = yield* pinnedOwner(sql)
   const edges = sessionEdges(sql, bus, environmentId)
   const carrier = carrierSql(sql, bus, sessionLive, session)
@@ -365,6 +380,7 @@ export const make = Effect.gen(function* () {
           readonly sessionId?: Session.Id | undefined
           readonly targetSessionId?: Session.Id | undefined
           readonly agent: string
+          readonly title?: string | undefined
           readonly firstInput?: string | undefined
           readonly message?: string | undefined
         },
@@ -404,7 +420,7 @@ export const make = Effect.gen(function* () {
                     sessionId: targetId,
                     projectId: project,
                     agent: start.agent,
-                    title: entryLabel(start.projectDirectory ?? ""),
+                    title: start.title ?? entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
                     ...(message !== undefined && { messageId: message }),
                     harness,
@@ -841,23 +857,14 @@ export const make = Effect.gen(function* () {
     startObserved: Effect.fn("SessionStore.startObserved")(
       (id: string, typed: string | undefined, at: number, process?: number, newTurn?: boolean) =>
         tx(
-          Effect.gen(function* () {
-            if (!(yield* isLiveSession(sql, id))) return undefined
-
-            const { verdict } = yield* applyTransition(id, {
-              type: "typed",
-              text: typed,
-              at,
-              reporter: process,
-              newTurn,
-            })
-
-            if (verdict.kind !== "typed") return undefined
-            yield* markSeen(sql, publish, id)
-
-            return verdict.execution
-          }),
+          Effect.tap(turnBegan(id, { text: typed, at, reporter: process, newTurn }), (execution) =>
+            execution === undefined ? Effect.void : markSeen(sql, publish, id),
+          ),
         ).pipe(Effect.orDie),
+    ),
+
+    startOwnTurn: Effect.fn("SessionStore.startOwnTurn")((id: string, at: number, process?: number) =>
+      tx(turnBegan(id, { text: undefined, at, reporter: process })).pipe(Effect.orDie),
     ),
 
     endObserved: Effect.fn("SessionStore.endObserved")((id: string, end: ObservedEnd, process?: number) =>
@@ -865,6 +872,7 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           if (!(yield* isLiveSession(sql, id))) return undefined
           const failure = end.limited ? limitFailure(end.failure ?? "", end.resetAt) : failureOf(end.failure)
+          const unread = end.own === true && (yield* leftToItsStarter(id))
 
           const { facts, verdict } = yield* applyTransition(id, {
             type: "ended",
@@ -899,6 +907,8 @@ export const make = Effect.gen(function* () {
           const wrote = facts.length > 0
 
           if (wrote) yield* confirmTask(sql, bus, id, verdict.execution)
+
+          if (unread) yield* markSeen(sql, publish, id)
 
           if (!wrote || !verdict.current) return { status: end.status, closed: false }
 

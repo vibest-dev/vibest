@@ -1,7 +1,7 @@
 //! From https://github.com/herdrdev/herdr-app at 11ca88ff7f968cf7bb6503b9707893ebb7b53bef (src/vt.rs), Apache-2.0.
 //! Changed by vibest: a file of its own.
 //!
-//! Selecting with the pointer and with keys.
+//! Selecting with the pointer and at the cursor.
 
 use super::{CellPosition, SelectionPositions, Vt};
 use ghostty_sys::*;
@@ -257,53 +257,6 @@ impl Vt {
             )
         };
         true
-    }
-
-    pub fn adjust_selection(&mut self, direction: &str) -> Result<(), String> {
-        let adjustment =
-            match direction {
-                "left" => GHOSTTY_SELECTION_ADJUST_LEFT,
-                "right" => GHOSTTY_SELECTION_ADJUST_RIGHT,
-                "up" => GHOSTTY_SELECTION_ADJUST_UP,
-                "down" => GHOSTTY_SELECTION_ADJUST_DOWN,
-                "page_up" => GHOSTTY_SELECTION_ADJUST_PAGE_UP,
-                "page_down" => GHOSTTY_SELECTION_ADJUST_PAGE_DOWN,
-                "home" => GHOSTTY_SELECTION_ADJUST_HOME,
-                "end" => GHOSTTY_SELECTION_ADJUST_END,
-                "line_start" => GHOSTTY_SELECTION_ADJUST_BEGINNING_OF_LINE,
-                "line_end" => GHOSTTY_SELECTION_ADJUST_END_OF_LINE,
-                _ => return Err(
-                    "The selection moves left, right, up, down, page_up, page_down, home, end, line_start or line_end"
-                        .into(),
-                ),
-            };
-        let mut selection = self.selection().ok_or("Nothing is selected")?;
-        if unsafe { ghostty_terminal_selection_adjust(self.term, &mut selection, adjustment) } != GHOSTTY_SUCCESS {
-            return Err("The selection could not move".into());
-        }
-        // Convert before installing the snapshot: any mutating call invalidates its refs.
-        let end = self
-            .cell_position(&selection.end)
-            .ok_or("selection end is outside the screen")?;
-        unsafe {
-            ghostty_terminal_set(
-                self.term,
-                GHOSTTY_TERMINAL_OPT_SELECTION,
-                &selection as *const _ as *const c_void,
-            );
-        }
-        self.follow_selection_row(end.row);
-        Ok(())
-    }
-
-    fn follow_selection_row(&mut self, row: u32) {
-        let scrollbar = self.scrollbar();
-        let row = u64::from(row);
-        if row < scrollbar.offset {
-            self.scroll_to_row(row as usize);
-        } else if row >= scrollbar.offset.saturating_add(scrollbar.len) {
-            self.scroll_to_row(row.saturating_sub(scrollbar.len.saturating_sub(1)) as usize);
-        }
     }
 
     /// Select the active screen and its history without formatting or copying text.

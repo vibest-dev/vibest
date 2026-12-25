@@ -1,0 +1,8 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest://computer/${ID}
+- extendedWaitUntil:
+    visible: "Connected"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 08-computer

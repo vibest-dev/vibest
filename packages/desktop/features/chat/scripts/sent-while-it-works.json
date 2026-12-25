@@ -1,0 +1,106 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "answers": {
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
+      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?after=c41%3A4096": {
+      "messages": [
+        {
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999931000
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "turns": [],
+      "waiting": [
+        {
+          "messageId": 9,
+          "text": "Then open a pull request."
+        },
+        {
+          "messageId": 10,
+          "text": "On Windows too."
+        },
+        {
+          "messageId": 11,
+          "text": "The test for zero is on my branch.",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "reviewer",
+            "title": "Check the retry"
+          }
+        }
+      ],
+      "cursor": {
+        "before": null,
+        "after": "c41:4096"
+      },
+      "replaced": false
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "On Windows too."
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "any(.elements[]; .text == \"Then open a pull request.\")",
+    "any(.elements[]; .text == \"On Windows too.\" and .role != \"textbox\")",
+    "[.elements[] | select(.text == \"Waiting\")] | length == 2",
+    "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Stop\")",
+    "any(.elements[]; .text == \"Check the retry · Waiting\")"
+  ]
+}

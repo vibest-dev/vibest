@@ -2,22 +2,26 @@ import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 
 import { SPILLED, WAKE_LINE } from "../inbox/spill.ts"
-import { withoutItemId } from "../inbox/sql.ts"
 import { detailOf } from "./replies.ts"
-import { handoffOf } from "./system-prompt.ts"
 
 type Execution = Omit<T.Turn, "files" | "commands">
 
 type Messages = ReadonlyArray<T.Read>
 
-type Row = InboxRow & { readonly handoff: boolean }
+export type Row = InboxRow & {
+  readonly shown: string
+  readonly files: ReadonlyArray<typeof T.FilePart.Type>
+}
 
 const TYPED_BEFORE = 10_000
+
+const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some(({ type }) => type === "dynamic-tool")
 
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
   let executionId: number | undefined
 
   return messages.map((message) => {
+    if (ranByPerson(message)) return message
     const { time } = message.metadata
 
     if (time !== undefined) {
@@ -46,20 +50,22 @@ export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
+      const { exitCode } = part.callProviderMetadata.vibest
+      const stopped = execution.outcome === "interrupted" && exitCode === undefined
       commands.total++
 
-      if (part.state === "output-error") commands.failed++
+      if (part.state === "output-error" && !stopped) commands.failed++
     }
   }
 
   return { ...execution, files: [...files.values()], commands }
 }
 
-const messageOf = (row: Row, failed?: string | null): T.InboxMessage => ({
+const messageOf = (row: Row): T.InboxMessage => ({
   messageId: row.id,
-  text: withoutItemId(detailOf([{ ...row, text: row.handoff ? handoffOf(row.text) : row.text }])[0]!.text),
+  text: row.shown,
   ...(row.sender.type !== "user" && { sender: row.sender }),
-  ...(failed && { failed }),
+  ...(row.files.length > 0 && { files: row.files }),
 })
 
 const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
@@ -119,17 +125,27 @@ export const deliveredIn = (
     }
 
   return messages.map(({ id, role, metadata, parts }) => {
-    const delivered = found.get(id)?.map((row) => messageOf(row))
+    const delivered = found.get(id)?.map(messageOf)
 
     return { id, role, metadata: delivered === undefined ? metadata : { ...metadata, delivered }, parts }
   })
 }
 
 export const waitingIn = (
-  undelivered: ReadonlyArray<Row & { readonly failed: string | null }>,
+  undelivered: ReadonlyArray<Row & { readonly failed: string | null; readonly recallable: boolean }>,
   messages: ReadonlyArray<T.Message>,
 ): ReadonlyArray<T.InboxMessage> => {
   const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
 
-  return undelivered.flatMap((row) => (shown.has(row.id) ? [] : [messageOf(row, row.failed)]))
+  return undelivered.flatMap((row) =>
+    shown.has(row.id)
+      ? []
+      : [
+          {
+            ...messageOf(row),
+            ...(row.recallable && { delivery: row.delivery }),
+            ...(row.failed && { failed: row.failed }),
+          },
+        ],
+  )
 }
