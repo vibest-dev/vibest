@@ -8,3 +8,8 @@ appId: dev.vibest.mobile
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: connect
+- tapOn:
+    id: connect-link
+- inputText: https://mac-mini.example.ts.net/auth/enter
+- waitForAnimationToEnd
+- takeScreenshot: connect-typed
