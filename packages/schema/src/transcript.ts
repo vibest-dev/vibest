@@ -9,7 +9,9 @@ export * as Transcript from "./transcript.ts"
 
 const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
 
-export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"])
+export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"]).annotate({
+  identifier: "SessionStepKind",
+})
 
 export type ToolKind = typeof ToolKind.Type
 
@@ -80,7 +82,9 @@ export type Part = typeof Part.Type
 export const InboxMessage = Schema.Struct({
   messageId: Schema.Int.annotate({ description: "Its number, as in the session.inbox events" }),
   text: Schema.String,
-  sender: Schema.optionalKey(InboxActor).annotate({ description: "Who sent it; absent for the person" }),
+  sender: Schema.optionalKey(InboxActor.annotate({ identifier: "SessionTranscriptActor" })).annotate({
+    description: "Who sent it; absent for the person",
+  }),
   failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
 }).annotate({ identifier: "SessionInboxMessage" })
 
