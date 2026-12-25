@@ -117,7 +117,7 @@ pub fn shown_status(s: &Session) -> AgentStatus {
 }
 
 /// Its last execution failed, or never started.
-fn has_failed(s: &Session) -> bool {
+pub(crate) fn has_failed(s: &Session) -> bool {
     let last = s.session.execution.as_ref().and_then(|last| last.outcome.as_ref());
     matches!(
         last,

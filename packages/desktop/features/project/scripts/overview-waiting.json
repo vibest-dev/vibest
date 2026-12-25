@@ -7,5 +7,8 @@
       "key": "project-h/focus"
     }
   ],
-  "expect": ["any(.elements[]; .text == \"Waiting for you\")", "any(.elements[]; .text == \"Which branch?\")"]
+  "expect": [
+    "[.elements[].text // \"\" | select(test(\"waiting for you$\"; \"i\"))] | sort == [\"2 waiting for you\", \"Stuck is waiting for you\"]",
+    "any(.elements[]; .text == \"Which branch?\")"
+  ]
 }

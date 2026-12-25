@@ -66,17 +66,20 @@ fn plural(count: usize) -> String {
     format!("{count} comment{}", if count == 1 { "" } else { "s" })
 }
 
-fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
-    let line = |at: LineRef| Line {
+fn line_of(at: LineRef) -> Line {
+    Line {
         side: match at.side {
             DiffSide::Old => Side::Old,
             DiffSide::New => Side::New,
         },
         number: at.line as usize,
-    };
+    }
+}
+
+fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
     let lines = Lines {
-        start: line(range.start),
-        end: line(range.end),
+        start: line_of(range.start),
+        end: line_of(range.end),
     };
     with_page(app, |page, _| page.write_on(lines));
     tx.focus_when_shown(WORDS, false);
@@ -141,10 +144,12 @@ pub fn annotations(page: &ChangesPage, shown: &Shown) -> Vec<Annotation> {
     comments.iter().chain(new).filter_map(at).collect()
 }
 
-/// Lets the person write on the lines of the diff, and shows what they wrote below them.
-pub fn on_lines(diff: DiffView<App>, k: &Rc<Kit>) -> DiffView<App> {
-    let k = k.clone();
+/// Lets the person write on the lines of the diff, and shows what they wrote below them. The unchanged lines that were
+/// opened take no comment: it is found again by the lines of the diff.
+pub fn on_lines(diff: DiffView<App>, shown: &Shown, k: &Rc<Kit>) -> DiffView<App> {
+    let (k, lines) = (k.clone(), shown.lines.clone());
     diff.on_comment(write_on)
+        .comment_filter(move |_, at| lines.contains(&line_of(at)))
         .annotation(move |app: &App, annotation: &Annotation| {
             let page = &app[&CHANGES].page;
             let is = |comment: &&Comment| comment.id.to_string() == annotation.id;
@@ -274,8 +279,8 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
     if comments.is_empty() && writing.is_none() {
         return None;
     }
-    let unsent = page.writing().is_some() || comments.iter().any(Comment::is_unsent);
-    let idle = !unsent || page.is_sending() || page.agent(&app[&STORE]).is_none();
+    let unsent = comments.iter().filter(|comment| comment.is_unsent()).count();
+    let idle = (unsent == 0 && page.writing().is_none()) || page.is_sending() || page.agent(&app[&STORE]).is_none();
     let list = changes.comments.unfolded.then(|| {
         col()
             .key("comments-list")
@@ -286,7 +291,12 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
             .children(comments.iter().map(|comment| drawn(app, comment, true, k)))
     });
     let foot = (!comments.is_empty()).then(|| {
-        let folds = Button::new(plural(comments.len()))
+        // How many the next message takes along.
+        let folds = match unsent {
+            0 => "Comments".into(),
+            count => plural(count),
+        };
+        let folds = Button::new(folds)
             .variant(ButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
             .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(ink))

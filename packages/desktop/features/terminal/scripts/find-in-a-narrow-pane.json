@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "terminal-narrow",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "terminal-story"
+    },
+    {
+      "t": 0.3,
+      "type": "key",
+      "name": "f",
+      "logo": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "line 19"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"terminal-story-find\" and .focused)",
+    "first(.elements[] | select(.key == \"find\") | .rect) as $bar | first(.elements[] | select(.key == \"close\") | .rect) | .[0] + .[2] <= $bar[0] + $bar[2]"
+  ]
+}

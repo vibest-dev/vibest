@@ -17,6 +17,7 @@ use tokio::sync::{Notify, watch};
 use vibest_client::fake::{FakeVibestd, Stream, page};
 use vibest_client::live::{Live, Problem, Snapshot};
 use vibest_state::harness::harness_view;
+use vibest_state::model::environment_place;
 use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
 
 const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
@@ -108,6 +109,23 @@ async fn a_session_is_known_by_the_address_of_its_terminal() {
         let terminal = serde_json::to_value(&session.session.terminal).unwrap();
         assert_eq!(session.address.as_deref(), terminal["target"]["address"].as_str());
     }
+}
+
+#[tokio::test]
+async fn a_machine_that_joins_herdr_core_after_it_connected_gets_its_place() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let shown = |here: Value| {
+        let mut data = vibestd.data();
+        let machines = data.answers.get_mut("GET /api/environment").unwrap();
+        machines["data"][0]["here"] = json!([here]);
+    };
+    shown(json!({ "runtime": "hc", "visible": false, "note": "mac-mini's agents are not in herdr-core here" }));
+    let (mut snapshots, _) = follow(&vibestd, Duration::from_millis(50));
+    let machine = |s: &Snapshot| environment_place(&s.state, MINI).machine;
+    let snapshot = until(&mut snapshots, |s| s.state.lists.len() == 14).await;
+    assert_eq!(machine(&snapshot), None);
+    shown(json!({ "runtime": "hc", "visible": true, "as": "mac-mini" }));
+    until(&mut snapshots, |s| machine(s).as_deref() == Some("mac-mini")).await;
 }
 
 #[tokio::test]

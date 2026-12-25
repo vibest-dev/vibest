@@ -29,6 +29,7 @@ use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
+use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
@@ -377,6 +378,20 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
 }
 
 #[tokio::test]
+async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dragged() {
+    let mut store = store().await;
+    assert_eq!(store.main_share(), 0.5);
+    let mut restored = |share: f32| {
+        let saved = json!({ "mainShare": share });
+        store.restore(saved.as_object().unwrap().clone());
+        store.main_share()
+    };
+    assert_eq!(restored(0.6), 0.6);
+    // Nobody dragged it in a version that began with another width.
+    assert_eq!(restored(1. / 2.4), 0.5);
+}
+
+#[tokio::test]
 async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
     let (work, woken) = work();
     let exec = Exec::played(&json!([
@@ -575,6 +590,20 @@ Say what it does.
 "
     );
     assert!(changes.review().unwrap().unsent().is_empty());
+}
+
+#[tokio::test]
+async fn the_comments_are_for_the_agent_whose_changes_are_open() {
+    let mut focus = fixture("focus");
+    let helpers = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let helper = helpers.iter_mut().find(|helper| helper["title"] == "Helper D").unwrap();
+    helper["directory"] = json!("/work/cards/src");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, woken) = store_running(&vibestd, repository().1).await;
+    let changes = changes_of(&mut store, &woken).await;
+    let title = |session: Option<&Session>| session.map(|session| session.session.title.to_string());
+    assert_ne!(title(store.session()), Some("Helper D".into()));
+    assert_eq!(title(changes.agent(&store)), Some("Helper D".into()));
 }
 
 #[tokio::test]

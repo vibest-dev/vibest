@@ -122,6 +122,7 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Committed\")",
+    "first(.elements[] | select(.key == \"changes-foot\") | .rect[1]) as $foot | any(.elements[]; (.key // \"\" | startswith(\"message-\")) and .rect[1] + .rect[3] <= $foot)",
     "any(.elements[]; .key == \"commit\" and .disabled)",
     "all(.elements[]; .text != \"Cut the film\")"
   ]

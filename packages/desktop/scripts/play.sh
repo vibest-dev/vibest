@@ -18,12 +18,12 @@ fi
 mkdir -p captures
 failed=0
 # Texts that run past their box and the like, what a person can click or type into without a key or a name, and buttons that
-# Tab passes by, but for the four that the kit makes so. Beside a terminal somebody always has the keyboard.
+# Tab passes by, but for the five that the kit makes so. Beside a terminal somebody always has the keyboard.
 faults='.warnings + [.accessibility | recurse(.children[]?) | (.actions // []) as $can
   | select($can | any(. == "click" or . == "context-menu" or . == "set-value"))
   | select(.key == null or (.name // "") == "" or (.role == "button" and (.disabled | not)
       and ($can | any(. == "click") and all(. != "focus"))
-      and (.key | IN("increment", "decrement", "plus", "toggle") | not)))
+      and (.key | IN("increment", "decrement", "plus", "toggle", "All") | not)))
   | {role, key, name, can: $can}] + [select(any(.elements[]; (.key // "") | startswith("terminal-t"))
   and all(.elements[]; .focused | not)) | "nobody has the keyboard"]'
 faultless() {

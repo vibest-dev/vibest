@@ -105,6 +105,20 @@ pub fn view(app: &App, head: &Head, k: &Kit) -> El {
     let ended = store.has_ended(pane).then(|| text("Ended").font(META).color(p.dim));
     let status = store.status_of(pane).and_then(|status| status_word(status, &p));
     let clicked = pane.to_string();
+    // In a narrow pane these end where the buttons begin.
+    let words = row()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(INLINE_GAP)
+        .center_y()
+        .clip_soft(0.0)
+        .child(apps::tile(tabs::app_of(store, head.group, pane), INLINE_ICON, None, k))
+        .child(name)
+        .children(is_zoomed.then(|| zoom_chip(head, &p)))
+        .child(place(app, head, &p))
+        .children(status)
+        .children(ended);
     let line = row()
         .key(format!("pane-head-{pane}"))
         .label(title)
@@ -114,12 +128,7 @@ pub fn view(app: &App, head: &Head, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .opacity(if head.is_held { 0.6 } else { 1.0 })
-        .child(apps::tile(tabs::app_of(store, head.group, pane), INLINE_ICON, None, k))
-        .child(name)
-        .children(is_zoomed.then(|| zoom_chip(head, &p)))
-        .child(place(app, head, &p))
-        .children(status)
-        .children(ended)
+        .child(words)
         .child(buttons(app, head, k))
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app[&PANES].open_menu(MenuOf::Pane(clicked.clone(), at.x, at.y));

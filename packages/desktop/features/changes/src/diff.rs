@@ -9,6 +9,7 @@ use std::rc::Rc;
 use rune::{El, col, row, text};
 use rune_kit::Kit;
 use rune_kit::diff::{Annotation, DiffState, DiffView, parse};
+use vibest_client::changes_page::ChangesPage;
 use vibest_client::settings::files::FILES;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
@@ -28,7 +29,7 @@ pub struct Shown {
     patch: String,
     /// How many of its lines are left out.
     more: usize,
-    pub lines: HashSet<Line>,
+    pub lines: Rc<HashSet<Line>>,
     pub diff: DiffState,
 }
 
@@ -42,7 +43,7 @@ impl Shown {
         let mut files = parse(&shown);
         files.retain(|file| !file.binary);
         self.diff.set_files(files);
-        self.lines = shown_lines(&shown);
+        self.lines = Rc::new(shown_lines(&shown));
         self.patch = patch.into();
         self.more = more;
     }
@@ -101,7 +102,12 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     .focusable(true)
     .scroll_bar(true)
     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
-    let diff = comments::on_lines(diff, k).build(app, k);
+    // The lines after a diff that is cut off are not unchanged.
+    let diff = match shown.more {
+        0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, ChangesPage::ask_whole)),
+        _ => diff,
+    };
+    let diff = comments::on_lines(diff, shown, k).build(app, k);
     part()
         .child(header)
         .child(part().key("diff-lines").child(diff))
