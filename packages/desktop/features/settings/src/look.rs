@@ -48,7 +48,7 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
                 s.theme = ThemeName::ByMode { light, dark };
             },
         ),
-        zoom(app).about("Everything in the window. Cmd-+ and Cmd-- change it too, Cmd-0 takes it back."),
+        zoom(app).about("Everything in the window. ⌘+ and ⌘− change it too, ⌘0 takes it back."),
         named(
             app,
             "Interface font",

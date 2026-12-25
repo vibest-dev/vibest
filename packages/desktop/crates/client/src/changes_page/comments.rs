@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::SessionSendInput;
-use vibest_state::changes::{GroupKind, Selection, kept_selection};
+use vibest_state::changes::{GroupKind, Selection, kept_selection, worktree_of};
 use vibest_state::comments::{Comment, Lines, Place, Review, Seen, message, version};
 use vibest_state::model::Session;
 
@@ -248,13 +248,28 @@ impl ChangesPage {
         }
     }
 
-    /// The session that gets the comments: the chosen one, or the one of the open conversation when none was ever chosen.
-    /// None when the chosen one is gone.
+    /// The session that gets the comments: the chosen one. When none was ever chosen, one that works in the open worktree,
+    /// first the one of the open conversation, and without any the open conversation. None when the chosen one is gone.
     pub fn agent<'a>(&self, store: &'a Store) -> Option<&'a Session> {
-        let Some(chosen) = self.review().and_then(|review| review.agent.as_ref()) else {
-            return store.session();
+        let sessions = || store.group().into_iter().flat_map(|group| &group.sessions);
+        if let Some(chosen) = self.review().and_then(|review| review.agent.as_ref()) {
+            return sessions().find(|session| session.key() == *chosen);
+        }
+        let open = store.session();
+        open.into_iter()
+            .chain(sessions())
+            .find(|session| self.works_here(session))
+            .or(open)
+    }
+
+    /// Whether a session works in the open worktree.
+    fn works_here(&self, session: &Session) -> bool {
+        let (Some(target), Some(read)) = (&self.target, &self.read) else {
+            return false;
         };
-        store.group()?.sessions.iter().find(|session| session.key() == *chosen)
+        read.branch.reference.is_none()
+            && target.place.environment_id == session.environment_id()
+            && worktree_of(&read.options(), &session.session.directory).as_ref() == Some(&read.branch.path)
     }
 
     pub fn choose_agent(&mut self, session: String) {

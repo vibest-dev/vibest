@@ -18,7 +18,7 @@ use vibest_state::focus::{
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
-use vibest_state::model::{environment_place, hidden_terminal_note, out_of_core};
+use vibest_state::model::{HERE_WITHIN, environment_place, hidden_terminal_note, out_of_core};
 use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
 
 #[derive(Deserialize)]
@@ -276,6 +276,6 @@ fn a_machine_that_is_away_is_not_called_unknown() {
     assert!(why(&state, 1).unwrap().starts_with("devbox cannot be reached"));
 
     state.environments[0].here = None;
-    let unknown = "herdr-core on this computer does not know mac-mini.";
-    assert_eq!(why(&state, 0).as_deref(), Some(unknown));
+    let unknown = format!("herdr-core on {HERE_WITHIN} does not know mac-mini.");
+    assert_eq!(why(&state, 0), Some(unknown));
 }

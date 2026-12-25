@@ -15,7 +15,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::machine_links::{
     Help, MachineCore, MachineLinkRow, advice, away, core_of, is_newer, machine_link_rows,
 };
-use vibest_state::model::is_connected;
+use vibest_state::model::{HERE, is_connected};
 use vibest_ui::dialog::confirm;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::messages;
@@ -137,7 +137,7 @@ fn here_row(app: &App, id: &str, k: &Kit) -> Row {
         .child(icon_menu(app, id, k))
         .children(check)
         .children(fix);
-    Row::own("machine-here", "This computer", control).about(says)
+    Row::own("machine-here", HERE, control).about(says)
 }
 
 /// What to do about a machine that ends the agents with the last login.
@@ -206,7 +206,7 @@ fn about(
     let core = core.map(|core| format!("herdr-core {}", core.version));
     let facts = [Some(status.to_string()), Some(address.to_string()), version, core];
     let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    match help.map(|help| help.line.as_str()).or(advice(environment)) {
+    match help.map(|help| help.line.clone()).or_else(|| advice(environment)) {
         Some(helps) => format!("{facts}\n{helps}"),
         None => facts,
     }

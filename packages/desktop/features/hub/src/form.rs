@@ -19,7 +19,7 @@ use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, META, RADIUS};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, resolve, sending};
-use crate::prose;
+use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
 const LINES: usize = 5;
@@ -190,8 +190,8 @@ impl Ui<'_> {
                 children,
             } => {
                 let stack = match across {
-                    true => row().flex_wrap().center_y(),
-                    false => col(),
+                    true => row().flex_wrap().center_y().gap(INLINE_GAP),
+                    false => col().gap(PART_GAP),
                 };
                 let stack = match align.as_deref() {
                     Some("start") => stack.items_start(),
@@ -206,7 +206,7 @@ impl Ui<'_> {
                     _ => stack,
                 };
                 let children = children.iter().map(|child| self.node(child));
-                grown(stack.gap(INLINE_GAP), *grow).children(children)
+                grown(stack, *grow).children(children)
             }
             Drawn::Card { grow, child } => grown(col(), *grow)
                 .padding(CARD_INSET_X)

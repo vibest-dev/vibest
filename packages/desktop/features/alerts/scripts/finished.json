@@ -1,7 +1,7 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "after": {
-    "GET /api/session/ses_00000000001fFixtureFixture": [
+    "POST /api/attention/resolve": [
       {
         "type": "session.status",
         "data": {
@@ -23,6 +23,11 @@
       "t": 0.1,
       "type": "tap",
       "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "resolve-att_000000000002FixtureFixture"
     }
   ],
   "expect": ["any(.elements[]; .key == \"message-1\")", "any(.elements[]; .text == \"Runner finished\")"]

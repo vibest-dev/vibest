@@ -25,5 +25,7 @@
       "wait_s": 2
     }
   ],
-  "expect": ["any(.elements[]; .key == \"prs-note\" and .text == \"Install the GitHub CLI on this machine\")"]
+  "expect": [
+    "any(.elements[]; .key == \"prs-note\" and (.text | test(\"^Install the GitHub CLI on this (Mac|computer)$\")))"
+  ]
 }

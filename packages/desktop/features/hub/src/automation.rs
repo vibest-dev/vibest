@@ -19,7 +19,7 @@ use vibest_state::automations::{
     AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
     has_failed, next_run, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
 };
-use vibest_state::model::{environment_place, is_disconnected, millis};
+use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::parts::{icon_button, pill, raised};
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, SECTION};
@@ -241,7 +241,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let group = project_of(store.groups(), environment_id, &info.project_id);
     let machine = environment_place(state, environment_id)
         .label
-        .unwrap_or_else(|| "This machine".into());
+        .unwrap_or_else(|| HERE.into());
     let is_away = is_disconnected(state, environment_id);
     let id = info.automation_id.as_str();
     let creator = creator_of(info, environment_id, group);

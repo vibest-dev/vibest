@@ -183,7 +183,7 @@
     "any(.elements[]; .key == \"shown-comment-2\")",
     "any(.elements[]; .key == \"listed-sent-1\")",
     "any(.elements[]; .key == \"listed-sent-2\")",
-    "any(.elements[]; .key == \"comments\" and .label == \"2 comments\")",
+    "any(.elements[]; .key == \"comments\" and .label == \"Comments\")",
     "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Helper A\")",
     "any(.elements[]; .key == \"comments-send\" and .disabled)",
     "any(.elements[]; .text == \"Why cut?\")",

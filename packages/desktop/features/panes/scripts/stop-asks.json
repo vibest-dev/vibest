@@ -26,7 +26,7 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Stop Helper B?\")",
-    "any(.elements[]; .text == \"1 agent it started is still running: Reviewer. They stop too; a message resumes any of them.\")",
+    "any(.elements[]; .text == \"1 agent it started stops too: Reviewer. A message resumes any of them.\")",
     "any(.elements[]; .key == \"question-yes\" and .focused)"
   ]
 }

@@ -24,13 +24,15 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_state::model::ThemeColor;
 use vibest_ui::icons;
-use vibest_ui::messages::{done, failed};
-use vibest_ui::parts::{icon_button, themed};
+use vibest_ui::messages::{self, Kind, Message, failed};
+use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
 
 const HEADER: f32 = 36.0;
 const NOTE_INSET_Y: f32 = 10.0;
+/// The buttons at the lower edge of the page.
+const FOOT: &str = "changes-foot";
 
 #[derive(Default)]
 pub(crate) struct Changes {
@@ -87,9 +89,19 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 if field.text == message {
                     field.replace_text("");
                 }
-                done(app, "Committed", tx);
+                messages::show(app, Message::new(Kind::Done, "Committed").above(FOOT), tx);
             }
-            News::NotSent(why) => failed(app, "Couldn't send the comments", why, tx),
+            News::NotSent(why) => {
+                let message = Message::new(Kind::Failed, "Couldn't send the comments").text(why);
+                messages::show(app, message.above(FOOT), tx);
+            }
+            News::Whole(Ok(text)) => {
+                app[&CHANGES].diff.diff.attach_file_text(0, text);
+            }
+            News::Whole(Err(why)) => {
+                app[&CHANGES].diff.diff.fail_file_text(0);
+                failed(app, "Couldn't read the file", why, tx);
+            }
         }
     }
     comments::reveal(app, tx) || has_news
@@ -110,21 +122,30 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none());
+    let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {
         let note = text(note(app)).font(BODY).color(p.dim).wrap().w_full();
+        let start = branches::without_worktree(changes).map(|branch| {
+            let branch = branch.to_string();
+            let start = pill("Start an agent", false);
+            let start = start.on_press(move |app: &mut App| branches::start_agent(app, &branch));
+            start.build(&k).key("changes-none-start")
+        });
         let note = col()
             .key("changes-none")
             .grow(1.0)
+            .items_start()
             .px(EDGE + INLINE_GAP)
             .py(NOTE_INSET_Y)
-            .child(note.key("changes-note"));
-        return page.child(note).children(comments::bar(app, &k, &p));
+            .gap(INLINE_GAP)
+            .child(note.key("changes-note"))
+            .children(start);
+        return page.child(note).child(foot);
     }
     page.child(list::view(rows, &k))
         .child(diff::view(app, &k, &p).key("changes-diff"))
-        .children(comments::bar(app, &k, &p))
-        .children(commit::bar(changes, &k, &p))
+        .child(foot.children(commit::bar(changes, &k, &p)))
 }
 
 fn header(changes: &Changes, k: &Kit, p: &Palette) -> El {
