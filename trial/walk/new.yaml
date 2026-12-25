@@ -1,0 +1,27 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: New agent
+    timeout: 60000
+- tapOn: New agent
+- tapOn:
+    id: task
+- inputText: Read the project
+- hideKeyboard:
+    optional: true
+- tapOn:
+    id: program
+- waitForAnimationToEnd
+- tapOn:
+    text: ${NAME}
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-new
+- tapOn:
+    id: start-agent
+- extendedWaitUntil:
+    visible: "It is a small shop.*"
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-new-started

@@ -6,6 +6,7 @@ import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import type { Chat } from "@vibest/schema/chat"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import { Accepted, formatDelivery, senderHead, type Taken } from "@vibest/schema/session"
 import {
   Cause,
@@ -13,6 +14,7 @@ import {
   Deferred,
   Effect,
   Exit,
+  FiberMap,
   FiberSet,
   Layer,
   Option,
@@ -30,12 +32,14 @@ import type {
   CompactionEvent,
   Context,
   ExecutionEvent,
+  FormEvent,
   Message,
   ModelEvent,
   ModelRef,
   PromptEvent,
   Shown,
   ToolEvent,
+  WritingEvent,
 } from "./opencode.ts"
 import { SCREEN, sessionShown } from "./screen.ts"
 import { appendSystem } from "./system.ts"
@@ -45,6 +49,8 @@ const HARNESS = "opencode"
 
 const EXECUTION_ENDS = ["session.execution.succeeded", "session.execution.failed", "session.execution.interrupted"]
 
+const WRITING = ["session.text.delta", "session.reasoning.delta", "session.step.ended"]
+const FORMS = ["form.created", "form.replied", "form.cancelled"]
 const COMPACTIONS = ["session.compaction.ended", "session.compaction.failed"]
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
@@ -54,6 +60,10 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeDelivered = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
 const decodeAccepted = Schema.decodeUnknownOption(Accepted)
+
+const decodeAnswer = Schema.decodeUnknownOption(
+  Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+)
 
 type Report =
   | { readonly type: "accepted"; readonly messageIds: ReadonlyArray<number> }
@@ -76,7 +86,11 @@ const lastReply = (messages: ReadonlyArray<Message>) => {
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
 }
 
-type HostEvent = ExecutionEvent | ModelEvent | CompactionEvent
+type HostEvent = ExecutionEvent | WritingEvent | FormEvent | ModelEvent | CompactionEvent
+
+const isWriting = (event: HostEvent): event is WritingEvent => WRITING.includes(event.type)
+
+const isForm = (event: HostEvent): event is FormEvent => FORMS.includes(event.type)
 
 const isCompaction = (event: HostEvent): event is CompactionEvent => COMPACTIONS.includes(event.type)
 
@@ -137,6 +151,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const asked = yield* Ref.make<number | undefined>(undefined)
       const interrupted = yield* Ref.make<number | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
+      const forms = yield* FiberMap.make<string>()
 
       const claim = Effect.gen(function* () {
         const session = yield* Ref.get(current)
@@ -194,6 +209,8 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (!(yield* topLevel(session))) return false
           yield* Ref.set(current, session)
+          live.clear()
+          yield* FiberMap.clear(forms)
           yield* ready({ harnessSessionId: conversationOf(session) })
           yield* compactionsEnded("failed", "Not confirmed: another conversation was opened")
 
@@ -203,6 +220,8 @@ const integration = (ctx: Context, sessionId: string) =>
       const openShown = (shown: Shown) =>
         Effect.gen(function* () {
           const open = yield* Effect.tryPromise(() => sessionShown(ctx, shown))
+
+          if (shown.session === undefined) yield* Ref.set(screen, { session: open })
 
           return (yield* follow(open)) ? open : ((yield* Ref.get(current)) ?? open)
         })
@@ -323,6 +342,31 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* bindAnswer(typed)
         })
 
+      const live = liveText(
+        (written) =>
+          run(
+            Effect.gen(function* () {
+              const headers = yield* claimHeaders(yield* claim)
+
+              return yield* Effect.flatten(
+                hookCall(layout.socket, headers, (client) =>
+                  client["server.hook"]["hook.live"]({ params: { harness: HARNESS }, payload: written }),
+                ),
+              )
+            }),
+          ),
+        (ms, wake) => void setTimeout(wake, ms),
+      )
+
+      const writes = (event: WritingEvent) =>
+        Effect.map(Ref.get(current), (session) => {
+          if (event.data.sessionID !== session) return
+
+          if (event.type === "session.step.ended") live.clear()
+          else
+            live.add(event.type === "session.text.delta" ? "text" : "reasoning", event.data.ordinal, event.data.delta)
+        })
+
       const reporting = yield* Semaphore.make(1)
 
       const send = (payload: Chat.Report) =>
@@ -392,6 +436,8 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
 
+          live.clear()
+
           const messages = yield* Effect.tryPromise(() =>
             ctx.session.context({ sessionID: event.data.sessionID }),
           ).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
@@ -417,9 +463,53 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* reportChat(messages)
         })
 
+      const askedBy = (session: string) =>
+        Effect.gen(function* () {
+          const conversation = yield* Ref.get(current)
+
+          if (session === conversation) return {}
+          const { parentID, agent } = yield* Effect.tryPromise(() => ctx.session.get({ sessionID: session }))
+
+          return parentID !== undefined && parentID === conversation ? { subagent: agent ?? "subagent" } : undefined
+        })
+
+      const questioned = (event: FormEvent) =>
+        Effect.gen(function* () {
+          if (event.type !== "form.created") return yield* FiberMap.remove(forms, event.data.id)
+          const { id, sessionID, title, fields } = event.data.form
+          const by = yield* askedBy(sessionID)
+
+          if (by === undefined) return
+          const payload = encodeJson({ id, title, fields, ...by })
+
+          const answered = withVibest(yield* claim, (client) =>
+            client["server.hook"]["hook.request"]({ params: { harness: HARNESS }, payload }),
+          ).pipe(
+            Effect.map(decodeAnswer),
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.void,
+                onSome: (answer) => Effect.tryPromise(() => ctx.session.form.reply({ sessionID, formID: id, answer })),
+              }),
+            ),
+            Effect.retry({
+              while: (e) =>
+                ["ServerUnavailable", "ServerStopping", "HttpClientError", "UnknownError"].some((tag) =>
+                  Predicate.isTagged(e, tag),
+                ),
+              schedule: Schedule.spaced("1 second"),
+            }),
+            Effect.ignore,
+          )
+
+          yield* FiberMap.run(forms, id, answered)
+        })
+
       const guarded = (event: ToolEvent) =>
         Effect.gen(function* () {
           const headers = yield* claimHeaders(yield* claim)
+
+          if (event.sessionID === (yield* Ref.get(current))) live.clear()
 
           const input = encodeJson({
             tool_name: event.tool,
@@ -466,12 +556,23 @@ const integration = (ctx: Context, sessionId: string) =>
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))
       yield* Stream.fromAsyncIterable(
         ctx.event.subscribe({
-          types: ["session.execution.started", "session.model.selected", ...EXECUTION_ENDS, ...COMPACTIONS],
+          types: [
+            "session.execution.started",
+            "session.model.selected",
+            ...EXECUTION_ENDS,
+            ...WRITING,
+            ...FORMS,
+            ...COMPACTIONS,
+          ],
           signal: aborted.signal,
         }),
         (cause) => cause,
       ).pipe(
         Stream.runForEach((event) => {
+          if (isWriting(event)) return writes(event)
+
+          if (isForm(event)) return questioned(event).pipe(Effect.ignore)
+
           if (isCompaction(event)) return compacted(event)
 
           if (isModel(event))

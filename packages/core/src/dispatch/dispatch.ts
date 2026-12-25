@@ -15,7 +15,6 @@ import {
   type HarnessId,
 } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
@@ -66,8 +65,6 @@ export * as Dispatch from "./dispatch.ts"
 export class LinkRefused extends Schema.TaggedError<LinkRefused>()("LinkRefused", { message: Schema.String }) {}
 
 const isSessionId = Schema.is(Session.Id)
-
-export const defaultSessionName = (prompt: string) => Text.cut(prompt.trim().split("\n")[0] ?? "", 40, "") || "task"
 
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
   Effect.gen(function* () {
@@ -286,6 +283,7 @@ export const make = Effect.gen(function* () {
         return yield* refuse(`ineligible: its worktree ${worktree} is gone`)
 
       if (
+        worktree !== input.root &&
         !(yield* listProjectRepositories(worktree).pipe(Effect.mapError((e) => refuse(e.message)))) &&
         !Option.contains(yield* mainCheckout(worktree).pipe(Effect.option), input.root)
       )

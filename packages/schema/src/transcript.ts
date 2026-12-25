@@ -186,6 +186,12 @@ export const KnownPage = Page.mapFields(
   Struct.assign({ messages: Schema.Array(Message.mapFields(Struct.assign({ parts: KnownParts }))) }),
 )
 
+export const Live = Schema.Struct({
+  parts: Schema.Array(Schema.Struct({ type: Schema.Literals(["text", "reasoning"]), text: Schema.String })),
+}).annotate({ identifier: "SessionTranscriptLive" })
+
+export type Live = typeof Live.Type
+
 export const PartContent = Schema.Struct({ part: Part }).annotate({ identifier: "SessionTranscriptPartContent" })
 
 export type PartContent = typeof PartContent.Type
@@ -229,17 +235,18 @@ export interface Attached {
   readonly mediaType: string
   readonly url: string
   readonly filename?: string | undefined
+  readonly size?: number | undefined
 }
 
 const bytesOf = (dataUrl: string) =>
   Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
 
-export const file = (ref: string, { mediaType, url, filename }: Attached): Part => ({
+export const file = (ref: string, { mediaType, url, filename, size = bytesOf(url) }: Attached): Part => ({
   type: "file",
   mediaType,
   ...(filename !== undefined && { filename }),
   url,
-  providerMetadata: { vibest: { ref, size: bytesOf(url) } },
+  providerMetadata: { vibest: { ref, size } },
 })
 
 export interface ToolCall {
@@ -314,8 +321,10 @@ export const titleOf = (input: Schema.Json, keys: ReadonlyArray<string>) => {
 
 const PATH_KEYS = ["file_path", "notebook_path", "path", "TargetFile", "Path", "AbsolutePath", "File"]
 
+export const pathIn = (input: Schema.Json) => field(input, PATH_KEYS)
+
 const summaryInput = (input: Schema.Json): Schema.Json => {
-  const path = field(input, PATH_KEYS)
+  const path = pathIn(input)
 
   return path === undefined ? null : { path: cut(path) }
 }

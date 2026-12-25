@@ -1,0 +1,44 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /new
+- extendedWaitUntil:
+    visible: "Start agent"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: new-agent
+- tapOn:
+    id: task
+- inputText: Make the first page open faster
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-typed
+- tapOn:
+    id: program
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-program
+- tapOn: "OpenCode"
+- waitForAnimationToEnd
+- tapOn:
+    id: model
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-model
+- tapOn: Close
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: role
+- tapOn:
+    id: role
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-role
+- tapOn: Close
+- waitForAnimationToEnd
+- tapOn: Start agent
+- extendedWaitUntil:
+    visible: "Make the first page.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-started

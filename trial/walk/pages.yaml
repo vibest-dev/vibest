@@ -1,0 +1,33 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Agents
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: pages-home
+- tapOn: Attention
+- waitForAnimationToEnd
+- takeScreenshot: pages-attention
+- tapOn: Projects
+- waitForAnimationToEnd
+- takeScreenshot: pages-projects
+- tapOn:
+    id: "project-.*"
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: pages-project
+- launchApp
+- extendedWaitUntil:
+    visible: Automation
+    timeout: 60000
+- tapOn: Automation
+- waitForAnimationToEnd
+- takeScreenshot: pages-automation
+- launchApp
+- extendedWaitUntil:
+    visible: Settings
+    timeout: 60000
+- tapOn: Settings
+- waitForAnimationToEnd
+- takeScreenshot: pages-settings
