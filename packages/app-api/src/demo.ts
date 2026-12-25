@@ -17,6 +17,7 @@ import {
   DEMO_MACHINE,
   DEMO_PLACES,
   DEMO_ROLES,
+  type DemoAsk,
   demoAsks,
   demoAskUi,
   demoAutomations,
@@ -53,6 +54,7 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
+  | { readonly type: "attention.updated"; readonly data: { readonly attention: DemoAsk } }
   | {
       readonly type: "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
       readonly data: { readonly sessionId: string }
