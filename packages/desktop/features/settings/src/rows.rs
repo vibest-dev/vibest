@@ -28,6 +28,8 @@ const ROW_PAD: f32 = 10.0;
 const ABOUT_GAP: f32 = 2.0;
 const RULE: f32 = 0.5;
 const LIST_WIDTH: f32 = 200.0;
+/// With less room beside it, the control of a row stands under the words.
+const WORDS_WIDTH: f32 = 140.0;
 
 /// Something a control does to the app.
 type Change = Rc<dyn Fn(&mut App)>;
@@ -194,6 +196,7 @@ fn setting(app: &App, item: Row, k: &Kit) -> El {
     let about = (!item.about.is_empty()).then(|| text(item.about.as_str()).font(ABOUT).color(p.muted).wrap());
     let words = col()
         .grow(1.0)
+        .flex_basis(WORDS_WIDTH)
         .shrink()
         .min_w(0.0)
         .gap(ABOUT_GAP)
@@ -208,16 +211,19 @@ fn setting(app: &App, item: Row, k: &Kit) -> El {
     row()
         .key(format!("setting-{}", item.key))
         .w_full()
+        .flex_wrap()
         .gap(ROW_GAP)
         .py(ROW_PAD)
         .center_y()
         .child(words)
         .child(
             row()
+                .shrink()
+                .min_w(0.0)
                 .gap(INLINE_GAP)
                 .center_y()
                 .children(reset)
-                .child(control(app, item, k)),
+                .child(control(app, item, k).shrink().min_w(0.0)),
         )
 }
 

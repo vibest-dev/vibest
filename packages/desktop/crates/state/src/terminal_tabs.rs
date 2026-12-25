@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::confirm_text::{TitledPane, TitledTab, thread_title};
 use crate::groups::{ProjectGroup, ProjectMember};
 use crate::model::AgentStatus;
-use crate::project_tabs::LiveTerminal;
+use crate::project_tabs::{LiveTerminal, terminal_tab_key};
 
 const RUNTIME: (&str, &str) = ("vibest.runtime", "hc");
 const PROJECT: &str = "vibest.project";
@@ -175,6 +175,18 @@ impl CoreTerminals {
                 Some(terminal)
             })
             .collect()
+    }
+
+    /// The terminals of these projects without a session: the address of each and the key of its pane.
+    pub fn without_session(&self, groups: &[ProjectGroup]) -> impl Iterator<Item = (String, String)> {
+        self.records
+            .values()
+            .filter(|record| record.is_plain())
+            .filter_map(|record| {
+                let (_, member) = member_on(groups, record.machine(), record.project()?)?;
+                let pane = terminal_tab_key(&member.place.environment_id, &record.address);
+                Some((record.address.clone(), pane))
+            })
     }
 
     /// Whether the agent of this session is pinned.
