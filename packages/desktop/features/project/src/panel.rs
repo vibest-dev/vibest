@@ -17,7 +17,7 @@ use vibest_state::pulls::PullState;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, scrolls};
+use vibest_ui::tab_row::{Unseen, scrolls, tab_width};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issues, notes, overview};
@@ -96,9 +96,14 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     // Until the row was drawn once its tabs are as wide as they get.
     let room = cx.layout_size(STRIP).map_or(f32::INFINITY, |[room, _]| room);
     // The chosen tab stands clear of the fade on both sides.
-    let size = panel_tab_size((room - 2.0 * FADE).max(TAB_HEIGHT));
-    let compact = size.width < NAMED;
-    let size = PanelTabSize { compact, ..size };
+    let least = panel_tab_size((room - 2.0 * FADE).max(TAB_HEIGHT)).width;
+    let tabs = items(panel);
+    let count = tabs.len() + usize::from(is_full);
+    let width = tab_width(room, count, least);
+    let size = PanelTabSize {
+        width,
+        compact: width < NAMED,
+    };
     let conversation = is_full.then(|| {
         let title = store.group().map(|group| group.full_name()).unwrap_or_default();
         let name = ink(text(title.as_str()).font(BODY).truncate(), is_chat, &p);
@@ -107,8 +112,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
             .children((!size.compact).then_some(name))
             .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat))
     });
-    let tabs = items(panel);
-    let count = tabs.len() + usize::from(is_full);
     let selected = match is_chat {
         true => Some(0),
         false => tabs.iter().position(|item| is_shown(item, panel)),
