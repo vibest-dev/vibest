@@ -8,7 +8,7 @@ import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
 import { shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useNavigation } from "expo-router"
-import { useHeaderHeight } from "expo-router/react-navigation"
+import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, View } from "react-native"
 import { KeyboardStickyView } from "react-native-keyboard-controller"
@@ -88,7 +88,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const [about, setAbout] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
-  const conversation = useConversation({ sessionId, environmentId }, status, above)
+  const appOpen = useAppOpen()
+  const watches = useIsFocused() && appOpen
+  const conversation = useConversation({ sessionId, environmentId }, status, { above, watches })
   const { rows, open, toggle, newest, transcript, failed, unsupported, loadOlder } = conversation
 
   const chat = useChat({
@@ -103,7 +105,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   if (!above && leftAt !== newest) setLeftAt(newest)
 
-  useMarkSeen(session, useAppOpen())
+  useMarkSeen(session, watches)
   useStatusSaid(agent)
 
   useEffect(() => {

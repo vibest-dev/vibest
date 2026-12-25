@@ -25,6 +25,7 @@ export interface Story {
   readonly waiting: Delivered[]
   readonly requests: Request.Info[]
   readonly screen: string
+  readonly writing: Transcript.Live["parts"]
   readonly chat: Chat.Info
 }
 

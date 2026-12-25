@@ -5,6 +5,7 @@ import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import type { AgentStatus, Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
@@ -458,6 +459,14 @@ export const makeDemo = () => {
         return Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(() => subscribers.delete(queue))))
       }),
     ),
+    writing: (sessionId) =>
+      Stream.unwrap(
+        Effect.map(Queue.unbounded<Transcript.Live>(), (queue) => {
+          const stop = chat.watch(sessionId, (live) => Queue.offerUnsafe(queue, live))
+
+          return Stream.fromQueue(queue).pipe(Stream.ensuring(Effect.sync(stop)))
+        }),
+      ),
   })
 
   const layer = (signedOut: SignedOut["Service"]): Layer.Layer<AppServices> =>

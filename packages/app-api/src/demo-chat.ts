@@ -26,6 +26,8 @@ const PAGE = 40
 
 const TAKES = 1500
 
+const WORD_TAKES = 60
+
 const File = Schema.Struct({ name: Schema.String, content: Schema.String })
 
 const decodeSent = Schema.decodeUnknownSync(
@@ -58,6 +60,8 @@ const answerText = ({ asked }: Request.Info, answer: Request.Answer) => {
 
 export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, changed }: Host) => {
   const chats = new Map(stories.map(({ info, chat }) => [info.sessionId, chat]))
+  const written = new Map(stories.map(({ info, writing }) => [info.sessionId, writing]))
+  const readers = new Map<string, Set<(live: Transcript.Live) => void>>()
   const contents = new Map<string, readonly (typeof File.Type)[]>()
   let count = 100
 
@@ -68,6 +72,33 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
   }
 
   const later = (task: () => void) => setTimeout(task, TAKES)
+
+  const write = (sessionId: string, parts: Transcript.Live["parts"]) => {
+    written.set(sessionId, parts)
+
+    for (const read of readers.get(sessionId) ?? []) read({ parts })
+  }
+
+  const watch = (sessionId: string, read: (live: Transcript.Live) => void) => {
+    const all = readers.get(sessionId) ?? new Set()
+
+    readers.set(sessionId, all.add(read))
+    read({ parts: written.get(sessionId) ?? [] })
+
+    return () => all.delete(read)
+  }
+
+  const writeOut = (story: Story, text: string, done: () => void, words = 1) => {
+    const turn = story.turns.at(-1)
+    const all = text.split(" ")
+
+    if (turn === undefined || turn.endedAt !== null) return
+
+    if (words > all.length) return done()
+    write(story.info.sessionId, [{ type: "text", text: all.slice(0, words).join(" ") }])
+    setTimeout(() => writeOut(story, text, done, words + 1), WORD_TAKES)
+  }
+
   const busy = ({ info }: Story) => statusOf(info.sessionId) === "working" || statusOf(info.sessionId) === "blocked"
 
   const ended = (part: Part): Part => {
@@ -97,6 +128,7 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const { sessionId } = story.info
 
     settle(story, outcome)
+    write(sessionId, [])
     setStatus(sessionId, "idle")
     setNeeds(sessionId, needs)
     changed("session.request.changed", sessionId)
@@ -116,21 +148,29 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     later(() => finish(story, prompt))
   }
 
+  const add = (story: Story, block: ReturnType<Storyteller["say"]>) => {
+    const turn = story.turns.at(-1)!
+
+    story.messages.push({
+      id: `${story.info.sessionId}-${story.messages.length + 1}`,
+      role: "assistant",
+      metadata: { harness: story.info.harness, time: Date.now(), executionId: turn.executionId },
+      parts: [...block(turn.allocatedAt).parts],
+    })
+  }
+
   const finish = (story: Story, prompt: string) => {
     const turn = story.turns.at(-1)
+    const answer = `Done: ${prompt}`
 
     if (turn === undefined || turn.endedAt !== null) return
-    const at = Date.now()
-
-    for (const block of [tell.run("pnpm check", "Tasks: 214 successful, 214 total"), tell.say(`Done: ${prompt}`)])
-      story.messages.push({
-        id: `${story.info.sessionId}-${story.messages.length + 1}`,
-        role: "assistant",
-        metadata: { harness: story.info.harness, time: at, executionId: turn.executionId },
-        parts: [...block(turn.allocatedAt).parts],
-      })
+    add(story, tell.run("pnpm check", "Tasks: 214 successful, 214 total"))
     turn.commands = { ...turn.commands, total: turn.commands.total + 1 }
-    end(story, "completed", "look")
+    changed("session.transcript.changed", story.info.sessionId)
+    writeOut(story, answer, () => {
+      add(story, tell.say(answer))
+      end(story, "completed", "look")
+    })
   }
 
   const takeWaiting = (story: Story) => {
@@ -306,5 +346,5 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     }
   }
 
-  return { deliver, route }
+  return { deliver, route, watch }
 }
