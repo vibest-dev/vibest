@@ -77,7 +77,8 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
-    let task = app[&STORE].take_task();
+    let has_task = app[&STORE].has_task();
+    let task = has_task.then(|| app[&STORE].take_task()).flatten();
     let store = &app[&STORE];
     let project = store.start().and(store.group()).map(|group| group.key.clone());
     let start = &app[&PANES].start;

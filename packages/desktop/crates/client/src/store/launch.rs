@@ -152,6 +152,10 @@ impl Store {
         }
     }
 
+    pub fn has_task(&self) -> bool {
+        self.start().is_some() && self.start.as_ref().is_some_and(|start| start.task.is_some())
+    }
+
     /// The task that is not in the box of the start page yet.
     pub fn take_task(&mut self) -> Option<Task> {
         self.start()?;

@@ -141,6 +141,10 @@ impl Store {
         true
     }
 
+    pub fn has_lines(&self, file: &PanelFile) -> bool {
+        self.lines.as_ref().is_some_and(|(asked, _)| asked.same(file))
+    }
+
     /// The lines this file was opened at, told once.
     pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
         let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
