@@ -417,7 +417,6 @@ export const DEVICE_SCHEMA = [
   `CREATE TABLE device (
     id         TEXT PRIMARY KEY,
     name       TEXT NOT NULL,
-    via        TEXT NOT NULL CHECK (via IN ('local', 'tailscale')),
     token_hash TEXT NOT NULL UNIQUE,
     created_at INTEGER NOT NULL,
     used_at    INTEGER NOT NULL

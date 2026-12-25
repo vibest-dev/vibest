@@ -13,8 +13,8 @@ import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { useRefresh } from "../refresh.ts"
 import { projectHref } from "../routes.ts"
-import { space, useTheme } from "../theme.ts"
-import { EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+import { space } from "../theme.ts"
+import { EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 
 export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
 
@@ -37,7 +37,6 @@ const countOf = (group: ProjectGroup, open: readonly OpenAsk[], inbox: InboxGrou
 }
 
 export function ProjectsScreen() {
-  const theme = useTheme()
   const router = useRouter()
   const navigation = useNavigation()
   const state = useLive((each) => each)
@@ -81,10 +80,8 @@ export function ProjectsScreen() {
       <Section inset={MARK_ROW_INSET}>
         {shown.map(({ group, counts }) => {
           const { environmentId, project } = group.members[0]!
-          const agents = group.sessions.length
-
+          const agents = group.sessions.length === 1 ? "1 agent" : `${group.sessions.length} agents`
           const pill = PILLS.find((_, i) => counts[i]! > 0)
-          const place = computersOf(state, group)
 
           return (
             <ListRow
@@ -93,6 +90,7 @@ export function ProjectsScreen() {
               label={group.label}
               leading={<ProjectMark name={group.label} />}
               onPress={() => router.push(projectHref(environmentId, project.project.projectId))}
+              subtitle={[agents, computersOf(state, group)].filter(Boolean).join(" · ")}
               testID={`project-${group.label}`}
               title={group.label}
               trailing={
@@ -102,19 +100,7 @@ export function ProjectsScreen() {
                   </View>
                 )
               }
-            >
-              <View style={styles.facts}>
-                {place === "" ? null : (
-                  <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={1} style={styles.place}>
-                    {place}
-                  </Txt>
-                )}
-                <Txt color={theme.mutedForeground} kind="subhead">
-                  {place === "" ? "" : " · "}
-                  {agents === 1 ? "1 agent" : `${agents} agents`}
-                </Txt>
-              </View>
-            </ListRow>
+            />
           )
         })}
       </Section>
@@ -124,6 +110,4 @@ export function ProjectsScreen() {
 
 const styles = StyleSheet.create({
   pills: { gap: space.xs, alignItems: "flex-end" },
-  facts: { flexDirection: "row" },
-  place: { flexShrink: 1 },
 })

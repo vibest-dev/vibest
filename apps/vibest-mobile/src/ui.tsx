@@ -300,7 +300,7 @@ export function Callout({
         </Txt>
         {text === undefined || text === "" ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
-            {text}
+            <Coded>{text}</Coded>
           </Txt>
         )}
       </View>

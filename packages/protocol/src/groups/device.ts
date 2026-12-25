@@ -13,7 +13,9 @@ import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
-export const DEVICE_SIGN_IN_PATH = "/api/experimental/device/sign-in"
+export const DEVICE_PATH = "/api/experimental/device"
+
+export const DEVICE_SIGN_IN_PATH = `${DEVICE_PATH}/sign-in` as const
 
 const endpoints = HttpApiGroup.make("server.device").add(
   HttpApiEndpoint.post("experimental.device.add", "/api/experimental/device", {
@@ -21,7 +23,7 @@ const endpoints = HttpApiGroup.make("server.device").add(
     success: Device.Invite,
     error: [Forbidden, TailscaleUnavailable, TailscalePortTaken],
   }).pipe(
-    described("Make the one-time link that signs in a phone or a browser through Tailscale", "user", {
+    described("Make the one-time link that signs in the Vibest phone app through Tailscale", "user", {
       here: "process",
       description:
         "Has Tailscale serve this vibestd to the user's own Tailscale network (tailscale serve) when it does not yet, and makes a link that works once, within five minutes. An error says in plain words what is missing",
@@ -31,12 +33,12 @@ const endpoints = HttpApiGroup.make("server.device").add(
     success: Page("DevicePage", Device.Info),
     error: [Forbidden],
   }).pipe(
-    described("List the phones and browsers that are signed in", "user", {
+    described("List the phones that are signed in", "user", {
       here: "process",
       cli: {
         command: "device ls",
         output: "page",
-        about: "The phones and browsers that are signed in to this vibestd, the last used first",
+        about: "The phones that are signed in to this vibestd, the last used first",
       },
     }),
   ),
@@ -45,13 +47,13 @@ const endpoints = HttpApiGroup.make("server.device").add(
     success: HttpApiSchema.NoContent,
     error: [Forbidden, DeviceNotFound],
   }).pipe(
-    described("Sign a phone or a browser out at once", "user", {
+    described("Sign a phone out at once", "user", {
       here: "process",
       cli: {
         command: "device remove",
         aliases: ["rm"],
         output: "none",
-        about: "Sign a phone or a browser out at once",
+        about: "Sign a phone out at once",
         args: ["deviceId"],
         fields: { deviceId: { name: "id", help: "The id from vibest device ls (dev_…)" } },
       },
@@ -79,6 +81,6 @@ export const DeviceGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "device",
-      description: "Phones and browsers that are signed in to this vibestd: add, list, remove",
+      description: "Phones that are signed in to this vibestd: add, list, remove",
     }),
   )

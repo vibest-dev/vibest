@@ -111,7 +111,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ],
   ["DEV2", "packages/server/test/devices.test.ts"],
   ["DEV3", "packages/cli/test/integration/server/device.test.ts and packages/server/test/devices.test.ts"],
-  ["DEV4", "packages/cli/test/integration/server/device.test.ts and packages/server/test/web.test.ts"],
+  ["DEV4", "packages/cli/test/integration/server/device.test.ts and packages/server/test/tailnet-door.test.ts"],
   ["DEV5", "packages/app-api/test/live.test.ts and pairing.test.ts"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],

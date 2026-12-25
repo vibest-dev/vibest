@@ -1,19 +1,18 @@
-import { useLive } from "@vibest/app-api/context"
-import { useGroups, useOpenAttention } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/state/vibest-model"
 import { usePathname, useRouter } from "expo-router"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native"
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { warn } from "./haptics.ts"
-import { type AgentLine, homeOf } from "./home.ts"
+import type { AgentLine } from "./home.ts"
 import { ICONS } from "./icon.tsx"
 import { HarnessIcon } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
 import { motion, radius, READABLE_WIDTH, space, useTheme } from "./theme.ts"
 import { IconButton, Txt } from "./ui.tsx"
+import { useHome } from "./use-home.ts"
 
 const SHOWN_FOR = 6000
 
@@ -25,21 +24,27 @@ interface Before {
 const hrefOf = ({ session: { session } }: AgentLine): string =>
   agentHref(session.environmentId, session.projectId, session.sessionId)
 
-const useNewcomer = (): AgentLine | null => {
-  const state = useLive((each) => each)
-  const groups = useGroups()
-  const { open } = useOpenAttention()
+interface Newcomer {
+  readonly begun: AgentLine | null
+  readonly line: AgentLine | null
+}
+
+const useNewcomer = (): Newcomer => {
+  const {
+    state: { environments },
+    home: { needsYou },
+  } = useHome()
+
   const path = usePathname()
   const before = useRef<Before | null>(null)
-  const [newcomer, setNewcomer] = useState<AgentLine | null>(null)
-  const { needsYou } = useMemo(() => homeOf(state, groups, open), [state, groups, open])
+  const [begun, setBegun] = useState<AgentLine | null>(null)
 
   useEffect(() => {
     const known = before.current
 
     before.current = {
       computers: new Set(
-        state.environments.filter(({ status }) => status === "connected").map(({ environmentId }) => environmentId),
+        environments.filter(({ status }) => status === "connected").map(({ environmentId }) => environmentId),
       ),
       waiting: new Set(needsYou.map(({ session }) => sessionKey(session.session))),
     }
@@ -51,10 +56,12 @@ const useNewcomer = (): AgentLine | null => {
         hrefOf(line) !== path,
     )
 
-    if (next !== undefined) setNewcomer(next)
-  }, [needsYou, path, state.environments])
+    if (next !== undefined) setBegun(next)
+  }, [needsYou, path, environments])
 
-  return newcomer
+  const line = needsYou.find(({ session }) => session.session.sessionId === begun?.session.session.sessionId) ?? begun
+
+  return { begun, line }
 }
 
 function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
@@ -91,7 +98,7 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
         >
           <HarnessIcon harness={harness} tone="needs-you" />
           <View style={styles.text}>
-            <Txt kind="subhead" numberOfLines={1} style={styles.title}>
+            <Txt kind="subhead" numberOfLines={2} style={styles.title}>
               {title} needs you
             </Txt>
             <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={2}>
@@ -106,12 +113,12 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
 }
 
 export function Banner() {
-  const newcomer = useNewcomer()
+  const { begun, line } = useNewcomer()
   const [closed, setClosed] = useState<AgentLine | null>(null)
-  const close = useCallback(() => setClosed(newcomer), [newcomer])
+  const close = useCallback(() => setClosed(begun), [begun])
 
-  return newcomer === null || newcomer === closed ? null : (
-    <Shown key={sessionKey(newcomer.session.session)} line={newcomer} onDone={close} />
+  return line === null || begun === closed ? null : (
+    <Shown key={sessionKey(line.session.session)} line={line} onDone={close} />
   )
 }
 

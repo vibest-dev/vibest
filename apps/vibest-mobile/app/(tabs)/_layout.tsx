@@ -1,4 +1,3 @@
-import { useOpenAttention } from "@vibest/app-api/project-data"
 import { Redirect } from "expo-router"
 import { NativeTabs } from "expo-router/native-tabs"
 
@@ -6,10 +5,12 @@ import { useComputers } from "../../src/computers.ts"
 import { IOS } from "../../src/platform.ts"
 import { CONNECT } from "../../src/routes.ts"
 import { useTheme } from "../../src/theme.ts"
+import { useHome } from "../../src/use-home.ts"
 
 function Tabs() {
   const theme = useTheme()
-  const { open } = useOpenAttention()
+  const { home, open } = useHome()
+  const waiting = open.length + home.waiting.length
 
   return (
     <NativeTabs
@@ -30,7 +31,7 @@ function Tabs() {
       <NativeTabs.Trigger name="attention">
         <NativeTabs.Trigger.Icon md="notifications" sf={{ default: "bell", selected: "bell.fill" }} />
         <NativeTabs.Trigger.Label>Attention</NativeTabs.Trigger.Label>
-        {open.length === 0 ? null : <NativeTabs.Trigger.Badge>{String(open.length)}</NativeTabs.Trigger.Badge>}
+        {waiting === 0 ? null : <NativeTabs.Trigger.Badge>{String(waiting)}</NativeTabs.Trigger.Badge>}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="projects">
         <NativeTabs.Trigger.Icon md="folder" sf={{ default: "folder", selected: "folder.fill" }} />

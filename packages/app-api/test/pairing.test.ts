@@ -1,7 +1,7 @@
 import { PROTOCOL } from "@vibest/schema/version"
 import { describe, expect, it } from "vitest"
 
-import { inviteOf, signIn } from "../src/pairing.ts"
+import { type Computer, inviteOf, signIn, signOut } from "../src/pairing.ts"
 
 const LINK = "https://mini.tail1.ts.net/auth/enter?code=c0de"
 
@@ -29,7 +29,16 @@ describe("pairing", () => {
     expect(inviteOf(` ${LINK} `)).toEqual(invite)
     expect(inviteOf(`vibest://connect?link=${encodeURIComponent(LINK)}`)).toEqual(invite)
     expect(inviteOf("https://mini.tail1.ts.net:8443/auth/enter?code=c0de")?.url).toBe("https://mini.tail1.ts.net:8443")
-    expect(inviteOf("http://127.0.0.1:4100/auth/enter?code=c0de&next=%2F")?.url).toBe("http://127.0.0.1:4100")
+  })
+
+  it("takes the bearer of a vibestd on 127.0.0.1 for a trial in a simulator, without asking it for a sign-in", async () => {
+    expect(await signIn("http://127.0.0.1:4100/auth/enter?token=t0ken&id=env", "Phone", fails("not asked"))).toEqual({
+      id: "env",
+      name: "127.0.0.1:4100",
+      url: "http://127.0.0.1:4100",
+      token: "t0ken",
+      deviceId: "",
+    })
   })
 
   it("takes no other address and no other text", () => {
@@ -40,7 +49,8 @@ describe("pairing", () => {
       "https://mini.tail1.ts.net/auth/enter",
       "https://mini.tail1.ts.net/?code=c0de",
       "http://mini.tail1.ts.net/auth/enter?code=c0de",
-      "http://192.168.1.5:4100/auth/enter?code=c0de",
+      "http://192.168.1.5:4100/auth/enter?token=t0ken&id=env",
+      "http://127.0.0.1:4100/auth/enter?ticket=t1&next=%2F",
       "https://evil.example/auth/enter?code=c0de",
       "https://ts.net.evil.example/auth/enter?code=c0de",
     ])
@@ -71,6 +81,33 @@ describe("pairing", () => {
     expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/sign-in")
     expect(seen[0]?.init?.body).toBe(JSON.stringify({ code: "c0de", name: "Phone" }))
     expect(new Headers(seen[0]?.init?.headers).get("vibest-protocol")).toBe(String(PROTOCOL))
+  })
+
+  it("signs this phone out on the computer, and says when it is still listed there", async () => {
+    const computer: Computer = {
+      id: "env",
+      name: "mini",
+      url: "https://mini.tail1.ts.net",
+      token: "t0ken",
+      deviceId: "dev_1",
+    }
+
+    const seen: Array<{ url: string; init: RequestInit | undefined }> = []
+
+    const there = await signOut(computer, async (input, init) => {
+      seen.push({ url: String(input), init })
+
+      return new Response(null, { status: 204 })
+    })
+
+    expect(there).toBe(true)
+    expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/dev_1")
+    expect(seen[0]?.init?.method).toBe("DELETE")
+    expect(new Headers(seen[0]?.init?.headers).get("authorization")).toBe("Bearer t0ken")
+    expect(await signOut(computer, answer(401))).toBe(true)
+    expect(await signOut(computer, answer(404))).toBe(true)
+    expect(await signOut(computer, answer(502))).toBe(false)
+    expect(await signOut(computer, fails("The request timed out."))).toBe(false)
   })
 
   it("says what is wrong", async () => {
