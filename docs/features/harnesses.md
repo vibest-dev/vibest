@@ -194,8 +194,9 @@ the plugin hands messages to OpenCode's session queue, not to the input box; a s
 `steer` delivery while it works (S85). A message goes to the conversation the terminal shows, which the plugin's TUI part tells
 its server part. On OpenCode's start screen, before the first prompt or after `/new`, the plugin creates a conversation with the
 model chosen there, the message is its first prompt, and the terminal opens it; a draft on the start screen is back at the next
-`/new`. A new model, effort or command given through the api (S98) goes there too. A turn that still runs when the person leaves its conversation keeps taking the steered messages. A subagent's child session finishing does not end
-the parent's execution or give it the child's reply.
+`/new`. A new model, effort or command given through the api (S98) goes there too, and the chat reports what that conversation
+runs with. A turn that still runs when the person leaves its conversation keeps its own model, takes the steered messages and
+is the one a stop ends. A subagent's child session finishing does not end the parent's execution or give it the child's reply.
 
 ## H21. OpenCode with a real model
 
