@@ -45,6 +45,8 @@ const ON_ITS_WAY: f32 = 0.6;
 /// About as many letters as a line of a message has.
 const LETTERS: usize = 80;
 const HARNESS_TILE: f32 = 18.0;
+/// The seconds in which a word comes in.
+const REVEAL: f32 = 0.18;
 
 /// What the lines of a page are drawn with.
 pub struct Drawing<'a> {
@@ -79,6 +81,14 @@ impl Drawing<'_> {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
             Line::Item(item, is_last) => self.item(key, item, *is_last),
+            Line::Writes(text) => self.words(key, text, true),
+            Line::Thinks(words) => {
+                let detail = || {
+                    let words = markdown(self.app, self.pane, key, words, p.muted, true, self.k);
+                    self.below(words)
+                };
+                self.thought(key, true, !words.trim().is_empty(), detail)
+            }
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
             Line::Failed(why) => {
@@ -108,23 +118,12 @@ impl Drawing<'_> {
                 } => self.agents_message(key, message, (environment_id, session_id), title),
                 Sender::System(name) => self.system_message(key, message, name),
             },
-            Item::Text { text, .. } => {
-                let words = markdown(self.app, self.pane, key, text, p.foreground, self.k);
-                col().w_full().py(EDGE).child(words)
-            }
+            Item::Text { text, .. } => self.words(key, text, false),
             Item::Reasoning { part, .. } => {
-                let words = if is_last { "Thinking…" } else { "Thought" };
-                let strip = Strip {
-                    key,
-                    glyph: &icons::LIGHTBULB,
-                    is_running: is_last,
-                    name: words.into(),
-                    words: text(words).font(BODY).color(p.muted),
-                    end: None,
-                    opens: part.is_some(),
-                };
-                self.opening(strip, || self.shown(part.as_deref().unwrap_or_default()))
+                let detail = || self.shown(part.as_deref().unwrap_or_default());
+                self.thought(key, is_last, part.is_some(), detail)
             }
+            Item::Files { files, .. } => col().w_full().py(INLINE_GAP).children(self.files(files)),
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(1.0).fill(p.border);
@@ -133,6 +132,27 @@ impl Drawing<'_> {
                 note.py(CARD_INSET_X).child(rule())
             }
         }
+    }
+
+    /// The agent's words, which it may be writing just now.
+    fn words(&self, key: &str, words: &str, is_live: bool) -> El {
+        let words = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
+        col().w_full().py(EDGE).child(words)
+    }
+
+    /// That the agent thought, or still does.
+    fn thought(&self, key: &str, is_running: bool, opens: bool, detail: impl FnOnce() -> El) -> El {
+        let words = if is_running { "Thinking…" } else { "Thought" };
+        let strip = Strip {
+            key,
+            glyph: &icons::LIGHTBULB,
+            is_running,
+            name: words.into(),
+            words: text(words).font(BODY).color(self.p.muted),
+            end: None,
+            opens,
+        };
+        self.opening(strip, detail)
     }
 
     /// The line that others fold into.
@@ -198,26 +218,29 @@ impl Drawing<'_> {
             .center_y()
             .group_opacity(0.0, 1.0)
             .children(self.time(message))
-            .child(copy_button(
-                self.app,
-                &format!("chat-copy-{key}"),
-                "Copy message",
-                message.text.clone(),
-                self.k,
-            ));
-        let card = raised(col(), p)
-            .opacity(if message.is_on_its_way { ON_ITS_WAY } else { 1.0 })
-            .max_w(self.width * OWN_WIDTH)
-            .px(CARD_INSET_X)
-            .py(INLINE_GAP)
-            .children(self.folded_text(key, &message.text, OWN_LINES));
+            .children((!message.text.is_empty()).then(|| {
+                let name = format!("chat-copy-{key}");
+                copy_button(self.app, &name, "Copy message", message.text.clone(), self.k)
+            }));
+        let is_seen = if message.is_on_its_way { ON_ITS_WAY } else { 1.0 };
+        let card = (!message.text.is_empty()).then(|| {
+            raised(col(), p)
+                .opacity(is_seen)
+                .max_w(self.width * OWN_WIDTH)
+                .px(CARD_INSET_X)
+                .py(INLINE_GAP)
+                .children(self.folded_text(key, &message.text, OWN_LINES))
+        });
+        let files = self.files(&message.files);
+        let files = files.map(|files| files.justify_end().pb(INLINE_GAP_TIGHT).opacity(is_seen));
         col()
             .key(format!("chat-message-{key}"))
             .hover_group()
             .w_full()
             .items_end()
             .pt(CARD_INSET_X)
-            .child(card)
+            .children(files)
+            .children(card)
             .child(below)
     }
 
@@ -265,7 +288,8 @@ impl Drawing<'_> {
             .radius(RADIUS)
             .border(1.0, p.border)
             .child(head)
-            .children(self.folded_text(key, &message.text, OTHER_LINES));
+            .children(self.folded_text(key, &message.text, OTHER_LINES))
+            .children(self.files(&message.files));
         col()
             .key(format!("chat-message-{key}"))
             .w_full()
@@ -386,8 +410,10 @@ impl Drawing<'_> {
     }
 }
 
-/// The agent's words. A link leads to its page or its file, and code has a button that copies it.
-pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, k: &Rc<Kit>) -> El {
+/// The agent's words. A link leads to its page or its file, and code has a button that copies it. Words that are being
+/// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
+/// what it becomes.
+pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> El {
     let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
     let style = markdown_look(k).text(tone).body_font(WORDS).code_block_font(SOURCE);
@@ -395,6 +421,9 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, k: &
         .key(format!("chat-text-{key}"))
         .style(style)
         .selectable(true)
+        .streaming(is_live)
+        .reveal(if is_live { REVEAL } else { 0.0 })
+        .stable_block_paths(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))

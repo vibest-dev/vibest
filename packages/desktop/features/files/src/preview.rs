@@ -15,11 +15,12 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::picture;
 use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
 
+use crate::PAGE;
 use crate::find::{self, Find};
-use crate::{PAGE, picture};
 
 const CODE: &str = "file-code";
 /// The code scrolls inside what has the scroll bar.
@@ -233,10 +234,11 @@ fn image(shown: &Shown, p: &Palette) -> El {
     }
     // As large as it is, unless there is less room.
     let [wide, high] = image.intrinsic_size().unwrap_or_default();
+    let large = image.clone();
     page.label("Open image")
         .role("button")
         .focusable(true)
-        .on_press(picture::open)
+        .on_press(move |app: &mut App| picture::open(app, large.clone()))
         .child(
             el().w_full()
                 .h_full()

@@ -6,6 +6,7 @@
 mod attach;
 mod conversation;
 mod field;
+mod file;
 mod line;
 mod model;
 mod request;

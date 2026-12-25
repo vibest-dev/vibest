@@ -10,6 +10,7 @@
 mod agents;
 mod chat;
 mod chat_controls;
+mod chat_live;
 mod issues;
 mod launch;
 mod links;

@@ -5,13 +5,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rune::{Beat, Cx, El, GrowthSpec, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text};
+use rune::{
+    Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text,
+};
 use rune_kit::diff::DiffState;
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionTranscriptPart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
+use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::apps::{row_of, tile};
@@ -19,6 +22,7 @@ use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
 use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
 use crate::line::Drawing;
@@ -65,6 +69,10 @@ pub struct Page {
     pub open: HashSet<String>,
     /// What the opened steps show, by the part it is read from.
     pub shown: HashMap<String, Shown>,
+    /// The pictures of the lines, by the part each is read from; None until it was read.
+    pub pictures: HashMap<String, Option<Image>>,
+    /// The keys of the lines that were there before the conversation had their words, by the keys they would have now.
+    kept: HashMap<String, String>,
     /// The turn that goes on.
     running: Option<String>,
     is_near_top: bool,
@@ -119,10 +127,12 @@ fn follow(app: &mut App, pane: &str) -> bool {
     let mut page = app[&CHATS].pages.remove(pane).unwrap_or_default();
     let store = &app[&STORE];
     let Some(chat) = store.chat(pane) else { return false };
-    let is_new = page.lay(chat, store.doing(pane));
+    let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
     let wants_older = page.wants_older(chat);
-    let unread = page.unread_parts();
-    let has_part = page.take_parts(|part| store.chat_part(pane, part));
+    let mut unread = page.unread_parts();
+    unread.extend(page.unread_pictures(|part| store.chat_file(pane, part).is_some()));
+    let mut has_part = page.take_parts(|part| store.chat_part(pane, part));
+    has_part |= page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
     app[&CHATS].pages.insert(pane.into(), page);
     if wants_older {
         app[&STORE].read_older_chat(pane);
@@ -134,8 +144,8 @@ fn follow(app: &mut App, pane: &str) -> bool {
 }
 
 impl Page {
-    /// Lays out the turns, and what the agent does now under them; false when it looks as before.
-    pub fn lay(&mut self, chat: &Chat, doing: Option<Doing>) -> bool {
+    /// Lays out the turns, and under them what the agent is writing and does now; false when it looks as before.
+    pub fn lay<'a>(&mut self, chat: &Chat, live: impl IntoIterator<Item = &'a Writing>, doing: Option<Doing>) -> bool {
         let turns = turns(&chat.messages, &chat.turns, doing.is_some());
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
@@ -148,6 +158,9 @@ impl Page {
         self.running = running;
         let is_open = |key: &str| self.open.contains(key);
         let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
+        self.keep_keys(&mut rows);
+        let written = written_rows(live, &rows);
+        rows.extend(written);
         rows.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
@@ -160,6 +173,29 @@ impl Page {
         self.has_new |= self.is_away && last(&rows) != last(&self.rows);
         self.rows = rows;
         true
+    }
+
+    /// A line whose words were being written goes on as the same line when the conversation has them: nothing moves.
+    fn keep_keys(&mut self, rows: &mut [Row]) {
+        for row in rows.iter_mut() {
+            if let Some(key) = self.kept.get(&row.key) {
+                row.key.clone_from(key);
+            }
+        }
+        for was in &self.rows {
+            let became = rows.iter_mut().find(|row| {
+                let has_its_words = match (&was.line, &row.line) {
+                    (Line::Writes(words), Line::Item(Item::Text { text, .. }, _)) => text.starts_with(words.trim()),
+                    (Line::Thinks(_), Line::Item(Item::Reasoning { .. }, _)) => true,
+                    _ => false,
+                };
+                has_its_words && !self.rows.iter().any(|was| was.key == row.key)
+            });
+            if let Some(row) = became {
+                let key = std::mem::replace(&mut row.key, was.key.clone());
+                self.kept.insert(key, was.key.clone());
+            }
+        }
     }
 
     /// Whether to ask for the messages before the first one, once for each first one.
@@ -189,6 +225,30 @@ impl Page {
         unread
     }
 
+    /// The pictures of the lines that are still to be read.
+    pub fn unread_pictures(&mut self, is_read: impl Fn(&str) -> bool) -> Vec<String> {
+        let files = self.rows.iter().flat_map(|row| match &row.line {
+            Line::Item(Item::Message(message), _) => message.files.as_slice(),
+            Line::Item(Item::Files { files, .. }, _) => files,
+            Line::Item(Item::Step(step), _) if self.open.contains(&row.key) => &step.files,
+            _ => &[],
+        });
+        let new = files.filter(|file| file.is_picture && !self.pictures.contains_key(&file.part));
+        let new: Vec<String> = new.map(|file| file.part.clone()).collect();
+        self.pictures.extend(new.iter().map(|part| (part.clone(), None)));
+        new.into_iter().filter(|part| !is_read(part)).collect()
+    }
+
+    /// Takes the pictures that were read since; false when there are none.
+    pub fn take_pictures(&mut self, read: impl Fn(&str) -> Option<Image>) -> bool {
+        let mut is_new = false;
+        for (part, picture) in self.pictures.iter_mut().filter(|(_, picture)| picture.is_none()) {
+            *picture = read(part);
+            is_new |= picture.is_some();
+        }
+        is_new
+    }
+
     /// Shows what was read since; false when that is nothing.
     pub fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a SessionTranscriptPart>) -> bool {
         let mut is_new = false;
@@ -197,6 +257,24 @@ impl Page {
         }
         is_new
     }
+}
+
+/// The lines of what the agent is writing. What the conversation has already is not said twice.
+fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -> Vec<Row> {
+    let lines = live.into_iter().filter_map(|writing| {
+        let key = format!("live-{}", writing.id);
+        let line = match writing.is_thought {
+            true => Line::Thinks(writing.text.clone()),
+            false => Line::Writes(writing.text.clone()),
+        };
+        let is_empty = !writing.is_thought && writing.text.trim().is_empty();
+        (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {
+            key,
+            is_inside: false,
+            line,
+        })
+    });
+    lines.collect()
 }
 
 /// Opens or folds a line, whose head stays where it is.
@@ -378,4 +456,49 @@ fn opening(column: f32, p: &Palette) -> El {
         .justify_center()
         .looping(LoopSpec::sequence(Sequence::new(COMES)))
         .child(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+    use vibest_api::TranscriptQuery;
+
+    use super::*;
+
+    #[test]
+    fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
+        let chat = |parts: Value| {
+            let metadata = json!({ "harness": "claude", "time": 5 });
+            let page = json!({ "messages": [{ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }],
+                "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
+            let mut chat = Chat::default();
+            chat.take(&TranscriptQuery::First, serde_json::from_value(page).unwrap());
+            chat
+        };
+        let writing = |id, is_thought, text: &str| Writing {
+            id,
+            is_thought,
+            text: text.into(),
+        };
+        let live = [writing(1, true, "Hm"), writing(2, false, "The wait")];
+        let works = Some(Doing::Works { since: None });
+        let mut page = Page::default();
+        let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
+        page.lay(&chat(json!([{ "type": "text", "text": "I look." }])), &live, works);
+        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
+
+        let thought =
+            json!({ "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": "r", "size": 2 } } });
+        let said = [
+            json!({ "type": "text", "text": "I look." }),
+            thought,
+            json!({ "type": "text", "text": "The wait is in seconds." }),
+        ];
+        let all = chat(json!(said));
+        for live in [&live[..], &[]] {
+            page.lay(&all, live, works);
+            assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
+        }
+        assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }, _) if text.ends_with("seconds.")));
+    }
 }

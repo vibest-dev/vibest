@@ -148,6 +148,11 @@ fn words(step: &Step) -> Words<'_> {
         Kind::Web => (&icons::GLOBE, "Looked up", title, false, ""),
         Kind::Agent | Kind::Other => (&icons::WRENCH, "", title, false, ""),
     };
+    let verb = if title.is_empty() && verb.is_empty() {
+        "Used a tool"
+    } else {
+        verb
+    };
     Words {
         glyph,
         verb,
@@ -182,7 +187,10 @@ impl Drawing<'_> {
             end: self.end(step),
             opens: true,
         };
-        self.opening(strip, || self.shown(&step.part))
+        self.opening(strip, || {
+            let files = self.files(&step.files).map(|files| self.below(files));
+            col().w_full().child(self.shown(&step.part)).children(files)
+        })
     }
 
     /// What came of a step, at the right end of its line.
@@ -218,7 +226,7 @@ impl Drawing<'_> {
         match &shown.body {
             Body::Nothing => col(),
             Body::Words(words) => {
-                let words = markdown(self.app, self.pane, part, words, self.p.muted, self.k);
+                let words = markdown(self.app, self.pane, part, words, self.p.muted, false, self.k);
                 self.below(words)
             }
             Body::Output { command, log, earlier } => output(part, command.as_deref(), log, *earlier, self.k),
