@@ -454,9 +454,12 @@ export function register(on: On) {
     const call: SubagentCall = { agentId, answer }
     subagentCalls.set(toolUseId, call)
     const inTerminal = run()
-    call.decision = await Promise.race([answered, inTerminal.then(() => undefined)])
+    const decision = await Promise.race([answered, inTerminal.then(() => undefined)])
 
-    return call.decision === undefined ? inTerminal : run()
+    if (decision === undefined) return inTerminal
+    call.decision = decision
+
+    return run()
   }
 
   on("session.start", async ($, e, next) => {
