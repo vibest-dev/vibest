@@ -1,9 +1,9 @@
-import { useOpenAttention } from "@vibest/app-api/project-data"
 import type { OpenAsk } from "@vibest/state/project-focus"
 import { relativeTime, type VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
+import { AgentRow } from "../agent-row.tsx"
 import { ICONS } from "../icon.tsx"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
 import { useNow } from "../now.ts"
@@ -11,6 +11,7 @@ import { useRefresh } from "../refresh.ts"
 import { askHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
 import { EmptyState, Loading, MARK_ROW_INSET, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 
 export const askerOf = ({ ask, group }: OpenAsk): VibestSession | undefined =>
   group.sessions.find(
@@ -58,18 +59,19 @@ export function AskRow({ item, now }: { item: OpenAsk; now: number }) {
 }
 
 export function AttentionScreen() {
-  const { open, loading } = useOpenAttention()
+  const { home, open, loading } = useHome()
   const refresh = useRefresh()
   const now = useNow()
+  const nothing = open.length + home.waiting.length === 0
 
   return (
     <Screen onRefresh={refresh}>
       <StaleBanner />
-      {open.length === 0 && loading ? <Loading /> : null}
-      {open.length === 0 && !loading ? (
+      {nothing && loading ? <Loading /> : null}
+      {nothing && !loading ? (
         <EmptyState
           icon={ICONS.answered}
-          text="Requests agents send you, in any project, show up here."
+          text="Agents that need an answer from you, in any project, show up here."
           title="Nothing waits for you"
         />
       ) : null}
@@ -79,6 +81,9 @@ export function AttentionScreen() {
           .map((item) => (
             <AskRow item={item} key={item.ask.attentionId} now={now} />
           ))}
+        {home.waiting.map((line) => (
+          <AgentRow key={line.session.session.sessionId} line={line} now={now} />
+        ))}
       </Section>
     </Screen>
   )

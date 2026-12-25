@@ -1,19 +1,18 @@
-import { useLive } from "@vibest/app-api/context"
-import { useGroups, useOpenAttention } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/state/vibest-model"
 import { usePathname, useRouter } from "expo-router"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native"
 import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { warn } from "./haptics.ts"
-import { type AgentLine, homeOf } from "./home.ts"
+import type { AgentLine } from "./home.ts"
 import { ICONS } from "./icon.tsx"
 import { HarnessIcon } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
 import { motion, radius, READABLE_WIDTH, space, useTheme } from "./theme.ts"
 import { IconButton, Txt } from "./ui.tsx"
+import { useHome } from "./use-home.ts"
 
 const SHOWN_FOR = 6000
 
@@ -26,20 +25,21 @@ const hrefOf = ({ session: { session } }: AgentLine): string =>
   agentHref(session.environmentId, session.projectId, session.sessionId)
 
 const useNewcomer = (): AgentLine | null => {
-  const state = useLive((each) => each)
-  const groups = useGroups()
-  const { open } = useOpenAttention()
+  const {
+    state: { environments },
+    home: { needsYou },
+  } = useHome()
+
   const path = usePathname()
   const before = useRef<Before | null>(null)
   const [newcomer, setNewcomer] = useState<AgentLine | null>(null)
-  const { needsYou } = useMemo(() => homeOf(state, groups, open), [state, groups, open])
 
   useEffect(() => {
     const known = before.current
 
     before.current = {
       computers: new Set(
-        state.environments.filter(({ status }) => status === "connected").map(({ environmentId }) => environmentId),
+        environments.filter(({ status }) => status === "connected").map(({ environmentId }) => environmentId),
       ),
       waiting: new Set(needsYou.map(({ session }) => sessionKey(session.session))),
     }
@@ -52,7 +52,7 @@ const useNewcomer = (): AgentLine | null => {
     )
 
     if (next !== undefined) setNewcomer(next)
-  }, [needsYou, path, state.environments])
+  }, [needsYou, path, environments])
 
   return newcomer
 }
