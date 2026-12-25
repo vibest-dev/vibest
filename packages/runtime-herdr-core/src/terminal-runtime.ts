@@ -548,11 +548,12 @@ export const make = (options: {
         )
       })
 
-    const send: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["send"] = (terminal, { text, keys }) =>
+    const send: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["send"] = (terminal, { text, keys, force }) =>
       Effect.gen(function* () {
         const { hc, address } = yield* reach(terminal)
 
-        if (text !== undefined) yield* failWith(hc.call("terminal.send", { terminal: address, text }))
+        if (text !== undefined)
+          yield* failWith(hc.call("terminal.send", { terminal: address, text, ...(force && { force }) }))
 
         if (keys !== undefined && keys.length > 0)
           yield* failWith(hc.call("terminal.keys", { terminal: address, keys: [...keys] }))

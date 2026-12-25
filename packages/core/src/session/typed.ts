@@ -1,4 +1,4 @@
-import { NotReady, type Session } from "@vibest/schema/session"
+import { type InboxRow, NotReady, type Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
@@ -29,6 +29,12 @@ export const Pickup = Data.taggedEnum<Pickup>()
 export const READY_TIMEOUT = Duration.seconds(60)
 export const CONFIRM_TIMEOUT = Duration.seconds(8)
 export const STARTUP_DIALOG_POLL = Schedule.spaced("500 millis")
+
+export const showsPlan = (h: Runtime, terminal: Terminal, planWaits: NonNullable<HarnessDefinition["planWaits"]>) =>
+  h.read(terminal, 0).pipe(
+    Effect.map(planWaits),
+    Effect.orElseSucceed(() => false),
+  )
 
 export const confirmLeft = (since: number, now: number) => Duration.toMillis(CONFIRM_TIMEOUT) - (now - since)
 
@@ -105,10 +111,15 @@ export const make = Effect.gen(function* () {
     terminal: Terminal,
     text: string,
     onHandover: Effect.Effect<void> = Effect.void,
+    answersPlan = false,
   ) {
     const kept = yield* sessionStore.openExecution(session.id)
     const adapter = yield* harnesses.get(harnessIdOf(session))
-    yield* awaitReady(h, terminal, adapter, session.id)
+
+    if (!answersPlan) yield* awaitReady(h, terminal, adapter, session.id)
+    else if (adapter.planWaits === undefined || !(yield* showsPlan(h, terminal, adapter.planWaits)))
+      return Pickup.Unproved()
+
     const open = yield* sessionStore.openExecution(session.id)
 
     if (open !== undefined && open !== kept) return Pickup.Unproved()
@@ -134,7 +145,7 @@ export const make = Effect.gen(function* () {
     typedByVibest.set(session.id, execution)
 
     const send = Ref.set(r.prompting, true).pipe(
-      Effect.andThen(h.send(terminal, { text })),
+      Effect.andThen(h.send(terminal, { text, ...(answersPlan && { force: true }) })),
       Effect.ensuring(Ref.set(r.prompting, false)),
     )
 
@@ -179,9 +190,9 @@ export const make = Effect.gen(function* () {
         )
     })
 
-  const hand = <E>(session: SessionRow, into: Into<E>) =>
+  const hand = <E>(session: SessionRow, into: Into<E>, only: (row: InboxRow) => boolean = () => true) =>
     Effect.gen(function* () {
-      const pending = yield* inboxStore.pendingInbox(session.id)
+      const pending = (yield* inboxStore.pendingInbox(session.id)).filter(only)
 
       if (pending.length === 0) return
       const batch = nextBatch(pending)

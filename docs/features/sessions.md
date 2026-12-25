@@ -473,7 +473,7 @@ stream says when to read it again, and `experimental.session.requestReply` answe
 | OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or with fields that depend on others |
 | Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus                      |
 | Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                               |
-| agy      | nothing: its hooks see a question, and none can answer it                      | questions                                                                               |
+| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan              |
 
 OpenCode, Grok and agy run without permission prompts, and Pi has none.
 
@@ -486,6 +486,10 @@ ended, and an answer there changes nothing. An answer that the request does not 
 answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while the harness
 waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
 asking stays the harness's own setting.
+
+agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
+sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the
+plan is answered in the terminal.
 
 ## S97. Text while it is written
 

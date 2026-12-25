@@ -90,6 +90,39 @@ describe.concurrent("agy person turn", () => {
   )
 
   test(
+    "agy: a start reported while the runtime still answers the send starts that execution",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      const terminal = "test/agy-early"
+      yield* herdr.seedAgent(terminal)
+      yield* herdr.updateAgent(terminal, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
+
+      const { sessionId: id } = yield* sessionStore.startRoot(
+        yield* projectOf(yield* makeRepository),
+        "agy",
+        { runtime: RUNTIME, target: { id: terminal } },
+        { agent: "coordinator" },
+      )
+
+      yield* sessionStore.patchLive(id, { ready: yield* Clock.currentTimeMillis })
+      const held = yield* herdr.hold("send", terminal)
+      yield* sessions.send(id, "typed by vibest")
+      yield* held.reached
+      const typed = yield* sessionStore.openExecution(id)
+      assert.isDefined(typed)
+      const turn = JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 })
+      yield* integration.prompt({ id, harness: AGY.id }, turn)
+      yield* held.release()
+      yield* TestClock.adjust(Duration.millis(Duration.toMillis(CONFIRM_TIMEOUT) + 5_000))
+      yield* sessions.check(id)
+      assert.strictEqual(yield* sessionStore.openExecution(id), typed)
+    }),
+  )
+
+  test(
     "agy: after an Esc (no hook) the person's next prompt ends the open execution interrupted with no reply and starts a new one, which the next Stop completes",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime

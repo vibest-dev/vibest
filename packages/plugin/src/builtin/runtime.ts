@@ -143,7 +143,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly open: (input: OpenInput<T>) => Effect.Effect<T, RuntimeError>
   readonly send: (
     terminal: T,
-    input: { readonly text?: string; readonly keys?: ReadonlyArray<string> },
+    input: { readonly text?: string; readonly keys?: ReadonlyArray<string>; readonly force?: boolean },
   ) => Effect.Effect<void, RuntimeError>
   readonly read: (terminal: T, lines: number) => Effect.Effect<string, RuntimeError>
   readonly process: (
