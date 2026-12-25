@@ -6162,7 +6162,7 @@ type MessageNotWaitingEncoded struct {
 	Action    *string        `json:"action,omitzero"`
 	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
 	SessionId string         `json:"sessionId"`
-	MessageId Float          `json:"messageId"`
+	MessageId int64          `json:"messageId"`
 }
 
 func (v MessageNotWaitingEncoded) MarshalJSON() ([]byte, error) {
@@ -7572,8 +7572,8 @@ func (v *SessionChatCommand) UnmarshalJSON(data []byte) error {
 }
 
 type SessionChatContext struct {
-	Tokens *Float `json:"tokens" vibest:"nullable"`
-	Window Float  `json:"window"`
+	Tokens *int64 `json:"tokens" vibest:"nullable"`
+	Window int64  `json:"window"`
 }
 
 func (v SessionChatContext) MarshalJSON() ([]byte, error) {

@@ -354,7 +354,7 @@ The transcript (S89) shows the files by name in a message's `files`, in `waiting
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.
 
 A message in `waiting` with a `delivery` can be taken back: `queue` waits for the end of the turn, `steer` for the next
-step. `experimental.session.takeBack` (the user only) takes it back: the agent never sees it, its folder is deleted, and
+step. So can one that failed. `experimental.session.takeBack` (the user only) takes it back: the agent never sees it, its folder is deleted, and
 the answer has its text and files, to change and send again. To send it now, a client takes it back and sends it with
 `delivery: "steer"` (S85). A message that is being handed to the agent or was handed to it, or that another agent sent,
 has no `delivery` and answers `MessageNotWaiting`.

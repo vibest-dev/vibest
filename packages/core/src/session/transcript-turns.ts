@@ -127,7 +127,7 @@ export const deliveredIn = (
 }
 
 export const waitingIn = (
-  undelivered: ReadonlyArray<Row & { readonly failed: string | null; readonly takeable: boolean }>,
+  undelivered: ReadonlyArray<Row & { readonly failed: string | null; readonly recallable: boolean }>,
   messages: ReadonlyArray<T.Message>,
 ): ReadonlyArray<T.InboxMessage> => {
   const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
@@ -138,7 +138,7 @@ export const waitingIn = (
       : [
           {
             ...messageOf(row),
-            ...(row.takeable && { delivery: row.delivery }),
+            ...(row.recallable && { delivery: row.delivery }),
             ...(row.failed && { failed: row.failed }),
           },
         ],
