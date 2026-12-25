@@ -115,6 +115,7 @@ export interface HarnessDefinition {
         readonly interrupted?: boolean
         readonly harnessSessionId?: string
         readonly executionId?: number
+        readonly own?: boolean
         readonly limits?: ReadonlyArray<SubscriptionLimit>
       }
     | undefined
@@ -123,6 +124,7 @@ export interface HarnessDefinition {
     event: HarnessEvent,
   ) =>
     | { readonly executionId: number }
+    | { readonly own: true }
     | { readonly messageIds: ReadonlyArray<number>; readonly refused?: true; readonly draft?: true }
     | { readonly text?: string }
     | undefined
@@ -176,6 +178,8 @@ export const hookPrompt: NonNullable<HarnessDefinition["prompt"]> = (event) => {
     return Predicate.isNumber(event.executionId) ? { executionId: event.executionId } : undefined
   }
 
+  if (event.type === "started") return { own: true }
+
   if (event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === "") return undefined
 
   return { text: event.text }
@@ -191,5 +195,6 @@ export const hookExecutionEnd: NonNullable<HarnessDefinition["executionEnd"]> = 
             ? { interrupted: true }
             : Predicate.isString(event.failure) && event.failure !== "" && { failure: event.failure }),
           ...(Predicate.isNumber(event.executionId) && { executionId: event.executionId }),
+          ...(event.own === true && { own: true }),
         },
   )

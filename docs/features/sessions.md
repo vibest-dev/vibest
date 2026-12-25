@@ -73,6 +73,9 @@ A prompt the user types in a subagent’s terminal starts one execution of that 
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
+A turn Claude Code starts by itself, such as after a background helper has ended, is an execution too: `vibest ls`,
+`vibest result` and the clients show its reply. Its end sends nothing, also when it fails.
+
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
 first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
 (by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
@@ -104,7 +107,8 @@ vibestd stores on each session whether it finished unseen, so the web UI, the ph
 - an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
   interrupted or is lost leaves `needs` as it was;
 - in a root session, and in a subagent whose starter is archived. While its starter lives, a subagent's result is the
-  starter's to read, so it needs a look only after an execution that you alone wrote to.
+  starter's to read, so it needs a look only after an execution that you alone wrote to. A turn a subagent starts by
+  itself is its starter's to read too.
 
 It is seen, on every client at once, when:
 
@@ -418,7 +422,9 @@ OpenCode, Grok and agy run without permission prompts, and Pi has none.
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. What stays in the
 terminal is not listed; the session needs an `answer` then when its terminal runtime reports that it is blocked. A "No"
-to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal. An
-answer that the request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest stores no
-request and answers none itself: a request is open only while the harness waits. After a restart of vibestd the harness's
-integration asks again, and the request is back. What may run without asking stays the harness's own setting.
+to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal,
+while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
+ended, and an answer there changes nothing. An answer that the request does not offer, or for a request that is closed,
+answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while the harness
+waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
+asking stays the harness's own setting.
