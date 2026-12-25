@@ -196,7 +196,10 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   return (
     <>
       {IOS ? <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} /> : null}
-      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
+      <Screen
+        fab={tab === "agents" ? { icon: ICONS.add, label: "New agent", onPress: start } : undefined}
+        onRefresh={refresh}
+      >
         {group.members.map((member) => (
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
         ))}

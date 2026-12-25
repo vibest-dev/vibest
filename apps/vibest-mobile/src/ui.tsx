@@ -13,7 +13,6 @@ import {
   type TextProps,
   TextInput,
   View,
-  type ViewStyle,
 } from "react-native"
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -159,9 +158,10 @@ const UNDER_THE_FAB = 96
 
 function Fab({ icon, label, onPress }: FabProps) {
   const theme = useTheme()
+  const insets = useSafeAreaInsets()
 
   return (
-    <View style={[styles.fab, { backgroundColor: theme.tint }]}>
+    <View style={[styles.fab, { backgroundColor: theme.tint, bottom: insets.bottom + space.lg }]}>
       <Pressable
         accessibilityLabel={label}
         accessibilityRole="button"
@@ -354,33 +354,23 @@ export function Loading({ label = "Loading" }: { label?: string }) {
   )
 }
 
-const cornersOf = (index: number, count: number): ViewStyle => {
-  const top = index === 0 ? radius.group : radius.inner
-  const bottom = index === count - 1 ? radius.group : radius.inner
-
-  return {
-    borderTopLeftRadius: top,
-    borderTopRightRadius: top,
-    borderBottomLeftRadius: bottom,
-    borderBottomRightRadius: bottom,
-  }
-}
-
 export function Section({
   title,
   footer,
   accessory,
   inset = space.lg,
+  bare = false,
   children,
 }: {
   title?: string
   footer?: ReactNode
   accessory?: ReactNode
   inset?: number
+  bare?: boolean
   children: ReactNode
 }) {
   const theme = useTheme()
-  const rows = Children.toArray(children)
+  const rows = bare ? [] : Children.toArray(children)
 
   return (
     <View style={styles.section}>
@@ -388,23 +378,21 @@ export function Section({
         <View style={styles.sectionHead}>
           <Txt
             accessibilityRole="header"
-            color={IOS ? theme.mutedForeground : theme.tint}
+            color={theme.mutedForeground}
             kind="subhead"
-            style={[styles.fill, styles.strong]}
+            style={[styles.fill, styles.medium]}
           >
             {title}
           </Txt>
           {accessory}
         </View>
       )}
+      {bare ? children : null}
       {rows.length === 0 ? null : (
-        <View style={IOS ? [styles.group, { backgroundColor: theme.card }] : styles.stack}>
+        <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.separator }]}>
           {rows.map((row, i) => (
-            <View
-              key={isValidElement(row) ? row.key : i}
-              style={IOS ? null : [styles.item, cornersOf(i, rows.length), { backgroundColor: theme.card }]}
-            >
-              {IOS && i > 0 ? (
+            <View key={isValidElement(row) ? row.key : i}>
+              {i > 0 ? (
                 <View style={[styles.separator, { backgroundColor: theme.separator, marginLeft: inset }]} />
               ) : null}
               {row}
@@ -600,7 +588,7 @@ export function Button({
   const theme = useTheme()
 
   const colors = disabled
-    ? { back: kind === "plain" ? "transparent" : theme.fill, text: theme.faint }
+    ? { back: kind === "plain" ? "transparent" : theme.fill, text: theme.mutedForeground }
     : buttonColors(theme, kind)
 
   const off = disabled === true || busy === true
@@ -613,7 +601,6 @@ export function Button({
         accessibilityState={{ disabled: off, busy: busy === true }}
         android_ripple={{ color: theme.pressed }}
         disabled={off}
-        hitSlop={small ? 8 : undefined}
         onPress={() => {
           tap()
           onPress()
@@ -811,9 +798,10 @@ export function Row({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
+  medium: { fontWeight: "500" },
   centered: { textAlign: "center" },
   code: { fontFamily: type.mono.fontFamily },
-  disabled: { opacity: 0.38 },
+  disabled: { opacity: 0.55 },
   pressed: { opacity: 0.55 },
   screen: {
     width: "100%",
@@ -830,7 +818,7 @@ const styles = StyleSheet.create({
     maxWidth: READABLE_WIDTH,
     alignSelf: "center",
   },
-  fab: { position: "absolute", right: space.lg, bottom: space.lg, borderRadius: 16, overflow: "hidden", elevation: 3 },
+  fab: { position: "absolute", right: space.lg, borderRadius: 16, overflow: "hidden" },
   fabInner: {
     flexDirection: "row",
     alignItems: "center",
@@ -863,9 +851,12 @@ const styles = StyleSheet.create({
   section: { gap: space.sm },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.lg },
   sectionFooter: { paddingHorizontal: space.lg },
-  group: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
-  stack: { gap: 2 },
-  item: { overflow: "hidden" },
+  group: {
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
   separator: { height: StyleSheet.hairlineWidth },
   row: {
     flexDirection: "row",
@@ -888,7 +879,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingVertical: space.sm,
   },
-  buttonSmall: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 6 },
+  buttonSmall: { minHeight: 44, paddingHorizontal: space.lg },
   buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600" },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   chip: {
@@ -901,12 +892,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
   input: { minHeight: IOS ? 48 : 56, paddingHorizontal: space.lg, paddingVertical: space.md },
-  inputTall: { minHeight: 120, textAlignVertical: "top" },
+  inputTall: { minHeight: 96, textAlignVertical: "top" },
   inline: {
     flexDirection: "row",
     alignItems: "center",
