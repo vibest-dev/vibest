@@ -216,6 +216,8 @@ fn edges(screen: &Screen, layout: &Layout) -> El {
     let x = |column: usize| left + column as f32 * cell_w;
     let y = |row: usize| top + row as f32 * cell_h;
     let (end_x, end_y) = (x(columns), y(frame.rows.len()));
+    // The last picture stays while the pane gets narrower.
+    let right = right.max(end_x);
     let mut shape = Shape::new();
     padding_runs(frame, screen.padding, |edge, run, color| {
         let [x0, y0, x1, y1] = match edge {
