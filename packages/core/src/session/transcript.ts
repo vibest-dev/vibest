@@ -10,7 +10,7 @@ import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { SessionStore } from "./store.ts"
-import { deliveredIn, inTurns, turnOf, waitingIn } from "./transcript-turns.ts"
+import { deliveredIn, inTurns, isRootFirstInput, turnOf, waitingIn } from "./transcript-turns.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -150,7 +150,10 @@ export const layer = Layer.effect(
       const messages = deliveredIn(placed, new Map(handed))
 
       return {
-        messages: messages.slice(start, end).map(summarized),
+        messages: messages
+          .slice(start, end)
+          .filter((message) => !isRootFirstInput(message))
+          .map(summarized),
         turns: turns.map((turn) => turnOf(placed, turn)),
         ...(latest && { waiting: waitingIn(yield* inboxStore.undeliveredTo(sessionId), messages) }),
         cursor: { before: (start > 0 && all[start]?.id) || null, after: lastTurnStart(placed)?.id ?? null },

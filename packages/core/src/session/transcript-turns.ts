@@ -4,7 +4,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
 import { withoutItemId } from "../inbox/sql.ts"
 import { detailOf } from "./replies.ts"
-import { handoffOf } from "./system-prompt.ts"
+import { handoffOf, ROOT_FIRST_INPUT, withTask } from "./system-prompt.ts"
 
 type Execution = Omit<T.Turn, "files" | "commands">
 
@@ -79,6 +79,9 @@ const messageOf = (row: Row, failed?: string | null): T.InboxMessage => ({
 const textOf = (message: T.Read) =>
   message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
 
+export const isRootFirstInput = (message: T.Message) =>
+  message.role === "user" && textOf(message).endsWith(withTask("", ROOT_FIRST_INPUT))
+
 type Recognise = (message: T.Read, rows: ReadonlyArray<Row>) => ReadonlyArray<Row>
 
 const byText =
@@ -141,5 +144,7 @@ export const waitingIn = (
 ): ReadonlyArray<T.InboxMessage> => {
   const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
 
-  return undelivered.flatMap((row) => (shown.has(row.id) ? [] : [messageOf(row, row.failed)]))
+  return undelivered.flatMap((row) =>
+    shown.has(row.id) || row.text === ROOT_FIRST_INPUT ? [] : [messageOf(row, row.failed)],
+  )
 }
