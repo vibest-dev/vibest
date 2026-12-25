@@ -20,9 +20,11 @@ appId: dev.vibest.mobile
     element: "Rename the flags"
 - waitForAnimationToEnd
 - takeScreenshot: project-earlier
-- scrollUntilVisible:
-    element: "Issues"
-    direction: UP
+- swipe:
+    direction: DOWN
+- swipe:
+    direction: DOWN
+- waitForAnimationToEnd
 - tapOn: Issues
 - waitForAnimationToEnd
 - takeScreenshot: project-issues
