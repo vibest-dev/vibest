@@ -544,7 +544,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P17",
     title:
-      "a folder that is not a git repository is a project: its subfolder is the same project, / is refused, vibest run works in the folder and archive leaves it, and after git init and a commit the same project's next agent gets its own worktree",
+      "a folder that is not a git repository is a project: its subfolder is the same project, / is refused, vibest run works in the folder and archive leaves it, and after git init and a commit the same project's next agent gets its own worktree and its start records the repository",
     run: async (w) => {
       needs("pi", "herdr", "git")
       await fs.mkdir(path.join(w.root, "p17", "notes"), { recursive: true })
@@ -603,13 +603,19 @@ const checks: ReadonlyArray<Check> = [
           expect(ran.code === 0, `${argv.join(" ")}: ${ran.stderr}`)
         }
 
+        const own = await agent("p17worktree")
+        expect(own.directory.startsWith(w.vibestHome), `vibest run after git init works in ${own.directory}`)
+        const recorded = row<{ id: string }>(
+          w,
+          "SELECT project_id AS id FROM project_repository WHERE path = ?",
+          folder,
+        )
+        expect(recorded?.id === added.projectId, `the repository is recorded for ${recorded?.id}`)
         const again = await w.json<Added>(["project", "add"], cwd)
         expect(
           again.projectId === added.projectId && again.repositories.length === 1,
           `project add after git init: ${JSON.stringify(again)}`,
         )
-        const own = await agent("p17worktree")
-        expect(own.directory.startsWith(w.vibestHome), `vibest run after git init works in ${own.directory}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)

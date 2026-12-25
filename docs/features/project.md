@@ -141,7 +141,8 @@ clients then show it as one.
 
 It counts as working when `vibest project add` in a plain folder and in its subfolder answers the same Project, an
 agent started there with `vibest run` works in the folder, archiving it leaves the folder, `vibest project add /` is
-refused, and after `git init` and a commit the same Project's next agent works in its own worktree.
+refused, and after `git init` and a commit the same Project's next agent works in its own worktree and its start
+records the repository.
 
 ## P13. Any characters in a path
 
