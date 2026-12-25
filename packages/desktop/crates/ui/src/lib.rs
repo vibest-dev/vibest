@@ -18,6 +18,7 @@ pub mod messages;
 pub mod motion;
 pub mod parts;
 pub mod picture;
+pub mod recovery;
 pub mod stories;
 pub mod style;
 pub mod tab_row;

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use jiff::{Timestamp, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
     EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus, IssueInfo, ProjectInfo, SessionExecutionOutcome,
@@ -30,6 +31,12 @@ pub const HERE_WITHIN: &str = if cfg!(target_os = "macos") {
 } else {
     "this computer"
 };
+
+pub(crate) fn local_time(at: Timestamp) -> String {
+    at.to_zoned_datetime(TimeZone::system())
+        .strftime("%Y-%m-%d %H:%M")
+        .to_string()
+}
 
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
@@ -66,6 +73,7 @@ impl Project {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub session: SessionInfo,
+    pub limit: Option<crate::handoff::UsageLimit>,
     pub local: bool,
     pub parent: Option<String>,
     pub address: Option<String>,
