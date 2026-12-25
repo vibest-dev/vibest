@@ -279,7 +279,8 @@ const ended = (
       : nothing({ kind: "unmatched" })
   }
 
-  if (mine.some((row) => row.id !== active.id && !confirmed(row.outcome))) return nothing({ kind: "unmatched" })
+  if (active.typed === null && mine.some((row) => row.id !== active.id && !confirmed(row.outcome)))
+    return nothing({ kind: "unmatched" })
 
   if (!active.started && active.typed === null && input.needsReady) return nothing({ kind: "unaccepted" })
 
