@@ -191,7 +191,7 @@ async fn stopping_a_session_keeps_its_program_and_a_follow_up_resumes_the_same_t
     .await;
     assert_eq!(store.tab().unwrap().key(), pane);
     assert_eq!(store.session_at(&pane).unwrap().session.harness, "claude");
-    assert!(store.send_chat(&pane, "Go on".into()));
+    store.send_chat(&pane, letter("Go on")).unwrap();
     until(&woken, || {
         store.poll();
         !store.has_ended(&pane)
