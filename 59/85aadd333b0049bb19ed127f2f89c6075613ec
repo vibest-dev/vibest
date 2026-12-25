@@ -1,0 +1,34 @@
+packages/desktop/apps/desktop/src/lib.rs
+  s_028789e3bfa56f::t_8f5b1807bdb089 60
+packages/desktop/features/panes/scripts/agent-menu.json
+  s_028789e3bfa56f::t_60e389f97b2eb9 32
+packages/desktop/features/panes/src/handoff.rs
+  s_028789e3bfa56f::t_3a9a93355ce5e2 1-37,42-48,53-64,68-88,95-97,104-118,122-123,145-147,156-182,189-202,212-213,216-218,223-224,243-244
+  s_028789e3bfa56f::t_1662963f421098 38-41,49-52,65-67,89-94,98-103,119-121,124-144,148-155,183-188,203-211,214-215,219-222,225-242,245-254
+packages/desktop/features/panes/scripts/tab-menu.json
+  s_028789e3bfa56f::t_bb25a86889c8e8 25
+packages/desktop/features/panes/scripts/handoff.json
+  s_028789e3bfa56f::t_1662963f421098 7-18,32-36
+  s_028789e3bfa56f::t_2bfd4529063646 1-6,19-31,37-46
+packages/desktop/features/panes/src/lib.rs
+  s_028789e3bfa56f::t_deacbbdf73e310 7,28,119
+packages/desktop/features/panes/src/tab_menu.rs
+  s_028789e3bfa56f::t_63df1a8e625bf7 203
+  s_028789e3bfa56f::t_1662963f421098 209-211
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5985aadd333b0049bb19ed127f2f89c6075613ec",
+  "prompts": {},
+  "sessions": {
+    "s_028789e3bfa56f": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "f2420b77-6a81-4754-907a-9858e2c5db62",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
