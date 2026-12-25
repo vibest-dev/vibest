@@ -1,7 +1,9 @@
 import type { Plugin as PublicPlugin } from "@vibest/plugin"
 import type { Plugin as EffectPlugin } from "@vibest/plugin/builtin"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
+import { ConfigPlugin } from "@vibest/schema/config/plugin"
 import { messageOf } from "@vibest/schema/error"
+import { isJsonObject } from "@vibest/schema/json"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -82,8 +84,6 @@ const PluginModule = Schema.Struct({
 
 const EXPORT_CONDITIONS = new Set(["bun", "import", "default"])
 
-const isJsonObject = (value: Schema.Json): value is Schema.JsonObject => Predicate.isObject(value)
-
 const exportTarget = (value: Schema.Json): string | undefined => {
   if (Predicate.isString(value)) return value
 
@@ -122,9 +122,6 @@ const SOURCE = /\.[cm]?[jt]s$/
 
 const contains = (relative: string) =>
   relative === "" || (!relative.startsWith("/") && relative !== ".." && !relative.startsWith("../"))
-
-const isLocal = (target: string) =>
-  target.startsWith("/") || target.startsWith("./") || target.startsWith("../") || target.startsWith("file://")
 
 export const pluginEntries = (names: ReadonlyArray<string>) =>
   names.filter((n) => n !== "node_modules" && !n.startsWith(".") && !n.endsWith(".d.ts")).sort()
@@ -275,7 +272,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
         plugin: { error },
       })
 
-      if (!isLocal(target))
+      if (!ConfigPlugin.isPath(target))
         return failed(
           target.startsWith("vibest.")
             ? `"${target}" is not an opt-in builtin; the vibest. prefix is only for builtins, and one that is always on needs no entry`
@@ -352,7 +349,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
         continue
       }
 
-      if (!isLocal(target)) {
+      if (!ConfigPlugin.isPath(target)) {
         configured.push({ type: "add", target, options })
         continue
       }

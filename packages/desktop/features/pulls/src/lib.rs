@@ -8,6 +8,7 @@
 mod card;
 mod filter;
 mod list;
+mod next;
 mod page;
 
 use rune::{Cx, El, TextEdit, Transition, Tx, col, text};
@@ -71,10 +72,16 @@ fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
         let item = app[&PULLS].shown(id);
         if app[&PULLS][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();
-            let states = with_page(app, id, |page, store| page.poll(store, item.as_ref()));
-            if !states.is_empty() {
+            let update = with_page(app, id, |page, store| page.poll(store, item.as_ref()));
+            let project = app[&PULLS].project(id);
+            if update.regroup
+                && let Some(list) = app[&PULLS].find(project, &PanelItem::Tab(PanelTab::Prs))
+            {
+                with_page(app, list, PullsPage::regroup);
+            }
+            if !update.states.is_empty() {
                 let project = app[&PULLS].project(id).to_string();
-                app[&STORE].update_panel(&project, |panel| panel.set_pull_states(&states));
+                app[&STORE].update_panel(&project, |panel| panel.set_pull_states(&update.states));
             }
             changed = true;
         }

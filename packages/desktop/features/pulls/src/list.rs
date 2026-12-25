@@ -81,7 +81,7 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
     let item = PanelItem::File(file);
     let section = app[&PULLS]
         .find(app[&PULLS].project(id), &item)
-        .and_then(|pulls| pulls.page.page())
+        .and_then(|id| app[&PULLS][id].page.page())
         .map(|page| page.section)
         .unwrap_or_default();
     app[&STORE].open_item(item, keep);

@@ -1,0 +1,128 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "programs": [
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"open\":{\"totalCount\":1,\"nodes\":[{\"number\":14,\"title\":\"Wait longer before each retry\",\"url\":\"https://github.com/me/shop/pull/14\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":12,\"deletions\":4,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"fix/retry\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}}]},\"merged\":{\"totalCount\":0,\"nodes\":[]},\"closed\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed pullRequest(number: 14) { id headRefOid isCrossRepository mergeable mergeStateStatus reviewDecision } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"viewerPermission\":\"WRITE\",\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true,\"rebaseMergeAllowed\":true,\"pullRequest\":{\"id\":\"PR_14\",\"headRefOid\":\"1111111111\",\"isCrossRepository\":false,\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"UNSTABLE\",\"reviewDecision\":null}}}}"
+    },
+    {
+      "words": ["gh", "graphql"],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequest\":{\"number\":14,\"title\":\"Wait longer before each retry\",\"url\":\"https://github.com/me/shop/pull/14\",\"state\":\"OPEN\",\"isDraft\":false,\"body\":\"A retry waits **twice as long** as the one before.\\n\",\"author\":{\"login\":\"me\"},\"headRefName\":\"fix/retry\",\"baseRefName\":\"main\",\"additions\":12,\"deletions\":4,\"files\":{\"totalCount\":2,\"nodes\":[{\"path\":\"src/retry.ts\",\"additions\":9,\"deletions\":4},{\"path\":\"test/retry.test.ts\",\"additions\":3,\"deletions\":0}]},\"commits\":{\"totalCount\":1,\"nodes\":[{\"commit\":{\"abbreviatedOid\":\"1111111\",\"messageHeadline\":\"Wait longer before each retry\",\"committedDate\":\"2026-12-22T00:00:00Z\",\"author\":{\"name\":\"Me\",\"user\":null}}}]},\"tip\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"totalCount\":3,\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\",\"conclusion\":\"FAILURE\"},{\"__typename\":\"CheckRun\",\"name\":\"lint\",\"conclusion\":\"FAILURE\"},{\"__typename\":\"CheckRun\",\"name\":\"docs\",\"conclusion\":\"SUCCESS\"}]}}}}]},\"reviews\":{\"totalCount\":0,\"nodes\":[]}}}}}"
+    },
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /home/me/shop\nHEAD 1111111111\nbranch refs/heads/fix/retry\n"
+    }
+  ],
+  "answers": {
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
+      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?after=c41%3A4096": {
+      "messages": [
+        {
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999931000
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "turns": [],
+      "waiting": [
+        {
+          "messageId": 9,
+          "text": "Then open a pull request."
+        },
+        {
+          "messageId": 10,
+          "text": "Fix the failing checks (test, lint) of https://github.com/me/shop/pull/14"
+        }
+      ],
+      "cursor": {
+        "before": null,
+        "after": "c41:4096"
+      },
+      "replaced": false
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "tab-prs",
+      "wait_s": 2
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "prs-group-Open",
+      "wait_s": 2
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "pull-https://github.com/me/shop/pull/14",
+      "wait_s": 2
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "pull-next",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Fix the failing checks (test, lint) of https://github.com/me/shop/pull/14\" and .role != \"textbox\")",
+    "any(.elements[]; .key == \"pull-next\" and .label == \"The agent is at it…\" and .disabled)"
+  ]
+}
