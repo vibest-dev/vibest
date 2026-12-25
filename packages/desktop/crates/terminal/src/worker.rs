@@ -351,13 +351,6 @@ impl Worker {
                 self.vt.select_at(None, unit).ok();
                 self.changed = true;
             }
-            Command::MoveSelection(way) => {
-                if self.vt.selection_positions().is_none() {
-                    self.vt.select_at(None, "cell").ok();
-                }
-                self.vt.adjust_selection(way).ok();
-                self.changed = true;
-            }
             Command::ClearSelection => self.clear_selection(),
             Command::Find(needle) => {
                 match &needle {

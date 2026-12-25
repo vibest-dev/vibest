@@ -2,14 +2,13 @@
 //! and the project on screen is scrolled to by a tick.
 //!
 //! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, the used
-//! limits and the settings button. The project switcher is here too.
+//! limits and the settings button.
 
 #![forbid(unsafe_code)]
 
 mod limits;
 mod machines;
 mod projects;
-mod switcher;
 
 use rune::{Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuItem, context_menu};
@@ -46,10 +45,6 @@ struct Sidebar {
     /// The project that was just added, until the lists have it.
     added: Option<String>,
     archiving: Vec<projects::Archiving>,
-    /// Since when Control is held.
-    control: Option<f64>,
-    /// Control was held long enough: the projects show the numbers that open them.
-    is_numbered: bool,
     /// The project that the list was last scrolled to.
     shown: Option<String>,
 }
@@ -61,10 +56,8 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, projects::draw_card)
         .layer(Layer::Menu, projects::draw_menu)
         .layer(Layer::Menu, draw_list_menu)
-        .on_poll(projects::tick)
-        .on_modifiers(projects::control);
+        .on_poll(projects::tick);
     projects::register(app);
-    switcher::register(app);
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -91,10 +84,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .px(PAD)
             .pt(PAD)
     });
-    let rows = store.groups().iter().enumerate();
-    let rows: Vec<El> = rows
-        .map(|(at, group)| projects::project_row(app, at, group, &k))
-        .collect();
+    let groups = store.groups().iter();
+    let rows: Vec<El> = groups.map(|group| projects::project_row(app, group, &k)).collect();
     let links = match is_connected {
         true => machine_link_rows(&state.environments),
         false => vec![],
@@ -223,7 +214,6 @@ fn draw_list_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_close(|app: &mut App| app[&SIDEBAR].list_menu = None)
         .item(item("Add project…", "project.add"))
         .separator()
-        .item(item("Keyboard shortcuts", "shortcuts.open"))
         .item(item("Settings", "settings.open"))
         .build_overlay(&cx.kit(), over);
 }

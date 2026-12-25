@@ -33,10 +33,10 @@ struct Window {
 static WINDOW: Slot<Window> = Slot::new();
 
 const OPTIONS: [(&str, &str, OptionAsAlt); 4] = [
-    ("none", "cmd-1", OptionAsAlt::None),
-    ("left", "cmd-2", OptionAsAlt::Left),
-    ("right", "cmd-3", OptionAsAlt::Right),
-    ("both", "cmd-4", OptionAsAlt::Both),
+    ("none", "cmd+1", OptionAsAlt::None),
+    ("left", "cmd+2", OptionAsAlt::Left),
+    ("right", "cmd+3", OptionAsAlt::Right),
+    ("both", "cmd+4", OptionAsAlt::Both),
 ];
 
 fn window(app: &mut Builder) {
@@ -45,7 +45,7 @@ fn window(app: &mut Builder) {
         let words = "The agent in it is working. What it has not saved is lost.";
         dialog::confirm(app, "Stop this session?", words, "Stop", |_, _| {});
     });
-    app.command(ask.keys(&["cmd-d"]));
+    app.command(ask.keys(&["cmd+d"]));
     for (name, key, option_as_alt) in OPTIONS {
         let option = Command::new(format!("panes.option-{name}"), "Option is Alt", move |app, _| {
             let mut settings = settings();

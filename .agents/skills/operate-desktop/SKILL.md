@@ -62,9 +62,11 @@ pic 01-sidebar-hidden
   number goes back up or to the left; `type` with `text`; `key` with `name` (`Enter`, `Escape`, `Tab`, `Left`, `b`). `t` is
   the second at which an event comes, but nothing really waits: for a wait send a second `input` after a `sleep`.
 - Send a text and the Enter after it as two inputs.
-- ⌘ is `"logo": true`, for the client's own shortcuts and in terminals. `"cmd": true` is Ctrl on Linux: ⌃D in a terminal, and
-  selecting all in a text field, and finding inside a file. A click with ⌘, on a link in a terminal for one, needs the key held:
-  `{"hold":"logo"}`, `move`, `tap`, `{"hold":""}`.
+- The client has no shortcuts of its own. The menu bar is not to be seen here; click an item by the name of its command:
+  `{"menu":"panel.toggle"}`. `MENUS` in `packages/desktop/apps/desktop/src/menu_bar.rs` lists them, and an item that is grey
+  is refused.
+- ⌘ is `"logo": true` in terminals. `"cmd": true` is Ctrl on Linux: ⌃D in a terminal, and selecting all in a text field. A
+  click with ⌘, on a link in a terminal for one, needs the key held: `{"hold":"logo"}`, `move`, `tap`, `{"hold":""}`.
 - `drag` at a `key` begins in its middle. Where two edges cross, say `x` and `y`.
 - The system's question for a folder or a file is not to be seen; answer it with `{"type":"file-dialog","path":"…"}` or
   `{"type":"file-dialog-cancel"}`.

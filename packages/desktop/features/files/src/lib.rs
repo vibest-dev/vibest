@@ -19,7 +19,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuState};
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
-use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
@@ -56,6 +56,7 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
+        .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_code))
         .layer(Layer::Dialog, picture::over)
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu);

@@ -294,8 +294,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuEntry::Label(words) => menu.group_label(words),
         MenuEntry::Custom(el) => menu.custom(el),
     });
-    menu.show_access_keys(false)
-        .open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
+    menu.open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
         .build_overlay(&k, over);
 }
 

@@ -39,7 +39,11 @@ pub const STORIES: &[Story] = &[
 pub fn register(app: &mut Builder) {
     app.slot(&attention::ATTENTION).on_poll(attention::poll);
     app.slot(&automation::AUTOMATION).on_poll(automation::poll);
-    app.command(Command::new("go-to.needs-you", "Go to what needs you next", attention::next).keys(&["cmd-j"]));
+    app.command(Command::new(
+        "go-to.needs-you",
+        "Go to what needs you next",
+        attention::next,
+    ));
 }
 
 /// The page Attention or Automation under the window's first bar.
