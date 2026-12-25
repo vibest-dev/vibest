@@ -6,7 +6,7 @@ appId: dev.vibest.mobile
     env:
       TEXT: Ask me a question
 - extendedWaitUntil:
-    visible: "Where should the delivery day show.*|.*waits for you.*|This program has no way.*"
+    visible: "Where should the delivery day show.*|.*is waiting in its terminal.*|This program has no way.*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-question
