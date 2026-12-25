@@ -24,8 +24,9 @@ impl Default for ListWidth {
 }
 
 /// The list and the file take turns when they cannot stand side by side.
-pub fn narrow(cx: &Cx<App>, page: &str) -> bool {
-    cx.layout_size(page).is_some_and(|[width, _]| width < 300.)
+pub fn narrow(cx: &Cx<App>, page: &str, has_content: bool) -> bool {
+    let needed = if has_content { 400. } else { 300. };
+    cx.layout_size(page).is_some_and(|[width, _]| width < needed)
 }
 
 impl ListWidth {

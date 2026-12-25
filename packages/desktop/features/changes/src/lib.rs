@@ -145,7 +145,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .children(start);
         return page.child(note).child(foot);
     }
-    let narrow = narrow(cx, "changes");
+    let narrow = narrow(cx, "changes", true);
     let shown = if narrow && has_list(app) {
         list::view(rows, true, &k)
     } else {
