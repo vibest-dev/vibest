@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use vibest_api::types::SessionState;
 
 use crate::groups::{ProjectGroup, group_agents};
-use crate::model::{AgentStatus, Session, Watched, environment_down, shown_status};
+use crate::model::{AgentStatus, Session, Watched, environment_down, live_status, shown_status};
 use crate::project_tabs::{ProjectTabs, TabEntry, session_tab_key};
 use crate::split_layout::{Splits, environment_of, terminal_of};
 use crate::terminal_tabs::CoreTerminals;
@@ -83,11 +83,20 @@ pub fn has_ended(state: &Watched, pane: &str) -> bool {
 pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, pane: &str) -> Option<AgentStatus> {
     match terminal_of(pane) {
         Some(address) => terminals?.status(address),
-        None => {
-            let session = session_in(groups.iter().flat_map(|group| &group.sessions), pane);
-            session.filter(|session| !is_left(session)).map(shown_status)
-        }
+        None => agent_in(groups, pane).map(shown_status),
     }
+}
+
+/// What the agent in a pane does, for its conversation. An attention item it has opened changes nothing there: it rests
+/// or works on, and waits only for what it asks in its terminal.
+pub fn agent_status(groups: &[ProjectGroup], pane: &str) -> Option<AgentStatus> {
+    agent_in(groups, pane).map(live_status)
+}
+
+/// The session in a pane whose agent was not left.
+fn agent_in<'a>(groups: &'a [ProjectGroup], pane: &str) -> Option<&'a Session> {
+    let session = session_in(groups.iter().flat_map(|group| &group.sessions), pane);
+    session.filter(|session| !is_left(session))
 }
 
 /// What the panes of all tabs were doing when they were last gone through.

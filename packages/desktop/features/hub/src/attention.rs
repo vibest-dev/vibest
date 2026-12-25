@@ -1,33 +1,37 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/attention.rs and needs.rs at aa0908a79; changed:
-//! Rune's elements, and what is read and sent are jobs that a tick takes the answers of.
+//! Rune's elements, what is read and sent are jobs that a tick takes the answers of, and two columns without a card, with
+//! the answer over the end of the text.
 //!
-//! The Attention page: the open items by project on the left, and the selected one on the right with its issue, the
-//! session that asks and the answer.
+//! The Attention page: the open items by project on the left, and on the right the selected one, with its issue, the
+//! session that asks and its text, over whose end the answer floats.
 
 use std::collections::HashMap;
 
-use rune::{Color, El, TextStyle, Tx, col, row, spacer, text};
-use rune_kit::Kit;
-use vibest_api::types::{AttentionResolveInput, AttentionResolvePage};
+use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::{Button, ControlSize, Kit, KitCx as _};
+use vibest_api::types::{AttentionResolveInput, AttentionResolvePage, IssueInfo};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::model::{AskSection, ask_sections, asker, issue_line};
+use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
 use vibest_client::store::{AskKey, Next, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
-use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
-use vibest_state::watch::List;
-use vibest_ui::apps::harness_label;
-use vibest_ui::parts::{icon_button, pill, raised};
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, RADIUS, SECTION};
+use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
+use vibest_state::watch::{List, unread_lines};
+use vibest_ui::apps::{row_of, tile};
+use vibest_ui::parts::{bar, icon_button, pill, status_pill};
+use vibest_ui::style::{
+    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CONTROL_INSET_X, HEADING, INLINE_GAP, META, QUESTION, RADIUS,
+    ROW_HEIGHT, SECTION, reading_look,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
 use crate::form::{self, Form};
-use crate::{PART_GAP, empty, heading, line, list_and_detail, page, part, prose, sheet, tile};
+use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, note, part, written};
 
 #[cfg(test)]
 mod tests;
@@ -35,11 +39,26 @@ mod tests;
 const ROW_GAP: f32 = 2.0;
 const ROW_PAD: f32 = 8.0;
 const HEAD_PAD: f32 = 4.0;
-/// The chosen item's own words, a little larger than a text.
-const SUMMARY: TextStyle = TextStyle::new(15.0, 400.0).lh(22.0);
+/// Between the list's rows and the edges of its column.
+const LIST_X: f32 = 8.0;
+
+/// Between the text of the chosen item and the edges of its column.
+const TEXT_X: f32 = 32.0;
+const TEXT_WIDTH: f32 = 760.0;
+/// Between the parts at the head of it.
+const TEXT_GAP: f32 = 12.0;
+
+/// The answer over the end of the text: how far it is from the edges of the column, and its insets. The words in it
+/// stand where those of the text do, and with one line it is as high as the field of a conversation.
+const ANSWER_X: f32 = 18.0;
+const ANSWER_BOTTOM: f32 = 18.0;
+const ANSWER_INSET_X: f32 = 6.0;
+const ANSWER_INSET_Y: f32 = 4.0;
+const ANSWER_RADIUS: f32 = 18.0;
+/// What is written or said in it goes over the buttons rather than getting narrower than this.
+const ANSWER_FIELD: f32 = 230.0;
 
 const TITLE: &str = "Attention";
-const ABOUT: &str = "Decisions, reviews and blockers your agents are waiting on, in every project.";
 
 pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
@@ -148,6 +167,16 @@ fn chosen<'o, 'g, 's>(open: &'o [OpenAsk<'g, 's>], selected: Option<&AskKey>) ->
     selected.or_else(|| ask_sections(open).first()?.asks.first().copied())
 }
 
+fn answer_key(id: &str) -> String {
+    format!("attention-answer-{id}")
+}
+
+/// Where the shown item is answered.
+pub(crate) fn answers(app: &App) -> Vec<String> {
+    let shown = app[&ATTENTION].selected.iter();
+    shown.map(|ask| answer_key(&ask.1)).collect()
+}
+
 /// The session that asks, on a machine that answers. A form answers its session: with none to send the answer to,
 /// vibestd refuses it, so none is offered.
 fn answering<'g>(store: &Store, ask: &OpenAsk<'g, '_>) -> Option<&'g Session> {
@@ -204,53 +233,81 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_changed
 }
 
-pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
+/// Two columns as high as the page, with a line between them: the open items, and the one that is shown.
+pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let open = store.open_asks();
-    let body = match chosen(&open, app[&ATTENTION].selected.as_ref()) {
-        None => empty(
-            app,
-            &List::Attention,
-            "Nothing needs you right now.",
-            &k.ext::<Palette>(),
-        ),
+    let shown = chosen(&open, app[&ATTENTION].selected.as_ref());
+    let bar = match store.sidebar_open() {
+        true => bar.pl(LIST_X + CARD_INSET_X),
+        false => bar,
+    };
+    let title = text(TITLE).font(HEADING).color(p.foreground).truncate();
+    let unread = unread_lines(&store.snapshot().state, &List::Attention);
+    let unread = unread.into_iter().map(|line| note(line, &p).wrap().w_full());
+    let list = match shown {
+        None => empty(app, &List::Attention, "Nothing needs you right now.", &p).px(CARD_INSET_X),
         Some(shown) => {
             let sections = ask_sections(&open);
-            let list = sections.iter().map(|section| section_of(app, section, shown, k));
-            list_and_detail("attention", list.collect(), Some(detail(app, shown, k)), k)
+            let sections = sections.iter().map(|section| section_of(app, section, shown, &k));
+            col()
+                .key("asks")
+                .label(TITLE)
+                .role("list")
+                .focus_group()
+                .focus_follows()
+                .w_full()
+                .gap(SECTION_GAP)
+                .children(sections)
         }
     };
-    page(app, bar, (TITLE, ABOUT), &List::Attention, body, k)
+    let list = col()
+        .key("attention-list")
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .px(LIST_X)
+        .pb(PAGE_X)
+        .children(unread.map(|line| line.px(CARD_INSET_X)))
+        .child(list)
+        .scroll(ScrollSpec::default());
+    let list = col()
+        .key("attention-list-column")
+        .h_full()
+        .min_w(0.0)
+        .child(bar.gap(PART_GAP).child(title))
+        .child(k.scroll_bar(list));
+    let list = match shown {
+        None => list.grow(1.0).shrink(),
+        Some(_) => list.w(LIST_WIDTH).border_sides([0.0, 1.0, 0.0, 0.0], p.border),
+    };
+    row()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .child(list)
+        .children(shown.map(|shown| detail(app, cx, shown, &k)))
 }
 
 /// The items of one project under its name.
 fn section_of(app: &App, section: &AskSection, shown: &OpenAsk, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let small = |words: &str| text(words).font(META).color(p.dim);
-    let machine = section.group.machine.as_deref();
-    let head = row()
-        .w_full()
-        .gap(INLINE_GAP)
-        .center_y()
-        .px(HEAD_PAD)
-        .pb(HEAD_PAD)
-        .child(tile(app, section.group))
-        .child(
-            text(section.group.label.as_str())
-                .font(SECTION)
-                .color(p.muted)
-                .truncate(),
-        )
-        .children(machine.map(|machine| small(machine).truncate()))
-        .child(spacer())
-        .child(small(&section.asks.len().to_string()));
+    let head = text(section.group.label.as_str())
+        .font(SECTION)
+        .color(p.muted)
+        .truncate()
+        .max_w_full();
     let rows = section.asks.iter();
     let rows = rows.map(|ask| list_row(app, ask, std::ptr::eq(*ask, shown), k));
     col()
         .key(format!("asks-{}", section.group.key))
         .w_full()
         .gap(ROW_GAP)
-        .child(head)
+        .child(row().w_full().px(CARD_INSET_X).py(HEAD_PAD).child(head))
         .children(rows)
 }
 
@@ -260,27 +317,26 @@ fn list_row(app: &App, ask: &OpenAsk, is_on: bool, k: &Kit) -> El {
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
     let key = key_of(ask);
     let is_away = is_disconnected(state, on);
-    let facts = [
-        is_away.then(|| "disconnected".into()),
-        info.ui.is_some().then(|| "Form".into()),
-        Some(ago(millis(&info.updated_at) as i64, now())),
-        environment_place(state, on).label,
-    ];
-    let facts: Vec<String> = facts.into_iter().flatten().collect();
     let tone = if is_away { p.dim } else { p.foreground };
+    let summary = one_line(&info.summary);
+    let fact = |words: &str| text(words).font(META).color(p.dim);
+    let asker = asker(ask.group, info, on);
+    let facts = row()
+        .w_full()
+        .gap(INLINE_GAP)
+        .center_y()
+        .children(asker.map(|session| tile(row_of(&session.session.harness), CHROME_ICON, None, k)))
+        .children(asker.map(|session| fact(&session.session.title).truncate().shrink().min_w(0.0)))
+        .child(fact(&relative_time(Some(millis(&info.updated_at) as i64), now())))
+        .children(environment_place(state, on).label.map(|machine| fact(&machine)))
+        .children(is_away.then(|| fact("disconnected")));
     let words = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .gap(ROW_GAP)
-        .child(
-            text(one_line(&info.summary))
-                .font(BODY)
-                .color(tone)
-                .max_lines(2)
-                .w_full(),
-        )
-        .child(text(facts.join(" · ")).font(META).color(p.dim).truncate());
+        .gap(HEAD_PAD)
+        .child(text(summary.as_str()).font(BODY).color(tone).max_lines(2).w_full())
+        .child(facts);
     let resolves = !is_away && !sending(app, &key);
     let button = resolves.then(|| {
         let (key, project_id) = (key.clone(), info.project_id.to_string());
@@ -288,104 +344,219 @@ fn list_row(app: &App, ask: &OpenAsk, is_on: bool, k: &Kit) -> El {
             .on_press(move |app: &mut App| resolve(app, &key, &project_id, None))
             .build(k)
             .key(format!("resolve-{}", info.attention_id.as_str()))
+            .focus_group_item(false)
             .group_opacity(if is_on { 1.0 } else { 0.0 }, 1.0)
     });
     let row = row()
         .key(format!("ask-{}", key.1))
+        .label(summary)
         .w_full()
         .items_start()
         .gap(INLINE_GAP)
         .px(CARD_INSET_X)
         .py(ROW_PAD)
+        .radius(RADIUS)
         .hover_group()
         .transition(motion::fade())
         .child(words)
         .children(button);
     let row = match is_on {
-        true => raised(row, &p),
-        false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
+        true => row.fill(p.hover),
+        false => row.hover_fill(p.hover),
     };
     row.focusable(true)
+        .focus_on_press()
+        .focus_selected(is_on)
         .on_press(move |app: &mut App| app[&ATTENTION].select(key.clone()))
 }
 
-fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
+/// The chosen item: its text, which scrolls, and the answer, which stays over the end of it.
+fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let state = &store.snapshot().state;
-    let (info, on, group) = (ask.ask.info, ask.ask.environment_id, ask.group);
+    let (info, on) = (ask.ask.info, ask.ask.environment_id);
     let id = info.attention_id.as_str();
-    let is_away = is_disconnected(state, on);
-    let machine = environment_place(state, on).label.unwrap_or_else(|| HERE.into());
-    let age = ago(millis(&info.updated_at) as i64, now());
-    let tone = if is_away { p.dim } else { p.foreground };
-    let summary = text(info.summary.to_string()).font(SUMMARY).color(tone).wrap().w_full();
+    let tone = match is_disconnected(&store.snapshot().state, on) {
+        true => p.dim,
+        false => p.foreground,
+    };
+    let asker = asker(ask.group, info, on);
+    let issue = issue_of(store.snapshot(), info, on);
     let head = col()
         .w_full()
-        .gap(INLINE_GAP)
-        .child(heading(app, Some(group), &format!("{machine} · {age}"), &p))
-        .child(summary);
-    let issue = issue_line(store.snapshot(), info, on);
-    let issue = issue.map(|issue| part("Issue", line(issue, &p).wrap().w_full(), &p));
-
-    let session_id = info.session_id.as_ref().map(|id| id.as_str());
-    let target = attention_target(group, on, info.project_id.as_str(), session_id).session;
-    let open = target.map(|target| {
-        let (on, session) = (target.environment_id().to_owned(), target.id().to_owned());
-        pill("Open session", false)
-            .on_press(move |app: &mut App| app[&STORE].open_session(&on, &session))
-            .build(k)
-            .key(format!("attention-open-{id}"))
-    });
-    // "Open session" sits with the session that asks, or with the answer when there is none.
-    let asked_by = asker(group, info, on);
-    let (by_asker, by_answer) = match asked_by {
-        Some(_) => (open, None),
-        None => (None, open),
-    };
+        .gap(TEXT_GAP)
+        .children(issue.map(|issue| issue_line(ask, &issue, &p)))
+        .child(
+            text(info.summary.to_string())
+                .font(QUESTION)
+                .color(tone)
+                .wrap()
+                .w_full(),
+        )
+        .child(asked_by(app, ask, asker, k));
     let has_form = app[&ATTENTION].has_form(store, ask);
-    let asked = asked_by.map(|session| asked(session, id, has_form, by_asker, k));
-
+    let task = asker.and_then(|session| session.session.task.as_deref());
+    let task = task.filter(|task| !has_form && !task.trim().is_empty());
+    let task = task.map(|task| {
+        let task = written(format!("attention-task-{id}"), task, &reading_look(k));
+        part("Working on", task, &p)
+    });
     let form = answering(store, ask).filter(|_| info.ui.is_some());
     let form = form.and_then(|_| form::view(app, &key_of(ask), info.project_id.as_str(), k));
-    let has_label = form.is_none();
-    let answer = form.unwrap_or_else(|| {
-        let words = match info.session_id {
-            _ if is_away => format!("{machine} is disconnected. Answer when it is back."),
-            Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
-            None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
-        };
-        text(words).font(BODY).color(p.muted).wrap().w_full()
+    let (words, answer) = match form {
+        Some((words, answer)) => (Some(words), answer),
+        None => (None, Some(without_form(app, ask, k))),
+    };
+
+    let answer_key = answer_key(id);
+    // The text goes on under the answer, and its end can be scrolled clear of it.
+    let room = cx.layout_size(&answer_key);
+    let room = room.map_or(0.0, |size| size[1] + ANSWER_BOTTOM) + TEXT_X;
+    let answer = answer.map(|answer| {
+        let widest = TEXT_WIDTH + 2.0 * (TEXT_X - ANSWER_X);
+        let answer = col().key(answer_key).w_full().max_w(widest).child(answer);
+        row()
+            .pin(Some(ANSWER_X), None, Some(ANSWER_X), Some(ANSWER_BOTTOM))
+            .child(answer)
     });
-    let answer = row()
+    let words = col()
         .w_full()
+        .max_w(TEXT_WIDTH)
+        .gap(PART_GAP + HEAD_PAD)
+        .child(head)
+        .children(task)
+        .children(words);
+    let words = col()
+        .key(format!("attention-detail-{id}"))
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .px(TEXT_X)
+        .pt(HEAD_PAD)
+        .pb(room)
+        .scroll_margin(room)
+        .child(words)
+        .scroll(ScrollSpec::default());
+    let open = to_session(ask).map(|open| open.build(k).key(format!("attention-open-{id}")));
+    col()
+        .key("attention-detail-column")
+        .h_full()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .child(bar().justify_end().children(open))
+        .child(k.scroll_bar(words))
+        .children(answer)
+}
+
+/// The issue an item is about. A click shows it in its project.
+fn issue_line(ask: &OpenAsk, issue: &IssueInfo, p: &Palette) -> El {
+    let (project, issue_id) = (ask.group.key.clone(), issue.issue_id.to_string());
+    let name = format!("I-{} {}", issue.number, issue.title);
+    row()
+        .key(format!("attention-issue-{}", ask.ask.info.attention_id.as_str()))
+        .label(name.as_str())
+        .self_start()
+        .max_w_full()
+        .pr(CARD_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .child(col().grow(1.0).shrink().min_w(0.0).child(answer))
-        .children(by_answer);
-    sheet(&p)
-        .child(head)
-        .children(issue)
-        .children(asked)
-        .child(match has_label {
-            true => part("Your answer", answer, &p),
-            false => answer,
+        .radius(ROW_HEIGHT / 2.0)
+        .hover_fill(p.hover)
+        .child(status_pill(issue.status, p))
+        .child(text(name).font(BODY).color(p.muted).truncate().shrink().min_w(0.0))
+        .focusable(true)
+        .on_press(move |app: &mut App| {
+            app[&STORE].open(Page::Project(project.clone()));
+            app[&STORE].show_issue(&issue_id);
         })
 }
 
-/// Who asks, and without a form what it works on.
-fn asked(session: &Session, id: &str, has_form: bool, open: Option<El>, k: &Kit) -> El {
+/// The session that asks, when, and on which machine.
+fn asked_by(app: &App, ask: &OpenAsk, asker: Option<&Session>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let of = &session.session;
-    let who = line(format!("{} · {}", harness_label(&of.harness), of.title), &p).truncate();
-    let task = of.task.as_deref().filter(|task| !has_form && !task.trim().is_empty());
-    let task = task.map(|task| part("Working on", prose(format!("attention-task-{id}"), task, k), &p));
-    let open = open.map(|open| row().key("asked-open").w_full().justify_end().child(open));
-    col()
-        .key("asked")
+    let fact = |words: String| text(words).font(BODY).color(p.muted);
+    let place = environment_place(&app[&STORE].snapshot().state, ask.ask.environment_id);
+    let machine = place.label.unwrap_or_else(|| HERE_WITHIN.into());
+    let title = |session: &Session| {
+        let title = text(session.session.title.as_str()).font(BODY_MEDIUM);
+        title.color(p.foreground).truncate().max_w_full()
+    };
+    row()
         .w_full()
-        .gap(PART_GAP)
-        .child(part("Asked by", who, &p))
-        .children(task)
-        .children(open)
+        .flex_wrap()
+        .gap(INLINE_GAP)
+        .center_y()
+        .children(asker.map(|session| tile(row_of(&session.session.harness), TILE, None, k)))
+        .children(asker.map(title))
+        .child(fact(ago(millis(&ask.ask.info.updated_at) as i64, now())))
+        .child(fact(format!("on {machine}")))
+}
+
+/// Leads to the session that asks, or to the project's own when none does.
+fn to_session(ask: &OpenAsk) -> Option<Button> {
+    let info = ask.ask.info;
+    let session_id = info.session_id.as_ref().map(|id| id.as_str());
+    let on = ask.ask.environment_id;
+    let target = attention_target(ask.group, on, info.project_id.as_str(), session_id).session?;
+    let (on, session) = (target.environment_id().to_owned(), target.id().to_owned());
+    let open = move |app: &mut App| app[&STORE].open_session(&on, &session);
+    Some(pill("Open session", false).on_press(open))
+}
+
+/// What to do with an item that has no form to answer.
+fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
+    let info = ask.ask.info;
+    let state = &app[&STORE].snapshot().state;
+    let is_away = is_disconnected(state, ask.ask.environment_id);
+    let words = match info.session_id {
+        _ if is_away => {
+            let machine = environment_place(state, ask.ask.environment_id).label;
+            let machine = machine.unwrap_or_else(|| HERE.into());
+            format!("{machine} is disconnected. Answer when it is back.")
+        }
+        Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
+        None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
+    };
+    let words = text(words).font(BODY).color(k.ext::<Palette>().muted).wrap();
+    let words = words.w_full().px(CONTROL_INSET_X).py(CONTROL_INSET_X);
+    let open = to_session(ask).filter(|_| info.session_id.is_some() && !is_away);
+    let open = open.map(|open| {
+        let key = format!("attention-answer-open-{}", info.attention_id.as_str());
+        open.control_size(ControlSize::Regular).build(k).key(key)
+    });
+    floating(Some(words), open.into_iter().collect(), false, k)
+}
+
+/// What stands over the end of the text: a field or words, and the buttons beside it, or under it where there is no
+/// room.
+pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let first = first.map(|first| {
+        let first = el().grow(1.0).min_w(0.0).child(first);
+        first.flex_basis(ANSWER_FIELD)
+    });
+    let buttons = row()
+        .flex_wrap()
+        .max_w_full()
+        .justify_end()
+        .center_y()
+        .gap(INLINE_GAP)
+        .py(ANSWER_INSET_Y)
+        .children(buttons);
+    let answer = row()
+        .w_full()
+        .flex_wrap()
+        .items_end()
+        .justify_end()
+        .gaps(0.0, INLINE_GAP)
+        .px(ANSWER_INSET_X)
+        .py(ANSWER_INSET_Y)
+        .radius(ANSWER_RADIUS)
+        .border(1.0, if is_wrong { p.blocked } else { p.border })
+        .fill(p.raised)
+        .children(first)
+        .child(buttons);
+    k.elevate(answer, &k.elevation.floating)
 }
