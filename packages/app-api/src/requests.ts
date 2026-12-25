@@ -24,8 +24,8 @@ export const useRequests = ({ sessionId, environmentId }: SessionRequest) => {
       setProblem(null)
       setAnswered((before) => [...before, requestId])
     },
-    onError: (error, { requestId }) => {
-      setProblem(`Couldn't send the answer: ${error.message}`)
+    onError: (_error, { requestId }) => {
+      setProblem("Couldn't send your answer. Try again.")
       setAnswered((before) => before.filter((each) => each !== requestId))
     },
     onSettled: () => client.invalidateQueries({ queryKey }),

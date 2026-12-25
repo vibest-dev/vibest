@@ -43,7 +43,7 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-failed
-- tapOn: "Worked for 16s.*"
+- tapOn: ".* 16s .*"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-failed-steps
