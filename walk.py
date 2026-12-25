@@ -56,6 +56,19 @@ def scenario(name, fn):
         traceback.print_exc();check(name,False)
         try: capture('failed-'+name)
         except Exception: traceback.print_exc()
+def steady():
+    start=time.monotonic();samples=[];due=10
+    while due<=30:
+        rows=tree()['elements'];elapsed=time.monotonic()-start
+        samples.append([round(elapsed,3),hits(rows)])
+        if elapsed>=due:
+            capture(f'01-steady-{due}s');due+=10
+        time.sleep(.08)
+    (OUT/'steady.json').write_text(json.dumps(samples))
+    check('uninterrupted hits for 30 seconds',all(lines==samples[0][1] and len(lines)==3 for _,lines in samples))
+    call('input',json.dumps([{'type':'tap','key':'files-refresh'}]))
+    check('usable during manual refresh',hits(tree()['elements'])==samples[0][1])
+    tap('files-hit-0');check('Markdown source',has(capture('02-markdown'),'file-code'))
 def work():
     for step in case['events'][3:5]: tap(step['key'])
     start=time.monotonic()
@@ -64,10 +77,13 @@ def work():
     elapsed=round(1000*(time.monotonic()-start));print('search and inspect ms',elapsed,flush=True)
     (OUT/'timing.txt').write_text(f'3000 filler files, two edits through Rune inspect to results: {elapsed} ms\n')
     rows=capture('01-contents');check('grouped, ignored and binary absent',hits(rows)==['README.md:3 Shuffle the deck','notes.txt:151 A deck','notes.txt:152 Another deck'])
-    tap('files-hit-0');check('Markdown source',has(capture('02-markdown'),'file-code'))
+    scenario('steady',steady)
     tap('files-hit-1');capture('03-line-151')
     notes.write_text('// inserted above\n'+notes.read_text())
-    wait(lambda rows:'notes.txt:152 A deck' in hits(rows),15)
+    visible=[]
+    def moved(rows):
+        visible.append(hits(rows));return 'notes.txt:152 A deck' in visible[-1]
+    wait(moved,15);check('hits retained through disk change',all(visible))
     check('line shifts without typing','notes.txt:152 A deck' in hits(capture('04-grown')))
     tap('file-code');capture('05-previous-click');tap('files-hit-1');capture('06-new-hit')
     open_menu();capture('07-editors');tap('files-editor-Zed');capture('08-opened')
