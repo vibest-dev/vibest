@@ -121,6 +121,12 @@ describe("pairing", () => {
     expect(await problem(fails("The request timed out."))).toBe("asleep")
     expect(await problem(fails("The Internet connection appears to be offline."))).toBe("offline")
     expect(await problem(fails("Could not connect to the server."))).toBe("stopped")
+    expect(await problem(fails("Failed to connect to mini.tail1.ts.net/100.64.0.7:443"))).toBe("stopped")
+    expect(
+      await problem(
+        fails("failed to connect to mini.tail1.ts.net/100.64.0.7 (port 443) from /100.64.0.8 after 10000ms"),
+      ),
+    ).toBe("asleep")
     expect(await problem(answer(200), "https://evil.example/auth/enter?code=c0de")).toBe("other")
   })
 })

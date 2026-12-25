@@ -51,7 +51,7 @@ export const deviceStore: ComputerStore = {
   add: async (computer) => {
     const known = await ids()
 
-    for (const before of await saved(computer.id)) void signOut({ ...before, url: computer.url })
+    for (const before of await saved(computer.id)) void signOut(before)
 
     await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
 
