@@ -223,11 +223,13 @@ const grokModel = () => {
       if (req.method !== "POST") return new Response(null, { status: 404 })
       const body = (await req.json()) as { messages?: Array<Message>; tools?: Array<Schema.JsonObject> }
       const last = text(body.messages?.at(-1))
+
       const request: (typeof requests)[number] = {
         at: Date.now(),
         text: last.slice(-200),
         tools: body.tools?.length ?? 0,
       }
+
       requests.push(request)
       req.signal.addEventListener("abort", () => (request.end ??= `left ${Date.now()}`))
 
