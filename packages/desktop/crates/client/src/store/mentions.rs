@@ -14,7 +14,7 @@ impl Store {
 
     /// Reads them. Those that were read before stay until then.
     pub fn read_files_beside(&mut self, pane: &str) {
-        let Some((folder, on)) = self.works_in(pane) else {
+        let Some((folder, on)) = self.folder_beside(pane) else {
             return;
         };
         if self.files_beside.0 != pane {
@@ -36,7 +36,7 @@ impl Store {
     }
 
     /// The folder of the agent in a pane, or of the one to start, and its machine as herdr-core knows it.
-    fn works_in(&self, pane: &str) -> Option<(String, Option<String>)> {
+    fn folder_beside(&self, pane: &str) -> Option<(String, Option<String>)> {
         if !self.is_start(pane) {
             return self.folder_of(pane);
         }
