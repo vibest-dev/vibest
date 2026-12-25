@@ -1,0 +1,45 @@
+walk.sh
+  s_41837843bb05e6::t_f2cd113aeabb2e 64
+walk/google.mjs
+  s_41837843bb05e6::t_969a667911d804 2
+  s_41837843bb05e6::t_75bbaf122c789f 30-32
+  s_41837843bb05e6::t_5b9b1ea11aa0b4 8-9
+  s_41837843bb05e6::t_398d4b06462b5c 33
+  s_41837843bb05e6::t_9815f6902f3d1e 35
+  s_41837843bb05e6::t_e7d6273e525cb2 10
+  s_41837843bb05e6::t_c221dd9f4426aa 20
+walk/flags.py
+  s_41837843bb05e6::t_026117a0758f68 1-16
+walk/policy.mjs
+  s_41837843bb05e6::t_e5d5539b46022c 117
+  s_41837843bb05e6::t_fc3ad6ee9486f6 19-22,50,72-74,83,95,103,106-107,109-116,118-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3a18ccf33a4c38190309e79155652a2df4fc4718",
+  "prompts": {},
+  "sessions": {
+    "s_41837843bb05e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b211361-d797-495b-bcc4-b6f903c54e95",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_026117a0758f68": 3,
+    "t_398d4b06462b5c": 3,
+    "t_5b9b1ea11aa0b4": 3,
+    "t_75bbaf122c789f": 3,
+    "t_969a667911d804": 3,
+    "t_9815f6902f3d1e": 3,
+    "t_c221dd9f4426aa": 3,
+    "t_e5d5539b46022c": 3,
+    "t_e7d6273e525cb2": 3,
+    "t_f2cd113aeabb2e": 3,
+    "t_fc3ad6ee9486f6": 3
+  }
+}
