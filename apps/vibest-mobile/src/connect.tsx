@@ -61,9 +61,7 @@ export function Connect({
     }
 
     void askPermission().then(({ granted }) =>
-      granted
-        ? setScanning(true)
-        : setProblem("Vibest may not use the camera. Allow it in Settings, or paste the link."),
+      granted ? setScanning(true) : setProblem("Camera access is off. Allow Vibest in Settings, or paste the link."),
     )
   }
 
