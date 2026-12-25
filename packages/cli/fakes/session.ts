@@ -1,7 +1,6 @@
 import { compile as compileUi } from "@vibest/a2ui/compile"
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
-import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
@@ -538,7 +537,6 @@ const heldServices = Effect.gen(function* () {
     RemoteStore.node.replace(Layer.succeed(RemoteStore.Service, yield* RemoteStore.Service)),
     Identity.node.replace(Layer.succeed(Identity.Service, yield* Identity.Service)),
     IssueStore.node.replace(Layer.succeed(IssueStore.Service, yield* IssueStore.Service)),
-    AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Drain.node.replace(Layer.succeed(Drain.Service, yield* Drain.Service)),
     Git.node.replace(Layer.succeed(Git.Service, yield* Git.Service)),
     Harness.node.replace(Layer.succeed(Harness.Service, yield* Harness.Service)),

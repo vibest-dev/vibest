@@ -10,7 +10,7 @@ import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { pinnedOwner } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { endUnanswered } from "../inbox/sql.ts"
+import { dismissAttention } from "../inbox/sql.ts"
 import { issueSql } from "../issue/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -72,7 +72,7 @@ export const make = Effect.gen(function* () {
     return yield* tx(
       Effect.gen(function* () {
         if (ref === undefined) {
-          const ended = yield* endUnanswered(sql, publish, sql`project_id = ${projectId}`, "dismissed", actor)
+          const ended = yield* dismissAttention(sql, publish, sql`project_id = ${projectId}`, actor)
 
           return yield* Effect.forEach(ended, (item) => items.byId(item.id))
         }
@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
         const where = sql`id = ${item.attentionId}`
 
         if (own) yield* resolveOpenAttention(sql, publish, where, "withdrawn", actor)
-        else yield* endUnanswered(sql, publish, where, "dismissed", actor)
+        else yield* dismissAttention(sql, publish, where, actor)
 
         return [yield* items.byId(item.attentionId)]
       }),
@@ -108,17 +108,10 @@ export const make = Effect.gen(function* () {
     return { ...item, sessionId: item.sessionId }
   })
 
-  const replied = Effect.fn("AttentionStore.replied")((sessionId: string) =>
-    tx(resolveOpenAttention(sql, publish, sql`session_id = ${sessionId}`, "replied", { type: "user" })).pipe(
-      Effect.orDie,
-    ),
-  )
-
   return {
     open,
     resolve,
     answerable,
-    replied,
     list: Effect.fn("AttentionStore.list")((projectId: string | undefined, all: boolean, page?: PageRequest) =>
       items.list(projectId, all, page),
     ),

@@ -139,11 +139,10 @@ stay in the stored JSON, not in the public list. Issues sort by number; there is
 `project.attention.opened`; every open is its own item, so a session may have several open. The opened event
 carries the item's `ui` (`{ type: "a2ui", source }`, from version 3; earlier versions decode with none), projected into `ui_type` and `ui_source`; the
 source is never compiled again from the log, and `resolved` clears both columns. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (`vibest attention resolve <id> <message>`
-answers it, or the user sends its session a plain message or types into its terminal, which closes every open item of that session), `issue_closed` (its issue becomes done or
-canceled), `session_archived`, `withdrawn` (its own agent closes it by id without a message) or `dismissed` (anyone else, a person or another session, closes it without a message, or anyone passes `--all`). A notice
+answers it), `session_archived` (its session is archived), `withdrawn` (its own agent closes it by id without a message) or `dismissed` (anyone else, a person or another session, closes it without a message, or anyone passes `--all`). Older events also hold `issue_closed` (its issue became done or canceled), which is no longer written, and `replied` for an item that a plain message of the user closed. A notice
 that finds no living creator above its session opens an item for that session instead of being dropped, or is
 appended to that session's newest open item by `project.attention.updated` (summary only; its ui stays), the one writer
-of that event. An item of a session resolved as `dismissed` or `issue_closed` by anyone but that session queues a
+of that event. An item of a session resolved as `dismissed` by anyone but that session queues a
 vibest notice to it in the same transaction.
 
 ## Inbox

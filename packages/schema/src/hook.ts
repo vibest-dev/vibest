@@ -17,3 +17,7 @@ export type Ready = typeof Ready.Type
 export const Report = Schema.String.annotate({ description: "The harness hook's own input, as the harness wrote it" })
 
 export const GuardAnswer = Schema.Unknown.annotate({ description: "The guard answer in the harness's own hook format" })
+
+export const RequestAnswer = Schema.Unknown.annotate({
+  description: "The person's answer in the harness's own hook format",
+})

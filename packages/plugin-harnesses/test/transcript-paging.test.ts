@@ -4,6 +4,7 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
+import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
@@ -62,6 +63,7 @@ const transcript = Transcript.layer.pipe(
       }),
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        executionsSince: () => Effect.succeed([]),
         sessionIdentity: () =>
           Effect.succeed({
             id: "ses_a",
@@ -73,6 +75,7 @@ const transcript = Transcript.layer.pipe(
             parentSessionId: null,
           }) as never,
       }),
+      Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
       Layer.mock(Harnesses.Service, { all: [claude], find: (id) => (id === "claude" ? claude : undefined) }),
       harnessLayer(),
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME })),
@@ -110,7 +113,7 @@ describe("Claude transcript paging", () => {
         }
 
         const whole = new TextEncoder().encode(history + call)
-        const decoded = claudeTranscript(Transcript.linesOf(whole, CONVERSATION).lines)
+        const decoded = claudeTranscript(Transcript.linesOf(whole, CONVERSATION))
         assert.deepStrictEqual(
           seen.map((m) => m.id),
           decoded.map((m) => m.id),
@@ -129,7 +132,7 @@ describe("Claude transcript paging", () => {
         assert.deepInclude(done.parts.at(-1), { type: "text", text: "All green." })
 
         const quiet = yield* service.page("ses_a", { after: after.cursor.after!, limit: 50 })
-        assert.deepStrictEqual(quiet.messages, [])
+        assert.deepStrictEqual(quiet, after, "nothing new is the last message again")
 
         const ref = toolOf(done)?.callProviderMetadata.vibest.ref
         assert.deepInclude((yield* service.part("ses_a", ref!)).part, { state: "output-available", output: "1 passed" })
