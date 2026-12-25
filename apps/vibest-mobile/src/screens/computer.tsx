@@ -52,7 +52,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   )
 
   const forget = () =>
-    Alert.alert(`Remove ${environment.name}?`, "This phone forgets the computer. Its agents go on working.", [
+    Alert.alert(`Remove ${environment.name}?`, "This phone signs out of it. The agents there go on working.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
