@@ -200,11 +200,7 @@ fn choose(app: &mut App, pane: &str, choice: usize) {
         return;
     };
     let at = app[&CARDS].open.get(pane).map_or(0, |card| card.at);
-    let Some(question) = asked
-        .questions
-        .get(at)
-        .filter(|question| choice < question.options.len())
-    else {
+    let Some(question) = asked.questions.get(at) else {
         return;
     };
     let is_multiple = question.multiple;
@@ -226,7 +222,7 @@ fn choose(app: &mut App, pane: &str, choice: usize) {
 }
 
 /// Goes to the next question, and sends the answers after the last one.
-fn go_on(app: &mut App, pane: &str) {
+fn go_on(app: &mut App, pane: &str, tx: &mut Tx) {
     let Some(Asked::QuestionRequest(asked)) = asked(app, pane) else {
         return;
     };
@@ -238,7 +234,7 @@ fn go_on(app: &mut App, pane: &str) {
     }
     if card.at + 1 < choices.len() {
         choices.clear();
-        turn(app, pane, 1);
+        turn(app, pane, 1, tx);
         return;
     }
     let answer = SessionRequestAnswerChoices {
@@ -248,38 +244,25 @@ fn go_on(app: &mut App, pane: &str) {
     reply(app, pane, Answer::Choices(answer));
 }
 
-fn turn(app: &mut App, pane: &str, by: isize) {
+/// Shows another question. The keyboard stays with the card, also where the button that was pressed goes or is off.
+fn turn(app: &mut App, pane: &str, by: isize, tx: &mut Tx) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.at = card.at.saturating_add_signed(by);
+        tx.focus(key(pane), false);
     }
 }
 
-/// 1 to 9 take an answer; Enter takes the narrowest yes, or goes on with the questions.
+/// Enter takes the narrowest yes, or goes on with the questions. On a button it presses that one.
 fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods != rune::Mods::NONE {
+    let is_on_card = tx.focused() == Some(key(pane).as_str());
+    if event.key != Key::Enter || event.mods != rune::Mods::NONE || !is_on_card {
         return false;
     }
-    match &event.key {
-        // On a button Enter presses that one.
-        Key::Enter if tx.focused() == Some(key(pane).as_str()) => {
-            match first(app, pane, Effect::Allow) {
-                Some(yes) => take(app, pane, &yes),
-                None => go_on(app, pane),
-            }
-            true
-        }
-        Key::Text(text) => {
-            let Some(at) = text.parse::<usize>().ok().and_then(|number| number.checked_sub(1)) else {
-                return false;
-            };
-            match asked(app, pane).and_then(|asked| offers(asked).get(at).cloned()) {
-                Some(offer) => take(app, pane, &offer),
-                None => choose(app, pane, at),
-            }
-            true
-        }
-        _ => false,
+    match first(app, pane, Effect::Allow) {
+        Some(yes) => take(app, pane, &yes),
+        None => go_on(app, pane, tx),
     }
+    true
 }
 
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
@@ -507,16 +490,16 @@ impl Drawn<'_> {
                 let card = app[&CARDS].open.get_mut(&edited)?;
                 Some(&mut card.taken.get_mut(card.at)?.1)
             })
-            .on_submit(move |app: &mut App, _: &mut Tx| go_on(app, &sent))
+            .on_submit(move |app: &mut App, tx: &mut Tx| go_on(app, &sent, tx))
             .build(k)
             .key(self.name(&format!("own-{at}")));
         let back = (at > 0).then(|| {
-            let back = pill("Back", false).on_press(move |app: &mut App| turn(app, &back, -1));
+            let back = pill("Back", false).on_press(move |app: &mut App, tx: &mut Tx| turn(app, &back, -1, tx));
             back.build(k).key(self.name("back"))
         });
         let on = pill(if is_last { "Answer" } else { "Next" }, true)
             .disabled(chosen.is_empty())
-            .on_press(move |app: &mut App| go_on(app, &on))
+            .on_press(move |app: &mut App, tx: &mut Tx| go_on(app, &on, tx))
             .build(k)
             .key(self.name("next"));
         let many = asked.questions.len();
