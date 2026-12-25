@@ -7,11 +7,15 @@ export interface Failure {
   readonly message: string
 }
 
-export type Agent = (args: ReadonlyArray<unknown>) => Effect.Effect<Schema.Json, Failure>
+export interface Agent {
+  readonly ask: (args: ReadonlyArray<unknown>) => Effect.Effect<Schema.Json, Failure>
+}
+
+export type Start = (args: ReadonlyArray<unknown>, tasks: "one" | "several") => Agent
 
 export interface Interface {
   readonly check: (code: string) => string | undefined
-  readonly run: (code: string, agent: Agent) => Effect.Effect<Schema.Json, Failure>
+  readonly run: (code: string, start: Start) => Effect.Effect<Schema.Json, Failure>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/WorkflowScript") {}

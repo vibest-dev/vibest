@@ -18,7 +18,7 @@ The script is JavaScript with await at the top level, and without files, network
 
   const output = await agent(prompt, options)
 
-This starts one agent in a new worktree and gives its output. The options, all optional: title, agent, harness, provider, model and worktreeBase as in vibest run, and schema, a JSON Schema: with it the output is a value of that form, without it a text. The call throws when the agent ends without an output, and the run fails unless the script catches it.
+This starts one agent in a new worktree and gives its output. The options, all optional: title, agent, harness, provider, model and worktreeBase as in vibest run, and schema, a JSON Schema without if, not or contains: with it the output is a value of that form, without it a text. The call throws when the agent ends without an output, and the run fails unless the script catches it.
 
   // Review the open pull requests
   const REVIEW = { type: "object", required: ["verdict"], properties: { verdict: { enum: ["merge", "fix first"] } } }
@@ -31,6 +31,15 @@ This starts one agent in a new worktree and gives its output. The options, all o
     }
   }))
   return rows.join("\\n")
+
+An agent for several tasks remembers the earlier ones and takes one at a time. It starts with the first:
+
+  const author = agent.start({ title: "Author" })
+  const reviewer = agent.start({ title: "Reviewer", worktree: author })
+  const work = await author.ask("Add the flag. Commit it and submit the branch.")
+  const review = await reviewer.ask("Review " + work, { schema: REVIEW })
+
+The option worktree, of agent() too, names an agent that has had a task: the new one works in its directory. Without it an agent gets a new worktree.
 
 At most 8 agents work at once, the others wait; a run has at most 50. Date.now(), new Date() without a value and Math.random() are not available, because the script runs again after a restart of vibestd.`
 

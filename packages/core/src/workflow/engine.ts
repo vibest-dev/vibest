@@ -7,7 +7,20 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { Text } from "@vibest/schema/text"
 import { Workflow } from "@vibest/schema/workflow"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Fiber, FiberMap, FiberSet, Layer, Result, Schema, Semaphore } from "effect"
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Fiber,
+  FiberMap,
+  FiberSet,
+  Layer,
+  Predicate,
+  Result,
+  Schema,
+  Semaphore,
+} from "effect"
 import { Digest } from "effect/crypto"
 
 import { Bus } from "../bus.ts"
@@ -28,7 +41,7 @@ import { requireSession, SessionStore } from "../session/store.ts"
 import { WorkflowScript } from "./script.ts"
 import type { End, KeyedStep, RunningStep, RunRow } from "./sql.ts"
 import { WorkflowStore } from "./store.ts"
-import { endMessage, type Task, taskOf, taskText, titleOf } from "./task.ts"
+import { endMessage, type Options, optionsOf, type Task, taskOf, taskText, titleOf } from "./task.ts"
 
 export * as WorkflowEngine from "./engine.ts"
 
@@ -39,6 +52,24 @@ const IDLE_MAX = Duration.hours(24)
 export const RELEASE_AFTER = Duration.seconds(5)
 
 const REPLACED: ReadonlySet<string> = new Set(["restart", "handoff", "superseded"])
+
+interface Place {
+  readonly stepId: string
+  readonly sessionId: SessionId
+}
+
+interface Started extends Options {
+  readonly worktree?: SessionId
+}
+
+interface Helper {
+  readonly options: unknown
+  readonly tasks: "one" | "several"
+  readonly turn: Semaphore.Semaphore
+  place?: Place
+}
+
+const isPlace = (to: Place | Started): to is Place => "sessionId" in to
 
 const decodeOutput = Schema.decodeSync(Schema.fromJsonString(Schema.Json))
 
@@ -62,6 +93,7 @@ export const make = Effect.gen(function* () {
   const nextId = yield* identifierSequence("ascending")
   const reactor = yield* Reactor.make
   const runs = yield* FiberMap.make<string>()
+  const kept = new Set<string>()
 
   const newId = (prefix: string) =>
     Clock.currentTimeMillis.pipe(
@@ -84,14 +116,14 @@ export const make = Effect.gen(function* () {
       return `${session.title} could not start: ${reason}`
     }
 
-    const { process, lastExecution } = session
+    const { process } = session
 
-    if (lastExecution?.outcome === "not_started" && lastExecution.id === step.executionId && lastExecution.failure)
-      return lastExecution.failure.message
-    const exited = process !== null && process.endedAt !== null && !REPLACED.has(process.endReason ?? "")
+    const last =
+      step.executionId !== null && (session.lastExecution?.id ?? 0) >= step.executionId ? session.lastExecution : null
 
-    const failure =
-      step.messageStatus === "delivered" && lastExecution?.outcome === "failed" ? lastExecution.failure : null
+    if (last?.outcome === "not_started" && last.id === step.executionId && last.failure) return last.failure.message
+    const exited = (process?.endedAt ?? 0) >= step.timeCreated && !REPLACED.has(process?.endReason ?? "")
+    const failure = step.messageStatus === "delivered" && last?.outcome === "failed" ? last.failure : null
 
     if (exited || failure?.message === HARNESS_EXITED) return `${who} exited before it submitted its output`
 
@@ -116,6 +148,8 @@ export const make = Effect.gen(function* () {
 
       if (session === undefined || step === undefined || step.status === "running" || lastTurn > step.timeUpdated)
         return
+
+      if (kept.has(sessionId)) return
       yield* sessions.stop(session.id, { type: "vibest" }, yield* Clock.currentTimeMillis)
     })
 
@@ -158,6 +192,11 @@ export const make = Effect.gen(function* () {
     } satisfies Workflow.Run
   })
 
+  const dismiss = Effect.fnUntraced(function* (id: string) {
+    for (const { sessionId } of yield* store.steps(id))
+      if (sessionId !== null && kept.delete(sessionId)) yield* settle(sessionId)
+  })
+
   const end = (run: RunRow, how: End, tell: boolean) =>
     bus
       .transaction(
@@ -169,53 +208,60 @@ export const make = Effect.gen(function* () {
           yield* inboxStore.sendOnce(run.creatorSessionId, text, { type: "vibest" }, `${run.id}:end`)
         }),
       )
-      .pipe(Effect.orDie)
+      .pipe(Effect.orDie, Effect.andThen(dismiss(run.id)))
 
-  const start = Effect.fnUntraced(function* (run: RunRow, step: { id: string; sessionId: SessionId }, task: Task) {
+  const start = Effect.fnUntraced(function* (run: RunRow, to: Place, task: Task, { title, ...options }: Started) {
     const creator = yield* requireSession(sessionStore, run.creatorSessionId)
     const root = yield* projectStore.projectDirectory(creator.projectId)
 
     if (root === undefined) return yield* new ProjectNotFound({ projectId: creator.projectId })
-    const { title = defaultSessionName(task.prompt), ...options } = task.options
 
     yield* sessions.run({
       ...options,
-      id: step.sessionId,
-      request: step.id,
+      id: to.sessionId,
+      request: to.stepId,
       parentSessionId: creator.id,
       projectId: creator.projectId,
       root,
-      name: title,
+      name: title ?? defaultSessionName(task.prompt),
       prompt: taskText(task),
     })
   })
 
-  const begin = Effect.fnUntraced(function* (run: RunRow, key: string, task: Task, before: KeyedStep | undefined) {
-    if (before?.sent) return before
-    const step = before ?? { id: yield* newId("wfs"), sessionId: yield* sessionStore.newSessionId }
+  const begin = Effect.fnUntraced(function* (
+    run: RunRow,
+    key: string,
+    task: Task,
+    to: Place | Started,
+    before: KeyedStep | undefined,
+  ) {
+    const stepId = before?.id ?? (yield* newId("wfs"))
+    const sessionId = before?.sessionId ?? (isPlace(to) ? to.sessionId : yield* sessionStore.newSessionId)
 
     if (before === undefined)
-      yield* store.insertStep({
-        id: step.id,
-        workflowRunId: run.id,
-        key,
-        sessionId: step.sessionId,
-        outputSchema: task.schema ?? null,
-      })
+      yield* store.insertStep({ id: stepId, workflowRunId: run.id, key, sessionId, outputSchema: task.schema ?? null })
 
-    yield* start(run, step, task).pipe(
-      Effect.catch((error) => {
-        const title = task.options.title ?? defaultSessionName(task.prompt)
+    if (isPlace(to)) {
+      const { environmentId } = sessionStore
+      const sender = { type: "session", environmentId, sessionId: run.creatorSessionId } as const
 
-        return store.endStep(step.id, {
+      return yield* sessions.send(sessionId, taskText(task), sender, stepId).pipe(
+        Effect.catch((error) =>
+          Effect.andThen(settle(sessionId), store.endStep(stepId, { status: "failed", error: messageOf(error) })),
+        ),
+        Effect.asVoid,
+      )
+    }
+
+    yield* start(run, { stepId, sessionId }, task, to).pipe(
+      Effect.catch((error) =>
+        store.endStep(stepId, {
           status: "failed",
-          error: `${title} could not start: ${messageOf(error)}`,
+          error: `${to.title ?? defaultSessionName(task.prompt)} could not start: ${messageOf(error)}`,
           unstarted: true,
-        })
-      }),
+        }),
+      ),
     )
-
-    return step
   })
 
   const execute = Effect.fn("WorkflowEngine.execute")(function* (id: string) {
@@ -229,51 +275,90 @@ export const make = Effect.gen(function* () {
     const held = new Set(working.map((step) => step.id))
     yield* places.take(held.size)
     const equal = new Map<string, number>()
-    let agents = 0
+    const helpers = new Map<unknown, Helper>()
+    const asked = new Set<Helper>()
     let over = false
 
-    const work = Effect.fnUntraced(function* (key: string, task: Task, before: KeyedStep | undefined) {
+    const work = Effect.fnUntraced(function* (
+      helper: Helper,
+      key: string,
+      task: Task,
+      to: Place | Started,
+      before: KeyedStep | undefined,
+    ) {
       if (over && before === undefined) return
 
-      const step = yield* drain.work(
-        `start an agent of workflow ${id}`,
-        Effect.uninterruptible(begin(run, key, task, before)),
-      )
+      if (before === undefined || (before.status === "running" && !before.sent))
+        yield* drain.work(`give a task of workflow ${id}`, Effect.uninterruptible(begin(run, key, task, to, before)))
+      const step = yield* store.step(id, key)
 
+      if (step === undefined || step.sessionId === null) return
+      helper.place ??= { stepId: step.id, sessionId: step.sessionId }
+
+      if (helper.tasks === "several") kept.add(step.sessionId)
       yield* settle(step.sessionId)
       yield* store.stepEnd(step.id)
     })
 
-    const agent: WorkflowScript.Agent = (args) =>
-      Effect.gen(function* () {
-        const task = yield* taskOf(args)
-        const text = JSON.stringify([task.prompt, task.options, task.schema])
-        const count = (equal.get(text) ?? 0) + 1
-        equal.set(text, count)
-        agents += 1
+    const startOf = Effect.fnUntraced(function* (helper: Helper): Effect.fn.Return<Started, WorkflowScript.Failure> {
+      const options = yield* optionsOf([helper.options])
+      const shared = Predicate.hasProperty(helper.options, "worktree") ? helper.options.worktree : undefined
 
-        if (agents > AGENTS_MAX) return yield* Effect.fail({ message: `a run has at most ${AGENTS_MAX} agents` })
+      if (shared === undefined) return options
+      const other = helpers.get(shared)
 
-        const call = Effect.gen(function* () {
-          const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text)).pipe(Effect.orDie)
-          const key = `${hash.slice(0, 16)}:${count}`
-          const before = yield* store.step(id, key)
+      if (other === undefined)
+        return yield* Effect.fail({ message: "worktree must be an agent that agent.start() returned" })
 
-          if (before === undefined) yield* places.withPermits(1)(work(key, task, before))
-          else if (held.has(before.id)) yield* Effect.ensuring(work(key, task, before), places.release(1))
-          const step = yield* store.step(id, key)
+      if (other.place === undefined) {
+        const { title } = yield* optionsOf([other.options])
+        const name = title === undefined ? "the agent" : JSON.stringify(title)
 
-          if (step === undefined || step.status === "running") return yield* Effect.interrupt
+        return yield* Effect.fail({ message: `worktree: ${name} has not started; give it a task first` })
+      }
 
-          if (step.output === null) return yield* Effect.fail({ message: step.error ?? "it was stopped" })
+      return { ...options, worktree: other.place.sessionId }
+    })
 
-          return decodeOutput(step.output)
-        })
+    const ask = Effect.fnUntraced(function* (helper: Helper, args: ReadonlyArray<unknown>) {
+      const task = yield* taskOf(args)
+      const to = helper.place ?? (yield* startOf(helper))
+      const text = JSON.stringify([task.prompt, isPlace(to) ? to.stepId : to, task.schema])
+      const count = (equal.get(text) ?? 0) + 1
+      equal.set(text, count)
+      asked.add(helper)
 
-        return yield* Fiber.join(yield* FiberSet.run(calls, call))
+      if (asked.size > AGENTS_MAX) return yield* Effect.fail({ message: `a run has at most ${AGENTS_MAX} agents` })
+
+      const call = Effect.gen(function* () {
+        const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text)).pipe(Effect.orDie)
+        const key = `${hash.slice(0, 16)}:${count}`
+        const before = yield* store.step(id, key)
+        const job = work(helper, key, task, to, before)
+
+        if (before === undefined) yield* places.withPermits(1)(job)
+        else yield* held.has(before.id) ? Effect.ensuring(job, places.release(1)) : job
+        const step = yield* store.step(id, key)
+
+        if (step === undefined || step.status === "running") return yield* Effect.interrupt
+
+        if (step.output === null) return yield* Effect.fail({ message: step.error ?? "it was stopped" })
+
+        return decodeOutput(step.output)
       })
 
-    const result = yield* Effect.result(script.run(run.code, agent))
+      return yield* Fiber.join(yield* FiberSet.run(calls, call))
+    })
+
+    const agentOf: WorkflowScript.Start = ([options], tasks) => {
+      const helper: Helper = { options, tasks, turn: Semaphore.makeUnsafe(1) }
+      const agent: WorkflowScript.Agent = { ask: (args) => helper.turn.withPermits(1)(ask(helper, args)) }
+      helpers.set(agent, helper)
+
+      return agent
+    }
+
+    const result = yield* Effect.result(script.run(run.code, agentOf))
     over = true
     yield* FiberSet.awaitEmpty(calls)
 

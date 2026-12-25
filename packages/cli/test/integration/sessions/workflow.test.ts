@@ -32,6 +32,17 @@ const GROUPS = `const group = async (name) => {
 }
 return (await Promise.all(["A", "B"].map(group))).flat().join(" ")`
 
+const TURNS = `// Write it and repair it until the reviewer agrees
+const REVIEW = { type: "object", required: ["problems"], properties: { problems: { type: "array", items: { type: "string" } } } }
+const author = agent.start({ title: "Author", harness: "pi" })
+const reviewer = agent.start({ title: "Reviewer", harness: "pi", worktree: author })
+let work = await author.ask("Write it")
+for (let round = 1; ; round++) {
+  const { problems } = await reviewer.ask("Review " + work, { schema: REVIEW })
+  if (problems.length === 0 || round === 3) return { work, rounds: round, open: problems }
+  work = await author.ask("Repair " + problems.join(", "))
+}`
+
 const engineOf = Effect.gen(function* () {
   const scope = yield* Scope.make()
 
@@ -175,6 +186,48 @@ describe.concurrent("a run of a workflow", () => {
   )
 
   test(
+    "gives the same two agents one task after the other, also after a restart",
+    Effect.gen(function* () {
+      const { lead, sessionStore, working, submit, endTurn, ended, messages, sessionCount } = yield* setup
+      const { engine: first, shutDown } = yield* engineOf
+      const { workflowRunId: run } = yield* first.run(lead, "turns.js", TURNS)
+      const author = (yield* working(run, 1))("Author")
+      yield* submit(author, "a draft")
+      yield* endTurn(author)
+      const reviewer = (yield* working(run, 1))("Reviewer")
+      const directory = yield* sessionStore.sessionDirectory(author)
+      assert.isDefined(directory)
+      assert.strictEqual(yield* sessionStore.sessionDirectory(reviewer), directory)
+
+      yield* submit(reviewer, '{"problems":["a typo","no test"]}')
+      yield* endTurn(reviewer)
+      yield* working(run, 1)
+      assert.lengthOf((yield* first.get(run)).steps, 3)
+      yield* shutDown
+      yield* submit(author, "a repaired draft")
+      yield* endTurn(author)
+
+      const { engine: next } = yield* engineOf
+      yield* until(next.get(run), ({ steps }) => steps.length === 4)
+      yield* working(run, 1, next)
+      yield* submit(reviewer, '{"problems":[]}')
+      const done = yield* ended(run, next)
+      assert.deepStrictEqual(done.output, { work: "a repaired draft", rounds: 2, open: [] })
+      assert.deepStrictEqual(
+        done.steps.map(({ sessionId, task }) => [sessionId, task]),
+        [
+          [author, "Write it"],
+          [reviewer, "Review a draft"],
+          [author, "Repair a typo, no test"],
+          [reviewer, "Review a repaired draft"],
+        ],
+      )
+      assert.strictEqual(yield* sessionCount, 2)
+      assert.lengthOf(yield* messages, 1)
+    }),
+  )
+
+  test(
     "fails a step whose agent does not take its task, also when that is only found after a restart",
     Effect.gen(function* () {
       const { engine, lead, ended, messages, sql } = yield* setup
@@ -235,6 +288,17 @@ describe.concurrent("a run of a workflow", () => {
       const refused = yield* ended(unusable.workflowRunId)
       assert.match(refused.error!, /^schema cannot be used: Cannot import JSON Schema keyword "if": /)
       assert.isEmpty(refused.steps)
+
+      const early = yield* engine.run(
+        lead,
+        "early.js",
+        `const author = agent.start({ title: "Author" })\nawait agent("Review it", { worktree: author })`,
+      )
+
+      assert.strictEqual(
+        (yield* ended(early.workflowRunId)).error,
+        'worktree: "Author" has not started; give it a task first (line 2)',
+      )
       const broken = yield* Effect.flip(engine.run(lead, "broken.js", "const a = )"))
       assert.match(broken.message, /^broken\.js: SyntaxError: .* \(line 1, col 11\)$/)
     }),
@@ -345,6 +409,45 @@ describe.concurrent("an agent of a workflow that has nothing more to do", () => 
       yield* TestClock.adjust("1 minute")
       yield* settled
       assert.deepStrictEqual(yield* processEnds(done), ["stopped"])
+    }),
+  )
+
+  test(
+    "waits for the end of the run when it may get another task, and a task starts it again after the user stopped it",
+    Effect.gen(function* () {
+      const { engine, lead, sessions, working, submit, endTurn, ended } = yield* setup
+
+      const code = `const author = agent.start({ title: "Author", harness: "pi" })
+const parts = await Promise.all(["one", "two"].map((part) => author.ask("Write " + part)))
+const problem = await agent("Check " + parts.join(" and "), { title: "Checker", harness: "pi" })
+return author.ask("Repair " + problem)`
+
+      const { workflowRunId: run } = yield* engine.run(lead, "parts.js", code)
+      const author = (yield* working(run, 1))("Author")
+      yield* TestClock.adjust("1 second")
+      yield* submit(author, "1")
+      yield* endTurn(author)
+      yield* working(run, 1)
+      assert.lengthOf((yield* engine.get(run)).steps, 2)
+      yield* submit(author, "2")
+      yield* endTurn(author)
+
+      const checker = (yield* working(run, 1))("Checker")
+      yield* TestClock.adjust("1 minute")
+      yield* settled
+      assert.isEmpty(yield* processEnds(author))
+      yield* joinVirtual(sessions.stop(author, { type: "user" }))
+      yield* TestClock.adjust("1 second")
+      yield* submit(checker, "a typo")
+
+      yield* working(run, 1)
+      yield* TestClock.adjust("1 second")
+      yield* submit(author, "repaired")
+      assert.strictEqual((yield* ended(run)).output, "repaired")
+      assert.lengthOf(yield* processEnds(author), 1)
+      yield* endTurn(author)
+      yield* untilVirtual(processEnds(author), (reasons) => reasons.length > 1)
+      assert.deepStrictEqual(yield* processEnds(author), ["stopped", "stopped"])
     }),
   )
 })
