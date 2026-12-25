@@ -1,11 +1,20 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-export type EditOf = (
-  toolName: string,
-  input: Schema.Json,
-  detail: Schema.Json | undefined,
-) => typeof T.Edit.Type | undefined
+import { countsOf, type FileChange, patchOf } from "./patch.ts"
+
+export interface Step {
+  readonly toolName: string
+  readonly input: Schema.Json
+  readonly detail: Schema.Json | undefined
+}
+
+export interface Dialect {
+  readonly harness: string
+  readonly kinds: Readonly<Record<string, T.ToolKind>>
+  readonly titleKeys: ReadonlyArray<string>
+  readonly editOf: (step: Step) => FileChange | undefined
+}
 
 const RUN = /^\s*vibest\s+run\b/
 
@@ -17,10 +26,10 @@ const decodeAck = Schema.decodeUnknownOption(
   ),
 )
 
-export const launchOf = (input: Schema.Json, output: Schema.Json): T.Launch | undefined => {
-  const command = T.field(input, ["command", "CommandLine"])
+const launchOf = (input: Schema.Json, output: string): T.Launch | undefined => {
+  const command = T.field(input, ["command"])
 
-  if (command === undefined || !RUN.test(command) || !Predicate.isString(output)) return undefined
+  if (command === undefined || !RUN.test(command)) return undefined
 
   const ack = output
     .split("\n")
@@ -37,76 +46,105 @@ export const launchOf = (input: Schema.Json, output: Schema.Json): T.Launch | un
 const timeOf = (iso: string | undefined) => {
   const time = iso === undefined ? Number.NaN : Date.parse(iso)
 
-  return Number.isNaN(time) ? {} : { time }
+  return Number.isNaN(time) ? undefined : time
 }
 
-export const transcriptBuilder = (harness: string, editOf: EditOf) => {
-  const messages: Array<T.Message> = []
-  const tools = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
+interface Call {
+  readonly ref: string
+  readonly toolCallId: string
+  readonly toolName: string
+  readonly input: Schema.Json
+}
+
+interface End {
+  readonly at: string | undefined
+  readonly detail?: Schema.Json | undefined
+  readonly exitCode?: number | undefined
+}
+
+export const transcriptBuilder = ({ harness, kinds, titleKeys, editOf }: Dialect) => {
+  const messages: Array<T.Read> = []
+  const open = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
   let assistant: T.Message | undefined
+
+  const metadataOf = (at: string | undefined) => {
+    const time = timeOf(at)
+
+    return { harness, ...(time !== undefined && { time }) }
+  }
 
   const user = (ref: string, at: string | undefined, parts: Array<T.Part>) => {
     assistant = undefined
-    messages.push({ id: ref, role: "user", metadata: { harness, ...timeOf(at) }, parts })
+    messages.push({ id: ref, role: "user", metadata: metadataOf(at), parts })
+  }
+
+  const given = (text: string) => {
+    const last = messages.at(-1)
+
+    if (last?.role !== "user") return
+    messages.splice(-1, 1, { ...last, given: last.given === undefined ? text : `${last.given}\n\n${text}` })
   }
 
   const add = (ref: string, at: string | undefined, part: T.Part) => {
     if (assistant === undefined) {
-      assistant = { id: ref, role: "assistant", metadata: { harness, ...timeOf(at) }, parts: [] }
+      assistant = { id: ref, role: "assistant", metadata: metadataOf(at), parts: [] }
       messages.push(assistant)
     }
 
-    if (part.type === "dynamic-tool") tools.set(part.toolCallId, { parts: assistant.parts, part })
+    if (part.type === "dynamic-tool") open.set(part.toolCallId, { parts: assistant.parts, part })
     assistant.parts.push(part)
   }
 
-  const resolve = (
-    toolCallId: string,
-    result: { readonly output: Schema.Json } | { readonly error: string },
-    detail?: Schema.Json,
-  ) => {
-    const at = tools.get(toolCallId)
+  const stepOf = (at: string | undefined, { ref, toolCallId, toolName, input }: Call) =>
+    T.toolCall({
+      ref,
+      toolCallId,
+      toolName,
+      kind: kinds[toolName] ?? "other",
+      title: T.titleOf(input, titleKeys),
+      input,
+      startedAt: timeOf(at),
+    })
 
-    if (at === undefined) return
+  const call = (ref: string, at: string | undefined, made: Call) => add(ref, at, stepOf(at, made))
 
-    tools.delete(toolCallId)
+  const resolve = (toolCallId: string, result: T.Result, { at, detail, exitCode }: End) => {
+    const found = open.get(toolCallId)
 
-    const call = at.part
-    const index = at.parts.indexOf(call)
+    if (found === undefined) return
 
-    if (!("output" in result)) {
-      at.parts[index] = T.toolResult(call, result)
+    open.delete(toolCallId)
 
-      return
-    }
+    const { parts, part } = found
+    const { toolName, input } = part
+    const ended = { endedAt: timeOf(at), exitCode }
+    const failed = "error" in result
+    const edit = failed ? undefined : editOf({ toolName, input, detail })
+    const launch = failed ? undefined : launchOf(input, result.output)
 
-    const edit = editOf(call.toolName, call.input, detail)
-    const launch = launchOf(call.input, result.output)
-    const done: T.Part = edit === undefined ? T.toolResult(call, result) : { type: "data-vibest-edit", data: edit }
-
-    const started: Array<T.Part> = launch === undefined ? [] : [{ type: "data-vibest-session", data: launch }]
-
-    at.parts.splice(index, 1, done, ...started)
+    parts.splice(
+      parts.indexOf(part),
+      1,
+      T.toolResult(part, edit === undefined ? result : { output: patchOf(edit) }, ended),
+      ...(edit === undefined
+        ? []
+        : [{ type: "data-vibest-edit" as const, data: { toolCallId, path: edit.path, ...countsOf(edit) } }]),
+      ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: launch }]),
+    )
   }
 
-  return { user, add, resolve, messages }
-}
-
-const linesOf = (text: string) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"))
-
-export const lineDiff = (before: string, after: string) => {
-  const a = linesOf(before)
-  const b = linesOf(after)
-  let previous = Array.from({ length: b.length + 1 }, () => 0)
-
-  for (const line of a) {
-    const row = [0]
-
-    b.forEach((other, j) => row.push(line === other ? previous[j]! + 1 : Math.max(previous[j + 1]!, row[j]!)))
-    previous = row
+  const ran = (ref: string, at: string | undefined, toolName: string, command: string) => {
+    const part = stepOf(at, { ref, toolCallId: ref, toolName, input: { command } })
+    const parts: Array<T.Part> = [{ type: "text", text: `!${command}` }, part]
+    user(ref, at, parts)
+    open.set(ref, { parts, part })
   }
 
-  const same = previous[b.length]!
+  const reported = (ref: string, at: string | undefined, title: string, output: string) => {
+    assistant = undefined
+    const step = T.toolCall({ ref, toolCallId: ref, toolName: "Background task", kind: "other", title, input: {} })
+    add(ref, at, T.toolResult(step, { output }))
+  }
 
-  return { added: b.length - same, removed: a.length - same }
+  return { user, given, add, call, resolve, ran, reported, messages }
 }

@@ -1,0 +1,27 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    },
+    {
+      "t": 1.1,
+      "type": "type",
+      "text": "new session"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"tab-start\")", "all(.elements[]; .key != \"choices-field\")"]
+}

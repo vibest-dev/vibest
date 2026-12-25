@@ -1,7 +1,7 @@
 # Vibest HTTP API contract
 
 [openapi.json](openapi.json) is the OpenAPI 3.1 contract for clients such as the
-[desktop app](../../apps/vibest-desktop/crates/api/build.rs). Vibest also serves it at `GET /openapi.json`.
+[desktop app](../desktop/crates/api/build.rs). Vibest also serves it at `GET /openapi.json`.
 Regenerate it from `VibestApi` with `pnpm --filter @vibest/protocol contract`; do not edit it by hand.
 
 Use each operation's header parameters, `x-vibest-access` and `x-vibest-here` to determine who can call it and where.

@@ -1,0 +1,33 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/motion.rs at 1761c6f50; changed: the times as Rune's
+//! springs and curves. A row that comes or goes needs no code of its own: it has a key and a transition.
+//!
+//! How long the window's parts move, and along which curve. With "Reduce motion" Rune shows the end at once.
+
+use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
+
+/// Colours, and text that takes another's place, in seconds.
+pub const FAST: f32 = 0.12;
+/// A row, a menu or a dialog that comes or goes.
+pub const BASE: f32 = 0.2;
+/// What travels some way, such as the mark behind a tab.
+pub const MEDIUM: f32 = 0.24;
+/// A fold that opens to its full height.
+pub const SLOW: f32 = 0.32;
+
+/// Moves to a new place and settles there.
+pub const GLIDE: Easing = Easing::cubic(0.22, 1.0, 0.36, 1.0);
+/// Passes its size and comes back, such as the tick of a copy button.
+pub const POP: Easing = Easing::cubic(0.2, 1.4, 0.4, 1.0);
+
+/// The window's panes. One turned round on its way goes on from where it is.
+pub const PANEL: Spring = Spring::new(0.09, 0.0);
+
+/// A way to a new place that takes this long.
+pub const fn glide(seconds: f32) -> Anim {
+    Anim::new(Curve::tween(seconds, GLIDE))
+}
+
+/// How a row, a menu or a dialog comes and goes.
+pub fn fade() -> Transition {
+    Transition::opacity().springs(SpringPair::new(Spring::new(BASE, 0.0), Spring::new(FAST, 0.0)))
+}

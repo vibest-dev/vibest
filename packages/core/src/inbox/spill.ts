@@ -15,6 +15,8 @@ const LINE_LIMIT = 120
 
 export const WAKE_LINE = "vibest: you have new messages"
 
+export const SPILLED = "queued messages were written to"
+
 export type Arrival = "plain" | "turn"
 
 const ARRIVAL_HEADER = {
@@ -52,7 +54,7 @@ export const spillNotice = (batch: ReadonlyArray<InboxRow>, file: string, local:
 
   return noticeEnvelope(
     [
-      `${batch.length} queued messages were written to ${file} so you can review them in one turn and decide which still matter:`,
+      `${batch.length} ${SPILLED} ${file} so you can review them in one turn and decide which still matter:`,
       ...shown.map((row, index) => `- #${index + 1} [${actorLabel(row.sender, local)}] ${headline(row.text)}`),
       ...(more > 0 ? [`... and ${more} more in the file`] : []),
       `Read ${file} for the full text of any message you want to act on.`,

@@ -1,0 +1,124 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/files/empty.rs at c1ba40413; changed: Rune's
+//! elements.
+//!
+//! The Files page without an open file: what is changed in the folder.
+
+use rune::{El, ScrollSpec, col, icon, row, text};
+use rune_kit::Kit;
+use vibest_client::store::STORE;
+use vibest_kernel::App;
+use vibest_state::model::locale_compare;
+use vibest_state::panel_tabs::file_name;
+use vibest_ui::changed::status_letter;
+use vibest_ui::drag::draggable;
+use vibest_ui::icons;
+use vibest_ui::parts::{empty_state, file_glyph};
+use vibest_ui::style::{BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, META, RADIUS};
+use vibest_ui::theme::Palette;
+
+use crate::{Files, open_file};
+
+/// How many changed files are listed.
+const CHANGED: usize = 60;
+const ROW: f32 = 29.0;
+
+pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
+    let Some(folder) = files.page.folder() else {
+        return col();
+    };
+    let (root, marks) = (folder.root(), folder.marks());
+    let inside = format!("{}/", root.cwd.as_deref().unwrap_or_default().trim_end_matches('/'));
+    let changed = marks.marks.iter();
+    let mut changed: Vec<_> = changed
+        .filter_map(|(path, status)| Some((path.strip_prefix(&inside)?, *status)))
+        .collect();
+    if changed.is_empty() {
+        return empty_state("No file open", "Pick or filter a file on the right", p);
+    }
+    changed.sort_by(|(a, _), (b, _)| locale_compare(a, b));
+    let total = match marks.more {
+        0 => changed.len().to_string(),
+        _ => format!("{}+", changed.len()),
+    };
+    let rows = changed.iter().take(CHANGED).map(|(path, status)| {
+        let (parent, _) = path.rsplit_once('/').unwrap_or_default();
+        let file = root.file(path);
+        draggable(row(), file.clone())
+            .key(format!("changed-{path}"))
+            .label(*path)
+            .focusable(true)
+            .w_full()
+            .h(ROW)
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP)
+            .center_y()
+            .radius(RADIUS)
+            .hover_fill(p.hover)
+            .child(file_glyph(path, p))
+            .child(
+                text(file_name(path))
+                    .font(BODY)
+                    .color(p.foreground)
+                    .truncate()
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .child(
+                text(parent)
+                    .font(META)
+                    .color(p.dim)
+                    .truncate()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0),
+            )
+            .child(status_letter(*status, p))
+            .on_press(move |app: &mut App| open_file(app, file.clone()))
+    });
+    let title = row()
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(icon(&icons::GIT_COMPARE, CHROME_ICON).color(p.muted))
+        .child(
+            text(format!("Uncommitted changes ({total})"))
+                .font(BODY_MEDIUM)
+                .color(p.foreground),
+        );
+    let link = row()
+        .key("files-empty-open-changes")
+        .label("Open diff")
+        .focusable(true)
+        .child(text("Open diff →").font(META).color(p.accent))
+        .on_press(|app: &mut App| app[&STORE].show_changes());
+    let shown = changed.len().min(CHANGED);
+    let more = (shown < changed.len() || marks.more > 0).then(|| {
+        let words = format!("Showing {shown} of {total}; Open diff shows them all");
+        text(words).font(META).color(p.dim)
+    });
+    let page = col()
+        .key("files-empty-changed")
+        .w_full()
+        .h_full()
+        .padding(20.0)
+        .gap(10.0)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .gap(INLINE_GAP)
+                .child(title)
+                .child(link),
+        )
+        .child(
+            col()
+                .label("Changed files")
+                .role("list")
+                .focus_group()
+                .w_full()
+                .gap(2.0)
+                .children(rows),
+        )
+        .children(more);
+    k.scroll_bar(page)
+}

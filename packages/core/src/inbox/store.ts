@@ -28,6 +28,7 @@ import {
   queueSend,
   type Sent,
   tellSenders,
+  undeliveredTo,
   unhandedTaskWhere,
   untakenTask,
   waitingOn,
@@ -226,6 +227,16 @@ export const make = Effect.gen(function* () {
           AND m.recipient_execution_id IN (SELECT id FROM execution
             WHERE session_id = ${sessionId} AND process_id = ${process})`,
       ).pipe(Effect.orDie),
+    ),
+
+    handedIn: Effect.fn("InboxStore.handedIn")((sessionId: string, execution: number) =>
+      inboxWhere(sql, sql`m.recipient_session_id = ${sessionId} AND m.recipient_execution_id = ${execution}`).pipe(
+        Effect.orDie,
+      ),
+    ),
+
+    undeliveredTo: Effect.fn("InboxStore.undeliveredTo")((sessionId: string) =>
+      undeliveredTo(sql, bus, sessionId).pipe(Effect.orDie),
     ),
 
     claimants: sql<{ session: string }>`SELECT DISTINCT recipient_session_id AS session FROM inbox

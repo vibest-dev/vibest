@@ -237,9 +237,10 @@ func (r *doctorReport) checkServer(home string, client *api.Client) *api.PingRes
 }
 
 type harnessCheck struct {
-	info    doctorHarness
-	text    string
-	problem string
+	info     doctorHarness
+	text     string
+	problem  string
+	optional string
 }
 
 func firstLineAndNext(text string) (string, string) {
@@ -293,9 +294,13 @@ func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCh
 		}
 		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
-		return failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
+		outdated := failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
+		outdated.optional = withFix(id+" "+valueOr(row.Version, "")+" is too old (optional)", outdated.info.Fix)
+		return outdated
 	case status.Missing != nil:
-		return failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")
+		missing := failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")
+		missing.optional = "not installed (optional)"
+		return missing
 	case status.Setup != nil:
 		return failed("setup", status.Setup.Message, "needs setup", strings.Join(status.Setup.Setup, " "))
 	}
@@ -343,8 +348,8 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 	for _, harness := range checked {
 		r.Harnesses = append(r.Harnesses, harness.info)
 		isDefault := r.Defaults.Harness != nil && *r.Defaults.Harness == harness.info.ID
-		if anyReady && !isDefault && harness.info.State == "missing" {
-			r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": not installed (optional)")
+		if anyReady && !isDefault && harness.optional != "" {
+			r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+harness.optional)
 			continue
 		}
 		r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+withFix(harness.text, harness.info.Fix))

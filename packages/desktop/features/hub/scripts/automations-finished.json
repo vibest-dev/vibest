@@ -1,0 +1,114 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/automation 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "automationId": "aut_000000000001FixtureFixture",
+          "name": "PR gate",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "trigger": {
+            "type": "every",
+            "every": "5m"
+          },
+          "action": {
+            "type": "code",
+            "code": "return { send: 'Merged' }",
+            "codeArgs": {
+              "pull": 7
+            }
+          },
+          "status": "active",
+          "nextDueAt": 1800009000000,
+          "runCount": 3,
+          "lastRunAt": 1,
+          "lastOutcome": "fired",
+          "lastOutput": "open",
+          "state": {
+            "seen": 1
+          }
+        },
+        {
+          "automationId": "aut_000000000002FixtureFixture",
+          "name": "Check the memory",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "user"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "trigger": {
+            "type": "cron",
+            "cron": "0 3 * * *"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "Check the **memory** against the code."
+          },
+          "target": {
+            "type": "run",
+            "agent": "general"
+          },
+          "status": "paused",
+          "runCount": 12,
+          "lastRunAt": 2,
+          "lastOutcome": "fired"
+        },
+        {
+          "automationId": "aut_000000000003FixtureFixture",
+          "name": "Remind me of the demo",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "trigger": {
+            "type": "at",
+            "at": "2026-01-02T09:00:00Z"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "The demo starts."
+          },
+          "status": "done",
+          "runCount": 1,
+          "lastRunAt": 3,
+          "lastOutcome": "fired"
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "automation"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "automation-fold-finished"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"automation-aut_000000000003FixtureFixture\")",
+    "any(.elements[]; .text == \"Show less\")"
+  ]
+}

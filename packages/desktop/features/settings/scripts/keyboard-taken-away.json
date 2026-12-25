@@ -1,0 +1,36 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-keyboard"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "drop-key-ctrl-tab"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "drop-key-alt-cmd-]"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "reset-project.next"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"drop-key-ctrl-tab\")",
+    "any(.elements[]; .key == \"reset-project.switch\")",
+    "any(.elements[]; .key == \"drop-key-alt-cmd-]\")",
+    "all(.elements[]; .key != \"reset-project.next\")"
+  ]
+}

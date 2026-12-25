@@ -52,9 +52,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
 
         if (!Schema.is(Session.Id)(id)) return HttpServerResponse.empty({ status: 204 })
         yield* noteOpen(sessionStore, read, id)
-        yield* transcriptChanged(id)
         const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
         const answer = yield* report({ id, harness, process: processOf(read) }, body)
+        yield* transcriptChanged(id)
 
         return answer === undefined ? HttpServerResponse.empty({ status: 204 }) : HttpServerResponse.jsonUnsafe(answer)
       })
@@ -74,8 +74,11 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
             })
 
           if (harnessSessionId !== undefined) {
-            if (row.parentSessionId === null && harness === row.harness)
+            if (row.parentSessionId === null && harness === row.harness) {
               yield* integration.conversation(caller.sessionId, harnessSessionId, processOf(read))
+
+              if (harnessSessionId !== row.harnessSessionId) yield* transcriptChanged(row.id)
+            }
 
             return {}
           }

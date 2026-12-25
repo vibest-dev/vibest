@@ -69,6 +69,28 @@ export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: n
       AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
   )
 
+export const undeliveredTo = Effect.fnUntraced(function* (
+  sql: SqlClient.SqlClient,
+  bus: Bus.Interface,
+  sessionId: string,
+) {
+  const lastDelivered = sql`coalesce((SELECT max(id) FROM inbox
+    WHERE recipient_session_id = ${sessionId} AND status = 'delivered'), 0)`
+
+  const rows = yield* inboxWhere(
+    sql,
+    sql`m.recipient_session_id = ${sessionId} AND (m.status = 'pending'
+      OR (m.status = 'delivering' AND m.recipient_execution_id IS NULL)
+      OR (m.status IN ('failed', 'dropped') AND m.id > ${lastDelivered})
+      OR m.recipient_execution_id = (SELECT id FROM execution WHERE session_id = ${sessionId} AND ended_at IS NULL))`,
+  )
+
+  const failures = yield* bus.storedOf(sessionId, [SessionEvent.InboxFailed, SessionEvent.InboxDropped])
+  const failed = new Map(failures.map(({ data }) => [data.messageId, data.reason]))
+
+  return rows.map((row) => ({ ...row, failed: failed.get(row.id) ?? null }))
+})
+
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ id: number; text: string }>`SELECT i.id, i.text FROM inbox i
     JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id

@@ -1,0 +1,22 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .label == \"Pi · entry\")",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\" and .label == \"Pi · entry on mac-mini\")"
+  ]
+}

@@ -90,7 +90,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H21", "agent tier"],
   [
     "S91",
-    "apps/vibest-desktop/crates/terminal/tests/{hc,place}.rs and apps/vibest-desktop/crates/app/tests/{terminal,ui}.rs",
+    "packages/desktop/crates/terminal/tests/{hc,place,session}.rs and packages/desktop/features/terminal/tests/typing.rs",
   ],
   [
     "H26",
@@ -111,7 +111,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],
   [
     "M26",
-    "packages/state/test/fixtures.test.ts, apps/vibest-web/test/machines.test.tsx, apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts and apps/vibest-desktop/crates/app/tests/ui.rs",
+    "packages/state/test/fixtures.test.ts, apps/vibest-web/test/machines.test.tsx and apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts",
   ],
   ["P16", "packages/state/test/pulls.test.ts and isolated herdr-app acceptance"],
   ["PRV1", "packages/cli/test/integration/server/providers.test.ts"],
