@@ -378,7 +378,7 @@ fn question(header: &str, question: &str, options: &[(&str, &str)], multiple: bo
     json!({ "header": header, "question": question, "options": options.collect::<Value>(), "multiple": multiple })
 }
 
-const PLAN: &str = "# Wait in milliseconds\n\nThe wait is given in seconds in one place and in milliseconds in the others.\n\n1. Change `wait()` to milliseconds.\n2. Change its two callers.\n3. Cover a wait of zero.\n\n```ts\nawait wait(2000)\n```\n";
+const PLAN: &str = "# Wait in milliseconds\n\nThe wait is given in seconds in one place and in milliseconds in the others.\n\n1. Change `wait()` to **milliseconds**.\n2. Change its two callers.\n3. Cover a wait of zero.\n\n```ts\nawait wait(2000)\n```\n";
 
 /// The conversation of the fixture's session, as the store reads it.
 fn example(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
@@ -409,8 +409,8 @@ pub const STORIES: &[Story] = &[
         );
     }),
     ("chat-asks-edit", |app| {
-        let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
-        asks(app, permission("edit", "Edit src/retry.ts", patch, &[]), 1, None);
+        let patch = "--- /work/src/retry.ts\n+++ /work/src/retry.ts\n@@ -1,3 +1,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
+        asks(app, permission("edit", "/work/src/retry.ts", patch, &[]), 1, None);
     }),
     ("chat-asks-question", |app| {
         let wait = question(
