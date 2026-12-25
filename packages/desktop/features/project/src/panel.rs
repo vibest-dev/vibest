@@ -425,7 +425,8 @@ fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
 /// The tab of a page or a file, at this place in the row.
 fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
-    let label = label(&item, size, is_on, store, p);
+    let bright = is_on && store.panel().focused().active().same(&item);
+    let label = label(&item, size, bright, store, p);
     let name = key(&item);
     let body = tab(&name, &label.about, size, is_on, p).child(label.glyph);
     let body = match size.compact {
@@ -447,7 +448,7 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
                 .center_y()
                 .gap(INLINE_GAP)
                 .clip_soft(0.0)
-                .child(ink(title.font(BODY.lh(HIT_BOX)).truncate().max_w_full(), is_on, p))
+                .child(ink(title.font(BODY.lh(HIT_BOX)).truncate().max_w_full(), bright, p))
                 .children(preview);
             body.child(words)
                 .child(close_slot(&item, &name, label.count, label.closable, k, p))

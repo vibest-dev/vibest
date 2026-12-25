@@ -126,7 +126,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         &mut app[&PAGE][id].tree_width
     });
     col()
-        .key("files")
+        .key(id.key("files"))
         .w_full()
         .grow(1.0)
         .shrink()
@@ -162,7 +162,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, k: &Kit, p: &Palette) -> El {
     };
     let actions = match file {
         Some(_) => {
-            let actions = Menu::new(menu::ACTIONS)
+            let actions = Menu::new(id.key(menu::ACTIONS))
                 .trigger(
                     icon_button(&icons::ELLIPSIS, "File actions", false)
                         .build(k)

@@ -47,7 +47,7 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let menu = match (of, files.page.file(), files.page.folder()) {
         (Some(MenuOf::Actions), Some(file), folder) => {
             let cwd = folder.and_then(|folder| folder.root().cwd.as_deref());
-            let menu = file_actions(app, id, Menu::new(ACTIONS));
+            let menu = file_actions(app, id, Menu::new(id.key(ACTIONS)));
             path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
         }
         (Some(MenuOf::Row(path, x, y)), _, Some(folder)) => {
@@ -89,7 +89,7 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
             true => "Disable soft wrap",
             false => "Enable soft wrap",
         };
-        let item = MenuItem::new(label).icon(&icons::LAYERS);
+        let item = MenuItem::new(label).key("files-wrap").icon(&icons::LAYERS);
         menu = menu.item(item.on_select(move |app: &mut App| app[&PAGE][id].preview.toggle_wrap()));
     }
     let has_repositories = app[&STORE].has_repositories();

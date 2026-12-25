@@ -18,8 +18,8 @@ use crate::{PAGE, PageId, open_file, with_page};
 
 const WIDTH: f32 = 300.0;
 
-fn menu_key(at: usize) -> String {
-    format!("file-path-{at}")
+fn menu_key(id: PageId, at: usize) -> String {
+    id.key(&format!("file-path-{at}"))
 }
 
 pub fn view(id: PageId, page: &FilesPage, k: &Kit, p: &Palette) -> El {
@@ -58,7 +58,7 @@ fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: 
                 .max_w(width),
         );
     let is_open = page.listed().is_some_and(|listed| listed.part == crumb.path);
-    let trigger = Menu::new(menu_key(at))
+    let trigger = Menu::new(menu_key(id, at))
         .trigger(button)
         .open(is_open)
         .on_toggle(move |app: &mut App| {
@@ -103,7 +103,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let mut menu = Menu::new(menu_key(at))
+    let mut menu = Menu::new(menu_key(id, at))
         .label("Files of this folder")
         .max_width(WIDTH)
         .open(true)

@@ -49,7 +49,7 @@ impl Find {
 pub fn open(app: &mut App, tx: &mut Tx) {
     let Some(id) = crate::focused(app) else { return };
     app[&PAGE][id].preview.find.is_open = true;
-    tx.focus_when_shown(FIELD, tx.by_keys());
+    tx.focus_when_shown_in(id.key("files"), FIELD, tx.by_keys());
 }
 
 fn close(app: &mut App, id: PageId) {

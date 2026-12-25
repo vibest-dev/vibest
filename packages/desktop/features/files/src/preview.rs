@@ -23,7 +23,9 @@ use crate::{PAGE, PageId, picture};
 
 const CODE: &str = "file-code";
 /// The code scrolls inside what has the scroll bar.
-const CODE_SCROLL: &str = "file-code/scroll-scroll-area/scroll";
+fn code_scroll(id: PageId) -> String {
+    format!("{}/{CODE}/scroll-scroll-area/scroll", id.key(ROOM))
+}
 const ROOM: &str = "file-room";
 /// How far from the top a line stands that the page goes to: the lines before it say where it is.
 const ABOVE: f32 = 120.0;
@@ -122,7 +124,7 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
         fold.collapsed = false;
     }
     let place = SourceAnchor::at_line_col(line, 0, ABOVE);
-    if shown.layout.scroll_to_anchor(tx, CODE_SCROLL, place).is_some() {
+    if shown.layout.scroll_to_anchor(tx, code_scroll(id), place).is_some() {
         shown.place = None;
     }
     true
@@ -187,9 +189,9 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = &app[&PAGE][id].preview;
     let settings = app[&FILES].settings();
     let path = shown.file.as_ref().map_or("", |file| file.path.as_str());
-    let room = col().key(ROOM).w_full().grow(1.0).shrink().min_h(0.0);
+    let room = col().key(id.key(ROOM)).w_full().grow(1.0).shrink().min_h(0.0);
     // The code scrolls by itself, for which it has to know how high it is.
-    let room = match cx.layout_size(ROOM) {
+    let room = match cx.layout_size(&id.key(ROOM)) {
         None => room,
         Some([_, high]) => {
             let marked = shown.marked.as_ref().map(|lines| range_of(&shown.code.text, lines));
@@ -212,7 +214,13 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                     toggle_fold(&mut app[&PAGE][id].preview.folds, line);
                 })
                 .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.code);
-            room.child(code.build(k))
+            let layout = shown.layout.clone();
+            room.child(code.build(k).on_mount(move |_: &mut App, tx| {
+                let [x, y] = layout.scroll_offset();
+                if x != 0. || y != 0. {
+                    tx.scroll_to_instant(code_scroll(id), x, y);
+                }
+            }))
         }
     };
     let bar = shown.find.is_open.then(|| find::view(id, &shown.find, k, p));

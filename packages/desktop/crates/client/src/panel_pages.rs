@@ -12,6 +12,12 @@ use crate::store::{STORE, Store};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PageId(usize);
 
+impl PageId {
+    pub fn key(self, name: &str) -> String {
+        format!("{name}-{}", self.0)
+    }
+}
+
 struct Entry<T> {
     project: String,
     item: PanelItem,
