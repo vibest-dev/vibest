@@ -9,7 +9,7 @@ import {
   openIssueCount,
   type VibestAttention,
 } from "@vibest/state/project-focus"
-import type { ProjectMember } from "@vibest/state/project-groups"
+import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
@@ -174,7 +174,11 @@ const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState,
         null,
       ),
     )
-    .child(detailRow(t, "branch", "git-branch", c ? branchLabel(c) : pending, dimText(t, c ? syncLabel(c) : ""), null))
+    .when(hasRepositories(member), (el) =>
+      el.child(
+        detailRow(t, "branch", "git-branch", c ? branchLabel(c) : pending, dimText(t, c ? syncLabel(c) : ""), null),
+      ),
+    )
     .when(c !== null, (el) =>
       el.child(
         detailRow(t, "changes", "git-compare", changesLabel(c!), lineCounts(t, c!.add, c!.del), () =>

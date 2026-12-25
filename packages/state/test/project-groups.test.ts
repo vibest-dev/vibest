@@ -15,7 +15,9 @@ import {
   extraLinks,
   groupAgents,
   groupKey,
+  hasRepositories,
   mainSession,
+  memberAt,
   otherEnvironments,
   projectGroups,
 } from "../src/project-groups.ts"
@@ -44,6 +46,20 @@ describe("groupKey", () => {
   it("falls back to environment and folder when a repository has no remote, or there is none", () => {
     expect(groupKey(base({ repositories: [{ path: "/a/b", identity: null }] }))).toBe(`environment:${LOCAL}:/a/b`)
     expect(groupKey(base({ environmentId: MINI }))).toBe(`environment:${MINI}:/a/b`)
+  })
+})
+
+describe("hasRepositories", () => {
+  const notes = base({ projectId: "notes", directory: "/me/notes" })
+  const site = base({ projectId: "site", directory: "/me/site", repositories: [{ path: "/me/site", identity: null }] })
+  const groups = projectGroups({ ...mockState(NOW), projects: [notes, site], sessions: [] })
+  const at = (folder: string) => memberAt(groups, null, folder)
+
+  it("is false only for a project known to be a plain folder", () => {
+    expect(hasRepositories(at("/me/notes/2026"))).toBe(false)
+    expect(hasRepositories(at("/me/site"))).toBe(true)
+    expect(hasRepositories(at("/me/notes-old"))).toBe(true)
+    expect(hasRepositories(null)).toBe(true)
   })
 })
 
