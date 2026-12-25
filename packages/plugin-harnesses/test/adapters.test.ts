@@ -331,6 +331,21 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(agy.prompt!({ hookEventName: "SessionStart", conversationId: "c1" }))
   })
 
+  it("agy's screen shows a stopped turn; a running one, or an answer with the same words, is not one", () => {
+    assert.isNotString(agy.interrupt)
+
+    if (agy.interrupt === "integration") return
+    const box = "\n────────\n>\n────────\n? for shortcuts"
+    const stopped = agy.interrupt.stopped!
+    assert.isTrue(
+      stopped(
+        `● Ran (sleep 120) (ctrl+o to expand)\n\n  ⎿  Interrupted · What should Antigravity CLI do instead?${box}`,
+      ),
+    )
+    assert.isFalse(stopped(`● Running (sleep 120)${box}`))
+    assert.isFalse(stopped(`  The line says "Interrupted · What should Antigravity CLI do instead?".${box}`))
+  })
+
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
     assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",

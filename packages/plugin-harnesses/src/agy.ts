@@ -117,6 +117,8 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
   }),
 )
 
+const STOPPED = /^\s*⎿\s+Interrupted ·/m
+
 const LINE_KILLS = 40
 
 const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
@@ -147,7 +149,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"] },
+  interrupt: { keys: ["esc"], stopped: (screen) => STOPPED.test(screen) },
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,
