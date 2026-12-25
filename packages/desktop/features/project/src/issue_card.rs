@@ -68,8 +68,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
     let current = issues.looked.hit;
     let is_closed = is_closed_issue(issue.status);
     let edited = issues.rename.as_ref().filter(|(edited, _)| *edited == issue_id);
-    let start = (issue.sessions.is_empty() && !is_closed).then(|| start_button(issue, p));
-    let chips = (edited.is_none() && (start.is_some() || !row_of.chips.is_empty())).then(|| {
+    let chips = (edited.is_none() && !row_of.chips.is_empty()).then(|| {
         let chips = row_of.chips.iter().enumerate();
         let chips = chips.map(|(at, link)| chip(format!("issue-chip-{issue_id}-{at}"), link, current, p));
         row()
@@ -78,7 +77,6 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
             .flex_wrap()
             .gap(INLINE_GAP_TIGHT)
             .children(chips)
-            .children(start)
     });
     // An agent says how it is itself.
     let is_said = |chip: &IssueChip| chip.label.value.starts_with(&format!("{} · ", row_of.subtitle));
@@ -114,7 +112,13 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
                 false => title,
             };
             let subtitle = subtitle.map(|words| text(words).font(META).color(p.muted));
-            col().child(title.truncate()).children(subtitle)
+            let has_none = issue.sessions.is_empty() && !is_closed;
+            col()
+                .min_h(HIT_BOX)
+                .justify_center()
+                .child(title.truncate())
+                .children(subtitle)
+                .children(has_none.then(|| start_button(issue, p)))
         }
     };
     let about = format!(
@@ -143,6 +147,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         .py(CARD_INSET_Y)
         .radius(RADIUS)
         .transition(motion::fade())
+        .hover_group()
         .help(about)
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             app[&ISSUES].open_menu(MenuOf::Card(secondary.clone(), at.x, at.y));
@@ -194,20 +199,25 @@ fn highlighted(words: &IssueText, current: usize, p: &Palette) -> El {
     rich(words.value.as_str(), marks.collect())
 }
 
-/// Opens the start page for an agent on the issue.
+/// Opens the start page for an agent on the issue. It lies over the end of the title while the pointer is over the card or
+/// the keyboard is in it.
 fn start_button(issue: &IssueInfo, p: &Palette) -> El {
     let started = issue.clone();
-    let words = text("Start an agent").font(META).color(p.muted);
-    tag(
+    let button = tag(
         format!("issue-start-{}", issue.issue_id.as_str()),
         icon(&icons::PLUS, INLINE_ICON).color(p.muted),
-        words,
+        text("Start an agent").font(META).color(p.muted),
         p,
     )
     .label(format!("Start an agent on I-{}", issue.number))
     .hover_fill(p.selected)
     .focusable(true)
-    .on_press(move |app: &mut App| start_agent(app, &started))
+    .on_press(move |app: &mut App| start_agent(app, &started));
+    row()
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .center_y()
+        .group_opacity(0.0, 1.0)
+        .child(el().radius(HIT_BOX / 2.0).fill(p.background).child(button))
 }
 
 /// Something an issue links to; a click opens it.

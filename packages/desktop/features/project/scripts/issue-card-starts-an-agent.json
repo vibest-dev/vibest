@@ -31,6 +31,11 @@
     },
     {
       "t": 1.1,
+      "type": "move",
+      "key": "issue-iss_000000000001FixtureFixture"
+    },
+    {
+      "t": 1.6,
       "type": "tap",
       "key": "issue-start-iss_000000000001FixtureFixture"
     }
