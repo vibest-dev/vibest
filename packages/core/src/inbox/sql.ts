@@ -265,6 +265,8 @@ export type Answered = Pick<Attention.Info, "attentionId" | "summary">
 const answer = (item: Answered, text: string) =>
   `Re: ${item.attentionId} "${item.summary.replace(/\s+/g, " ")}"\n${text}`
 
+export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
+
 export const queueSend = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
