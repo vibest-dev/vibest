@@ -245,6 +245,7 @@ describe("vibest-context-menu items", () => {
           mdSource: false,
           hasEditor: false,
           softWrap: true,
+          git: true,
           isMac: true,
         }),
       ),
@@ -260,6 +261,7 @@ describe("vibest-context-menu items", () => {
           mdSource: true,
           hasEditor: true,
           softWrap: true,
+          git: true,
           isMac: true,
         }),
       ),
@@ -283,10 +285,27 @@ describe("vibest-context-menu items", () => {
           mdSource: false,
           hasEditor: true,
           softWrap: false,
+          git: true,
           isMac: true,
         }),
       ),
     ).toEqual(["Enable soft wrap", "Show changes", "---", "Copy path"])
+
+    expect(
+      labels(
+        fileToolbarContextItems({
+          fullPath: "/notes/cover.png",
+          relPath: "cover.png",
+          on: null,
+          isMarkdown: false,
+          mdSource: false,
+          hasEditor: false,
+          softWrap: false,
+          git: false,
+          isMac: false,
+        }),
+      ),
+    ).toEqual(["Copy relative path", "Copy path"])
   })
 
   it("builds terminal right-click items without split, and closes only a space tab", () => {

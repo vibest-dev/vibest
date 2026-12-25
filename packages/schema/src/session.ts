@@ -248,7 +248,7 @@ export const InboxTakeInput = Schema.Struct({
   }),
   wake: Schema.optionalKey(Schema.String).annotate({
     description:
-      "The id in the wake line vibestd typed after a refused submit: take everything pending for the turn it starts",
+      "The id in the wake line vibestd typed after a refused submit: take the next batch for the turn it starts",
   }),
 })
 

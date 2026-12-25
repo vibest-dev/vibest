@@ -1,0 +1,15 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-long",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "wheel",
+      "key": "chat-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture",
+      "dy": 900
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\")"
+  ]
+}

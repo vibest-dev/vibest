@@ -1,7 +1,7 @@
 import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 
-import { SPILLED, WAKE_LINE } from "../inbox/spill.ts"
+import { paragraphs, SPILLED, WAKE_LINE } from "../inbox/spill.ts"
 import { withoutItemId } from "../inbox/sql.ts"
 import { detailOf } from "./replies.ts"
 import { handoffOf } from "./system-prompt.ts"
@@ -61,8 +61,6 @@ const messageOf = (row: Row, failed?: string | null): T.InboxMessage => ({
   ...(row.sender.type !== "user" && { sender: row.sender }),
   ...(failed && { failed }),
 })
-
-const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
 
 const textOf = (message: T.Read) =>
   message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")

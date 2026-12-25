@@ -194,12 +194,6 @@ export const parseItem = (input: string): Item | undefined => {
 
 const sfString = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`
 
-export const tokenOf = (input: string) => {
-  const item = parseItem(input)
-
-  return item !== undefined && item.token && Object.keys(item.params).length === 0 ? String(item.value) : undefined
-}
-
 export const sessionHeaderValue = (sessionId: string, process?: string) =>
   process !== undefined && /^[0-9]+$/.test(process) ? `${sessionId};process=${Number(process)}` : sessionId
 

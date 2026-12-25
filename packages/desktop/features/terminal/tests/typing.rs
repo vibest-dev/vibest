@@ -19,6 +19,7 @@ use rune::{
     AppSpec, Cx, El, Env, Ime, Key, KeyEvent, KeyPlatform, Mods, OptionAsAlt, PhysicalInput, PhysicalKeyCode, Runtime,
 };
 use serde_json::json;
+use vibest_client::store::PanelMode;
 use vibest_feature_terminal::{
     NEXT, Settings, hand_over, key, next, on_ime, on_window_focus, open, ready, register, set, view,
 };
@@ -33,7 +34,7 @@ const SIZE: (f32, f32) = (400.0, 300.0);
 const WAIT: Duration = Duration::from_secs(10);
 
 fn page(app: &App, cx: &mut Cx<App>) -> El {
-    app.listen(view(app, cx, "t7", SIZE).child(next()))
+    app.listen(view(app, cx, "t7", SIZE, (true, PanelMode::Split)).child(next()))
 }
 
 /// A window on a Mac, which has no terminal yet.

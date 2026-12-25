@@ -8,16 +8,11 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
-      "type": "key",
-      "name": "t",
-      "logo": true
+      "menu": "session.new"
     },
     {
       "t": 1.6,
@@ -31,9 +26,7 @@
     },
     {
       "t": 2.6,
-      "type": "key",
-      "name": "t",
-      "logo": true
+      "menu": "session.new"
     },
     {
       "t": 3.1,
@@ -47,9 +40,7 @@
     },
     {
       "t": 4.1,
-      "type": "key",
-      "name": "t",
-      "logo": true
+      "menu": "session.new"
     }
   ],
   "expect": ["any(.elements[]; .text == \"one\")"]

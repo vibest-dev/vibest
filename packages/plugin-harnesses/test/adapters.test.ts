@@ -347,6 +347,9 @@ describe("HarnessAdapter", () => {
 
     assert.isTrue(stopped(...first))
     assert.isTrue(stopped(...first, ...turn("Watch it again.", ...stop)))
+    assert.isTrue(
+      agyStopped([...first, ...box.slice(0, 3), "  ● [19:27:36] npm run dev running", ...box.slice(2)].join("\n")),
+    )
     assert.isFalse(stopped(...turn("Watch the server.", "● Running (sleep 120)")))
     assert.isFalse(stopped(...first, ...turn("Watch it again.", "● Running (sleep 120)")))
     assert.isFalse(stopped(...turn("What does it show?", '  "Interrupted · What should Antigravity CLI do instead?".')))

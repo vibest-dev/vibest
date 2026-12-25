@@ -119,7 +119,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       yield* fake.repository(repo)
       const projects = yield* ProjectStore.Service
       const sessions = yield* SessionStore.Service
-      const first = yield* resolveProject(projects, yield* locateProject(repo))
+      const first = yield* resolveProject(projects, yield* locateProject(projects, repo))
       const inside = "ses_aaaaaaaaaaaaGitMoveSessA01"
       const outside = "ses_bbbbbbbbbbbbGitMoveSessB01"
       yield* sessions.insertSession(session(inside), first.id, { cwd: `${repo}/sub` })
@@ -139,7 +139,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       yield* fs.rename(repo, moved)
       yield* fs.rename(parent, path.join(root, "renamed"))
       yield* fake.repository(moved)
-      const located = yield* locateProject(moved)
+      const located = yield* locateProject(projects, moved)
       const from = path.join(alias, "parent", "repo")
       const stopped = { ...projects, moveProject: () => Effect.die("vibestd stopped") }
       assert.isTrue(Exit.isFailure(yield* Effect.exit(moveProjectHere(stopped, located, from))))
@@ -201,6 +201,26 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
     status = "# branch.head main\n# branch.ab +0 -2\n"
     assert.deepStrictEqual(yield* git.state(dir), { branch: "main", pushed: true, saved: true, why: "" })
   }).pipe(Effect.provide(files)),
+)
+
+it.effect("Git.mainCheckout names what git said when git itself fails", () =>
+  Effect.gen(function* () {
+    const repo = yield* tempDirectory("vibest-broken-git-")
+
+    const refusalWith = (stderr: string) =>
+      Git.Service.use((git) => Effect.flip(git.mainCheckout(repo))).pipe(
+        Effect.provide(Git.layer),
+        Effect.provideService(
+          ChildProcessSpawner.ChildProcessSpawner,
+          FakeSpawner.make(() => ({ exitCode: 1, stderr })).spawner,
+        ),
+      )
+
+    const broken = yield* refusalWith("xcrun: error: invalid active developer path")
+    assert.strictEqual(broken._tag, "NotInRepository")
+    assert.include(broken.action, "xcrun: error: invalid active developer path")
+    assert.notInclude((yield* refusalWith("fatal: not a git repository: .git")).action, "Git failed")
+  }).pipe(Effect.provide(files), Effect.scoped),
 )
 
 it.effect("Git.layer makes a list through an alias wait for the same repository's worktree add", () =>

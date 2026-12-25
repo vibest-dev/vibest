@@ -70,7 +70,7 @@
   "expect": [
     "any(.elements[]; .text == \"Couldn't load the form: mac-mini does not answer\")",
     "any(.elements[]; .key == \"att-again-att_000000000002FixtureFixture\")",
-    "any(.elements[]; (.text // \"\") | contains(\"· Asker\"))",
+    "any(.elements[]; .text == \"Asker\")",
     "any(.elements[]; .text == \"Working on\")",
     "any(.elements[]; (.text // \"\") | contains(\"Cut the release\"))"
   ]
