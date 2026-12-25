@@ -27,7 +27,7 @@ use crate::turns::{Step, StepState};
 
 /// The most room an output and a diff take before they scroll.
 const OUTPUT_MAX: f32 = 320.0;
-const DIFF_MAX: f32 = 360.0;
+pub const DIFF_MAX: f32 = 360.0;
 /// The kit's rows for the lines left out, and for a file without lines.
 const DIFF_GAP: f32 = 32.0;
 const DIFF_NOTE: f32 = 40.0;
@@ -307,7 +307,7 @@ fn height(diff: &DiffState) -> f32 {
 }
 
 /// A diff, as high as its lines up to a limit.
-pub fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: &Kit) -> El {
+fn patched(name: &str, view: DiffView<App>, diff: &DiffState, app: &App, k: &Kit) -> El {
     let view = view
         .key(format!("chat-diff-{name}"))
         .header_height(0.0)

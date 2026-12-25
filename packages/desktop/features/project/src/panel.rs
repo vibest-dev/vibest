@@ -17,7 +17,7 @@ use vibest_state::pulls::PullState;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, scrolls, tab_width};
+use vibest_ui::tab_row::{Unseen, scrolls, short_tabs};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issues, notes, overview};
@@ -26,6 +26,8 @@ const CLOSE_SLOT: f32 = 16.0;
 /// A narrower tab has no room for its name.
 const NAMED: f32 = 72.0;
 const STRIP: &str = "panel-tab-strip";
+/// The place of the row, with what its tabs leave free.
+const ROOM: &str = "panel-tab-room";
 const ADD: &str = "panel-add";
 /// The tab that leads back to the conversation from full screen.
 const CHAT: &str = "tab-chat";
@@ -93,10 +95,10 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let (mode, panel) = (store.panel_mode(), store.panel());
     let (is_chat, is_full) = (mode == PanelMode::Chat, mode.is_full());
     // Until the row was drawn once its tabs are as wide as they get.
-    let room = cx.layout_size(STRIP).map_or(f32::INFINITY, |[room, _]| room);
+    let room = cx.layout_size(ROOM).map_or(f32::INFINITY, |[room, _]| room);
     let tabs = items(store);
     let count = tabs.len() + usize::from(is_full);
-    let width = tab_width(room, count, panel_tab_size(f32::INFINITY).width);
+    let (width, wide) = short_tabs(room, count, panel_tab_size(f32::INFINITY).width);
     let size = PanelTabSize {
         width,
         compact: width < NAMED,
@@ -128,7 +130,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .label("Panel tabs")
         .focus_group()
         .no_focus_follows()
-        .grow(1.0)
+        .w(wide)
         .shrink()
         .min_w(0.0)
         .h(TAB_HEIGHT)
@@ -154,7 +156,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     });
     bar.child(overview)
         .children(before)
-        .child(strip)
+        .child(row().key(ROOM).grow(1.0).shrink().min_w(0.0).child(strip))
         .children(after)
         .children(add)
         .child(grow.build(&k).key(name))

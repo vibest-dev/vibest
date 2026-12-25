@@ -254,6 +254,15 @@ pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     }
 }
 
+/// What a step without words of its own is called: by its tool, and in plain words where Claude's name is not one.
+pub fn named(tool: &str) -> &str {
+    match tool {
+        "AskUserQuestion" => "Question",
+        "ExitPlanMode" => "Plan",
+        tool => tool,
+    }
+}
+
 /// The step of a tool part, whose three states are three types.
 macro_rules! step {
     ($part:expr, $state:expr) => {{
@@ -264,7 +273,7 @@ macro_rules! step {
             state: $state,
             kind: facts.kind.unwrap_or(SessionStepKind::Other),
             title: match facts.title.as_str() {
-                "" => $part.tool_name.clone(),
+                "" => named(&$part.tool_name).into(),
                 title => title.into(),
             },
             started_at: facts.started_at,

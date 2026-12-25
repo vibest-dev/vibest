@@ -43,6 +43,7 @@ icons! {
     MACHINE_MAC_STUDIO "machine-mac-studio"
     MAXIMIZE "maximize"
     MENU "menu"
+    MESSAGE_SQUARE "message-square"
     MINIMIZE "minimize"
     MINUS "minus"
     MONITOR "monitor"
