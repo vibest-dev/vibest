@@ -7,7 +7,7 @@
 use std::any::Any;
 use std::rc::Rc;
 
-use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEvent, Tx, el, row, text};
+use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEvent, Tx, col, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
@@ -18,6 +18,8 @@ use crate::theme::Palette;
 const STILL: f32 = 4.0;
 /// How strong the shade is over what takes a drop.
 const SHADE: f32 = 0.1;
+/// Where the words on the shade begin: above its middle, where the name beside the pointer would cover them.
+const WORDS_TOP: f32 = 24.0;
 
 /// Where what is dragged now goes when it is dropped.
 #[derive(Clone, PartialEq)]
@@ -95,12 +97,13 @@ pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32)
         .radius(RADIUS_SMALL)
         .fill(p.solid)
         .child(label);
-    row()
+    col()
         .key("drop")
         .label(words)
         .absolute(x - GAP / 2.0, y - GAP / 2.0)
         .size(wide, tall)
-        .center()
+        .items_center()
+        .pt(WORDS_TOP)
         .radius(RADIUS_SMALL)
         .fill(p.foreground.alpha(SHADE))
         .border(1.0, p.muted)
