@@ -8,7 +8,7 @@ import { warn } from "../haptics.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { radius, space, useTheme } from "../theme.ts"
-import { StaleBanner, Txt } from "../ui.tsx"
+import { Button, StaleBanner, Txt } from "../ui.tsx"
 import { Composer } from "./composer.tsx"
 import { AskedCard } from "./request.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
@@ -101,6 +101,16 @@ export function Dock({
         </View>
       )}
       {open ? null : <Waiting messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} onReuse={chat.reuse} />}
+      {conversation.requestsUnread && agent.status === "blocked" ? (
+        <View style={[styles.says, { backgroundColor: theme.raised }]}>
+          <Txt kind="subhead" style={styles.words}>
+            Couldn't read what the agent asks
+          </Txt>
+          <Button disabled={!connected} kind="secondary" onPress={conversation.readRequests} small>
+            Try again
+          </Button>
+        </View>
+      ) : null}
       {terminal ? (
         <TerminalCard
           agent={harnessName(session.harness)}

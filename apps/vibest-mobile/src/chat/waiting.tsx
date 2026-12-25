@@ -10,6 +10,8 @@ import { Surface } from "./surface.tsx"
 
 const FEW = 2
 
+const UNDELIVERED = "Edit the message that was not delivered"
+
 export interface WaitingActions {
   readonly onEdit: (messageId: number) => void
   readonly onNow: (messageId: number) => void
@@ -44,7 +46,12 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
       </View>
       {delivery === undefined ? null : (
         <>
-          <Button kind="plain" label="Edit the waiting message" onPress={() => onEdit(messageId)} small>
+          <Button
+            kind="plain"
+            label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
+            onPress={() => onEdit(messageId)}
+            small
+          >
             Edit
           </Button>
           {delivery === "queue" ? (
@@ -54,8 +61,8 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
           ) : null}
         </>
       )}
-      {failed === undefined || sender !== undefined ? null : (
-        <Button kind="secondary" label="Edit the message that was not delivered" onPress={() => onReuse(text)} small>
+      {failed === undefined || sender !== undefined || delivery !== undefined ? null : (
+        <Button kind="secondary" label={UNDELIVERED} onPress={() => onReuse(text)} small>
           Edit
         </Button>
       )}

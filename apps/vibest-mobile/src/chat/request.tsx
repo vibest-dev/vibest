@@ -91,18 +91,17 @@ function Facts({ facts }: { facts: readonly string[] }) {
 function Refusing({
   asked,
   placeholder,
+  open,
   busy,
   onAnswer,
-}: {
+}: Pick<AskedCardProps, "open" | "busy" | "onAnswer"> & {
   asked: AskedOf<"permission"> | AskedOf<"plan">
   placeholder: string
-  busy: boolean
-  onAnswer: AskedCardProps["onAnswer"]
 }) {
   const [text, setText] = useState("")
   const refusal = refusalOf(asked)
 
-  if (refusal === undefined) return null
+  if (refusal === undefined || !open) return null
 
   return (
     <MessageField
@@ -159,9 +158,13 @@ function Permission({ asked, detail, directory, open, busy, onToggle, onAnswer }
       >
         <Wanted asked={asked} directory={directory} />
       </DockCard>
-      {open ? (
-        <Refusing asked={asked} busy={busy} onAnswer={onAnswer} placeholder="Or tell the agent what to do instead" />
-      ) : null}
+      <Refusing
+        asked={asked}
+        busy={busy}
+        onAnswer={onAnswer}
+        open={open}
+        placeholder="Or tell the agent what to do instead"
+      />
     </>
   )
 }
@@ -210,7 +213,7 @@ function Plan({ asked, detail, open, busy, onToggle, onAnswer }: PartProps<Asked
         <Markdown text={planStart(asked.plan)} />
         <Facts facts={asked.facts} />
       </DockCard>
-      {open ? <Refusing asked={asked} busy={busy} onAnswer={onAnswer} placeholder="Or say what to change" /> : null}
+      <Refusing asked={asked} busy={busy} onAnswer={onAnswer} open={open} placeholder="Or say what to change" />
     </>
   )
 }
