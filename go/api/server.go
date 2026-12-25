@@ -156,7 +156,7 @@ func extractTaggedLogLine(logPath string, logAt int64) (string, bool) {
 	if int64(len(data)) >= logAt {
 		data = data[logAt:]
 	}
-	text := strings.TrimSuffix(lossyUTF8(data), "\n")
+	text := strings.TrimSuffix(sock.LossyUTF8(data), "\n")
 	last, found := "", false
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))

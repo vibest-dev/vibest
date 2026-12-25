@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -102,7 +101,7 @@ func ApiErrorFromResponse(status int, body []byte) *ApiError {
 	if tagged, ok := TaggedErrorFromResponse(status, body); ok {
 		return &ApiError{Kind: ErrTagged, Tagged: tagged}
 	}
-	bodyText := lossyUTF8(body)
+	bodyText := sock.LossyUTF8(body)
 	message := ""
 	if parsed, err := sock.ParseJSON(body); err == nil {
 		if object, ok := asObject(parsed); ok {
@@ -117,23 +116,6 @@ func ApiErrorFromResponse(status int, body []byte) *ApiError {
 		}
 	}
 	return &ApiError{Kind: ErrStatus, Status: status, Message: message, Body: bodyText}
-}
-
-func lossyUTF8(data []byte) string {
-	if utf8.Valid(data) {
-		return string(data)
-	}
-	var out strings.Builder
-	for len(data) > 0 {
-		r, size := utf8.DecodeRune(data)
-		if r == utf8.RuneError && size == 1 {
-			out.WriteRune(utf8.RuneError)
-		} else {
-			out.Write(data[:size])
-		}
-		data = data[size:]
-	}
-	return out.String()
 }
 
 func (e *ApiError) StatusCode() (int, bool) {

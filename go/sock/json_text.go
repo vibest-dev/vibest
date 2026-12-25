@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// encoding/json accepts unpaired surrogates and silently replaces them with U+FFFD.
 func ValidJSONText(data []byte, maxDepth int) bool {
 	if !utf8.Valid(data) || !json.Valid(data) {
 		return false
