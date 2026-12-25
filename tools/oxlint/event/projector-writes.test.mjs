@@ -15,6 +15,7 @@ describe("projector-writes", () => {
     ])
     expect(oxlintFindings(source, core("session/projector.ts"))).toEqual([])
     expect(oxlintFindings(source, core("automation/sql.ts"))).toEqual([])
+    expect(oxlintFindings(source, core("workflow/sql.ts"))).toEqual([])
     expect(oxlintFindings(source, core("automation/store.ts"))).toEqual([
       "1 vibest(projector-writes)",
       "2 vibest(projector-writes)",

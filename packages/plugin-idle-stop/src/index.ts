@@ -24,10 +24,14 @@ export default Plugin.define({
       })
 
     const stop = (session: Session.Info) =>
-      ctx.session.stop(session.sessionId, { idleSinceAt: session.activeAt }).pipe(
-        Effect.flatMap((stopped) => (stopped ? tell(session) : Effect.void)),
-        Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)),
-      )
+      Effect.gen(function* () {
+        const workflow = yield* ctx.session.workflowStatus(session.sessionId)
+
+        if (workflow === "running") return
+        const stopped = yield* ctx.session.stop(session.sessionId, { idleSinceAt: session.activeAt })
+
+        if (stopped && workflow === undefined) yield* tell(session)
+      }).pipe(Effect.catch((e) => Effect.logWarning(`${ID}: ${e.message}`)))
 
     const stopIdle = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis

@@ -135,7 +135,10 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string>) =>
     if (userVersion !== 0) return yield* mismatch(userVersion, applicationId)
 
     const pending = [...knownMigrations].some((id) => !applied.has(id))
-    const expected = pending ? [] : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA])
+
+    const expected = pending
+      ? []
+      : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA])
 
     for (const { type, name, statement } of expected) {
       const found = rows.find((row) => row.type === type && row.name === name)
@@ -381,6 +384,33 @@ export const AUTOMATION_SCHEMA = [
   `CREATE INDEX automation_project ON automation (project_id)`,
   `CREATE INDEX automation_session ON automation (actor_session_id) WHERE actor_session_id IS NOT NULL`,
   `CREATE INDEX automation_active_due ON automation (next_due_at) WHERE status = 'active'`,
+]
+
+export const WORKFLOW_SCHEMA = [
+  `CREATE TABLE workflow_run (
+    id                 TEXT PRIMARY KEY,
+    creator_session_id TEXT NOT NULL,
+    code               TEXT NOT NULL,
+    status             TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'stopped')),
+    output             TEXT,
+    error              TEXT,
+    time_created       INTEGER NOT NULL,
+    time_updated       INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE workflow_step (
+    id              TEXT PRIMARY KEY,
+    workflow_run_id TEXT NOT NULL,
+    key             TEXT NOT NULL,
+    session_id      TEXT,
+    output_schema   TEXT,
+    status          TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'stopped')),
+    output          TEXT,
+    error           TEXT,
+    time_created    INTEGER NOT NULL,
+    time_updated    INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE UNIQUE INDEX workflow_step_key ON workflow_step (workflow_run_id, key)`,
+  `CREATE INDEX workflow_step_session ON workflow_step (session_id)`,
 ]
 
 export const PROJECTION_TABLES = {

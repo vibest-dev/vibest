@@ -14,6 +14,8 @@ describe("forwarding to another environment", () => {
       "environment.upgrade": "link",
       "experimental.agent.restart": "process",
       "experimental.codemode.execute": "process",
+      "experimental.workflow.run": "process",
+      "experimental.workflow.submit": "process",
       "hook.executionEnd": "process",
       "hook.guard": "process",
       "hook.prompt": "process",

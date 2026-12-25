@@ -21,6 +21,7 @@ import {
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
+import { newestStep, taskMessages } from "../workflow/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -97,9 +98,15 @@ export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
     WHERE i.recipient_session_id = ${id} AND i.status = 'pending' AND i.recipient_execution_id IS NULL
     LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
 
-export const unhandedTaskWhere = (sql: SqlClient.SqlClient, sessionId: string) =>
-  sql`recipient_session_id = ${sessionId} AND id = (SELECT message_id FROM session WHERE id = ${sessionId})
+const unhanded = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql`recipient_session_id = ${sessionId}
     AND (status = 'pending' OR (status = 'delivering' AND recipient_execution_id IS NULL))`
+
+export const unhandedTaskWhere = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql`${unhanded(sql, sessionId)} AND id = (SELECT message_id FROM session WHERE id = ${sessionId})`
+
+export const unhandedRequestWhere = (sql: SqlClient.SqlClient, sessionId: string, request: string) =>
+  sql`${unhanded(sql, sessionId)} AND request_id = ${request}`
 
 export const moveInbox = (
   sql: SqlClient.SqlClient,
@@ -333,6 +340,8 @@ export const insertInboxRow = (
   at?: number,
 ) =>
   Effect.gen(function* () {
+    if ((yield* newestStep(sql, row.sessionId)) !== undefined) return undefined
+
     const heir = yield* nearestAlive(sql, row.sessionId)
 
     if (heir === undefined) {
@@ -363,7 +372,7 @@ export const insertInboxRow = (
     return (yield* inboxIn(sql, heir.local, [id]))[0]
   })
 
-export type Sent = { readonly text: string; readonly sender?: InboxRow["sender"] }
+export type Sent = { readonly id: number; readonly text: string; readonly sender?: InboxRow["sender"] }
 
 export const tellSenders = (
   sql: SqlClient.SqlClient,
@@ -375,8 +384,10 @@ export const tellSenders = (
 ) =>
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
+    const tasks = yield* taskMessages(sql, recipient)
+    const others = sent.filter((row) => !tasks.has(row.id))
 
-    for (const group of Map.groupBy(sent, (row) => sendingSession(row.sender)).values()) {
+    for (const group of Map.groupBy(others, (row) => sendingSession(row.sender)).values()) {
       const sender = group[0]?.sender
       const own = sender && localSessionOf(sender, local)
       const text = `${what}\n\n${group.map((row) => row.text).join("\n\n")}`

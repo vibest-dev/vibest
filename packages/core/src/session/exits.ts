@@ -12,6 +12,8 @@ import { SessionStore } from "./store.ts"
 
 export * as Exits from "./exits.ts"
 
+export const HARNESS_EXITED = "the harness exited"
+
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
@@ -42,7 +44,7 @@ export const make = Effect.gen(function* () {
           session,
           execution,
           "failed",
-          { message: "the harness exited" },
+          { message: HARNESS_EXITED },
           text(" during an execution"),
         ))
       )
@@ -73,6 +75,7 @@ export const make = Effect.gen(function* () {
             session.id,
             `${sessionLabel(session)} never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
             session.process?.id,
+            "vibestd stopped while it started",
           )
         : yield* sessionStore.endProcess(session.id, "exited", session.process?.id))
 

@@ -23,6 +23,10 @@ const kept = new Set([
   "migration.time_completed",
   "automation.time_created",
   "automation.time_updated",
+  "workflow_run.time_created",
+  "workflow_run.time_updated",
+  "workflow_step.time_created",
+  "workflow_step.time_updated",
 ])
 
 describe("stored column names", () => {
