@@ -1,0 +1,230 @@
+import fs from "node:fs"
+import http from "node:http"
+
+const LOG = "/tmp/out/model.log"
+const CART = fs.readFileSync("/tmp/shop/src/cart.js", "utf8")
+const OLD = CART.slice(CART.indexOf("  const missing"), CART.indexOf("  return missing"))
+const NEW = "  const stock = await Promise.all(cart.map((line) => ask(line.id)))\n  const missing = cart.filter((_, n) => !stock[n]).map((line) => line.id)\n\n"
+
+const SCRIPTS = [
+  { on: /Ask for all of them at once/, steps: [
+    { think: "The cart asks in a loop. I read it before I change it.", say: "I'll read the cart first.", read: "src/cart.js" },
+    { run: "npm test", about: "Run the tests" },
+    { run: "npm run lint", about: "Check the style" },
+    { edit: "src/cart.js", old: OLD, new: NEW },
+    { write: "docs/cart.md", content: "# Cart\n\nThe cart asks for the stock of all plants at once.\n" },
+    { grep: "inStock" },
+    { todos: [["Ask for all stock at once", "completed"], ["Measure the checkout", "in_progress"], ["Tell the shop", "pending"]] },
+    { say: "The cart now asks for the stock of all plants at once:\n\n- ten plants take **0.3 seconds** instead of 3\n- all tests pass\n\n`npm run lint` does not exist in this project, so I could not check the style." },
+  ] },
+  { on: /Wait until the warehouse answers/, steps: [{ say: "I'll wait for it.", run: "sleep 15 && echo ready", about: "Wait for the warehouse" }, { say: "The warehouse is ready." }] },
+  { on: /tell me how long it took/, steps: [{ say: "It took 15 seconds." }] },
+  { on: /thank the warehouse/, steps: [{ say: "Thank you, warehouse." }] },
+  { on: /Ask a helper to check the prices/, steps: [
+    { run: "vibest run --harness pi --title \"Check the prices\" 'Compare the prices of all plants with the price list.'", about: "Start a helper" },
+    { say: "A helper compares the prices. I will tell you what it finds." },
+  ] },
+  { on: /Compare the prices of all plants/, steps: [{ report: "All four prices are the same as in the price list." }, { say: "Sent." }] },
+  { on: /All four prices are the same/, steps: [{ say: "The helper found no wrong price." }] },
+  { on: /Tell the story of the garden/, steps: [{ say: Array.from({ length: 120 }, (_, n) => "- Day " + (n + 1) + ": the fern in the garden grew a little and the lily had water.").join("\n") + "\n\nThat is the story." }] },
+  { on: /Think about the garden/, steps: [{ wait: 20000, say: "The garden is fine." }] },
+  { on: /Look at the logo/, steps: [{ read: "logo.png" }, { say: "The logo is a green leaf." }] },
+  ...["fourth", "fifth", "sixth"].map((n, i) => ({ on: new RegExp("Watch the " + n + " server"), steps: [{ run: "sleep " + (124 + i), about: "Watch the " + n + " server" }, { say: "Nothing happened." }] })),
+  { on: /Watch the second server/, steps: [{ run: "sleep 121", about: "Watch the second server" }, { say: "Nothing happened." }] },
+  { on: /Watch the third server/, steps: [{ run: "sleep 122", about: "Watch the third server" }, { say: "Nothing happened." }] },
+  { on: /Watch the server/, steps: [{ run: "sleep 120", about: "Watch the server" }, { say: "Nothing happened." }] },
+  { on: /What do we sell/, steps: [{ say: "Four plants: Boston fern, Snake plant, Peace lily and String of pearls." }] },
+]
+
+const TOOLS = {
+  run: /^(bash|shell|run_terminal.*|run_command|execute_command)$/i,
+  read: /^(read|read_file|view_file)$/i,
+  edit: /^(edit|search_?replace|str_?replace|edit_file|replace_file_content)$/i,
+  write: /^(write|write_file|write_to_file|create_file)$/i,
+  grep: /^(grep|grep_search)$/i,
+  todos: /^(todo_?write|update_?todos?|update_steps|manage_todo.*)$/i,
+}
+
+const valueOf = (name, step, cwd) => {
+  const path = step.read ?? step.edit ?? step.write
+  if (/desc|explan|summary|instruction|action/i.test(name)) return step.about ?? "Change the cart"
+  if (/pattern|query|regex/i.test(name)) return step.grep
+  if (/^command(_?line)?$/i.test(name)) return step.run
+  if (/^old|^target$|target_?content/i.test(name)) return step.old
+  if (/^new|replacement/i.test(name)) return step.new
+  if (/content|contents/i.test(name)) return step.content
+  if (/^cwd$|workdir|working_dir|search_?path|search_?dir|^directory$/i.test(name)) return cwd
+  if (/path|target_?file|^file$/i.test(name)) return step.grep ? cwd + "/src" : path && cwd + "/" + path
+  if (/^WaitMs/.test(name)) return 10000
+  if (/start_?line/i.test(name)) return 1
+  if (/end_?line/i.test(name)) return CART.split("\n").length
+}
+
+const typeOf = (s) => String(Array.isArray(s?.type) ? s.type[0] : (s?.type ?? "string")).toLowerCase()
+
+const fallback = (s) => {
+  if (s?.enum) return s.enum[0]
+  switch (typeOf(s)) {
+    case "boolean": return false
+    case "number": case "integer": return 5000
+    case "array": return []
+    case "object": return {}
+  }
+  return "Change the cart"
+}
+
+const fill = (schema, step, cwd) => {
+  const out = {}
+  for (const [name, s] of Object.entries(schema?.properties ?? {})) {
+    const required = schema.required?.includes(name)
+    if (typeOf(s) === "array" && s.items?.properties && step.edit) { if (/edit|chunk/i.test(name) && !schema.properties.Target) out[name] = [fill(s.items, step, cwd)]; continue }
+    if (typeOf(s) === "array" && s.items?.properties && step.todos) {
+      out[name] = step.todos.map(([text, status], n) => Object.fromEntries(Object.entries(s.items.properties).flatMap(([field, f]) => {
+        if (/status/i.test(field)) return [[field, (f.enum ?? []).find((e) => e.toLowerCase().replace(/^.*?status_/, "") === status) ?? (status === "completed" && f.enum?.includes("done") ? "done" : status)]]
+        if (/^id$/i.test(field)) return [[field, String(n + 1)]]
+        if (/priority/i.test(field)) return [[field, "medium"]]
+        if (/content|text|title|active/i.test(field)) return [[field, text]]
+        return s.items.required?.includes(field) ? [[field, fallback(f)]] : []
+      })))
+      continue
+    }
+    const value = valueOf(name, step, cwd)
+    const fits = value !== undefined && typeof value === (/number|integer/.test(typeOf(s)) ? "number" : "string") && !s.enum
+    if (fits && (required || !/cwd|workdir|working_dir|start_?line|end_?line/i.test(name))) out[name] = value
+    else if (required) out[name] = fallback(s)
+  }
+  return out
+}
+
+const kindOf = (step) => Object.keys(TOOLS).find((k) => step[k] !== undefined)
+
+const next = ({ items, tools, system, all, project }) => {
+  const users = items.filter((i) => i.type === "user")
+  const last = users.at(-1)?.text ?? ""
+  if (/(create|write|provide|produce|generate)[^.]{0,60}(summary|checkpoint)|summari[sz]/i.test(last + system.slice(0, 400)) && !/Ask for all of them at once\.?\s*$/.test(last))
+    return { say: "## Objective\n- The cart asks for the stock of all plants at once.\n\n## Work State\n### Completed\n- The tests pass. The helper found no wrong price." }
+  if (tools.length === 0) return { say: "Stock of the cart" }
+  const latest = items.findLastIndex((i) => i.type === "user" && SCRIPTS.some((s) => s.on.test(i.text)))
+  if (latest < 0) return { say: "Hello. Tell me what to do in this project." }
+  const script = SCRIPTS.find((s) => s.on.test(items[latest].text))
+  const at = project === "agy" ? items.findIndex((i) => i.type === "user" && script.on.test(i.text)) : latest
+  const done = items.slice(at).filter((i) => i.type === "result").length
+  const cwd = project ? process.env.HOME + "/Projects/" + project + "/shop" : (/\/home\/[a-z]+\/Projects\/[a-z]+\/shop/.exec(all)?.[0] ?? process.cwd())
+  const send = /(vibest send (?:--environment [0-9a-f-]{36} )?ses_[0-9A-Za-z]{26}) -- '<message>'/.exec(all)?.[1]
+  const steps = script.steps
+    .map((step) => (step.report === undefined ? step : { run: send + " -- '" + step.report + "'", about: "Report" }))
+    .filter((step) => kindOf(step) === undefined || tools.some((t) => TOOLS[kindOf(step)].test(t.name)))
+  const step = steps[done]
+  if (step === undefined) return { say: "That is all." }
+  const kind = kindOf(step)
+  if (kind === undefined) return step
+  const tool = tools.find((t) => TOOLS[kind].test(t.name))
+  return { think: step.think, say: step.say, call: { name: tool.name, input: fill(tool.schema, step, cwd) } }
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const words = (s) => s.match(/\S+\s*|\s+/g) ?? []
+let calls = 0
+const textOf = (c) => (typeof c === "string" ? c : (c ?? []).map((b) => b.text ?? "").join("\n"))
+
+const openai = async (res, body) => {
+  const items = body.messages.flatMap((m) => m.role === "user" ? [{ type: "user", text: textOf(m.content) }] : m.role === "tool" ? [{ type: "result" }] : [])
+  const system = body.messages.filter((m) => m.role === "system" || m.role === "developer").map((m) => textOf(m.content)).join("\n")
+  const tools = (body.tools ?? []).map((t) => t.function ?? t).map((t) => ({ name: t.name, schema: t.parameters }))
+  const answer = next({ items, tools, system, all: JSON.stringify(body.messages) })
+  note(body, answer, tools)
+  const call = answer.call && [{ index: 0, id: "call_" + ++calls, type: "function", function: { name: answer.call.name, arguments: JSON.stringify(answer.call.input) } }]
+  const base = { id: "x", created: 1, model: body.model ?? "local" }
+  const usage = { prompt_tokens: 1200, completion_tokens: 80, total_tokens: 1280 }
+  const finish = call ? "tool_calls" : "stop"
+  if (!body.stream) {
+    res.writeHead(200, { "content-type": "application/json" })
+    return res.end(JSON.stringify({ ...base, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: answer.say ?? "", ...(call && { tool_calls: call }) }, finish_reason: finish }], usage }))
+  }
+  const line = (delta, reason = null, more = {}) => res.write("data: " + JSON.stringify({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: reason }], ...more }) + "\n\n")
+  res.writeHead(200, { "content-type": "text/event-stream" })
+  line({ role: "assistant", content: "" })
+  if (answer.think) line({ reasoning_content: answer.think })
+  for (const part of words(answer.say ?? "")) { line({ content: part }); await sleep(10) }
+  if (call) line({ tool_calls: call })
+  line({}, finish, { usage })
+  res.end("data: [DONE]\n\n")
+}
+
+const anthropic = async (res, body) => {
+  const items = body.messages.flatMap((m) => m.role !== "user" ? [] : typeof m.content === "string" ? [{ type: "user", text: m.content }] : m.content.map((b) => b.type === "tool_result" ? { type: "result" } : { type: "user", text: b.text ?? "" }))
+  const system = textOf(body.system)
+  const tools = (body.tools ?? []).map((t) => ({ name: t.name, schema: t.input_schema }))
+  const answer = next({ items, tools, system, all: system + JSON.stringify(body.messages), project: "claude" })
+  note(body, answer, tools)
+  const content = [
+    ...(answer.say ? [{ type: "text", text: answer.say }] : []),
+    ...(answer.call ? [{ type: "tool_use", id: "toolu_" + ++calls, name: answer.call.name, input: answer.call.input }] : []),
+  ]
+  const stop = answer.call ? "tool_use" : "end_turn"
+  const usage = { input_tokens: 1200, output_tokens: 80, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
+  const message = { id: "msg_" + ++calls, type: "message", role: "assistant", model: body.model, content, stop_reason: stop, stop_sequence: null, usage }
+  if (!body.stream) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(message)) }
+  const line = (type, data) => res.write("event: " + type + "\ndata: " + JSON.stringify({ type, ...data }) + "\n\n")
+  res.writeHead(200, { "content-type": "text/event-stream" })
+  line("message_start", { message: { ...message, content: [], stop_reason: null } })
+  for (const [index, block] of content.entries()) {
+    line("content_block_start", { index, content_block: block.type === "text" ? { type: "text", text: "" } : { ...block, input: {} } })
+    if (block.type === "text") for (const part of words(block.text)) { line("content_block_delta", { index, delta: { type: "text_delta", text: part } }); await sleep(10) }
+    else line("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(block.input) } })
+    line("content_block_stop", { index })
+  }
+  line("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage })
+  line("message_stop", {})
+  res.end()
+}
+
+let asked = 0
+const gemini = async (res, body, stream) => {
+  if (body.tools && ++asked < 40) fs.writeFileSync("/tmp/out/agy-request-" + String(asked).padStart(2, "0") + ".json", JSON.stringify(body.contents, null, 1))
+  const items = (body.contents ?? []).flatMap((m) => m.parts.flatMap((p) => p.functionResponse ? [{ type: "result" }] : m.role !== "model" && p.text !== undefined ? [{ type: "user", text: p.text }] : []))
+  const system = (body.systemInstruction?.parts ?? body.system_instruction?.parts ?? []).map((p) => p.text ?? "").join("\n")
+  const tools = (body.tools ?? []).flatMap((t) => t.functionDeclarations ?? t.function_declarations ?? []).map((t) => ({ name: t.name, schema: t.parameters ?? t.parametersJsonSchema ?? t.parameters_json_schema }))
+  const answer = next({ items, tools, system, all: system + JSON.stringify(body.contents), project: "agy" })
+  if (answer.wait) await sleep(answer.wait)
+  note(body, answer, tools)
+  const parts = [
+    ...(answer.think ? [{ text: answer.think, thought: true }] : []),
+    ...(answer.say ? [{ text: answer.say }] : []),
+    ...(answer.call ? [{ functionCall: { id: "fc_" + ++calls, name: answer.call.name, args: answer.call.input }, thoughtSignature: "c2ln" }] : []),
+  ]
+  const out = { candidates: [{ index: 0, content: { role: "model", parts }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, totalTokenCount: 1280 }, modelVersion: "local" }
+  if (!stream) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(out)) }
+  res.writeHead(200, { "content-type": "text/event-stream" })
+  res.end("data: " + JSON.stringify(out) + "\n\n")
+}
+
+const seen = new Set()
+const note = (body, answer, tools) => {
+  fs.appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), model: body.model, tools: tools.length, answer }) + "\n")
+  const key = tools.map((t) => t.name).join()
+  if (!seen.has(key)) { seen.add(key); fs.writeFileSync("/tmp/out/request-" + seen.size + ".json", JSON.stringify(body, null, 1)) }
+}
+
+http.createServer(async (req, res) => {
+  let text = ""
+  for await (const part of req) text += part
+  try {
+    const url = req.url ?? ""
+    const body = text ? JSON.parse(text) : {}
+    if (/completions|messages$|messages\?|enerateContent/.test(url)) await sleep(400)
+    if (/chat\/completions/.test(url)) return await openai(res, body)
+    if (/v1\/messages\/count_tokens/.test(url)) { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"input_tokens":1200}') }
+    if (/v1\/messages/.test(url)) return await anthropic(res, body)
+    if (/enerateContent/.test(url)) await sleep(800)
+    if (/:streamGenerateContent/.test(url)) return await gemini(res, body, true)
+    if (/:generateContent/.test(url)) return await gemini(res, body, false)
+    if (/:countTokens/.test(url)) { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"totalTokens":1200}') }
+    fs.appendFileSync(LOG, JSON.stringify({ other: req.method + " " + url, body: text.slice(0, 300) }) + "\n")
+    if (/models/.test(url)) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify({ object: "list", data: [{ id: "local", object: "model" }], models: [{ name: "models/gemini-4-argon", displayName: "Local", inputTokenLimit: 200000, outputTokenLimit: 8000, supportedGenerationMethods: ["generateContent"] }] })) }
+    res.writeHead(404).end("{}")
+  } catch (error) {
+    fs.appendFileSync(LOG, JSON.stringify({ error: String(error?.stack ?? error), url: req.url }) + "\n")
+    res.destroy()
+  }
+}).listen(8931, "127.0.0.1", () => console.log("model ready"))
