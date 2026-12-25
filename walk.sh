@@ -17,8 +17,18 @@ spec={
  'split':'panes/scripts/split','vertical':'panes/scripts/split-down', 'zoom':'../apps/desktop/scripts/zoom-150',
  'pull':'pulls/scripts/pull','form':'hub/scripts/attention-form', 'changes':'changes/scripts/groups',
  'look':'settings/scripts/look','plain':'settings/scripts/look','auto':'settings/scripts/look','tabs':'panes/scripts/split',
- 'radio':'settings/scripts/look'}[name]
+ 'opening':'settings/scripts/look','programs':'panes/scripts/start-without-a-program',
+ 'form-scroll':'hub/scripts/attention-form','radio':'settings/scripts/look'}[name]
 s=read('features/'+spec+'.json'); f=read(s['fixture']); events=s['events']; options=[]
+if name=='opening':
+ events=[]
+ f['attention']=[];f['issues']={}
+ for k in ['projects','sessions','statuses']: f['steps'][2]['lists'][k]=[]
+if name=='programs':
+ rows=s['answers']['GET /api/harness 00000000-0000-4000-8000-000000000001']['data']
+ for program in ['antigravity','grok','opencode']: rows.append({**rows[0],'harnessId':program,'binary':program})
+ events=events+[{'type':'type','text':'Read the README and tell me what to do first.'}]
+if name=='form-scroll': events=events[:1]+[{'type':'wheel','x':850,'y':480,'dy':-550}]
 if name=='tabs': events=events[:1]
 if name=='changes': events=events[:3]
 if name=='radio': events=[]; options=['--scene','chat-asks-question']
@@ -59,7 +69,7 @@ finally:
 PY
 cat > "$D/checks" <<'SH'
 set -eu
-set -- -p vibest-client -p vibest-ui -p vibest-feature-hub -p vibest-feature-panes -p vibest-feature-project -p vibest-feature-pulls -p vibest-feature-settings
+set -- -p vibest-client -p vibest-ui -p vibest-feature-hub -p vibest-feature-panes -p vibest-feature-project -p vibest-feature-pulls -p vibest-feature-settings -p vibest-feature-sidebar
 cargo fmt --all --check
 cargo clippy --locked --all-targets --no-deps "$@" -- -D warnings > "$OUT/clippy.log" 2>&1
 cargo test --locked --no-fail-fast "$@" > "$OUT/test.log" 2>&1
@@ -84,7 +94,7 @@ cp target/debug/vibest-desktop "$D/after"
 cargo build --locked --manifest-path "$HOME"/.cargo/git/checkouts/rune-*/591bc51/Cargo.toml --target-dir "$HOME/i663-cli" -p rune-cli
 fail=0
 for stage in before after; do
- for name in split zoom pull form plain look tabs changes auto radio vertical; do
+ for name in split vertical zoom tabs pull changes opening programs form form-scroll plain look auto radio; do
   for theme in light dark; do
     if python3 "$D/see.py" "$stage" "$theme" "$name"; then
       bash "$D/video" "$stage" "$theme" "$name" || fail=1
@@ -96,4 +106,6 @@ for stage in before after; do
  done
 done
 bash "$D/checks" || fail=1
+bash scripts/play.sh apps/desktop/scripts/zoom-150.json features/panes/scripts/{start-without-a-program,start-harness,split,split-down,chat-in-a-split}.json features/pulls/scripts/{pull,pull-reviews}.json features/settings/scripts/{look,look-in-a-narrow-window}.json features/hub/scripts/{attention-form,attention-form-sent,attention-form-filled,attention-to-its-session}.json > "$OUT/scripts.log" 2>&1 || fail=1
+cp -R captures "$OUT/scripts"
 exit $fail
