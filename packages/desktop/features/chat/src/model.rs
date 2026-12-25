@@ -83,6 +83,9 @@ fn is_open(app: &App, pane: &str) -> bool {
 
 fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some((pane, state)) = &app[&MENU] else { return };
+    if !state.is_open() {
+        return;
+    }
     let store = &app[&STORE];
     let (Some(runs), Some(offers)) = (store.runs(pane), store.run_offers(pane)) else {
         return;
