@@ -59,6 +59,7 @@ pub fn run() {
             terminal::stories::STORIES,
             vibest_feature_chat::STORIES,
             vibest_feature_panes::STORIES,
+            vibest_feature_files::STORIES,
         ]
         .concat()
         .leak(),

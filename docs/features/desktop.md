@@ -123,9 +123,13 @@ and title; the chips on a card lead to its sessions, files, pull requests and li
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. It follows the disk, finds a file by its name, and opens it in its own program or in the Finder. A drag puts a
-file into a terminal or the Finder. Library shows the files that agents and people keep in the project's folder of
-vibest, the newest five on top.
+pictures. It follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
+repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
+the old one. A click opens the matching line, showing Markdown as source. When the file changes, the mark follows the
+matching text without scrolling the page and disappears if the match is gone. On this Mac the file menu opens a file in
+its default app, reveals it in the Finder or opens it in an installed editor at the line in view. The last editor chosen in
+this window comes first. A drag puts a file into a terminal or the Finder. Library shows the files that agents and people
+keep in the project's folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
