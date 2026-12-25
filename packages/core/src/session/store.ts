@@ -34,6 +34,7 @@ import {
   dropUnsent,
   handoffNotice,
   insertInboxRow,
+  linkLate,
   linkTask,
   moveInbox,
   queueInbox,
@@ -857,7 +858,12 @@ export const make = Effect.gen(function* () {
       (id: string, typed: string | undefined, at: number, process?: number, newTurn?: boolean) =>
         tx(
           Effect.tap(turnBegan(id, { text: typed, at, reporter: process, newTurn }), (execution) =>
-            execution === undefined ? Effect.void : markSeen(sql, publish, id),
+            execution === undefined
+              ? Effect.void
+              : Effect.andThen(
+                  markSeen(sql, publish, id),
+                  typed === undefined ? Effect.void : linkLate(sql, publish, id, execution, typed, at),
+                ),
           ),
         ).pipe(Effect.orDie),
     ),
