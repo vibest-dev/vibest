@@ -90,7 +90,7 @@ const fakeOpenCodeModel = (ran: string) => {
     if (task.includes("oc-child"))
       return toolDone
         ? reply("OC-PARENT-DONE")
-        : toolCall("call-child", "subagent", { agent: "general", description: "child task", prompt: "oc-ask one" })
+        : toolCall("call-child", "subagent", { agent: "general", description: "child task", prompt: "oc-search" })
 
     if (task.includes("oc-search"))
       return toolDone ? reply("OC-SEARCHED") : toolCall(`call-${requests.length}`, "websearch", { query: "vibest" })
@@ -619,28 +619,23 @@ const questions: Check = {
         await terminal.pressKeys(id, ["esc"])
         await told(consent)
 
-        await o.send(id, "oc-search second")
+        await o.send(id, "oc-child")
         await asked.shown(consent)
         const [request] = await asked.open()
         const strict = request?.asked.type === "question" && request.asked.questions[0]?.ownWords === false
-        expect(strict, `the consent takes own words: ${JSON.stringify(request)}`)
+        expect(strict && request?.subagent === "general", `the consent asked by a subagent: ${JSON.stringify(request)}`)
         await asked.answer(["Disable web search"])
-        await told(consent)
-        await o.send(id, "oc-search third")
-        await told(consent)
-
-        const answers = o.model.requests.length
-        await o.send(id, "oc-child")
-        await asked.shown("Which color?")
-        const by = (await asked.open())[0]?.subagent
-        expect(by === "general", `the question of a subagent is asked by ${by}`)
-        await asked.answer(["Red"])
         await until(
-          "the subagent went on with the answer",
-          () => o.model.requests.slice(answers).some((m) => text(m.at(-1)).includes('"Which color?"="Red"')),
+          "the parent hears of its subagent",
+          () => o.model.requests.some((m) => lastUser(m).includes("background-result")),
           30_000,
         )
-        await asked.none("Which color?")
+        await until("the parent rests", () => o.executions(id).every((each) => each.outcome !== null), 30_000)
+        await asked.none(consent)
+        turns = o.executions(id).length
+
+        await o.send(id, "oc-search again")
+        await told(consent)
       } finally {
         await asked.note("the end")
         await asked.write(evidence, "S96-opencode")
