@@ -428,8 +428,7 @@ fn is_long(message: &str, lines: usize) -> bool {
 /// A page opens in the browser, and a path is a file of the session's folder.
 fn open_link(app: &mut App, pane: &str, link: &str, tx: &mut Tx) {
     if link.contains("://") || link.starts_with("mailto:") {
-        tx.open_url(link);
-        return;
+        return drop(tx.open_url(link));
     }
     let store = &app[&STORE];
     let (folder, machine) = store.folder_of(pane).unzip();

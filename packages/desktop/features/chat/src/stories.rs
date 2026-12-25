@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use rune::{Cx, El, col, el};
 use rune_kit::KitCx as _;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use vibest_api::TranscriptQuery;
 use vibest_api::types::{SessionRequest, SessionTranscriptPart};
@@ -27,6 +28,11 @@ const WORKS: &str = "ses_000000000016FixtureFixture";
 const DONE: &str = "ses_00000000002aFixtureFixture";
 /// The session of crates/state/fixtures/chat.json, for the scripts.
 const EXAMPLE: &str = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
+
+#[expect(clippy::expect_used, reason = "what vibestd would not send is a fault of the story")]
+fn sent<T: DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).expect("made-up state as vibestd sends it")
+}
 
 /// So many seconds ago.
 fn ago(seconds: i64) -> i64 {
@@ -100,10 +106,7 @@ fn chat(messages: Value, turns: Value) -> Chat {
     let cursor = json!({ "before": null, "after": null });
     let page = json!({ "messages": messages, "turns": turns, "cursor": cursor, "replaced": false });
     let mut chat = Chat::default();
-    chat.take(
-        &TranscriptQuery::First,
-        serde_json::from_value(page).expect("a page as vibestd sends it"),
-    );
+    chat.take(&TranscriptQuery::First, sent(page));
     chat.take_requests(Some(vec![]));
     chat
 }
@@ -113,8 +116,7 @@ fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: V
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
     page.lay(chat, chat.doing(status));
-    let parts: HashMap<String, SessionTranscriptPart> =
-        serde_json::from_value(parts).expect("steps as vibestd sends them");
+    let parts: HashMap<String, SessionTranscriptPart> = sent(parts);
     page.unread_parts();
     page.take_parts(|part| parts.get(part));
     app[&CHATS].pages.insert(pane(), page);
@@ -343,7 +345,7 @@ fn asks(app: &mut App, asked: Value, many: usize, subagent: Option<&str>) {
     if let Some(subagent) = subagent {
         request["subagent"] = json!(subagent);
     }
-    let request: SessionRequest = serde_json::from_value(request).expect("a request as vibestd sends it");
+    let request: SessionRequest = sent(request);
     let messages = json!([
         given(1, 1, 42, "The retry test fails. Fix it.", person()),
         message(

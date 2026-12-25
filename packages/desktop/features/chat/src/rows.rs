@@ -114,7 +114,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let took = match turn.outcome {
             Outcome::Failed => Some(format!("Failed after {took}")),
             Outcome::Stopped => Some(format!("Stopped after {took}")),
-            Outcome::Done => Some(took).filter(|_| steps == 0 && answer.is_some()),
+            Outcome::Done => (steps == 0 && answer.is_some()).then_some(took),
         };
         let result = turn.result;
         let is_empty = took.is_none() && answer.is_none() && result == TurnResult::default();

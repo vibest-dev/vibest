@@ -138,10 +138,10 @@ impl Page {
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.
-        if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running.as_ref()) {
-            if self.is_away {
-                self.open.insert(worked_key(&ended));
-            }
+        if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running.as_ref())
+            && self.is_away
+        {
+            self.open.insert(worked_key(&ended));
         }
         self.running = running;
         let is_open = |key: &str| self.open.contains(key);
