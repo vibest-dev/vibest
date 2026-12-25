@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod apps;
+pub mod beside;
 pub mod changed;
 pub mod choose;
 pub mod dialog;
