@@ -72,7 +72,7 @@ const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m
 const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
 // What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
 const own = (m) => {
-  const plain = text(m).replace(/<system-reminder>[\s\S]*?<\/system-reminder>|<\/?user_query>/g, "")
+  const plain = text(m).replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
   const given = /The vibest plugin sent a message:\n([\s\S]*?)\n+This is how Claude Code surfaces/.exec(plain)
 
   return (given?.[1] ?? plain).trim()
@@ -85,6 +85,8 @@ const next = (all) => {
   const midway = /Steer: arrived while you worked\.\s+([\s\S]+)$/.exec(text(all.at(-1)))
 
   if (midway) return { say: `Understood: "${midway[1].trim().slice(0, 80)}"` }
+  // Antigravity lets a command go on in the background after a while, and says with a message of its own how it ended.
+  if (/<SYSTEM_MESSAGE>[\s\S]*finished with result/.test(text(all.at(-1)))) return { say: "The warehouse answered." }
   let at = all.length - 1
   while (at >= 0 && !(all[at].role === "user" && ASKS.some(([words]) => words.test(text(all[at]))))) at--
   const later = all.slice(at + 1)
@@ -129,10 +131,11 @@ const asked = (tool) => {
   const wanted = tool.fields.questions?.items?.properties ?? {}
   const all = { ...QUESTION, id: "day", prompt: QUESTION.question, multiple: false, allow_multiple: false, options: QUESTION.options.map((option, n) => ({ id: `option-${n + 1}`, ...option })) }
   const options = wanted.options?.items?.properties
+  const words = /^string$/i.test(wanted.options?.items?.type ?? "")
   const pick = (given, fields) => Object.fromEntries(Object.entries(given).filter(([name]) => fields[name]))
 
   if (Object.keys(wanted).length === 0) return QUESTION
-  return { ...pick(all, wanted), options: all.options.map((option) => pick(option, options ?? option)) }
+  return { ...pick(all, wanted), options: all.options.map((option) => (words ? option.label : pick(option, options ?? option))) }
 }
 
 // The call of the program's own tool for a step, whatever the program calls it.
