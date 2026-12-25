@@ -74,6 +74,10 @@
       "menu": "tab.previous"
     },
     {
+      "t": 2.8,
+      "menu": "tab.previous"
+    },
+    {
       "t": 3.1,
       "type": "secondary-click",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
