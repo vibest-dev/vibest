@@ -5,6 +5,7 @@
 
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
 use vibest_state::model::{AgentStatus, Session, loudest};
+use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::{Side, terminal_of};
 use vibest_terminal::place::Place;
 
@@ -30,6 +31,24 @@ impl Store {
     pub fn address_of(&self, pane: &str) -> Option<String> {
         let place = self.place_of(pane)?;
         (place == self.cores.at(&place.address)).then_some(place.address)
+    }
+
+    /// The terminals in the core of this one, of the sessions and of the projects, each with its address there and the
+    /// key of its pane.
+    pub fn neighbours(&self, place: &Place) -> Vec<(String, String)> {
+        let sessions = self.groups.iter().flat_map(|group| &group.sessions);
+        let sessions = sessions.filter_map(|session| {
+            let there = self.cores.place(&session.session)?.ok()?;
+            let pane = session_tab_key(session.environment_id(), session.id());
+            (there.socket == place.socket).then_some((there.address, pane))
+        });
+        let is_here = self.cores.at(&place.address) == *place;
+        let own = self.terminals.iter().filter(|_| is_here);
+        let own = own.flat_map(|terminals| terminals.without_session(&self.groups));
+        sessions
+            .chain(own)
+            .filter(|(address, _)| *address != place.address)
+            .collect()
     }
 
     /// Whether the person pinned what runs in a pane. None when that cannot be pinned here.

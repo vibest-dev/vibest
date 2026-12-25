@@ -1,0 +1,57 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "core": [
+    {
+      "address": "t90",
+      "state": "live",
+      "created_ms": 1,
+      "cwd": "/work/quiet",
+      "title": "dev server",
+      "pid": 101,
+      "foreground": {
+        "pid": 201,
+        "name": "node",
+        "argv": ["node", "server.js"],
+        "cwd": "/work/quiet"
+      },
+      "labels": {
+        "vibest.runtime": "hc",
+        "vibest.project": "prj_00000000000dFixtureFixture"
+      }
+    }
+  ],
+  "terminals": {
+    "t21": "t90 runs the server\r\n$ ",
+    "t90": "$ node server.js\r\nready\r\n"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.8,
+      "hold": "logo"
+    },
+    {
+      "t": 0.9,
+      "type": "tap",
+      "x": 290,
+      "y": 59
+    },
+    {
+      "t": 1.2,
+      "hold": ""
+    },
+    {
+      "t": 1.7,
+      "type": "tap",
+      "key": "peek-open"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"peek-open\")",
+    "any(.elements[]; .key == \"tab-terminal:00000000-0000-4000-8000-000000000001/t90\" and .itemSelected)"
+  ]
+}

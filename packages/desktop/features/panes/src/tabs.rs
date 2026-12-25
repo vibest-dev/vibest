@@ -295,11 +295,19 @@ pub fn rename(app: &mut App, project: &str, tab: &str) {
 
 /// What runs in a pane.
 pub fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
-    if let Some(address) = terminal_of(pane) {
-        let argv = store.terminals().and_then(|terminals| terminals.argv(address));
-        return program(argv.unwrap_or_default());
+    if terminal_of(pane).is_some() {
+        return terminal_app(store, pane);
     }
     row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
+}
+
+/// What runs in the pane of a terminal without a session.
+pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
+    let argv = store.terminals().zip(terminal_of(pane));
+    program(
+        argv.and_then(|(terminals, address)| terminals.argv(address))
+            .unwrap_or_default(),
+    )
 }
 
 /// What runs in the panes of a tab, the one with the keyboard in front.

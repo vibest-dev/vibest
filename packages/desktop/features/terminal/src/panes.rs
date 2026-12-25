@@ -54,7 +54,7 @@ struct Panes {
     waits: bool,
     /// The pane that was opened last, until a terminal takes the keyboard.
     opened: Option<String>,
-    look_into: Option<fn(&mut App, &Session)>,
+    look_into: Option<fn(&mut App, &str)>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -100,8 +100,8 @@ pub fn register(app: &mut Builder) {
     herdr_core::register(app);
 }
 
-/// Hands over what looks into the session of another terminal, before the window opens.
-pub fn join(app: &mut App, look_into: fn(&mut App, &Session)) {
+/// Hands over what looks into another terminal, by the key of its pane, before the window opens.
+pub fn join(app: &mut App, look_into: fn(&mut App, &str)) {
     app[&PANES].look_into = Some(look_into);
 }
 
@@ -206,7 +206,11 @@ impl Pane {
         let told = Told {
             id: id_of(&place, store),
             folder: folder(key, session, store),
-            others: neighbours(&place, store).map(|(address, _)| address).collect(),
+            others: store
+                .neighbours(&place)
+                .into_iter()
+                .map(|(address, _)| address)
+                .collect(),
         };
         let chosen: BTreeSet<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
         let to_program = chosen.contains(&place.address);
@@ -277,14 +281,6 @@ fn folder(key: &str, session: Option<&Session>, store: &Store) -> Option<PathBuf
 
 fn sessions(store: &Store) -> impl Iterator<Item = &Session> {
     store.groups().iter().flat_map(|group| &group.sessions)
-}
-
-/// The other sessions in the core of this terminal, each with the address of its terminal.
-fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (String, &'a Session)> {
-    sessions(store).filter_map(move |session| {
-        let there = store.cores().place(&session.session)?.ok()?;
-        (there.socket == place.socket && there.address != place.address).then_some((there.address, session))
-    })
 }
 
 /// The person's settings for terminals. The zoom is the window's, which makes a terminal larger with all the rest.
@@ -413,10 +409,10 @@ fn grant(app: &mut App) {
                 store.open_link(machine.flatten(), folder, link);
             }
             Wish::Terminal(address) => {
-                let other = neighbours(&place, store).find(|(there, _)| *there == address);
-                let other = other.map(|(_, session)| session.clone());
-                if let Some((look_into, session)) = app[&PANES].look_into.zip(other) {
-                    look_into(app, &session);
+                let mut others = store.neighbours(&place).into_iter();
+                let other = others.find(|(there, _)| *there == address);
+                if let Some((look_into, (_, pane))) = app[&PANES].look_into.zip(other) {
+                    look_into(app, &pane);
                 }
             }
             Wish::RightClicks(to_program) => {
