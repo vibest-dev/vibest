@@ -1,0 +1,14 @@
+{
+  "ref": "5a675ce8514d6006c544502db952f7c4469ed41f",
+  "pages": [
+    "away"
+  ],
+  "devices": [
+    "android-small"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "flows": {}
+}
