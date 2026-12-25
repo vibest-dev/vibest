@@ -164,7 +164,7 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.endUnstarted(id, text, undefined, error || undefined)
       else {
         const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
-        const rows = handed.length > 0 ? handed : yield* inboxStore.pendingInbox(id)
+        const rows = [...handed, ...(yield* inboxStore.pendingInbox(id))]
         yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}`)
       }
 
@@ -212,9 +212,11 @@ export const make = Effect.gen(function* () {
         )
       })
 
+      const failed = (cause: Cause.Cause<unknown>) => failStart(id, process, cause)
+
       return setUp(id).pipe(
-        Effect.andThen(locks.withLock(id)(start)),
-        Effect.onError((cause) => failStart(id, process, cause)),
+        Effect.onError(failed),
+        Effect.andThen(locks.withLock(id)(start.pipe(Effect.onError(failed)))),
         Effect.ensuring(endUnplaced(id, process)),
         Effect.ensuring(leave),
         Reactor.logFailure(`start ${id}`),
@@ -286,6 +288,7 @@ export const make = Effect.gen(function* () {
         return yield* refuse(`ineligible: its worktree ${worktree} is gone`)
 
       if (
+        worktree !== input.root &&
         !(yield* listProjectRepositories(worktree).pipe(Effect.mapError((e) => refuse(e.message)))) &&
         !Option.contains(yield* mainCheckout(worktree).pipe(Effect.option), input.root)
       )

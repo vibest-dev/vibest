@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus, equalToReplay } from "@vibest/core/bus"
+import { Config } from "@vibest/core/config"
 import { Database } from "@vibest/core/database/database"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
@@ -25,6 +26,7 @@ const memory = () =>
     Layer.provideMerge(Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer)),
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
+    Layer.provide(Config.testLayer()),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
     Layer.provide(testIdentityLayer),
@@ -38,7 +40,7 @@ const needs = (id: Session.Id) =>
     Effect.map(sessions.getSession(id), (row) => (row === undefined ? undefined : needsOf(row))),
   )
 
-const finish = (id: Session.Id, at: number, reply: string) =>
+const finish = (id: Session.Id, at: number, reply: string, own = false) =>
   Effect.flatMap(SessionStore.Service, (sessions) =>
     sessions.endObserved(id, {
       harness: "pi",
@@ -49,6 +51,7 @@ const finish = (id: Session.Id, at: number, reply: string) =>
       limited: false,
       conversation: undefined,
       needsReady: false,
+      own,
     }),
   )
 
@@ -116,6 +119,34 @@ describe("what a session needs from the user", () => {
       assert.strictEqual(yield* needs(HELPER), "look")
       yield* replays
     }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect(
+    "a turn an agent starts by itself does not count as seen, and one of a subagent is its starter's to read",
+    () =>
+      Effect.gen(function* () {
+        const { sessions } = yield* setup
+        yield* typed(LEAD, 10)
+        yield* finish(LEAD, 20, "waiting for the helper")
+        yield* sessions.startOwnTurn(LEAD, 30)
+        yield* finish(LEAD, 35, "", true)
+        assert.strictEqual(yield* needs(LEAD), "look")
+        yield* sessions.markSeen(LEAD)
+        yield* sessions.startOwnTurn(LEAD, 40)
+        yield* finish(LEAD, 45, "the last word", true)
+        assert.strictEqual(yield* needs(LEAD), "look")
+
+        yield* sessions.startOwnTurn(HELPER, 50)
+        yield* finish(HELPER, 60, "the last word", true)
+        assert.isNull(yield* needs(HELPER))
+
+        yield* typed(HELPER, 70)
+        yield* finish(HELPER, 80, "for you")
+        yield* sessions.startOwnTurn(HELPER, 90)
+        yield* finish(HELPER, 100, "more", true)
+        assert.strictEqual(yield* needs(HELPER), "look")
+        yield* replays
+      }).pipe(Effect.provide(memory())),
   )
 
   it.effect("an open attention item needs an answer, until it is resolved", () =>

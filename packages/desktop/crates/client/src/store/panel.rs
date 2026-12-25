@@ -68,12 +68,32 @@ impl Store {
         folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
     }
 
+    /// The remote of a repository of a place, such as `github.com/owner/name`; None without one.
+    pub fn remote_of(&self, place: &Place, repository: &str) -> Option<&str> {
+        let mut members = self.group()?.members.iter();
+        let is_there = |member: &&ProjectMember| {
+            member.place.environment_id == place.environment_id && member.project.id() == place.project_id
+        };
+        let mut repositories = members.find(is_there)?.project.project.repositories.iter();
+        repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
     /// The panel of the project on screen.
     pub fn panel(&self) -> &PanelState {
         static UNTOUCHED: LazyLock<PanelState> = LazyLock::new(PanelState::default);
         self.group()
             .and_then(|group| self.panels.get(&group.key))
             .unwrap_or(&UNTOUCHED)
+    }
+
+    /// Whether the project on screen has a repository. One that is not listed yet may have one.
+    pub fn has_repositories(&self) -> bool {
+        self.member().is_none_or(ProjectMember::has_repositories)
+    }
+
+    /// Whether the panel has this page for the project on screen.
+    pub fn offers(&self, tab: PanelTab) -> bool {
+        !tab.needs_repository() || self.has_repositories()
     }
 
     pub fn panel_mode(&self) -> PanelMode {
@@ -166,7 +186,8 @@ impl Store {
         self.show_tab(PanelTab::Changes);
     }
 
-    /// Whether the files of a session can be read: not on a machine that herdr-core does not know.
+    /// Whether git can be asked about the folder of a session: not in a project without a repository, and not on a machine
+    /// that herdr-core does not know.
     pub fn has_changes_of(&self, session: &Session) -> bool {
         self.works_in(session).is_some()
     }
@@ -184,11 +205,12 @@ impl Store {
         self.show_tab(PanelTab::Changes);
     }
 
-    /// The project of a session, its part of it, and the folder it works in.
+    /// The project of a session, its part of it, and the folder it works in, where there is a repository.
     fn works_in(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
         let mut groups = self.groups.iter();
         let group = groups.find(|group| group.sessions.iter().any(|each| each.key() == session.key()))?;
-        let page = launch::place_of(active_project_member(group, Some(session))?);
+        let member = active_project_member(group, Some(session)).filter(|member| member.has_repositories())?;
+        let page = launch::place_of(member);
         let place = folder_in(group, &page, &session.session.directory)?;
         Some((group.key.clone(), page, place))
     }
@@ -219,6 +241,13 @@ impl Store {
         change(&mut panel);
         if panel != before {
             self.panels.insert(project.into(), panel);
+        }
+    }
+
+    /// Changes the panel of the project on screen.
+    pub fn change_panel(&mut self, change: impl FnOnce(&mut PanelState)) {
+        if let Some(project) = self.group().map(|group| group.key.clone()) {
+            self.update_panel(&project, change);
         }
     }
 

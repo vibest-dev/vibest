@@ -26,9 +26,7 @@
     },
     {
       "t": 1.7,
-      "type": "key",
-      "name": "f",
-      "logo": true
+      "menu": "terminal.find"
     }
   ],
   "expect": ["any(.elements[]; .key == \"peek-close\")", "any(.elements[]; .key == \"terminal-t23-find\" and .focused)"]

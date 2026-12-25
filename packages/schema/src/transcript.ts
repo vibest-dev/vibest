@@ -2,12 +2,15 @@ import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
+import { isJsonObject } from "./json.ts"
 import { Delivery, InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
 
 export * as Transcript from "./transcript.ts"
 
 const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
+
+export const refAt = (key: string, offset: number) => `${key}:${offset}`
 
 export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"]).annotate({
   identifier: "SessionStepKind",
@@ -229,12 +232,15 @@ export interface Attached {
   readonly filename?: string | undefined
 }
 
+const bytesOf = (dataUrl: string) =>
+  Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
+
 export const file = (ref: string, { mediaType, url, filename }: Attached): Part => ({
   type: "file",
   mediaType,
   ...(filename !== undefined && { filename }),
   url,
-  providerMetadata: { vibest: { ref, size: url.length } },
+  providerMetadata: { vibest: { ref, size: bytesOf(url) } },
 })
 
 export interface ToolCall {
@@ -292,8 +298,6 @@ export const notice = (kind: typeof NoticeKind.Type, text: string): Part => ({
   type: "data-vibest-notice",
   data: { kind, text },
 })
-
-const isJsonObject = Schema.is(Schema.Record(Schema.String, Schema.Json))
 
 export const field = (input: Schema.Json | undefined, keys: ReadonlyArray<string>) => {
   const record = isJsonObject(input) ? input : {}

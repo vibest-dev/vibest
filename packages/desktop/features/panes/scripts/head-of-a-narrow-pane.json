@@ -38,6 +38,7 @@
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) as $pane | first(.elements[] | select(.key == \"pane-close-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) | .[0] + .[2] <= $pane[0] + $pane[2] + 1"
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) as $pane | first(.elements[] | select(.key == \"pane-close-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect) | .[0] + .[2] <= $pane[0] + $pane[2] + 1",
+    "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") and all(.elements[]; .key != \"pane-split-right-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
   ]
 }

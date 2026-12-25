@@ -16,11 +16,11 @@ use crate::feedback::copy_button;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
     card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, menu_note, pane, pill,
-    section_label, solid, status_icon, status_word,
+    section_label, solid, status_icon, status_pill, status_word,
 };
 use crate::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM,
-    ROW_HEIGHT, TITLE,
+    BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM, QUESTION,
+    READING, ROW_HEIGHT, TITLE,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -117,7 +117,6 @@ pub const STORIES: &[Story] = &[
         });
         let choices = Choices {
             own: "choose",
-            heard: &[],
             asks: "Open a terminal or an agent beside this pane",
             sections: Vec::from(sections),
         };
@@ -185,7 +184,7 @@ fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             "Icons, with a tooltip",
             &k,
             vec![
-                icon_button(&icons::PLUS, "New tab", false).shortcut("cmd+t").build(&k),
+                icon_button(&icons::PLUS, "New tab", false).build(&k),
                 icon_button(&icons::PANEL_LEFT, "Hide the sidebar", true).build(&k),
                 icon_button(&icons::X, "Close", false).disabled(true).build(&k),
                 copy_button(app, "copy-branch", "Copy the branch", "desktop/rune".into(), &k),
@@ -279,13 +278,13 @@ fn menu(_: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
     let menu = Menu::new("tab-menu")
         .trigger(pill("Tab", false).expanded(true).build(&k))
         .min_width(220.0)
-        .item(MenuItem::new("Rename…").shortcut("F2"))
+        .item(MenuItem::new("Rename…"))
         .item(MenuItem::new("Keep on top").checked(true))
-        .item(MenuItem::new("Split right").icon(&icons::PANEL_RIGHT).shortcut("⌘D"))
+        .item(MenuItem::new("Split right").icon(&icons::PANEL_RIGHT))
         .item(MenuItem::new("Move to a new window").disabled(true))
         .item(menu_note("Checking harnesses…"))
         .separator()
-        .item(MenuItem::new("Close").shortcut("⌘W").danger(true))
+        .item(MenuItem::new("Close").danger(true))
         .open(true)
         .build(&k, over);
     // The rows behind it show through its glass.
@@ -367,6 +366,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             issues.map(|status| status_icon(status, CHROME_ICON, &p)).into(),
         ),
+        group("Issue pills", &k, issues.map(|status| status_pill(status, &p)).into()),
         group("Machines", &k, machines.map(machine).into()),
         group("Files", &k, files.map(|path| file_glyph(path, &p)).into()),
         group("Changed files", &k, files.map(|path| file_badge(path, true, &p)).into()),
@@ -417,6 +417,8 @@ fn words(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let styles = [
+        ("Question", QUESTION),
+        ("Reading", READING),
         ("Title", TITLE),
         ("Heading", HEADING),
         ("Body", BODY),

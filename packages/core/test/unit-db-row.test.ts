@@ -3,7 +3,6 @@ import { database, place, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { SessionStore } from "@vibest/core/session/store"
-import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { SessionId } from "@vibest/schema/id"
 import { Effect } from "effect"
 
@@ -48,13 +47,13 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
       project,
     )
     yield* sessionStore.insertSession(session(here, { terminal, createdAt: 1 }), project)
-    const bound = yield* sessionStore.processesAt(RUNTIME, terminal)
+    const bound = yield* sessionStore.processesAt(place.runtime, terminal)
     assert.deepStrictEqual(
       bound.map((p) => p.sessionId),
       [here],
     )
     assert.strictEqual(bound[0]!.process, (yield* sessionStore.getSession(here))!.process!.id)
-    assert.deepStrictEqual(yield* sessionStore.processesAt(RUNTIME, { id: "missing" }), [])
+    assert.deepStrictEqual(yield* sessionStore.processesAt(place.runtime, { id: "missing" }), [])
   }).pipe(Effect.provide(database(memorySqlOnly))),
 )
 

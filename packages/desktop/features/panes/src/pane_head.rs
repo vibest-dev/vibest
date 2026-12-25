@@ -20,11 +20,15 @@ use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICO
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
 
-use crate::{MenuOf, PANES, opens, split, tabs};
+use crate::{MenuOf, PANES, opens, split, switch, tabs};
 
 /// Seconds between two questions to git.
 const REFRESH: f64 = 10.0;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6272_6368);
+
+/// A narrower pane has no room for "Terminal | Chat" beside its name and status. One button stands for it, in the place
+/// of "Split right", which the menu of the pane has too.
+const SWITCH_FROM: f32 = 280.0;
 
 /// A folder, and its machine as herdr-core knows it.
 type Folder = (String, Option<String>);
@@ -177,6 +181,22 @@ fn place(app: &App, head: &Head, p: &Palette) -> El {
     words.grow(1.0).shrink().min_w(0.0)
 }
 
+/// "Terminal | Chat" as one button, which shows the other of the two; None where there is no session.
+pub(super) fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+    let store = &app[&STORE];
+    let is_chat = store.is_chat(pane);
+    let (glyph, label, name) = match is_chat {
+        true => (&icons::TERMINAL, "Show terminal", "pane-terminal"),
+        false => (&icons::MESSAGE_SQUARE, "Show chat", "pane-chat"),
+    };
+    let shown = pane.to_string();
+    let button =
+        icon_button(glyph, label, false).on_press(move |app: &mut App| app[&STORE].switch_chat(&shown, !is_chat));
+    store
+        .has_chat(pane)
+        .then(|| button.build(k).key(format!("{name}-{pane}")))
+}
+
 /// They stay on the pane with the keyboard, and show under the pointer on another one.
 fn buttons(app: &App, head: &Head, k: &Kit) -> El {
     let pane = head.pane;
@@ -205,13 +225,19 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
             .on_press(move |app: &mut App| split::close_pane(app, Some(&closed)));
         button.build(k).key(format!("pane-close-{pane}"))
     });
+    let area = head.layout.shown().into_iter().find(|(shown, _)| *shown == pane);
+    let width = area.map_or(0.0, |(_, area)| area.width * app[&PANES].room.0);
+    let is_wide = width >= SWITCH_FROM;
+    let switch = match is_wide {
+        true => switch(app, pane, k).map(|switch| row().pr(INLINE_GAP_TIGHT).child(switch)),
+        false => small_switch(app, pane, k),
+    };
+    let split_right = (is_wide || switch.is_none())
+        .then(|| beside(&icons::SPLIT_RIGHT, "Split right", "pane-split-right", Side::Right));
     let buttons = row()
-        .child(beside(
-            &icons::SPLIT_RIGHT,
-            "Split right",
-            "pane-split-right",
-            Side::Right,
-        ))
+        .center_y()
+        .children(switch)
+        .children(split_right)
         .child(beside(&icons::SPLIT_DOWN, "Split down", "pane-split-down", Side::Down))
         .child(zoom)
         .children(closes);

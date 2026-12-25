@@ -8,9 +8,11 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "3",
-      "logo": true
+      "menu": "tab.next"
+    },
+    {
+      "t": 0.85,
+      "menu": "tab.next"
     },
     {
       "t": 1.2,

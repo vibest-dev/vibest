@@ -43,8 +43,17 @@ pub(crate) static COPIED: Slot<Copied> = Slot::new();
 
 /// An icon button that copies a text. A tick takes the place of its icon for a while. `name` is its key.
 pub fn copy_button(app: &App, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
-    let ticks = app[&COPIED].0.as_ref().is_some_and(|(copied, _)| copied == name);
-    let button = match ticks {
+    copies(last_copied(app).as_deref(), name, label, words, k)
+}
+
+/// The name of the button that copied last, as long as its tick stays.
+pub fn last_copied(app: &App) -> Option<String> {
+    app[&COPIED].0.as_ref().map(|(name, _)| name.clone())
+}
+
+/// A `copy_button` where there is no app to ask, such as in a text that the kit draws.
+pub fn copies(last_copied: Option<&str>, name: &str, label: &str, words: String, k: &rune_kit::Kit) -> El {
+    let button = match last_copied == Some(name) {
         true => rune_kit::IconButton::from_el(tick(&icons::CHECK).color(k.c.icon_base))
             .variant(rune_kit::IconButtonVariant::GhostMuted)
             .help("Copied"),

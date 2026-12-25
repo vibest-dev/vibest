@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
-use vibest_state::agents::{Statuses, agent_after, agent_order};
+use vibest_api::types::SessionNeeds;
+use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status, pane_status};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
@@ -141,4 +142,21 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
     tabs.put_away("shop", &shell.key());
     Statuses::default().follow(&mut tabs, &splits, &groups, Some(&terminals));
     assert_eq!(away(&tabs), [shell.key()], "what was so before the start is no news");
+}
+
+#[test]
+fn an_open_attention_item_changes_nothing_in_the_conversation() {
+    let mut groups = groups();
+    for status in [AgentStatus::Idle, AgentStatus::Working, AgentStatus::Blocked] {
+        let agent = &mut groups[0].sessions[0];
+        agent.status = status;
+        agent.session.needs = Some(Some(SessionNeeds::Answer));
+        let shown = pane_status(&groups, None, &pane(1));
+        assert_eq!(
+            shown,
+            Some(AgentStatus::Blocked),
+            "the tab says that it needs the person"
+        );
+        assert_eq!(agent_status(&groups, &pane(1)), Some(status));
+    }
 }
