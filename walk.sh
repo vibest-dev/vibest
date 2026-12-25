@@ -11,4 +11,4 @@ export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOM
   cargo install --locked --debug --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
 ) 2>&1 | tail -15
 pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout 2>&1 | tail -5
-bun walk.ts
+bun walk.ts 2>&1 | tee walk-out/walk.txt

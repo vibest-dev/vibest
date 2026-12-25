@@ -1,7 +1,7 @@
 name: Walk
 on:
   push:
-    branches: ["walk/split-projects-linux", "walk/split-projects-mac"]
+    branches: ["walk/split-projects-linux"]
 permissions:
   contents: read
 concurrency:
@@ -9,10 +9,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    runs-on: ${{ endsWith(github.ref, 'mac') && 'macos-26' || 'ubuntu-latest' }}
-    timeout-minutes: 75
-    env:
-      CARGO_PROFILE_DEV_DEBUG: ${{ endsWith(github.ref, 'mac') && '0' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -20,8 +18,7 @@ jobs:
           submodules: true
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/e2e-tools
-      - if: runner.os == 'Linux'
-        run: |
+      - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev zsh fonts-noto-core
       - run: rustup toolchain install
