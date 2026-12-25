@@ -204,6 +204,7 @@ export const make = Effect.gen(function* () {
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
+    yield* Effect.logInfo(`walk: start reported, prompting=${prompting}, text=${text?.slice(0, 40)}`)
 
     if (text !== undefined && (prompting || text.trim() === "")) return undefined
 
