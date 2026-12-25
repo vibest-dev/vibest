@@ -559,8 +559,7 @@
      "id": "2d43fb7e-17e6-4e6f-907b-013dede0e9e3:8000000",
      "role": "user",
      "metadata": {
-      "harness": "grok",
-      "executionId": 8
+      "harness": "grok"
      },
      "parts": [
       {
@@ -655,7 +654,7 @@
      "files": [],
      "commands": {
       "total": 1,
-      "failed": 1
+      "failed": 0
      }
     },
     {
@@ -727,7 +726,7 @@
      "files": [],
      "commands": {
       "total": 1,
-      "failed": 1
+      "failed": 0
      }
     },
     {

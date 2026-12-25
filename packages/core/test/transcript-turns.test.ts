@@ -17,7 +17,7 @@ import { Harness } from "@vibest/schema/harness"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -29,8 +29,9 @@ const unread: LoadedHarness = { ...PI, id: Harness.Id.make("pi") }
 const pi: LoadedHarness = {
   ...unread,
   transcript: {
-    path: () => "/record",
-    decode: (lines) => lines.map(({ ref, text }) => ({ ...JSON.parse(text), id: ref })),
+    file: () => Effect.succeed("/record"),
+    read: (_file, key, from) =>
+      Effect.sync(() => record.slice(from).map((message, n) => ({ ...message, id: T.refAt(key, from + n) }))),
   },
 }
 
@@ -49,16 +50,7 @@ const layerWith = (harness: LoadedHarness) =>
   Transcript.layer.pipe(
     Layer.provideMerge(databaseWithSql(memorySqlOnly)),
     Layer.provide([
-      FileSystem.layerNoop({
-        stream: (_path, options) => {
-          const at =
-            options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
-
-          const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
-
-          return Stream.make(new TextEncoder().encode(text).subarray(at))
-        },
-      }),
+      FileSystem.layerNoop({ exists: () => Effect.succeed(true) }),
       Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
       Layer.mock(HarnessHost.Service, {}),
       attachments,

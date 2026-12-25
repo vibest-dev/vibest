@@ -3,7 +3,7 @@ import { Base64 } from "effect/encoding"
 
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 
-const openCodeSession = (id: string) => `ses_${id}`
+export const openCodeSession = (id: string) => `ses_${id}`
 
 export const opencodeModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const models = lines.flatMap((line) => {

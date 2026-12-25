@@ -153,6 +153,7 @@ fn chip(app: &App, pane: &str, at: usize, file: &Attached, k: &Kit, p: &Palette)
         });
     let name = text(file.name.as_str()).font(META).color(p.foreground).truncate();
     row()
+        .key(format!("chat-chip-{pane}-{at}"))
         .h(CHIP)
         .px(INLINE_GAP_TIGHT)
         .gap(INLINE_GAP_TIGHT)
