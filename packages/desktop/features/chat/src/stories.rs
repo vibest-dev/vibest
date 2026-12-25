@@ -215,10 +215,11 @@ fn answered(app: &mut App) {
     play(app, &chat(messages, json!([turn])), AgentStatus::Idle, &[], json!({}));
 }
 
-/// What a turn did, with a command and an edit open.
+/// What a turn did, with a command, an edit and a question open.
 fn steps(app: &mut App) {
     let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
     let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
+    let question = step("a6", "other", "Question", (350, 0));
     let messages = json!([
         given(1, 1, 400, "The retry test fails. Fix it.", person()),
         message(
@@ -234,7 +235,7 @@ fn steps(app: &mut App) {
                 step("a4", "web", "https://example.com/retry", (370, 2)),
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
-                step("a6", "other", "To-dos", (350, 0)),
+                question,
                 says("Fixed."),
             ])
         ),
@@ -247,12 +248,14 @@ fn steps(app: &mut App) {
     };
     let log = "Exit code 1\n\x1b[31mFAIL\x1b[0m  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)";
     let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
+    let asked = json!({ "question": "How long should it wait?", "options": ["Two seconds", "Five seconds"] });
     let parts = json!({
         "a2": whole(test.clone(), json!({ "command": "pnpm test retry" }), log),
         "a5": whole(edit.clone(), json!({}), patch),
+        "a6": whole(question.clone(), json!({ "questions": [asked] }), ""),
     });
     let turns = json!([turn(1, 400, Some(340), json!("completed"))]);
-    let open = ["turn-1/worked", "a2", "a5"];
+    let open = ["turn-1/worked", "a2", "a5", "a6"];
     play(app, &chat(messages, turns), AgentStatus::Idle, &open, parts);
 }
 
@@ -394,6 +397,36 @@ fn messages(app: &mut App) {
     play(app, &chat(messages, json!([])), AgentStatus::Blocked, &[], json!({}));
 }
 
+/// A path that is longer than a line, in what the person wrote and in a command.
+fn path(app: &mut App) {
+    let path =
+        "/Users/me/shop/src/warehouse/delivery/confirmation/saturday/groups/ExpectedSaturdayDeliveryGroup.test.tsx";
+    let test = step("a1", "command", "pnpm test", (60, 5));
+    let ask = format!("Why does this one fail?\n{path}");
+    let messages = json!([
+        given(1, 1, 90, &ask, person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            60,
+            json!([test, says("It waits for a day that is over.")])
+        ),
+    ]);
+    let mut whole = test.clone();
+    whole["input"] = json!({ "command": format!("pnpm test {path}") });
+    whole["output"] = json!("1 failed");
+    let turns = json!([turn(1, 90, Some(50), json!("completed"))]);
+    let open = ["turn-1/worked", "a1"];
+    play(
+        app,
+        &chat(messages, turns),
+        AgentStatus::Idle,
+        &open,
+        json!({ "a1": whole }),
+    );
+}
+
 fn long(app: &mut App) {
     let turns = 1..=60;
     let messages = turns.clone().flat_map(|at| {
@@ -475,6 +508,7 @@ pub const STORIES: &[Story] = &[
     ("chat-messages", messages),
     ("chat-files", files),
     ("chat-writes", writes),
+    ("chat-path", path),
     ("chat-long", long),
     ("chat-asks-command", |app| {
         let detail = "pnpm test retry --platform linux && \\\n  pnpm check";

@@ -30,8 +30,8 @@ const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
 const TASK_ROWS: usize = 3;
-/// The least room for the words beside the buttons.
-const WORDS_MIN: f32 = 80.0;
+/// The least of the field that is for the words: what the agent runs with gives way to them.
+const WORDS_MIN: f32 = 1.0 / 3.0;
 /// The files stand clear of the round corners.
 const FILES_INSET: f32 = 6.0;
 
@@ -263,7 +263,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
                 Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.requests.is_empty()) => {
-                    tx.focus(request::key(&hears), true);
+                    tx.focus(request::entry(app, &hears), true);
                     true
                 }
                 Key::Escape if store.is_busy(&hears) => {
@@ -301,7 +301,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     };
     let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
     let button = button.radius(BUTTON / 2.0).key(name("button", pane));
-    let words = el().py(TEXT_INSET).grow(1.0).shrink().min_w(WORDS_MIN);
+    let words = el().py(TEXT_INSET).grow(1.0).shrink().min_w_frac(WORDS_MIN);
     let runs = model::button(app, pane, k, p);
     let line = row()
         .w_full()

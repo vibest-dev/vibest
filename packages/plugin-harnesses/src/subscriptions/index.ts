@@ -1,10 +1,9 @@
 import { Host } from "@vibest/plugin/host"
-import { Effect, Predicate, Schema } from "effect"
+import { isJsonObject } from "@vibest/schema/json"
+import { Effect, Predicate, type Schema } from "effect"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 
 export type Spawner = ChildProcessSpawner.ChildProcessSpawner["Service"]
-
-const isJsonObject = Schema.is(Schema.JsonObject)
 
 export const record = (u: Schema.Json | undefined): Schema.JsonObject | undefined => (isJsonObject(u) ? u : undefined)
 

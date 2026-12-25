@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use rune::{Color, El, Icon, TextStyle, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -92,7 +92,11 @@ impl Drawing<'_> {
             Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
             Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
             Line::Failed(why) => {
-                let why = text(why.as_str()).font(BODY).color(p.muted).wrap().selectable(true);
+                let why = text(why.as_str())
+                    .font(BODY)
+                    .color(p.muted)
+                    .wrap_anywhere()
+                    .selectable(true);
                 let failed = card(p).w_full().py(INLINE_GAP).border(1.0, p.blocked);
                 let failed = failed.child(text("The turn failed").font(BODY_MEDIUM).color(p.foreground));
                 col().w_full().py(INLINE_GAP_TIGHT).child(failed.child(why))
@@ -428,7 +432,10 @@ impl Drawing<'_> {
 pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> El {
     let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
+    // Always there under code that is wider than the page: nothing else says that its lines go on.
+    let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
     let style = markdown_look(k).text(tone).body_font(WORDS).code_block_font(SOURCE);
+    let style = style.code_scroll_bar(bar);
     Markdown::new(words)
         .key(format!("chat-text-{key}"))
         .style(style)
@@ -454,9 +461,9 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_l
         .build(k)
 }
 
-/// The text of a message as it was written.
+/// The text of a message as it was written. A path that is longer than a line breaks.
 fn words(message: &str) -> El {
-    text(message).font(WORDS).wrap().selectable(true)
+    text(message).font(WORDS).wrap_anywhere().selectable(true)
 }
 
 /// Whether a text takes more lines than these in a message.
