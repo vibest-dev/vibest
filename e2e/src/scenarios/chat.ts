@@ -9,7 +9,7 @@ import type { Schema } from "effect"
 import type { Check } from "../check.ts"
 import { type Message, reply, sseHeaders, text } from "../fake-model.ts"
 import { sessionChat } from "../session-chat.ts"
-import { expect, needs, runId, until, type World } from "../world.ts"
+import { expect, needs, row, runId, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -328,6 +328,14 @@ const grokSent: Check = {
 
       await send("ONE-MORE", "queue")
       await settled("ONE-MORE")
+
+      const missed = row<{ n: number }>(
+        w,
+        "SELECT count(*) AS n FROM execution WHERE session_id = ? AND started_at IS NULL AND typed IS NULL",
+        id,
+      )
+
+      expect(missed?.n === 0, `${missed?.n} messages Grok took were not recorded as taken`)
     } finally {
       await w.writeEvidence(path.join(evidence, "S95-grok-waiting.json"), JSON.stringify(seen, null, 2))
       await w.writeEvidence(
