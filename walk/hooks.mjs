@@ -125,7 +125,7 @@ const viaVibest = async (scenario, { whole = false, keep = false, child = false 
   const session = id && JSON.parse((await vibest(["api", "session.get", "--session-id", id])).out || "{}")
   const directory = JSON.stringify(session ?? {}).match(/"directory":"([^"]+)"/)?.[1]
   const said = JSON.stringify(session ?? {}).match(/did not start working[^"]*/)?.[0]
-  const row = record(scenario, { t0, asked, hooks: id ? hooksOf(id) : [], id, harnessSessionId: JSON.stringify(session ?? {}).match(/"harnessSessionId":("[^"]*"|null)/)?.[1], took: ran?.took, code: ran?.code, said: said?.slice(0, 200), order: directory && order(logOf(HOME, directory, t0) ?? "", t0), log: directory && logOf(HOME, directory, t0), screen: id && (await vibest(["read", id])).out + "\n" + JSON.stringify(session, null, 1) + "\n" + JSON.stringify(ran) })
+  const row = record(scenario, { t0, asked, hooks: id ? hooksOf(id) : [], id, harnessSessionId: JSON.stringify(session ?? {}).match(/"harnessSessionId":("[^"]*"|null)/)?.[1], took: ran?.took, code: ran?.code, said: said?.slice(0, 200), order: directory && order(logOf(HOME, directory, t0) ?? "", t0), log: directory && logOf(HOME, directory, t0), screen: !id ? JSON.stringify(ran) : (await vibest(["read", id])).out + "\n" + JSON.stringify(session, null, 1) + "\n" + JSON.stringify(ran) })
   if (keep) parent = id
   if (id && !keep) await vibest(["archive", id, "--yes"], { ms: 30000 })
   return row
@@ -172,45 +172,58 @@ await viaVibest("vibest: the one that stays", { keep: true })
 const child = (name) => viaVibest(name, { child: true })
 say("one through vibest", JSON.stringify((({ log, screen, ...r }) => r)(await child("vibest run: first"))))
 
-const late = async (label, files, ms, times, more = {}) => {
-  slow(files, ms)
-  await scenario("agy: " + label + " " + ms + " ms late", times, (s) => direct(s, { second: true, wait: 40000, ...more }))
-  slow()
+const shown = (r) => { const { log, screen, t0, ...rest } = r; return JSON.stringify(rest) }
+const policy = (r) => read(r.log ?? "").split("\n").filter((l) => /Plugin Policy|loaded \d+ named/.test(l)).map((l) => l.replace(/^\w\d{4} (\S+)\s+\d+ \S+ /, "$1 ")).join("\n        ")
+const look = async (label, more = {}) => { const r = await direct(label, { second: true, wait: 30000, ...more }); say("LOOK", shown(r) + "\n        " + policy(r)); return r }
+const ADMIN = "/etc/antigravity/admin_settings.json"
+const admin = async (value) => value === undefined
+  ? sh(["sudo", "mv", "-f", ADMIN, "/tmp/admin_settings.old"])
+  : (fs.writeFileSync("/tmp/admin_settings.json", JSON.stringify(value)), await sh(["sudo", "install", "-D", "-m", "644", "/tmp/admin_settings.json", ADMIN]))
+const GLOBAL = HOME + "/.gemini/config/hooks.json"
+const asGlobal = () => fs.writeFileSync(GLOBAL, read(PLUGIN + "/vibest/hooks.json").replaceAll("./hook.sh", PLUGIN_FILES[1] + "/hook.sh"))
+const touched = async (label) => {
+  await sh(["strace", "-f", "-qq", "-e", "trace=file", "-o", "/tmp/files.txt", process.env.AGY_REAL, "--output-format", "json", "models"], { cwd: HOME })
+  const seen = [...new Set(read("/tmp/files.txt").split("\n").filter((l) => /polic|marker/i.test(l)).map((l) => l.replace(/^\d+ /, "")))]
+  say("FILES", label, "\n        " + seen.slice(0, 40).join("\n        "))
+  return [...new Set(seen.flatMap((l) => [...l.matchAll(/"(\/[^"]*polic[^"]*)"/gi)].map((m) => m[1])))]
 }
-await late("hooks.json", "hooks.json", 3000, 10)
-await late("hooks.json", "hooks.json", 1000, 10)
-await late("hooks.json", "hooks.json", 300, 10)
-await late("hooks.json", "hooks.json", 50, 10)
-await late("plugin.json", "plugin.json", 1000, 5)
-await late("plugins.json", HOME + "/.gemini/config/plugins.json", 1000, 5)
-await late("folder trusted before, hooks.json", "hooks.json", 1000, 5, { dir: SHOP })
-await late("trust answered after 8 s, hooks.json", "hooks.json", 1000, 5, { trustAfter: 8000 })
-await late("typed when ready, hooks.json", "hooks.json", 1000, 5, { typed: true })
-await late("typed 8 s after ready, hooks.json", "hooks.json", 1000, 5, { typed: true, typedAfter: 8000 })
-slow("hooks.json", 1000)
-await scenario("vibest run: hooks.json 1000 ms late", 2, (s) => viaVibest(s, { whole: true, child: true }))
-slow()
-const GLOBAL = HOME + "/.gemini/config/hooks.json", LIST = HOME + "/.gemini/config/plugins.json", list = read(LIST)
-fs.writeFileSync(GLOBAL, read(PLUGIN + "/vibest/hooks.json").replaceAll("./hook.sh", PLUGIN_FILES[1] + "/hook.sh"))
-fs.writeFileSync(LIST, '{"entries":[]}')
-await scenario("agy: hooks in ~/.gemini/config/hooks.json", 5, direct)
-await late("~/.gemini/config/hooks.json", GLOBAL, 1000, 5)
-fs.rmSync(GLOBAL); fs.writeFileSync(LIST, list)
 
 await scenario("vibest run: two at once", 20, child, 2)
-await scenario("vibest run: right after vibestd starts and lists the models", 20, async (name) => { await vibest(["server", "stop"]); await vibest(["server", "start"]); return child(name) })
-await scenario("agy: folder trusted before", 20, (name) => direct(name, { dir: SHOP }))
-await scenario("agy: two at once", 20, direct, 2)
-await scenario("agy: four at once", 20, direct, 4)
-await scenario("agy: beside agy models", 20, (name) => besideModels(() => direct(name)))
-await scenario("agy: first start in a home", 20, (name) => {
-  const home = "/tmp/homes/" + ++count
-  fs.mkdirSync(home + "/.gemini/antigravity-cli/cache", { recursive: true }); fs.mkdirSync(home + "/.gemini/config")
-  for (const f of ["config/plugins.json", "antigravity-cli/settings.json", "antigravity-cli/cache/onboarding.json"]) fs.copyFileSync(HOME + "/.gemini/" + f, home + "/.gemini/" + f)
-  return direct(name, { home })
-})
-await scenario("agy: cold disk", 20, async (name) => { await sh(["sudo", "sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]); return direct(name) })
-await scenario("agy: busy computer (32 loops)", 20, (name) => busy(32, () => direct(name, { wait: 60000 })))
-await scenario("agy: busy computer (32 loops), two at once", 20, (name) => busy(32, () => Promise.all([direct(name, { wait: 60000 }), direct(name, { wait: 60000 })])), 2, 1)
-await scenario("vibest run: busy computer (32 loops), beside agy models", 20, (name) => busy(32, () => besideModels(() => child(name))))
+say(JSON.stringify(rows.filter((r) => r.verdict === "NEVER ASKED").map((r) => r.said ?? r.screen).slice(0, 2)))
+
+const places = await touched("with nothing set")
+say("PLACES", JSON.stringify(places))
+await admin({ pluginControls: { pluginsDisabled: true } })
+await touched("plugins off")
+await look("plugins off by the administrator's file")
+for (const args of [["plugin", "list"], ["plugin", "list", "--output-format", "json"], ["--output-format", "json", "plugin", "list"]]) { const r = await sh(["agy", ...args]); say("agy", args.join(" "), r.code, (r.out + r.err).slice(0, 700)) }
+await scenario("agy: plugins off by the administrator's file", 5, direct)
+asGlobal()
+await look("plugins off, hooks in ~/.gemini/config/hooks.json")
+await scenario("agy: plugins off, hooks in ~/.gemini/config/hooks.json", 5, direct)
+fs.rmSync(GLOBAL)
+const whole = await viaVibest("vibest run: plugins off by the administrator's file", { whole: true, child: true })
+say("VIBEST", shown(whole)); say(read(OUT + "/vibestd-tail") || read(HOME + "/.vibest/vibestd.log").split("\n").filter((l) => l.includes(whole.id)).slice(-12).join("\n").slice(0, 3000))
+await admin()
+await touched("after it is gone again")
+await look("the first start after the file is gone")
+await look("the second start after the file is gone")
+
+const spots = [...new Set([...places, ...await touched("before a bad marker")])]
+for (const spot of spots) {
+  say("SPOT", spot, (await sh(["ls", "-laR", spot])).out.slice(0, 800))
+  try {
+    if (!fs.existsSync(spot)) fs.mkdirSync(spot, { recursive: true })
+    if (fs.statSync(spot).isDirectory()) for (const name of ["marker", "marker.json", "0123456789abcdef.json"]) fs.writeFileSync(spot + "/" + name, "not json")
+    else fs.writeFileSync(spot, "not json")
+  } catch (error) { say(String(error)) }
+}
+await look("an unreadable marker")
+await scenario("agy: an unreadable marker", 10, (name) => direct(name, { second: true }))
+await scenario("agy: an unreadable marker, folder trusted before", 5, (name) => direct(name, { dir: SHOP, second: true }))
+asGlobal()
+await scenario("agy: an unreadable marker, hooks in ~/.gemini/config/hooks.json", 5, direct)
+fs.rmSync(GLOBAL)
+await scenario("vibest run: an unreadable marker", 3, child)
+for (const spot of spots) say("SPOT after", spot, (await sh(["ls", "-laR", spot])).out.slice(0, 800))
 console.log("\nRESULTS\n" + results.join("\n"))
