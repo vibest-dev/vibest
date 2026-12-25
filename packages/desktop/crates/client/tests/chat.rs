@@ -263,7 +263,7 @@ async fn what_the_agent_runs_with_is_read_and_changed() {
         .data()
         .answers
         .insert(read.clone(), runs("opus", json!([asked("failed")])));
-    let haiku = store.runs(&pane).unwrap().models.remove(1);
+    let haiku = store.run_offers(&pane).unwrap().models.remove(1);
     store.take_events();
     store.control(&pane, haiku.control);
     let mut events = vec![];
@@ -312,7 +312,7 @@ async fn a_command_goes_to_the_program_of_the_agent_and_says_what_came_of_it() {
         .answers
         .insert(give.clone(), asked("waiting", json!(null)));
     let done = asked("done", json!("84k became 12k"));
-    vibestd.data().answers.insert(read, chat(json!([done])));
+    vibestd.data().answers.insert(read.clone(), chat(json!([done])));
     assert!(store.said(&pane).is_empty());
     store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
     until(&woken, || {
@@ -328,6 +328,20 @@ async fn a_command_goes_to_the_program_of_the_agent_and_says_what_came_of_it() {
     );
     store.send_chat(&pane, letter("Go on")).unwrap();
     assert!(store.said(&pane).is_empty(), "the next message goes on from there");
+
+    let failed = asked("failed", json!("Nothing to compact"));
+    vibestd.data().answers.insert(read, chat(json!([failed])));
+    store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    assert_eq!(
+        store.take_returned(),
+        [(pane.clone(), letter("/compact keep the plan"))]
+    );
+    assert_eq!(store.said(&pane), ["/compact failed: Nothing to compact"]);
 }
 
 #[tokio::test]
@@ -396,6 +410,15 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     vibestd.stream(&live, &words);
     store.poll();
     assert_eq!(written(&store, &pane), None, "nobody sees it");
+
+    store.show_chat(&pane);
+    until(&woken, || {
+        store.poll();
+        written(&store, &pane).is_some()
+    })
+    .await;
+    let again = store.chat_live(&pane).next().map(|writing| writing.id);
+    assert_eq!(again, Some(2), "it is not the text from before");
 }
 
 #[tokio::test]

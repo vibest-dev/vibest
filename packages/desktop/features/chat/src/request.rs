@@ -109,6 +109,13 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
     true
 }
 
+/// Closes the card of a pane whose conversation is gone.
+pub fn let_go(app: &mut App, pane: &str) {
+    let cards = &mut app[&CARDS];
+    cards.open.remove(pane);
+    cards.plan.take_if(|plan| plan == pane);
+}
+
 /// Shows the card of this request, for the stories.
 pub fn put(app: &mut App, pane: &str, request: SessionRequest, many: usize) {
     let mut card = Card::new(request);

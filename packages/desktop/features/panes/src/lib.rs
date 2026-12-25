@@ -254,7 +254,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     store.has_chat(pane).then(|| control.build(&k))
 }
 
-/// Has the store follow the conversations on screen, and no others.
+/// Has the store follow the conversations on screen, and no others: none while nobody sees the window.
 fn follow_chats(app: &mut App) -> bool {
     let store = &app[&STORE];
     let layout = store.shown_layout();
@@ -264,7 +264,7 @@ fn follow_chats(app: &mut App) -> bool {
         .map(|(pane, _)| pane.to_string());
     let mut shown: Vec<String> = panes
         .chain(peek::pane(app))
-        .filter(|pane| store.is_chat(pane))
+        .filter(|pane| store.visible() && store.is_chat(pane))
         .collect();
     shown.sort();
     shown.dedup();

@@ -3,6 +3,8 @@
 //!
 //! A step of the agent: one line with what it did and what came of it, which opens to the whole of it.
 
+use std::sync::Arc;
+
 use rune::{El, Icon, col, row, text};
 use rune_kit::diff::{DiffRowKind, DiffState, DiffView, parse};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
@@ -40,8 +42,8 @@ const WORTH_SAYING: i64 = 1000;
 /// What an opened line shows.
 #[derive(Default)]
 pub struct Shown {
-    /// The part it was made of; null while that is read for the first time.
-    from: Value,
+    /// The part it was made of; None while that is read for the first time.
+    from: Option<Arc<Part>>,
     body: Body,
 }
 
@@ -62,12 +64,11 @@ enum Body {
 
 impl Shown {
     /// Takes the part as it was read; false when it is the one that is shown.
-    pub fn take(&mut self, part: &Part) -> bool {
-        let part = serde_json::to_value(part).unwrap_or_default();
-        let is_new = part != self.from;
+    pub fn take(&mut self, part: &Arc<Part>) -> bool {
+        let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            self.body = body_of(&part);
-            self.from = part;
+            self.body = body_of(&serde_json::to_value(&**part).unwrap_or_default());
+            self.from = Some(part.clone());
         }
         is_new
     }

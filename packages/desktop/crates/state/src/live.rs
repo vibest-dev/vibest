@@ -23,6 +23,14 @@ pub struct Live {
 }
 
 impl Live {
+    /// Nothing is followed any more. The numbers go on: a conversation that is shown again still has its lines by them.
+    pub fn stop(&mut self) {
+        *self = Self {
+            count: self.count,
+            ..Self::default()
+        };
+    }
+
     /// In the order they were written.
     pub fn parts(&self) -> impl Iterator<Item = &Writing> {
         self.ended.iter().chain(&self.now)
@@ -97,5 +105,10 @@ mod tests {
         live.ask();
         live.settle();
         assert_eq!(parts(&live), [(3, "Next")]);
+
+        live.stop();
+        assert!(parts(&live).is_empty());
+        take(&mut live, &[("text", "Again")]);
+        assert_eq!(parts(&live), [(4, "Again")], "no text has the number of one before");
     }
 }
