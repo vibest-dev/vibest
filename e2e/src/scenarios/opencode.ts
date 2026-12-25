@@ -236,6 +236,7 @@ const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?
         cwd: repo,
         runtime: "hc",
         extra: ["--runtime", "hc"],
+        processEnv: { XDG_DATA_HOME: env.XDG_DATA_HOME },
         hc: { run: core.hc },
         name: `${name}-entry`,
       })
