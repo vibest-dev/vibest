@@ -1,0 +1,15 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- extendedWaitUntil:
+    visible: "Working"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: home
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: home-middle
+- scroll
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: home-end

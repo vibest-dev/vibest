@@ -1,0 +1,6 @@
+appId: dev.vibest.mobile
+---
+- openLink: vibest:/${PAGE}
+- tapOn:
+    text: Open
+    optional: true

@@ -32,7 +32,7 @@ import { demoSession, demoWork } from "./demo-work.ts"
 import type { FleetLink, LastSeen } from "./fleet.ts"
 import { CONNECTING } from "./live.ts"
 
-export { DEMO, DEMO_COMPUTERS, DEMO_MACHINE, DEMO_SERVER, DEMO_URL } from "./demo-data.ts"
+export { DEMO, DEMO_COMPUTERS, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER, DEMO_URL } from "./demo-data.ts"
 
 const decodeEvent = Schema.decodeUnknownSync(EventStream.Item)
 
