@@ -1,5 +1,5 @@
 import { useLive } from "@vibest/app-api/context"
-import { Children, type ReactNode, type Ref, useState } from "react"
+import { Children, type ReactNode, useState } from "react"
 import {
   ActivityIndicator,
   type ColorValue,
@@ -67,12 +67,10 @@ export function Screen({
   children,
   form = false,
   onRefresh,
-  ref,
 }: {
   children: ReactNode
   form?: boolean
   onRefresh?: () => Promise<void>
-  ref?: Ref<ScrollView>
 }) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -90,7 +88,6 @@ export function Screen({
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
-      ref={ref}
       refreshControl={
         onRefresh === undefined ? undefined : (
           <RefreshControl
