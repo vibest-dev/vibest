@@ -959,5 +959,39 @@
         "additionalProperties": false
       }
     ]
+  },
+  "Event.session.request.changed": {
+    "type": "object",
+    "properties": {
+      "eventId": {
+        "type": "string",
+        "pattern": "^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+      },
+      "createdAt": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "environmentId": {
+        "$ref": "#/components/schemas/EnvironmentId"
+      },
+      "type": {
+        "type": "string",
+        "enum": ["session.request.changed"]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          }
+        },
+        "required": ["sessionId"],
+        "additionalProperties": false
+      }
+    },
+    "required": ["eventId", "createdAt", "environmentId", "type", "data"],
+    "additionalProperties": false
   }
 }

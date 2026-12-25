@@ -30,11 +30,12 @@ use std::sync::Arc;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
+use vibest_state::chat::Views;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
     ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
@@ -46,7 +47,7 @@ use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
-use vibest_state::watch::pending_environments;
+use vibest_state::watch::{News, pending_environments};
 
 use crate::cores::{Cores, Refusal};
 use crate::exec::Exec;
@@ -193,8 +194,12 @@ pub struct Store {
     kept: Saved,
     /// The issue that Issues shows next, when something led to it.
     issue: Option<String>,
-    /// The conversations that were shown, by the key of a pane.
-    chats: HashMap<String, chat::Reading>,
+    /// The conversations that were shown, the last one at the end.
+    chats: Vec<chat::Reading>,
+    /// What changes of the conversations.
+    news: broadcast::Sender<News>,
+    /// The sessions that show their conversation in place of their terminal.
+    views: Views,
 }
 
 impl Store {
@@ -255,7 +260,9 @@ impl Store {
             resets: None,
             kept: Saved::new(),
             issue: None,
-            chats: HashMap::new(),
+            chats: vec![],
+            news: broadcast::Sender::new(1),
+            views: Views::default(),
         };
         store.derive();
         store.follow_snapshots();
@@ -353,6 +360,7 @@ impl Store {
         read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
         read(&mut saved, "splits", &mut self.splits);
         read(&mut saved, "terminalNumbers", &mut self.numbers);
+        read(&mut saved, "chats", &mut self.views);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
         }
@@ -369,6 +377,7 @@ impl Store {
             "tabs": self.tabs,
             "splits": self.splits,
             "terminalNumbers": self.numbers,
+            "chats": self.views,
             "panels": self.panels,
             "panelMode": self.panel_mode,
             "mainShare": self.main_share,
@@ -400,6 +409,7 @@ impl Store {
         self.follow();
         self.take_seats();
         self.follow_resets();
+        self.follow_chats();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -615,6 +625,7 @@ impl Store {
     pub fn set_visible(&mut self, visible: bool) {
         if self.visible != visible {
             self.visible = visible;
+            self.follow_chats();
         }
     }
 

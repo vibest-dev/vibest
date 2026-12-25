@@ -127,8 +127,12 @@ fn main() {
     // brings them there takes this file away.
     println!("cargo::rerun-if-changed=chat-contract.json");
     let chat = fs::read_to_string("chat-contract.json").expect("read chat-contract.json");
-    let chat: serde_json::Map<String, serde_json::Value> =
+    let mut chat: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&chat.replace("\"#/components/schemas/", "\"#/$defs/")).expect("parse chat-contract.json");
+    let asked = chat
+        .remove("Event.session.request.changed")
+        .expect("the event of requests");
+    defs["Event"]["anyOf"].as_array_mut().expect("a union").push(asked);
     defs.extend(chat);
     // A vibestd that does not say what waits is not one where nothing does.
     let waiting = defs["SessionTranscript"]["properties"]["waiting"].take();

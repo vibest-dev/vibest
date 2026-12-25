@@ -248,7 +248,7 @@ fn text(id: &Value) -> &str {
 const FIXTURE_NOW: i64 = 1_800_000_000_000;
 const MINUTE: i64 = 60_000;
 
-/// Moves a fixture's times (every `…At` field) so that it reads as written just now: the fixtures' now becomes `now`,
+/// Moves a fixture's times (every `…At` field, and the `time` of a message) so that it reads as written just now: the fixtures' now becomes `now`,
 /// and the small ordinals some fixtures use for old times (1, 2, …) become minutes within the last three hours.
 pub fn as_of(fixture: &mut Value, now: i64) {
     match fixture {
@@ -256,7 +256,7 @@ pub fn as_of(fixture: &mut Value, now: i64) {
         Value::Object(fields) => {
             for (key, value) in fields {
                 match value.as_f64() {
-                    Some(at) if key.ends_with("At") => {
+                    Some(at) if key.ends_with("At") || key == "time" => {
                         let at = at as i64;
                         let at = if at < FIXTURE_NOW / 2 {
                             FIXTURE_NOW - 180 * MINUTE + at * MINUTE
