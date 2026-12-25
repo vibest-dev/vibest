@@ -66,6 +66,7 @@
     }
   ],
   "expect": [
+    "all(.elements[]; .key != \"pull-files-card\")",
     "any(.elements[]; (.text // \"\") | contains(\"sum(discounts)\"))",
     "any(.elements[]; (.text // \"\") | contains(\"app/cart_test.go\"))"
   ]

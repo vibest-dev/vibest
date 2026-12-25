@@ -26,7 +26,7 @@ use vibest_ui::style::{
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, card, next, with_page};
+use crate::{PULLS, ROW, next, with_page};
 
 const SECTION_ROW: &str = "pull-sections";
 /// Whose counts go when the row is too narrow, the first ones first. How the checks stand is said the longest.
@@ -195,7 +195,7 @@ fn tabs(cx: &Cx<App>, detail: Option<&PullDetail>, shown: Section, p: &Palette) 
             });
         let tab = if is_on { tab.fill(p.hover) } else { tab };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
-            true => tab.on_hover_change(card::hover),
+            true => vibest_ui::hover::trigger(tab, section_key(section), 0.3, 0.3),
             false => tab,
         }
     });
