@@ -203,6 +203,26 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
   }).pipe(Effect.provide(files)),
 )
 
+it.effect("Git.mainCheckout names what git said when git itself fails", () =>
+  Effect.gen(function* () {
+    const repo = yield* tempDirectory("vibest-broken-git-")
+
+    const refusalWith = (stderr: string) =>
+      Git.Service.use((git) => Effect.flip(git.mainCheckout(repo))).pipe(
+        Effect.provide(Git.layer),
+        Effect.provideService(
+          ChildProcessSpawner.ChildProcessSpawner,
+          FakeSpawner.make(() => ({ exitCode: 1, stderr })).spawner,
+        ),
+      )
+
+    const broken = yield* refusalWith("xcrun: error: invalid active developer path")
+    assert.strictEqual(broken._tag, "NotInRepository")
+    assert.include(broken.action, "xcrun: error: invalid active developer path")
+    assert.notInclude((yield* refusalWith("fatal: not a git repository: .git")).action, "Git failed")
+  }).pipe(Effect.provide(files), Effect.scoped),
+)
+
 it.effect("Git.layer makes a list through an alias wait for the same repository's worktree add", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem

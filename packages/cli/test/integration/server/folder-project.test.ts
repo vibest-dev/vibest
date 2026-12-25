@@ -53,6 +53,27 @@ describe("a project that is not a git repository", () => {
   )
 
   test(
+    "where git answers nothing in a folder that has a .git, the folder is no project of its own and its agents do not share it",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const { folder, notes } = yield* folderWithNotes
+      yield* add(folder)
+      const entry = (yield* asEntry(yield* client, folder))["server.session"]
+      yield* fs.makeDirectory(`${folder}/.git`)
+
+      for (const directory of [folder, notes])
+        assert.strictEqual(failureTag(yield* Effect.exit(add(directory))), "NotInRepository")
+      const input = { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" } as const
+      const refused = yield* Effect.flip(entry["session.run"]({ payload: input }))
+      assert.strictEqual(refused._tag, "ExecutionAllocationFailed")
+
+      const { folder: parent } = yield* folderWithNotes
+      yield* fs.makeDirectory(`${parent}/app/.git`, { recursive: true })
+      assert.strictEqual(failureTag(yield* Effect.exit(add(parent))), "NotInRepository")
+    }),
+  )
+
+  test(
     "an archived project counts only in its own folder",
     Effect.gen(function* () {
       const { folder, notes } = yield* folderWithNotes

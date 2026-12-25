@@ -125,7 +125,8 @@ that is no Project it answers `ProjectNotFound` and records nothing, and the CLI
 issues and sessions. Its `repositories` is `[]`. A subfolder belongs to the nearest Project above it, so `vibest`
 there opens that Project; an archived Project counts only in its own directory. A Git repository inside the folder
 stays its own Project. A folder whose direct children are Git repositories is one Project of several repositories
-(S14). The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, because every other
+(S14). Only a folder with no `.git` in it, above it or in a direct child counts as outside Git: where there is
+one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, because every other
 folder would belong to that Project.
 
 All its sessions work in the folder itself. `vibest run` makes no worktree, copies nothing and runs no

@@ -4,7 +4,7 @@ import { ProjectMoveRefused } from "@vibest/schema/session"
 import { Config, Effect, FileSystem, Path } from "effect"
 
 import { WorktreeLocation } from "../worktree/location.ts"
-import { projectRepositories, projectRoot } from "./create.ts"
+import { outsideGit, projectRepositories, projectRoot } from "./create.ts"
 import type { ProjectStore } from "./store.ts"
 
 const holdsEveryFolder = Effect.fn("Project.holdsEveryFolder")(function* (directory: string) {
@@ -39,11 +39,12 @@ export const locateProject = Effect.fn("Project.locateProject")(function* (
   const root = yield* projectRoot(directory).pipe(
     Effect.flatMap((found) => fs.realPath(found.root)),
     Effect.catchTag("NotInRepository", (outside) =>
-      fs.realPath(directory).pipe(
-        Effect.mapError(() => outside),
-        Effect.flatMap((real) => recordedFolder(projectStore, real)),
-        Effect.flatMap((found) => (found === undefined ? Effect.fail(outside) : Effect.succeed(found))),
-      ),
+      Effect.gen(function* () {
+        const real = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))
+        const found = (yield* outsideGit(real)) ? yield* recordedFolder(projectStore, real) : undefined
+
+        return found === undefined ? yield* outside : found
+      }),
     ),
   )
 
@@ -60,9 +61,9 @@ export const locateOrFolder = Effect.fn("Project.locateOrFolder")(
           const fs = yield* FileSystem.FileSystem
           const root = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))
 
-          if ((yield* fs.stat(root)).type !== "Directory") return yield* outside
-
           if (yield* holdsEveryFolder(root)) return yield* new ProjectFolderRefused({ directory: root })
+
+          if (!(yield* outsideGit(root))) return yield* outside
 
           return { root, repositories: [] } satisfies Located
         }),

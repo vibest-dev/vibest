@@ -153,7 +153,7 @@ export const make = Effect.gen(function* () {
 
       const repository = folders
         ? path.basename(root)
-        : yield* repositoryDirectoryName(root).pipe(Effect.mapError((e) => refuse(e.message)))
+        : yield* repositoryDirectoryName(root).pipe(Effect.mapError(allocating))
 
       if (!safeRepositoryDirectory(repository))
         return yield* refuse(
