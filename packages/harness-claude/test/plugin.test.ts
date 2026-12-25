@@ -181,6 +181,37 @@ describe("Claude plugin requests", () => {
     )
   })
 
+  it("a turn Claude starts by itself is reported at its start, and its end says that nobody prompted it", async () => {
+    const h = host(WORKER)
+    h.state.answer = (r) =>
+      r.url.endsWith("/api/hook/claude/prompt") ? { status: 200, body: { executionId: 8 } } : { status: 204 }
+    await h.start()
+    await h.prompt("start a helper", { kind: "composer" })
+    await h.turnStart("start a helper", "t1")
+    await h.executionComplete({ reason: "answer", answer: "waiting", turnId: "t1" })
+    const helperEnded = "<task-notification>the helper ended</task-notification>"
+    await h.prompt(helperEnded, { kind: "task-notification" })
+    await h.turnStart(helperEnded, "t2")
+    await h.executionComplete({ reason: "answer", answer: "the last word", turnId: "t2" })
+    await h.prompt("thanks", { kind: "composer" })
+    await h.turnStart("thanks", "t3")
+    await h.executionComplete({ reason: "answer", answer: "bye", turnId: "t3" })
+    await settle()
+
+    const reports = h.requests.flatMap((r) =>
+      r.url.endsWith("/prompt") || r.url.endsWith("/execution-end") ? [r.body] : [],
+    )
+
+    assert.deepStrictEqual(reports, [
+      { type: "input", text: "start a helper" },
+      { type: "execution.end", reply: "waiting", executionId: 8 },
+      { type: "started" },
+      { type: "execution.end", reply: "the last word", executionId: 8, own: true },
+      { type: "input", text: "thanks" },
+      { type: "execution.end", reply: "bye", executionId: 8 },
+    ])
+  })
+
   it("a report vibestd did not take is tried again later", async () => {
     const h = host(WORKER)
     let down = true

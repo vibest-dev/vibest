@@ -73,6 +73,9 @@ A prompt the user types in a subagent’s terminal starts one execution of that 
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
+A turn Claude Code starts by itself, such as after a background helper has ended, is an execution too: `vibest ls`,
+`vibest result` and the clients show its reply. Its end sends nothing, also when it fails.
+
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
 first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
 (by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. The agent's observed
@@ -104,7 +107,8 @@ vibestd stores on each session whether it finished unseen, so the web UI, the ph
 - an execution that completed, failed or never started and left a reply or an error. One that ends without a word, is
   interrupted or is lost leaves `needs` as it was;
 - in a root session, and in a subagent whose starter is archived. While its starter lives, a subagent's result is the
-  starter's to read, so it needs a look only after an execution that you alone wrote to.
+  starter's to read, so it needs a look only after an execution that you alone wrote to. A turn a subagent starts by
+  itself is its starter's to read too.
 
 It is seen, on every client at once, when:
 

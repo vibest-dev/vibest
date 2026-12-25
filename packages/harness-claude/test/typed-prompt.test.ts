@@ -91,6 +91,7 @@ describe("Claude plugin typed prompts", () => {
     }
 
     await h.start()
+    await h.prompt("first", { kind: "composer" })
     await h.turnStart("first", "t1")
     await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
     const typed = h.prompt("next", { kind: "composer" })
@@ -102,7 +103,7 @@ describe("Claude plugin typed prompts", () => {
       .filter((r) => r.url.includes("/api/hook/claude/") && !r.url.endsWith("/ready"))
       .map((r) => r.url.split("/").at(-1))
 
-    assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
+    assert.deepStrictEqual(hooks, ["prompt", "execution-end", "execution-end", "prompt"])
   })
 
   it("a prompt typed while idle holds the inbox from its submit until its turn starts", async () => {
