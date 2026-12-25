@@ -223,8 +223,10 @@ describe("phone app", () => {
     await user.type(await screen.findByLabelText("Task"), "Read the last change")
     await user.click(await screen.findByTestId("role"))
     await user.click(await button("review"))
+    expect(await button("Program: OpenCode")).toBeTruthy()
     await user.click(await button("Start agent"))
     await screen.findByText("Couldn't start the agent")
+    await user.click(await screen.findByTestId("program"))
     await user.click(await button("Pi"))
     await user.click(await button("Start agent"))
     await waitFor(() => expect(programs).toEqual(["opencode", "pi"]))
@@ -238,7 +240,8 @@ describe("phone app", () => {
 
     app.show(<AttentionScreen />)
     await screen.findByText("Old question")
-    inOrder(["MacBook Pro", "Old question", /^Offline\. Last seen/])
+    expect(screen.getByRole("heading", { name: "MacBook Pro" })).toBeTruthy()
+    inOrder(["Old question", /^Offline\. Last seen/])
     cleanup()
 
     app.show(<HomeScreen />)
@@ -344,7 +347,7 @@ describe("phone app", () => {
 
     const gate = await button("PR gate")
 
-    expect(within(gate).getByText("Active")).toBeTruthy()
+    expect(within(gate).getByText(/Next run/)).toBeTruthy()
     list.unmount()
 
     const detail = app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)

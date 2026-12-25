@@ -14,7 +14,7 @@ import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
 import { HeaderActions } from "../header-actions"
-import { ICONS } from "../icon.tsx"
+import { Icon, ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { changePreferences, usePreferences } from "../preferences.ts"
@@ -28,6 +28,7 @@ import {
   Chip,
   EmptyState,
   Field,
+  IconButton,
   ICON_ROW_INSET,
   ListRow,
   Loading,
@@ -55,7 +56,7 @@ const placeOf = ({ member }: ProjectPlace): Place => ({
   projectId: member.project.project.projectId,
 })
 
-type Open = "project" | "role" | "files" | null
+type Open = "project" | "program" | "role" | "files" | null
 
 const NOT_SENT = "The agent started, but your task did not reach it"
 
@@ -159,88 +160,117 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
                 tone="error"
               />
             )}
-            <Button
-              busy={start.isPending}
-              disabled={!ready}
-              onPress={() =>
-                harness !== null &&
-                start.mutate({ projectId, environmentId, harness: harness.id, ...(role && { agent: role.agentId }) })
-              }
-              testID="start-agent"
-            >
-              {launched === null ? "Start agent" : "Send the task"}
-            </Button>
+            <View style={styles.bar}>
+              <IconButton
+                label="Add photos or files"
+                name={ICONS.photo}
+                onPress={() => setOpen("files")}
+                testID="add-files"
+              />
+              <View style={styles.start}>
+                <Button
+                  busy={start.isPending}
+                  disabled={!ready}
+                  onPress={() =>
+                    harness !== null &&
+                    start.mutate({
+                      projectId,
+                      environmentId,
+                      harness: harness.id,
+                      ...(role && { agent: role.agentId }),
+                    })
+                  }
+                  testID="start-agent"
+                >
+                  {launched === null ? "Start agent" : "Send the task"}
+                </Button>
+              </View>
+            </View>
           </View>
         }
         form
       >
         <StaleBanner environmentId={environmentId} />
-        <Section>
-          <Field
-            autoFocus
-            label="Task"
-            multiline
-            onChange={setTask}
-            placeholder="What should the agent do?"
-            prose
-            testID="task"
-            value={task}
-          />
-          {files.length === 0 ? null : (
-            <View style={styles.files}>
-              <AttachmentStrip files={files} onRemove={(at) => setFiles(files.filter((_, i) => i !== at))} />
-            </View>
-          )}
-          <ListRow
-            leading={<RowIcon name={ICONS.photo} />}
-            onPress={() => setOpen("files")}
-            testID="add-files"
-            title="Add photos or files"
-          />
-        </Section>
-        {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
-        <Section title="Agent">
-          <View>
-            <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false}>
-              {view.harnesses.map((each) => (
-                <Chip
-                  disabled={launched !== null || !usable(each)}
-                  key={each.id}
-                  label={
-                    usable(each)
-                      ? harnessName(each.id)
-                      : `${harnessName(each.id)}: ${harnessProblem(each.availability)}`
-                  }
-                  leading={<HarnessGlyph harness={each.id} size={16} />}
-                  onPress={() => setHarnessId(each.id)}
-                  selected={each.id === harness?.id}
-                >
-                  {harnessName(each.id)}
-                </Chip>
-              ))}
-            </ScrollView>
-          </View>
-          <ListRow
-            chevron
-            detail={role?.agentId ?? "None"}
-            disabled={launched !== null || roles.data === undefined || roles.data.length === 0}
-            leading={<RowIcon name={ICONS.role} />}
-            onPress={() => setOpen("role")}
-            testID="role"
-            title="Role"
-          />
-          <ListRow
-            chevron
-            detail={place.group.label}
-            disabled={launched !== null}
-            label={`Project: ${place.group.label}`}
-            leading={<RowIcon name={ICONS.projects} />}
-            onPress={() => setOpen("project")}
-            subtitle={computer ?? undefined}
-            testID="project"
-            title="Project"
-          />
-        </Section>
+        <View style={styles.form}>
+          <ScrollView
+            contentContainerStyle={styles.chips}
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            style={styles.bleed}
+          >
+            <Chip
+              disabled={launched !== null}
+              label={`Project: ${place.group.label}`}
+              leading={<ProjectMark name={place.group.label} size={20} />}
+              onPress={() => setOpen("project")}
+              testID="project"
+              trailing={<Icon name={ICONS.dropdown} size={16} />}
+            >
+              {computer === null ? place.group.label : `${place.group.label} · ${computer}`}
+            </Chip>
+            {harness === null ? null : (
+              <Chip
+                disabled={launched !== null}
+                label={`Program: ${harnessName(harness.id)}`}
+                leading={<HarnessGlyph harness={harness.id} size={16} />}
+                onPress={() => setOpen("program")}
+                testID="program"
+                trailing={<Icon name={ICONS.dropdown} size={16} />}
+              >
+                {harnessName(harness.id)}
+              </Chip>
+            )}
+          </ScrollView>
+          <Section>
+            <Field
+              autoFocus
+              label="Task"
+              multiline
+              onChange={setTask}
+              placeholder="What should the agent do?"
+              prose
+              testID="task"
+              value={task}
+            />
+            {files.length === 0 ? null : (
+              <View style={styles.files}>
+                <AttachmentStrip files={files} onRemove={(at) => setFiles(files.filter((_, i) => i !== at))} />
+              </View>
+            )}
+          </Section>
+          {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
+          <Section>
+            <ListRow
+              chevron
+              detail={role?.agentId ?? "None"}
+              disabled={launched !== null || roles.data === undefined || roles.data.length === 0}
+              leading={<RowIcon name={ICONS.role} />}
+              onPress={() => setOpen("role")}
+              testID="role"
+              title="Role"
+            />
+          </Section>
+        </View>
+        <Sheet onClose={close} open={open === "program"} title="Program">
+          <Section inset={ICON_ROW_INSET}>
+            {view.harnesses.map((each) => (
+              <ListRow
+                checked={each.id === harness?.id}
+                disabled={!usable(each)}
+                key={each.id}
+                leading={<HarnessIcon harness={each.id} size={28} />}
+                onPress={() => {
+                  tap()
+                  setHarnessId(each.id)
+                  close()
+                }}
+                subtitle={harnessProblem(each.availability)}
+                title={harnessName(each.id)}
+              />
+            ))}
+          </Section>
+        </Sheet>
         <Sheet onClose={close} open={open === "project"} tall title="Project">
           <Section inset={MARK_ROW_INSET}>
             {places.map((each) => {
@@ -303,6 +333,10 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
 
 const styles = StyleSheet.create({
   footer: { gap: space.sm },
+  bar: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  start: { flex: 1 },
+  form: { gap: space.md },
+  bleed: { marginHorizontal: -space.lg, flexGrow: 0 },
+  chips: { gap: space.sm, paddingHorizontal: space.lg },
   files: { paddingHorizontal: space.lg, paddingVertical: space.sm },
-  chips: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md },
 })
