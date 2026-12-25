@@ -25,7 +25,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, filter, note, page};
+use crate::{PULLS, PageId, ROW, filter, note, page};
 
 /// How high a pull request is.
 const PULL: f32 = 58.0;
@@ -67,9 +67,8 @@ fn rows(list: &PullList, pulls: &ProjectPulls) -> Vec<Row> {
 }
 
 /// Shows a pull request in a tab; one that is not kept gives way to the next.
-fn open(app: &mut App, pull: &PullRow, keep: bool, tx: &mut Tx) {
-    let page = &app[&PULLS].page;
-    let section = page.section(&pull.url);
+fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
+    let page = &app[&PULLS][id].page;
     let file = PanelFile {
         path: pull.url.clone(),
         on: page.project().and_then(|(_, github)| github.on.clone()),
@@ -79,15 +78,21 @@ fn open(app: &mut App, pull: &PullRow, keep: bool, tx: &mut Tx) {
         }),
         ..PanelFile::default()
     };
-    app[&STORE].open_item(PanelItem::File(file), keep);
+    let item = PanelItem::File(file);
+    let section = app[&PULLS]
+        .find(app[&PULLS].project(id), &item)
+        .and_then(|pulls| pulls.page.page())
+        .map(|page| page.section)
+        .unwrap_or_default();
+    app[&STORE].open_item(item, keep);
     if tx.by_keys() {
-        tx.focus_when_shown(page::section_key(section), true);
+        tx.focus_when_shown_in(page::scope(&pull.url), page::section_key(section), true);
     }
 }
 
 /// `many` says that the project has more than one repository, whose names tell the rows apart.
-pub fn view(app: &App, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
-    let Some(pulls) = app[&PULLS].page.list() else {
+pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
+    let Some(pulls) = app[&PULLS][id].page.list() else {
         return note("Loading pull requests…", p);
     };
     let notice = pulls.list.notice.as_str();
@@ -116,7 +121,7 @@ pub fn view(app: &App, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
             let none = text("No matching pull requests").font(BODY).color(p.muted);
             col().w_full().grow(1.0).px(CONTROL_INSET_X).child(none.key("prs-none"))
         }
-        false => scrolled(rows, many, k),
+        false => scrolled(id, rows, many, k),
     };
     col()
         .w_full()
@@ -124,14 +129,14 @@ pub fn view(app: &App, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP_TIGHT)
-        .child(toolbar(app, pulls, k, p))
+        .child(toolbar(app, id, pulls, k, p))
         .children((!notice.is_empty()).then(|| small(notice, p.muted).key("prs-notice")))
         .child(shown)
         .children(searched.map(|searched| small(&searched, p.dim)))
 }
 
-fn toolbar(app: &App, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
-    let search = TextInput::new(&app[&PULLS].search)
+fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
+    let search = TextInput::new(&app[&PULLS][id].search)
         .placeholder("Search pull requests")
         .label("Search pull requests")
         .leading_icon(&icons::SEARCH)
@@ -139,10 +144,10 @@ fn toolbar(app: &App, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
         .text_style(BODY)
         .height(ROW)
         .width(None)
-        .on_edit(|app: &mut App| &mut app[&PULLS].search)
-        .on_change(|app: &mut App, _: &mut Tx| {
-            let words = app[&PULLS].search.text.clone();
-            app[&PULLS].page.change_list(|list| list.search(&words));
+        .on_edit(move |app: &mut App| &mut app[&PULLS][id].search)
+        .on_change(move |app: &mut App, _: &mut Tx| {
+            let words = app[&PULLS][id].search.text.clone();
+            app[&PULLS][id].page.change_list(|list| list.search(&words));
         });
     let search = search.build(k).key("prs-search");
     row()
@@ -151,10 +156,10 @@ fn toolbar(app: &App, pulls: &ProjectPulls, k: &Kit, p: &Palette) -> El {
         .justify_between()
         .gap(INLINE_GAP_TIGHT)
         .child(search.grow(1.0).shrink().min_w(0.0).max_w(SEARCH_MAX))
-        .child(filter::button(&app[&PULLS].filter, &pulls.filter, k, p))
+        .child(filter::button(id, &app[&PULLS][id].filter, &pulls.filter, k, p))
 }
 
-fn scrolled(rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
+fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
     let (count, bars) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let (keys, heights, k) = (rows.clone(), rows.clone(), k.clone());
@@ -169,31 +174,30 @@ fn scrolled(rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
             count,
             PULL,
             move |_: &App, at| keys[at].key().into(),
-            move |_: &App, at| draw(&rows[at], many, &k.ext::<Palette>()),
+            move |_: &App, at| draw(id, &rows[at], many, &k.ext::<Palette>()),
         )
         .virtual_row_heights(move |_: &App, at| match &heights[at] {
             Row::Group { .. } => ROW,
             Row::Pull(_) => PULL,
         });
     let list = col()
-        .key("prs-list")
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(list)
+    bars.scroll_bar(vibest_ui::reading::remember(list, &id.key("prs"), "prs-list"))
 }
 
-fn draw(drawn: &Row, many: bool, p: &Palette) -> El {
+fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {
     match drawn {
-        Row::Group { state, count, folded } => heading(*state, count, *folded, p),
-        Row::Pull(pull) => listed(pull, many, p),
+        Row::Group { state, count, folded } => heading(id, *state, count, *folded, p),
+        Row::Pull(pull) => listed(id, pull, many, p),
     }
 }
 
-fn heading(state: PullState, count: &str, folded: bool, p: &Palette) -> El {
+fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette) -> El {
     row()
         .w_full()
         .h(ROW)
@@ -211,10 +215,10 @@ fn heading(state: PullState, count: &str, folded: bool, p: &Palette) -> El {
         .child(pull_icon(state, p))
         .child(text(state.label()).font(BODY_MEDIUM).color(p.foreground))
         .child(text(count).font(META).color(p.dim))
-        .on_press(move |app: &mut App| app[&PULLS].page.change_list(|list| list.fold(state)))
+        .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 
-fn listed(pull: &PullRow, many: bool, p: &Palette) -> El {
+fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
     let is_over = matches!(pull.state, PullState::Merged | PullState::Closed);
     let number = match many {
         true => format!("{} #{}", pull.repository, pull.number),
@@ -247,7 +251,7 @@ fn listed(pull: &PullRow, many: bool, p: &Palette) -> El {
         .color(p.dim);
     let opens = |keep: bool| {
         let pull = pull.clone();
-        move |app: &mut App, tx: &mut Tx| open(app, &pull, keep, tx)
+        move |app: &mut App, tx: &mut Tx| open(app, id, &pull, keep, tx)
     };
     row()
         .w_full()

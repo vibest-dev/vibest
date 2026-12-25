@@ -21,13 +21,15 @@ use vibest_client::checkout::Checkout;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
+use vibest_client::panel_pages::Pages;
 use vibest_client::pulls_page::{Patch, PullsPage, Section};
-use vibest_client::store::{Event, Page, Store};
+use vibest_client::store::{Event, Page, STORE, Store};
+use vibest_kernel::{App, Slot};
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
-use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_state::{FIRST, PanelItem, TabDrop};
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
@@ -168,7 +170,7 @@ async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
     assert!(!store.close_panel_tab());
     store.set_in_panel(true);
     assert!(store.close_panel_tab());
-    assert!(!store.panel().open.contains(&PanelTab::Issues));
+    assert!(store.panel().place_of(&PanelItem::Tab(PanelTab::Issues)).is_none());
     // Another tab of the conversation takes the keyboard.
     store.open(Page::Project("h/cards".into()));
     assert!(!store.close_panel_tab());
@@ -184,7 +186,7 @@ async fn a_pull_request_has_a_page_in_a_project_on_github() {
     let (mut store, _) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project("github.com/acme/vibest".into()));
     assert!(store.open_pull(PULL));
-    let page = store.panel().visible_doc().unwrap();
+    let page = store.panel().focused().active().file().unwrap();
     assert_eq!((page.path.as_str(), page.pull.as_ref().unwrap().number), (PULL, 31));
 }
 
@@ -197,13 +199,13 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     store.open_link(None, Some("/work".into()), "README.md:3".into());
     until(&woken, || {
         store.poll();
-        store.panel().visible_file().is_some()
+        store.panel().focused().active().file().is_some()
     })
     .await;
-    let file = store.panel().visible_file().unwrap().clone();
+    let file = store.panel().focused().active().file().unwrap().clone();
     assert_eq!(file.path, "/work/README.md");
     // The source has the line, the document does not.
-    assert!(store.panel().md_source);
+    assert!(store.panel().focused().md_source);
     assert_eq!(store.take_lines(&file), Some(3..=3));
 }
 
@@ -247,15 +249,64 @@ async fn changes_are_those_of_the_repository_a_terminal_is_in() {
 }
 
 #[tokio::test]
+async fn two_open_files_keep_their_own_views_across_projects() {
+    static FILES: Slot<Pages<String>> = Slot::new();
+    let mut app = App::new(&[|builder| {
+        builder.slot(&FILES);
+    }]);
+    app.put(&STORE, store().await);
+    let projects = app[&STORE].groups();
+    let (one, two) = (projects[0].key.clone(), projects[1].key.clone());
+    let file = |path: &str| {
+        PanelItem::File(PanelFile {
+            path: path.into(),
+            ..PanelFile::default()
+        })
+    };
+    let (a, b) = (file("/work/a.rs"), file("/work/b.rs"));
+    app[&STORE].open(Page::Project(one.clone()));
+    app[&STORE].open_item(a.clone(), true);
+    app[&STORE].change_panel(|panel| panel.move_tab(&a, FIRST, TabDrop::Edge(vibest_state::split_layout::Side::Right)));
+    app[&STORE].show_tab(PanelTab::Overview);
+    app[&STORE].open_item(b.clone(), true);
+    Pages::sync(&mut app, &FILES, PanelTab::Files);
+    let first = app[&FILES].id(&a).unwrap();
+    let second = app[&FILES].id(&b).unwrap();
+    app[&FILES][first] = "find type".into();
+    app[&FILES][second] = "find enum".into();
+    app[&STORE].open(Page::Project(two));
+    app[&STORE].open_item(a.clone(), true);
+    Pages::sync(&mut app, &FILES, PanelTab::Files);
+    assert!(app[&FILES][app[&FILES].id(&a).unwrap()].is_empty());
+    app[&STORE].open(Page::Project(one));
+    Pages::sync(&mut app, &FILES, PanelTab::Files);
+    assert_eq!(app[&FILES][app[&FILES].id(&a).unwrap()], "find type");
+    assert_eq!(app[&FILES][app[&FILES].id(&b).unwrap()], "find enum");
+}
+
+#[tokio::test]
 async fn the_window_comes_back_as_it_was() {
     let mut before = store().await;
     let last = before.groups().last().unwrap().key.clone();
     before.open(Page::Project(last.clone()));
     before.set_sidebar_width(300.);
+    before.change_panel(|panel| {
+        panel.move_tab(
+            &PanelItem::Tab(PanelTab::Agents),
+            FIRST,
+            TabDrop::Edge(vibest_state::split_layout::Side::Down),
+        )
+    });
+    assert!(before.shows(PanelTab::Agents) && before.shows(PanelTab::Overview));
+    let first = before.groups()[0].key.clone();
+    before.open(Page::Project(first));
+    assert!(!before.panel().layout.tree.is_split());
+    before.open(Page::Project(last.clone()));
     before.keep("agentFolds", ["a"]);
     let mut after = store().await;
     after.restore(before.saved());
     assert_eq!(after.page(), &Page::Project(last));
+    assert!(after.shows(PanelTab::Agents) && after.shows(PanelTab::Overview));
     assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
     assert_eq!(after.saved(), before.saved());
 }
@@ -507,20 +558,20 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     let mut pulls = PullsPage::default();
     until(&woken, || {
         // GitHub says that it is merged, which its tab shows.
-        let states = pulls.poll(&store);
+        let states = pulls.poll(&store, Some(store.panel().focused().active()));
         states.values().any(|state| *state == PullState::Merged)
     })
     .await;
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
-        pulls.poll(&store);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         matches!(pulls.page().unwrap().patch, Patch::Missing(_))
     })
     .await;
     refuses.store(false, Ordering::Relaxed);
     pulls.refresh(&store);
     until(&woken, || {
-        pulls.poll(&store);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         matches!(pulls.page().unwrap().patch, Patch::Read(_))
     })
     .await;

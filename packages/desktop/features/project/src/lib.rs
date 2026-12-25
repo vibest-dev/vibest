@@ -9,6 +9,7 @@ mod issues;
 mod notes;
 mod overview;
 mod panel;
+mod places;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
@@ -18,6 +19,7 @@ use vibest_state::model::Session;
 use vibest_state::panel_state::PanelState;
 
 pub use panel::{page, tabs};
+pub use places::{STORIES, view as places};
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;
@@ -81,7 +83,13 @@ fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
 }
 
 /// Lets a page scroll in the room that is left, with a bar beside it.
-fn scrolls(page: El, k: &Kit) -> El {
-    let page = page.w_full().grow(1.0).shrink().min_h(0.0);
-    k.scroll_bar(page.scroll(ScrollSpec { stick_bottom: false }))
+fn scrolls(app: &App, key: &str, page: El, k: &Kit) -> El {
+    let page = page
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec { stick_bottom: false });
+    let owner = app[&STORE].group().map_or("", |group| group.key.as_str());
+    k.scroll_bar(vibest_ui::reading::remember(page, owner, key))
 }

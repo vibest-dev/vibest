@@ -13,7 +13,7 @@ use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::icons;
 
-use crate::{Files, PAGE, open_file};
+use crate::{Files, PAGE, PageId, open_file};
 
 pub const ACTIONS: &str = "files-actions";
 
@@ -41,12 +41,13 @@ pub fn toggle_actions(files: &mut Files) {
 }
 
 pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let files = &app[&PAGE];
+    let Some(id) = crate::focused(app) else { return };
+    let files = &app[&PAGE][id];
     let of = files.menu_of.as_ref().filter(|_| files.menu.is_open());
     let menu = match (of, files.page.file(), files.page.folder()) {
         (Some(MenuOf::Actions), Some(file), folder) => {
             let cwd = folder.and_then(|folder| folder.root().cwd.as_deref());
-            let menu = file_actions(app, Menu::new(ACTIONS));
+            let menu = file_actions(app, id, Menu::new(id.key(ACTIONS)));
             path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
         }
         (Some(MenuOf::Row(path, x, y)), _, Some(folder)) => {
@@ -65,13 +66,13 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
         _ => return,
     };
-    menu.open_state(&files.menu, |app: &mut App| &mut app[&PAGE].menu)
+    menu.open_state(&files.menu, move |app: &mut App| &mut app[&PAGE][id].menu)
         .build_overlay(&cx.kit(), over);
 }
 
-fn file_actions(app: &App, mut menu: Menu) -> Menu {
-    let files = &app[&PAGE];
-    let is_source = app[&STORE].panel().md_source;
+fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
+    let files = &app[&PAGE][id];
+    let is_source = app[&STORE].panel().focused().md_source;
     let (is_document, is_text) = match files.page.preview().content() {
         Content::Text { document, .. } => (document.is_some(), true),
         _ => (false, false),
@@ -79,21 +80,22 @@ fn file_actions(app: &App, mut menu: Menu) -> Menu {
     if is_document {
         let label = if is_source { "Preview Markdown" } else { "View source" };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
-        menu = menu
-            .item(item.on_select(move |app: &mut App| app[&STORE].change_panel(|panel| panel.md_source = !is_source)));
+        menu = menu.item(item.on_select(move |app: &mut App| {
+            app[&STORE].change_panel(|panel| panel.focused_mut().md_source = !is_source)
+        }));
     }
     if is_text && (is_source || !is_document) {
         let label = match files.preview.wraps() {
             true => "Disable soft wrap",
             false => "Enable soft wrap",
         };
-        let item = MenuItem::new(label).icon(&icons::LAYERS);
-        menu = menu.item(item.on_select(|app: &mut App| app[&PAGE].preview.toggle_wrap()));
+        let item = MenuItem::new(label).key("files-wrap").icon(&icons::LAYERS);
+        menu = menu.item(item.on_select(move |app: &mut App| app[&PAGE][id].preview.toggle_wrap()));
     }
     let has_repositories = app[&STORE].has_repositories();
     if has_repositories {
         let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
-        menu = menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()));
+        menu = menu.item(changes.on_select(move |app: &mut App| app[&STORE].show_changes()));
     }
     // A text has an item above.
     match has_repositories || is_text {

@@ -13,12 +13,14 @@ use vibest_ui::parts::menu_note;
 use vibest_ui::style::CHROME_ICON;
 use vibest_ui::theme::Palette;
 
-use crate::PULLS;
+use crate::{PULLS, PageId};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::PanelTab;
 
 const MENU: &str = "prs-filter";
 const WIDTH: f32 = 208.0;
 
-pub fn button(menu: &MenuState, filter: &PullFilter, k: &Kit, p: &Palette) -> El {
+pub fn button(id: PageId, menu: &MenuState, filter: &PullFilter, k: &Kit, p: &Palette) -> El {
     let is_on = !(filter.states.is_empty() && filter.blockers.is_empty() && filter.agents.is_empty());
     let glyph = icon(&icons::FILTER, CHROME_ICON).color(if is_on { p.accent } else { p.muted });
     let button = IconButton::from_el(glyph)
@@ -27,41 +29,48 @@ pub fn button(menu: &MenuState, filter: &PullFilter, k: &Kit, p: &Palette) -> El
     Menu::new(MENU)
         .trigger(button.build(k).key("prs-filter-button"))
         .open(menu.is_open())
-        .on_toggle(|app: &mut App| app[&PULLS].filter.toggle())
+        .on_toggle(move |app: &mut App| app[&PULLS][id].filter.toggle())
         .build_trigger(k)
 }
 
 /// A choice, which a click takes and gives back.
-fn choice(label: &str, is_on: bool, change: impl Fn(&mut PullFilter) + 'static) -> MenuEntry {
+fn choice(id: PageId, label: &str, is_on: bool, change: impl Fn(&mut PullFilter) + 'static) -> MenuEntry {
     MenuEntry::item(
         MenuItem::new(label)
             .key(format!("prs-choice-{label}"))
             .checked(is_on)
             .close_on_select(false)
-            .on_select(move |app: &mut App| app[&PULLS].page.change_list(|list| change(&mut list.filter))),
+            .on_select(move |app: &mut App| app[&PULLS][id].page.change_list(|list| change(&mut list.filter))),
     )
 }
 
 pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let pulls = &app[&PULLS];
+    let Some(id) = app[&PULLS].id(&PanelItem::Tab(PanelTab::Prs)) else {
+        return;
+    };
+    let pulls = &app[&PULLS][id];
     let (true, Some(list)) = (pulls.filter.is_open(), pulls.page.list()) else {
         return;
     };
     let filter = &list.filter;
     let states = PULL_STATES.map(|state| {
         let is_on = filter.states.contains(&state);
-        choice(state.label(), is_on, move |filter| toggle(&mut filter.states, state))
+        choice(id, state.label(), is_on, move |filter| {
+            toggle(&mut filter.states, state)
+        })
     });
     let blockers = BLOCKERS.map(|blocker| {
         let is_on = filter.blockers.contains(&blocker);
-        choice(blocker.label(), is_on, move |filter| {
+        choice(id, blocker.label(), is_on, move |filter| {
             toggle(&mut filter.blockers, blocker)
         })
     });
     let agents = list.list.value.as_ref().map(|list| pull_agents(&list.rows));
     let agents = agents.unwrap_or_default().into_iter().map(|agent| {
         let (is_on, chosen) = (filter.agents.contains(agent), agent.to_string());
-        choice(agent, is_on, move |filter| toggle(&mut filter.agents, chosen.clone()))
+        choice(id, agent, is_on, move |filter| {
+            toggle(&mut filter.agents, chosen.clone())
+        })
     });
     let mut agents: Vec<MenuEntry> = agents.collect();
     if agents.is_empty() {
@@ -82,6 +91,6 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             count => part.badge(count.to_string()),
         });
     }
-    menu.open_state(&pulls.filter, |app: &mut App| &mut app[&PULLS].filter)
+    menu.open_state(&pulls.filter, move |app: &mut App| &mut app[&PULLS][id].filter)
         .build_overlay(&cx.kit(), over);
 }

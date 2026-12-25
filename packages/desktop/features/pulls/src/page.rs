@@ -24,25 +24,29 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, ROW, card, with_page};
+use crate::{PULLS, PageId, ROW, card, with_page};
+
+pub fn scope(url: &str) -> String {
+    format!("pull-{url}")
+}
 
 pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
 
-pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
-    let page = app[&PULLS].page.page();
+pub fn view(app: &App, id: PageId, pull: &Pull, k: &Kit, p: &Palette) -> El {
+    let page = app[&PULLS][id].page.page();
     let detail = page.and_then(|page| page.detail.value.as_ref());
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
     let notice = page.map_or("", |page| page.detail.notice.as_str());
     let shell = col()
-        .key("pull")
+        .key(scope(&pull.url))
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
-        .child(header(app, pull, state, detail, k, p));
+        .child(header(app, id, pull, state, detail, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let words = if notice.is_empty() {
             "Loading pull request…"
@@ -50,8 +54,10 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
             notice
         };
         // The parts are there for the keyboard before what is in them.
-        let shown = app[&PULLS].page.section(&pull.url);
-        return shell.child(tabs(None, shown, p)).child(line(words, p).key("pull-note"));
+        let shown = page.map(|page| page.section).unwrap_or_default();
+        return shell
+            .child(tabs(id, None, shown, p))
+            .child(line(words, p).key("pull-note"));
     };
     let title = text(detail.title.as_str()).font(TITLE).color(p.foreground);
     let author = detail.author.as_deref();
@@ -68,11 +74,19 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
         .child(branches)
         .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
-        .child(tabs(Some(detail), page.section, p))
-        .child(part(app, pull, page, detail, k, p))
+        .child(tabs(id, Some(detail), page.section, p))
+        .child(part(app, id, pull, page, detail, k, p))
 }
 
-fn header(app: &App, pull: &Pull, state: PullState, detail: Option<&PullDetail>, k: &Kit, p: &Palette) -> El {
+fn header(
+    app: &App,
+    id: PageId,
+    pull: &Pull,
+    state: PullState,
+    detail: Option<&PullDetail>,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let tone = themed(state.color(), p);
     let badge = row()
         .h(ROW)
@@ -86,8 +100,8 @@ fn header(app: &App, pull: &Pull, state: PullState, detail: Option<&PullDetail>,
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
         .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));
-    let refresh =
-        icon_button(&icons::REFRESH_CW, "Refresh", false).on_press(|app: &mut App| with_page(app, PullsPage::refresh));
+    let refresh = icon_button(&icons::REFRESH_CW, "Refresh", false)
+        .on_press(move |app: &mut App| with_page(app, id, PullsPage::refresh));
     let start = detail.map(|detail| {
         let name = format!("#{} {}", pull.tab.number, detail.title);
         let task = pull_task(pull.tab.number, &detail.title, &detail.head);
@@ -132,7 +146,7 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
 }
 
 /// The names of the five parts, and what is in them. Left and right go through them.
-fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
+fn tabs(id: PageId, detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
     let count = |words: String| vec![text(words).font(BODY).color(p.dim)];
     let extra = |section: Section, detail: &PullDetail| -> Vec<El> {
         match section {
@@ -161,10 +175,10 @@ fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
             .hover_fill(p.hover)
             .child(name.color(if is_on { p.foreground } else { p.muted }))
             .children(detail.map(|detail| extra(section, detail)).unwrap_or_default())
-            .on_press(move |app: &mut App| with_page(app, |page, store| page.show_section(store, section)));
+            .on_press(move |app: &mut App| with_page(app, id, |page, store| page.show_section(store, section)));
         let tab = if is_on { tab.fill(p.hover) } else { tab };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
-            true => tab.on_hover_change(card::hover),
+            true => tab.on_hover_change(move |app: &mut App, over, tx: &mut Tx| card::hover(app, id, over, tx)),
             false => tab,
         }
     });
@@ -179,16 +193,19 @@ fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
         .children(tabs)
 }
 
-fn part(app: &App, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {
+fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {
     let number = pull.tab.number;
-    if page.section == Section::Changes && !app[&PULLS].diff.files().is_empty() {
+    if page.section == Section::Changes && !app[&PULLS][id].diff.files().is_empty() {
         let settings = app[&FILES].settings();
-        let diff = DiffView::new(|app: &App| &app[&PULLS].diff, |app: &mut App| &mut app[&PULLS].diff)
-            .key(format!("pull-diff-{number}"))
-            .focusable(true)
-            .scroll_bar(true)
-            .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
-            .build(app, k);
+        let diff = DiffView::new(
+            move |app: &App| &app[&PULLS][id].diff,
+            move |app: &mut App| &mut app[&PULLS][id].diff,
+        )
+        .key(format!("pull-diff-{number}"))
+        .focusable(true)
+        .scroll_bar(true)
+        .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+        .build(app, k);
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {
@@ -246,7 +263,6 @@ fn part(app: &App, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p
         }
     };
     let part = col()
-        .key(format!("pull-{number}-{:?}", page.section))
         .w_full()
         .grow(1.0)
         .shrink()
@@ -255,7 +271,8 @@ fn part(app: &App, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
         .children(more.map(|more| cut(&more, p)));
-    k.scroll_bar(part)
+    let key = id.key(&format!("pull-{number}-{:?}", page.section));
+    k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
 }
 
 fn line(words: &str, p: &Palette) -> El {

@@ -17,6 +17,7 @@ pub mod look;
 pub mod messages;
 pub mod motion;
 pub mod parts;
+pub mod reading;
 pub mod split;
 pub mod stories;
 pub mod style;
@@ -35,6 +36,7 @@ pub fn register(app: &mut Builder) {
         .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
         .slot(&split::OVER)
+        .slot(&reading::POSITIONS)
         .slot(&tab_row::ROWS)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)

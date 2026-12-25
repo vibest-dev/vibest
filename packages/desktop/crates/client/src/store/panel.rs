@@ -3,7 +3,6 @@
 //! The panel of each project, the folders it is about, and the sizes of the window's parts.
 
 use std::ops::RangeInclusive;
-use std::sync::LazyLock;
 
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
@@ -70,10 +69,8 @@ impl Store {
 
     /// The panel of the project on screen.
     pub fn panel(&self) -> &PanelState {
-        static UNTOUCHED: LazyLock<PanelState> = LazyLock::new(PanelState::default);
-        self.group()
-            .and_then(|group| self.panels.get(&group.key))
-            .unwrap_or(&UNTOUCHED)
+        let project = self.group().map_or("", |group| group.key.as_str());
+        project_panel(&self.panels, project, self.has_repositories())
     }
 
     /// Whether the project on screen has a repository. One that is not listed yet may have one.
@@ -92,10 +89,11 @@ impl Store {
 
     /// Whether this page of the panel is on screen: a page reads files, git or a machine only then.
     pub fn shows(&self, tab: PanelTab) -> bool {
-        self.visible
-            && self.group().is_some()
-            && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
-            && self.panel().active == PanelItem::Tab(tab)
+        self.panel_visible() && self.panel().visible().any(|item| *item == PanelItem::Tab(tab))
+    }
+
+    pub fn panel_visible(&self) -> bool {
+        self.visible && self.group().is_some() && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
     }
 
     /// The conversation's share of the room that it and the panel have beside the open sidebar, and how wide it is at least
@@ -229,10 +227,10 @@ impl Store {
 
     /// Changes the panel of a project; the views hear of it only when something is different.
     pub fn update_panel(&mut self, project: &str, change: impl FnOnce(&mut PanelState)) {
-        let before = project_panel(&self.panels, project);
+        let before = project_panel(&self.panels, project, self.has_repositories());
         let mut panel = before.clone();
         change(&mut panel);
-        if panel != before {
+        if panel != *before {
             self.panels.insert(project.into(), panel);
         }
     }
@@ -264,7 +262,7 @@ impl Store {
         let Some(project) = project.filter(|_| self.in_panel) else {
             return false;
         };
-        self.update_panel(&project, |panel| panel.close_item(&panel.active.clone()));
+        self.update_panel(&project, |panel| panel.close_item(&panel.focused().active().clone()));
         true
     }
 

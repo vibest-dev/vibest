@@ -8,22 +8,24 @@ use std::ops::{Range, RangeInclusive};
 use rune::{Cx, El, Image, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text};
 use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, toggle_fold};
 use rune_kit::{Kit, Markdown};
-use vibest_client::files_page::{FilesPage, on_screen};
+use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
+use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::changed::code_font;
 use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
 
 use crate::find::{self, Find};
-use crate::{PAGE, picture};
+use crate::{PAGE, PageId, picture};
 
 const CODE: &str = "file-code";
 /// The code scrolls inside what has the scroll bar.
-const CODE_SCROLL: &str = "file-code/scroll-scroll-area/scroll";
+fn code_scroll(id: PageId) -> String {
+    format!("{}/{CODE}/scroll-scroll-area/scroll", id.key(ROOM))
+}
 const ROOM: &str = "file-room";
 /// How far from the top a line stands that the page goes to: the lines before it say where it is.
 const ABOVE: f32 = 120.0;
@@ -101,35 +103,35 @@ impl Shown {
 
 /// Whether the panel shows a file as code, in which words can be found.
 pub fn shows_code(app: &App) -> bool {
-    on_screen(&app[&STORE], PanelTab::Files) && is_code(app)
+    crate::focused(app).is_some_and(|id| is_code(app, id))
 }
 
 /// Whether the file is shown as code.
-fn is_code(app: &App) -> bool {
-    match app[&PAGE].page.preview().content() {
-        Content::Text { document, .. } => document.is_none() || app[&STORE].panel().md_source,
+fn is_code(app: &App, id: PageId) -> bool {
+    match app[&PAGE][id].page.preview().content() {
+        Content::Text { document, .. } => document.is_none() || app[&PAGE].place(&app[&STORE], id).md_source,
         _ => false,
     }
 }
 
 /// Goes to the line that waits for the text, once that was drawn. Whether one waits.
-pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    let Some(line) = app[&PAGE].preview.place.filter(|_| is_code(app)) else {
+pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
+    let Some(line) = app[&PAGE][id].preview.place.filter(|_| is_code(app, id)) else {
         return false;
     };
-    let shown = &mut app[&PAGE].preview;
+    let shown = &mut app[&PAGE][id].preview;
     for fold in shown.folds.iter_mut().filter(|fold| fold.contains_body_line(line)) {
         fold.collapsed = false;
     }
     let place = SourceAnchor::at_line_col(line, 0, ABOVE);
-    if shown.layout.scroll_to_anchor(tx, CODE_SCROLL, place).is_some() {
+    if shown.layout.scroll_to_anchor(tx, code_scroll(id), place).is_some() {
         shown.place = None;
     }
     true
 }
 
 /// A link in a document leads to a file, from the folder of the document, or to a page of the web.
-fn follow(app: &mut App, link: &str, tx: &mut Tx) {
+fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
     if link.starts_with("mailto:") || (link.contains("://") && !link.starts_with("file:")) {
         return drop(tx.open_url(link));
     }
@@ -139,7 +141,7 @@ fn follow(app: &mut App, link: &str, tx: &mut Tx) {
         Some((path, part)) if !is_line(part) => path,
         _ => link,
     };
-    let Some(file) = app[&PAGE].page.file().filter(|_| !link.is_empty()) else {
+    let Some(file) = app[&PAGE][id].page.file().filter(|_| !link.is_empty()) else {
         return;
     };
     // An address writes a space as `%20`.
@@ -151,8 +153,8 @@ fn follow(app: &mut App, link: &str, tx: &mut Tx) {
     app[&STORE].open_link(file.on.clone(), folder, link);
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    let files = &app[&PAGE];
+pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    let files = &app[&PAGE][id];
     match files.page.preview().content() {
         Content::Message(message) => col()
             .key("file-message")
@@ -160,36 +162,40 @@ pub fn view(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
             .px(12.0)
             .py(INLINE_GAP)
             .child(text(message.as_str()).font(BODY).color(p.dim).wrap().w_full()),
-        Content::Image(_) => image(&files.preview, p),
+        Content::Image(_) => image(id, &files.preview, p),
         Content::Text {
             document: Some(document),
             ..
-        } if !is_code(app) => {
+        } if !is_code(app, id) => {
             let path = files.page.file().map_or("", |file| file.path.as_str());
             let words = Markdown::new(document.as_str())
                 .key(format!("file-{path}"))
-                .on_link_tx(follow);
+                .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
             let page = col()
-                .key("file-document")
                 .w_full()
                 .h_full()
                 .px(20.0)
                 .py(16.0)
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(words.render(&markdown_look(k)));
-            k.scroll_bar(page)
+            k.scroll_bar(vibest_ui::reading::remember(
+                page,
+                "files",
+                &id.key("file-document-scroll"),
+            ))
+            .key("file-document")
         }
-        Content::Text { .. } => code(app, cx, k, p),
+        Content::Text { .. } => code(app, id, cx, k, p),
     }
 }
 
-fn code(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
-    let shown = &app[&PAGE].preview;
+fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    let shown = &app[&PAGE][id].preview;
     let settings = app[&FILES].settings();
     let path = shown.file.as_ref().map_or("", |file| file.path.as_str());
-    let room = col().key(ROOM).w_full().grow(1.0).shrink().min_h(0.0);
+    let room = col().key(id.key(ROOM)).w_full().grow(1.0).shrink().min_h(0.0);
     // The code scrolls by itself, for which it has to know how high it is.
-    let room = match cx.layout_size(ROOM) {
+    let room = match cx.layout_size(&id.key(ROOM)) {
         None => room,
         Some([_, high]) => {
             let marked = shown.marked.as_ref().map(|lines| range_of(&shown.code.text, lines));
@@ -208,14 +214,20 @@ fn code(app: &App, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                 .line_fills(marked.map(|range| LineFill::new(range.start, range.end).bg(p.selection).radius(0.0)))
                 .text_highlights(matches(&shown.find, p))
                 .folds(&shown.folds)
-                .on_fold_toggle(|app: &mut App, line, _| {
-                    toggle_fold(&mut app[&PAGE].preview.folds, line);
+                .on_fold_toggle(move |app: &mut App, line, _| {
+                    toggle_fold(&mut app[&PAGE][id].preview.folds, line);
                 })
-                .on_edit(|app: &mut App| &mut app[&PAGE].preview.code);
-            room.child(code.build(k))
+                .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.code);
+            let layout = shown.layout.clone();
+            room.child(code.build(k).on_mount(move |_: &mut App, tx| {
+                let [x, y] = layout.scroll_offset();
+                if x != 0. || y != 0. {
+                    tx.scroll_to_instant(code_scroll(id), x, y);
+                }
+            }))
         }
     };
-    let bar = shown.find.is_open.then(|| find::view(&shown.find, k, p));
+    let bar = shown.find.is_open.then(|| find::view(id, &shown.find, k, p));
     col().w_full().h_full().min_h(0.0).children(bar).child(room)
 }
 
@@ -225,7 +237,7 @@ fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
     found.map(move |(at, range)| TextHighlight::new(range.clone(), if at == find.at() { this } else { other }))
 }
 
-fn image(shown: &Shown, p: &Palette) -> El {
+fn image(id: PageId, shown: &Shown, p: &Palette) -> El {
     let page = row().key("file-image").w_full().h_full().padding(12.0).center();
     let Some(image) = &shown.image else { return page };
     if image.error().is_some() {
@@ -236,7 +248,7 @@ fn image(shown: &Shown, p: &Palette) -> El {
     page.label("Open image")
         .role("button")
         .focusable(true)
-        .on_press(picture::open)
+        .on_press(move |app: &mut App| picture::open(app, id))
         .child(
             el().w_full()
                 .h_full()
