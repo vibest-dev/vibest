@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native"
 import { GLASS, IOS } from "../platform.ts"
 import { useTheme } from "../theme.ts"
 
-const GROUND = { light: "rgba(255,255,255,0.7)", dark: "rgba(28,28,30,0.7)" }
+const DARK_GROUND = "rgba(28,28,30,0.7)"
 
 export function Surface({ shrinks = false, children }: { shrinks?: boolean; children: ReactNode }) {
   const theme = useTheme()
@@ -16,7 +16,7 @@ export function Surface({ shrinks = false, children }: { shrinks?: boolean; chil
         colorScheme={theme.dark ? "dark" : "light"}
         isInteractive
         style={[styles.surface, shrinks ? styles.shrinks : null]}
-        tintColor={theme.dark ? GROUND.dark : GROUND.light}
+        tintColor={theme.dark ? DARK_GROUND : undefined}
       >
         {children}
       </GlassView>
