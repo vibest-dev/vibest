@@ -286,7 +286,7 @@ http
       const { http } = JSON.parse(fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.json`, "utf8"))
       const { data } = JSON.parse(childProcess.execFileSync("vibest", ["ls"], { encoding: "utf8" }))
 
-      return json({ link: `${http.url}/auth/enter?token=${http.token}&id=${data[0].environmentId}` })
+      return json({ link: `${http.url}/auth/enter?token=${data[0].environmentId}.${http.token}` })
     }
     if (request.method !== "POST") return json({ object: "list", data: ["local", "local-large"].map((id) => ({ id, object: "model" })) })
     if (url.pathname.endsWith("/count_tokens")) return json({ input_tokens: usage.input })
