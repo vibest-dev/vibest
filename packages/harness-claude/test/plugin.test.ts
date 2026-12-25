@@ -96,6 +96,85 @@ describe("Claude plugin requests", () => {
     )
   })
 
+  const subagentAsks = async () => {
+    const h = host()
+    await h.start()
+    h.state.answer = (r) => (r.url.endsWith("/guard") ? { status: 200, body: {} } : { status: 204 })
+    const command = { tool_name: "Bash", tool_input: { command: "npm test" } }
+    const client = Promise.withResolvers<HookEvent>()
+    const terminal = Promise.withResolvers<void>()
+    const finished = Promise.withResolvers<void>()
+    const ran: Array<string> = []
+    h.state.clients = client.promise
+
+    const core = async (e: HookEvent) => {
+      const check = { tool: "Bash", input: command.tool_input, tool_use_id: "t1", agentId: "a1" }
+      await h.hooks["tool.check"]!(h.$, check, async () => ({ decision: "ask" }))
+      const request = { hook_event_name: "PermissionRequest", agent_id: "a1", ...command }
+      const { decision } = await h.hooks["classic.PermissionRequest"]!(h.$, request, async () => ({}))
+
+      if (decision?.behavior === "deny") return { deny: decision.message }
+
+      if (decision === undefined) await terminal.promise
+
+      return h.hooks["tool.run"]!(h.$, e, async () => {
+        ran.push(decision === undefined ? "terminal" : "client")
+        await finished.promise
+
+        return "done"
+      })
+    }
+
+    const result = h.hooks["tool.call"]!(
+      h.$,
+      { tool: "Bash", tool_use_id: "t1", agentId: "a1", command: "npm test" },
+      core,
+    )
+
+    await settle()
+
+    const answered = async (decision: HookEvent) => {
+      client.resolve({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } })
+      await settle()
+    }
+
+    return { h, command, result, ran, terminal, finished, answered }
+  }
+
+  it("a client answers a subagent's call beside the dialog: yes runs it once, whatever the terminal says later", async () => {
+    const { h, command, result, ran, terminal, finished, answered } = await subagentAsks()
+    assert.deepStrictEqual(h.askedClients, [
+      { hook_event_name: "PermissionRequest", agent_id: "a1", ...command, type: "asked" },
+    ])
+    await answered({ behavior: "allow" })
+    assert.deepStrictEqual(ran, ["client"])
+    terminal.resolve()
+    await settle()
+    finished.resolve()
+    assert.strictEqual(await result, "done")
+    assert.deepStrictEqual(ran, ["client"])
+  })
+
+  it("a client's no to a subagent's call runs nothing and tells the subagent why", async () => {
+    const { result, ran, answered } = await subagentAsks()
+    await answered({ behavior: "deny", message: "Use bun" })
+    assert.deepStrictEqual(await result, { deny: "Use bun" })
+    assert.deepStrictEqual(ran, [])
+  })
+
+  it("the terminal answers a subagent's call: it runs once and the clients' request is settled", async () => {
+    const { h, command, result, ran, terminal, finished } = await subagentAsks()
+    terminal.resolve()
+    finished.resolve()
+    assert.strictEqual(await result, "done")
+    await settle()
+    assert.deepStrictEqual(ran, ["terminal"])
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/request")).map((r) => r.body),
+      [{ type: "settled", ...command, agent_id: "a1" }],
+    )
+  })
+
   it("does nothing outside VIBEST: no take, no report, tool calls pass", async () => {
     const h = host({})
     await h.start()

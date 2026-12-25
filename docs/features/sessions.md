@@ -391,7 +391,9 @@ so each pairs with the next tool step after it, in order. A harness definition's
 ## S96. Answering what Claude asks
 
 What Claude asks the person in its terminal, a client of vibest can answer too: its permission dialogs, its questions and
-its plans, also those of its own subagents. The terminal and a client show the same request, and the first answer counts.
+its plans, and the permission dialogs of its own subagents. The terminal and a client show the same request, and the first
+answer counts. After a client's yes to a subagent, the terminal's dialog stays until the call has ended, and an answer there
+changes nothing.
 `experimental.session.requestList` (the user only) lists what a session asks now, `session.request.changed` on the event
 stream says when to read it again, and `experimental.session.requestReply` answers one:
 
@@ -405,7 +407,7 @@ stream says when to read it again, and `experimental.session.requestReply` answe
 
 A request of a subagent says which one asks (`subagent`). While a request is open the session needs an `answer`
 ([S92](#s92-what-a-session-needs-from-you)), also when a subagent asks after Claude's own turn ended. A "No" takes the
-person's words with it, and Claude goes on with them; without words it stops, as in its terminal. An answer that the
+person's words with it, and Claude goes on with them; without words it stops, as in its terminal, while a subagent goes on. An answer that the
 request does not offer, or for a request that is closed, answers `RequestNotOpen`. vibest stores no request and answers
 none itself: a request is open only while Claude waits. After a restart of vibestd the waiting hook asks again, and the
 request is back. What may run without asking stays Claude's own setting.

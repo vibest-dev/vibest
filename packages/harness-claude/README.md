@@ -1,7 +1,8 @@
 # @vibest/harness-claude: the vibest Claude Code plugin
 
 One ordinary Claude Code plugin, one hooks module. Every call to vibest is an HTTP request from `$.http.fetch` to
-vibestd's unix socket `<VIBEST_HOME>/vibest.sock`. One command hook beside it, `PermissionRequest`, runs `vibest`.
+vibestd's unix socket `<VIBEST_HOME>/vibest.sock`, but for the `PermissionRequest` command hook: it runs `vibest` to ask
+the clients for the person's answer, and the module runs the same command for a subagent.
 
 - `turn.complete` reports each main-loop execution end, including a root session's, to `/api/hook/claude/execution-end`.
   The plugin sends the reply and maps `aborted` to `interrupted` for both Esc and `vibest interrupt`. Refusals and errors
@@ -17,6 +18,13 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`. One command hook beside it, `
   as the dialog does; while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
   call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }` with the agent that made it. The waiting hook
   then ends without output. No matcher names `ExitPlanMode`, since that changes how Claude shows a plan.
+- **Requests of Claude's own subagents.** For a subagent in the background Claude shows its dialog only once every
+  `PermissionRequest` hook has ended (seen in 2.1.358), so the command hook gets no answer for a subagent (`agent_id`) and
+  ends at once. The module asks the clients instead: its `classic.PermissionRequest` hook runs the same
+  command with `type: "asked"` added and lets the dialog open. When a client answers first, the `tool.call`
+  hook calls `next` again and `classic.PermissionRequest` answers that second try. Claude keeps the first dialog open until
+  the call has ended, and `tool.run` refuses a late yes there. The person's own
+  `PreToolUse` hooks run again for the second try. A subagent's plan is answered in the terminal alone.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
