@@ -6,6 +6,7 @@ import { HARNESSES, PI } from "@vibest/core/fakes/harnesses"
 import { settled, until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
+import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { Request } from "@vibest/schema/request"
 import { Effect, Fiber } from "effect"
@@ -40,27 +41,33 @@ const asking: HarnessDefinition = {
 }
 
 test(
-  "the person answers what the harness asks: the harness gets the answer, and a request its terminal answered is gone",
+  "the person answers what the harness asks: the harness gets the answer, a request its terminal answered is gone, and a request that does not name the session's own process is refused",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id } = yield* runWorking(repo)
+    const running = String(yield* (yield* SessionStore.Service).currentProcessId(id))
     const api = yield* client
     const user = (yield* asCli(api, repo))["server.session"]
 
-    const report = (type: "ask" | "settled", command: string, process?: string) =>
+    const report = (
+      type: "ask" | "settled",
+      command: string,
+      by: { readonly process?: string } = { process: running },
+    ) =>
       withHeaders(
         api["server.hook"]["hook.request"]({
           params: { harness: "pi" },
           payload: JSON.stringify({ type, command }),
         }),
-        sessionHeaders({ sessionId: id, ...(process !== undefined && { process }) }),
+        sessionHeaders({ sessionId: id, ...by }),
       )
 
     const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
       Effect.map(({ data }) => data),
     )
 
-    assert.strictEqual(failureTag(yield* Effect.exit(report("ask", "npm test", "999"))), "Forbidden")
+    assert.strictEqual(failureTag(yield* Effect.exit(report("ask", "npm test", { process: "999" }))), "Forbidden")
+    assert.strictEqual(failureTag(yield* Effect.exit(report("ask", "npm test", {}))), "Forbidden")
     const first = yield* Effect.forkScoped(report("ask", "npm test"))
     yield* until(listed, (open) => open.length === 1)
     const second = yield* Effect.forkScoped(report("ask", "npm run build"))

@@ -124,10 +124,10 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           const { row, adapter } = yield* checkedHarness("hook.request", harness)
           const process = processOf(reader(request.headers))
 
-          if (process !== undefined && process !== (yield* sessionStore.currentProcessId(row.id)))
+          if (process === undefined || process !== (yield* sessionStore.currentProcessId(row.id)))
             return yield* new Forbidden({
               method: "hook.request",
-              message: `process ${process} is not the one ${row.id} runs in now`,
+              message: `process ${process ?? "(none named)"} is not the one ${row.id} runs in now`,
             })
 
           yield* transcriptChanged(row.id)
