@@ -1,7 +1,9 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
-import { type FileChange, replacing } from "./patch.ts"
+import { type FileChange, type Hunk, replacing } from "./patch.ts"
+import { readFile } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
@@ -65,23 +67,26 @@ const chunksIn = (input: Schema.Json) =>
     ? input.ReplacementChunks
     : []
 
-const agyEdit = ({ toolName, input }: Done): FileChange | undefined => {
-  const path = T.field(input, PATH_KEYS)
-
-  if (path === undefined) return undefined
-
+const hunksIn = ({ toolName, input }: Done): ReadonlyArray<Hunk> | undefined => {
   switch (toolName) {
     case "write_file":
     case "write_to_file":
-      return { path, hunks: [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")] }
+      return [replacing("", T.field(input, ["Content", "CodeContent"]) ?? "")]
     case "edit_file":
     case "replace_file_content":
-      return { path, hunks: [replaced(input)] }
+      return [replaced(input)]
     case "multi_replace_file_content":
-      return { path, hunks: chunksIn(input).map(replaced) }
+      return chunksIn(input).map(replaced)
   }
 
   return undefined
+}
+
+const agyEdits = (step: Done): ReadonlyArray<FileChange> => {
+  const path = T.field(step.input, PATH_KEYS)
+  const hunks = hunksIn(step)
+
+  return path === undefined || hunks === undefined ? [] : [{ path, hunks }]
 }
 
 const REQUEST = /<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/
@@ -95,7 +100,7 @@ const inputOf = (args: Schema.JsonObject): Schema.Json => {
 const SKIPPED = new Set(["SYSTEM_MESSAGE"])
 
 export const agyTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: agyEdit })
+  const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
   const pending: Array<string> = []
 
   for (const line of lines) {
@@ -156,3 +161,8 @@ export const agyTranscript: T.Decode = (lines) => {
 
 export const agyTranscriptPath = (source: { readonly userHome: string; readonly harnessSessionId: string }) =>
   `${source.userHome}/.gemini/antigravity-cli/brain/${source.harnessSessionId}/.system_generated/logs/transcript.jsonl`
+
+export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
+  file: (source) => Effect.succeed(agyTranscriptPath(source)),
+  read: readFile(fs, agyTranscript),
+})
