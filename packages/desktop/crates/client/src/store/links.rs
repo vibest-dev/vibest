@@ -42,10 +42,6 @@ fn is_image(path: &str) -> bool {
     extension.is_some_and(|extension| images.contains(&extension.as_str()))
 }
 
-fn is_markdown(path: &str) -> bool {
-    path.ends_with(".md") || path.ends_with(".markdown")
-}
-
 impl Store {
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
     /// machine. What the page cannot show opens in its own program.
@@ -73,17 +69,12 @@ impl Store {
                 _ => {}
             }
             let lines = meanings.swap_remove(number - 1).lines;
-            // A document has no lines.
-            let as_source = lines.is_some() && is_markdown(path);
             let file = PanelFile {
                 path: path.into(),
                 on,
                 ..PanelFile::default()
             };
             store.open_file(file, lines);
-            if let Some(project) = store.group().map(|group| group.key.clone()).filter(|_| as_source) {
-                store.update_panel(&project, |panel| panel.md_source = true);
-            }
             store.events.push(Event::LinkOpened);
         };
         self.after(found, open).detach();

@@ -126,6 +126,9 @@ impl Store {
 
     /// Opens a file at these lines.
     pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>) {
+        if lines.is_some() && crate::preview::is_markdown(&file.path) {
+            self.change_panel(|panel| panel.md_source = true);
+        }
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
     }

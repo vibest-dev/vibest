@@ -85,7 +85,9 @@ sessions, files, pull requests and links. Notes shows the project's `notes.md`.
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. It follows the disk, finds a file by its name, and opens it in its own program or in the Finder. A drag puts a
+pictures. It follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
+repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
+the old one. A click opens the matching line, showing Markdown as source. Files open in their own program or in the Finder. A drag puts a
 file into a terminal or the Finder. Library shows the files that agents and people keep in the project's folder of
 vibest, the newest five on top.
 

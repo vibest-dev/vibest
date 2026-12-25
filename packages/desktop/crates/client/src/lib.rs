@@ -43,6 +43,7 @@ pub mod alerts;
 pub mod changes;
 pub mod changes_page;
 pub mod checkout;
+pub mod content_search;
 pub mod cores;
 pub mod exec;
 pub mod fake;

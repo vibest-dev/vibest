@@ -8,6 +8,7 @@ use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::panel_child;
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
+use crate::content_search::Search;
 use crate::exec::Command;
 use crate::folder::{Folder, PER_FOLDER, list_folder};
 use crate::preview::Preview;
@@ -52,6 +53,8 @@ pub struct FilesPage {
     file: Option<PanelFile>,
     preview: Preview,
     listed: Option<Listed>,
+    words: String,
+    pub search: Option<Search>,
 }
 
 /// Whether the panel shows this page, or a file of it.
@@ -91,6 +94,7 @@ impl FilesPage {
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store) -> bool {
         self.folder.as_ref().is_some_and(Folder::has_news)
+            || self.search.as_ref().is_some_and(Search::has_news)
             || self.preview.has_news()
             || self.listed.as_ref().is_some_and(|listed| listed.reading.is_ready())
             || self.asked != wanted(store)
@@ -99,8 +103,15 @@ impl FilesPage {
     pub fn poll(&mut self, store: &Store) {
         let wanted = wanted(store);
         if self.asked != wanted {
+            let changed = self.asked.as_ref().map(|a| &a.root) != wanted.as_ref().map(|a| &a.root);
             self.asked.clone_from(&wanted);
             self.locate(store, wanted);
+            if changed {
+                self.search_again(store);
+            }
+        }
+        if let Some(search) = &mut self.search {
+            search.poll();
         }
         if self.folder.as_mut().is_some_and(Folder::poll) {
             self.preview.refresh(store);
@@ -137,6 +148,19 @@ impl FilesPage {
     /// None until the page was shown once.
     pub fn folder(&self) -> Option<&Folder> {
         self.folder.as_ref()
+    }
+
+    pub fn search_contents(&mut self, store: &Store, words: String) {
+        self.words = words;
+        self.search_again(store);
+    }
+
+    pub fn search_again(&mut self, store: &Store) {
+        self.search = self
+            .asked
+            .as_ref()
+            .filter(|asked| asked.root.cwd.is_some() && !self.words.is_empty())
+            .map(|asked| Search::start(store, &asked.root, &self.words));
     }
 
     pub fn change_folder(&mut self, change: impl FnOnce(&mut Folder)) {

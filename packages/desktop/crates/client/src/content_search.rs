@@ -1,0 +1,111 @@
+//! A search belongs to one folder and one query. Replacing it drops the job, including a running local grep.
+
+use std::io::{BufRead, BufReader, Read};
+use std::process::{Child, Stdio};
+use std::time::Duration;
+
+use vibest_state::content_search::{LIMIT, Matches};
+use vibest_state::file_meta::{PROJECT_FILES, TreeRoot};
+
+use crate::exec::{Command, Output};
+use crate::store::Store;
+use crate::work::{Job, blocking};
+
+const SEARCH: &str = r#"query=$1; shift
+if [ "$1" = . ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  exec git --no-optional-locks -c core.fsmonitor=false grep --untracked --exclude-standard --no-color -IinFz -e "$query" -- .
+fi
+exec find "$@" \( -name .git -o -name node_modules -o -name dist -o -name build -o -name target -o -name .turbo -o -name .next -o -name .cache \) -prune -o -type f -exec grep -IHinF --null -e "$query" {} +"#;
+
+pub enum Search {
+    Running(Job<Result<Matches, String>>),
+    Done(Result<Matches, String>),
+}
+
+impl Search {
+    pub fn start(store: &Store, root: &TreeRoot, query: &str) -> Self {
+        let exec = store.exec().clone();
+        let local = root.on.is_none() && store.recorded.is_none();
+        let script = if local {
+            SEARCH.into()
+        } else {
+            format!("(\n{SEARCH}\n) | head -n {}", LIMIT + 1)
+        };
+        let mut argv = vec!["sh", "-c", &script, "search", query];
+        if root.project.is_some() {
+            argv.extend(PROJECT_FILES);
+        } else {
+            argv.push(".");
+        }
+        let command = Command::new(root.on.as_deref(), root.cwd.as_deref(), &argv);
+        let query = query.to_string();
+        Self::Running(store.work().start(async move {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            let output = if local {
+                first_lines(command).await.map_err(|error| error.to_string())?
+            } else {
+                exec.run(command).await?
+            };
+            if !matches!(output.code, Some(0 | 1)) && !output.truncated {
+                return Err("Cannot search this folder".into());
+            }
+            Ok(Matches::read(&output.text(), &query, output.truncated))
+        }))
+    }
+
+    pub fn has_news(&self) -> bool {
+        matches!(self, Self::Running(job) if job.is_ready())
+    }
+
+    pub fn poll(&mut self) {
+        if let Self::Running(job) = self
+            && let Some(answer) = job.take()
+        {
+            *self = Self::Done(answer);
+        }
+    }
+}
+
+// machine.exec returns only when the program ends. Locally keep its handle so a new query can end it at once.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+async fn first_lines(command: Command) -> std::io::Result<Output> {
+    let mut child = Running(
+        std::process::Command::new(&command.argv[0])
+            .args(&command.argv[1..])
+            .current_dir(command.cwd.as_deref().unwrap_or("."))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?,
+    );
+    let stdout = child
+        .0
+        .stdout
+        .take()
+        .ok_or_else(|| std::io::Error::other("Cannot read search results"))?;
+    let mut answer = blocking(move || {
+        let mut reader = BufReader::new(stdout.take(8 << 20));
+        let mut output = Output::default();
+        for _ in 0..=LIMIT {
+            if reader.read_until(b'\n', &mut output.stdout)? == 0 {
+                output.truncated = reader.get_ref().limit() == 0;
+                return Ok::<_, std::io::Error>(output);
+            }
+        }
+        output.truncated = true;
+        Ok(output)
+    })
+    .await?;
+    if !answer.truncated {
+        answer.code = child.0.wait()?.code();
+    }
+    Ok(answer)
+}

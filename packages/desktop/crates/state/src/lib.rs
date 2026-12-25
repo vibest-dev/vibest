@@ -17,6 +17,7 @@ pub mod changes;
 pub mod chat;
 pub mod comments;
 pub mod confirm_text;
+pub mod content_search;
 mod cron_text;
 pub mod file_links;
 pub mod file_meta;
