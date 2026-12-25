@@ -129,6 +129,8 @@ struct Pane {
     /// Whether the sidebar was open then, and where the panel was. Nothing else slides beside a terminal.
     beside_it: Cell<Option<(bool, PanelMode)>>,
     shown: Cell<bool>,
+    /// Something else stands in its place.
+    covered: Cell<bool>,
     rows: RefCell<Rows>,
     pictures: RefCell<Vec<(Arc<Image>, Pixels)>>,
     /// The parts that are drawn again without the rest of the window.
@@ -150,6 +152,7 @@ impl Pane {
             fit: Cell::default(),
             beside_it: Cell::default(),
             shown: Cell::default(),
+            covered: Cell::default(),
             rows: RefCell::default(),
             pictures: RefCell::default(),
             screen: RetainedRegion::new(),
@@ -187,7 +190,13 @@ impl Pane {
         let generation = self.terminal.generation();
         let mut event = ImeSyncEvent::Tick { now };
         let mut redraw = false;
-        if self.drawn.replace(generation) != generation && self.shown.get() {
+        let is_new = self.drawn.replace(generation) != generation && self.shown.get();
+        if is_new && self.covered.get() {
+            // Once it is live its screen stays unread, and what its program writes does not reach the window.
+            if self.terminal.peek().status != Status::Live {
+                self.terminal.screen();
+            }
+        } else if is_new {
             let screen = self.terminal.peek();
             // With a screen reader the screen is drawn with the window.
             redraw = !self.screen.is_mounted() || self.beside.borrow().as_ref() != Some(&beside(&screen));
@@ -344,8 +353,16 @@ fn tell(app: &App, command: Command) {
     }
 }
 
-/// The terminal in a pane of this size, beside the sidebar, open or not, and the panel.
-pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: (bool, PanelMode)) -> El {
+/// The terminal in a pane of this size, beside the sidebar, open or not, and the panel. A covered one stays attached in
+/// its size and is not drawn.
+pub fn view(
+    app: &App,
+    cx: &mut Cx<App>,
+    id: &str,
+    size: (f32, f32),
+    beside_it: (bool, PanelMode),
+    is_covered: bool,
+) -> El {
     let terminals = &app[&TERMINALS];
     let room = el().size(size.0, size.1).clip_soft(0.0);
     let Some(pane) = terminals.open.get(id) else {
@@ -357,6 +374,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: 
     let colors = Colors::new(&p);
     let layout = Layout::new(size, terminals.metrics(cx.env().scale), settings.padding);
     pane.show(settings.look(&p), layout.fit, beside_it);
+    pane.covered.set(is_covered);
+    if is_covered {
+        return room.child(el().retained(&pane.scrollbar, |_: &App, _: &mut Cx<App>| el()));
+    }
     let now = pane.terminal.peek();
     pane.beside.replace(Some(beside(&now)));
 

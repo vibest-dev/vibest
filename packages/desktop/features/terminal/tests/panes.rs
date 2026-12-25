@@ -30,7 +30,7 @@ fn window(app: &mut Builder) {
 }
 
 fn page(app: &App, cx: &mut Cx<App>) -> El {
-    let shown = app[&SHOWN].map(|session| panes::pane(app, cx, &session_tab_key(COMPUTER, session), SIZE));
+    let shown = app[&SHOWN].map(|session| panes::pane(app, cx, &session_tab_key(COMPUTER, session), SIZE, false));
     app.listen(el().size(SIZE.0, SIZE.1))
         .children(shown)
         .children(app.layers(cx))
