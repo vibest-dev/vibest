@@ -8,14 +8,14 @@ use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use vibest_client::attached::Read;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
-use vibest_kernel::{App, Builder, Slot};
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter};
 use vibest_ui::icons;
 use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
-use crate::{attach, model, request, waiting};
+use crate::{attach, commands, model, request, waiting};
 
 /// The field with one line. More lines keep its corners.
 const HEIGHT: f32 = 44.0;
@@ -38,6 +38,10 @@ pub struct Draft {
     pub reading: Vec<Job<Read>>,
     /// Files are held over the conversation.
     pub is_over: bool,
+    /// The place of the marked row in the list of commands.
+    pub at: usize,
+    /// The list of commands was closed, until the field is written anew.
+    pub is_shut: bool,
 }
 
 #[derive(Default)]
@@ -74,10 +78,16 @@ impl Draft {
         self.files = files;
     }
 
-    fn write(&mut self, words: String) {
+    pub fn write(&mut self, words: String) {
         let focused = self.edit.focused;
         self.edit = TextEdit::new(words);
         self.edit.focused = focused;
+        self.changed();
+    }
+
+    fn changed(&mut self) {
+        self.at = 0;
+        self.is_shut &= self.edit.text.starts_with('/');
     }
 
     /// Whether there is something to send, and all of it is there.
@@ -91,7 +101,8 @@ impl Draft {
 }
 
 pub fn register(app: &mut Builder) {
-    app.slot(&DRAFTS).on_poll(|app, _, tx| {
+    let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
+    drafts.on_poll(|app, _, tx| {
         let is_new = attach::poll(app, tx);
         take_returned(app, tx) || is_new
     });
@@ -113,6 +124,11 @@ fn key(pane: &str) -> String {
     format!("chat-field-{pane}")
 }
 
+/// The key of what stands around the words, the files and the buttons.
+pub fn frame(pane: &str) -> String {
+    format!("chat-frame-{pane}")
+}
+
 /// Gives the keyboard to the field of a conversation, as soon as it is drawn.
 pub fn choose(pane: &str, tx: &mut Tx) {
     tx.focus_when_shown(key(pane), false);
@@ -127,6 +143,7 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
         .gap(INLINE_GAP)
         .children(crate::card(app, cx, pane))
         .children(waiting::view(app, pane, &k, &p))
+        .children(commands::said(app, pane, &k, &p))
         .child(
             col()
                 .w_full()
@@ -143,7 +160,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let is_new = store
         .chat(pane)
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
-    let [edits, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
+    let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
     let area = TextArea::new(&draft.edit)
         .label("Message")
         .placeholder(if is_new {
@@ -155,6 +172,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .plain()
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
+        .on_change(move |app: &mut App, _: &mut Tx| app[&DRAFTS].of(&changes).changed())
         .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
             attach::paste(app, &pastes, content)
         })
@@ -162,6 +180,9 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.mods != Mods::default() {
                 return false;
+            }
+            if commands::hear(app, &hears, event, tx) {
+                return true;
             }
             let store = &app[&STORE];
             match event.key {
@@ -213,6 +234,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .child(el().key("go").py(BUTTON_INSET).child(button));
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()
+        .key(frame(pane))
         .w_full()
         .px(BUTTON_INSET)
         .radius(HEIGHT / 2.0)

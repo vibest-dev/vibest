@@ -1,12 +1,14 @@
-//! What the person changes about an agent from its chat: what it runs with, and the messages it has not taken yet.
+//! What the person changes about an agent from its chat: what it runs with, the commands of its program, and the
+//! messages it has not taken yet.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use vibest_api::Error;
 use vibest_api::types::{
-    HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatControl,
+    HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatCommand, SessionChatControl,
     SessionSendInputDelivery, SessionTakenBack,
 };
+use vibest_state::commands::{self, Entered};
 use vibest_state::composer::{Attached, Letter};
 use vibest_state::runs::{Runs, Used, runs, used};
 
@@ -19,6 +21,8 @@ pub(super) struct Running {
     chat: Option<SessionChat>,
     /// The changes that were asked for here and are not made yet, by their ids.
     asked: Vec<String>,
+    /// The commands that were given here since the last message, by their ids.
+    given: Vec<String>,
 }
 
 impl Store {
@@ -36,6 +40,68 @@ impl Store {
 
     /// Asks the agent in a pane for another model or effort.
     pub fn control(&mut self, pane: &str, control: SessionChatControl) {
+        self.order(
+            pane,
+            control,
+            |running| &mut running.asked,
+            |store, _, why| store.fail(NOT_CHANGED, why),
+        );
+    }
+
+    /// The commands of the agent's program to choose from while the name of one is typed.
+    pub fn commands(&self, pane: &str, typed: &str) -> Vec<&SessionChatCommand> {
+        let chat = self.reading(pane).and_then(|reading| reading.running.chat.as_ref());
+        chat.map_or(vec![], |chat| commands::offered(typed, chat))
+    }
+
+    /// What became of the commands that were given since the last message.
+    pub fn said(&self, pane: &str) -> Vec<String> {
+        let Some(running) = self.reading(pane).map(|reading| &reading.running) else {
+            return vec![];
+        };
+        let controls = running.chat.iter().flat_map(|chat| &chat.controls);
+        let given = controls.filter(|asked| running.given.contains(&asked.control_id));
+        given.filter_map(commands::said).collect()
+    }
+
+    /// Sends the agent a message, which shows at once, or gives its program the command that it is. It comes back when
+    /// it cannot go.
+    pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
+        let chat = self.reading(pane).and_then(|reading| reading.running.chat.as_ref());
+        let command = match chat.map_or(Entered::Message, |chat| commands::entered(&letter, chat)) {
+            Entered::Message => None,
+            Entered::Command(control) => Some(control),
+            Entered::Refused(why) => {
+                self.fail(NOT_SENT, why);
+                return Err(letter);
+            }
+        };
+        if let Some(reading) = self.reading_mut(pane) {
+            reading.running.given.clear();
+        }
+        let Some(control) = command else {
+            return self.send_letter(pane, letter, None);
+        };
+        self.order(
+            pane,
+            control,
+            |running| &mut running.given,
+            move |store, pane, why| {
+                store.fail(NOT_SENT, why);
+                store.give_back(pane, letter);
+            },
+        );
+        Ok(())
+    }
+
+    /// Hands a change to the harness of an agent, and keeps its id where `ids` says.
+    fn order(
+        &mut self,
+        pane: &str,
+        control: SessionChatControl,
+        ids: fn(&mut Running) -> &mut Vec<String>,
+        failed: impl FnOnce(&mut Self, &str, String) + Send + 'static,
+    ) {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
         };
@@ -44,14 +110,14 @@ impl Store {
         let take = move |store: &mut Self, answer: Result<SessionChatAsked, Error>| match answer {
             Ok(asked) => {
                 if let Some(reading) = store.reading_mut(&pane) {
-                    reading.running.asked.push(asked.control_id.clone());
+                    ids(&mut reading.running).push(asked.control_id.clone());
                     if let Some(chat) = &mut reading.running.chat {
                         chat.controls.push(asked);
                     }
                 }
                 store.read_runs(&pane);
             }
-            Err(error) => store.fail(NOT_CHANGED, error.message()),
+            Err(error) => failed(store, &pane, error.message()),
         };
         self.after(answer, take).detach();
     }
@@ -173,6 +239,7 @@ impl Store {
 }
 
 const NOT_CHANGED: &str = "Couldn't change what the agent runs with";
+const NOT_SENT: &str = "Couldn't send the message";
 
 /// A harness on a machine, with the provider it was started with.
 pub(super) type ModelsOf = (String, String, Option<String>);

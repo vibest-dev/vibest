@@ -282,6 +282,55 @@ async fn what_the_agent_runs_with_is_read_and_changed() {
 }
 
 #[tokio::test]
+async fn a_command_goes_to_the_program_of_the_agent_and_says_what_came_of_it() {
+    let read = format!("GET {CHAT}/chat");
+    let control = json!({ "type": "command", "name": "compact", "args": "keep the plan" });
+    let asked =
+        |status: &str, text: Value| json!({ "controlId": "c1", "control": control, "status": status, "text": text });
+    let chat = |controls: Value| {
+        json!({
+            "model": null, "effort": null, "efforts": [], "context": null, "terminalCommands": ["login"],
+            "commands": [{ "name": "compact", "description": "Compact the conversation" }],
+            "changes": null, "controls": controls,
+        })
+    };
+    let mut knows = fixture();
+    knows["answers"][&read] = chat(json!([]));
+    let (vibestd, mut store, woken, pane) = store_over(&knows).await;
+    until(&woken, || {
+        store.poll();
+        store.commands(&pane, "/com").len() == 1
+    })
+    .await;
+    store.take_events();
+    assert_eq!(store.send_chat(&pane, letter("/login")), Err(letter("/login")));
+    assert!(matches!(&store.take_events()[0], Event::Failed { title, .. } if title == "Couldn't send the message"));
+
+    let give = format!("POST {CHAT}/chat");
+    vibestd
+        .data()
+        .answers
+        .insert(give.clone(), asked("waiting", json!(null)));
+    let done = asked("done", json!("84k became 12k"));
+    vibestd.data().answers.insert(read, chat(json!([done])));
+    assert!(store.said(&pane).is_empty());
+    store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.said(&pane) == ["/compact: 84k became 12k"]
+    })
+    .await;
+    assert_eq!(vibestd.asked(&give)[0].body, Some(control.clone()));
+    assert_eq!(
+        waiting(&store, &pane),
+        ["Then open a pull request."],
+        "it is no message"
+    );
+    store.send_chat(&pane, letter("Go on")).unwrap();
+    assert!(store.said(&pane).is_empty(), "the next message goes on from there");
+}
+
+#[tokio::test]
 async fn a_conversation_on_screen_is_read_again_when_its_session_says_so() {
     let mut idle = fixture();
     idle["steps"][2]["lists"]["statuses"][0]["status"] = json!("idle");
