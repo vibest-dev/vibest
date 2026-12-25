@@ -354,9 +354,11 @@ A message has these parts:
 
 - text, and collapsed reasoning.
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
-  `other`), a title (empty when only the tool's name says what it is), when it started and ended, and a failed command's
-  exit code. An edit's output is its patch. A command the person ran themselves (`!git status`) is their message, with
-  the command and its output as a step; a background task that ended is a step of its own.
+  `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
+  client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
+  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
+  its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started.
 - a picture or a document the person added or a tool returned: its type, name and size in bytes. A page carries an empty

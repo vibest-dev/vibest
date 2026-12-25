@@ -48,11 +48,18 @@ const MCP = /^mcp__(.+?)__(.+)$/
 const nameOf = (toolName: string) => {
   const mcp = MCP.exec(toolName)
 
-  return mcp === null ? (NAMES.get(toolName) ?? "") : `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`
+  return mcp === null ? (NAMES.get(toolName) ?? toolName) : `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`
 }
 
-export const titleOf = ({ titleKeys }: Dialect, toolName: string, input: Schema.Json) =>
-  T.titleOf(input, titleKeys) || nameOf(toolName)
+const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
+
+export const titleOf = (dialect: Dialect, toolName: string, input: Schema.Json) => {
+  const title = T.titleOf(input, dialect.titleKeys)
+
+  if (kindOf(dialect, toolName) !== "other") return title
+
+  return title === "" ? nameOf(toolName) : `${nameOf(toolName)} · ${title}`
+}
 
 const RUN = /^\s*vibest\s+run\b/
 
@@ -113,7 +120,7 @@ interface End {
 }
 
 export const transcriptBuilder = (dialect: Dialect) => {
-  const { harness, kinds, editsOf } = dialect
+  const { harness, editsOf } = dialect
   const messages: Array<T.Read> = []
   const open = new Map<string, { readonly parts: Array<T.Part>; readonly part: T.ToolPart }>()
   let assistant: T.Message | undefined
@@ -151,7 +158,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
       ref,
       toolCallId,
       toolName,
-      kind: kinds[toolName] ?? "other",
+      kind: kindOf(dialect, toolName),
       title: titleOf(dialect, toolName, input),
       input,
       startedAt: timeOf(at),

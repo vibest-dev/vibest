@@ -345,6 +345,62 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
+  it("Claude: a picture and a document in a message, and a picture a tool returned, are files whose content only an opened part carries", async () => {
+    const attached = (type: string, media_type: string, data: string) => ({
+      type,
+      source: { type: "base64", media_type, data },
+    })
+
+    const record = (uuid: string, parentUuid: string | null, type: string, content: Schema.Json) => ({
+      ref: `k:${uuid}`,
+      text: JSON.stringify({ uuid, parentUuid, type, message: { id: uuid, content } }),
+    })
+
+    const messages = claudeTranscript([
+      record("0", null, "user", [
+        { type: "text", text: "Is this our logo?" },
+        attached("image", "image/png", "aGk="),
+        { ...attached("document", "application/pdf", "aGVsbG8="), title: "brand.pdf" },
+      ]),
+      record("1", "0", "assistant", [
+        { type: "tool_use", id: "t1", name: "mcp__shop__latest_logo", input: {} },
+        { type: "tool_use", id: "t2", name: "AskUserQuestion", input: { questions: [] } },
+        { type: "tool_use", id: "t3", name: "Skill", input: { skill: "commit" } },
+      ]),
+      record("2", "1", "user", [
+        { type: "tool_result", tool_use_id: "t1", content: [attached("image", "image/jpeg", "aGk=")] },
+      ]),
+    ])
+
+    assert.deepStrictEqual(conversation(messages), [
+      [
+        "user",
+        [
+          "text:Is this our logo?",
+          "file:image/png:data:image/png;base64,aGk=",
+          "file:application/pdf:data:application/pdf;base64,aGVsbG8=",
+        ],
+      ],
+      [
+        "assistant",
+        [
+          "tool:mcp__shop__latest_logo:output-available::shop: latest logo",
+          "file:image/jpeg:data:image/jpeg;base64,aGk=",
+          "tool:AskUserQuestion:input-available::Question",
+          "tool:Skill:input-available::Skill · commit",
+        ],
+      ],
+    ])
+    assert.deepStrictEqual(messages[0]!.parts.map(T.summary).at(-1), {
+      type: "file",
+      mediaType: "application/pdf",
+      filename: "brand.pdf",
+      url: "",
+      providerMetadata: { vibest: { ref: "k:0.2", size: 5 } },
+    })
+    assert.lengthOf(await validated(messages), messages.length)
+  })
+
   it("Claude: every call of a parallel batch gets its result, and a message sent while Claude works shows where it was read", () => {
     const record = (uuid: string, parentUuid: string | null, value: Schema.JsonObject) => ({
       ref: `k:${uuid}`,

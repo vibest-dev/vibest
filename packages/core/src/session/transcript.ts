@@ -45,7 +45,9 @@ const relativeTo = (directory: string) => {
     if (part.type !== "dynamic-tool") return part
     const { vibest } = part.callProviderMetadata
 
-    return { ...part, callProviderMetadata: { vibest: { ...vibest, title: local(vibest.title) } } }
+    const title = vibest.title === directory ? "" : local(vibest.title)
+
+    return { ...part, callProviderMetadata: { vibest: { ...vibest, title } } }
   }
 }
 

@@ -112,13 +112,15 @@ const opencodeEdits = ({ toolName, input, detail, output = "" }: Step): Readonly
   return [{ path, hunks: [replacing("", T.field(input, ["content"]) ?? "")], created: output.startsWith("Created ") }]
 }
 
-const PATCHED = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/m
+const PATCHED = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm
 
 const inputOf = (input: Schema.Json): Schema.Json => {
   const patchText = T.field(input, ["patchText"]) ?? ""
-  const path = PATCHED.exec(patchText)?.[1]
+  const [path, ...more] = [...patchText.matchAll(PATCHED)].flatMap(([, file]) => file ?? [])
 
-  return path === undefined ? input : { path, patchText }
+  if (path === undefined) return input
+
+  return more.length === 0 ? { path, patchText } : { description: `${more.length + 1} files`, patchText }
 }
 
 const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))

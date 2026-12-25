@@ -84,7 +84,7 @@ describe("conversations read from a harness's database", () => {
           name: "patch",
           state: {
             status: "completed",
-            input: { patchText: "…" },
+            input: { patchText: "*** Update File: src/sum.ts\n…\n*** Add File: README.md\n…" },
             content: [{ type: "text", text: "Success" }],
             metadata: {
               files: [
@@ -132,7 +132,7 @@ describe("conversations read from a harness's database", () => {
             [
               "reasoning:Run it first.",
               "tool:shell:output-error:1 failed:pnpm test",
-              "tool:patch:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -1,1 +1,2 @@\n-a\n+b\n+c\n--- /dev/null\n+++ README.md\n@@ -0,0 +1,1 @@\n+a:",
+              "tool:patch:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -1,1 +1,2 @@\n-a\n+b\n+c\n--- /dev/null\n+++ README.md\n@@ -0,0 +1,1 @@\n+a:2 files",
               "edit:src/sum.ts:+2-1",
               "edit:README.md:+1-0",
               "tool:read:output-error:not found:missing.ts",
@@ -374,7 +374,7 @@ describe("conversations read from a harness's database", () => {
             [
               "reasoning:Run it first.",
               "text:I'll run the tests.",
-              "tool:Shell:output-error:1 failed:pnpm test",
+              "tool:Shell:output-error:1 failed:Run the tests",
               `tool:Edit:output-available:--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n-a\n+b\n+c:${path}`,
               `edit:${path}:+2-1`,
               "tool:Read:output-error:not found:/work/repo/missing.ts",
