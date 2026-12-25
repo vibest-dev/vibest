@@ -30,6 +30,7 @@ pub mod harness;
 pub mod issue_search;
 pub mod issues;
 pub mod library;
+pub mod live;
 pub mod machine_links;
 pub mod mark;
 pub mod model;
