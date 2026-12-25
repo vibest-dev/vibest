@@ -2,7 +2,7 @@ import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, Schema } from "effect"
 
 import { diffOf, type DiffFile } from "./diff.ts"
-import { duration } from "./rows.ts"
+import { duration, WORTH_SAYING } from "./rows.ts"
 import type { Step } from "./turns.ts"
 
 export interface StepWords {
@@ -35,8 +35,6 @@ export const wordsOf = ({ kind, title }: Step): StepWords => {
       return { verb: "", object: title, folder: "", code: false }
   }
 }
-
-const WORTH_SAYING = 1000
 
 export const tookOf = ({ startedAt, endedAt }: Step, now: number): string | null => {
   const took = startedAt === null ? 0 : (endedAt ?? now) - startedAt
