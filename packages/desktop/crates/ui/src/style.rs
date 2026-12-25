@@ -59,6 +59,6 @@ pub const TERMINAL: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0).mono();
 
 /// How Markdown looks. Its bold is as bold as a heading: PingFang goes no further in the apps of macOS, and Rune's own
 /// goes to 670.
-pub fn document(k: &Kit) -> MarkdownStyle {
+pub fn markdown_look(k: &Kit) -> MarkdownStyle {
     MarkdownStyle::from_kit(k).strong_weight(SEMIBOLD)
 }
