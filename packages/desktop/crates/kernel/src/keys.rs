@@ -200,12 +200,18 @@ impl App {
     /// Lets the root of the window hear the keys. What is inside it can take a command for itself with
     /// `El::on_action_id` and the command's name; a dialog keeps them all from the window.
     pub fn listen(&self, root: El) -> El {
+        self.listen_to(root, |_| true)
+    }
+
+    /// Lets a part of the window hear the keys of these commands, so that it has them in a dialog too.
+    pub fn listen_to(&self, part: El, is_heard: impl Fn(&Command) -> bool) -> El {
         let bound = self
             .keys
             .values()
             .filter_map(|(entry, command)| Some((action(entry), command.clone()?)));
-        bound.fold(root, |root, (action, command)| {
-            root.on_action_id(action, move |app: &mut Self, tx: &mut Tx| command.run(app, tx))
+        let heard = bound.filter(|(_, command)| is_heard(command));
+        heard.fold(part, |part, (action, command)| {
+            part.on_action_id(action, move |app: &mut Self, tx: &mut Tx| command.run(app, tx))
         })
     }
 }
