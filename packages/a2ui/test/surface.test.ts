@@ -1,7 +1,7 @@
-import { compile } from "@vibest/a2ui/compile"
 import { describe, expect, it } from "vitest"
 
-import { chosen, copyData, type Drawn, hasForm, type Json, layout, setAt, surfaceOf } from "./attention-ui.ts"
+import { compile } from "../src/compile.ts"
+import { chosen, copyData, type Drawn, hasForm, type Json, layout, setAt, surfaceOf } from "../src/surface.ts"
 
 const messagesOf = (source: string): Json[] => {
   const compiled = compile(source)
@@ -12,7 +12,7 @@ const messagesOf = (source: string): Json[] => {
 }
 
 const drawn = (source: string, data?: (data: { [key: string]: Json }) => void): Drawn => {
-  const surface = surfaceOf(messagesOf(source))
+  const surface = surfaceOf(messagesOf(source))!
   const model = copyData(surface.data)
 
   data?.(model)
@@ -50,7 +50,7 @@ describe("attention ui", () => {
 
     const column = root.kind === "card" ? root.child : root
     const [bold, caption, choice, check, divider, field, row] = childrenOf(column)
-    const [go, wait] = childrenOf(row)
+    const [go, wait] = childrenOf(row!)
 
     expect(column.kind).toBe("column")
     expect(bold).toMatchObject({ kind: "text", caption: false, text: "**Pick** a plan" })
@@ -81,7 +81,7 @@ describe("attention ui", () => {
   })
 
   it("fills a reply from what the person picked and typed, and unblocks it once its checks pass", () => {
-    const go = (root: Drawn) => childrenOf(childrenOf(root.kind === "card" ? root.child : root)[6])[0]
+    const go = (root: Drawn) => childrenOf(childrenOf(root.kind === "card" ? root.child : root)[6]!)[0]
 
     const answered = drawn(EVERY_COMPONENT, (data) => {
       setAt(data, "/plan", ["a"])
@@ -177,7 +177,7 @@ root = Column([
     it("for a component outside the set", () => {
       const messages = valid()
 
-      components(messages)[1].component = "Image"
+      components(messages)[1]!.component = "Image"
 
       expect(surfaceOf(messages)).toBeNull()
     })
@@ -193,7 +193,7 @@ root = Column([
     it("for a function outside the set", () => {
       const messages = valid()
 
-      components(messages)[1].text = { "@call": "openUrl", args: { url: "https://example.com" } }
+      components(messages)[1]!.text = { "@call": "openUrl", args: { url: "https://example.com" } }
 
       expect(surfaceOf(messages)).toBeNull()
     })
@@ -201,7 +201,7 @@ root = Column([
     it("for an action that is not a reply", () => {
       const messages = valid()
 
-      components(messages)[2].action = { functionCall: { call: "openUrl", args: {} } }
+      components(messages)[2]!.action = { functionCall: { call: "openUrl", args: {} } }
 
       expect(surfaceOf(messages)).toBeNull()
     })
@@ -213,7 +213,7 @@ root = Column([
     it("for a child that names no component", () => {
       const messages = valid()
 
-      components(messages)[0].children = ["missing"]
+      components(messages)[0]!.children = ["missing"]
 
       expect(surfaceOf(messages)).toBeNull()
     })
@@ -257,7 +257,7 @@ root = Column([
     it("once the person types one into a field a Text shows", () => {
       const surface = surfaceOf(
         messagesOf('$/t = ""\nroot = Column([TextField("Say", $/t), Text(formatString("You said ${/t}"))])'),
-      )
+      )!
 
       const data = copyData(surface.data)
 
@@ -273,8 +273,9 @@ root = Column([
     const fieldAt = (path: string): Json[] => {
       const messages = messagesOf('$/v = ""\nroot = TextField("Say", $/v)')
 
-      ;(messages[0] as { createSurface: { components: { [key: string]: Json }[] } }).createSurface.components[0].value =
-        { "@path": path }
+      ;(
+        messages[0] as { createSurface: { components: { [key: string]: Json }[] } }
+      ).createSurface.components[0]!.value = { "@path": path }
 
       return messages
     }
@@ -282,7 +283,7 @@ root = Column([
     it.each(["/__proto__/ui", "/constructor/prototype/ui", "/a/prototype"])(
       "so what the person types at %s stays in the data and never reaches Object.prototype",
       (path) => {
-        const surface = surfaceOf(fieldAt(path))
+        const surface = surfaceOf(fieldAt(path))!
         const data = copyData(surface.data)
 
         setAt(data, path, "typed")
@@ -311,7 +312,7 @@ root = Column([
             dataModel: JSON.parse('{"o":{"__proto__":{"k":1},"n":2}}'),
           },
         },
-      ])
+      ])!
 
       expect(layout(surface, copyData(surface.data))).toMatchObject({ text: '{"__proto__":{"k":1},"n":2}' })
     })

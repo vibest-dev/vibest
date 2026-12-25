@@ -301,6 +301,9 @@ importers:
       '@tanstack/react-query':
         specifier: 5.108.9
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+      '@vibest/a2ui':
+        specifier: workspace:*
+        version: link:../../packages/a2ui
       '@vibest/app-api':
         specifier: workspace:*
         version: link:../../packages/app-api

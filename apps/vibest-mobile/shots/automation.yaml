@@ -1,0 +1,21 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- tapOn: Automation
+- extendedWaitUntil:
+    visible: "Nightly.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: automations
+- runFlow:
+    file: common/open.yaml
+    env:
+      PAGE: /automations/00000000-0000-4000-8000-000000000001/aut_000000000001DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Run now"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: automation
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: automation-end

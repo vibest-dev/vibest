@@ -10,9 +10,11 @@ export interface Notify {
   readonly failed: (title: string, error: Error) => void
 }
 
+export type Live = Pick<LiveStore, "subscribe" | "getSnapshot" | "hear">
+
 export interface Services {
   readonly api: Api
-  readonly live: LiveStore
+  readonly live: Live
   readonly notify: Notify
 }
 

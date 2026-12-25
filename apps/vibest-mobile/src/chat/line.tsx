@@ -1,0 +1,197 @@
+import { count, type Doing, type Line, type Row } from "@vibest/app-api/rows"
+import type { Item, TurnResult } from "@vibest/app-api/turns"
+import { memo } from "react"
+import { ActivityIndicator, StyleSheet, View } from "react-native"
+
+import { Icon, ICONS } from "../icon.tsx"
+import { StatusDot } from "../marks.tsx"
+import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
+import { Txt } from "../ui.tsx"
+import { useChatPlace } from "./context.ts"
+import { CopyButton } from "./copy.tsx"
+import { Elapsed } from "./elapsed.tsx"
+import { FilesRow } from "./files.tsx"
+import { Markdown } from "./markdown.tsx"
+import { Message } from "./message.tsx"
+import { Fold, PartBody, StepRow } from "./step.tsx"
+
+function Thought({ item, latest }: { item: Extract<Item, { readonly type: "thought" }>; latest: boolean }) {
+  const theme = useTheme()
+  const { open, toggle } = useChatPlace()
+  const title = latest ? "Thinking…" : "Thought"
+
+  if (item.ref === null)
+    return (
+      <View style={styles.quiet}>
+        <Icon color={theme.mutedForeground} name={ICONS.thought} size={16} />
+        <Txt color={theme.mutedForeground} kind="subhead">
+          {title}
+        </Txt>
+      </View>
+    )
+
+  const opened = open.has(item.id)
+
+  return (
+    <View>
+      <Fold icon={ICONS.thought} label={title} onPress={() => toggle(item.id)} open={opened}>
+        {title}
+      </Fold>
+      {opened ? <PartBody partRef={item.ref} title="Thought" version="thought" /> : null}
+    </View>
+  )
+}
+
+function Note({ text }: { text: string }) {
+  const theme = useTheme()
+
+  return (
+    <View style={styles.note}>
+      <View style={[styles.rule, { backgroundColor: theme.separator }]} />
+      <Txt color={theme.mutedForeground} kind="footnote" style={styles.noteText}>
+        {text}
+      </Txt>
+      <View style={[styles.rule, { backgroundColor: theme.separator }]} />
+    </View>
+  )
+}
+
+function ItemView({ item, latest, inside }: { item: Item; latest: boolean; inside: boolean }) {
+  switch (item.type) {
+    case "message":
+      return <Message said={item} />
+    case "files":
+      return <FilesRow files={item.files} mine={item.mine} />
+    case "step":
+      return <StepRow inside={inside} step={item} />
+    case "text":
+      return (
+        <View style={styles.text}>
+          <Markdown text={item.text} />
+        </View>
+      )
+    case "thought":
+      return <Thought item={item} latest={latest} />
+    case "note":
+      return <Note text={item.text} />
+  }
+}
+
+function Failed({ why }: { why: string }) {
+  const theme = useTheme()
+  const { text, fill } = theme.tones.error
+
+  return (
+    <View accessibilityRole="alert" style={[styles.failed, { backgroundColor: fill }]}>
+      <Icon color={text} name={ICONS.error} size={20} />
+      <View style={styles.failedText}>
+        <Txt kind="subhead" style={styles.strong}>
+          The turn failed
+        </Txt>
+        <Txt kind="subhead" selectable>
+          {why}
+        </Txt>
+      </View>
+    </View>
+  )
+}
+
+const resultText = ({ files, added, removed, commands, failed }: TurnResult) =>
+  [
+    files === 0 ? "" : `${count(files, "file")} +${added} −${removed}`,
+    commands === 0 ? "" : `${count(commands, "command")}${failed === 0 ? "" : `, ${failed} failed`}`,
+  ].filter(Boolean)
+
+function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
+  const theme = useTheme()
+
+  return (
+    <View style={styles.ended}>
+      <Txt color={theme.mutedForeground} kind="footnote" style={styles.endedText}>
+        {[line.took, ...resultText(line.result)].filter(Boolean).join(" · ")}
+      </Txt>
+      {line.answer === null ? null : <CopyButton label="Copy answer" text={line.answer} />}
+    </View>
+  )
+}
+
+function Now({ doing }: { doing: Doing }) {
+  const theme = useTheme()
+
+  if (doing.type !== "works") return null
+
+  return (
+    <View accessibilityLabel="Working" accessible style={styles.now}>
+      <StatusDot tone="working" />
+      <Txt color={theme.mutedForeground} kind="subhead">
+        Working
+      </Txt>
+      {doing.since === null ? null : <Elapsed color={theme.mutedForeground} since={doing.since} />}
+    </View>
+  )
+}
+
+function GroupLine({ row, title, running }: { row: Row; title: string; running: boolean }) {
+  const { open, toggle } = useChatPlace()
+
+  return (
+    <Fold
+      icon={row.line.type === "worked" ? ICONS.answered : ICONS.search}
+      label={title}
+      onPress={() => toggle(row.key)}
+      open={open.has(row.key)}
+      trailing={running ? <ActivityIndicator size="small" /> : null}
+    >
+      {title}
+    </Fold>
+  )
+}
+
+function LineView({ row }: { row: Row }) {
+  const { line } = row
+
+  switch (line.type) {
+    case "item":
+      return <ItemView inside={row.inside} item={line.item} latest={line.latest} />
+    case "group":
+      return <GroupLine row={row} running={line.running} title={line.title} />
+    case "worked":
+      return <GroupLine row={row} running={false} title={line.title} />
+    case "failed":
+      return <Failed why={line.why} />
+    case "ended":
+      return <Ended line={line} />
+    case "now":
+      return <Now doing={line.doing} />
+  }
+}
+
+export const RowView = memo(function RowView({ row }: { row: Row }) {
+  return (
+    <View style={styles.row}>
+      <LineView row={row} />
+    </View>
+  )
+})
+
+const styles = StyleSheet.create({
+  row: { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center", paddingHorizontal: space.lg },
+  strong: { fontWeight: "600" },
+  text: { paddingVertical: space.sm },
+  quiet: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 },
+  note: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.lg },
+  noteText: { flexShrink: 1, textAlign: "center" },
+  rule: { flex: 1, height: StyleSheet.hairlineWidth, minWidth: space.lg },
+  failed: {
+    flexDirection: "row",
+    gap: space.md,
+    borderRadius: 16,
+    borderCurve: "continuous",
+    padding: 14,
+    marginVertical: space.sm,
+  },
+  failedText: { flex: 1, gap: 2 },
+  ended: { flexDirection: "row", alignItems: "center", minHeight: 44, marginRight: -13 },
+  endedText: { flex: 1, fontVariant: ["tabular-nums"] },
+  now: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
+})

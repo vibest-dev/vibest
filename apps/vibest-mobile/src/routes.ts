@@ -8,3 +8,15 @@ export const issueHref = (environmentId: string, projectId: string, issueId: str
 
 export const automationHref = (environmentId: string, automationId: string) =>
   `/automations/${environmentId}/${automationId}`
+
+export const askHref = (environmentId: string, projectId: string, attentionId: string) =>
+  `/ask/${environmentId}/${projectId}/${attentionId}`
+
+export const computerHref = (environmentId: string) => `/computer/${environmentId}`
+
+export const newAgentHref = (place?: { readonly environmentId: string; readonly projectId: string }) =>
+  place === undefined ? "/new" : `/new?environmentId=${place.environmentId}&projectId=${place.projectId}`
+
+export const SETTINGS = "/settings"
+
+export const CONNECT = "/connect"
