@@ -54,7 +54,7 @@ struct Panes {
     waits: bool,
     /// The pane that was opened last, until a terminal takes the keyboard.
     opened: Option<String>,
-    look_into: Option<fn(&mut App, &Session)>,
+    look_into: Option<fn(&mut App, &str)>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -100,8 +100,8 @@ pub fn register(app: &mut Builder) {
     herdr_core::register(app);
 }
 
-/// Hands over what looks into the session of another terminal, before the window opens.
-pub fn join(app: &mut App, look_into: fn(&mut App, &Session)) {
+/// Hands over what looks into another terminal, by the key of its pane, before the window opens.
+pub fn join(app: &mut App, look_into: fn(&mut App, &str)) {
     app[&PANES].look_into = Some(look_into);
 }
 
@@ -206,7 +206,11 @@ impl Pane {
         let told = Told {
             id: id_of(&place, store),
             folder: folder(key, session, store),
-            others: neighbours(&place, store).map(|(address, _)| address).collect(),
+            others: store
+                .neighbours(&place)
+                .into_iter()
+                .map(|(address, _)| address)
+                .collect(),
         };
         let chosen: BTreeSet<String> = store.kept(RIGHT_CLICKS).unwrap_or_default();
         let to_program = chosen.contains(&place.address);
@@ -279,22 +283,13 @@ fn sessions(store: &Store) -> impl Iterator<Item = &Session> {
     store.groups().iter().flat_map(|group| &group.sessions)
 }
 
-/// The other sessions in the core of this terminal, each with the address of its terminal.
-fn neighbours<'a>(place: &'a Place, store: &'a Store) -> impl Iterator<Item = (String, &'a Session)> {
-    sessions(store).filter_map(move |session| {
-        let there = store.cores().place(&session.session)?.ok()?;
-        (there.socket == place.socket && there.address != place.address).then_some((there.address, session))
-    })
-}
-
-/// The person's settings for terminals. The zoom is the interface's: a terminal has a size of its own.
+/// The person's settings for terminals. The zoom is the window's, which makes a terminal larger with all the rest.
 fn settings(of: &settings::Settings) -> Settings {
     let usual = Settings::default();
-    let zoom = of.zoom as f32;
     Settings {
         font: Font {
             family: Family::intern(&of.terminal_font),
-            size: of.terminal_font_size as f32 / zoom,
+            size: of.terminal_font_size as f32,
             weight: of.terminal_font_weight.into(),
             bold: of.terminal_font_weight_bold.into(),
             ligatures: of.terminal_ligatures,
@@ -313,7 +308,7 @@ fn settings(of: &settings::Settings) -> Settings {
         copy_on_select: of.copy_on_select,
         right_to_left: of.terminal_right_to_left,
         scroll_speed: of.terminal_scroll_speed as f32,
-        padding: (usual.padding.0 / zoom, usual.padding.1 / zoom),
+        padding: usual.padding,
         opacity: usual.opacity,
         scrollbar: of.terminal_scrollbar,
     }
@@ -414,10 +409,10 @@ fn grant(app: &mut App) {
                 store.open_link(machine.flatten(), folder, link);
             }
             Wish::Terminal(address) => {
-                let other = neighbours(&place, store).find(|(there, _)| *there == address);
-                let other = other.map(|(_, session)| session.clone());
-                if let Some((look_into, session)) = app[&PANES].look_into.zip(other) {
-                    look_into(app, &session);
+                let mut others = store.neighbours(&place).into_iter();
+                let other = others.find(|(there, _)| *there == address);
+                if let Some((look_into, (_, pane))) = app[&PANES].look_into.zip(other) {
+                    look_into(app, &pane);
                 }
             }
             Wish::RightClicks(to_program) => {
@@ -524,7 +519,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_terminal_has_the_size_the_person_set_whatever_the_zoom_is() {
+    fn a_terminal_grows_with_the_zoom_of_the_window() {
         let of = settings::Settings {
             zoom: 1.25,
             terminal_font_size: 15.0,
@@ -532,7 +527,7 @@ mod tests {
             ..settings::Settings::default()
         };
         let settings = settings(&of);
-        assert_eq!(settings.font.size, 12.0);
+        assert_eq!(settings.font.size, 15.0);
         assert_eq!(settings.option_as_alt, OptionAsAlt::Left);
     }
 }

@@ -1,0 +1,106 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000src\u0000f\u0000README.md\u0000f\u0000data.bin\u0000f\u0000logo.svg\u0000f\u0000notes.txt\u0000"
+    },
+    {
+      "words": ["files", "/work/src"],
+      "stdout": "f\u0000main.rs\u0000"
+    },
+    {
+      "words": ["files", "/work/src/main.rs"],
+      "stdout": "let card1 = 1;\nlet card2 = 2;\nlet card3 = 3;\nlet card4 = 4;\nlet card5 = 5;\nlet card6 = 6;\nlet card7 = 7;\nlet card8 = 8;\nlet card9 = 9;\nlet card10 = 10;\nlet card11 = 11;\nlet card12 = 12;\nlet card13 = 13;\nlet card14 = 14;\nlet card15 = 15;\nlet card16 = 16;\nlet card17 = 17;\nlet card18 = 18;\nlet card19 = 19;\nlet card20 = 20;\nlet card21 = 21;\nlet card22 = 22;\nlet card23 = 23;\nlet card24 = 24;\nlet card25 = 25;\nlet card26 = 26;\nlet card27 = 27;\nlet card28 = 28;\nlet card29 = 29;\nlet card30 = 30;\nlet card31 = 31;\nlet card32 = 32;\nlet card33 = 33;\nlet card34 = 34;\nlet card35 = 35;\nlet card36 = 36;\nlet card37 = 37;\nlet card38 = 38;\nlet card39 = 39;\nlet card40 = 40;\nlet card41 = 41;\nlet card42 = 42;\nlet card43 = 43;\nlet card44 = 44;\nlet card45 = 45;\nlet card46 = 46;\nlet card47 = 47;\nlet card48 = 48;\nlet card49 = 49;\nlet card50 = 50;\nlet card51 = 51;\nlet card52 = 52;\nlet card53 = 53;\nlet card54 = 54;\nlet card55 = 55;\nlet card56 = 56;\nlet card57 = 57;\nlet card58 = 58;\nlet card59 = 59;\nlet card60 = 60;\nlet card61 = 61;\nlet card62 = 62;\nlet card63 = 63;\nlet card64 = 64;\nlet card65 = 65;\nlet card66 = 66;\nlet card67 = 67;\nlet card68 = 68;\nlet card69 = 69;\nlet card70 = 70;\nlet card71 = 71;\nlet card72 = 72;\nlet card73 = 73;\nlet card74 = 74;\nlet card75 = 75;\nlet card76 = 76;\nlet card77 = 77;\nlet card78 = 78;\nlet card79 = 79;\nlet card80 = 80;\nlet card81 = 81;\nlet card82 = 82;\nlet card83 = 83;\nlet card84 = 84;\nlet card85 = 85;\nlet card86 = 86;\nlet card87 = 87;\nlet card88 = 88;\nlet card89 = 89;\nlet card90 = 90;\nlet card91 = 91;\nlet card92 = 92;\nlet card93 = 93;\nlet card94 = 94;\nlet card95 = 95;\nlet card96 = 96;\nlet card97 = 97;\nlet card98 = 98;\nlet card99 = 99;\nlet card100 = 100;\nlet card101 = 101;\nlet card102 = 102;\nlet card103 = 103;\nlet card104 = 104;\nlet card105 = 105;\nlet card106 = 106;\nlet card107 = 107;\nlet card108 = 108;\nlet card109 = 109;\nlet card110 = 110;\nlet card111 = 111;\nlet card112 = 112;\nlet card113 = 113;\nlet card114 = 114;\nlet card115 = 115;\nlet card116 = 116;\nlet card117 = 117;\nlet card118 = 118;\nlet card119 = 119;\nlet card120 = 120;\nlet card121 = 121;\nlet card122 = 122;\nlet card123 = 123;\nlet card124 = 124;\nlet card125 = 125;\nlet card126 = 126;\nlet card127 = 127;\nlet card128 = 128;\nlet card129 = 129;\nlet card130 = 130;\nlet card131 = 131;\nlet card132 = 132;\nlet card133 = 133;\nlet card134 = 134;\nlet card135 = 135;\nlet card136 = 136;\nlet card137 = 137;\nlet card138 = 138;\nlet card139 = 139;\nlet card140 = 140;\nlet card141 = 141;\nlet card142 = 142;\nlet card143 = 143;\nlet card144 = 144;\nlet card145 = 145;\nlet card146 = 146;\nlet card147 = 147;\nlet card148 = 148;\nlet card149 = 149;\nlet card150 = 150;\nlet card151 = 151;\nlet card152 = 152;\nlet card153 = 153;\nlet card154 = 154;\nlet card155 = 155;\nlet card156 = 156;\nlet card157 = 157;\nlet card158 = 158;\nlet card159 = 159;\nlet card160 = 160;\nlet card161 = 161;\nlet card162 = 162;\nlet card163 = 163;\nlet card164 = 164;\nlet card165 = 165;\nlet card166 = 166;\nlet card167 = 167;\nlet card168 = 168;\nlet card169 = 169;\nlet card170 = 170;\nlet card171 = 171;\nlet card172 = 172;\nlet card173 = 173;\nlet card174 = 174;\nlet card175 = 175;\nlet card176 = 176;\nlet card177 = 177;\nlet card178 = 178;\nlet card179 = 179;\nlet card180 = 180;\nlet card181 = 181;\nlet card182 = 182;\nlet card183 = 183;\nlet card184 = 184;\nlet card185 = 185;\nlet card186 = 186;\nlet card187 = 187;\nlet card188 = 188;\nlet card189 = 189;\nlet card190 = 190;\nlet card191 = 191;\nlet card192 = 192;\nlet card193 = 193;\nlet card194 = 194;\nlet card195 = 195;\nlet card196 = 196;\nlet card197 = 197;\nlet card198 = 198;\nlet card199 = 199;\nlet card200 = 200;\n"
+    },
+    {
+      "words": ["files", "/work/README.md"],
+      "stdout": "---\ntitle: Cards\n---\n\n# Cards\n\nA *deck* of cards for two.\n\n- Shuffle\n- Deal\n"
+    },
+    {
+      "words": ["files", "/work/data.bin"],
+      "stdout": "a\u0000b"
+    },
+    {
+      "words": ["files", "/work/logo.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 60\" width=\"80\" height=\"60\"><rect width=\"80\" height=\"60\" rx=\"8\" fill=\"#4a7\"/><circle cx=\"40\" cy=\"30\" r=\"16\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["files", "/work/notes.txt"],
+      "stdout": "To do\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": " M src/main.rs\u0000?? notes.txt\u0000"
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "README.md\u0000data.bin\u0000logo.svg\u0000notes.txt\u0000src/main.rs\u0000"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "src",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "src/main.rs",
+      "wait_s": 2
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "file-code",
+      "wait_s": 2
+    },
+    {
+      "t": 3.1,
+      "type": "key",
+      "name": "f",
+      "cmd": true
+    },
+    {
+      "t": 3.6,
+      "type": "type",
+      "text": "card150"
+    },
+    {
+      "t": 4.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"1 of 1\"))",
+    "any(.elements[]; .role == \"mark\" and .label == \"card150\" and .rect[1] > 0 and .rect[1] < 760)"
+  ]
+}
