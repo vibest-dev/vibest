@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
+import { testIdentity } from "@vibest/core/fakes/db"
 import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import type { Request } from "@vibest/schema/request"
@@ -18,7 +19,10 @@ const requests = SessionRequests.layer.pipe(
         publish: ((...[, { sessionId }]: [unknown, { sessionId: string }]) =>
           Effect.sync(() => void changes.push(sessionId))) as never,
       }),
-      Layer.mock(SessionStore.Service, { getSession: (sessionId: string) => Effect.succeed({ sessionId }) as never }),
+      Layer.mock(SessionStore.Service, {
+        environmentId: testIdentity.id,
+        getSession: (sessionId: string) => Effect.succeed({ sessionId }) as never,
+      }),
       Layer.succeed(
         SecureRandom.SecureRandom,
         SecureRandom.make((size) => new Uint8Array(size)),
