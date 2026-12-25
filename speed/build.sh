@@ -34,6 +34,11 @@ bundle() { bash packages/desktop/scripts/bundle.sh || return; [ -n "$FRAME_LOG" 
   local target app=packages/desktop/target/bundle/Vibest.app; target=$(rustc -vV | sed -n 's/^host: //p')
   ( cd packages/desktop && cargo build --locked --profile release-quick --target "$target" -p vibest-desktop --features rune/frame-profile ) &&
     cp packages/desktop/target/$target/release-quick/vibest-desktop "$(ls -d $app/Contents/MacOS/* | head -n 1)" && codesign --force --sign - $app; }
+# CV_LINK=1: Rune can also be told by VIBEST_CV=1 to take the older clock of the display, which has a thread of its own.
+cv_link() { ( cd packages/desktop && bash scripts/rune.sh && cargo fetch --locked ) || return
+  local f; f=$(ls ~/.cargo/git/checkouts/rune-*/591bc51/crates/rune-host/src/platform/display_link/backend.rs) || return
+  perl -pi -e 's/if let Some\(ca\) = CaDisplayLink::new\(/if std::env::var_os("VIBEST_CV").is_none() && let Some(ca) = CaDisplayLink::new(/' "$f"; grep -c VIBEST_CV "$f"; }
+[ -z "$CV_LINK" ] || step cvlink cv_link
 start=$(git rev-parse HEAD)
 for other in $OTHERS; do name=${other%%=*}
   git switch -q --detach "${other#*=}" && step $name bundle
