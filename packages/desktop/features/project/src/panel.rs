@@ -23,7 +23,6 @@ use vibest_ui::theme::Palette;
 use crate::{agents, change_panel, issues, notes, overview};
 
 const CLOSE_SLOT: f32 = 16.0;
-const FADE: f32 = 12.0;
 /// A narrower tab has no room for its name.
 const NAMED: f32 = 72.0;
 const STRIP: &str = "panel-tab-strip";
@@ -95,11 +94,9 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let (is_chat, is_full) = (mode == PanelMode::Chat, mode.is_full());
     // Until the row was drawn once its tabs are as wide as they get.
     let room = cx.layout_size(STRIP).map_or(f32::INFINITY, |[room, _]| room);
-    // The chosen tab stands clear of the fade on both sides.
-    let least = panel_tab_size((room - 2.0 * FADE).max(TAB_HEIGHT)).width;
     let tabs = items(panel);
     let count = tabs.len() + usize::from(is_full);
-    let width = tab_width(room, count, least);
+    let width = tab_width(room, count, panel_tab_size(f32::INFINITY).width);
     let size = PanelTabSize {
         width,
         compact: width < NAMED,
@@ -136,8 +133,6 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .min_w(0.0)
         .h(TAB_HEIGHT)
         .gap(PANEL_TAB_GAP)
-        .scroll_edge_fade(FADE)
-        .scroll_margin(FADE)
         .children(mark)
         .children(conversation)
         .children(tabs);

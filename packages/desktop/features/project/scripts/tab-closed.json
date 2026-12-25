@@ -29,13 +29,13 @@
     {
       "t": 2.6,
       "type": "move",
-      "key": "tab-agents"
+      "key": "tab-issues"
     },
     {
       "t": 3.1,
       "type": "tap",
-      "key": "tab-agents-close"
+      "key": "tab-issues-close"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"tab-notes\" and .itemSelected)", "all(.elements[]; .key != \"tab-agents\")"]
+  "expect": ["any(.elements[]; .key == \"tab-notes\" and .itemSelected)", "all(.elements[]; .key != \"tab-issues\")"]
 }

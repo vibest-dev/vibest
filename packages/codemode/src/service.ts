@@ -1,7 +1,7 @@
 import { CodeMode } from "@vibest/schema/codemode"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Context, Effect, Layer, Option, Predicate, Result, type Schema } from "effect"
-import { Host, Runtime, type Diagnostic, type Json } from "psychoscript/effect"
+import { globalNames, Host, Runtime, type Diagnostic } from "psychoscript/effect"
 
 import { checkToolCalls } from "./check.ts"
 import { renderDeclarations, type DeclarationTool } from "./declarations.ts"
@@ -13,28 +13,25 @@ export const DEFAULT_MAX_TOOL_CALLS = 20
 const MAX_STORE_VALUE_CHARS = 256 * 1024
 const MAX_STORE_TOTAL_CHARS = 1024 * 1024
 
-const RESERVED_BINDINGS = new Set([
-  "tools",
-  "console",
-  "store",
-  "load",
-  "eval",
-  "Function",
-  "JSON",
-  "Object",
-  "Array",
-  "Math",
-  "Date",
-  "Promise",
-  "Map",
-  "Set",
-  "RegExp",
-  "URL",
-  "Error",
-  "TypeError",
-  "RangeError",
-  "globalThis",
-])
+const WITHHELD_GLOBALS = Object.fromEntries(
+  [
+    "AbortController",
+    "AbortSignal",
+    "BigInt64Array",
+    "BigUint64Array",
+    "DataView",
+    "DOMException",
+    "Float16Array",
+    "Float32Array",
+    "Float64Array",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8ClampedArray",
+  ].map((name) => [name, undefined]),
+)
 
 export interface ToolDefinition extends DeclarationTool {
   readonly execute: (
@@ -94,34 +91,8 @@ const mapDiagnostic = (error: Diagnostic): CodeMode.ExecutionError => ({
   message: error.message,
 })
 
-const toPsychoscriptJson = (value: Schema.Json): Json => {
-  if (value === null || Predicate.isBoolean(value) || Predicate.isNumber(value) || Predicate.isString(value)) {
-    return value
-  }
-
-  if (Array.isArray(value)) {
-    return value.map(toPsychoscriptJson)
-  }
-
-  const out: Record<string, Json> = {}
-
-  for (const [k, v] of Object.entries(value)) {
-    if (v !== undefined) out[k] = toPsychoscriptJson(v)
-  }
-
-  return out
-}
-
-const toPsychoscriptBindings = (bindings: Schema.JsonObject | undefined) => {
-  const filtered: Record<string, Json> = {}
-
-  for (const [key, value] of Object.entries(bindings ?? {})) {
-    if (RESERVED_BINDINGS.has(key) || value === undefined) continue
-    filtered[key] = toPsychoscriptJson(value)
-  }
-
-  return filtered
-}
+const withoutBuiltinNames = (bindings: Schema.JsonObject): Schema.JsonObject =>
+  Object.fromEntries(Object.entries(bindings).filter(([name]) => !globalNames.has(name)))
 
 const execute = Effect.fn("CodeModeRuntime.execute")(function* (
   input: ExecuteInput,
@@ -307,6 +278,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
   const runtime = Runtime.make({
     globals: () => ({
+      ...WITHHELD_GLOBALS,
       tools: toolsNamespace,
       load: loadFn,
       store: storeFn,
@@ -316,10 +288,11 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
       functions: "drop",
       promises: "await",
     },
+    reuse: false,
   })
 
   const rawResult = yield* runtime.execute(input.code, {
-    bindings: toPsychoscriptBindings(input.bindings),
+    bindings: withoutBuiltinNames(input.bindings ?? {}),
   })
 
   const logs = rawResult.logs ?? []

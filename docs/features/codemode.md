@@ -8,9 +8,11 @@ and when it counts as working.
 ## CM1. Hard-confined `psychoscript/effect` bytecode VM
 
 Scripts execute inside `psychoscript/effect`'s confined bytecode interpreter with zero network (`fetch`), filesystem,
-timers, `process`/`env`, or dynamic code evaluation (`eval`/`Function` are rejected). Wall-clock `timeoutMs` (default
-30,000 ms) terminates infinite loops (`while (true) {}`) with `outcome: "failed", error.kind: "timeout"`. `console.log`/`warn`/
-`error`/`info`/`debug` output is captured into `logs` whole; logs over 2,000 lines or 50 KiB are shown in part with a marker and kept whole in a file (the tool output spill), never cut silently.
+timers, `process`/`env`, or dynamic code evaluation (`eval`/`Function` are rejected). A built-in that a new
+`psychoscript` brings stays off: `AbortSignal` (its `timeout` is a timer), `AbortController`, `DOMException`, `DataView`
+and the typed arrays other than `Uint8Array` are `undefined`. No script starts from built-ins another one used, and a
+binding named like a built-in is ignored. Wall-clock `timeoutMs` (default 30,000 ms) terminates infinite loops
+(`while (true) {}`) with `outcome: "failed", error.kind: "timeout"`. `console.log`/`warn`/`error`/`info`/`debug` output is captured into `logs` whole; logs over 2,000 lines or 50 KiB are shown in part with a marker and kept whole in a file (the tool output spill), never cut silently.
 
 ## CM2. Lazy `Host.namespace` tool dispatch and runtime policy guard
 

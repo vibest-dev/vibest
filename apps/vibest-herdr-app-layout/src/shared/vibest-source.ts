@@ -142,9 +142,6 @@ export const updateIssue = async (
   await call("issue.update", { params: { issueId }, projectId, environmentId, payload })
 }
 
-export const sessionResult = async ({ sessionId, environmentId }: SessionRef) =>
-  call("session.get", { params: { sessionId }, environmentId })
-
 export const linkedSession = async ({ sessionId, environmentId }: SessionRef) =>
   (await call("session.get", { params: { sessionId }, environmentId }))?.session
 

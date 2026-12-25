@@ -5,7 +5,7 @@
 //! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, or
 //! a project's conversation and its panel.
 
-use rune::{Cx, Drag, El, Phase, PointerButton, PointerEvent, SystemMaterial, Tx, col, el, row};
+use rune::{Cx, Drag, El, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
@@ -99,7 +99,10 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
         (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(conversation(cx, bar())),
         _ => main.child(conversation(cx, first)),
     };
-    let page = row().key("page").w_full().grow(1.0).shrink().min_h(0.0).child(main);
+    let page = row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
+    // Another page or project is there at once.
+    let page = page.key(format!("page-{:?}", store.page()));
+    let page = page.mount_whole().transition(Transition::none());
     if store.project().is_none() || is_full {
         return page;
     }

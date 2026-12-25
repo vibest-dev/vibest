@@ -2,6 +2,14 @@ import { assert, describe, it } from "@effect/vitest"
 import { CodeModeRuntime, type ToolDefinition } from "@vibest/codemode/service"
 import { CodeMode } from "@vibest/schema/codemode"
 import { Deferred, Duration, Effect, Fiber, Option, Predicate, Ref, Result, Schema } from "effect"
+import { globalNames } from "psychoscript/effect"
+
+const OFFERED_GLOBALS = `
+  AggregateError Array ArrayBuffer BigInt Boolean Buffer Date Error EvalError Function Headers Infinity Iterator JSON Map
+  Math NaN Number Object Promise RangeError ReferenceError RegExp Set String Symbol SyntaxError TextDecoder TextEncoder
+  TypeError URIError URL URLSearchParams Uint8Array WeakMap WeakSet atob btoa console crypto decodeURI
+  decodeURIComponent encodeURI encodeURIComponent isFinite isNaN parseFloat parseInt require structuredClone
+`
 
 describe("@vibest/codemode psychoscript sandbox", () => {
   it.effect("executes async scripts, captures console logs, and binds input", () =>
@@ -64,6 +72,29 @@ describe("@vibest/codemode psychoscript sandbox", () => {
     }),
   )
 
+  it.effect("offers a script only the built-ins listed here, whatever the interpreter brings", () =>
+    Effect.gen(function* () {
+      const runtime = yield* CodeModeRuntime.make()
+      const offered = [...globalNames].map((name) => `typeof ${name} === "undefined" ? [] : ["${name}"]`)
+      const result = yield* runtime.execute({ code: `return [${offered.join(", ")}].flat().sort()` })
+
+      assert.deepStrictEqual(
+        result.outcome === "succeeded" ? result.value : result.error,
+        OFFERED_GLOBALS.trim().split(/\s+/),
+      )
+    }),
+  )
+
+  it.effect("gives every script built-ins of its own", () =>
+    Effect.gen(function* () {
+      const runtime = yield* CodeModeRuntime.make()
+      yield* runtime.execute({ code: "Math.left = 1" })
+      const result = yield* runtime.execute({ code: "return typeof Math.left" })
+
+      assert.strictEqual(result.outcome === "succeeded" ? result.value : result.error, "undefined")
+    }),
+  )
+
   it.effect("terminates infinite CPU loops deterministically via timeoutMs", () =>
     Effect.gen(function* () {
       const runtime = yield* CodeModeRuntime.make()
@@ -117,7 +148,7 @@ describe("@vibest/codemode psychoscript sandbox", () => {
 
       if (failResult.outcome === "failed") {
         assert.strictEqual(failResult.error.kind, "script_error")
-        assert.include(failResult.error.message, "boom")
+        assert.strictEqual(failResult.error.message, "Error: boom\n    at <program>:3:17")
         assert.isFalse("storeWrites" in failResult)
       }
     }),
