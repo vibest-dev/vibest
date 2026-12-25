@@ -25,7 +25,7 @@ fn rest_after(took: Duration) -> Duration {
     }
 }
 
-/// True for a disk change or an unwatched folder, false for a periodic Git refresh alone.
+/// True only for a disk change. The timer asks for another listing, not another search.
 pub async fn due(watch: Option<&Watch>, took: Duration) -> bool {
     tokio::time::sleep(rest_after(took)).await;
     let changed = async {
@@ -36,7 +36,7 @@ pub async fn due(watch: Option<&Watch>, took: Duration) -> bool {
     };
     tokio::select! {
         () = changed => true,
-        () = tokio::time::sleep(EVERY - SETTLE) => watch.is_none(),
+        () = tokio::time::sleep(EVERY - SETTLE) => false,
     }
 }
 

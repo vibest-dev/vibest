@@ -29,8 +29,8 @@ pub const STORIES: &[Story] = &[("files-contents", |app| {
 pub const LIST: &str = "files-lines";
 
 pub fn hits(page: &FilesPage) -> &[Hit] {
-    match &page.search {
-        Some(Search::Done(Ok(found))) => &found.hits,
+    match page.search.as_ref().and_then(Search::result) {
+        Some(Ok(found)) => &found.hits,
         _ => &[],
     }
 }
@@ -50,10 +50,10 @@ pub fn key(at: usize) -> String {
 }
 
 pub fn view(page: &FilesPage, chosen: usize, k: &Kit, p: &Palette) -> El {
-    match &page.search {
-        Some(Search::Done(Err(why))) => note(why, p),
-        Some(Search::Done(Ok(found))) => list(found, chosen, k, p),
-        _ => note("Searching files…", p),
+    match page.search.as_ref().and_then(Search::result) {
+        Some(Err(why)) => note(why, p),
+        Some(Ok(found)) => list(found, chosen, k, p),
+        None => note("Searching files…", p),
     }
 }
 

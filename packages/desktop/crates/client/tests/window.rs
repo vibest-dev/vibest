@@ -370,13 +370,86 @@ async fn a_remote_search_failure_is_not_an_empty_result() {
         cwd: Some("/work".into()),
         ..TreeRoot::default()
     };
-    let mut empty = Search::start(&store, &root, "absent");
-    let mut failed = Search::start(&store, &root, "broken");
+    let mut empty = Search::start(&store, &root, "absent", None);
+    let mut failed = Search::start(&store, &root, "broken", None);
     until(&woken, || empty.has_news() && failed.has_news()).await;
     empty.poll();
     failed.poll();
     assert!(matches!(empty, Search::Done(Ok(found)) if found.hits.is_empty()));
     assert!(matches!(failed, Search::Done(Err(_))));
+}
+
+#[tokio::test]
+async fn only_a_changed_remote_listing_refreshes_hits_and_keeps_them_until_replaced() {
+    use vibest_client::content_search::Search;
+    use vibest_client::files_page::FilesPage;
+    use vibest_state::panel_tabs::FileProject;
+
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let listings = Arc::new(AtomicUsize::new(0));
+    let reads = listings.clone();
+    let searches = AtomicUsize::new(0);
+    let exec = Exec::fake(move |command| {
+        let stdout = if command.argv.last().is_some_and(|arg| arg == "/work/") {
+            match reads.fetch_add(1, Ordering::Relaxed) {
+                0 | 1 => "f\0notes.md\0".to_string(),
+                _ => "f\0notes.md\0f\0preferences.md\0".to_string(),
+            }
+        } else if command.argv.iter().any(|arg| arg == "search") {
+            let line = searches.fetch_add(1, Ordering::Relaxed) + 1;
+            format!("notes.md\0{line}\0word\n")
+        } else {
+            String::new()
+        };
+        Output {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("h/cards".into()));
+    store.open_file(
+        PanelFile {
+            on: Some("mini".into()),
+            path: "/work/notes.md".into(),
+            project: Some(FileProject {
+                directory: "/work".into(),
+                label: "work".into(),
+            }),
+            ..PanelFile::default()
+        },
+        None,
+    );
+    let mut page = FilesPage::default();
+    page.poll(&store);
+    page.search_contents(&store, "word".into());
+    let line = |page: &FilesPage| {
+        let found = page.search.as_ref()?.result()?.as_ref().ok()?;
+        Some(found.hits.first()?.line)
+    };
+    until(&woken, || {
+        page.poll(&store);
+        line(&page) == Some(1)
+    })
+    .await;
+    for read in [2, 3] {
+        page.change_folder(Folder::refresh);
+        until(&woken, || {
+            page.poll(&store);
+            listings.load(Ordering::Relaxed) >= read
+        })
+        .await;
+        assert_eq!(line(&page), Some(1));
+        assert_eq!(matches!(page.search, Some(Search::Done(_))), read == 2);
+    }
+    until(&woken, || {
+        page.poll(&store);
+        line(&page) == Some(2)
+    })
+    .await;
+    page.search_contents(&store, "different".into());
+    assert_eq!(line(&page), None);
 }
 
 #[tokio::test]

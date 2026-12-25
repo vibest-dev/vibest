@@ -75,6 +75,7 @@ pub struct Folder {
     files: Option<RepoFiles>,
     /// A search is on: the names are read with the folder.
     searched: bool,
+    /// A disk event or a change to a known listing or its Git marks in this poll.
     pub(crate) changed: bool,
     /// Why the folder cannot be shown.
     problem: Option<String>,
@@ -145,6 +146,7 @@ impl Folder {
             return false;
         };
         self.reading = None;
+        self.changed |= self.marks != marks;
         self.marks = marks;
         if self.searched && files.is_some() {
             self.files = files;
@@ -266,12 +268,13 @@ impl Folder {
         }
         match listed {
             Ok(entries) => {
+                self.changed |= self.entries.get(&folder).is_some_and(|before| *before != entries);
                 self.entries.insert(folder, entries);
             }
             // It is gone since the folder above it was listed.
             Err(_) => {
                 self.open.remove(&folder);
-                self.entries.remove(&folder);
+                self.changed |= self.entries.remove(&folder).is_some();
             }
         }
     }
