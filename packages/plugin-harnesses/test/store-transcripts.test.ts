@@ -401,6 +401,24 @@ describe("conversations read from a harness's database", () => {
         yield* manifest(1, 13)
         assert.deepStrictEqual(yield* read(0), messages)
 
+        const pending = { type: "tool-call", toolCallId: "t8", toolName: "Write", args: { path } }
+        yield* blob(
+          24,
+          encoded([
+            [4, JSON.stringify({ role: "assistant", content: [pending] })],
+            [8, blobId(10)],
+            [8, blobId(11)],
+            [8, blobId(12)],
+          ]),
+        )
+        yield* manifest(1, 24)
+        const running = yield* read(0)
+        assert.deepStrictEqual(running.slice(0, -1), messages.slice(0, -1))
+        assert.deepStrictEqual(conversation(running).at(-1), [
+          "assistant",
+          [...conversation(messages).at(-1)![1]!, `tool:Edit:input-available::${path}`],
+        ])
+
         yield* manifest(9, 13)
         assert.deepStrictEqual(conversation(yield* read(0)), [
           ["assistant", ["notice:unsupported:vibest cannot read this grok conversation"]],
