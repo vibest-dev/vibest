@@ -35,6 +35,7 @@ import {
   RowIcon,
   Screen,
   Section,
+  StaleBanner,
   tap,
 } from "../ui.tsx"
 import { ADD_PROJECT } from "./projects.tsx"
@@ -48,6 +49,11 @@ interface Place {
 
 const isAt = ({ member }: ProjectPlace, place: Place | null | undefined): boolean =>
   member.environmentId === place?.environmentId && member.project.project.projectId === place.projectId
+
+const placeOf = ({ member }: ProjectPlace): Place => ({
+  environmentId: member.environmentId,
+  projectId: member.project.project.projectId,
+})
 
 type Open = "project" | "role" | "files" | null
 
@@ -72,12 +78,13 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const started = useRef<string | null>(null)
   const close = () => setOpen(null)
 
-  const places = groups
-    .flatMap((group) => group.members.map((member) => ({ group, member })))
-    .filter(({ member }) => !isDisconnected(state, member.environmentId))
+  const known = groups.flatMap((group) => group.members.map((member) => ({ group, member })))
+  const places = known.filter(({ member }) => !isDisconnected(state, member.environmentId))
 
   const place =
-    places.find((each) => isAt(each, picked)) ?? places.find((each) => isAt(each, preferences.place)) ?? places[0]
+    known.find((each) => isAt(each, picked)) ?? places.find((each) => isAt(each, preferences.place)) ?? places[0]
+
+  if (picked === null && place !== undefined) setPicked(placeOf(place))
 
   const environmentId = place?.member.environmentId ?? ""
   const view = harnessView(state, state.harnesses, environmentId)
@@ -132,7 +139,9 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const { projectId } = place.member.project.project
   const computer = environmentPlace(state, environmentId).label
   const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the computer"
-  const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null
+
+  const ready =
+    harness !== null && (prompt !== "" || files.length > 0) && large === null && !isDisconnected(state, environmentId)
 
   return (
     <>
@@ -163,6 +172,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
         }
         form
       >
+        <StaleBanner environmentId={environmentId} />
         <Section>
           <Field
             autoFocus
@@ -240,7 +250,8 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
                   leading={<ProjectMark name={each.group.label} />}
                   onPress={() => {
                     tap()
-                    setPicked({ environmentId: where, projectId: project.project.projectId })
+                    started.current = null
+                    setPicked(placeOf(each))
                     close()
                   }}
                   subtitle={each.member.label ?? project.project.directory}
