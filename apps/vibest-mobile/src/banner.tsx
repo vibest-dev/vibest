@@ -24,7 +24,12 @@ interface Before {
 const hrefOf = ({ session: { session } }: AgentLine): string =>
   agentHref(session.environmentId, session.projectId, session.sessionId)
 
-const useNewcomer = (): AgentLine | null => {
+interface Newcomer {
+  readonly begun: AgentLine | null
+  readonly line: AgentLine | null
+}
+
+const useNewcomer = (): Newcomer => {
   const {
     state: { environments },
     home: { needsYou },
@@ -32,7 +37,7 @@ const useNewcomer = (): AgentLine | null => {
 
   const path = usePathname()
   const before = useRef<Before | null>(null)
-  const [newcomer, setNewcomer] = useState<AgentLine | null>(null)
+  const [begun, setBegun] = useState<AgentLine | null>(null)
 
   useEffect(() => {
     const known = before.current
@@ -51,10 +56,12 @@ const useNewcomer = (): AgentLine | null => {
         hrefOf(line) !== path,
     )
 
-    if (next !== undefined) setNewcomer(next)
+    if (next !== undefined) setBegun(next)
   }, [needsYou, path, environments])
 
-  return newcomer
+  const line = needsYou.find(({ session }) => session.session.sessionId === begun?.session.session.sessionId) ?? begun
+
+  return { begun, line }
 }
 
 function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
@@ -106,12 +113,12 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
 }
 
 export function Banner() {
-  const newcomer = useNewcomer()
+  const { begun, line } = useNewcomer()
   const [closed, setClosed] = useState<AgentLine | null>(null)
-  const close = useCallback(() => setClosed(newcomer), [newcomer])
+  const close = useCallback(() => setClosed(begun), [begun])
 
-  return newcomer === null || newcomer === closed ? null : (
-    <Shown key={sessionKey(newcomer.session.session)} line={newcomer} onDone={close} />
+  return line === null || begun === closed ? null : (
+    <Shown key={sessionKey(line.session.session)} line={line} onDone={close} />
   )
 }
 
