@@ -80,7 +80,7 @@ fn body_of(part: &Value) -> Body {
     }
     let output = match &part["errorText"] {
         Value::Null => words_of(&part["output"]),
-        why => words_of(why),
+        why => without_code(&words_of(why), &part["callProviderMetadata"]["vibest"]["exitCode"]).into(),
     };
     if part["callProviderMetadata"]["vibest"]["kind"] == "edit"
         && let Some(diff) = patch(&output)
@@ -93,6 +93,12 @@ fn body_of(part: &Value) -> Body {
         log: AnsiLog::parse(output),
         earlier,
     }
+}
+
+/// What a failed command said, without the exit code before it: the line of the step says that.
+fn without_code<'a>(why: &'a str, exit_code: &Value) -> &'a str {
+    let said = why.strip_prefix(&format!("Exit code {exit_code}"));
+    said.map_or(why, |said| said.trim_start_matches('\n'))
 }
 
 /// A text as it is, and anything else as its JSON.
@@ -367,6 +373,13 @@ mod tests {
     fn a_long_output_shows_its_end() {
         assert_eq!(last_lines("a\nb\nc\nd\n", 2), ("c\nd", 2));
         assert_eq!(last_lines("a\nb", 2), ("a\nb", 0));
+    }
+
+    #[test]
+    fn a_failed_command_does_not_say_its_exit_code_again() {
+        assert_eq!(without_code("Exit code 2\n1 failed", &json!(2)), "1 failed");
+        assert_eq!(without_code("Exit code 2", &json!(2)), "");
+        assert_eq!(without_code("No such tool", &Value::Null), "No such tool");
     }
 
     #[test]
