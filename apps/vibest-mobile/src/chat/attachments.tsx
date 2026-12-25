@@ -80,7 +80,14 @@ export function AttachSheet({
     if (choose !== null)
       void choose()
         .then(onChosen)
-        .catch((error: Error) => onFailed(`Couldn't add this: ${error.message}`))
+        .catch((error: Error) => {
+          console.warn(error)
+          onFailed(
+            choose === takePhoto
+              ? "Couldn't take a photo. Allow the camera for Vibest in the settings of the phone."
+              : "Couldn't add this.",
+          )
+        })
   }
 
   return (

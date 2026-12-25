@@ -590,7 +590,7 @@ export const tellStories = (
     id: "unsupported",
     role: "assistant",
     metadata: { harness: "codex" },
-    parts: [Transcript.notice("unsupported", "vibest cannot read the conversations of codex")],
+    parts: [Transcript.notice("unsupported", "Vibest cannot read the conversations of codex")],
   })
 
   const markdown = storyOf(

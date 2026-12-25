@@ -108,6 +108,17 @@ describe("the lines of a turn", () => {
     ])
   })
 
+  it("says once that a turn was stopped after some steps", () => {
+    const stopped = turnRows(turn([tool("s1", "command", "sleep 120")], fact(8000, { outcome: "interrupted" })), NONE)
+
+    expect(stopped.map(({ line }) => line)).toMatchObject([
+      { type: "item" },
+      { type: "worked", title: "Stopped after 8s · 1 step" },
+      { type: "item" },
+      { type: "ended", took: null },
+    ])
+  })
+
   it("says why a turn failed and after how long", () => {
     const rows = turnRows(turn([], fact(65_000, { outcome: "failed", failure: "Limit reached" })), NONE)
 

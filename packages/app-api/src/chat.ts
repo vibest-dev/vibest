@@ -200,10 +200,10 @@ export const useChat = ({
         rests: !conversation.busy,
       }),
     onSuccess: (_, __, id) => conversation.sent(id),
-    onError: (error, message, id) => {
+    onError: (_error, message, id) => {
       if (id !== undefined) conversation.unsent(id)
       putBack(message)
-      setProblem(`Couldn't send the message: ${error.message}`)
+      setProblem("Couldn't send. Your text is still here.")
     },
   })
 
@@ -217,7 +217,7 @@ export const useChat = ({
       if (now) send.mutate({ ...taken, delivery: "steer" })
       else putBack(taken)
     },
-    onError: (error) => setProblem(`Couldn't take the message back: ${error.message}`),
+    onError: () => setProblem("Couldn't take the message back."),
     onSettled: conversation.readNewer,
   })
 
@@ -225,9 +225,9 @@ export const useChat = ({
     mutationFn: ({ control }: { readonly control: Chat.Control; readonly text: string }) =>
       api.control({ sessionId, environmentId, control }),
     onSuccess: ({ controlId }, asked) => setTyped((before) => [...before, { controlId, text: asked.text }]),
-    onError: (error, asked) => {
+    onError: (_error, asked) => {
       putBack({ text: asked.text, files: [] })
-      setProblem(`Couldn't change the agent: ${error.message}`)
+      setProblem("Couldn't change the agent.")
     },
   })
 
