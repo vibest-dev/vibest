@@ -67,7 +67,7 @@ const LAST_SEEN_AGO = 3 * 60 * 60_000
 const firstWords = (task: string): string => {
   const [line = ""] = task.split("\n")
 
-  return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line
+  return line.length > 40 ? line.slice(0, 41).replace(/\s+\S*$/, "") : line
 }
 
 export const makeDemo = () => {
