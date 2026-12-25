@@ -13,7 +13,7 @@ export const useEnded = (groups: readonly ProjectGroup[]) => {
   const { state } = useHome()
   const computers = new Set(groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)))
 
-  const { loading, sessions } = useQueries({
+  const { loading, missing, sessions } = useQueries({
     queries: [...computers].map((environmentId) => ({
       queryKey: endedKey(environmentId),
       queryFn: () => api.ended(environmentId),
@@ -21,6 +21,7 @@ export const useEnded = (groups: readonly ProjectGroup[]) => {
     })),
     combine: (results) => ({
       loading: results.some((each) => each.isLoading),
+      missing: results.some((each) => each.data === undefined),
       sessions: results.flatMap((each) => each.data ?? []),
     }),
   })
@@ -39,5 +40,5 @@ export const useEnded = (groups: readonly ProjectGroup[]) => {
     })
     .sort(recent)
 
-  return { loading, lines }
+  return { loading, missing, lines }
 }

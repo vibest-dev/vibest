@@ -31,13 +31,15 @@ import { IOS } from "../platform.ts"
 import { Sheet } from "../sheet.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
 import { useToast } from "../toast.tsx"
-import { Button, EmptyState, IconButton, Loading, press, Screen, Txt } from "../ui.tsx"
+import { Button, EmptyState, IconButton, Loading, press, Screen, Txt, useAfter } from "../ui.tsx"
 
 const BOTTOM_GAP = 10
 
 const FIRST_HEIGHT = 130
 
 const UNDER_FIELD = 24
+
+const SLIDES_IN = 1000
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
@@ -121,7 +123,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   if (!above && leftAt !== newest) setLeftAt(newest)
 
-  useMarkSeen(session, watched)
+  useMarkSeen(session, useAfter(SLIDES_IN) && watched)
   useStatusSaid(agent)
 
   useEffect(() => {
