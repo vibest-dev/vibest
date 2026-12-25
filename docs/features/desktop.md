@@ -61,7 +61,15 @@ terminal over the page. From there it is stopped, or kept as a tab or beside the
 ## Conversation
 
 The switch in the line over an agent's pane shows its conversation instead of its terminal, for every harness; the pane
-keeps to it after a restart. The field below takes words, and files and pictures from its button, a drop anywhere on the
+keeps to it after a restart. A turn that is done folds to one line, "Worked for 2m · 6 steps", above its answer; a click
+opens the steps, and a step opens to its output or its changed lines. The last pictures of a turn stay with the answer,
+those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears while Claude
+Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
+
+What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. A
+question that only its terminal can take says "Grok waits for you in its terminal".
+
+The field takes words, and files and pictures from its button, a drop anywhere on the
 conversation or a paste, 25 MB for one message. A message the agent has not taken yet stands over the field: it is sent
 now, in the middle of the turn, or taken back into the field with its files, as is one that was not delivered. A menu in
 the field changes the model and the effort, and says when the harness keeps that for later sessions. The ring under it
