@@ -415,10 +415,6 @@ fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
             id,
             text: notice.data.text.clone(),
         },
-        Part::File(file) => Item::Note {
-            id,
-            text: file.filename.clone().unwrap_or_else(|| "File".into()),
-        },
         Part::DynamicTool(step) => step!(
             step,
             is_own,
