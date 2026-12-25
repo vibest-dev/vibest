@@ -104,8 +104,8 @@ struct Window {
 
 impl Window {
     /// A window whose terminal is attached and has the keyboard.
-    fn open(settings: Settings) -> Self {
-        let program = program("window", &settings);
+    fn open(name: &str, settings: Settings) -> Self {
+        let program = program(name, &settings);
         let mut runtime = runtime(settings);
         open(&mut runtime.state, "t7", program.terminal);
         runtime.frame(0.0);
@@ -171,10 +171,13 @@ impl Window {
 
 #[test]
 fn what_a_person_types_and_composes_reaches_the_program() {
-    let mut window = Window::open(Settings {
-        option_as_alt: OptionAsAlt::None,
-        ..Settings::default()
-    });
+    let mut window = Window::open(
+        "composed",
+        Settings {
+            option_as_alt: OptionAsAlt::None,
+            ..Settings::default()
+        },
+    );
     window.press(Key::Text("a".into()), Mods::NONE, PhysicalKeyCode::KeyA, Some('a'));
     assert_eq!(window.typed(), "a");
     // On a German keyboard.
@@ -216,7 +219,7 @@ fn what_a_person_types_and_composes_reaches_the_program() {
 
 #[test]
 fn output_waits_for_the_picture_all_terminals_share_and_what_a_person_types_does_not() {
-    let mut window = Window::open(Settings::default());
+    let mut window = Window::open("output", Settings::default());
     window.clock += 1.0;
     window.frame();
     assert!(!window.shows_at_once(b"output"));
