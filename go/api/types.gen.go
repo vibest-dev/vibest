@@ -390,7 +390,7 @@ var RouteWorktreeList = Route[WorktreeListResponse]{EndpointWorktreeList}
 
 func (r Route[T]) Decode(data []byte) error {
 	var decoded T
-	return json.Unmarshal(data, &decoded)
+	return Decode(data, &decoded)
 }
 
 func DecodeAnswer(id string, data []byte) (bool, error) {
@@ -626,10 +626,6 @@ func (v AgentNotFoundEncodedKnownItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AgentNotFoundEncodedKnownItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AgentNotFoundEncoded struct {
 	Tag      string                          `json:"_tag"`
 	Message  *string                         `json:"message,omitzero"`
@@ -644,10 +640,6 @@ func (v AgentNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AgentNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AgentOutdated struct {
 	SessionId   string  `json:"sessionId"`
 	Agent       string  `json:"agent"`
@@ -659,10 +651,6 @@ type AgentOutdated struct {
 
 func (v AgentOutdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AgentOutdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AgentPageDataItem struct {
@@ -680,10 +668,6 @@ func (v AgentPageDataItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AgentPageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AgentPageInvalidItem struct {
 	AgentId *string `json:"agentId,omitzero"`
 	Source  string  `json:"source"`
@@ -693,10 +677,6 @@ type AgentPageInvalidItem struct {
 
 func (v AgentPageInvalidItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AgentPageInvalidItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AgentPage struct {
@@ -709,10 +689,6 @@ func (v AgentPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AgentPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AgentRestartInput struct {
 	SessionIds []string `json:"sessionIds"`
 	AfterPid   *Float   `json:"afterPid,omitzero"`
@@ -720,10 +696,6 @@ type AgentRestartInput struct {
 
 func (v AgentRestartInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AgentRestartInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AmbiguousAttentionEncoded struct {
@@ -739,10 +711,6 @@ func (v AmbiguousAttentionEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AmbiguousAttentionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AmbiguousIssueEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -756,10 +724,6 @@ func (v AmbiguousIssueEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AmbiguousIssueEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AmbiguousSessionEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -771,10 +735,6 @@ type AmbiguousSessionEncoded struct {
 
 func (v AmbiguousSessionEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AmbiguousSessionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AttentionId = string
@@ -795,10 +755,6 @@ func (v AttentionInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AttentionInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AttentionNotFoundEncoded struct {
 	Tag         string         `json:"_tag"`
 	Message     *string        `json:"message,omitzero"`
@@ -811,10 +767,6 @@ func (v AttentionNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AttentionNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AttentionOpenInput struct {
 	Summary string       `json:"summary"`
 	IssueId *string      `json:"issueId,omitzero"`
@@ -825,10 +777,6 @@ func (v AttentionOpenInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AttentionOpenInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AttentionPage struct {
 	Data   []AttentionInfo `json:"data"`
 	Cursor PageCursor      `json:"cursor"`
@@ -836,10 +784,6 @@ type AttentionPage struct {
 
 func (v AttentionPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AttentionPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AttentionResolveInput struct {
@@ -852,10 +796,6 @@ func (v AttentionResolveInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AttentionResolveInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AttentionResolvePage struct {
 	Data   []AttentionInfo `json:"data"`
 	Cursor PageCursor      `json:"cursor"`
@@ -863,10 +803,6 @@ type AttentionResolvePage struct {
 
 func (v AttentionResolvePage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AttentionResolvePage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AttentionUi struct {
@@ -878,10 +814,6 @@ func (v AttentionUi) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AttentionUi) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AttentionUiMessages struct {
 	Type     string            `json:"type"`
 	Messages []json.RawMessage `json:"messages"`
@@ -889,10 +821,6 @@ type AttentionUiMessages struct {
 
 func (v AttentionUiMessages) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AttentionUiMessages) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationActionPromptVariant struct {
@@ -903,10 +831,6 @@ func (v AutomationActionPromptVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationActionPromptVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationActionCodeVariant struct {
 	CodeFile CodeFile        `json:"codeFile"`
 	CodeArgs json.RawMessage `json:"codeArgs,omitzero"`
@@ -914,10 +838,6 @@ type AutomationActionCodeVariant struct {
 
 func (v AutomationActionCodeVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationActionCodeVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationAction struct {
@@ -935,12 +855,12 @@ func (v AutomationAction) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("AutomationAction")
 }
 
-func (v AutomationAction) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationAction", tag: "type", variants: []string{"prompt", "code"}}
+func (v AutomationAction) union() union {
+	return union{tag: "type", variants: []string{"prompt", "code"}}
 }
 
 func (v *AutomationAction) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationActionCode struct {
@@ -953,10 +873,6 @@ func (v AutomationActionCode) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationActionCode) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationActionPrompt struct {
 	Type   string `json:"type"`
 	Prompt string `json:"prompt"`
@@ -964,10 +880,6 @@ type AutomationActionPrompt struct {
 
 func (v AutomationActionPrompt) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationActionPrompt) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationActorSession struct {
@@ -981,10 +893,6 @@ func (v AutomationActorSession) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationActorUser struct {
 	Harness          *string `json:"harness,omitzero"`
 	HarnessSessionId *string `json:"harnessSessionId,omitzero"`
@@ -994,10 +902,6 @@ type AutomationActorUser struct {
 
 func (v AutomationActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationActor struct {
@@ -1015,12 +919,12 @@ func (v AutomationActor) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("AutomationActor")
 }
 
-func (v AutomationActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationActor", tag: "type", variants: []string{"session", "user"}}
+func (v AutomationActor) union() union {
+	return union{tag: "type", variants: []string{"session", "user"}}
 }
 
 func (v *AutomationActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationCreateInput struct {
@@ -1035,10 +939,6 @@ func (v AutomationCreateInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationCreateInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationDuration = string
 
 type AutomationEventPosition struct {
@@ -1048,10 +948,6 @@ type AutomationEventPosition struct {
 
 func (v AutomationEventPosition) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationEventPosition) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationId = string
@@ -1085,10 +981,6 @@ func (v AutomationInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationNotFoundEncoded struct {
 	Tag          string         `json:"_tag"`
 	Message      string         `json:"message"`
@@ -1101,10 +993,6 @@ func (v AutomationNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationOutcome string
 
 const AutomationOutcomeFired AutomationOutcome = "fired"
@@ -1114,12 +1002,12 @@ const AutomationOutcomeDisabled AutomationOutcome = "disabled"
 const AutomationOutcomeFailed AutomationOutcome = "failed"
 const AutomationOutcomeExpired AutomationOutcome = "expired"
 
-func (v AutomationOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationOutcome", variants: []string{"fired", "late", "skipped", "disabled", "failed", "expired"}}
+func (v AutomationOutcome) union() union {
+	return union{variants: []string{"fired", "late", "skipped", "disabled", "failed", "expired"}}
 }
 
 func (v *AutomationOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationPage struct {
@@ -1131,10 +1019,6 @@ func (v AutomationPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationScheduleTriggerAt struct {
 	At       string  `json:"at"`
 	TimeZone *string `json:"timeZone,omitzero"`
@@ -1142,10 +1026,6 @@ type AutomationScheduleTriggerAt struct {
 
 func (v AutomationScheduleTriggerAt) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationScheduleTriggerAt) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationScheduleTriggerEvery struct {
@@ -1157,10 +1037,6 @@ func (v AutomationScheduleTriggerEvery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationScheduleTriggerEvery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationScheduleTriggerCron struct {
 	Cron     string  `json:"cron"`
 	TimeZone *string `json:"timeZone,omitzero"`
@@ -1168,10 +1044,6 @@ type AutomationScheduleTriggerCron struct {
 
 func (v AutomationScheduleTriggerCron) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationScheduleTriggerCron) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationScheduleTrigger struct {
@@ -1192,12 +1064,12 @@ func (v AutomationScheduleTrigger) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("AutomationScheduleTrigger")
 }
 
-func (v AutomationScheduleTrigger) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationScheduleTrigger", tag: "type", variants: []string{"at", "every", "cron"}}
+func (v AutomationScheduleTrigger) union() union {
+	return union{tag: "type", variants: []string{"at", "every", "cron"}}
 }
 
 func (v *AutomationScheduleTrigger) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationStatus string
@@ -1206,12 +1078,12 @@ const AutomationStatusActive AutomationStatus = "active"
 const AutomationStatusPaused AutomationStatus = "paused"
 const AutomationStatusDone AutomationStatus = "done"
 
-func (v AutomationStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationStatus", variants: []string{"active", "paused", "done"}}
+func (v AutomationStatus) union() union {
+	return union{variants: []string{"active", "paused", "done"}}
 }
 
 func (v *AutomationStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationStoredActionPrompt struct {
@@ -1222,10 +1094,6 @@ func (v AutomationStoredActionPrompt) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationStoredActionPrompt) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationStoredActionCodeVariant struct {
 	CodeFile *CodeFile       `json:"codeFile,omitzero"`
 	Code     string          `json:"code"`
@@ -1234,10 +1102,6 @@ type AutomationStoredActionCodeVariant struct {
 
 func (v AutomationStoredActionCodeVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationStoredActionCodeVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationStoredAction struct {
@@ -1255,12 +1119,12 @@ func (v AutomationStoredAction) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("AutomationStoredAction")
 }
 
-func (v AutomationStoredAction) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationStoredAction", tag: "type", variants: []string{"prompt", "code"}}
+func (v AutomationStoredAction) union() union {
+	return union{tag: "type", variants: []string{"prompt", "code"}}
 }
 
 func (v *AutomationStoredAction) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationStoredActionCode struct {
@@ -1274,10 +1138,6 @@ func (v AutomationStoredActionCode) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationStoredActionCode) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTargetSendVariant struct {
 	SessionId string `json:"sessionId"`
 }
@@ -1286,20 +1146,12 @@ func (v AutomationTargetSendVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTargetSendVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTargetRunVariant struct {
 	Agent string `json:"agent"`
 }
 
 func (v AutomationTargetRunVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationTargetRunVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationTarget struct {
@@ -1317,12 +1169,12 @@ func (v AutomationTarget) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("AutomationTarget")
 }
 
-func (v AutomationTarget) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationTarget", tag: "type", variants: []string{"send", "run"}}
+func (v AutomationTarget) union() union {
+	return union{tag: "type", variants: []string{"send", "run"}}
 }
 
 func (v *AutomationTarget) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationTargetRun struct {
@@ -1334,10 +1186,6 @@ func (v AutomationTargetRun) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTargetRun) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTargetSend struct {
 	Type      string `json:"type"`
 	SessionId string `json:"sessionId"`
@@ -1345,10 +1193,6 @@ type AutomationTargetSend struct {
 
 func (v AutomationTargetSend) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationTargetSend) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationTriggerAtVariant struct {
@@ -1360,10 +1204,6 @@ func (v AutomationTriggerAtVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTriggerAtVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTriggerEveryVariant struct {
 	Every    AutomationDuration `json:"every"`
 	TimeZone *string            `json:"timeZone,omitzero"`
@@ -1371,10 +1211,6 @@ type AutomationTriggerEveryVariant struct {
 
 func (v AutomationTriggerEveryVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationTriggerEveryVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationTriggerCronVariant struct {
@@ -1386,10 +1222,6 @@ func (v AutomationTriggerCronVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTriggerCronVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTriggerEventVariant struct {
 	Server string                     `json:"server"`
 	Event  string                     `json:"event"`
@@ -1398,10 +1230,6 @@ type AutomationTriggerEventVariant struct {
 
 func (v AutomationTriggerEventVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationTriggerEventVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationTrigger struct {
@@ -1425,12 +1253,12 @@ func (v AutomationTrigger) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("AutomationTrigger")
 }
 
-func (v AutomationTrigger) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AutomationTrigger", tag: "type", variants: []string{"at", "every", "cron", "event"}}
+func (v AutomationTrigger) union() union {
+	return union{tag: "type", variants: []string{"at", "every", "cron", "event"}}
 }
 
 func (v *AutomationTrigger) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AutomationTriggerAt struct {
@@ -1443,10 +1271,6 @@ func (v AutomationTriggerAt) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTriggerAt) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTriggerCron struct {
 	Type     string  `json:"type"`
 	Cron     string  `json:"cron"`
@@ -1455,10 +1279,6 @@ type AutomationTriggerCron struct {
 
 func (v AutomationTriggerCron) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationTriggerCron) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationTriggerEvent struct {
@@ -1472,10 +1292,6 @@ func (v AutomationTriggerEvent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *AutomationTriggerEvent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AutomationTriggerEvery struct {
 	Type     string             `json:"type"`
 	Every    AutomationDuration `json:"every"`
@@ -1484,10 +1300,6 @@ type AutomationTriggerEvery struct {
 
 func (v AutomationTriggerEvery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationTriggerEvery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationUpdateInput struct {
@@ -1500,10 +1312,6 @@ type AutomationUpdateInput struct {
 
 func (v AutomationUpdateInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationUpdateInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CodeFile = string
@@ -1521,10 +1329,6 @@ func (v CodeFileNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeFileNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CodeModeDeclarationsResult struct {
 	Declarations string   `json:"declarations"`
 	Servers      []string `json:"servers"`
@@ -1534,10 +1338,6 @@ type CodeModeDeclarationsResult struct {
 
 func (v CodeModeDeclarationsResult) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *CodeModeDeclarationsResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CodeModeErrorKind string
@@ -1551,12 +1351,12 @@ const CodeModeErrorKindToolLimit CodeModeErrorKind = "tool_limit"
 const CodeModeErrorKindToolDenied CodeModeErrorKind = "tool_denied"
 const CodeModeErrorKindSandboxError CodeModeErrorKind = "sandbox_error"
 
-func (v CodeModeErrorKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "CodeModeErrorKind", variants: []string{"parse_error", "script_error", "timeout", "memory_limit", "aborted", "tool_limit", "tool_denied", "sandbox_error"}}
+func (v CodeModeErrorKind) union() union {
+	return union{variants: []string{"parse_error", "script_error", "timeout", "memory_limit", "aborted", "tool_limit", "tool_denied", "sandbox_error"}}
 }
 
 func (v *CodeModeErrorKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type CodeModeExecuteBody struct {
@@ -1572,10 +1372,6 @@ func (v CodeModeExecuteBody) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeModeExecuteBody) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CodeModeExecutionError struct {
 	Kind    CodeModeErrorKind `json:"kind"`
 	Name    *string           `json:"name,omitzero"`
@@ -1585,10 +1381,6 @@ type CodeModeExecutionError struct {
 
 func (v CodeModeExecutionError) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *CodeModeExecutionError) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CodeModeExecutionFailure struct {
@@ -1604,10 +1396,6 @@ func (v CodeModeExecutionFailure) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeModeExecutionFailure) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CodeModeExecutionLimits struct {
 	TimeoutMs    *int64 `json:"timeoutMs,omitzero"`
 	MaxToolCalls *int64 `json:"maxToolCalls,omitzero"`
@@ -1615,10 +1403,6 @@ type CodeModeExecutionLimits struct {
 
 func (v CodeModeExecutionLimits) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *CodeModeExecutionLimits) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CodeModeExecutionResultSucceeded struct {
@@ -1634,10 +1418,6 @@ func (v CodeModeExecutionResultSucceeded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeModeExecutionResultSucceeded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CodeModeExecutionResultFailed struct {
 	Error      CodeModeExecutionError   `json:"error"`
 	Logs       []string                 `json:"logs"`
@@ -1648,10 +1428,6 @@ type CodeModeExecutionResultFailed struct {
 
 func (v CodeModeExecutionResultFailed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *CodeModeExecutionResultFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CodeModeExecutionResult struct {
@@ -1669,12 +1445,12 @@ func (v CodeModeExecutionResult) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("CodeModeExecutionResult")
 }
 
-func (v CodeModeExecutionResult) serdeEnum() serdeEnum {
-	return serdeEnum{name: "CodeModeExecutionResult", tag: "outcome", variants: []string{"succeeded", "failed"}}
+func (v CodeModeExecutionResult) union() union {
+	return union{tag: "outcome", variants: []string{"succeeded", "failed"}}
 }
 
 func (v *CodeModeExecutionResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type CodeModeExecutionSuccess struct {
@@ -1691,10 +1467,6 @@ func (v CodeModeExecutionSuccess) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeModeExecutionSuccess) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CodeModeStoreWrites struct {
 	Set    map[string]json.RawMessage `json:"set"`
 	Delete []string                   `json:"delete"`
@@ -1702,10 +1474,6 @@ type CodeModeStoreWrites struct {
 
 func (v CodeModeStoreWrites) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *CodeModeStoreWrites) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CodeModeToolCallRecord struct {
@@ -1720,22 +1488,18 @@ func (v CodeModeToolCallRecord) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CodeModeToolCallRecord) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CodeModeToolCallStatus string
 
 const CodeModeToolCallStatusOk CodeModeToolCallStatus = "ok"
 const CodeModeToolCallStatusError CodeModeToolCallStatus = "error"
 const CodeModeToolCallStatusCancelled CodeModeToolCallStatus = "cancelled"
 
-func (v CodeModeToolCallStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "CodeModeToolCallStatus", variants: []string{"ok", "error", "cancelled"}}
+func (v CodeModeToolCallStatus) union() union {
+	return union{variants: []string{"ok", "error", "cancelled"}}
 }
 
 func (v *CodeModeToolCallStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ConnectionCredentialInfoMethod string
@@ -1744,12 +1508,12 @@ const ConnectionCredentialInfoMethodKey ConnectionCredentialInfoMethod = "key"
 const ConnectionCredentialInfoMethodOauth ConnectionCredentialInfoMethod = "oauth"
 const ConnectionCredentialInfoMethodExternal ConnectionCredentialInfoMethod = "external"
 
-func (v ConnectionCredentialInfoMethod) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ConnectionCredentialInfoMethod", variants: []string{"key", "oauth", "external"}}
+func (v ConnectionCredentialInfoMethod) union() union {
+	return union{variants: []string{"key", "oauth", "external"}}
 }
 
 func (v *ConnectionCredentialInfoMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ConnectionCredentialInfoExperimental struct {
@@ -1758,10 +1522,6 @@ type ConnectionCredentialInfoExperimental struct {
 
 func (v ConnectionCredentialInfoExperimental) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ConnectionCredentialInfoExperimental) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ConnectionCredentialInfo struct {
@@ -1777,10 +1537,6 @@ func (v ConnectionCredentialInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ConnectionCredentialInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ConnectionEnvInfo struct {
 	Type   string            `json:"type"`
 	Name   string            `json:"name"`
@@ -1791,22 +1547,18 @@ func (v ConnectionEnvInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ConnectionEnvInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ConnectionInfoCredentialMethod string
 
 const ConnectionInfoCredentialMethodKey ConnectionInfoCredentialMethod = "key"
 const ConnectionInfoCredentialMethodOauth ConnectionInfoCredentialMethod = "oauth"
 const ConnectionInfoCredentialMethodExternal ConnectionInfoCredentialMethod = "external"
 
-func (v ConnectionInfoCredentialMethod) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ConnectionInfoCredentialMethod", variants: []string{"key", "oauth", "external"}}
+func (v ConnectionInfoCredentialMethod) union() union {
+	return union{variants: []string{"key", "oauth", "external"}}
 }
 
 func (v *ConnectionInfoCredentialMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ConnectionInfoCredentialExperimental struct {
@@ -1815,10 +1567,6 @@ type ConnectionInfoCredentialExperimental struct {
 
 func (v ConnectionInfoCredentialExperimental) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ConnectionInfoCredentialExperimental) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ConnectionInfoCredential struct {
@@ -1833,10 +1581,6 @@ func (v ConnectionInfoCredential) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ConnectionInfoCredential) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ConnectionInfoEnv struct {
 	Name   string            `json:"name"`
 	Status *ConnectionStatus `json:"status,omitzero"`
@@ -1844,10 +1588,6 @@ type ConnectionInfoEnv struct {
 
 func (v ConnectionInfoEnv) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ConnectionInfoEnv) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ConnectionInfo struct {
@@ -1865,12 +1605,12 @@ func (v ConnectionInfo) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("ConnectionInfo")
 }
 
-func (v ConnectionInfo) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ConnectionInfo", tag: "type", variants: []string{"credential", "env"}}
+func (v ConnectionInfo) union() union {
+	return union{tag: "type", variants: []string{"credential", "env"}}
 }
 
 func (v *ConnectionInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ConnectionStatus struct {
@@ -1883,10 +1623,6 @@ func (v ConnectionStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ConnectionStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ControlNotOfferedEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   *string        `json:"message,omitzero"`
@@ -1897,10 +1633,6 @@ type ControlNotOfferedEncoded struct {
 
 func (v ControlNotOfferedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ControlNotOfferedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type CredentialID = string
@@ -1916,10 +1648,6 @@ func (v CredentialSummary) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *CredentialSummary) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type CredentialPage struct {
 	Data   []CredentialSummary `json:"data"`
 	Cursor PageCursor          `json:"cursor"`
@@ -1927,10 +1655,6 @@ type CredentialPage struct {
 
 func (v CredentialPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *CredentialPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type DebugHeapDump struct {
@@ -1941,20 +1665,12 @@ func (v DebugHeapDump) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *DebugHeapDump) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type DebugHeapDumpInput struct {
 	Path *string `json:"path,omitzero"`
 }
 
 func (v DebugHeapDumpInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *DebugHeapDumpInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EndpointNotFoundEncoded struct {
@@ -1970,10 +1686,6 @@ func (v EndpointNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EndpointNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryAttachInput struct {
 	CallerEnv      map[string]string    `json:"callerEnv"`
 	Runtime        *string              `json:"runtime,omitzero"`
@@ -1987,10 +1699,6 @@ func (v EntryAttachInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryAttachInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryAttachedPlaceTerminal struct {
 	Runtime  string            `json:"runtime"`
 	Terminal map[string]string `json:"terminal"`
@@ -2000,20 +1708,12 @@ func (v EntryAttachedPlaceTerminal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryAttachedPlaceTerminal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryAttachedPlaceLaunch struct {
 	Runtime string `json:"runtime"`
 }
 
 func (v EntryAttachedPlaceLaunch) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EntryAttachedPlaceLaunch) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EntryAttachedPlace struct {
@@ -2031,12 +1731,12 @@ func (v EntryAttachedPlace) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("EntryAttachedPlace")
 }
 
-func (v EntryAttachedPlace) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EntryAttachedPlace", tag: "type", variants: []string{"terminal", "launch"}}
+func (v EntryAttachedPlace) union() union {
+	return union{tag: "type", variants: []string{"terminal", "launch"}}
 }
 
 func (v *EntryAttachedPlace) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EntryAttachedRunning struct {
@@ -2051,10 +1751,6 @@ func (v EntryAttachedRunning) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryAttachedRunning) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryAttached struct {
 	ProjectId string                `json:"projectId"`
 	Directory string                `json:"directory"`
@@ -2064,10 +1760,6 @@ type EntryAttached struct {
 
 func (v EntryAttached) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EntryAttached) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EntryClaimInput struct {
@@ -2087,10 +1779,6 @@ func (v EntryClaimInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryClaimInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryClaimedCommand struct {
 	File string            `json:"file"`
 	Args []string          `json:"args"`
@@ -2099,10 +1787,6 @@ type EntryClaimedCommand struct {
 
 func (v EntryClaimedCommand) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EntryClaimedCommand) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EntryClaimed struct {
@@ -2119,22 +1803,18 @@ func (v EntryClaimed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryClaimed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryHarnessSession string
 
 const EntryHarnessSessionContinue EntryHarnessSession = "continue"
 const EntryHarnessSessionNew EntryHarnessSession = "new"
 const EntryHarnessSessionMove EntryHarnessSession = "move"
 
-func (v EntryHarnessSession) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EntryHarnessSession", variants: []string{"continue", "new", "move"}}
+func (v EntryHarnessSession) union() union {
+	return union{variants: []string{"continue", "new", "move"}}
 }
 
 func (v *EntryHarnessSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EntryLaunchInput struct {
@@ -2155,10 +1835,6 @@ func (v EntryLaunchInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryLaunchInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EntryLaunched struct {
 	SessionId      string            `json:"sessionId"`
 	ProjectId      string            `json:"projectId"`
@@ -2173,10 +1849,6 @@ func (v EntryLaunched) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EntryLaunched) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentAddInput struct {
 	Name   string                 `json:"name"`
 	Target EnvironmentDestination `json:"target"`
@@ -2184,10 +1856,6 @@ type EnvironmentAddInput struct {
 
 func (v EnvironmentAddInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentAddInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentAddedNotesItem struct {
@@ -2200,10 +1868,6 @@ func (v EnvironmentAddedNotesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentAddedNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentAdded struct {
 	Environment EnvironmentInfo             `json:"environment"`
 	Notes       []EnvironmentAddedNotesItem `json:"notes"`
@@ -2211,10 +1875,6 @@ type EnvironmentAdded struct {
 
 func (v EnvironmentAdded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentAdded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentAlreadyAddedEncoded struct {
@@ -2230,10 +1890,6 @@ func (v EnvironmentAlreadyAddedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentAlreadyAddedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentDestinationSsh struct {
 	Destination string `json:"destination"`
 }
@@ -2242,20 +1898,12 @@ func (v EnvironmentDestinationSsh) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentDestinationSsh) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentDestinationIroh struct {
 	Code string `json:"code"`
 }
 
 func (v EnvironmentDestinationIroh) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentDestinationIroh) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentDestination struct {
@@ -2273,12 +1921,12 @@ func (v EnvironmentDestination) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("EnvironmentDestination")
 }
 
-func (v EnvironmentDestination) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentDestination", tag: "type", variants: []string{"ssh", "iroh"}}
+func (v EnvironmentDestination) union() union {
+	return union{tag: "type", variants: []string{"ssh", "iroh"}}
 }
 
 func (v *EnvironmentDestination) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentFailedEncoded struct {
@@ -2292,10 +1940,6 @@ func (v EnvironmentFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentGuest struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	Name          string        `json:"name"`
@@ -2305,10 +1949,6 @@ type EnvironmentGuest struct {
 
 func (v EnvironmentGuest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentGuest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentHelloInput struct {
@@ -2321,10 +1961,6 @@ func (v EnvironmentHelloInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentHelloInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentID = string
 
 type EnvironmentIncompatibleEncodedTargetType string
@@ -2332,12 +1968,12 @@ type EnvironmentIncompatibleEncodedTargetType string
 const EnvironmentIncompatibleEncodedTargetTypeSsh EnvironmentIncompatibleEncodedTargetType = "ssh"
 const EnvironmentIncompatibleEncodedTargetTypeIroh EnvironmentIncompatibleEncodedTargetType = "iroh"
 
-func (v EnvironmentIncompatibleEncodedTargetType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentIncompatibleEncodedTargetType", variants: []string{"ssh", "iroh"}}
+func (v EnvironmentIncompatibleEncodedTargetType) union() union {
+	return union{variants: []string{"ssh", "iroh"}}
 }
 
 func (v *EnvironmentIncompatibleEncodedTargetType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentIncompatibleEncoded struct {
@@ -2353,10 +1989,6 @@ func (v EnvironmentIncompatibleEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentIncompatibleEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentInfoStatus string
 
 const EnvironmentInfoStatusConnecting EnvironmentInfoStatus = "connecting"
@@ -2365,12 +1997,12 @@ const EnvironmentInfoStatusNeedsLogin EnvironmentInfoStatus = "needs_login"
 const EnvironmentInfoStatusNeedsUpgrade EnvironmentInfoStatus = "needs_upgrade"
 const EnvironmentInfoStatusUnreachable EnvironmentInfoStatus = "unreachable"
 
-func (v EnvironmentInfoStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentInfoStatus", variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
+func (v EnvironmentInfoStatus) union() union {
+	return union{variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
 }
 
 func (v *EnvironmentInfoStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentInfoKind string
@@ -2383,12 +2015,12 @@ const EnvironmentInfoKindLaptop EnvironmentInfoKind = "laptop"
 const EnvironmentInfoKindMacMini EnvironmentInfoKind = "mac-mini"
 const EnvironmentInfoKindMacStudio EnvironmentInfoKind = "mac-studio"
 
-func (v EnvironmentInfoKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentInfoKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+func (v EnvironmentInfoKind) union() union {
+	return union{variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
 }
 
 func (v *EnvironmentInfoKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentInfoNotesItem struct {
@@ -2400,10 +2032,6 @@ type EnvironmentInfoNotesItem struct {
 
 func (v EnvironmentInfoNotesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentInfoNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentInfo struct {
@@ -2423,10 +2051,6 @@ func (v EnvironmentInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentInviteFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2438,10 +2062,6 @@ func (v EnvironmentInviteFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentInviteFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentInviteTarget struct {
 	Type string `json:"type"`
 	Code string `json:"code"`
@@ -2449,10 +2069,6 @@ type EnvironmentInviteTarget struct {
 
 func (v EnvironmentInviteTarget) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentInviteTarget) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentInvited struct {
@@ -2465,20 +2081,12 @@ func (v EnvironmentInvited) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentInvited) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentIrohTarget struct {
 	Type string `json:"type"`
 }
 
 func (v EnvironmentIrohTarget) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentIrohTarget) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentNotFoundEncoded struct {
@@ -2494,10 +2102,6 @@ func (v EnvironmentNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentPage struct {
 	Data          []EnvironmentInfo  `json:"data"`
 	Cursor        PageCursor         `json:"cursor"`
@@ -2507,10 +2111,6 @@ type EnvironmentPage struct {
 
 func (v EnvironmentPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentRemovedNotesItem struct {
@@ -2523,10 +2123,6 @@ func (v EnvironmentRemovedNotesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentRemovedNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentRemoved struct {
 	EnvironmentID EnvironmentID                 `json:"environmentId"`
 	Name          string                        `json:"name"`
@@ -2535,10 +2131,6 @@ type EnvironmentRemoved struct {
 
 func (v EnvironmentRemoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentReportKind string
@@ -2551,12 +2143,12 @@ const EnvironmentReportKindLaptop EnvironmentReportKind = "laptop"
 const EnvironmentReportKindMacMini EnvironmentReportKind = "mac-mini"
 const EnvironmentReportKindMacStudio EnvironmentReportKind = "mac-studio"
 
-func (v EnvironmentReportKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentReportKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+func (v EnvironmentReportKind) union() union {
+	return union{variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
 }
 
 func (v *EnvironmentReportKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentReport struct {
@@ -2571,10 +2163,6 @@ func (v EnvironmentReport) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentReport) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentRevoked struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	Name          string        `json:"name"`
@@ -2582,10 +2170,6 @@ type EnvironmentRevoked struct {
 
 func (v EnvironmentRevoked) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentRevoked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentShown struct {
@@ -2599,10 +2183,6 @@ func (v EnvironmentShown) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentShown) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentSshTarget struct {
 	Type        string `json:"type"`
 	Destination string `json:"destination"`
@@ -2610,10 +2190,6 @@ type EnvironmentSshTarget struct {
 
 func (v EnvironmentSshTarget) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentSshTarget) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentTargetSsh struct {
@@ -2624,18 +2200,10 @@ func (v EnvironmentTargetSsh) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentTargetSsh) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentTargetIroh struct{}
 
 func (v EnvironmentTargetIroh) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EnvironmentTargetIroh) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EnvironmentTarget struct {
@@ -2653,12 +2221,12 @@ func (v EnvironmentTarget) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("EnvironmentTarget")
 }
 
-func (v EnvironmentTarget) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentTarget", tag: "type", variants: []string{"ssh", "iroh"}}
+func (v EnvironmentTarget) union() union {
+	return union{tag: "type", variants: []string{"ssh", "iroh"}}
 }
 
 func (v *EnvironmentTarget) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentUnavailableEncodedStatus string
@@ -2669,12 +2237,12 @@ const EnvironmentUnavailableEncodedStatusNeedsLogin EnvironmentUnavailableEncode
 const EnvironmentUnavailableEncodedStatusNeedsUpgrade EnvironmentUnavailableEncodedStatus = "needs_upgrade"
 const EnvironmentUnavailableEncodedStatusUnreachable EnvironmentUnavailableEncodedStatus = "unreachable"
 
-func (v EnvironmentUnavailableEncodedStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentUnavailableEncodedStatus", variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
+func (v EnvironmentUnavailableEncodedStatus) union() union {
+	return union{variants: []string{"connecting", "connected", "needs_login", "needs_upgrade", "unreachable"}}
 }
 
 func (v *EnvironmentUnavailableEncodedStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentUnavailableEncodedTargetType string
@@ -2682,12 +2250,12 @@ type EnvironmentUnavailableEncodedTargetType string
 const EnvironmentUnavailableEncodedTargetTypeSsh EnvironmentUnavailableEncodedTargetType = "ssh"
 const EnvironmentUnavailableEncodedTargetTypeIroh EnvironmentUnavailableEncodedTargetType = "iroh"
 
-func (v EnvironmentUnavailableEncodedTargetType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EnvironmentUnavailableEncodedTargetType", variants: []string{"ssh", "iroh"}}
+func (v EnvironmentUnavailableEncodedTargetType) union() union {
+	return union{variants: []string{"ssh", "iroh"}}
 }
 
 func (v *EnvironmentUnavailableEncodedTargetType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EnvironmentUnavailableEncoded struct {
@@ -2704,10 +2272,6 @@ func (v EnvironmentUnavailableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentUnavailableEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentUpgradeFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2719,10 +2283,6 @@ func (v EnvironmentUpgradeFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentUpgradeFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EnvironmentUpgradeInput struct {
 	RestartAgents bool `json:"restartAgents"`
 }
@@ -2731,21 +2291,17 @@ func (v EnvironmentUpgradeInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EnvironmentUpgradeInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ErrorActionBy string
 
 const ErrorActionByCaller ErrorActionBy = "caller"
 const ErrorActionByUser ErrorActionBy = "user"
 
-func (v ErrorActionBy) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ErrorActionBy", variants: []string{"caller", "user"}}
+func (v ErrorActionBy) union() union {
+	return union{variants: []string{"caller", "user"}}
 }
 
 func (v *ErrorActionBy) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventDeliveryFailedEncodedReason string
@@ -2753,12 +2309,12 @@ type EventDeliveryFailedEncodedReason string
 const EventDeliveryFailedEncodedReasonLagged EventDeliveryFailedEncodedReason = "lagged"
 const EventDeliveryFailedEncodedReasonUnreadable EventDeliveryFailedEncodedReason = "unreadable"
 
-func (v EventDeliveryFailedEncodedReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventDeliveryFailedEncodedReason", variants: []string{"lagged", "unreadable"}}
+func (v EventDeliveryFailedEncodedReason) union() union {
+	return union{variants: []string{"lagged", "unreadable"}}
 }
 
 func (v *EventDeliveryFailedEncodedReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventDeliveryFailedEncoded struct {
@@ -2773,10 +2329,6 @@ func (v EventDeliveryFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventDeliveryFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ExecutionAllocationFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2788,21 +2340,17 @@ func (v ExecutionAllocationFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ExecutionAllocationFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FileEntryType string
 
 const FileEntryTypeFile FileEntryType = "file"
 const FileEntryTypeDirectory FileEntryType = "directory"
 
-func (v FileEntryType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FileEntryType", variants: []string{"file", "directory"}}
+func (v FileEntryType) union() union {
+	return union{variants: []string{"file", "directory"}}
 }
 
 func (v *FileEntryType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FileEntry struct {
@@ -2816,10 +2364,6 @@ func (v FileEntry) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FileEntry) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FileFindPage struct {
 	Data     []FileEntry  `json:"data"`
 	Cursor   PageCursor   `json:"cursor"`
@@ -2828,10 +2372,6 @@ type FileFindPage struct {
 
 func (v FileFindPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *FileFindPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type FileNotFoundEncoded struct {
@@ -2844,10 +2384,6 @@ type FileNotFoundEncoded struct {
 
 func (v FileNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *FileNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type FilesTooLargeEncoded struct {
@@ -2863,10 +2399,6 @@ func (v FilesTooLargeEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FilesTooLargeEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ForbiddenEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -2877,10 +2409,6 @@ type ForbiddenEncoded struct {
 
 func (v ForbiddenEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ForbiddenEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type FormBooleanField struct {
@@ -2898,10 +2426,6 @@ func (v FormBooleanField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormBooleanField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormExternalField struct {
 	Key         string  `json:"key"`
 	Type        string  `json:"type"`
@@ -2914,10 +2438,6 @@ func (v FormExternalField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormExternalField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormFieldStringFormat string
 
 const FormFieldStringFormatEmail FormFieldStringFormat = "email"
@@ -2925,12 +2445,12 @@ const FormFieldStringFormatUri FormFieldStringFormat = "uri"
 const FormFieldStringFormatDate FormFieldStringFormat = "date"
 const FormFieldStringFormatDateTime FormFieldStringFormat = "date-time"
 
-func (v FormFieldStringFormat) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FormFieldStringFormat", variants: []string{"email", "uri", "date", "date-time"}}
+func (v FormFieldStringFormat) union() union {
+	return union{variants: []string{"email", "uri", "date", "date-time"}}
 }
 
 func (v *FormFieldStringFormat) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FormFieldString struct {
@@ -2954,10 +2474,6 @@ func (v FormFieldString) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormFieldString) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormFieldNumber struct {
 	Key         string     `json:"key"`
 	Title       *string    `json:"title,omitzero"`
@@ -2972,10 +2488,6 @@ type FormFieldNumber struct {
 
 func (v FormFieldNumber) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *FormFieldNumber) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type FormFieldInteger struct {
@@ -2994,10 +2506,6 @@ func (v FormFieldInteger) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormFieldInteger) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormFieldBoolean struct {
 	Key         string     `json:"key"`
 	Title       *string    `json:"title,omitzero"`
@@ -3010,10 +2518,6 @@ type FormFieldBoolean struct {
 
 func (v FormFieldBoolean) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *FormFieldBoolean) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type FormFieldMultiselect struct {
@@ -3034,10 +2538,6 @@ func (v FormFieldMultiselect) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormFieldMultiselect) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormFieldExternal struct {
 	Key         string  `json:"key"`
 	Url         string  `json:"url"`
@@ -3047,10 +2547,6 @@ type FormFieldExternal struct {
 
 func (v FormFieldExternal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *FormFieldExternal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type FormField struct {
@@ -3080,12 +2576,12 @@ func (v FormField) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("FormField")
 }
 
-func (v FormField) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FormField", tag: "type", variants: []string{"string", "number", "integer", "boolean", "multiselect", "external"}}
+func (v FormField) union() union {
+	return union{tag: "type", variants: []string{"string", "number", "integer", "boolean", "multiselect", "external"}}
 }
 
 func (v *FormField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FormFields = []FormField
@@ -3107,10 +2603,6 @@ func (v FormIntegerField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormIntegerField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormMultiselectField struct {
 	Key         string       `json:"key"`
 	Title       *string      `json:"title,omitzero"`
@@ -3130,10 +2622,6 @@ func (v FormMultiselectField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormMultiselectField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormNumberField struct {
 	Key         string     `json:"key"`
 	Title       *string    `json:"title,omitzero"`
@@ -3151,10 +2639,6 @@ func (v FormNumberField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormNumberField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormOption struct {
 	Value       string  `json:"value"`
 	Label       string  `json:"label"`
@@ -3165,10 +2649,6 @@ func (v FormOption) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormOption) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormStringFieldFormat string
 
 const FormStringFieldFormatEmail FormStringFieldFormat = "email"
@@ -3176,12 +2656,12 @@ const FormStringFieldFormatUri FormStringFieldFormat = "uri"
 const FormStringFieldFormatDate FormStringFieldFormat = "date"
 const FormStringFieldFormatDateTime FormStringFieldFormat = "date-time"
 
-func (v FormStringFieldFormat) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FormStringFieldFormat", variants: []string{"email", "uri", "date", "date-time"}}
+func (v FormStringFieldFormat) union() union {
+	return union{variants: []string{"email", "uri", "date", "date-time"}}
 }
 
 func (v *FormStringFieldFormat) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FormStringField struct {
@@ -3206,21 +2686,17 @@ func (v FormStringField) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormStringField) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FormWhenOp string
 
 const FormWhenOpEq FormWhenOp = "eq"
 const FormWhenOpNeq FormWhenOp = "neq"
 
-func (v FormWhenOp) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FormWhenOp", variants: []string{"eq", "neq"}}
+func (v FormWhenOp) union() union {
+	return union{variants: []string{"eq", "neq"}}
 }
 
 func (v *FormWhenOp) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FormWhenValueString2 string
@@ -3229,12 +2705,12 @@ const FormWhenValueString2Infinity FormWhenValueString2 = "Infinity"
 const FormWhenValueString2Infinity2 FormWhenValueString2 = "-Infinity"
 const FormWhenValueString2NaN FormWhenValueString2 = "NaN"
 
-func (v FormWhenValueString2) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FormWhenValueString2", variants: []string{"Infinity", "-Infinity", "NaN"}}
+func (v FormWhenValueString2) union() union {
+	return union{variants: []string{"Infinity", "-Infinity", "NaN"}}
 }
 
 func (v *FormWhenValueString2) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FormWhenValue struct {
@@ -3258,12 +2734,12 @@ func (v FormWhenValue) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("FormWhenValue")
 }
 
-func (v FormWhenValue) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FormWhenValue", untagged: true}
+func (v FormWhenValue) union() union {
+	return union{}
 }
 
 func (v *FormWhenValue) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FormWhen struct {
@@ -3276,10 +2752,6 @@ func (v FormWhen) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FormWhen) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateChoiceAnswerProbabilitiesItem struct {
 	Value       GenerateChoiceValue `json:"value"`
 	Probability Float               `json:"probability"`
@@ -3287,10 +2759,6 @@ type GenerateChoiceAnswerProbabilitiesItem struct {
 
 func (v GenerateChoiceAnswerProbabilitiesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateChoiceAnswerProbabilitiesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateChoiceAnswer struct {
@@ -3305,10 +2773,6 @@ func (v GenerateChoiceAnswer) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateChoiceAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateChoiceQuestionChoicesItem struct {
 	Value       GenerateChoiceValue `json:"value"`
 	Description *string             `json:"description,omitzero"`
@@ -3316,10 +2780,6 @@ type GenerateChoiceQuestionChoicesItem struct {
 
 func (v GenerateChoiceQuestionChoicesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateChoiceQuestionChoicesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateChoiceQuestion struct {
@@ -3331,10 +2791,6 @@ type GenerateChoiceQuestion struct {
 
 func (v GenerateChoiceQuestion) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateChoiceQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateChoiceValue struct {
@@ -3352,12 +2808,12 @@ func (v GenerateChoiceValue) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("GenerateChoiceValue")
 }
 
-func (v GenerateChoiceValue) serdeEnum() serdeEnum {
-	return serdeEnum{name: "GenerateChoiceValue", untagged: true}
+func (v GenerateChoiceValue) union() union {
+	return union{}
 }
 
 func (v *GenerateChoiceValue) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type GenerateDecisionAnswerChoiceProbabilitiesItem struct {
@@ -3367,10 +2823,6 @@ type GenerateDecisionAnswerChoiceProbabilitiesItem struct {
 
 func (v GenerateDecisionAnswerChoiceProbabilitiesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionAnswerChoiceProbabilitiesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionAnswerScoreProbabilitiesItem struct {
@@ -3383,10 +2835,6 @@ func (v GenerateDecisionAnswerScoreProbabilitiesItem) MarshalJSON() ([]byte, err
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionAnswerScoreProbabilitiesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionAnswerPredicate struct {
 	Name        string `json:"name"`
 	Probability Float  `json:"probability"`
@@ -3394,10 +2842,6 @@ type GenerateDecisionAnswerPredicate struct {
 
 func (v GenerateDecisionAnswerPredicate) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionAnswerPredicate) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionAnswerChoice struct {
@@ -3411,10 +2855,6 @@ func (v GenerateDecisionAnswerChoice) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionAnswerChoice) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionAnswerScore struct {
 	Name          string                                         `json:"name"`
 	Score         Float                                          `json:"score"`
@@ -3426,10 +2866,6 @@ func (v GenerateDecisionAnswerScore) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionAnswerScore) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionAnswerError struct {
 	Name    string  `json:"name"`
 	Reason  string  `json:"reason"`
@@ -3438,10 +2874,6 @@ type GenerateDecisionAnswerError struct {
 
 func (v GenerateDecisionAnswerError) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionAnswerError) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionAnswer struct {
@@ -3465,12 +2897,12 @@ func (v GenerateDecisionAnswer) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("GenerateDecisionAnswer")
 }
 
-func (v GenerateDecisionAnswer) serdeEnum() serdeEnum {
-	return serdeEnum{name: "GenerateDecisionAnswer", tag: "type", variants: []string{"predicate", "choice", "score", "error"}}
+func (v GenerateDecisionAnswer) union() union {
+	return union{tag: "type", variants: []string{"predicate", "choice", "score", "error"}}
 }
 
 func (v *GenerateDecisionAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type GenerateDecisionFilePart struct {
@@ -3484,10 +2916,6 @@ func (v GenerateDecisionFilePart) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionFilePart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionJsonPart struct {
 	Type  string          `json:"type"`
 	Value json.RawMessage `json:"value"`
@@ -3495,10 +2923,6 @@ type GenerateDecisionJsonPart struct {
 
 func (v GenerateDecisionJsonPart) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionJsonPart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionPartText struct {
@@ -3509,20 +2933,12 @@ func (v GenerateDecisionPartText) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionPartText) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionPartJson struct {
 	Value json.RawMessage `json:"value"`
 }
 
 func (v GenerateDecisionPartJson) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionPartJson) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionPartFile struct {
@@ -3533,10 +2949,6 @@ type GenerateDecisionPartFile struct {
 
 func (v GenerateDecisionPartFile) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionPartFile) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionPart struct {
@@ -3557,12 +2969,12 @@ func (v GenerateDecisionPart) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("GenerateDecisionPart")
 }
 
-func (v GenerateDecisionPart) serdeEnum() serdeEnum {
-	return serdeEnum{name: "GenerateDecisionPart", tag: "type", variants: []string{"text", "json", "file"}}
+func (v GenerateDecisionPart) union() union {
+	return union{tag: "type", variants: []string{"text", "json", "file"}}
 }
 
 func (v *GenerateDecisionPart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type GenerateDecisionQuestionPredicateCriteria struct {
@@ -3574,10 +2986,6 @@ func (v GenerateDecisionQuestionPredicateCriteria) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionQuestionPredicateCriteria) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionQuestionChoiceChoicesItem struct {
 	Value       GenerateChoiceValue `json:"value"`
 	Description *string             `json:"description,omitzero"`
@@ -3587,10 +2995,6 @@ func (v GenerateDecisionQuestionChoiceChoicesItem) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionQuestionChoiceChoicesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionQuestionScoreLevelsItem struct {
 	Label       string  `json:"label"`
 	Description *string `json:"description,omitzero"`
@@ -3598,10 +3002,6 @@ type GenerateDecisionQuestionScoreLevelsItem struct {
 
 func (v GenerateDecisionQuestionScoreLevelsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionQuestionScoreLevelsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionQuestionPredicate struct {
@@ -3614,10 +3014,6 @@ func (v GenerateDecisionQuestionPredicate) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionQuestionPredicate) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionQuestionChoice struct {
 	Name         string                                      `json:"name"`
 	Instructions string                                      `json:"instructions"`
@@ -3628,10 +3024,6 @@ func (v GenerateDecisionQuestionChoice) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionQuestionChoice) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionQuestionScore struct {
 	Name         string                                    `json:"name"`
 	Instructions string                                    `json:"instructions"`
@@ -3640,10 +3032,6 @@ type GenerateDecisionQuestionScore struct {
 
 func (v GenerateDecisionQuestionScore) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionQuestionScore) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionQuestion struct {
@@ -3664,12 +3052,12 @@ func (v GenerateDecisionQuestion) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("GenerateDecisionQuestion")
 }
 
-func (v GenerateDecisionQuestion) serdeEnum() serdeEnum {
-	return serdeEnum{name: "GenerateDecisionQuestion", tag: "type", variants: []string{"predicate", "choice", "score"}}
+func (v GenerateDecisionQuestion) union() union {
+	return union{tag: "type", variants: []string{"predicate", "choice", "score"}}
 }
 
 func (v *GenerateDecisionQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type GenerateDecisionRequest struct {
@@ -3680,10 +3068,6 @@ type GenerateDecisionRequest struct {
 
 func (v GenerateDecisionRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateDecisionResult struct {
@@ -3697,10 +3081,6 @@ func (v GenerateDecisionResult) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateDecisionResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateDecisionTextPart struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
@@ -3708,10 +3088,6 @@ type GenerateDecisionTextPart struct {
 
 func (v GenerateDecisionTextPart) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateDecisionTextPart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateErrorAnswer struct {
@@ -3723,10 +3099,6 @@ type GenerateErrorAnswer struct {
 
 func (v GenerateErrorAnswer) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateErrorAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateNative = map[string]json.RawMessage
@@ -3741,10 +3113,6 @@ func (v GeneratePredicateAnswer) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GeneratePredicateAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GeneratePredicateQuestionCriteria struct {
 	True  *string `json:"true,omitzero"`
 	False *string `json:"false,omitzero"`
@@ -3752,10 +3120,6 @@ type GeneratePredicateQuestionCriteria struct {
 
 func (v GeneratePredicateQuestionCriteria) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GeneratePredicateQuestionCriteria) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GeneratePredicateQuestion struct {
@@ -3769,10 +3133,6 @@ func (v GeneratePredicateQuestion) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GeneratePredicateQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateScoreAnswerProbabilitiesItem struct {
 	Value       int64  `json:"value"`
 	Label       string `json:"label"`
@@ -3781,10 +3141,6 @@ type GenerateScoreAnswerProbabilitiesItem struct {
 
 func (v GenerateScoreAnswerProbabilitiesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateScoreAnswerProbabilitiesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateScoreAnswer struct {
@@ -3799,10 +3155,6 @@ func (v GenerateScoreAnswer) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateScoreAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateScoreQuestionLevelsItem struct {
 	Label       string  `json:"label"`
 	Description *string `json:"description,omitzero"`
@@ -3810,10 +3162,6 @@ type GenerateScoreQuestionLevelsItem struct {
 
 func (v GenerateScoreQuestionLevelsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateScoreQuestionLevelsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GenerateScoreQuestion struct {
@@ -3827,10 +3175,6 @@ func (v GenerateScoreQuestion) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GenerateScoreQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type GenerateUsage struct {
 	Input  *Float `json:"input,omitzero"`
 	Output *Float `json:"output,omitzero"`
@@ -3838,10 +3182,6 @@ type GenerateUsage struct {
 
 func (v GenerateUsage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *GenerateUsage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type GuestNotFoundEncoded struct {
@@ -3857,10 +3197,6 @@ func (v GuestNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *GuestNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HandoffRefusedEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   string         `json:"message"`
@@ -3871,10 +3207,6 @@ type HandoffRefusedEncoded struct {
 
 func (v HandoffRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HandoffRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessInfo struct {
@@ -3891,18 +3223,10 @@ func (v HarnessInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessListingPending struct{}
 
 func (v HarnessListingPending) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessListingPending) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessListingListed struct {
@@ -3911,10 +3235,6 @@ type HarnessListingListed struct {
 
 func (v HarnessListingListed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessListingListed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessListingFailed struct {
@@ -3926,10 +3246,6 @@ type HarnessListingFailed struct {
 
 func (v HarnessListingFailed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessListingFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessListing struct {
@@ -3950,12 +3266,12 @@ func (v HarnessListing) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("HarnessListing")
 }
 
-func (v HarnessListing) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HarnessListing", tag: "type", variants: []string{"pending", "listed", "failed"}}
+func (v HarnessListing) union() union {
+	return union{tag: "type", variants: []string{"pending", "listed", "failed"}}
 }
 
 func (v *HarnessListing) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type HarnessListingReason string
@@ -3964,12 +3280,12 @@ const HarnessListingReasonTimeout HarnessListingReason = "timeout"
 const HarnessListingReasonNoList HarnessListingReason = "no_list"
 const HarnessListingReasonFailed HarnessListingReason = "failed"
 
-func (v HarnessListingReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HarnessListingReason", variants: []string{"timeout", "no_list", "failed"}}
+func (v HarnessListingReason) union() union {
+	return union{variants: []string{"timeout", "no_list", "failed"}}
 }
 
 func (v *HarnessListingReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type HarnessModel struct {
@@ -3983,18 +3299,10 @@ func (v HarnessModel) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessModel) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessStatusAvailable struct{}
 
 func (v HarnessStatusAvailable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessStatusAvailable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessStatusMissing struct {
@@ -4003,10 +3311,6 @@ type HarnessStatusMissing struct {
 
 func (v HarnessStatusMissing) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessStatusMissing) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessStatusOutdated struct {
@@ -4018,10 +3322,6 @@ func (v HarnessStatusOutdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessStatusOutdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessStatusSetup struct {
 	Message string   `json:"message"`
 	Setup   []string `json:"setup"`
@@ -4031,20 +3331,12 @@ func (v HarnessStatusSetup) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessStatusSetup) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessStatusPlugin struct {
 	Message string `json:"message"`
 }
 
 func (v HarnessStatusPlugin) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessStatusPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessStatus struct {
@@ -4071,12 +3363,12 @@ func (v HarnessStatus) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("HarnessStatus")
 }
 
-func (v HarnessStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HarnessStatus", tag: "type", variants: []string{"available", "missing", "outdated", "setup", "plugin"}}
+func (v HarnessStatus) union() union {
+	return union{tag: "type", variants: []string{"available", "missing", "outdated", "setup", "plugin"}}
 }
 
 func (v *HarnessStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type HarnessUpgradeMethod string
@@ -4088,12 +3380,12 @@ const HarnessUpgradeMethodNpm HarnessUpgradeMethod = "npm"
 const HarnessUpgradeMethodBrew HarnessUpgradeMethod = "brew"
 const HarnessUpgradeMethodSelf HarnessUpgradeMethod = "self"
 
-func (v HarnessUpgradeMethod) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HarnessUpgradeMethod", variants: []string{"mise", "bun", "pnpm", "npm", "brew", "self"}}
+func (v HarnessUpgradeMethod) union() union {
+	return union{variants: []string{"mise", "bun", "pnpm", "npm", "brew", "self"}}
 }
 
 func (v *HarnessUpgradeMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type HarnessUpgradePlanRunEnvItem struct {
@@ -4103,10 +3395,6 @@ type HarnessUpgradePlanRunEnvItem struct {
 
 func (v HarnessUpgradePlanRunEnvItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessUpgradePlanRunEnvItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessUpgradePlanRun struct {
@@ -4121,10 +3409,6 @@ func (v HarnessUpgradePlanRun) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessUpgradePlanRun) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessUpgradePlanUnknown struct {
 	Path string `json:"path"`
 	Fix  string `json:"fix"`
@@ -4132,10 +3416,6 @@ type HarnessUpgradePlanUnknown struct {
 
 func (v HarnessUpgradePlanUnknown) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessUpgradePlanUnknown) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessUpgradePlan struct {
@@ -4153,12 +3433,12 @@ func (v HarnessUpgradePlan) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("HarnessUpgradePlan")
 }
 
-func (v HarnessUpgradePlan) serdeEnum() serdeEnum {
-	return serdeEnum{name: "HarnessUpgradePlan", tag: "type", variants: []string{"run", "unknown"}}
+func (v HarnessUpgradePlan) union() union {
+	return union{tag: "type", variants: []string{"run", "unknown"}}
 }
 
 func (v *HarnessUpgradePlan) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type HarnessInstallInput struct {
@@ -4167,10 +3447,6 @@ type HarnessInstallInput struct {
 
 func (v HarnessInstallInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessInstallInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessListingFailedEncoded struct {
@@ -4188,10 +3464,6 @@ func (v HarnessListingFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessListingFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessModelPage struct {
 	Data   []HarnessModel `json:"data"`
 	Cursor PageCursor     `json:"cursor"`
@@ -4199,10 +3471,6 @@ type HarnessModelPage struct {
 
 func (v HarnessModelPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessModelPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessNotFoundEncoded struct {
@@ -4218,10 +3486,6 @@ func (v HarnessNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessPage struct {
 	Data   []HarnessInfo `json:"data"`
 	Cursor PageCursor    `json:"cursor"`
@@ -4229,10 +3493,6 @@ type HarnessPage struct {
 
 func (v HarnessPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessSetupPageDataItem struct {
@@ -4247,10 +3507,6 @@ func (v HarnessSetupPageDataItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessSetupPageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessSetupPage struct {
 	Data   []HarnessSetupPageDataItem `json:"data"`
 	Cursor PageCursor                 `json:"cursor"`
@@ -4258,10 +3514,6 @@ type HarnessSetupPage struct {
 
 func (v HarnessSetupPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HarnessSetupPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessUnavailableEncoded struct {
@@ -4277,10 +3529,6 @@ func (v HarnessUnavailableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessUnavailableEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HeapSnapshotExistsEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -4291,10 +3539,6 @@ type HeapSnapshotExistsEncoded struct {
 
 func (v HeapSnapshotExistsEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HeapSnapshotExistsEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HeapSnapshotUnwritableEncoded struct {
@@ -4310,10 +3554,6 @@ func (v HeapSnapshotUnwritableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HeapSnapshotUnwritableEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HookReady struct {
 	ProcessId   *Float `json:"processId,omitzero"`
 	ExecutionId *Float `json:"executionId,omitzero"`
@@ -4321,10 +3561,6 @@ type HookReady struct {
 
 func (v HookReady) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HookReady) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HookReadyInput struct {
@@ -4336,10 +3572,6 @@ func (v HookReadyInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HookReadyInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxSignalWake struct {
 	Controls []SessionChatOrder `json:"controls,omitzero"`
 }
@@ -4348,20 +3580,12 @@ func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InboxSignalWake) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxSignalInterrupt struct {
 	ExecutionId Float `json:"executionId"`
 }
 
 func (v InboxSignalInterrupt) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InboxSignalInterrupt) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InboxSignal struct {
@@ -4379,12 +3603,12 @@ func (v InboxSignal) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("InboxSignal")
 }
 
-func (v InboxSignal) serdeEnum() serdeEnum {
-	return serdeEnum{name: "InboxSignal", tag: "type", variants: []string{"wake", "interrupt"}}
+func (v InboxSignal) union() union {
+	return union{tag: "type", variants: []string{"wake", "interrupt"}}
 }
 
 func (v *InboxSignal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type InboxSignalEncoded = string
@@ -4394,12 +3618,12 @@ type IntegrationAttemptEncodedMode string
 const IntegrationAttemptEncodedModeAuto IntegrationAttemptEncodedMode = "auto"
 const IntegrationAttemptEncodedModeCode IntegrationAttemptEncodedMode = "code"
 
-func (v IntegrationAttemptEncodedMode) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IntegrationAttemptEncodedMode", variants: []string{"auto", "code"}}
+func (v IntegrationAttemptEncodedMode) union() union {
+	return union{variants: []string{"auto", "code"}}
 }
 
 func (v *IntegrationAttemptEncodedMode) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type IntegrationAttemptEncodedTime struct {
@@ -4409,10 +3633,6 @@ type IntegrationAttemptEncodedTime struct {
 
 func (v IntegrationAttemptEncodedTime) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationAttemptEncodedTime) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationAttemptEncoded struct {
@@ -4429,10 +3649,6 @@ func (v IntegrationAttemptEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationAttemptID = string
 
 type IntegrationAttemptStatusPendingTime struct {
@@ -4444,10 +3660,6 @@ func (v IntegrationAttemptStatusPendingTime) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptStatusPendingTime) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationAttemptStatusCompleteTime struct {
 	Created Float `json:"created"`
 	Expires Float `json:"expires"`
@@ -4455,10 +3667,6 @@ type IntegrationAttemptStatusCompleteTime struct {
 
 func (v IntegrationAttemptStatusCompleteTime) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationAttemptStatusCompleteTime) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationAttemptStatusFailedTime struct {
@@ -4470,10 +3678,6 @@ func (v IntegrationAttemptStatusFailedTime) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptStatusFailedTime) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationAttemptStatusExpiredTime struct {
 	Created Float `json:"created"`
 	Expires Float `json:"expires"`
@@ -4481,10 +3685,6 @@ type IntegrationAttemptStatusExpiredTime struct {
 
 func (v IntegrationAttemptStatusExpiredTime) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationAttemptStatusExpiredTime) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationAttemptStatusPending struct {
@@ -4495,20 +3695,12 @@ func (v IntegrationAttemptStatusPending) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptStatusPending) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationAttemptStatusComplete struct {
 	Time IntegrationAttemptStatusCompleteTime `json:"time"`
 }
 
 func (v IntegrationAttemptStatusComplete) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationAttemptStatusComplete) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationAttemptStatusFailed struct {
@@ -4520,20 +3712,12 @@ func (v IntegrationAttemptStatusFailed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptStatusFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationAttemptStatusExpired struct {
 	Time IntegrationAttemptStatusExpiredTime `json:"time"`
 }
 
 func (v IntegrationAttemptStatusExpired) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationAttemptStatusExpired) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationAttemptStatus struct {
@@ -4557,12 +3741,12 @@ func (v IntegrationAttemptStatus) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("IntegrationAttemptStatus")
 }
 
-func (v IntegrationAttemptStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IntegrationAttemptStatus", tag: "status", variants: []string{"pending", "complete", "failed", "expired"}}
+func (v IntegrationAttemptStatus) union() union {
+	return union{tag: "status", variants: []string{"pending", "complete", "failed", "expired"}}
 }
 
 func (v *IntegrationAttemptStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type IntegrationCommandMethod struct {
@@ -4576,10 +3760,6 @@ func (v IntegrationCommandMethod) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationCommandMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationEnvMethod struct {
 	Type  string   `json:"type"`
 	Names []string `json:"names"`
@@ -4587,10 +3767,6 @@ type IntegrationEnvMethod struct {
 
 func (v IntegrationEnvMethod) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationEnvMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationExternalMethod struct {
@@ -4604,10 +3780,6 @@ func (v IntegrationExternalMethod) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationExternalMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationID = string
 
 type IntegrationInfoExperimental struct {
@@ -4616,10 +3788,6 @@ type IntegrationInfoExperimental struct {
 
 func (v IntegrationInfoExperimental) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationInfoExperimental) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationInfo struct {
@@ -4635,10 +3803,6 @@ func (v IntegrationInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationKeyMethod struct {
 	Type  string     `json:"type"`
 	Label *string    `json:"label,omitzero"`
@@ -4647,10 +3811,6 @@ type IntegrationKeyMethod struct {
 
 func (v IntegrationKeyMethod) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationKeyMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationMethodOauth struct {
@@ -4663,10 +3823,6 @@ func (v IntegrationMethodOauth) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationMethodOauth) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationMethodCommand struct {
 	Id      IntegrationMethodID `json:"id"`
 	Label   string              `json:"label"`
@@ -4677,10 +3833,6 @@ func (v IntegrationMethodCommand) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationMethodCommand) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationMethodKey struct {
 	Label *string    `json:"label,omitzero"`
 	Form  FormFields `json:"form,omitzero"`
@@ -4688,10 +3840,6 @@ type IntegrationMethodKey struct {
 
 func (v IntegrationMethodKey) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationMethodKey) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationMethodExternal struct {
@@ -4704,20 +3852,12 @@ func (v IntegrationMethodExternal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationMethodExternal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationMethodEnv struct {
 	Names []string `json:"names"`
 }
 
 func (v IntegrationMethodEnv) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationMethodEnv) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationMethod struct {
@@ -4744,12 +3884,12 @@ func (v IntegrationMethod) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("IntegrationMethod")
 }
 
-func (v IntegrationMethod) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IntegrationMethod", tag: "type", variants: []string{"oauth", "command", "key", "external", "env"}}
+func (v IntegrationMethod) union() union {
+	return union{tag: "type", variants: []string{"oauth", "command", "key", "external", "env"}}
 }
 
 func (v *IntegrationMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type IntegrationMethodID = string
@@ -4765,10 +3905,6 @@ func (v IntegrationOAuthMethod) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationOAuthMethod) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationAttemptNotFoundEncoded struct {
 	Tag           string         `json:"_tag"`
 	Message       string         `json:"message"`
@@ -4782,10 +3918,6 @@ func (v IntegrationAttemptNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationAttemptNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationConnectKeyInput struct {
 	Key   string  `json:"key"`
 	Label *string `json:"label,omitzero"`
@@ -4793,10 +3925,6 @@ type IntegrationConnectKeyInput struct {
 
 func (v IntegrationConnectKeyInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationConnectKeyInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationMethodNotFoundEncoded struct {
@@ -4812,10 +3940,6 @@ func (v IntegrationMethodNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationMethodNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationNotFoundEncoded struct {
 	Tag           string         `json:"_tag"`
 	Message       string         `json:"message"`
@@ -4828,20 +3952,12 @@ func (v IntegrationNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IntegrationNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IntegrationOAuthCompleteInput struct {
 	Code *string `json:"code,omitzero"`
 }
 
 func (v IntegrationOAuthCompleteInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationOAuthCompleteInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationPage struct {
@@ -4851,10 +3967,6 @@ type IntegrationPage struct {
 
 func (v IntegrationPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IntegrationPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InvalidAttentionEncoded struct {
@@ -4868,10 +3980,6 @@ func (v InvalidAttentionEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidAttentionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InvalidAutomationEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -4881,10 +3989,6 @@ type InvalidAutomationEncoded struct {
 
 func (v InvalidAutomationEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InvalidAutomationEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InvalidCallerEncoded struct {
@@ -4899,10 +4003,6 @@ func (v InvalidCallerEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidCallerEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InvalidCursorEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -4913,10 +4013,6 @@ type InvalidCursorEncoded struct {
 
 func (v InvalidCursorEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InvalidCursorEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InvalidIssueEncoded struct {
@@ -4930,10 +4026,6 @@ func (v InvalidIssueEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidIssueEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InvalidMcpConfigEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -4943,10 +4035,6 @@ type InvalidMcpConfigEncoded struct {
 
 func (v InvalidMcpConfigEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InvalidMcpConfigEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InvalidRequestEncoded struct {
@@ -4962,10 +4050,6 @@ func (v InvalidRequestEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidRequestEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InvalidRequestErrorEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -4977,10 +4061,6 @@ type InvalidRequestErrorEncoded struct {
 
 func (v InvalidRequestErrorEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InvalidRequestErrorEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InvalidWorkflowEncoded struct {
@@ -4995,10 +4075,6 @@ func (v InvalidWorkflowEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidWorkflowEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InvalidWorkflowOutputEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -5010,10 +4086,6 @@ func (v InvalidWorkflowOutputEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InvalidWorkflowOutputEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IssueCreateInput struct {
 	Title     string       `json:"title"`
 	Status    *IssueStatus `json:"status,omitzero"`
@@ -5023,10 +4095,6 @@ type IssueCreateInput struct {
 
 func (v IssueCreateInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IssueCreateInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IssueId = string
@@ -5047,10 +4115,6 @@ func (v IssueInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IssueInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IssueNotFoundEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -5063,10 +4127,6 @@ func (v IssueNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IssueNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IssuePage struct {
 	Data   []IssueInfo `json:"data"`
 	Cursor PageCursor  `json:"cursor"`
@@ -5076,10 +4136,6 @@ func (v IssuePage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IssuePage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type IssueResult struct {
 	Issue    IssueInfo     `json:"issue"`
 	Sessions []SessionInfo `json:"sessions"`
@@ -5087,10 +4143,6 @@ type IssueResult struct {
 
 func (v IssueResult) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IssueResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IssueStatus string
@@ -5103,12 +4155,12 @@ const IssueStatusBlocked IssueStatus = "blocked"
 const IssueStatusDone IssueStatus = "done"
 const IssueStatusCanceled IssueStatus = "canceled"
 
-func (v IssueStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "IssueStatus", variants: []string{"backlog", "todo", "in_progress", "in_review", "blocked", "done", "canceled"}}
+func (v IssueStatus) union() union {
+	return union{variants: []string{"backlog", "todo", "in_progress", "in_review", "blocked", "done", "canceled"}}
 }
 
 func (v *IssueStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type IssueUpdateInput struct {
@@ -5124,10 +4176,6 @@ func (v IssueUpdateInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *IssueUpdateInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type LocationInfoSession struct {
 	SessionId string `json:"sessionId"`
 	Directory string `json:"directory"`
@@ -5135,10 +4183,6 @@ type LocationInfoSession struct {
 
 func (v LocationInfoSession) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *LocationInfoSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type LocationInfoProject struct {
@@ -5150,10 +4194,6 @@ func (v LocationInfoProject) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *LocationInfoProject) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type LocationInfoFolder struct {
 	ProjectId string `json:"projectId"`
 	Directory string `json:"directory"`
@@ -5161,10 +4201,6 @@ type LocationInfoFolder struct {
 
 func (v LocationInfoFolder) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *LocationInfoFolder) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type LocationInfo struct {
@@ -5185,12 +4221,12 @@ func (v LocationInfo) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("LocationInfo")
 }
 
-func (v LocationInfo) serdeEnum() serdeEnum {
-	return serdeEnum{name: "LocationInfo", tag: "type", variants: []string{"session", "project", "folder"}}
+func (v LocationInfo) union() union {
+	return union{tag: "type", variants: []string{"session", "project", "folder"}}
 }
 
 func (v *LocationInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type LocationNotFoundEncoded struct {
@@ -5206,10 +4242,6 @@ func (v LocationNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *LocationNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpAuthRequiredEncoded struct {
 	Tag           string         `json:"_tag"`
 	Message       string         `json:"message"`
@@ -5223,20 +4255,12 @@ func (v McpAuthRequiredEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpAuthRequiredEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpCallContentTextVariant struct {
 	Text string `json:"text"`
 }
 
 func (v McpCallContentTextVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpCallContentTextVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpCallContentMediaVariant struct {
@@ -5247,10 +4271,6 @@ type McpCallContentMediaVariant struct {
 
 func (v McpCallContentMediaVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpCallContentMediaVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpCallContent struct {
@@ -5268,12 +4288,12 @@ func (v McpCallContent) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("McpCallContent")
 }
 
-func (v McpCallContent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpCallContent", tag: "type", variants: []string{"text", "media"}}
+func (v McpCallContent) union() union {
+	return union{tag: "type", variants: []string{"text", "media"}}
 }
 
 func (v *McpCallContent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpCallContentMedia struct {
@@ -5287,10 +4307,6 @@ func (v McpCallContentMedia) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpCallContentMedia) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpCallContentText struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
@@ -5300,10 +4316,6 @@ func (v McpCallContentText) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpCallContentText) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpCallInput struct {
 	Arguments map[string]json.RawMessage `json:"arguments,omitzero"`
 	MaxBytes  *Float                     `json:"maxBytes,omitzero"`
@@ -5311,10 +4323,6 @@ type McpCallInput struct {
 
 func (v McpCallInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpCallInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpCallResult struct {
@@ -5329,10 +4337,6 @@ func (v McpCallResult) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpCallResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpEventPage struct {
 	Data   []McpEventType `json:"data"`
 	Cursor PageCursor     `json:"cursor"`
@@ -5340,10 +4344,6 @@ type McpEventPage struct {
 
 func (v McpEventPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpEventPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpEventType struct {
@@ -5358,22 +4358,18 @@ func (v McpEventType) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpEventType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpExposureMode string
 
 const McpExposureModeSkill McpExposureMode = "skill"
 const McpExposureModeRouter McpExposureMode = "router"
 const McpExposureModeDirect McpExposureMode = "direct"
 
-func (v McpExposureMode) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpExposureMode", variants: []string{"skill", "router", "direct"}}
+func (v McpExposureMode) union() union {
+	return union{variants: []string{"skill", "router", "direct"}}
 }
 
 func (v *McpExposureMode) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpLocalServerConfig struct {
@@ -5396,10 +4392,6 @@ func (v McpLocalServerConfig) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpLocalServerConfig) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpOAuthConfig struct {
 	ClientId              *string           `json:"clientId,omitzero"`
 	ClientSecret          *string           `json:"clientSecret,omitzero"`
@@ -5416,22 +4408,18 @@ func (v McpOAuthConfig) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpOAuthConfig) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpProtocol string
 
 const McpProtocolLegacy McpProtocol = "legacy"
 const McpProtocolAuto McpProtocol = "auto"
 const McpProtocolV20260728 McpProtocol = "2026-07-28"
 
-func (v McpProtocol) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpProtocol", variants: []string{"legacy", "auto", "2026-07-28"}}
+func (v McpProtocol) union() union {
+	return union{variants: []string{"legacy", "auto", "2026-07-28"}}
 }
 
 func (v *McpProtocol) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpReadInput struct {
@@ -5443,10 +4431,6 @@ func (v McpReadInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpReadInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpReadResourceResult struct {
 	Uri        string               `json:"uri"`
 	Contents   []McpResourceContent `json:"contents"`
@@ -5456,10 +4440,6 @@ type McpReadResourceResult struct {
 
 func (v McpReadResourceResult) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpReadResourceResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpRemoteServerConfigOauth struct {
@@ -5477,12 +4457,12 @@ func (v McpRemoteServerConfigOauth) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("McpRemoteServerConfigOauth")
 }
 
-func (v McpRemoteServerConfigOauth) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpRemoteServerConfigOauth", untagged: true}
+func (v McpRemoteServerConfigOauth) union() union {
+	return union{}
 }
 
 func (v *McpRemoteServerConfigOauth) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpRemoteServerConfig struct {
@@ -5506,10 +4486,6 @@ func (v McpRemoteServerConfig) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpRemoteServerConfig) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpResourceContent struct {
 	Uri      string  `json:"uri"`
 	MimeType *string `json:"mimeType,omitzero"`
@@ -5521,10 +4497,6 @@ func (v McpResourceContent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpResourceContent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpServerCapabilities struct {
 	Tools     bool `json:"tools"`
 	Resources bool `json:"resources"`
@@ -5534,10 +4506,6 @@ type McpServerCapabilities struct {
 
 func (v McpServerCapabilities) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpServerCapabilities) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpServerConfigRemoteOauth struct {
@@ -5555,12 +4523,12 @@ func (v McpServerConfigRemoteOauth) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("McpServerConfigRemoteOauth")
 }
 
-func (v McpServerConfigRemoteOauth) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpServerConfigRemoteOauth", untagged: true}
+func (v McpServerConfigRemoteOauth) union() union {
+	return union{}
 }
 
 func (v *McpServerConfigRemoteOauth) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpServerConfigLocal struct {
@@ -5580,10 +4548,6 @@ type McpServerConfigLocal struct {
 
 func (v McpServerConfigLocal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpServerConfigLocal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpServerConfigRemote struct {
@@ -5606,10 +4570,6 @@ func (v McpServerConfigRemote) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpServerConfigRemote) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpServerConfig struct {
 	Local  *McpServerConfigLocal
 	Remote *McpServerConfigRemote
@@ -5625,12 +4585,12 @@ func (v McpServerConfig) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("McpServerConfig")
 }
 
-func (v McpServerConfig) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpServerConfig", tag: "type", variants: []string{"local", "remote"}}
+func (v McpServerConfig) union() union {
+	return union{tag: "type", variants: []string{"local", "remote"}}
 }
 
 func (v *McpServerConfig) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpServerInfoType string
@@ -5638,12 +4598,12 @@ type McpServerInfoType string
 const McpServerInfoTypeLocal McpServerInfoType = "local"
 const McpServerInfoTypeRemote McpServerInfoType = "remote"
 
-func (v McpServerInfoType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpServerInfoType", variants: []string{"local", "remote"}}
+func (v McpServerInfoType) union() union {
+	return union{variants: []string{"local", "remote"}}
 }
 
 func (v *McpServerInfoType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpServerInfo struct {
@@ -5666,10 +4626,6 @@ func (v McpServerInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpServerInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpServerName = string
 
 type McpServerNotFoundEncoded struct {
@@ -5684,10 +4640,6 @@ func (v McpServerNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpServerNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpServerPage struct {
 	Data     []McpServerInfo `json:"data"`
 	Cursor   PageCursor      `json:"cursor"`
@@ -5696,10 +4648,6 @@ type McpServerPage struct {
 
 func (v McpServerPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpServerPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpSkillEntry struct {
@@ -5712,10 +4660,6 @@ func (v McpSkillEntry) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpSkillEntry) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpSkillFrontmatter struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitzero"`
@@ -5725,10 +4669,6 @@ func (v McpSkillFrontmatter) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpSkillFrontmatter) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpSkillPage struct {
 	Data   []McpSkillEntry `json:"data"`
 	Cursor PageCursor      `json:"cursor"`
@@ -5736,10 +4676,6 @@ type McpSkillPage struct {
 
 func (v McpSkillPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpSkillPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpSkillResource struct {
@@ -5752,18 +4688,10 @@ func (v McpSkillResource) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpSkillResource) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusConnectedVariant struct{}
 
 func (v McpStatusConnectedVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpStatusConnectedVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpStatusPendingVariant struct{}
@@ -5772,28 +4700,16 @@ func (v McpStatusPendingVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpStatusPendingVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusIdleVariant struct{}
 
 func (v McpStatusIdleVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpStatusIdleVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusDisabledVariant struct{}
 
 func (v McpStatusDisabledVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpStatusDisabledVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpStatusFailedVariant struct {
@@ -5804,10 +4720,6 @@ func (v McpStatusFailedVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpStatusFailedVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusNeedsAuthVariant struct {
 	Error         string  `json:"error"`
 	RequiredScope *string `json:"requiredScope,omitzero"`
@@ -5815,10 +4727,6 @@ type McpStatusNeedsAuthVariant struct {
 
 func (v McpStatusNeedsAuthVariant) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpStatusNeedsAuthVariant) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpStatus struct {
@@ -5848,12 +4756,12 @@ func (v McpStatus) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("McpStatus")
 }
 
-func (v McpStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "McpStatus", tag: "type", variants: []string{"connected", "pending", "idle", "disabled", "failed", "needs_auth"}}
+func (v McpStatus) union() union {
+	return union{tag: "type", variants: []string{"connected", "pending", "idle", "disabled", "failed", "needs_auth"}}
 }
 
 func (v *McpStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type McpStatusConnected struct {
@@ -5864,20 +4772,12 @@ func (v McpStatusConnected) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpStatusConnected) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusDisabled struct {
 	Type string `json:"type"`
 }
 
 func (v McpStatusDisabled) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpStatusDisabled) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpStatusFailed struct {
@@ -5889,20 +4789,12 @@ func (v McpStatusFailed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpStatusFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusIdle struct {
 	Type string `json:"type"`
 }
 
 func (v McpStatusIdle) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpStatusIdle) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpStatusNeedsAuth struct {
@@ -5915,20 +4807,12 @@ func (v McpStatusNeedsAuth) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpStatusNeedsAuth) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpStatusPending struct {
 	Type string `json:"type"`
 }
 
 func (v McpStatusPending) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpStatusPending) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpTimeoutConfig struct {
@@ -5939,10 +4823,6 @@ type McpTimeoutConfig struct {
 
 func (v McpTimeoutConfig) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpTimeoutConfig) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpToolCallFailedEncoded struct {
@@ -5956,10 +4836,6 @@ type McpToolCallFailedEncoded struct {
 
 func (v McpToolCallFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpToolCallFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpToolInfo struct {
@@ -5977,10 +4853,6 @@ func (v McpToolInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpToolInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpToolNotFoundEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -5994,10 +4866,6 @@ func (v McpToolNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpToolNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpToolPage struct {
 	Data   []McpToolInfo `json:"data"`
 	Cursor PageCursor    `json:"cursor"`
@@ -6005,10 +4873,6 @@ type McpToolPage struct {
 
 func (v McpToolPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpToolPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type MessageNotWaitingEncoded struct {
@@ -6024,10 +4888,6 @@ func (v MessageNotWaitingEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *MessageNotWaitingEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ModelRef struct {
 	Id         string     `json:"id"`
 	ProviderId ProviderID `json:"providerID"`
@@ -6036,10 +4896,6 @@ type ModelRef struct {
 
 func (v ModelRef) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ModelRef) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ModelNotFoundEncoded struct {
@@ -6053,10 +4909,6 @@ type ModelNotFoundEncoded struct {
 
 func (v ModelNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ModelNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ModelUnsupportedEncoded struct {
@@ -6073,10 +4925,6 @@ func (v ModelUnsupportedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ModelUnsupportedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type MoneyUSD = Float
 
 type NoCallingSessionEncoded struct {
@@ -6090,10 +4938,6 @@ func (v NoCallingSessionEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *NoCallingSessionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type NoCommitEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -6103,10 +4947,6 @@ type NoCommitEncoded struct {
 
 func (v NoCommitEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *NoCommitEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type NoHarnessChosenEncoded struct {
@@ -6121,10 +4961,6 @@ func (v NoHarnessChosenEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *NoHarnessChosenEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type NoOpenWorkflowStepEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -6134,10 +4970,6 @@ type NoOpenWorkflowStepEncoded struct {
 
 func (v NoOpenWorkflowStepEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *NoOpenWorkflowStepEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type NoProjectEncoded struct {
@@ -6151,10 +4983,6 @@ func (v NoProjectEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *NoProjectEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type NoRuntimeEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -6164,10 +4992,6 @@ type NoRuntimeEncoded struct {
 
 func (v NoRuntimeEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *NoRuntimeEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type NoSuchSessionEncoded struct {
@@ -6182,10 +5006,6 @@ func (v NoSuchSessionEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *NoSuchSessionEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type NotInRepositoryEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -6198,20 +5018,12 @@ func (v NotInRepositoryEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *NotInRepositoryEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type OutboxAck struct {
 	ItemIds []string `json:"itemIds"`
 }
 
 func (v OutboxAck) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *OutboxAck) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type OutdatedAgentPage struct {
@@ -6223,10 +5035,6 @@ func (v OutdatedAgentPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *OutdatedAgentPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type PageCursor struct {
 	Next *string `json:"next,omitzero"`
 }
@@ -6235,21 +5043,17 @@ func (v PageCursor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *PageCursor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type PluginPageDataItemStatus string
 
 const PluginPageDataItemStatusActive PluginPageDataItemStatus = "active"
 const PluginPageDataItemStatusFailed PluginPageDataItemStatus = "failed"
 
-func (v PluginPageDataItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "PluginPageDataItemStatus", variants: []string{"active", "failed"}}
+func (v PluginPageDataItemStatus) union() union {
+	return union{variants: []string{"active", "failed"}}
 }
 
 func (v *PluginPageDataItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type PluginPageDataItem struct {
@@ -6271,10 +5075,6 @@ func (v PluginPageDataItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *PluginPageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type PluginPage struct {
 	Data     []PluginPageDataItem `json:"data"`
 	Cursor   PageCursor           `json:"cursor"`
@@ -6283,10 +5083,6 @@ type PluginPage struct {
 
 func (v PluginPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *PluginPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type PluginsNotActiveEncoded struct {
@@ -6301,20 +5097,12 @@ func (v PluginsNotActiveEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *PluginsNotActiveEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectAddInput struct {
 	Directory string `json:"directory"`
 }
 
 func (v ProjectAddInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectAddInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectArchiveInput struct {
@@ -6325,10 +5113,6 @@ func (v ProjectArchiveInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectArchiveInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectArchiveReasonLiveSessions struct {
 	SessionIds []string `json:"sessionIds"`
 }
@@ -6337,20 +5121,12 @@ func (v ProjectArchiveReasonLiveSessions) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectArchiveReasonLiveSessions) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectArchiveReasonSessionArchiveFailed struct {
 	SessionId string `json:"sessionId"`
 }
 
 func (v ProjectArchiveReasonSessionArchiveFailed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectArchiveReasonSessionArchiveFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectArchiveReason struct {
@@ -6368,12 +5144,12 @@ func (v ProjectArchiveReason) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("ProjectArchiveReason")
 }
 
-func (v ProjectArchiveReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectArchiveReason", tag: "type", variants: []string{"live_sessions", "session_archive_failed"}}
+func (v ProjectArchiveReason) union() union {
+	return union{tag: "type", variants: []string{"live_sessions", "session_archive_failed"}}
 }
 
 func (v *ProjectArchiveReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ProjectArchiveRefusedEncoded struct {
@@ -6388,10 +5164,6 @@ func (v ProjectArchiveRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectArchivedKeptWorktreesItem struct {
 	SessionId string   `json:"sessionId"`
 	Path      string   `json:"path"`
@@ -6400,10 +5172,6 @@ type ProjectArchivedKeptWorktreesItem struct {
 
 func (v ProjectArchivedKeptWorktreesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectArchivedKeptWorktreesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectArchived struct {
@@ -6417,10 +5185,6 @@ func (v ProjectArchived) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectArchived) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectCloneFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -6432,10 +5196,6 @@ func (v ProjectCloneFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectCloneFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectCloneInput struct {
 	Url       string  `json:"url"`
 	Directory *string `json:"directory,omitzero"`
@@ -6443,10 +5203,6 @@ type ProjectCloneInput struct {
 
 func (v ProjectCloneInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectCloneInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectCreateFailedEncoded struct {
@@ -6460,10 +5216,6 @@ func (v ProjectCreateFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectCreateFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectCreateInput struct {
 	Directory    string   `json:"directory"`
 	Repositories []string `json:"repositories"`
@@ -6471,10 +5223,6 @@ type ProjectCreateInput struct {
 
 func (v ProjectCreateInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectCreateInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectCreatedFoldersItem struct {
@@ -6490,10 +5238,6 @@ func (v ProjectCreatedFoldersItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectCreatedFoldersItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectCreated struct {
 	Directory string                      `json:"directory"`
 	Folders   []ProjectCreatedFoldersItem `json:"folders"`
@@ -6501,10 +5245,6 @@ type ProjectCreated struct {
 
 func (v ProjectCreated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectCreated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectFolder struct {
@@ -6519,10 +5259,6 @@ func (v ProjectFolder) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectFolder) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectFolderRefusedEncoded struct {
 	Tag       string         `json:"_tag"`
 	Message   *string        `json:"message,omitzero"`
@@ -6533,10 +5269,6 @@ type ProjectFolderRefusedEncoded struct {
 
 func (v ProjectFolderRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectFolderRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectInfo struct {
@@ -6551,10 +5283,6 @@ func (v ProjectInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectMoveInput struct {
 	From string `json:"from"`
 	To   string `json:"to"`
@@ -6562,10 +5290,6 @@ type ProjectMoveInput struct {
 
 func (v ProjectMoveInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectMoveInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectMoveRefusedEncoded struct {
@@ -6579,10 +5303,6 @@ func (v ProjectMoveRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectMoveRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectMoved struct {
 	ProjectId string   `json:"projectId"`
 	From      string   `json:"from"`
@@ -6593,10 +5313,6 @@ type ProjectMoved struct {
 
 func (v ProjectMoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectMoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectNotFoundEncoded struct {
@@ -6612,10 +5328,6 @@ func (v ProjectNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectPage struct {
 	Data   []ProjectInfo `json:"data"`
 	Cursor PageCursor    `json:"cursor"`
@@ -6623,10 +5335,6 @@ type ProjectPage struct {
 
 func (v ProjectPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectRepository struct {
@@ -6638,10 +5346,6 @@ func (v ProjectRepository) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectRepository) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectSearchPage struct {
 	Data   []string   `json:"data"`
 	Cursor PageCursor `json:"cursor"`
@@ -6649,10 +5353,6 @@ type ProjectSearchPage struct {
 
 func (v ProjectSearchPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectSearchPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type PromptBase64 = string
@@ -6667,10 +5367,6 @@ type PromptTooLargeEncoded struct {
 
 func (v PromptTooLargeEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *PromptTooLargeEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProtocolRejectedEncoded struct {
@@ -6690,10 +5386,6 @@ func (v ProtocolRejectedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProtocolRejectedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProviderID = string
 
 type ProviderRequestFailedEncodedReason string
@@ -6705,12 +5397,12 @@ const ProviderRequestFailedEncodedReasonInvalidRequest ProviderRequestFailedEnco
 const ProviderRequestFailedEncodedReasonOverloaded ProviderRequestFailedEncodedReason = "overloaded"
 const ProviderRequestFailedEncodedReasonProvider ProviderRequestFailedEncodedReason = "provider"
 
-func (v ProviderRequestFailedEncodedReason) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProviderRequestFailedEncodedReason", variants: []string{"authentication", "rate_limit", "content_filter", "invalid_request", "overloaded", "provider"}}
+func (v ProviderRequestFailedEncodedReason) union() union {
+	return union{variants: []string{"authentication", "rate_limit", "content_filter", "invalid_request", "overloaded", "provider"}}
 }
 
 func (v *ProviderRequestFailedEncodedReason) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ProviderRequestFailedEncoded struct {
@@ -6728,10 +5420,6 @@ func (v ProviderRequestFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProviderRequestFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RequestConflictEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -6743,10 +5431,6 @@ func (v RequestConflictEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RequestConflictEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RequestCountPage struct {
 	Data   []ServerRequestCount `json:"data"`
 	Cursor PageCursor           `json:"cursor"`
@@ -6754,10 +5438,6 @@ type RequestCountPage struct {
 
 func (v RequestCountPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *RequestCountPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type RequestId = string
@@ -6775,10 +5455,6 @@ func (v RequestNotOpenEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RequestNotOpenEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RuntimeCheckChecksItem struct {
 	Ok      bool    `json:"ok"`
 	Subject *string `json:"subject,omitzero"`
@@ -6788,10 +5464,6 @@ type RuntimeCheckChecksItem struct {
 
 func (v RuntimeCheckChecksItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *RuntimeCheckChecksItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type RuntimeCheck struct {
@@ -6806,20 +5478,12 @@ func (v RuntimeCheck) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RuntimeCheck) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RuntimeCheckInput struct {
 	Harnesses []string `json:"harnesses"`
 }
 
 func (v RuntimeCheckInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *RuntimeCheckInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type RuntimeDoctorPage struct {
@@ -6829,10 +5493,6 @@ type RuntimeDoctorPage struct {
 
 func (v RuntimeDoctorPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *RuntimeDoctorPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type RuntimeIncompatibleEncoded struct {
@@ -6847,22 +5507,18 @@ func (v RuntimeIncompatibleEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RuntimeIncompatibleEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RuntimeStatusStatus string
 
 const RuntimeStatusStatusOnline RuntimeStatusStatus = "online"
 const RuntimeStatusStatusOffline RuntimeStatusStatus = "offline"
 const RuntimeStatusStatusBlocked RuntimeStatusStatus = "blocked"
 
-func (v RuntimeStatusStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RuntimeStatusStatus", variants: []string{"online", "offline", "blocked"}}
+func (v RuntimeStatusStatus) union() union {
+	return union{variants: []string{"online", "offline", "blocked"}}
 }
 
 func (v *RuntimeStatusStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type RuntimeStatus struct {
@@ -6874,10 +5530,6 @@ type RuntimeStatus struct {
 
 func (v RuntimeStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *RuntimeStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type RuntimeUnreachableEncoded struct {
@@ -6892,10 +5544,6 @@ func (v RuntimeUnreachableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RuntimeUnreachableEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SecretFileRead struct {
 	Content string `json:"content"`
 }
@@ -6904,20 +5552,12 @@ func (v SecretFileRead) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretFileRead) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SecretFileReadInput struct {
 	Path string `json:"path"`
 }
 
 func (v SecretFileReadInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SecretFileReadInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SecretFileWriteInput struct {
@@ -6929,20 +5569,12 @@ func (v SecretFileWriteInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretFileWriteInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SecretFileWritten struct {
 	Restored Float `json:"restored"`
 }
 
 func (v SecretFileWritten) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SecretFileWritten) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SecretInfo struct {
@@ -6953,10 +5585,6 @@ type SecretInfo struct {
 
 func (v SecretInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SecretInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SecretName = string
@@ -6973,10 +5601,6 @@ func (v SecretNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SecretPage struct {
 	Data   []SecretInfo `json:"data"`
 	Cursor PageCursor   `json:"cursor"`
@@ -6984,10 +5608,6 @@ type SecretPage struct {
 
 func (v SecretPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SecretPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SecretSetInput struct {
@@ -6999,10 +5619,6 @@ func (v SecretSetInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SecretSetInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerBusyEncodedBlockersItem struct {
 	Id     string `json:"id"`
 	Reason string `json:"reason"`
@@ -7010,10 +5626,6 @@ type ServerBusyEncodedBlockersItem struct {
 
 func (v ServerBusyEncodedBlockersItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ServerBusyEncodedBlockersItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ServerBusyEncoded struct {
@@ -7028,10 +5640,6 @@ func (v ServerBusyEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServerBusyEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerConcurrency struct {
 	Max         *Float   `json:"max" vibest:"nullable"`
 	Problems    []string `json:"problems"`
@@ -7040,10 +5648,6 @@ type ServerConcurrency struct {
 
 func (v ServerConcurrency) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ServerConcurrency) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ServerInfoKind string
@@ -7056,12 +5660,12 @@ const ServerInfoKindLaptop ServerInfoKind = "laptop"
 const ServerInfoKindMacMini ServerInfoKind = "mac-mini"
 const ServerInfoKindMacStudio ServerInfoKind = "mac-studio"
 
-func (v ServerInfoKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ServerInfoKind", variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
+func (v ServerInfoKind) union() union {
+	return union{variants: []string{"server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"}}
 }
 
 func (v *ServerInfoKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ServerInfo struct {
@@ -7083,10 +5687,6 @@ func (v ServerInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServerInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerRequestCount struct {
 	Method string `json:"method"`
 	Route  string `json:"route"`
@@ -7096,10 +5696,6 @@ type ServerRequestCount struct {
 
 func (v ServerRequestCount) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ServerRequestCount) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ServerRuntime struct {
@@ -7112,10 +5708,6 @@ func (v ServerRuntime) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServerRuntime) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerStopInput struct {
 	Instance string `json:"instance"`
 }
@@ -7124,20 +5716,12 @@ func (v ServerStopInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServerStopInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerStopped struct {
 	Instance string `json:"instance"`
 }
 
 func (v ServerStopped) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ServerStopped) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ServerStoppingEncoded struct {
@@ -7152,10 +5736,6 @@ func (v ServerStoppingEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServerStoppingEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerUpdate struct {
 	Checked  *Float  `json:"checked" vibest:"nullable"`
 	Latest   *string `json:"latest" vibest:"nullable"`
@@ -7164,10 +5744,6 @@ type ServerUpdate struct {
 
 func (v ServerUpdate) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ServerUpdate) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ServerUpgradeInput struct {
@@ -7179,20 +5755,12 @@ func (v ServerUpgradeInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServerUpgradeInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ServerUpgraded struct {
 	Version string `json:"version"`
 }
 
 func (v ServerUpgraded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ServerUpgraded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ServiceUnavailableEncoded struct {
@@ -7207,10 +5775,6 @@ func (v ServiceUnavailableEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ServiceUnavailableEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionAckNotesItem struct {
 	Plugin  *string `json:"plugin,omitzero"`
 	Message string  `json:"message"`
@@ -7219,10 +5783,6 @@ type SessionAckNotesItem struct {
 
 func (v SessionAckNotesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionAckNotesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionAck struct {
@@ -7236,10 +5796,6 @@ func (v SessionAck) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionAck) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionArchiveInput struct {
 	KeepWorktree *bool `json:"keepWorktree,omitzero"`
 	Yes          *bool `json:"yes,omitzero"`
@@ -7249,10 +5805,6 @@ func (v SessionArchiveInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionArchiveInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionArchiveRefusedEncodedQueuedItem struct {
 	Sender  string `json:"sender"`
 	Excerpt string `json:"excerpt"`
@@ -7260,10 +5812,6 @@ type SessionArchiveRefusedEncodedQueuedItem struct {
 
 func (v SessionArchiveRefusedEncodedQueuedItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionArchiveRefusedEncodedQueuedItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionArchiveRefusedEncoded struct {
@@ -7279,10 +5827,6 @@ func (v SessionArchiveRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionArchiveRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionAskedPermission struct {
 	ToolName string                 `json:"toolName"`
 	Kind     SessionStepKind        `json:"kind"`
@@ -7296,20 +5840,12 @@ func (v SessionAskedPermission) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionAskedPermission) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionAskedQuestion struct {
 	Questions []SessionRequestQuestion `json:"questions"`
 }
 
 func (v SessionAskedQuestion) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionAskedQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionAskedPlan struct {
@@ -7320,10 +5856,6 @@ type SessionAskedPlan struct {
 
 func (v SessionAskedPlan) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionAskedPlan) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionAsked struct {
@@ -7344,12 +5876,12 @@ func (v SessionAsked) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionAsked")
 }
 
-func (v SessionAsked) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionAsked", tag: "type", variants: []string{"permission", "question", "plan"}}
+func (v SessionAsked) union() union {
+	return union{tag: "type", variants: []string{"permission", "question", "plan"}}
 }
 
 func (v *SessionAsked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionBusyEncoded struct {
@@ -7364,21 +5896,17 @@ func (v SessionBusyEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionBusyEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatChanges string
 
 const SessionChatChangesSession SessionChatChanges = "session"
 const SessionChatChangesDefault SessionChatChanges = "default"
 
-func (v SessionChatChanges) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatChanges", variants: []string{"session", "default"}}
+func (v SessionChatChanges) union() union {
+	return union{variants: []string{"session", "default"}}
 }
 
 func (v *SessionChatChanges) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionChat struct {
@@ -7396,22 +5924,18 @@ func (v SessionChat) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionChat) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatAskedStatus string
 
 const SessionChatAskedStatusWaiting SessionChatAskedStatus = "waiting"
 const SessionChatAskedStatusDone SessionChatAskedStatus = "done"
 const SessionChatAskedStatusFailed SessionChatAskedStatus = "failed"
 
-func (v SessionChatAskedStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatAskedStatus", variants: []string{"waiting", "done", "failed"}}
+func (v SessionChatAskedStatus) union() union {
+	return union{variants: []string{"waiting", "done", "failed"}}
 }
 
 func (v *SessionChatAskedStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionChatAsked struct {
@@ -7425,10 +5949,6 @@ func (v SessionChatAsked) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionChatAsked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatCommand struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -7436,10 +5956,6 @@ type SessionChatCommand struct {
 
 func (v SessionChatCommand) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionChatCommand) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionChatContext struct {
@@ -7451,10 +5967,6 @@ func (v SessionChatContext) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionChatContext) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatControlModel struct {
 	Provider *string `json:"provider" vibest:"nullable"`
 	Model    string  `json:"model"`
@@ -7462,10 +5974,6 @@ type SessionChatControlModel struct {
 
 func (v SessionChatControlModel) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionChatControlModel) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionChatControlEffort struct {
@@ -7476,10 +5984,6 @@ func (v SessionChatControlEffort) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionChatControlEffort) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatControlCommand struct {
 	Name string `json:"name"`
 	Args string `json:"args"`
@@ -7487,10 +5991,6 @@ type SessionChatControlCommand struct {
 
 func (v SessionChatControlCommand) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionChatControlCommand) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionChatControl struct {
@@ -7511,12 +6011,12 @@ func (v SessionChatControl) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionChatControl")
 }
 
-func (v SessionChatControl) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatControl", tag: "type", variants: []string{"model", "effort", "command"}}
+func (v SessionChatControl) union() union {
+	return union{tag: "type", variants: []string{"model", "effort", "command"}}
 }
 
 func (v *SessionChatControl) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionChatEnded struct {
@@ -7525,10 +6025,6 @@ type SessionChatEnded struct {
 
 func (v SessionChatEnded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionChatEnded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionChatFacts struct {
@@ -7544,10 +6040,6 @@ func (v SessionChatFacts) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionChatFacts) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatModel struct {
 	Provider *string `json:"provider" vibest:"nullable"`
 	Model    string  `json:"model"`
@@ -7555,10 +6047,6 @@ type SessionChatModel struct {
 
 func (v SessionChatModel) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionChatModel) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionChatOrder struct {
@@ -7570,21 +6058,17 @@ func (v SessionChatOrder) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionChatOrder) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionChatOutcomeStatus string
 
 const SessionChatOutcomeStatusDone SessionChatOutcomeStatus = "done"
 const SessionChatOutcomeStatusFailed SessionChatOutcomeStatus = "failed"
 
-func (v SessionChatOutcomeStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatOutcomeStatus", variants: []string{"done", "failed"}}
+func (v SessionChatOutcomeStatus) union() union {
+	return union{variants: []string{"done", "failed"}}
 }
 
 func (v *SessionChatOutcomeStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionChatOutcome struct {
@@ -7595,10 +6079,6 @@ type SessionChatOutcome struct {
 
 func (v SessionChatOutcome) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionChatOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionChatReport struct {
@@ -7616,12 +6096,12 @@ func (v SessionChatReport) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionChatReport")
 }
 
-func (v SessionChatReport) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionChatReport", untagged: true}
+func (v SessionChatReport) union() union {
+	return union{}
 }
 
 func (v *SessionChatReport) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionEdge struct {
@@ -7633,20 +6113,12 @@ func (v SessionEdge) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionEdge) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionEdges struct {
 	Edges []SessionEdge `json:"edges"`
 }
 
 func (v SessionEdges) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionEdges) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionExecutionOutcome string
@@ -7657,12 +6129,12 @@ const SessionExecutionOutcomeInterrupted SessionExecutionOutcome = "interrupted"
 const SessionExecutionOutcomeLost SessionExecutionOutcome = "lost"
 const SessionExecutionOutcomeNotStarted SessionExecutionOutcome = "not_started"
 
-func (v SessionExecutionOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionExecutionOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionExecutionOutcome) union() union {
+	return union{variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionExecutionOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionExecution struct {
@@ -7676,10 +6148,6 @@ func (v SessionExecution) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionExecution) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionGitKnown struct {
 	Branch string `json:"branch"`
 	Pushed bool   `json:"pushed"`
@@ -7691,20 +6159,12 @@ func (v SessionGitKnown) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionGitKnown) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionGitUnknown struct {
 	Error string `json:"error"`
 }
 
 func (v SessionGitUnknown) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionGitUnknown) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionGit struct {
@@ -7722,12 +6182,12 @@ func (v SessionGit) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionGit")
 }
 
-func (v SessionGit) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionGit", tag: "type", variants: []string{"known", "unknown"}}
+func (v SessionGit) union() union {
+	return union{tag: "type", variants: []string{"known", "unknown"}}
 }
 
 func (v *SessionGit) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionHandoffInput struct {
@@ -7740,10 +6200,6 @@ func (v SessionHandoffInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionHandoffInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionInboxMessageFilesItemProviderMetadataVibest struct {
 	Ref  string `json:"ref"`
 	Size int64  `json:"size"`
@@ -7753,20 +6209,12 @@ func (v SessionInboxMessageFilesItemProviderMetadataVibest) MarshalJSON() ([]byt
 	return marshalStruct(v)
 }
 
-func (v *SessionInboxMessageFilesItemProviderMetadataVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionInboxMessageFilesItemProviderMetadata struct {
 	Vibest SessionInboxMessageFilesItemProviderMetadataVibest `json:"vibest"`
 }
 
 func (v SessionInboxMessageFilesItemProviderMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionInboxMessageFilesItemProviderMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionInboxMessageFilesItem struct {
@@ -7781,21 +6229,17 @@ func (v SessionInboxMessageFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionInboxMessageFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionInboxMessageDelivery string
 
 const SessionInboxMessageDeliverySteer SessionInboxMessageDelivery = "steer"
 const SessionInboxMessageDeliveryQueue SessionInboxMessageDelivery = "queue"
 
-func (v SessionInboxMessageDelivery) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionInboxMessageDelivery", variants: []string{"steer", "queue"}}
+func (v SessionInboxMessageDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
 }
 
 func (v *SessionInboxMessageDelivery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionInboxMessage struct {
@@ -7811,10 +6255,6 @@ func (v SessionInboxMessage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionInboxMessage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionInfoRoutingTraceItemOutcome string
 
 const SessionInfoRoutingTraceItemOutcomeOk SessionInfoRoutingTraceItemOutcome = "ok"
@@ -7822,12 +6262,12 @@ const SessionInfoRoutingTraceItemOutcomeRefused SessionInfoRoutingTraceItemOutco
 const SessionInfoRoutingTraceItemOutcomeCrashed SessionInfoRoutingTraceItemOutcome = "crashed"
 const SessionInfoRoutingTraceItemOutcomeTimeout SessionInfoRoutingTraceItemOutcome = "timeout"
 
-func (v SessionInfoRoutingTraceItemOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionInfoRoutingTraceItemOutcome", variants: []string{"ok", "refused", "crashed", "timeout"}}
+func (v SessionInfoRoutingTraceItemOutcome) union() union {
+	return union{variants: []string{"ok", "refused", "crashed", "timeout"}}
 }
 
 func (v *SessionInfoRoutingTraceItemOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionInfoRoutingTraceItemChangesItem struct {
@@ -7839,10 +6279,6 @@ type SessionInfoRoutingTraceItemChangesItem struct {
 
 func (v SessionInfoRoutingTraceItemChangesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionInfoRoutingTraceItemChangesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionInfoRoutingTraceItem struct {
@@ -7859,10 +6295,6 @@ func (v SessionInfoRoutingTraceItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionInfoRoutingTraceItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionInfoRouting struct {
 	Decisions map[string]string             `json:"decisions"`
 	Trace     []SessionInfoRoutingTraceItem `json:"trace"`
@@ -7870,10 +6302,6 @@ type SessionInfoRouting struct {
 
 func (v SessionInfoRouting) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionInfoRouting) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionInfoTerminal struct {
@@ -7884,10 +6312,6 @@ type SessionInfoTerminal struct {
 
 func (v SessionInfoTerminal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionInfoTerminal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionInfo struct {
@@ -7917,10 +6341,6 @@ func (v SessionInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionLaunchFailedEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -7932,20 +6352,12 @@ func (v SessionLaunchFailedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionLaunchFailedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionLinkInputSpecMutual struct {
 	Sessions []SessionRef `json:"sessions"`
 }
 
 func (v SessionLinkInputSpecMutual) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionLinkInputSpecMutual) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionLinkInputSpecDirected struct {
@@ -7957,20 +6369,12 @@ func (v SessionLinkInputSpecDirected) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionLinkInputSpecDirected) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionLinkInputSpecChain struct {
 	Sessions []SessionRef `json:"sessions"`
 }
 
 func (v SessionLinkInputSpecChain) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionLinkInputSpecChain) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionLinkInputSpec struct {
@@ -7991,12 +6395,12 @@ func (v SessionLinkInputSpec) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionLinkInputSpec")
 }
 
-func (v SessionLinkInputSpec) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionLinkInputSpec", tag: "type", variants: []string{"mutual", "directed", "chain"}}
+func (v SessionLinkInputSpec) union() union {
+	return union{tag: "type", variants: []string{"mutual", "directed", "chain"}}
 }
 
 func (v *SessionLinkInputSpec) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionLinkInput struct {
@@ -8005,10 +6409,6 @@ type SessionLinkInput struct {
 
 func (v SessionLinkInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionLinkInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionLog struct {
@@ -8020,21 +6420,17 @@ func (v SessionLog) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionLog) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionNeeds string
 
 const SessionNeedsAnswer SessionNeeds = "answer"
 const SessionNeedsLook SessionNeeds = "look"
 
-func (v SessionNeeds) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionNeeds", variants: []string{"answer", "look"}}
+func (v SessionNeeds) union() union {
+	return union{variants: []string{"answer", "look"}}
 }
 
 func (v *SessionNeeds) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionNotFoundEncoded struct {
@@ -8049,10 +6445,6 @@ func (v SessionNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionPage struct {
 	Data         []SessionInfo     `json:"data"`
 	Cursor       PageCursor        `json:"cursor"`
@@ -8061,10 +6453,6 @@ type SessionPage struct {
 
 func (v SessionPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionPermissionRequest struct {
@@ -8081,10 +6469,6 @@ func (v SessionPermissionRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionPermissionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionPlanRequest struct {
 	Type    string                 `json:"type"`
 	Plan    string                 `json:"plan"`
@@ -8096,10 +6480,6 @@ func (v SessionPlanRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionPlanRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionQuestionRequest struct {
 	Type      string                   `json:"type"`
 	Questions []SessionRequestQuestion `json:"questions"`
@@ -8109,10 +6489,6 @@ func (v SessionQuestionRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionQuestionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRef struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	SessionId     string        `json:"sessionId"`
@@ -8120,10 +6496,6 @@ type SessionRef struct {
 
 func (v SessionRef) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRef) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRefusedEncoded struct {
@@ -8139,10 +6511,6 @@ func (v SessionRefusedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRefusedEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRemoteRunInputStartRepositoriesItem struct {
 	Folder     string  `json:"folder"`
 	Repository string  `json:"repository"`
@@ -8152,10 +6520,6 @@ type SessionRemoteRunInputStartRepositoriesItem struct {
 
 func (v SessionRemoteRunInputStartRepositoriesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRemoteRunInputStartRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRemoteRunInputStart struct {
@@ -8170,10 +6534,6 @@ func (v SessionRemoteRunInputStart) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRemoteRunInputStart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRemoteRunInputFilesItem struct {
 	Name    string `json:"name"`
 	Content string `json:"content"`
@@ -8181,10 +6541,6 @@ type SessionRemoteRunInputFilesItem struct {
 
 func (v SessionRemoteRunInputFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRemoteRunInputFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRemoteRunInput struct {
@@ -8204,10 +6560,6 @@ func (v SessionRemoteRunInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRemoteRunInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionReplyOutcome string
 
 const SessionReplyOutcomeCompleted SessionReplyOutcome = "completed"
@@ -8216,12 +6568,12 @@ const SessionReplyOutcomeInterrupted SessionReplyOutcome = "interrupted"
 const SessionReplyOutcomeLost SessionReplyOutcome = "lost"
 const SessionReplyOutcomeNotStarted SessionReplyOutcome = "not_started"
 
-func (v SessionReplyOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionReplyOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionReplyOutcome) union() union {
+	return union{variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionReplyOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionReply struct {
@@ -8236,10 +6588,6 @@ func (v SessionReply) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionReply) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRequest struct {
 	RequestId string       `json:"requestId"`
 	Subagent  *string      `json:"subagent,omitzero"`
@@ -8248,10 +6596,6 @@ type SessionRequest struct {
 
 func (v SessionRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRequestAnswerOption struct {
@@ -8263,20 +6607,12 @@ func (v SessionRequestAnswerOption) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRequestAnswerOption) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRequestAnswerChoices struct {
 	Choices [][]string `json:"choices"`
 }
 
 func (v SessionRequestAnswerChoices) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRequestAnswerChoices) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRequestAnswer struct {
@@ -8294,12 +6630,12 @@ func (v SessionRequestAnswer) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionRequestAnswer")
 }
 
-func (v SessionRequestAnswer) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionRequestAnswer", tag: "type", variants: []string{"option", "choices"}}
+func (v SessionRequestAnswer) union() union {
+	return union{tag: "type", variants: []string{"option", "choices"}}
 }
 
 func (v *SessionRequestAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionRequestOptionEffect string
@@ -8308,12 +6644,12 @@ const SessionRequestOptionEffectAllow SessionRequestOptionEffect = "allow"
 const SessionRequestOptionEffectAllowAlways SessionRequestOptionEffect = "allow_always"
 const SessionRequestOptionEffectDeny SessionRequestOptionEffect = "deny"
 
-func (v SessionRequestOptionEffect) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionRequestOptionEffect", variants: []string{"allow", "allow_always", "deny"}}
+func (v SessionRequestOptionEffect) union() union {
+	return union{variants: []string{"allow", "allow_always", "deny"}}
 }
 
 func (v *SessionRequestOptionEffect) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionRequestOption struct {
@@ -8326,10 +6662,6 @@ func (v SessionRequestOption) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRequestOption) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRequestQuestionOptionsItem struct {
 	Label       string  `json:"label"`
 	Description *string `json:"description,omitzero"`
@@ -8337,10 +6669,6 @@ type SessionRequestQuestionOptionsItem struct {
 
 func (v SessionRequestQuestionOptionsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRequestQuestionOptionsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRequestQuestion struct {
@@ -8354,10 +6682,6 @@ func (v SessionRequestQuestion) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRequestQuestion) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRequests struct {
 	Data   []SessionRequest `json:"data"`
 	Cursor PageCursor       `json:"cursor"`
@@ -8365,10 +6689,6 @@ type SessionRequests struct {
 
 func (v SessionRequests) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRequests) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionResult struct {
@@ -8380,10 +6700,6 @@ func (v SessionResult) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionResult) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionRunInputFilesItem struct {
 	Name    string `json:"name"`
 	Content string `json:"content"`
@@ -8391,10 +6707,6 @@ type SessionRunInputFilesItem struct {
 
 func (v SessionRunInputFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionRunInputFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionRunInput struct {
@@ -8425,10 +6737,6 @@ func (v SessionRunInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionRunInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionScreenTerminal struct {
 	Runtime       string            `json:"runtime"`
 	EnvironmentID *EnvironmentID    `json:"environmentId,omitzero"`
@@ -8439,10 +6747,6 @@ func (v SessionScreenTerminal) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionScreenTerminal) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionScreen struct {
 	Text     string                 `json:"text"`
 	Terminal *SessionScreenTerminal `json:"terminal,omitzero"`
@@ -8451,10 +6755,6 @@ type SessionScreen struct {
 
 func (v SessionScreen) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionScreen) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionSendInputActor struct {
@@ -8469,21 +6769,17 @@ func (v SessionSendInputActor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionSendInputActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionSendInputDelivery string
 
 const SessionSendInputDeliverySteer SessionSendInputDelivery = "steer"
 const SessionSendInputDeliveryQueue SessionSendInputDelivery = "queue"
 
-func (v SessionSendInputDelivery) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionSendInputDelivery", variants: []string{"steer", "queue"}}
+func (v SessionSendInputDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
 }
 
 func (v *SessionSendInputDelivery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionSendInputFilesItem struct {
@@ -8493,10 +6789,6 @@ type SessionSendInputFilesItem struct {
 
 func (v SessionSendInputFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionSendInputFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionSendInput struct {
@@ -8511,10 +6803,6 @@ func (v SessionSendInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionSendInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionState string
 
 const SessionStateQueued SessionState = "queued"
@@ -8523,12 +6811,12 @@ const SessionStateOpen SessionState = "open"
 const SessionStateStopped SessionState = "stopped"
 const SessionStateArchived SessionState = "archived"
 
-func (v SessionState) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionState", variants: []string{"queued", "running", "open", "stopped", "archived"}}
+func (v SessionState) union() union {
+	return union{variants: []string{"queued", "running", "open", "stopped", "archived"}}
 }
 
 func (v *SessionState) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionStatusStatus string
@@ -8540,12 +6828,12 @@ const SessionStatusStatusDone SessionStatusStatus = "done"
 const SessionStatusStatusError SessionStatusStatus = "error"
 const SessionStatusStatusUnknown SessionStatusStatus = "unknown"
 
-func (v SessionStatusStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionStatusStatus", variants: []string{"idle", "working", "blocked", "done", "error", "unknown"}}
+func (v SessionStatusStatus) union() union {
+	return union{variants: []string{"idle", "working", "blocked", "done", "error", "unknown"}}
 }
 
 func (v *SessionStatusStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionStatus struct {
@@ -8557,10 +6845,6 @@ type SessionStatus struct {
 
 func (v SessionStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionStatuses = map[string]json.RawMessage
@@ -8575,12 +6859,12 @@ const SessionStepKindWeb SessionStepKind = "web"
 const SessionStepKindAgent SessionStepKind = "agent"
 const SessionStepKindOther SessionStepKind = "other"
 
-func (v SessionStepKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionStepKind", variants: []string{"command", "edit", "read", "search", "web", "agent", "other"}}
+func (v SessionStepKind) union() union {
+	return union{variants: []string{"command", "edit", "read", "search", "web", "agent", "other"}}
 }
 
 func (v *SessionStepKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionTakenBackFilesItem struct {
@@ -8592,10 +6876,6 @@ func (v SessionTakenBackFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTakenBackFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTakenBack struct {
 	Text  string                      `json:"text"`
 	Files []SessionTakenBackFilesItem `json:"files"`
@@ -8605,10 +6885,6 @@ func (v SessionTakenBack) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTakenBack) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptCursor struct {
 	Before *string `json:"before" vibest:"nullable"`
 	After  *string `json:"after" vibest:"nullable"`
@@ -8616,10 +6892,6 @@ type SessionTranscriptCursor struct {
 
 func (v SessionTranscriptCursor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptCursor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscript struct {
@@ -8634,10 +6906,6 @@ func (v SessionTranscript) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscript) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptActorSession struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	SessionId     string        `json:"sessionId"`
@@ -8649,10 +6917,6 @@ func (v SessionTranscriptActorSession) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptActorPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -8661,18 +6925,10 @@ func (v SessionTranscriptActorPlugin) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptActorPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptActorVibest struct{}
 
 func (v SessionTranscriptActorVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptActorVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptActorUser struct {
@@ -8686,10 +6942,6 @@ func (v SessionTranscriptActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptActorUnresolved struct {
 	SessionId       string  `json:"sessionId"`
 	EnvironmentName *string `json:"environmentName,omitzero"`
@@ -8699,10 +6951,6 @@ type SessionTranscriptActorUnresolved struct {
 
 func (v SessionTranscriptActorUnresolved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptActorUnresolved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptActor struct {
@@ -8729,12 +6977,12 @@ func (v SessionTranscriptActor) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionTranscriptActor")
 }
 
-func (v SessionTranscriptActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionTranscriptActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
+func (v SessionTranscriptActor) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
 }
 
 func (v *SessionTranscriptActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionTranscriptAnswer struct {
@@ -8752,12 +7000,12 @@ func (v SessionTranscriptAnswer) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionTranscriptAnswer")
 }
 
-func (v SessionTranscriptAnswer) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionTranscriptAnswer", untagged: true}
+func (v SessionTranscriptAnswer) union() union {
+	return union{}
 }
 
 func (v *SessionTranscriptAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionTranscriptPartType struct {
@@ -8769,10 +7017,6 @@ func (v SessionTranscriptPartType) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType2ProviderMetadataVibest struct {
 	Ref  string `json:"ref"`
 	Size int64  `json:"size"`
@@ -8780,10 +7024,6 @@ type SessionTranscriptPartType2ProviderMetadataVibest struct {
 
 func (v SessionTranscriptPartType2ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType2ProviderMetadataVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType2ProviderMetadata struct {
@@ -8794,10 +7034,6 @@ func (v SessionTranscriptPartType2ProviderMetadata) MarshalJSON() ([]byte, error
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType2ProviderMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType2 struct {
 	Type             string                                     `json:"type"`
 	Text             string                                     `json:"text"`
@@ -8806,10 +7042,6 @@ type SessionTranscriptPartType2 struct {
 
 func (v SessionTranscriptPartType2) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType2) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType3CallProviderMetadataVibest struct {
@@ -8826,20 +7058,12 @@ func (v SessionTranscriptPartType3CallProviderMetadataVibest) MarshalJSON() ([]b
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType3CallProviderMetadataVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType3CallProviderMetadata struct {
 	Vibest SessionTranscriptPartType3CallProviderMetadataVibest `json:"vibest"`
 }
 
 func (v SessionTranscriptPartType3CallProviderMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType3CallProviderMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType3 struct {
@@ -8853,10 +7077,6 @@ type SessionTranscriptPartType3 struct {
 
 func (v SessionTranscriptPartType3) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType3) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType4CallProviderMetadataVibest struct {
@@ -8873,20 +7093,12 @@ func (v SessionTranscriptPartType4CallProviderMetadataVibest) MarshalJSON() ([]b
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType4CallProviderMetadataVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType4CallProviderMetadata struct {
 	Vibest SessionTranscriptPartType4CallProviderMetadataVibest `json:"vibest"`
 }
 
 func (v SessionTranscriptPartType4CallProviderMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType4CallProviderMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType4 struct {
@@ -8903,10 +7115,6 @@ func (v SessionTranscriptPartType4) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType4) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType5CallProviderMetadataVibest struct {
 	Ref       string           `json:"ref"`
 	Size      int64            `json:"size"`
@@ -8921,20 +7129,12 @@ func (v SessionTranscriptPartType5CallProviderMetadataVibest) MarshalJSON() ([]b
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType5CallProviderMetadataVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType5CallProviderMetadata struct {
 	Vibest SessionTranscriptPartType5CallProviderMetadataVibest `json:"vibest"`
 }
 
 func (v SessionTranscriptPartType5CallProviderMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType5CallProviderMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType5 struct {
@@ -8951,10 +7151,6 @@ func (v SessionTranscriptPartType5) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType5) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType6Data struct {
 	ToolCallId *string `json:"toolCallId,omitzero"`
 	Path       string  `json:"path"`
@@ -8966,10 +7162,6 @@ func (v SessionTranscriptPartType6Data) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType6Data) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType6 struct {
 	Type string                         `json:"type"`
 	Data SessionTranscriptPartType6Data `json:"data"`
@@ -8977,10 +7169,6 @@ type SessionTranscriptPartType6 struct {
 
 func (v SessionTranscriptPartType6) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType6) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType7Data struct {
@@ -8993,10 +7181,6 @@ func (v SessionTranscriptPartType7Data) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType7Data) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType7 struct {
 	Type string                         `json:"type"`
 	Data SessionTranscriptPartType7Data `json:"data"`
@@ -9006,22 +7190,18 @@ func (v SessionTranscriptPartType7) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType7) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType8DataKind string
 
 const SessionTranscriptPartType8DataKindCompacted SessionTranscriptPartType8DataKind = "compacted"
 const SessionTranscriptPartType8DataKindCleared SessionTranscriptPartType8DataKind = "cleared"
 const SessionTranscriptPartType8DataKindUnsupported SessionTranscriptPartType8DataKind = "unsupported"
 
-func (v SessionTranscriptPartType8DataKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionTranscriptPartType8DataKind", variants: []string{"compacted", "cleared", "unsupported"}}
+func (v SessionTranscriptPartType8DataKind) union() union {
+	return union{variants: []string{"compacted", "cleared", "unsupported"}}
 }
 
 func (v *SessionTranscriptPartType8DataKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionTranscriptPartType8Data struct {
@@ -9033,10 +7213,6 @@ func (v SessionTranscriptPartType8Data) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType8Data) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType8 struct {
 	Type string                         `json:"type"`
 	Data SessionTranscriptPartType8Data `json:"data"`
@@ -9044,10 +7220,6 @@ type SessionTranscriptPartType8 struct {
 
 func (v SessionTranscriptPartType8) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType8) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType9ProviderMetadataVibest struct {
@@ -9059,20 +7231,12 @@ func (v SessionTranscriptPartType9ProviderMetadataVibest) MarshalJSON() ([]byte,
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartType9ProviderMetadataVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptPartType9ProviderMetadata struct {
 	Vibest SessionTranscriptPartType9ProviderMetadataVibest `json:"vibest"`
 }
 
 func (v SessionTranscriptPartType9ProviderMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType9ProviderMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPartType9 struct {
@@ -9085,10 +7249,6 @@ type SessionTranscriptPartType9 struct {
 
 func (v SessionTranscriptPartType9) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptPartType9) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptPart struct {
@@ -9127,12 +7287,12 @@ func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("SessionTranscriptPart")
 }
 
-func (v SessionTranscriptPart) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionTranscriptPart", untagged: true}
+func (v SessionTranscriptPart) union() union {
+	return union{}
 }
 
 func (v *SessionTranscriptPart) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionTranscriptPartContent struct {
@@ -9143,10 +7303,6 @@ func (v SessionTranscriptPartContent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptPartContent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptTurnOutcome string
 
 const SessionTranscriptTurnOutcomeCompleted SessionTranscriptTurnOutcome = "completed"
@@ -9155,12 +7311,12 @@ const SessionTranscriptTurnOutcomeInterrupted SessionTranscriptTurnOutcome = "in
 const SessionTranscriptTurnOutcomeLost SessionTranscriptTurnOutcome = "lost"
 const SessionTranscriptTurnOutcomeNotStarted SessionTranscriptTurnOutcome = "not_started"
 
-func (v SessionTranscriptTurnOutcome) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionTranscriptTurnOutcome", variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
+func (v SessionTranscriptTurnOutcome) union() union {
+	return union{variants: []string{"completed", "failed", "interrupted", "lost", "not_started"}}
 }
 
 func (v *SessionTranscriptTurnOutcome) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionTranscriptTurnFilesItem struct {
@@ -9173,10 +7329,6 @@ func (v SessionTranscriptTurnFilesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptTurnFilesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionTranscriptTurnCommands struct {
 	Total  int64 `json:"total"`
 	Failed int64 `json:"failed"`
@@ -9184,10 +7336,6 @@ type SessionTranscriptTurnCommands struct {
 
 func (v SessionTranscriptTurnCommands) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionTranscriptTurnCommands) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionTranscriptTurn struct {
@@ -9204,10 +7352,6 @@ func (v SessionTranscriptTurn) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionTranscriptTurn) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type Spilled struct {
 	Truncated  bool   `json:"truncated"`
 	OutputFile string `json:"outputFile"`
@@ -9220,10 +7364,6 @@ func (v Spilled) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *Spilled) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type StoredEventDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -9232,10 +7372,6 @@ type StoredEventDurable struct {
 
 func (v StoredEventDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *StoredEventDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type StoredEvent struct {
@@ -9250,10 +7386,6 @@ func (v StoredEvent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *StoredEvent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type TranscriptPartNotFoundEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -9264,10 +7396,6 @@ type TranscriptPartNotFoundEncoded struct {
 
 func (v TranscriptPartNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *TranscriptPartNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type UnknownEncoded struct {
@@ -9282,10 +7410,6 @@ func (v UnknownEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *UnknownEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type UnsupportedMediaTypeEncoded struct {
 	Tag         string         `json:"_tag"`
 	Message     *string        `json:"message,omitzero"`
@@ -9298,22 +7422,18 @@ func (v UnsupportedMediaTypeEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *UnsupportedMediaTypeEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type UsagePageDataItemAccountType string
 
 const UsagePageDataItemAccountTypeSubscription UsagePageDataItemAccountType = "subscription"
 const UsagePageDataItemAccountTypeApiKey UsagePageDataItemAccountType = "api_key"
 const UsagePageDataItemAccountTypeNone UsagePageDataItemAccountType = "none"
 
-func (v UsagePageDataItemAccountType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "UsagePageDataItemAccountType", variants: []string{"subscription", "api_key", "none"}}
+func (v UsagePageDataItemAccountType) union() union {
+	return union{variants: []string{"subscription", "api_key", "none"}}
 }
 
 func (v *UsagePageDataItemAccountType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type UsagePageDataItemAccount struct {
@@ -9326,21 +7446,17 @@ func (v UsagePageDataItemAccount) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *UsagePageDataItemAccount) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type UsagePageDataItemLimitsItemStatus string
 
 const UsagePageDataItemLimitsItemStatusAvailable UsagePageDataItemLimitsItemStatus = "available"
 const UsagePageDataItemLimitsItemStatusLimited UsagePageDataItemLimitsItemStatus = "limited"
 
-func (v UsagePageDataItemLimitsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "UsagePageDataItemLimitsItemStatus", variants: []string{"available", "limited"}}
+func (v UsagePageDataItemLimitsItemStatus) union() union {
+	return union{variants: []string{"available", "limited"}}
 }
 
 func (v *UsagePageDataItemLimitsItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type UsagePageDataItemLimitsItem struct {
@@ -9352,10 +7468,6 @@ type UsagePageDataItemLimitsItem struct {
 
 func (v UsagePageDataItemLimitsItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *UsagePageDataItemLimitsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type UsagePageDataItem struct {
@@ -9371,10 +7483,6 @@ func (v UsagePageDataItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *UsagePageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type UsagePage struct {
 	Data   []UsagePageDataItem `json:"data"`
 	Cursor PageCursor          `json:"cursor"`
@@ -9384,21 +7492,17 @@ func (v UsagePage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *UsagePage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsBaseSource string
 
 const VcsBaseSourceReflog VcsBaseSource = "reflog"
 const VcsBaseSourceDefault VcsBaseSource = "default"
 
-func (v VcsBaseSource) serdeEnum() serdeEnum {
-	return serdeEnum{name: "VcsBaseSource", variants: []string{"reflog", "default"}}
+func (v VcsBaseSource) union() union {
+	return union{variants: []string{"reflog", "default"}}
 }
 
 func (v *VcsBaseSource) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type VcsBase struct {
@@ -9411,10 +7515,6 @@ func (v VcsBase) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsBase) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsBaseAnswer struct {
 	Location LocationInfo `json:"location"`
 	Base     *VcsBase     `json:"base" vibest:"nullable"`
@@ -9422,10 +7522,6 @@ type VcsBaseAnswer struct {
 
 func (v VcsBaseAnswer) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *VcsBaseAnswer) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type VcsDiffPage struct {
@@ -9438,22 +7534,18 @@ func (v VcsDiffPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsDiffPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsFileDiffStatus string
 
 const VcsFileDiffStatusAdded VcsFileDiffStatus = "added"
 const VcsFileDiffStatusDeleted VcsFileDiffStatus = "deleted"
 const VcsFileDiffStatusModified VcsFileDiffStatus = "modified"
 
-func (v VcsFileDiffStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "VcsFileDiffStatus", variants: []string{"added", "deleted", "modified"}}
+func (v VcsFileDiffStatus) union() union {
+	return union{variants: []string{"added", "deleted", "modified"}}
 }
 
 func (v *VcsFileDiffStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type VcsFileDiff struct {
@@ -9469,22 +7561,18 @@ func (v VcsFileDiff) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsFileDiff) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsFileStatusStatus string
 
 const VcsFileStatusStatusAdded VcsFileStatusStatus = "added"
 const VcsFileStatusStatusDeleted VcsFileStatusStatus = "deleted"
 const VcsFileStatusStatusModified VcsFileStatusStatus = "modified"
 
-func (v VcsFileStatusStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "VcsFileStatusStatus", variants: []string{"added", "deleted", "modified"}}
+func (v VcsFileStatusStatus) union() union {
+	return union{variants: []string{"added", "deleted", "modified"}}
 }
 
 func (v *VcsFileStatusStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type VcsFileStatus struct {
@@ -9498,10 +7586,6 @@ func (v VcsFileStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsFileStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsInfoBranch struct {
 	Current *string `json:"current,omitzero"`
 	Default *string `json:"default,omitzero"`
@@ -9509,10 +7593,6 @@ type VcsInfoBranch struct {
 
 func (v VcsInfoBranch) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *VcsInfoBranch) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type VcsInfo struct {
@@ -9525,10 +7605,6 @@ func (v VcsInfo) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsInfo) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsStatusPage struct {
 	Data     []VcsFileStatus `json:"data"`
 	Cursor   PageCursor      `json:"cursor"`
@@ -9539,21 +7615,17 @@ func (v VcsStatusPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsStatusPage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VibestUIMessageRole string
 
 const VibestUIMessageRoleUser VibestUIMessageRole = "user"
 const VibestUIMessageRoleAssistant VibestUIMessageRole = "assistant"
 
-func (v VibestUIMessageRole) serdeEnum() serdeEnum {
-	return serdeEnum{name: "VibestUIMessageRole", variants: []string{"user", "assistant"}}
+func (v VibestUIMessageRole) union() union {
+	return union{variants: []string{"user", "assistant"}}
 }
 
 func (v *VibestUIMessageRole) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type VibestUIMessageMetadata struct {
@@ -9567,10 +7639,6 @@ func (v VibestUIMessageMetadata) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VibestUIMessageMetadata) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VibestUIMessage struct {
 	Id       string                  `json:"id"`
 	Role     VibestUIMessageRole     `json:"role"`
@@ -9582,10 +7650,6 @@ func (v VibestUIMessage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VibestUIMessage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WebOpenInput struct {
 	Next string `json:"next"`
 }
@@ -9594,20 +7658,12 @@ func (v WebOpenInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WebOpenInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WebOpened struct {
 	Url string `json:"url"`
 }
 
 func (v WebOpened) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *WebOpened) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type WorkflowRun struct {
@@ -9626,20 +7682,12 @@ func (v WorkflowRun) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WorkflowRun) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WorkflowRunInput struct {
 	CodeFile CodeFile `json:"codeFile"`
 }
 
 func (v WorkflowRunInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *WorkflowRunInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type WorkflowRunNotFoundEncoded struct {
@@ -9654,10 +7702,6 @@ func (v WorkflowRunNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WorkflowRunNotFoundEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WorkflowStatus string
 
 const WorkflowStatusRunning WorkflowStatus = "running"
@@ -9665,12 +7709,12 @@ const WorkflowStatusCompleted WorkflowStatus = "completed"
 const WorkflowStatusFailed WorkflowStatus = "failed"
 const WorkflowStatusStopped WorkflowStatus = "stopped"
 
-func (v WorkflowStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorkflowStatus", variants: []string{"running", "completed", "failed", "stopped"}}
+func (v WorkflowStatus) union() union {
+	return union{variants: []string{"running", "completed", "failed", "stopped"}}
 }
 
 func (v *WorkflowStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type WorkflowStep struct {
@@ -9689,20 +7733,12 @@ func (v WorkflowStep) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WorkflowStep) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WorkflowSubmitInput struct {
 	Output string `json:"output"`
 }
 
 func (v WorkflowSubmitInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *WorkflowSubmitInput) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type WorktreePageDataItemWorktreesItemRepositoriesItemStatus string
@@ -9712,12 +7748,12 @@ const WorktreePageDataItemWorktreesItemRepositoriesItemStatusDirty WorktreePageD
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusUnsaved WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "unsaved"
 const WorktreePageDataItemWorktreesItemRepositoriesItemStatusUnknown WorktreePageDataItemWorktreesItemRepositoriesItemStatus = "unknown"
 
-func (v WorktreePageDataItemWorktreesItemRepositoriesItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorktreePageDataItemWorktreesItemRepositoriesItemStatus", variants: []string{"clean", "dirty", "unsaved", "unknown"}}
+func (v WorktreePageDataItemWorktreesItemRepositoriesItemStatus) union() union {
+	return union{variants: []string{"clean", "dirty", "unsaved", "unknown"}}
 }
 
 func (v *WorktreePageDataItemWorktreesItemRepositoriesItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type WorktreePageDataItemWorktreesItemRepositoriesItem struct {
@@ -9732,21 +7768,17 @@ func (v WorktreePageDataItemWorktreesItemRepositoriesItem) MarshalJSON() ([]byte
 	return marshalStruct(v)
 }
 
-func (v *WorktreePageDataItemWorktreesItemRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WorktreePageDataItemWorktreesItemSessionsItemStatus string
 
 const WorktreePageDataItemWorktreesItemSessionsItemStatusLive WorktreePageDataItemWorktreesItemSessionsItemStatus = "live"
 const WorktreePageDataItemWorktreesItemSessionsItemStatusArchived WorktreePageDataItemWorktreesItemSessionsItemStatus = "archived"
 
-func (v WorktreePageDataItemWorktreesItemSessionsItemStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "WorktreePageDataItemWorktreesItemSessionsItemStatus", variants: []string{"live", "archived"}}
+func (v WorktreePageDataItemWorktreesItemSessionsItemStatus) union() union {
+	return union{variants: []string{"live", "archived"}}
 }
 
 func (v *WorktreePageDataItemWorktreesItemSessionsItemStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type WorktreePageDataItemWorktreesItemSessionsItem struct {
@@ -9759,10 +7791,6 @@ func (v WorktreePageDataItemWorktreesItemSessionsItem) MarshalJSON() ([]byte, er
 	return marshalStruct(v)
 }
 
-func (v *WorktreePageDataItemWorktreesItemSessionsItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WorktreePageDataItemWorktreesItem struct {
 	Path         string                                              `json:"path"`
 	Repositories []WorktreePageDataItemWorktreesItemRepositoriesItem `json:"repositories"`
@@ -9771,10 +7799,6 @@ type WorktreePageDataItemWorktreesItem struct {
 
 func (v WorktreePageDataItemWorktreesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *WorktreePageDataItemWorktreesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type WorktreePageDataItem struct {
@@ -9787,10 +7811,6 @@ func (v WorktreePageDataItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WorktreePageDataItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type WorktreePage struct {
 	Data   []WorktreePageDataItem `json:"data"`
 	Cursor PageCursor             `json:"cursor"`
@@ -9798,10 +7818,6 @@ type WorktreePage struct {
 
 func (v WorktreePage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *WorktreePage) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type WrongInstanceEncoded struct {
@@ -9817,11 +7833,8 @@ func (v WrongInstanceEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *WrongInstanceEncoded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ConfigDefaults struct {
+	MaxMessagesPerTurn   *int64  `json:"maxMessagesPerTurn,omitzero"`
 	DefaultVibestHarness *string `json:"defaultVibestHarness,omitzero"`
 	DefaultVibestRuntime *string `json:"defaultVibestRuntime,omitzero"`
 	DefaultVibestAgent   *string `json:"defaultVibestAgent,omitzero"`
@@ -9831,10 +7844,6 @@ func (v ConfigDefaults) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ConfigDefaults) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type AgentListResponse = AgentPage
 
 type AttentionListQueryResolved string
@@ -9842,12 +7851,12 @@ type AttentionListQueryResolved string
 const AttentionListQueryResolvedTrue AttentionListQueryResolved = "true"
 const AttentionListQueryResolvedFalse AttentionListQueryResolved = "false"
 
-func (v AttentionListQueryResolved) serdeEnum() serdeEnum {
-	return serdeEnum{name: "AttentionListQueryResolved", variants: []string{"true", "false"}}
+func (v AttentionListQueryResolved) union() union {
+	return union{variants: []string{"true", "false"}}
 }
 
 func (v *AttentionListQueryResolved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type AttentionListQuery struct {
@@ -9858,10 +7867,6 @@ type AttentionListQuery struct {
 
 func (v AttentionListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AttentionListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AttentionListResponse = AttentionPage
@@ -9883,10 +7888,6 @@ type AutomationListQuery struct {
 
 func (v AutomationListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *AutomationListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type AutomationListResponse = AutomationPage
@@ -9973,12 +7974,12 @@ const EventSubscribeQueryTypesStringSessionInboxDropped EventSubscribeQueryTypes
 const EventSubscribeQueryTypesStringEnvironmentAdded EventSubscribeQueryTypesString = "environment.added"
 const EventSubscribeQueryTypesStringEnvironmentRemoved EventSubscribeQueryTypesString = "environment.removed"
 
-func (v EventSubscribeQueryTypesString) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesString", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+func (v EventSubscribeQueryTypesString) union() union {
+	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesString) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeQueryTypesVariant2Item string
@@ -10023,12 +8024,12 @@ const EventSubscribeQueryTypesVariant2ItemSessionInboxDropped EventSubscribeQuer
 const EventSubscribeQueryTypesVariant2ItemEnvironmentAdded EventSubscribeQueryTypesVariant2Item = "environment.added"
 const EventSubscribeQueryTypesVariant2ItemEnvironmentRemoved EventSubscribeQueryTypesVariant2Item = "environment.removed"
 
-func (v EventSubscribeQueryTypesVariant2Item) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypesVariant2Item", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+func (v EventSubscribeQueryTypesVariant2Item) union() union {
+	return union{variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeQueryTypesVariant2Item) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeQueryTypes struct {
@@ -10046,12 +8047,12 @@ func (v EventSubscribeQueryTypes) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("EventSubscribeQueryTypes")
 }
 
-func (v EventSubscribeQueryTypes) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeQueryTypes", untagged: true}
+func (v EventSubscribeQueryTypes) union() union {
+	return union{}
 }
 
 func (v *EventSubscribeQueryTypes) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeQuery struct {
@@ -10062,20 +8063,12 @@ func (v EventSubscribeQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventServerConnectedData struct {
 	Stream string `json:"stream"`
 }
 
 func (v EventSubscribeEventServerConnectedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventServerConnectedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectUpdatedData struct {
@@ -10086,10 +8079,6 @@ func (v EventSubscribeEventProjectUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectRemovedData struct {
 	ProjectId string `json:"projectId"`
 }
@@ -10098,20 +8087,12 @@ func (v EventSubscribeEventProjectRemovedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectRemovedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionUpdatedData struct {
 	Session SessionInfo `json:"session"`
 }
 
 func (v EventSubscribeEventSessionUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionRemovedData struct {
@@ -10123,20 +8104,12 @@ func (v EventSubscribeEventSessionRemovedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionRemovedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionStatusData struct {
 	Status SessionStatus `json:"status"`
 }
 
 func (v EventSubscribeEventSessionStatusData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionStatusData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionTranscriptChangedData struct {
@@ -10147,20 +8120,12 @@ func (v EventSubscribeEventSessionTranscriptChangedData) MarshalJSON() ([]byte, 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionTranscriptChangedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionRequestChangedData struct {
 	SessionId string `json:"sessionId"`
 }
 
 func (v EventSubscribeEventSessionRequestChangedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionRequestChangedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionChatChangedData struct {
@@ -10171,10 +8136,6 @@ func (v EventSubscribeEventSessionChatChangedData) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionChatChangedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentUpdatedData struct {
 	Environment EnvironmentInfo `json:"environment"`
 }
@@ -10183,22 +8144,18 @@ func (v EventSubscribeEventEnvironmentUpdatedData) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventEnvironmentUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventRuntimeStatusDataStatus string
 
 const EventSubscribeEventRuntimeStatusDataStatusOnline EventSubscribeEventRuntimeStatusDataStatus = "online"
 const EventSubscribeEventRuntimeStatusDataStatusOffline EventSubscribeEventRuntimeStatusDataStatus = "offline"
 const EventSubscribeEventRuntimeStatusDataStatusBlocked EventSubscribeEventRuntimeStatusDataStatus = "blocked"
 
-func (v EventSubscribeEventRuntimeStatusDataStatus) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventRuntimeStatusDataStatus", variants: []string{"online", "offline", "blocked"}}
+func (v EventSubscribeEventRuntimeStatusDataStatus) union() union {
+	return union{variants: []string{"online", "offline", "blocked"}}
 }
 
 func (v *EventSubscribeEventRuntimeStatusDataStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventRuntimeStatusData struct {
@@ -10212,20 +8169,12 @@ func (v EventSubscribeEventRuntimeStatusData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventRuntimeStatusData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventHarnessUpdatedData struct {
 	Harness HarnessInfo `json:"harness"`
 }
 
 func (v EventSubscribeEventHarnessUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventHarnessUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventIssueUpdatedData struct {
@@ -10236,20 +8185,12 @@ func (v EventSubscribeEventIssueUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventIssueUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventAttentionUpdatedData struct {
 	Attention AttentionInfo `json:"attention"`
 }
 
 func (v EventSubscribeEventAttentionUpdatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventAttentionUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventAutomationUpdatedData struct {
@@ -10260,10 +8201,6 @@ func (v EventSubscribeEventAutomationUpdatedData) MarshalJSON() ([]byte, error) 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventAutomationUpdatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventAutomationRemovedData struct {
 	AutomationId AutomationId `json:"automationId"`
 	ProjectId    string       `json:"projectId"`
@@ -10271,10 +8208,6 @@ type EventSubscribeEventAutomationRemovedData struct {
 
 func (v EventSubscribeEventAutomationRemovedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventAutomationRemovedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectCreatedDurable struct {
@@ -10287,10 +8220,6 @@ func (v EventSubscribeEventProjectCreatedDurable) MarshalJSON() ([]byte, error) 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectCreatedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectCreatedDataRepositoriesItem struct {
 	Path string  `json:"path"`
 	Url  *string `json:"url,omitzero"`
@@ -10298,10 +8227,6 @@ type EventSubscribeEventProjectCreatedDataRepositoriesItem struct {
 
 func (v EventSubscribeEventProjectCreatedDataRepositoriesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectCreatedDataRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectCreatedData struct {
@@ -10314,10 +8239,6 @@ func (v EventSubscribeEventProjectCreatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectCreatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectMovedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10328,10 +8249,6 @@ func (v EventSubscribeEventProjectMovedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectMovedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectMovedDataRepositoriesItem struct {
 	Path string  `json:"path"`
 	Url  *string `json:"url,omitzero"`
@@ -10339,10 +8256,6 @@ type EventSubscribeEventProjectMovedDataRepositoriesItem struct {
 
 func (v EventSubscribeEventProjectMovedDataRepositoriesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectMovedDataRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectMovedData struct {
@@ -10356,10 +8269,6 @@ func (v EventSubscribeEventProjectMovedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectMovedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectRepositoriesChangedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10368,10 +8277,6 @@ type EventSubscribeEventProjectRepositoriesChangedDurable struct {
 
 func (v EventSubscribeEventProjectRepositoriesChangedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectRepositoriesChangedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem struct {
@@ -10383,10 +8288,6 @@ func (v EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem) Marsh
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectRepositoriesChangedData struct {
 	ProjectId    string                                                              `json:"projectId"`
 	Repositories []EventSubscribeEventProjectRepositoriesChangedDataRepositoriesItem `json:"repositories"`
@@ -10394,10 +8295,6 @@ type EventSubscribeEventProjectRepositoriesChangedData struct {
 
 func (v EventSubscribeEventProjectRepositoriesChangedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectRepositoriesChangedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectArchivedDurable struct {
@@ -10410,20 +8307,12 @@ func (v EventSubscribeEventProjectArchivedDurable) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectArchivedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectArchivedData struct {
 	ProjectId string `json:"projectId"`
 }
 
 func (v EventSubscribeEventProjectArchivedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectArchivedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectUnarchivedDurable struct {
@@ -10436,20 +8325,12 @@ func (v EventSubscribeEventProjectUnarchivedDurable) MarshalJSON() ([]byte, erro
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectUnarchivedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectUnarchivedData struct {
 	ProjectId string `json:"projectId"`
 }
 
 func (v EventSubscribeEventProjectUnarchivedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectUnarchivedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionCreatedDurable struct {
@@ -10460,10 +8341,6 @@ type EventSubscribeEventSessionCreatedDurable struct {
 
 func (v EventSubscribeEventSessionCreatedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionCreatedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionCreatedData struct {
@@ -10482,10 +8359,6 @@ func (v EventSubscribeEventSessionCreatedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionCreatedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionHandoffDoneDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10494,10 +8367,6 @@ type EventSubscribeEventSessionHandoffDoneDurable struct {
 
 func (v EventSubscribeEventSessionHandoffDoneDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionHandoffDoneDataActorSession struct {
@@ -10511,10 +8380,6 @@ func (v EventSubscribeEventSessionHandoffDoneDataActorSession) MarshalJSON() ([]
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionHandoffDoneDataActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionHandoffDoneDataActorPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -10523,18 +8388,10 @@ func (v EventSubscribeEventSessionHandoffDoneDataActorPlugin) MarshalJSON() ([]b
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionHandoffDoneDataActorPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionHandoffDoneDataActorVibest struct{}
 
 func (v EventSubscribeEventSessionHandoffDoneDataActorVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDataActorVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionHandoffDoneDataActorUser struct {
@@ -10546,10 +8403,6 @@ type EventSubscribeEventSessionHandoffDoneDataActorUser struct {
 
 func (v EventSubscribeEventSessionHandoffDoneDataActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionHandoffDoneDataActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionHandoffDoneDataActor struct {
@@ -10573,12 +8426,12 @@ func (v EventSubscribeEventSessionHandoffDoneDataActor) MarshalJSON() ([]byte, e
 	return nil, emptyEnum("EventSubscribeEventSessionHandoffDoneDataActor")
 }
 
-func (v EventSubscribeEventSessionHandoffDoneDataActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionHandoffDoneDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+func (v EventSubscribeEventSessionHandoffDoneDataActor) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *EventSubscribeEventSessionHandoffDoneDataActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionHandoffDoneData struct {
@@ -10593,10 +8446,6 @@ func (v EventSubscribeEventSessionHandoffDoneData) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionHandoffDoneData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionRenamedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10607,10 +8456,6 @@ func (v EventSubscribeEventSessionRenamedDurable) MarshalJSON() ([]byte, error) 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionRenamedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionRenamedData struct {
 	SessionId string `json:"sessionId"`
 	Title     string `json:"title"`
@@ -10618,10 +8463,6 @@ type EventSubscribeEventSessionRenamedData struct {
 
 func (v EventSubscribeEventSessionRenamedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionRenamedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionDirectoryChangedDurable struct {
@@ -10634,10 +8475,6 @@ func (v EventSubscribeEventSessionDirectoryChangedDurable) MarshalJSON() ([]byte
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionDirectoryChangedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionDirectoryChangedData struct {
 	SessionId string `json:"sessionId"`
 	Directory string `json:"directory"`
@@ -10645,10 +8482,6 @@ type EventSubscribeEventSessionDirectoryChangedData struct {
 
 func (v EventSubscribeEventSessionDirectoryChangedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionDirectoryChangedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionArchivedDurable struct {
@@ -10659,10 +8492,6 @@ type EventSubscribeEventSessionArchivedDurable struct {
 
 func (v EventSubscribeEventSessionArchivedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionArchivedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionArchivedDataActorSession struct {
@@ -10676,10 +8505,6 @@ func (v EventSubscribeEventSessionArchivedDataActorSession) MarshalJSON() ([]byt
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionArchivedDataActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionArchivedDataActorPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -10688,18 +8513,10 @@ func (v EventSubscribeEventSessionArchivedDataActorPlugin) MarshalJSON() ([]byte
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionArchivedDataActorPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionArchivedDataActorVibest struct{}
 
 func (v EventSubscribeEventSessionArchivedDataActorVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionArchivedDataActorVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionArchivedDataActorUser struct {
@@ -10711,10 +8528,6 @@ type EventSubscribeEventSessionArchivedDataActorUser struct {
 
 func (v EventSubscribeEventSessionArchivedDataActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionArchivedDataActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionArchivedDataActor struct {
@@ -10738,12 +8551,12 @@ func (v EventSubscribeEventSessionArchivedDataActor) MarshalJSON() ([]byte, erro
 	return nil, emptyEnum("EventSubscribeEventSessionArchivedDataActor")
 }
 
-func (v EventSubscribeEventSessionArchivedDataActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionArchivedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+func (v EventSubscribeEventSessionArchivedDataActor) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *EventSubscribeEventSessionArchivedDataActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionArchivedData struct {
@@ -10755,10 +8568,6 @@ func (v EventSubscribeEventSessionArchivedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionArchivedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionLinkedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10767,10 +8576,6 @@ type EventSubscribeEventSessionLinkedDurable struct {
 
 func (v EventSubscribeEventSessionLinkedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionLinkedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionLinkedDataActorSession struct {
@@ -10784,10 +8589,6 @@ func (v EventSubscribeEventSessionLinkedDataActorSession) MarshalJSON() ([]byte,
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionLinkedDataActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionLinkedDataActorPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -10796,18 +8597,10 @@ func (v EventSubscribeEventSessionLinkedDataActorPlugin) MarshalJSON() ([]byte, 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionLinkedDataActorPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionLinkedDataActorVibest struct{}
 
 func (v EventSubscribeEventSessionLinkedDataActorVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionLinkedDataActorVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionLinkedDataActorUser struct {
@@ -10819,10 +8612,6 @@ type EventSubscribeEventSessionLinkedDataActorUser struct {
 
 func (v EventSubscribeEventSessionLinkedDataActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionLinkedDataActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionLinkedDataActor struct {
@@ -10846,12 +8635,12 @@ func (v EventSubscribeEventSessionLinkedDataActor) MarshalJSON() ([]byte, error)
 	return nil, emptyEnum("EventSubscribeEventSessionLinkedDataActor")
 }
 
-func (v EventSubscribeEventSessionLinkedDataActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionLinkedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+func (v EventSubscribeEventSessionLinkedDataActor) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *EventSubscribeEventSessionLinkedDataActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionLinkedData struct {
@@ -10865,10 +8654,6 @@ func (v EventSubscribeEventSessionLinkedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionLinkedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionUnlinkedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10877,10 +8662,6 @@ type EventSubscribeEventSessionUnlinkedDurable struct {
 
 func (v EventSubscribeEventSessionUnlinkedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionUnlinkedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionUnlinkedDataActorSession struct {
@@ -10894,10 +8675,6 @@ func (v EventSubscribeEventSessionUnlinkedDataActorSession) MarshalJSON() ([]byt
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionUnlinkedDataActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionUnlinkedDataActorPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -10906,18 +8683,10 @@ func (v EventSubscribeEventSessionUnlinkedDataActorPlugin) MarshalJSON() ([]byte
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionUnlinkedDataActorPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionUnlinkedDataActorVibest struct{}
 
 func (v EventSubscribeEventSessionUnlinkedDataActorVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionUnlinkedDataActorVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionUnlinkedDataActorUser struct {
@@ -10929,10 +8698,6 @@ type EventSubscribeEventSessionUnlinkedDataActorUser struct {
 
 func (v EventSubscribeEventSessionUnlinkedDataActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionUnlinkedDataActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionUnlinkedDataActor struct {
@@ -10956,12 +8721,12 @@ func (v EventSubscribeEventSessionUnlinkedDataActor) MarshalJSON() ([]byte, erro
 	return nil, emptyEnum("EventSubscribeEventSessionUnlinkedDataActor")
 }
 
-func (v EventSubscribeEventSessionUnlinkedDataActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionUnlinkedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+func (v EventSubscribeEventSessionUnlinkedDataActor) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *EventSubscribeEventSessionUnlinkedDataActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionUnlinkedData struct {
@@ -10975,10 +8740,6 @@ func (v EventSubscribeEventSessionUnlinkedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionUnlinkedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionStartedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -10989,10 +8750,6 @@ func (v EventSubscribeEventSessionExecutionStartedDurable) MarshalJSON() ([]byte
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionStartedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionStartedData struct {
 	SessionId   string `json:"sessionId"`
 	ExecutionId int64  `json:"executionId"`
@@ -11000,10 +8757,6 @@ type EventSubscribeEventSessionExecutionStartedData struct {
 
 func (v EventSubscribeEventSessionExecutionStartedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionStartedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionCompletedDurable struct {
@@ -11016,10 +8769,6 @@ func (v EventSubscribeEventSessionExecutionCompletedDurable) MarshalJSON() ([]by
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionCompletedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionCompletedData struct {
 	SessionId   string  `json:"sessionId"`
 	ExecutionId int64   `json:"executionId"`
@@ -11028,10 +8777,6 @@ type EventSubscribeEventSessionExecutionCompletedData struct {
 
 func (v EventSubscribeEventSessionExecutionCompletedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionCompletedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionFailedDurable struct {
@@ -11044,10 +8789,6 @@ func (v EventSubscribeEventSessionExecutionFailedDurable) MarshalJSON() ([]byte,
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionFailedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionFailedDataFailure struct {
 	Message string  `json:"message"`
 	Kind    *string `json:"kind,omitzero"`
@@ -11056,10 +8797,6 @@ type EventSubscribeEventSessionExecutionFailedDataFailure struct {
 
 func (v EventSubscribeEventSessionExecutionFailedDataFailure) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionFailedDataFailure) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionFailedData struct {
@@ -11073,10 +8810,6 @@ func (v EventSubscribeEventSessionExecutionFailedData) MarshalJSON() ([]byte, er
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionFailedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionInterruptedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11085,10 +8818,6 @@ type EventSubscribeEventSessionExecutionInterruptedDurable struct {
 
 func (v EventSubscribeEventSessionExecutionInterruptedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionInterruptedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionInterruptedDataActorSession struct {
@@ -11102,10 +8831,6 @@ func (v EventSubscribeEventSessionExecutionInterruptedDataActorSession) MarshalJ
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionInterruptedDataActorSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionInterruptedDataActorPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -11114,18 +8839,10 @@ func (v EventSubscribeEventSessionExecutionInterruptedDataActorPlugin) MarshalJS
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionInterruptedDataActorPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionInterruptedDataActorVibest struct{}
 
 func (v EventSubscribeEventSessionExecutionInterruptedDataActorVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionInterruptedDataActorVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionInterruptedDataActorUser struct {
@@ -11137,10 +8854,6 @@ type EventSubscribeEventSessionExecutionInterruptedDataActorUser struct {
 
 func (v EventSubscribeEventSessionExecutionInterruptedDataActorUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionInterruptedDataActorUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionInterruptedDataActor struct {
@@ -11164,12 +8877,12 @@ func (v EventSubscribeEventSessionExecutionInterruptedDataActor) MarshalJSON() (
 	return nil, emptyEnum("EventSubscribeEventSessionExecutionInterruptedDataActor")
 }
 
-func (v EventSubscribeEventSessionExecutionInterruptedDataActor) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionExecutionInterruptedDataActor", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+func (v EventSubscribeEventSessionExecutionInterruptedDataActor) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *EventSubscribeEventSessionExecutionInterruptedDataActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionExecutionInterruptedData struct {
@@ -11184,10 +8897,6 @@ func (v EventSubscribeEventSessionExecutionInterruptedData) MarshalJSON() ([]byt
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionInterruptedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionUnresolvedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11198,21 +8907,17 @@ func (v EventSubscribeEventSessionExecutionUnresolvedDurable) MarshalJSON() ([]b
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionUnresolvedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionUnresolvedDataObservation string
 
 const EventSubscribeEventSessionExecutionUnresolvedDataObservationLost EventSubscribeEventSessionExecutionUnresolvedDataObservation = "lost"
 const EventSubscribeEventSessionExecutionUnresolvedDataObservationNotStarted EventSubscribeEventSessionExecutionUnresolvedDataObservation = "not_started"
 
-func (v EventSubscribeEventSessionExecutionUnresolvedDataObservation) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionExecutionUnresolvedDataObservation", variants: []string{"lost", "not_started"}}
+func (v EventSubscribeEventSessionExecutionUnresolvedDataObservation) union() union {
+	return union{variants: []string{"lost", "not_started"}}
 }
 
 func (v *EventSubscribeEventSessionExecutionUnresolvedDataObservation) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionExecutionUnresolvedDataFailure struct {
@@ -11223,10 +8928,6 @@ type EventSubscribeEventSessionExecutionUnresolvedDataFailure struct {
 
 func (v EventSubscribeEventSessionExecutionUnresolvedDataFailure) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionUnresolvedDataFailure) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionUnresolvedData struct {
@@ -11241,10 +8942,6 @@ func (v EventSubscribeEventSessionExecutionUnresolvedData) MarshalJSON() ([]byte
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionUnresolvedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxEnqueuedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11253,10 +8950,6 @@ type EventSubscribeEventSessionInboxEnqueuedDurable struct {
 
 func (v EventSubscribeEventSessionInboxEnqueuedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxEnqueuedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxEnqueuedDataSenderSession struct {
@@ -11270,10 +8963,6 @@ func (v EventSubscribeEventSessionInboxEnqueuedDataSenderSession) MarshalJSON() 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -11282,18 +8971,10 @@ func (v EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin) MarshalJSON() (
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxEnqueuedDataSenderVibest struct{}
 
 func (v EventSubscribeEventSessionInboxEnqueuedDataSenderVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxEnqueuedDataSenderUser struct {
@@ -11305,10 +8986,6 @@ type EventSubscribeEventSessionInboxEnqueuedDataSenderUser struct {
 
 func (v EventSubscribeEventSessionInboxEnqueuedDataSenderUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxEnqueuedDataSenderUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxEnqueuedDataSender struct {
@@ -11332,12 +9009,12 @@ func (v EventSubscribeEventSessionInboxEnqueuedDataSender) MarshalJSON() ([]byte
 	return nil, emptyEnum("EventSubscribeEventSessionInboxEnqueuedDataSender")
 }
 
-func (v EventSubscribeEventSessionInboxEnqueuedDataSender) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionInboxEnqueuedDataSender", tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
+func (v EventSubscribeEventSessionInboxEnqueuedDataSender) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user"}}
 }
 
 func (v *EventSubscribeEventSessionInboxEnqueuedDataSender) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionInboxEnqueuedDataDelivery string
@@ -11345,12 +9022,12 @@ type EventSubscribeEventSessionInboxEnqueuedDataDelivery string
 const EventSubscribeEventSessionInboxEnqueuedDataDeliverySteer EventSubscribeEventSessionInboxEnqueuedDataDelivery = "steer"
 const EventSubscribeEventSessionInboxEnqueuedDataDeliveryQueue EventSubscribeEventSessionInboxEnqueuedDataDelivery = "queue"
 
-func (v EventSubscribeEventSessionInboxEnqueuedDataDelivery) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEventSessionInboxEnqueuedDataDelivery", variants: []string{"steer", "queue"}}
+func (v EventSubscribeEventSessionInboxEnqueuedDataDelivery) union() union {
+	return union{variants: []string{"steer", "queue"}}
 }
 
 func (v *EventSubscribeEventSessionInboxEnqueuedDataDelivery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type EventSubscribeEventSessionInboxEnqueuedData struct {
@@ -11368,10 +9045,6 @@ func (v EventSubscribeEventSessionInboxEnqueuedData) MarshalJSON() ([]byte, erro
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxEnqueuedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxDeliveredDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11380,10 +9053,6 @@ type EventSubscribeEventSessionInboxDeliveredDurable struct {
 
 func (v EventSubscribeEventSessionInboxDeliveredDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxDeliveredDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxDeliveredData struct {
@@ -11396,10 +9065,6 @@ func (v EventSubscribeEventSessionInboxDeliveredData) MarshalJSON() ([]byte, err
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxDeliveredData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxFailedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11408,10 +9073,6 @@ type EventSubscribeEventSessionInboxFailedDurable struct {
 
 func (v EventSubscribeEventSessionInboxFailedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxFailedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxFailedData struct {
@@ -11424,10 +9085,6 @@ func (v EventSubscribeEventSessionInboxFailedData) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxFailedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxDroppedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11436,10 +9093,6 @@ type EventSubscribeEventSessionInboxDroppedDurable struct {
 
 func (v EventSubscribeEventSessionInboxDroppedDurable) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxDroppedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxDroppedData struct {
@@ -11452,10 +9105,6 @@ func (v EventSubscribeEventSessionInboxDroppedData) MarshalJSON() ([]byte, error
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxDroppedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentAddedDurable struct {
 	AggregateId string `json:"aggregateId"`
 	Seq         int64  `json:"seq"`
@@ -11466,10 +9115,6 @@ func (v EventSubscribeEventEnvironmentAddedDurable) MarshalJSON() ([]byte, error
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventEnvironmentAddedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentAddedData struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	Name          string        `json:"name"`
@@ -11477,10 +9122,6 @@ type EventSubscribeEventEnvironmentAddedData struct {
 
 func (v EventSubscribeEventEnvironmentAddedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventEnvironmentAddedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventEnvironmentRemovedDurable struct {
@@ -11493,20 +9134,12 @@ func (v EventSubscribeEventEnvironmentRemovedDurable) MarshalJSON() ([]byte, err
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventEnvironmentRemovedDurable) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentRemovedData struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 }
 
 func (v EventSubscribeEventEnvironmentRemovedData) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventEnvironmentRemovedData) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventServerConnected struct {
@@ -11520,10 +9153,6 @@ func (v EventSubscribeEventServerConnected) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventServerConnected) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectUpdated struct {
 	EventId       string                                `json:"eventId"`
 	CreatedAt     int64                                 `json:"createdAt"`
@@ -11533,10 +9162,6 @@ type EventSubscribeEventProjectUpdated struct {
 
 func (v EventSubscribeEventProjectUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectRemoved struct {
@@ -11550,10 +9175,6 @@ func (v EventSubscribeEventProjectRemoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionUpdated struct {
 	EventId       string                                `json:"eventId"`
 	CreatedAt     int64                                 `json:"createdAt"`
@@ -11563,10 +9184,6 @@ type EventSubscribeEventSessionUpdated struct {
 
 func (v EventSubscribeEventSessionUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionRemoved struct {
@@ -11580,10 +9197,6 @@ func (v EventSubscribeEventSessionRemoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionStatus struct {
 	EventId       string                               `json:"eventId"`
 	CreatedAt     int64                                `json:"createdAt"`
@@ -11593,10 +9206,6 @@ type EventSubscribeEventSessionStatus struct {
 
 func (v EventSubscribeEventSessionStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionTranscriptChanged struct {
@@ -11610,10 +9219,6 @@ func (v EventSubscribeEventSessionTranscriptChanged) MarshalJSON() ([]byte, erro
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionTranscriptChanged) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionRequestChanged struct {
 	EventId       string                                       `json:"eventId"`
 	CreatedAt     int64                                        `json:"createdAt"`
@@ -11623,10 +9228,6 @@ type EventSubscribeEventSessionRequestChanged struct {
 
 func (v EventSubscribeEventSessionRequestChanged) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionRequestChanged) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionChatChanged struct {
@@ -11640,10 +9241,6 @@ func (v EventSubscribeEventSessionChatChanged) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionChatChanged) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentUpdated struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -11653,10 +9250,6 @@ type EventSubscribeEventEnvironmentUpdated struct {
 
 func (v EventSubscribeEventEnvironmentUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventEnvironmentUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventRuntimeStatus struct {
@@ -11670,10 +9263,6 @@ func (v EventSubscribeEventRuntimeStatus) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventRuntimeStatus) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventHarnessUpdated struct {
 	EventId       string                                `json:"eventId"`
 	CreatedAt     int64                                 `json:"createdAt"`
@@ -11683,10 +9272,6 @@ type EventSubscribeEventHarnessUpdated struct {
 
 func (v EventSubscribeEventHarnessUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventHarnessUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventIssueUpdated struct {
@@ -11700,10 +9285,6 @@ func (v EventSubscribeEventIssueUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventIssueUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventAttentionUpdated struct {
 	EventId       string                                  `json:"eventId"`
 	CreatedAt     int64                                   `json:"createdAt"`
@@ -11713,10 +9294,6 @@ type EventSubscribeEventAttentionUpdated struct {
 
 func (v EventSubscribeEventAttentionUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventAttentionUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventAutomationUpdated struct {
@@ -11730,10 +9307,6 @@ func (v EventSubscribeEventAutomationUpdated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventAutomationUpdated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventAutomationRemoved struct {
 	EventId       string                                   `json:"eventId"`
 	CreatedAt     int64                                    `json:"createdAt"`
@@ -11743,10 +9316,6 @@ type EventSubscribeEventAutomationRemoved struct {
 
 func (v EventSubscribeEventAutomationRemoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventAutomationRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectCreated struct {
@@ -11761,10 +9330,6 @@ func (v EventSubscribeEventProjectCreated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectCreated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectMoved struct {
 	EventId       string                                 `json:"eventId"`
 	CreatedAt     int64                                  `json:"createdAt"`
@@ -11775,10 +9340,6 @@ type EventSubscribeEventProjectMoved struct {
 
 func (v EventSubscribeEventProjectMoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectMoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectRepositoriesChanged struct {
@@ -11793,10 +9354,6 @@ func (v EventSubscribeEventProjectRepositoriesChanged) MarshalJSON() ([]byte, er
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectRepositoriesChanged) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventProjectArchived struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -11807,10 +9364,6 @@ type EventSubscribeEventProjectArchived struct {
 
 func (v EventSubscribeEventProjectArchived) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventProjectArchived) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventProjectUnarchived struct {
@@ -11825,10 +9378,6 @@ func (v EventSubscribeEventProjectUnarchived) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventProjectUnarchived) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionCreated struct {
 	EventId       string                                   `json:"eventId"`
 	CreatedAt     int64                                    `json:"createdAt"`
@@ -11839,10 +9388,6 @@ type EventSubscribeEventSessionCreated struct {
 
 func (v EventSubscribeEventSessionCreated) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionCreated) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionHandoffDone struct {
@@ -11857,10 +9402,6 @@ func (v EventSubscribeEventSessionHandoffDone) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionHandoffDone) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionRenamed struct {
 	EventId       string                                   `json:"eventId"`
 	CreatedAt     int64                                    `json:"createdAt"`
@@ -11871,10 +9412,6 @@ type EventSubscribeEventSessionRenamed struct {
 
 func (v EventSubscribeEventSessionRenamed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionRenamed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionDirectoryChanged struct {
@@ -11889,10 +9426,6 @@ func (v EventSubscribeEventSessionDirectoryChanged) MarshalJSON() ([]byte, error
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionDirectoryChanged) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionArchived struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -11903,10 +9436,6 @@ type EventSubscribeEventSessionArchived struct {
 
 func (v EventSubscribeEventSessionArchived) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionArchived) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionLinked struct {
@@ -11921,10 +9450,6 @@ func (v EventSubscribeEventSessionLinked) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionLinked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionUnlinked struct {
 	EventId       string                                    `json:"eventId"`
 	CreatedAt     int64                                     `json:"createdAt"`
@@ -11935,10 +9460,6 @@ type EventSubscribeEventSessionUnlinked struct {
 
 func (v EventSubscribeEventSessionUnlinked) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionUnlinked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionStarted struct {
@@ -11953,10 +9474,6 @@ func (v EventSubscribeEventSessionExecutionStarted) MarshalJSON() ([]byte, error
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionStarted) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionCompleted struct {
 	EventId       string                                              `json:"eventId"`
 	CreatedAt     int64                                               `json:"createdAt"`
@@ -11967,10 +9484,6 @@ type EventSubscribeEventSessionExecutionCompleted struct {
 
 func (v EventSubscribeEventSessionExecutionCompleted) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionCompleted) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionFailed struct {
@@ -11985,10 +9498,6 @@ func (v EventSubscribeEventSessionExecutionFailed) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionExecutionInterrupted struct {
 	EventId       string                                                `json:"eventId"`
 	CreatedAt     int64                                                 `json:"createdAt"`
@@ -11999,10 +9508,6 @@ type EventSubscribeEventSessionExecutionInterrupted struct {
 
 func (v EventSubscribeEventSessionExecutionInterrupted) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionExecutionInterrupted) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionExecutionUnresolved struct {
@@ -12017,10 +9522,6 @@ func (v EventSubscribeEventSessionExecutionUnresolved) MarshalJSON() ([]byte, er
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionExecutionUnresolved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxEnqueued struct {
 	EventId       string                                         `json:"eventId"`
 	CreatedAt     int64                                          `json:"createdAt"`
@@ -12031,10 +9532,6 @@ type EventSubscribeEventSessionInboxEnqueued struct {
 
 func (v EventSubscribeEventSessionInboxEnqueued) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxEnqueued) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxDelivered struct {
@@ -12049,10 +9546,6 @@ func (v EventSubscribeEventSessionInboxDelivered) MarshalJSON() ([]byte, error) 
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxDelivered) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventSessionInboxFailed struct {
 	EventId       string                                       `json:"eventId"`
 	CreatedAt     int64                                        `json:"createdAt"`
@@ -12063,10 +9556,6 @@ type EventSubscribeEventSessionInboxFailed struct {
 
 func (v EventSubscribeEventSessionInboxFailed) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventSessionInboxFailed) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEventSessionInboxDropped struct {
@@ -12081,10 +9570,6 @@ func (v EventSubscribeEventSessionInboxDropped) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventSessionInboxDropped) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentAdded struct {
 	EventId       string                                     `json:"eventId"`
 	CreatedAt     int64                                      `json:"createdAt"`
@@ -12097,10 +9582,6 @@ func (v EventSubscribeEventEnvironmentAdded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *EventSubscribeEventEnvironmentAdded) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type EventSubscribeEventEnvironmentRemoved struct {
 	EventId       string                                       `json:"eventId"`
 	CreatedAt     int64                                        `json:"createdAt"`
@@ -12111,10 +9592,6 @@ type EventSubscribeEventEnvironmentRemoved struct {
 
 func (v EventSubscribeEventEnvironmentRemoved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *EventSubscribeEventEnvironmentRemoved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type EventSubscribeEvent struct {
@@ -12243,12 +9720,12 @@ func (v EventSubscribeEvent) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("EventSubscribeEvent")
 }
 
-func (v EventSubscribeEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "EventSubscribeEvent", tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
+func (v EventSubscribeEvent) union() union {
+	return union{tag: "type", variants: []string{"server.connected", "project.updated", "project.removed", "session.updated", "session.removed", "session.status", "session.transcript.changed", "session.request.changed", "session.chat.changed", "environment.updated", "runtime.status", "harness.updated", "issue.updated", "attention.updated", "automation.updated", "automation.removed", "project.created", "project.moved", "project.repositories.changed", "project.archived", "project.unarchived", "session.created", "session.handoff.done", "session.renamed", "session.directory.changed", "session.archived", "session.linked", "session.unlinked", "session.execution.started", "session.execution.completed", "session.execution.failed", "session.execution.interrupted", "session.execution.unresolved", "session.inbox.enqueued", "session.inbox.delivered", "session.inbox.failed", "session.inbox.dropped", "environment.added", "environment.removed"}}
 }
 
 func (v *EventSubscribeEvent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ExperimentalAgentOutdatedQueryCurrent string
@@ -12256,12 +9733,12 @@ type ExperimentalAgentOutdatedQueryCurrent string
 const ExperimentalAgentOutdatedQueryCurrentTrue ExperimentalAgentOutdatedQueryCurrent = "true"
 const ExperimentalAgentOutdatedQueryCurrentFalse ExperimentalAgentOutdatedQueryCurrent = "false"
 
-func (v ExperimentalAgentOutdatedQueryCurrent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ExperimentalAgentOutdatedQueryCurrent", variants: []string{"true", "false"}}
+func (v ExperimentalAgentOutdatedQueryCurrent) union() union {
+	return union{variants: []string{"true", "false"}}
 }
 
 func (v *ExperimentalAgentOutdatedQueryCurrent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ExperimentalAgentOutdatedQuery struct {
@@ -12270,10 +9747,6 @@ type ExperimentalAgentOutdatedQuery struct {
 
 func (v ExperimentalAgentOutdatedQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ExperimentalAgentOutdatedQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ExperimentalAgentOutdatedResponse = OutdatedAgentPage
@@ -12288,10 +9761,6 @@ type ExperimentalCodemodeDeclarationsQuery struct {
 
 func (v ExperimentalCodemodeDeclarationsQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ExperimentalCodemodeDeclarationsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ExperimentalCodemodeDeclarationsResponse = CodeModeDeclarationsResult
@@ -12309,10 +9778,6 @@ func (v ExperimentalEnvironmentLoadResponseCpu) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ExperimentalEnvironmentLoadResponseCpu) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ExperimentalEnvironmentLoadResponseMemory struct {
 	Total     Float `json:"total"`
 	Available Float `json:"available"`
@@ -12322,20 +9787,12 @@ func (v ExperimentalEnvironmentLoadResponseMemory) MarshalJSON() ([]byte, error)
 	return marshalStruct(v)
 }
 
-func (v *ExperimentalEnvironmentLoadResponseMemory) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ExperimentalEnvironmentLoadResponseExecutions struct {
 	Working Float `json:"working"`
 }
 
 func (v ExperimentalEnvironmentLoadResponseExecutions) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ExperimentalEnvironmentLoadResponseExecutions) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ExperimentalEnvironmentLoadResponse struct {
@@ -12347,10 +9804,6 @@ type ExperimentalEnvironmentLoadResponse struct {
 
 func (v ExperimentalEnvironmentLoadResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ExperimentalEnvironmentLoadResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest
@@ -12392,10 +9845,6 @@ func (v ExperimentalSessionLogQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ExperimentalSessionLogQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ExperimentalSessionLogResponse = SessionLog
 
 type ExperimentalSessionTakeBackResponse = SessionTakenBack
@@ -12413,10 +9862,6 @@ type ExperimentalSessionTranscriptQuery struct {
 
 func (v ExperimentalSessionTranscriptQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ExperimentalSessionTranscriptQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
@@ -12438,12 +9883,12 @@ type FsFindQueryType string
 const FsFindQueryTypeFile FsFindQueryType = "file"
 const FsFindQueryTypeDirectory FsFindQueryType = "directory"
 
-func (v FsFindQueryType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "FsFindQueryType", variants: []string{"file", "directory"}}
+func (v FsFindQueryType) union() union {
+	return union{variants: []string{"file", "directory"}}
 }
 
 func (v *FsFindQueryType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type FsFindQuery struct {
@@ -12460,10 +9905,6 @@ func (v FsFindQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *FsFindQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type FsFindResponse = FileFindPage
 
 type FsReadQuery struct {
@@ -12475,10 +9916,6 @@ type FsReadQuery struct {
 
 func (v FsReadQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *FsReadQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HarnessListResponse = HarnessPage
@@ -12493,10 +9930,6 @@ func (v HarnessModelsQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type HarnessModelsResponse = HarnessModelPage
 
 type HookChatRequest = SessionChatReport
@@ -12509,10 +9942,6 @@ type HookPromptResponse struct {
 
 func (v HookPromptResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *HookPromptResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type HookReadyRequest = HookReadyInput
@@ -12530,10 +9959,6 @@ func (v InboxTakeRequest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InboxTakeRequest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxTakeResponseDetailItemSenderSession struct {
 	EnvironmentID EnvironmentID `json:"environmentId"`
 	SessionId     string        `json:"sessionId"`
@@ -12545,10 +9970,6 @@ func (v InboxTakeResponseDetailItemSenderSession) MarshalJSON() ([]byte, error) 
 	return marshalStruct(v)
 }
 
-func (v *InboxTakeResponseDetailItemSenderSession) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxTakeResponseDetailItemSenderPlugin struct {
 	Plugin string `json:"plugin"`
 }
@@ -12557,18 +9978,10 @@ func (v InboxTakeResponseDetailItemSenderPlugin) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InboxTakeResponseDetailItemSenderPlugin) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxTakeResponseDetailItemSenderVibest struct{}
 
 func (v InboxTakeResponseDetailItemSenderVibest) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InboxTakeResponseDetailItemSenderVibest) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InboxTakeResponseDetailItemSenderUser struct {
@@ -12582,10 +9995,6 @@ func (v InboxTakeResponseDetailItemSenderUser) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InboxTakeResponseDetailItemSenderUser) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxTakeResponseDetailItemSenderUnresolved struct {
 	SessionId       string  `json:"sessionId"`
 	EnvironmentName *string `json:"environmentName,omitzero"`
@@ -12595,10 +10004,6 @@ type InboxTakeResponseDetailItemSenderUnresolved struct {
 
 func (v InboxTakeResponseDetailItemSenderUnresolved) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InboxTakeResponseDetailItemSenderUnresolved) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InboxTakeResponseDetailItemSender struct {
@@ -12625,12 +10030,12 @@ func (v InboxTakeResponseDetailItemSender) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("InboxTakeResponseDetailItemSender")
 }
 
-func (v InboxTakeResponseDetailItemSender) serdeEnum() serdeEnum {
-	return serdeEnum{name: "InboxTakeResponseDetailItemSender", tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
+func (v InboxTakeResponseDetailItemSender) union() union {
+	return union{tag: "type", variants: []string{"session", "plugin", "vibest", "user", "unresolved"}}
 }
 
 func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type InboxTakeResponseDetailItem struct {
@@ -12640,10 +10045,6 @@ type InboxTakeResponseDetailItem struct {
 
 func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InboxTakeResponseDetailItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type InboxTakeResponse struct {
@@ -12656,10 +10057,6 @@ func (v InboxTakeResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *InboxTakeResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type InboxWaitResponse struct {
 	Ready                bool               `json:"ready"`
 	InterruptExecutionId *Float             `json:"interruptExecutionId,omitzero"`
@@ -12668,10 +10065,6 @@ type InboxWaitResponse struct {
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *InboxWaitResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IntegrationListResponse = IntegrationPage
@@ -12692,10 +10085,6 @@ type IssueListQuery struct {
 
 func (v IssueListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *IssueListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type IssueListResponse = IssuePage
@@ -12732,10 +10121,6 @@ func (v McpToolsQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *McpToolsQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type McpToolsResponse = McpToolPage
 
 type McpSearchQuery struct {
@@ -12744,10 +10129,6 @@ type McpSearchQuery struct {
 
 func (v McpSearchQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *McpSearchQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type McpSearchResponse = McpToolPage
@@ -12759,12 +10140,12 @@ type ProjectListQueryArchived string
 const ProjectListQueryArchivedTrue ProjectListQueryArchived = "true"
 const ProjectListQueryArchivedFalse ProjectListQueryArchived = "false"
 
-func (v ProjectListQueryArchived) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectListQueryArchived", variants: []string{"true", "false"}}
+func (v ProjectListQueryArchived) union() union {
+	return union{variants: []string{"true", "false"}}
 }
 
 func (v *ProjectListQueryArchived) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ProjectListQuery struct {
@@ -12775,10 +10156,6 @@ type ProjectListQuery struct {
 
 func (v ProjectListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectListResponse = ProjectPage
@@ -12797,10 +10174,6 @@ func (v ProjectCloneEventProgress) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectCloneEventProgress) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectCloneEventProjectId struct {
 	ProjectId string `json:"projectId"`
 	Directory string `json:"directory"`
@@ -12808,10 +10181,6 @@ type ProjectCloneEventProjectId struct {
 
 func (v ProjectCloneEventProjectId) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectCloneEventProjectId) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectCloneEvent struct {
@@ -12829,12 +10198,12 @@ func (v ProjectCloneEvent) MarshalJSON() ([]byte, error) {
 	return nil, emptyEnum("ProjectCloneEvent")
 }
 
-func (v ProjectCloneEvent) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectCloneEvent", untagged: true}
+func (v ProjectCloneEvent) union() union {
+	return union{}
 }
 
 func (v *ProjectCloneEvent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ProjectCurrentResponse = ProjectFolder
@@ -12844,12 +10213,12 @@ type ProjectSearchQueryKind string
 const ProjectSearchQueryKindMemory ProjectSearchQueryKind = "memory"
 const ProjectSearchQueryKindArtifacts ProjectSearchQueryKind = "artifacts"
 
-func (v ProjectSearchQueryKind) serdeEnum() serdeEnum {
-	return serdeEnum{name: "ProjectSearchQueryKind", variants: []string{"memory", "artifacts"}}
+func (v ProjectSearchQueryKind) union() union {
+	return union{variants: []string{"memory", "artifacts"}}
 }
 
 func (v *ProjectSearchQueryKind) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type ProjectSearchQuery struct {
@@ -12861,10 +10230,6 @@ func (v ProjectSearchQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *ProjectSearchQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type ProjectSearchResponse = ProjectSearchPage
 
 type ProjectLocateQuery struct {
@@ -12873,10 +10238,6 @@ type ProjectLocateQuery struct {
 
 func (v ProjectLocateQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *ProjectLocateQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type ProjectLocateResponse = ProjectInfo
@@ -12908,12 +10269,12 @@ type RemoteOutboxEventType string
 const RemoteOutboxEventTypeSend RemoteOutboxEventType = "send"
 const RemoteOutboxEventTypeNotice RemoteOutboxEventType = "notice"
 
-func (v RemoteOutboxEventType) serdeEnum() serdeEnum {
-	return serdeEnum{name: "RemoteOutboxEventType", variants: []string{"send", "notice"}}
+func (v RemoteOutboxEventType) union() union {
+	return union{variants: []string{"send", "notice"}}
 }
 
 func (v *RemoteOutboxEventType) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type RemoteOutboxEventActor struct {
@@ -12928,10 +10289,6 @@ func (v RemoteOutboxEventActor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *RemoteOutboxEventActor) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type RemoteOutboxEvent struct {
 	ItemId             string                  `json:"itemId"`
 	RequestId          *RequestId              `json:"requestId,omitzero"`
@@ -12944,10 +10301,6 @@ type RemoteOutboxEvent struct {
 
 func (v RemoteOutboxEvent) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *RemoteOutboxEvent) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type RemoteRunRequest = SessionRemoteRunInput
@@ -12987,12 +10340,12 @@ type SessionListQueryStopped string
 const SessionListQueryStoppedTrue SessionListQueryStopped = "true"
 const SessionListQueryStoppedFalse SessionListQueryStopped = "false"
 
-func (v SessionListQueryStopped) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionListQueryStopped", variants: []string{"true", "false"}}
+func (v SessionListQueryStopped) union() union {
+	return union{variants: []string{"true", "false"}}
 }
 
 func (v *SessionListQueryStopped) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionListQueryAllProjects string
@@ -13000,12 +10353,12 @@ type SessionListQueryAllProjects string
 const SessionListQueryAllProjectsTrue SessionListQueryAllProjects = "true"
 const SessionListQueryAllProjectsFalse SessionListQueryAllProjects = "false"
 
-func (v SessionListQueryAllProjects) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionListQueryAllProjects", variants: []string{"true", "false"}}
+func (v SessionListQueryAllProjects) union() union {
+	return union{variants: []string{"true", "false"}}
 }
 
 func (v *SessionListQueryAllProjects) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionListQuery struct {
@@ -13017,10 +10370,6 @@ type SessionListQuery struct {
 
 func (v SessionListQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionListQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionListResponse = SessionPage
@@ -13061,12 +10410,12 @@ const SessionArchiveResponseProcessesExited SessionArchiveResponseProcesses = "e
 const SessionArchiveResponseProcessesAlive SessionArchiveResponseProcesses = "alive"
 const SessionArchiveResponseProcessesUnknown SessionArchiveResponseProcesses = "unknown"
 
-func (v SessionArchiveResponseProcesses) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseProcesses", variants: []string{"exited", "alive", "unknown"}}
+func (v SessionArchiveResponseProcesses) union() union {
+	return union{variants: []string{"exited", "alive", "unknown"}}
 }
 
 func (v *SessionArchiveResponseProcesses) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionArchiveResponsePane string
@@ -13075,12 +10424,12 @@ const SessionArchiveResponsePaneClosed SessionArchiveResponsePane = "closed"
 const SessionArchiveResponsePaneKept SessionArchiveResponsePane = "kept"
 const SessionArchiveResponsePaneNone SessionArchiveResponsePane = "none"
 
-func (v SessionArchiveResponsePane) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponsePane", variants: []string{"closed", "kept", "none"}}
+func (v SessionArchiveResponsePane) union() union {
+	return union{variants: []string{"closed", "kept", "none"}}
 }
 
 func (v *SessionArchiveResponsePane) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionArchiveResponseWorkspace string
@@ -13089,12 +10438,12 @@ const SessionArchiveResponseWorkspaceClosed SessionArchiveResponseWorkspace = "c
 const SessionArchiveResponseWorkspaceKept SessionArchiveResponseWorkspace = "kept"
 const SessionArchiveResponseWorkspaceNone SessionArchiveResponseWorkspace = "none"
 
-func (v SessionArchiveResponseWorkspace) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseWorkspace", variants: []string{"closed", "kept", "none"}}
+func (v SessionArchiveResponseWorkspace) union() union {
+	return union{variants: []string{"closed", "kept", "none"}}
 }
 
 func (v *SessionArchiveResponseWorkspace) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionArchiveResponseWorktree string
@@ -13103,12 +10452,12 @@ const SessionArchiveResponseWorktreeRemoved SessionArchiveResponseWorktree = "re
 const SessionArchiveResponseWorktreeKept SessionArchiveResponseWorktree = "kept"
 const SessionArchiveResponseWorktreeGone SessionArchiveResponseWorktree = "gone"
 
-func (v SessionArchiveResponseWorktree) serdeEnum() serdeEnum {
-	return serdeEnum{name: "SessionArchiveResponseWorktree", variants: []string{"removed", "kept", "gone"}}
+func (v SessionArchiveResponseWorktree) union() union {
+	return union{variants: []string{"removed", "kept", "gone"}}
 }
 
 func (v *SessionArchiveResponseWorktree) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type SessionArchiveResponseBranchesItem struct {
@@ -13118,10 +10467,6 @@ type SessionArchiveResponseBranchesItem struct {
 
 func (v SessionArchiveResponseBranchesItem) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionArchiveResponseBranchesItem) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionArchiveResponse struct {
@@ -13140,10 +10485,6 @@ func (v SessionArchiveResponse) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *SessionArchiveResponse) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type SessionHandoffRequest = SessionHandoffInput
 
 type SessionHandoffResponse = SessionAck
@@ -13158,10 +10499,6 @@ type SessionReadQuery struct {
 
 func (v SessionReadQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *SessionReadQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type SessionReadResponse = SessionScreen
@@ -13182,10 +10519,6 @@ func (v VcsGetQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsGetQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsGetResponse = VcsInfo
 
 type VcsBaseQuery struct {
@@ -13198,10 +10531,6 @@ func (v VcsBaseQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsBaseQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsBaseResponse = VcsBaseAnswer
 
 type VcsDiffQueryMode string
@@ -13210,12 +10539,12 @@ const VcsDiffQueryModeWorking VcsDiffQueryMode = "working"
 const VcsDiffQueryModeBranch VcsDiffQueryMode = "branch"
 const VcsDiffQueryModeCommitted VcsDiffQueryMode = "committed"
 
-func (v VcsDiffQueryMode) serdeEnum() serdeEnum {
-	return serdeEnum{name: "VcsDiffQueryMode", variants: []string{"working", "branch", "committed"}}
+func (v VcsDiffQueryMode) union() union {
+	return union{variants: []string{"working", "branch", "committed"}}
 }
 
 func (v *VcsDiffQueryMode) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type VcsDiffQueryUntracked string
@@ -13223,12 +10552,12 @@ type VcsDiffQueryUntracked string
 const VcsDiffQueryUntrackedFiles VcsDiffQueryUntracked = "files"
 const VcsDiffQueryUntrackedFolders VcsDiffQueryUntracked = "folders"
 
-func (v VcsDiffQueryUntracked) serdeEnum() serdeEnum {
-	return serdeEnum{name: "VcsDiffQueryUntracked", variants: []string{"files", "folders"}}
+func (v VcsDiffQueryUntracked) union() union {
+	return union{variants: []string{"files", "folders"}}
 }
 
 func (v *VcsDiffQueryUntracked) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
+	return Decode(data, v)
 }
 
 type VcsDiffQuery struct {
@@ -13245,10 +10574,6 @@ func (v VcsDiffQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-func (v *VcsDiffQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
 type VcsDiffResponse = VcsDiffPage
 
 type VcsStatusQuery struct {
@@ -13259,10 +10584,6 @@ type VcsStatusQuery struct {
 
 func (v VcsStatusQuery) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
-}
-
-func (v *VcsStatusQuery) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
 }
 
 type VcsStatusResponse = VcsStatusPage

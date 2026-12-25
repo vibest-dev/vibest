@@ -1,0 +1,50 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Which branch?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "How long should somebody stay signed in?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/focus"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "focus-att_000000000003FixtureFixture",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
+    "[.elements[] | select(.text == \"How long should somebody stay signed in?\")] | length == 2",
+    "[.elements[] | select(.text == \"Which branch?\")] | length == 1"
+  ]
+}

@@ -130,7 +130,8 @@ stays its own Project. A folder whose direct children are Git repositories is on
 one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, because every other
 folder would belong to that Project.
 
-All its sessions work in the folder itself. `vibest run` makes no worktree, copies nothing and runs no
+All its sessions work in the folder itself, and each session's system prompt says so: change only the files your task
+names, run no `git init`, and list the changed files in the report instead of a branch. `vibest run` makes no worktree, copies nothing and runs no
 `worktree.setup` command, and refuses `--worktree-base`. Two agents that write the same file overwrite each other, and
 vibest does not prevent it. `session.status` answers `git: null`. `vibest archive` answers `worktree: "kept"` and
 leaves the folder as it is. Another environment has no copy of the folder, so `vibest run --environment` is refused.

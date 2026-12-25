@@ -114,7 +114,7 @@ func readAttachments(cwd string, files []string) ([]api.SessionRunInputFilesItem
 		if err != nil {
 			return nil, errors.New("FileReadFailed: cannot read --file " + file + ": " + sock.OSErrorText(err))
 		}
-		out = append(out, api.SessionRunInputFilesItem{Name: lossyString([]byte(filepath.Base(resolved))), Content: base64.StdEncoding.EncodeToString(data)})
+		out = append(out, api.SessionRunInputFilesItem{Name: sock.LossyUTF8([]byte(filepath.Base(resolved))), Content: base64.StdEncoding.EncodeToString(data)})
 	}
 	return out, nil
 }
