@@ -31,10 +31,12 @@ mkdir -p ~/Projects/agy/shop && cd ~/Projects/agy/shop && echo "# Shop" > README
 sleep 1; cat /tmp/out/model.out
 for c in agy hc vibest; do echo "$c: $($c --version 2>&1 | head -1)"; done
 hc server start | head -3; vibest server start
+bun "$REPO/walk/ask.mjs" before
 script -qec "vibest harness setup agy" /dev/null <<< $'y\n' | tail -2
 vibest project add | tail -1
 echo "ready after $SECONDS s"
-bun "$REPO/walk/ask.mjs"
+bun "$REPO/walk/ask.mjs" after
+bun "$REPO/walk/ask.mjs" session
 echo "tried after $SECONDS s"
 cp ~/.gemini/antigravity-cli/settings.json /tmp/out/agy/
 exit 0

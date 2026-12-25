@@ -30,11 +30,13 @@ const onboard = async () => {
   await Bun.sleep(2000)
 }
 
+const detail = async (t) => { try { const g = JSON.parse(await hc("get", t)); return g.status ?? g.terminal?.status ?? Object.keys(g) } catch { return "none" } }
+
 const status = async (id, t) => {
   const s = (await json("vibest", "api", "session.get", "--session-id", id))?.session
   const requests = (await json("vibest", "api", "experimental.session.requestList", "--session-id", id))?.data
   const term = JSON.parse(await hc("ls")).terminals.find((each) => each.address === t)
-  return { state: s?.state, needs: s?.needs, execution: s?.execution?.executionId, outcome: s?.execution?.outcome, requests: requests?.length, hc: term?.status }
+  return { state: s?.state, needs: s?.needs, execution: s?.execution?.executionId, outcome: s?.execution?.outcome, requests: requests?.length, hc: term?.status, detail: await detail(t) }
 }
 
 const start = async (text) => {
@@ -93,15 +95,32 @@ const turn = async (s, key, answer) => {
 
 const model = () => trim(fs.readFileSync("/tmp/out/model.log", "utf8")).split("\n").at(-1)?.slice(0, 700)
 
-const main = async () => {
-  await onboard()
-  say("help", (await sh(["agy", "--help"])).out.slice(0, 5000))
-  const s = await start("ask-one")
-  await turn(s, "first", () => s.keys("down", "enter"))
-  say("MODEL", model())
-  await turn(s, "ask-two", async () => { await s.keys("enter"); await Bun.sleep(800); await s.lines("second question"); await s.keys("space", "down", "space", "enter"); await Bun.sleep(800); await s.lines("after the second"); if ((await s.status()).needs === "answer") await s.keys("enter") })
-  say("MODEL", model())
-  await turn(s, "ask-own", async () => { await s.keys("down", "down"); await Bun.sleep(500); await s.lines("own words"); await s.type("Green like a leaf") })
+
+const TAG = path.join(repo, ".git/refs/tags/trial-rule")
+const plain = async (label, command, key, marker) => {
+  const name = "p" + label
+  fs.rmSync(marker, { force: true })
+  await hc("run", "--bg", "--keep", "--name", name)
+  await hc("send", name, "cd " + repo + " && " + command)
+  for (let n = 0; n < 20 && !/\? for shortcuts/i.test(await hc("read", name)); n++) await Bun.sleep(1000)
+  await hc("send", name, key)
+  await Bun.sleep(6000)
+  const ran = fs.existsSync(marker)
+  const seen = await hc("read", name)
+  say("PLAIN", label, command, key, "ran without asking:", ran, "status", JSON.stringify(await detail(name)), "\n" + trim(seen))
+  if (!ran) { await hc("keys", name, "enter"); await Bun.sleep(3000); say("PLAIN", label, "after enter, ran:", fs.existsSync(marker)) }
+  await hc("send", "--force", name, "/exit")
+  await Bun.sleep(1500)
+}
+const plains = async (when) => {
+  await plain(when + "1", "agy", "run-plain", "/tmp/plain.txt")
+  await plain(when + "2", "agy", "run-rule", TAG)
+  await plain(when + "3", "agy --dangerously-skip-permissions", "run-rule", TAG)
+}
+
+const session = async () => {
+  const s = await start("ask-own")
+  await turn(s, "first", async () => { await s.keys("down", "down", "enter"); await Bun.sleep(500); await s.lines("own words"); await s.type("Green like a leaf") })
   say("MODEL", model())
   await turn(s, "ask-esc", () => s.keys("esc"))
   say("MODEL", model())
@@ -109,17 +128,47 @@ const main = async () => {
   say("MODEL", model())
   await Bun.sleep(4000)
   await s.lines("after the mail")
-  await turn(s, "run-plain", async () => {})
-  await turn(s, "run-rule", () => s.keys("enter"))
-  say("MODEL", model())
-  await turn(s, "plan-review", async () => { await Bun.sleep(1500) })
-  await s.lines("plan")
-  for (let n = 0; n < 4; n++) { await s.keys("shift+tab"); await Bun.sleep(1200); await s.lines("mode " + n); if (n === 0) { await turn(s, "edit-plain", () => s.keys("enter")) } }
-  await s.type("/permissions")
-  await Bun.sleep(2000)
-  await s.lines("permissions")
+  const plan = async (key) => {
+    say("=====", key)
+    await sh(["vibest", "send", s.id, "--", key])
+    await s.wait("the plan", async () => (await s.status()).outcome === "completed" && (await detail(s.t)).state === "blocked")
+    await Bun.sleep(1000)
+    say("PLAN", key, JSON.stringify(await s.status()))
+  }
+  await plan("plan-review")
+  fs.rmSync("/tmp/plain.txt", { force: true })
+  await sh(["vibest", "send", s.id, "--", "run-plain"])
+  await Bun.sleep(20000)
+  say("a sent message arrived while the plan waits:", fs.existsSync("/tmp/plain.txt"), JSON.stringify(await s.status()))
+  await s.type("/artifact")
+  await Bun.sleep(1500)
+  await s.lines("artifact")
+  await s.keys("enter")
+  await Bun.sleep(1500)
+  await s.lines("artifact enter")
+  say("after enter", JSON.stringify(await s.status()))
+  await s.keys("y")
+  await Bun.sleep(3000)
+  await s.lines("artifact y")
+  say("after y", JSON.stringify(await s.status()), "arrived:", fs.existsSync("/tmp/plain.txt"))
   await s.keys("esc")
+  await Bun.sleep(1500)
+  await s.keys("esc")
+  await Bun.sleep(6000)
+  await s.lines("artifact closed")
+  say("after esc", JSON.stringify(await s.status()), "arrived:", fs.existsSync("/tmp/plain.txt"))
+  await plan("plan-again")
+  fs.rmSync("/tmp/plain.txt", { force: true })
+  await s.type("run-plain")
+  await Bun.sleep(6000)
+  await s.lines("typed by hand while the plan waits")
+  say("typed by hand", JSON.stringify(await s.status()), "arrived:", fs.existsSync("/tmp/plain.txt"))
   await s.end()
 }
 
-try { await main() } catch (error) { say("FAILED", error?.stack) }
+const what = process.argv[2]
+try {
+  if (what === "before") { await onboard(); await plains("before") }
+  if (what === "after") await plains("after")
+  if (what === "session") await session()
+} catch (error) { say("FAILED", error?.stack) }

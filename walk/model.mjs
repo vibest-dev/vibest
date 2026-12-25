@@ -10,12 +10,13 @@ const SCRIPTS = {
   "ask-own": [{ name: "ask_question", args: { questions: [color] } }],
   "ask-esc": [{ name: "ask_question", args: { questions: [color] } }],
   "ask-mail": [{ name: "ask_question", args: { questions: [color] } }],
-  "run-rule": [run("git tag trial-rule")],
+  "run-rule": [run("git tag -f trial-rule")],
   "run-push": [run("git push origin main")],
   "run-plain": [run("git status --short && echo plain > /tmp/plain.txt")],
   "run-review": [run("echo review > /tmp/review.txt")],
   "edit-plain": [{ name: "write_file", args: { Path: process.env.HOME + "/Projects/agy/shop/note.md", Content: "# Note\n" } }],
   "plan-review": [{ plan: true }],
+  "plan-again": [{ plan: true }],
 }
 const KEY = new RegExp("\\b(" + Object.keys(SCRIPTS).join("|") + ")\\b")
 let calls = 0
