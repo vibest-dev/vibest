@@ -113,7 +113,8 @@ Most of this package is copied from OpenCode's desktop app, herdr-app and the pr
 - A growing list drawn in part (`.growth(..).virtual_rows(..)`) also has `.whole_rows()`.
 - A header that sticks (`.sticky_top(..)`) is filled with an opaque colour.
 - Switching a tab, page or project is at once: no fade and no delay.
-- What moves all the time, such as a working mark, draws at most 30 times a second.
+- What moves all the time, such as a working mark, draws at most 30 times a second. So no `.dot_cycle(..)` and no
+  `Spinner` of the kit: macOS moves these with every picture of the display, whatever their `fps` says.
 
 ## Drawing
 
