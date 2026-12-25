@@ -19,6 +19,9 @@ const LETTER: TextStyle = TextStyle::new(12.0, 600.0).lh(16.0);
 pub fn status_color(status: FileStatus, p: &Palette) -> Color {
     let tone = match status {
         FileStatus::Added => ThemeColor::Ansi2,
+        FileStatus::Modified if p.background.luminance() > p.foreground.luminance() => {
+            return p.ansi[3].mix(p.foreground, 0.55);
+        }
         FileStatus::Modified => ThemeColor::Ansi3,
         FileStatus::Deleted | FileStatus::Conflicted => ThemeColor::Ansi1,
     };
