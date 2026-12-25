@@ -55,7 +55,7 @@ test(
         sessionHeaders({ sessionId: id }),
       )
 
-    const listed = user["experimental.session.request.list"]({ params: { sessionId: id } }).pipe(
+    const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
       Effect.map(({ data }) => data),
     )
 
@@ -74,7 +74,7 @@ test(
     })
 
     const answer = (optionId: string) =>
-      user["experimental.session.request.reply"]({
+      user["experimental.session.requestReply"]({
         params: { sessionId: id, requestId: open[0]!.requestId },
         payload: { type: "option", optionId, text: "Use bun" },
       })
@@ -91,7 +91,7 @@ test(
 
     const agent = (yield* asSession(api, id))["server.session"]
     assert.strictEqual(
-      failureTag(yield* Effect.exit(agent["experimental.session.request.list"]({ params: { sessionId: id } }))),
+      failureTag(yield* Effect.exit(agent["experimental.session.requestList"]({ params: { sessionId: id } }))),
       "Forbidden",
     )
   }),

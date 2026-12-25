@@ -388,8 +388,8 @@ so each pairs with the next tool step after it, in order. A harness definition's
 
 What Claude asks the person in its terminal, a client of vibest can answer too: its permission dialogs, its questions and
 its plans, also those of its own subagents. The terminal and a client show the same request, and the first answer counts.
-`experimental.session.request.list` (the user only) lists what a session asks now, `session.request.changed` on the event
-stream says when to read it again, and `experimental.session.request.reply` answers one:
+`experimental.session.requestList` (the user only) lists what a session asks now, `session.request.changed` on the event
+stream says when to read it again, and `experimental.session.requestReply` answers one:
 
 - a permission: the tool, what would run (the command, the patch of an edit, the content of a file to write, else the
   tool's input), what a yes allows beyond that ("Runs outside the sandbox", "Replaces every match in the file",

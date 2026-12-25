@@ -50,8 +50,8 @@ var EndpointExperimentalRuntimeDoctor = Endpoint{ID: "experimental.runtime.docto
 var EndpointExperimentalServerConcurrency = Endpoint{ID: "experimental.server.concurrency", Method: "GET", Path: "/api/experimental/server/concurrency", SSE: false, JSON: true}
 var EndpointExperimentalServerRequests = Endpoint{ID: "experimental.server.requests", Method: "GET", Path: "/api/experimental/server/requests", SSE: false, JSON: true}
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.request.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
-var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.request.reply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
+var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.requestList", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
+var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
@@ -441,7 +441,7 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalServerRequests.Decode(data)
 	case "experimental.session.log":
 		return true, RouteExperimentalSessionLog.Decode(data)
-	case "experimental.session.request.list":
+	case "experimental.session.requestList":
 		return true, RouteExperimentalSessionRequestList.Decode(data)
 	case "experimental.session.transcript":
 		return true, RouteExperimentalSessionTranscript.Decode(data)

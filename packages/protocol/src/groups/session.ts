@@ -431,7 +431,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
     }),
   ),
-  HttpApiEndpoint.get("experimental.session.request.list", "/api/experimental/session/:sessionId/request", {
+  HttpApiEndpoint.get("experimental.session.requestList", "/api/experimental/session/:sessionId/request", {
     params: Schema.Struct({ sessionId: sessionParam }),
     success: Page("SessionRequests", Request.Info),
     error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
@@ -442,7 +442,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
   HttpApiEndpoint.post(
-    "experimental.session.request.reply",
+    "experimental.session.requestReply",
     "/api/experimental/session/:sessionId/request/:requestId/reply",
     {
       params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),

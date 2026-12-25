@@ -6914,7 +6914,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.request.list",
+        "operationId": "experimental.session.requestList",
         "parameters": [
           {
             "name": "sessionId",
@@ -7142,7 +7142,7 @@
         "tags": [
           "session"
         ],
-        "operationId": "experimental.session.request.reply",
+        "operationId": "experimental.session.requestReply",
         "parameters": [
           {
             "name": "sessionId",
