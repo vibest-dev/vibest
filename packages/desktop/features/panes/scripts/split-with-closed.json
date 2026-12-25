@@ -1,0 +1,44 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "split right with"
+    },
+    {
+      "t": 2.66,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 3.16,
+      "type": "key",
+      "name": "w",
+      "logo": true
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"choices-field\")",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")"
+  ]
+}

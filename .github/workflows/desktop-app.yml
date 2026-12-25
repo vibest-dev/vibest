@@ -1,0 +1,68 @@
+name: Desktop app
+
+# Vibest.app for Apple silicon (packages/desktop), from every push that changes it; the run keeps it as "Vibest.app". It has
+# no developer's signature and is in no release. The runner has an Intel processor: GitHub often has no other macOS runner
+# to give. ci.yml checks the code, on Linux, and does not wait for this.
+on:
+  push:
+    branches: [main, desktop/rune]
+    paths:
+      - packages/desktop/**
+      - .gitmodules
+      - packages/herdr-core-sdk/schema/hc-version.json
+      - packages/protocol/openapi.json
+      - .github/workflows/desktop-app.yml
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.16.0
+
+jobs:
+  mac:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: &cached |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+            packages/desktop/vendor/rune
+          key: rune-bundle-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
+          restore-keys: rune-bundle-${{ runner.os }}-
+      - run: bash scripts/bundle.sh aarch64-apple-darwin
+      - run: |
+          plutil -p target/bundle/Vibest.app/Contents/Info.plist
+          codesign -dv target/bundle/Vibest.app
+          file target/bundle/Vibest.app/Contents/MacOS/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest.app
+          path: packages/desktop/target/bundle/*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}

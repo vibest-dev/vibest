@@ -1,0 +1,8 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "settings": { "zoom": 1.2 },
+  "events": [{ "t": 0.1, "type": "tap", "key": "hide-sidebar" }],
+  "expect": [
+    "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"show-sidebar\"] as $show | $at[\"hide-sidebar\"] as $hide | ($hide[0] - $at[\"sidebar-lists\"][0] + 6 - $show[0] | fabs) < 0.1 and ($hide[1] - $show[1] | fabs) < 0.1"
+  ]
+}

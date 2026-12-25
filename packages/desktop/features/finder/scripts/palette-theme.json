@@ -1,0 +1,30 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "theme ink"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "p",
+      "logo": true,
+      "shift": true
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"choices-option-theme.use:ink\" and .itemSelected)"]
+}

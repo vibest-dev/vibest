@@ -1,0 +1,134 @@
+import { formatDelivery, type InboxRow } from "@vibest/schema/session"
+import { Transcript as T } from "@vibest/schema/transcript"
+
+import { SPILLED, WAKE_LINE } from "../inbox/spill.ts"
+import { detailOf } from "./replies.ts"
+import { handoffOf } from "./system-prompt.ts"
+
+type Execution = Omit<T.Turn, "files" | "commands">
+
+type Messages = ReadonlyArray<T.Read>
+
+type Row = InboxRow & { readonly handoff: boolean }
+
+const TYPED_BEFORE = 10_000
+
+export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
+  let executionId: number | undefined
+
+  return messages.map((message) => {
+    const { time } = message.metadata
+
+    if (time !== undefined) {
+      const open = executions.find(({ endedAt }) => endedAt === null || endedAt >= time)
+      const early = message.role === "user" ? TYPED_BEFORE : 0
+      executionId = open !== undefined && open.allocatedAt - early <= time ? open.executionId : undefined
+    }
+
+    return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }
+  })
+}
+
+export const turnOf = (messages: Messages, execution: Execution): T.Turn => {
+  const files = new Map<string, T.Turn["files"][number]>()
+  const commands = { total: 0, failed: 0 }
+
+  const parts = messages.flatMap((message) =>
+    message.role === "assistant" && message.metadata.executionId === execution.executionId ? message.parts : [],
+  )
+
+  for (const part of parts) {
+    if (part.type === "data-vibest-edit") {
+      const { path, added, removed } = part.data
+      const before = files.get(path) ?? { added: 0, removed: 0 }
+      files.set(path, { path, added: added + before.added, removed: removed + before.removed })
+    }
+
+    if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
+      commands.total++
+
+      if (part.state === "output-error") commands.failed++
+    }
+  }
+
+  return { ...execution, files: [...files.values()], commands }
+}
+
+const messageOf = (row: Row, failed?: string | null): T.InboxMessage => ({
+  messageId: row.id,
+  text: detailOf([{ ...row, text: row.handoff ? handoffOf(row.text) : row.text }])[0]!.text,
+  ...(row.sender.type !== "user" && { sender: row.sender }),
+  ...(failed && { failed }),
+})
+
+const paragraphs = (text: string) => `\n\n${text.trim()}\n\n`
+
+const textOf = (message: T.Read) =>
+  message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n")
+
+type Recognise = (message: T.Read, rows: ReadonlyArray<Row>) => ReadonlyArray<Row>
+
+const byText =
+  (shownIn: (message: T.Read) => string, formOf: (row: Row) => string): Recognise =>
+  (message, rows) => {
+    let rest = paragraphs(shownIn(message))
+
+    return rows.filter((row) => {
+      const form = paragraphs(formOf(row))
+      const place = rest.indexOf(form)
+
+      if (place === -1) return false
+      rest = `${rest.slice(0, place)}\n\n\0\n\n${rest.slice(place + form.length)}`
+
+      return true
+    })
+  }
+
+const RECOGNISED: ReadonlyArray<Recognise> = [
+  byText(
+    (message) => message.given ?? textOf(message),
+    (row) => row.text,
+  ),
+  byText(textOf, (row) => formatDelivery(detailOf([row]))),
+  (message, rows) =>
+    [WAKE_LINE, SPILLED].some((line) => `${textOf(message)}\n${message.given ?? ""}`.includes(line)) ? rows : [],
+]
+
+export const deliveredIn = (
+  messages: Messages,
+  handed: ReadonlyMap<number, ReadonlyArray<Row>>,
+): ReadonlyArray<T.Message> => {
+  const left = new Map(handed)
+  const found = new Map<string, ReadonlyArray<Row>>()
+
+  for (const recognise of RECOGNISED)
+    for (const message of messages) {
+      const { executionId } = message.metadata
+
+      if (message.role !== "user" || executionId === undefined || found.has(message.id)) continue
+      const rows = left.get(executionId) ?? []
+      const taken = recognise(message, rows)
+
+      if (taken.length === 0) continue
+      found.set(message.id, taken)
+      left.set(
+        executionId,
+        rows.filter((row) => !taken.includes(row)),
+      )
+    }
+
+  return messages.map(({ id, role, metadata, parts }) => {
+    const delivered = found.get(id)?.map((row) => messageOf(row))
+
+    return { id, role, metadata: delivered === undefined ? metadata : { ...metadata, delivered }, parts }
+  })
+}
+
+export const waitingIn = (
+  undelivered: ReadonlyArray<Row & { readonly failed: string | null }>,
+  messages: ReadonlyArray<T.Message>,
+): ReadonlyArray<T.InboxMessage> => {
+  const shown = new Set(messages.flatMap(({ metadata }) => metadata.delivered?.map(({ messageId }) => messageId) ?? []))
+
+  return undelivered.flatMap((row) => (shown.has(row.id) ? [] : [messageOf(row, row.failed)]))
+}

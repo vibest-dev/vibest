@@ -13,7 +13,19 @@ export interface Transcript {
 }
 
 const userTexts = (messages: readonly Message[]) =>
-  messages.filter((m) => m.role === "user").flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
+  messages.flatMap((m) =>
+    m.role === "user"
+      ? (m.metadata.delivered?.map(({ text }) => text) ?? m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
+      : [],
+  )
+
+const withoutEditSteps = (message: Message): Message => {
+  const edits = new Set(message.parts.flatMap((p) => (p.type === "data-vibest-edit" ? [p.data.toolCallId] : [])))
+
+  return edits.size === 0
+    ? message
+    : { ...message, parts: message.parts.filter((p) => p.type !== "dynamic-tool" || !edits.has(p.toolCallId)) }
+}
 
 const BATCH_SEPARATOR = "\n\n"
 
@@ -41,15 +53,21 @@ const withoutEchoed = (echoes: readonly string[], arrived: readonly Message[]) =
 }
 
 export const firstPage = (page: Schema.Page, echoes: readonly string[] = []): Transcript => ({
-  messages: page.messages,
+  messages: page.messages.map(withoutEditSteps),
   before: page.cursor.before,
   after: page.cursor.after,
   echoes: withoutEchoed(echoes, page.messages),
 })
 
+const missingFrom = (t: Transcript, page: Schema.Page) => {
+  const known = new Set(t.messages.map(({ id }) => id))
+
+  return page.messages.filter(({ id }) => !known.has(id))
+}
+
 export const withOlder = (t: Transcript, page: Schema.Page): Transcript => ({
   ...t,
-  messages: [...page.messages.filter((m) => !t.messages.some((known) => known.id === m.id)), ...t.messages],
+  messages: [...missingFrom(t, page).map(withoutEditSteps), ...t.messages],
   before: page.cursor.before,
 })
 
@@ -57,10 +75,13 @@ export const withNewer = (t: Transcript, page: Schema.Page): Transcript =>
   page.replaced
     ? firstPage(page, t.echoes)
     : {
-        messages: [...t.messages.filter((m) => !page.messages.some((next) => next.id === m.id)), ...page.messages],
+        messages: [
+          ...t.messages.filter((m) => !page.messages.some((next) => next.id === m.id)),
+          ...page.messages.map(withoutEditSteps),
+        ],
         before: t.before,
         after: page.cursor.after ?? t.after,
-        echoes: withoutEchoed(t.echoes, page.messages),
+        echoes: withoutEchoed(t.echoes, missingFrom(t, page)),
       }
 
 export const useTranscript = (sessionId: string, environmentId: string) => {

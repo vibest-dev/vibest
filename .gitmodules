@@ -1,4 +1,4 @@
-[submodule "apps/vibest-desktop/vendor/ghostty"]
-	path = apps/vibest-desktop/vendor/ghostty
+[submodule "packages/desktop/vendor/ghostty"]
+	path = packages/desktop/vendor/ghostty
 	url = https://github.com/ghostty-org/ghostty
 	shallow = true

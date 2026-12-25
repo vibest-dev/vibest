@@ -1,0 +1,38 @@
+set stty_init "rows 50 columns 150"
+set timeout 180
+log_file -noappend walk.txt
+set f [open [lindex $argv 0]]
+fconfigure $f -encoding utf-8
+set lines {}
+foreach line [split [read $f] "\n"] {
+  if {[string match "       *" $line]} { lappend lines [string trim $line] }
+}
+close $f
+proc prompt {} {
+  expect {
+    "trial notes % " {}
+    timeout { puts "\nNO TRIAL PROMPT"; exit 1 }
+    eof { puts "\nENDED EARLY"; exit 1 }
+  }
+}
+spawn /bin/zsh -i
+sleep 2
+send -- "[lindex $lines 0]\r"
+prompt
+send -- "[lindex $lines 1]\r"
+set timeout 60
+expect "never printed by anything" {} timeout {}
+send -- "\034"
+set timeout 60
+prompt
+send -- "[lindex $lines 2]\r"
+sleep 5
+prompt
+send -- "[lindex $lines 3]\r"
+expect {
+  "Stopped and removed." {}
+  timeout { puts "\nNOT STOPPED"; exit 1 }
+}
+sleep 2
+send -- "exit\r"
+expect eof

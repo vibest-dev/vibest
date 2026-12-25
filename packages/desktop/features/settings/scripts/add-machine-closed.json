@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-machine"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "machine-no"
+    }
+  ],
+  "expect": ["all(.elements[]; .key != \"machine-name\")", "any(.elements[]; .key == \"add-machine\")"]
+}

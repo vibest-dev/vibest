@@ -1,7 +1,8 @@
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
-import { lineDiff, transcriptBuilder, type EditOf } from "./transcript.ts"
+import { type FileChange, Hunk, replacing } from "./patch.ts"
+import { type Step, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -16,6 +17,8 @@ const Block = Schema.Struct({
 })
 
 type Block = typeof Block.Type
+
+const Content = Schema.Union([Schema.String, Schema.Array(Block)])
 
 const Link = Schema.Struct({
   type: Schema.optional(Schema.Json),
@@ -34,7 +37,16 @@ const ClaudeRecord = Schema.Struct({
   isSidechain: Schema.optional(Schema.Boolean),
   isCompactSummary: Schema.optional(Schema.Boolean),
   timestamp: Schema.optional(Schema.String),
-  message: Schema.optional(Schema.Struct({ content: Schema.Union([Schema.String, Schema.Array(Block)]) })),
+  message: Schema.optional(Schema.Struct({ id: Schema.optional(Schema.String), content: Content })),
+  pluginPrompt: Schema.optional(Schema.Struct({ text: Schema.String })),
+  attachment: Schema.optional(
+    Schema.Struct({
+      type: Schema.String,
+      commandMode: Schema.optional(Schema.String),
+      prompt: Schema.optional(Content),
+      content: Schema.optional(Schema.Json),
+    }),
+  ),
   toolUseResult: Schema.optional(Schema.Json),
 })
 
@@ -46,100 +58,140 @@ const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
-const TITLE_KEYS = ["description", "command", "file_path", "path", "pattern", "url", "query", "prompt", "skill"]
+const KINDS = {
+  Bash: "command",
+  PowerShell: "command",
+  Write: "edit",
+  Edit: "edit",
+  MultiEdit: "edit",
+  NotebookEdit: "edit",
+  Read: "read",
+  Glob: "search",
+  Grep: "search",
+  WebFetch: "web",
+  WebSearch: "web",
+  Agent: "agent",
+  Task: "agent",
+} as const
 
-const PATH_KEYS = ["file_path"]
-
-const EDIT_TOOLS = new Set(["Write", "Edit", "MultiEdit"])
+const TITLE_KEYS = [
+  "description",
+  "command",
+  "file_path",
+  "notebook_path",
+  "path",
+  "pattern",
+  "url",
+  "query",
+  "subject",
+  "prompt",
+  "skill",
+]
 
 const Patch = Schema.Struct({
   type: Schema.optional(Schema.String),
   content: Schema.optional(Schema.String),
-  structuredPatch: Schema.Array(Schema.Struct({ lines: Schema.Array(Schema.String) })),
+  structuredPatch: Schema.Array(Hunk),
 })
 
 const decodePatch = Schema.decodeUnknownOption(Patch)
 
-const patchCounts = (detail: Schema.Json | undefined) =>
-  Option.match(decodePatch(detail), {
-    onNone: () => undefined,
-    onSome: (patch) => {
-      if (patch.type === "create" && patch.structuredPatch.length === 0)
-        return { added: T.lineCount(patch.content ?? ""), removed: 0 }
+const strings = (input: Schema.Json | undefined, before: string, after: string) =>
+  replacing(T.field(input, [before]) ?? "", T.field(input, [after]) ?? "")
 
-      const lines = patch.structuredPatch.flatMap((hunk) => hunk.lines)
+const editsIn = (input: Schema.Json) =>
+  Predicate.isObject(input) && "edits" in input && Array.isArray(input.edits) ? input.edits : []
 
-      return {
-        added: lines.filter((line) => line.startsWith("+")).length,
-        removed: lines.filter((line) => line.startsWith("-")).length,
-      }
-    },
-  })
+const EDITS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"])
 
-const snippetCounts = (toolName: string, input: Schema.Json) => {
+const claudeEdit = ({ toolName, input, detail }: Step): FileChange | undefined => {
+  const path = T.field(input, ["file_path", "notebook_path"])
+
+  if (path === undefined || !EDITS.has(toolName)) return undefined
+  const patch = Option.getOrUndefined(decodePatch(detail))
+
+  if (patch?.type === "create") return { path, hunks: [replacing("", patch.content ?? "")], created: true }
+
+  if (patch !== undefined) return { path, hunks: patch.structuredPatch }
+
   switch (toolName) {
     case "Write":
-      return { added: T.lineCount(T.field(input, ["content"]) ?? ""), removed: 0 }
-    case "Edit":
-      return lineDiff(T.field(input, ["old_string"]) ?? "", T.field(input, ["new_string"]) ?? "")
-    case "MultiEdit": {
-      const edits = Predicate.isObject(input) && "edits" in input && Array.isArray(input.edits) ? input.edits : []
-
-      return edits.reduce<{ added: number; removed: number }>(
-        (sum, one) => {
-          const counts = lineDiff(T.field(one, ["old_string"]) ?? "", T.field(one, ["new_string"]) ?? "")
-
-          return { added: sum.added + counts.added, removed: sum.removed + counts.removed }
-        },
-        { added: 0, removed: 0 },
-      )
-    }
+      return { path, hunks: [replacing("", T.field(input, ["content"]) ?? "")] }
+    case "NotebookEdit":
+      return {
+        path,
+        hunks: [replacing(T.field(detail, ["old_source"]) ?? "", T.field(input, ["new_source"]) ?? "")],
+      }
+    case "MultiEdit":
+      return { path, hunks: editsIn(input).map((edit) => strings(edit, "old_string", "new_string")) }
+    default:
+      return { path, hunks: [strings(input, "old_string", "new_string")] }
   }
-
-  return undefined
 }
 
-const claudeEdit: EditOf = (toolName, input, detail) => {
-  const path = T.field(input, PATH_KEYS)
-  const counts = path === undefined ? undefined : (patchCounts(detail) ?? snippetCounts(toolName, input))
+const activeBranch = (links: ReadonlyArray<Link | undefined>) => {
+  const known = links.flatMap((link) => (link?.uuid === undefined ? [] : [{ ...link, uuid: link.uuid }]))
 
-  return path === undefined || counts === undefined || !EDIT_TOOLS.has(toolName) ? undefined : { path, ...counts }
+  const parents = new Map(
+    known.map((link) => [link.uuid, link.parentUuid ?? link.logicalParentUuid ?? undefined] as const),
+  )
+
+  const active = new Set<string>()
+
+  for (let id = known.at(-1)?.uuid; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
+
+  return active
 }
+
+const answersCall = (content: typeof Content.Type | undefined) =>
+  Array.isArray(content) && content.some((block) => block.type === "tool_result")
 
 const outputOf = (content: Schema.Json | undefined): string =>
   Predicate.isString(content)
     ? content
     : Array.isArray(content)
-      ? content.flatMap((block) => T.field(block, ["text"]) ?? []).join("\n")
+      ? content.flatMap((block) => (Predicate.isString(block) ? block : (T.field(block, ["text"]) ?? []))).join("\n")
       : ""
 
-const activeBranch = (records: ReadonlyArray<Link | undefined>) => {
-  const byUuid = new Map<string, Link>()
-  let last: string | undefined
+const activeRecords = (links: ReadonlyArray<Link | undefined>, records: ReadonlyArray<ClaudeRecord | undefined>) => {
+  const active = activeBranch(links)
 
-  for (const record of records)
-    if (record?.uuid !== undefined) {
-      byUuid.set(record.uuid, record)
-      last = record.uuid
-    }
+  const messages = new Set(
+    records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
+  )
 
-  const active = new Set<string>()
+  for (const record of records) {
+    if (record?.uuid === undefined || !active.has(record.parentUuid ?? "")) continue
+    const parallelCall = record.type === "assistant" && messages.has(record.message?.id ?? "")
 
-  for (let id = last; id !== undefined && !active.has(id);) {
-    active.add(id)
-    const record = byUuid.get(id)
-    id = record?.parentUuid ?? record?.logicalParentUuid ?? undefined
+    if (parallelCall || answersCall(record.message?.content)) active.add(record.uuid)
   }
 
   return active
 }
 
+const ENTERED = new Set(["prompt", "task-notification"])
+
+const steeredPrompt = (attachment: ClaudeRecord["attachment"]) =>
+  attachment?.type === "queued_command" && ENTERED.has(attachment.commandMode ?? "prompt")
+    ? attachment.prompt
+    : undefined
+
+const FIRST_TAG = /^\s*<([a-z-]+)>/
+
+const within = (text: string, tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)?.[1] ?? ""
+
+const EXIT_CODE = /^Exit code (\d+)/
+
+const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
+
 export const claudeTranscript: T.Decode = (lines) => {
-  const transcript = transcriptBuilder("claude", claudeEdit)
+  const transcript = transcriptBuilder({ harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: claudeEdit })
+  let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
   const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))
   const records = shown.map((line) => Option.getOrUndefined(decodeRecord(line.text)))
-  const active = activeBranch(links)
+  const active = activeRecords(links, records)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")
@@ -150,17 +202,49 @@ export const claudeTranscript: T.Decode = (lines) => {
 
     if (block.type === "redacted_thinking") return
 
-    if (block.type === "tool_use" && block.id !== undefined && block.name !== undefined) {
-      const input = block.input ?? {}
-
-      return transcript.add(
+    if (block.type === "tool_use" && block.id !== undefined && block.name !== undefined)
+      return transcript.call(ref, at, {
         ref,
-        at,
-        T.toolCall({ ref, toolCallId: block.id, toolName: block.name, title: T.titleOf(input, TITLE_KEYS), input }),
-      )
-    }
+        toolCallId: block.id,
+        toolName: block.name,
+        input: block.input ?? {},
+      })
 
     transcript.add(ref, at, T.notice("unsupported", `a Claude ${block.type} block`))
+  }
+
+  const said = (ref: string, at: string | undefined, text: string) => {
+    switch (FIRST_TAG.exec(text)?.[1]) {
+      case "local-command-stdout":
+      case "local-command-stderr":
+      case "local-command-caveat":
+        return
+      case "command-name":
+      case "command-message": {
+        const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
+
+        return transcript.user(ref, at, [{ type: "text", text: command }])
+      }
+
+      case "bash-input":
+      case "bash-stdout": {
+        if (text.includes("<bash-input>")) {
+          shell = ref
+          transcript.ran(ref, at, "Bash", within(text, "bash-input"))
+        }
+
+        if (!text.includes("<bash-stdout>")) return
+        const printed = [within(text, "bash-stdout"), within(text, "bash-stderr")].filter((out) => out !== "")
+
+        return transcript.resolve(shell, { output: printed.join("\n") }, { at })
+      }
+
+      case "task-notification":
+        return transcript.reported(ref, at, within(text, "summary"), within(text, "result"))
+    }
+
+    if (INTERRUPTED.test(text)) return
+    transcript.user(ref, at, [{ type: "text", text }])
   }
 
   const userBlocks = (
@@ -172,23 +256,29 @@ export const claudeTranscript: T.Decode = (lines) => {
     const results = blocks.filter((block) => block.type === "tool_result")
     const own = results.length === 1 ? detail : undefined
 
-    for (const result of results)
-      if (result.tool_use_id !== undefined)
-        transcript.resolve(
-          result.tool_use_id,
-          result.is_error === true ? { error: outputOf(result.content) } : { output: outputOf(result.content) },
-          own,
-        )
+    for (const { tool_use_id, is_error, content } of results) {
+      if (tool_use_id === undefined) continue
+      const output = outputOf(content)
+      const exit = is_error === true ? EXIT_CODE.exec(output) : null
+
+      transcript.resolve(tool_use_id, is_error === true ? { error: output } : { output }, {
+        at,
+        detail: own,
+        exitCode: exit === null ? undefined : Number(exit[1]),
+      })
+    }
 
     if (results.length > 0) return
 
-    const parts = blocks.flatMap((block): Array<T.Part> =>
-      block.type === "text"
-        ? block.text
-          ? [{ type: "text", text: block.text }]
-          : []
-        : [T.notice("unsupported", `a Claude ${block.type} block`)],
-    )
+    const [only] = blocks
+
+    if (blocks.length === 1 && only?.type === "text") return said(ref, at, only.text ?? "")
+
+    const parts = blocks.flatMap((block): Array<T.Part> => {
+      if (block.type !== "text") return [T.notice("unsupported", `a Claude ${block.type} block`)]
+
+      return block.text ? [{ type: "text", text: block.text }] : []
+    })
 
     if (parts.length > 0) transcript.user(ref, at, parts)
   }
@@ -207,13 +297,22 @@ export const claudeTranscript: T.Decode = (lines) => {
 
     if (record.uuid === undefined || !active.has(record.uuid) || record.isSidechain === true) return
     const at = record.timestamp
-    const content = record.message?.content
+    const steered = steeredPrompt(record.attachment)
+    const content = steered ?? record.pluginPrompt?.text ?? record.message?.content
+
+    if (record.attachment?.type === "hook_additional_context")
+      return transcript.given(outputOf(record.attachment.content))
 
     if (record.type === "system" && record.subtype === "compact_boundary")
       return transcript.add(line.ref, at, T.notice("compacted", "The conversation was compacted"))
 
-    if (record.type === "user" && content !== undefined && record.isMeta !== true && record.isCompactSummary !== true) {
-      if (Predicate.isString(content)) return transcript.user(line.ref, at, [{ type: "text", text: content }])
+    if (
+      (record.type === "user" || steered !== undefined) &&
+      content !== undefined &&
+      record.isMeta !== true &&
+      record.isCompactSummary !== true
+    ) {
+      if (Predicate.isString(content)) return said(line.ref, at, content)
 
       return userBlocks(line.ref, at, content, record.toolUseResult)
     }

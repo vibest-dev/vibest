@@ -8,35 +8,68 @@ permissions:
   actions: read
 
 jobs:
-  trial-walk:
-    name: trial walk · darwin-arm64
+  trial:
+    name: trial · darwin-arm64
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
+      TERM: xterm-256color
+      LANG: en_US.UTF-8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/e2e-tools
-      - name: Walk through the trial
+      - name: Build
         run: |
-          set -x
-          export PATH="$HOME/.local/bin:$PATH"
-          t="sh trial/start.sh"
-          $t vibest project add
-          $t sh -c 'cd 2026 && vibest project add'
-          $t sh -c 'cd ~ && vibest project add' && exit 1
-          $t vibest run --runtime hc --harness pi --title 'Say hello' -- 'Say hello' || true
-          sleep 10
-          $t vibest ls
-          $t hc ls
-          $t sh -c 'git init -q && git add -A && git commit -qm start && vibest project add'
-          $t vibest run --runtime hc --harness pi --title 'Say hello again' -- 'Say hello' || true
-          sleep 10
-          $t vibest ls
-          sh trial/stop.sh
-          ls -la ~/.vibest || true
-          find /tmp/vibest-folder-trial/home -maxdepth 2
-          tail -40 /tmp/vibest-folder-trial/home/.vibest/vibestd.log
+          pnpm run build
+          pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target darwin-arm64 --no-wrapper --archives dist/github
+          shasum -a 256 packages/cli/dist/github/vibest-darwin-arm64.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vibest-folder-trial
+          path: packages/cli/dist/github/vibest-darwin-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      - uses: ./.github/actions/e2e-tools
+      - name: P17
+        id: p17
+        continue-on-error: true
+        run: pnpm run e2e --no-cache --jobs 1 P17
+      - name: Walk through the trial as its steps say
+        if: always()
+        run: |
+          mkdir -p "$HOME/.local/bin" "$HOME/.pi/agent" "$HOME/.config/shell"
+          sum=$(shasum -a 256 packages/cli/dist/github/vibest-darwin-arm64.tar.gz | cut -d' ' -f1)
+          sed -i '' -e "s/^run=.*/run=$GITHUB_RUN_ID/" -e "s/^sum=.*/sum=$sum/" trial/start.sh
+          sed -i '' -e "s#sh /[^ ;]*/folder-projects-trial/#sh $PWD/trial/#" trial/steps.md
+          printf '#!/bin/sh\necho "$@" >> "$HOME/installed-vibest-called"\n' > "$HOME/.local/bin/vibest"
+          chmod +x "$HOME/.local/bin/vibest"
+          echo "export PATH=\"$HOME/.local/bin:$PATH\" BASH_ENV=\"$HOME/.config/shell/env.sh\"" > "$HOME/.config/shell/env.sh"
+          echo '. "$HOME/.config/shell/env.sh"' > "$HOME/.zshenv"
+          echo '{"providers":{"tcpa":{"baseUrl":"http://127.0.0.1:8787/v1","apiKey":"fake","api":"openai-completions","models":[{"id":"glm-5.4","contextWindow":100000,"maxTokens":1000}]}}}' > "$HOME/.pi/agent/models.json"
+          bun trial/model.ts > model.txt 2>&1 &
+          sleep 3
+          touch before
+          code=0
+          expect trial/walk.exp trial/steps.md > /dev/null || code=$?
+          echo "=== walk ended with $code"
+          perl -pe 's/\e\[[0-9;?<>=]*[ -\/]*[@-~]//g; s/\e[\]P_][^\a\e]*(\a|\e\\)//g; s/\r/\n/g' walk.txt | grep -v '^ *$' | uniq
+          echo "=== model"; cat model.txt
+          echo "=== installed vibest called"; cat "$HOME/installed-vibest-called" || true
+          echo "=== written in the home folder"
+          find "$HOME" -newer before -type f \( -path "$HOME/.*" -o -path "$HOME/Library/*" \) -not -path "$HOME/.cache/*" 2>/dev/null | head -60
+          echo "=== left"; ls -la /tmp/vibest-folder-trial || true
+          pgrep -lf 'vibestd|herdr-core|/pi|hc ' || true
+          exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: trial-evidence
+          path: |
+            e2e/evidence
+            walk.txt
+            model.txt
+          if-no-files-found: ignore
+          retention-days: 7

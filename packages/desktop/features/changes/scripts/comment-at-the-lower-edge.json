@@ -1,0 +1,114 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /work/cards\nHEAD 1111111111\nbranch refs/heads/feature\n\nworktree /work/film\nHEAD 2222222222\ndetached\n\n"
+    },
+    {
+      "words": ["for-each-ref", "--format=%(refname)%09%(symref)"],
+      "stdout": "refs/heads/main\t\n"
+    },
+    {
+      "words": ["for-each-ref"],
+      "stdout": "feature\nmain\nspare\n"
+    },
+    {
+      "words": ["merge-base"],
+      "stdout": "base000\n"
+    },
+    {
+      "words": ["rev-list"],
+      "stdout": "2\n"
+    },
+    {
+      "words": ["--cached", "--name-status"],
+      "stdout": "M\u0000src/film.rs\u0000"
+    },
+    {
+      "words": ["--cached", "--numstat"],
+      "stdout": "1\t1\tsrc/film.rs\u0000"
+    },
+    {
+      "words": ["--cached", "--", "src/film.rs"],
+      "stdout": "diff --git a/src/film.rs b/src/film.rs\nindex 1111..2222 100644\n--- a/src/film.rs\n+++ b/src/film.rs\n@@ -0,0 +1,60 @@\n+fn line_1() {}\n+fn line_2() {}\n+fn line_3() {}\n+fn line_4() {}\n+fn line_5() {}\n+fn line_6() {}\n+fn line_7() {}\n+fn line_8() {}\n+fn line_9() {}\n+fn line_10() {}\n+fn line_11() {}\n+fn line_12() {}\n+fn line_13() {}\n+fn line_14() {}\n+fn line_15() {}\n+fn line_16() {}\n+fn line_17() {}\n+fn line_18() {}\n+fn line_19() {}\n+fn line_20() {}\n+fn line_21() {}\n+fn line_22() {}\n+fn line_23() {}\n+fn line_24() {}\n+fn line_25() {}\n+fn line_26() {}\n+fn line_27() {}\n+fn line_28() {}\n+fn line_29() {}\n+fn line_30() {}\n+fn line_31() {}\n+fn line_32() {}\n+fn line_33() {}\n+fn line_34() {}\n+fn line_35() {}\n+fn line_36() {}\n+fn line_37() {}\n+fn line_38() {}\n+fn line_39() {}\n+fn line_40() {}\n+fn line_41() {}\n+fn line_42() {}\n+fn line_43() {}\n+fn line_44() {}\n+fn line_45() {}\n+fn line_46() {}\n+fn line_47() {}\n+fn line_48() {}\n+fn line_49() {}\n+fn line_50() {}\n+fn line_51() {}\n+fn line_52() {}\n+fn line_53() {}\n+fn line_54() {}\n+fn line_55() {}\n+fn line_56() {}\n+fn line_57() {}\n+fn line_58() {}\n+fn line_59() {}\n+fn line_60() {}\n"
+    },
+    {
+      "words": ["base000", "spare", "--name-status"],
+      "stdout": "A\u0000docs/spare.md\u0000"
+    },
+    {
+      "words": ["base000", "spare", "--numstat"],
+      "stdout": "7\t0\tdocs/spare.md\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--name-status"],
+      "stdout": "M\u0000README.md\u0000M\u0000src/film.rs\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--numstat"],
+      "stdout": "4\t2\tREADME.md\u00009\t3\tsrc/film.rs\u0000"
+    },
+    {
+      "words": ["base000", "spare", "--", "docs/spare.md"],
+      "stdout": "diff --git a/docs/spare.md b/docs/spare.md\nindex 1111..2222 100644\n--- /dev/null\n+++ b/docs/spare.md\n@@ -0,0 +1,2 @@\n+# Spare\n+For later.\n"
+    },
+    {
+      "words": ["base000", "HEAD", "--", "README.md"],
+      "stdout": "diff --git a/README.md b/README.md\nindex 1111..2222 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,3 @@\n # Cards\n+\n+A game.\n"
+    },
+    {
+      "words": ["base000", "HEAD", "--", "src/film.rs"],
+      "stdout": "diff --git a/src/film.rs b/src/film.rs\nindex 1111..2222 100644\n--- a/src/film.rs\n+++ b/src/film.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    let film = old();\n+    let film = shoot();\n }\n"
+    },
+    {
+      "words": ["diff", "--name-status"],
+      "stdout": "M\u0000README.md\u0000"
+    },
+    {
+      "words": ["diff", "--numstat"],
+      "stdout": "2\t1\tREADME.md\u0000"
+    },
+    {
+      "words": ["diff", "--", "README.md"],
+      "stdout": "diff --git a/README.md b/README.md\nindex 1111..2222 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,4 @@\n # Cards\n \n-A game.\n+A game of cards.\n+For two.\n"
+    },
+    {
+      "words": ["sh", "-c", "sh", "notes.txt"],
+      "stdout": "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000..3333\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n"
+    },
+    {
+      "words": ["sh", "-c"],
+      "stdout": "2\t0\t/dev/null => notes.txt\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item3",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "df0.n16/gutter/plus",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"changes-foot\") | .rect[1]) as $foot | any(.elements[]; .key == \"comment-keep\" and .rect[1] + .rect[3] <= $foot)",
+    "any(.elements[]; .role == \"textbox\" and .label == \"Comment\" and .focused)"
+  ]
+}

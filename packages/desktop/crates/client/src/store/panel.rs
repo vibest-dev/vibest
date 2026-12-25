@@ -1,0 +1,260 @@
+//! From apps/vibest-desktop/crates/app/src/store/mod.rs; changed: this part in a file of its own.
+//!
+//! The panel of each project, the folders it is about, and the sizes of the window's parts.
+
+use std::ops::RangeInclusive;
+use std::sync::LazyLock;
+
+use serde_json::json;
+use vibest_state::changes::{Target, target_of};
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
+use vibest_state::model::Session;
+use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
+use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::project_page::StartPlace;
+use vibest_state::pulls::{PullState, github_pull};
+use vibest_state::split_layout::{environment_of, terminal_of};
+use vibest_state::worktrees::{Place, ProjectPlace, place_in};
+
+use super::{Page, PanelMode, Store, launch};
+
+/// The width of the sidebar until the person drags it, and between which it stays.
+pub const SIDEBAR_WIDTH: f32 = 256.;
+pub const SIDEBAR_MIN: f32 = 208.;
+pub const SIDEBAR_MAX: f32 = 400.;
+/// The conversation's part of the room it has with the panel, until the person drags it.
+pub const MAIN_SHARE: f32 = 0.5;
+
+/// A folder of a project on one of its machines. None on a machine whose files cannot be read.
+fn folder_in(group: &ProjectGroup, page: &StartPlace, folder: &str) -> Option<Place> {
+    let place = place_in(group, None, None, Some(page))?.place;
+    Some(Place {
+        key: json!([place.project, folder]).to_string(),
+        wanted: folder.into(),
+        ..place
+    })
+}
+
+impl Store {
+    /// The folders the project on screen works in: those of its conversation, else of its start page.
+    pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
+        let place = launch::place_of(self.member()?);
+        place_in(self.group()?, self.followed(), None, Some(&place))
+    }
+
+    /// The folder whose files and changes the panel shows: the one a terminal without a session is in while it has the
+    /// keyboard, else the one of the project on screen.
+    pub fn work_place(&self) -> Option<Place> {
+        self.terminal_place().or_else(|| Some(self.project_place()?.place))
+    }
+
+    /// What the Changes page is about: that folder or the one of a session, or the branch that was picked for its project.
+    pub fn changes_target(&self) -> Option<Target> {
+        let group = self.group()?;
+        if let Some((page, folder)) = self.changes_of.get(&group.key) {
+            return Some(target_of(folder_in(group, page, folder)?, &self.picks));
+        }
+        let target = target_of(self.work_place()?, &self.picks);
+        let terminal = self.terminal_place().is_some();
+        Some(Target { terminal, ..target })
+    }
+
+    fn terminal_place(&self) -> Option<Place> {
+        let group = self.group()?;
+        let layout = self.splits.of(&self.tab()?.key());
+        let pane = layout.recent().next()?;
+        let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
+        let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
+        folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
+    }
+
+    /// The panel of the project on screen.
+    pub fn panel(&self) -> &PanelState {
+        static UNTOUCHED: LazyLock<PanelState> = LazyLock::new(PanelState::default);
+        self.group()
+            .and_then(|group| self.panels.get(&group.key))
+            .unwrap_or(&UNTOUCHED)
+    }
+
+    pub fn panel_mode(&self) -> PanelMode {
+        self.panel_mode
+    }
+
+    /// Whether this page of the panel is on screen: a page reads files, git or a machine only then.
+    pub fn shows(&self, tab: PanelTab) -> bool {
+        self.visible
+            && self.group().is_some()
+            && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
+            && self.panel().active == PanelItem::Tab(tab)
+    }
+
+    pub fn main_share(&self) -> f32 {
+        self.main_share
+    }
+
+    pub fn sidebar_open(&self) -> bool {
+        self.sidebar_open
+    }
+
+    pub fn sidebar_width(&self) -> f32 {
+        self.sidebar_width
+    }
+
+    /// Shows a page or a file in the panel of the project on screen. A file that is not kept gives way to the next one.
+    pub fn open_item(&mut self, item: PanelItem, keep: bool) {
+        let Some(project) = self.group().map(|group| group.key.clone()) else {
+            return;
+        };
+        self.update_panel(&project, |panel| panel.open_item(item, keep));
+        self.panel_mode = match self.panel_mode {
+            PanelMode::Chat => PanelMode::Panel,
+            PanelMode::Hidden => PanelMode::Split,
+            mode => mode,
+        };
+        self.page = Page::Project(project);
+    }
+
+    /// Opens a file at these lines.
+    pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>) {
+        self.lines = lines.map(|lines| (file.clone(), lines));
+        self.open_item(PanelItem::File(file), false);
+    }
+
+    /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
+    /// page then.
+    pub fn open_pull(&mut self, url: &str) -> bool {
+        let place = self.project_place().filter(|place| !place.github.is_empty());
+        let Some((place, pull)) = place.zip(github_pull(url)) else {
+            return false;
+        };
+        let file = PanelFile {
+            path: url.into(),
+            on: place.place.on,
+            // Its page asks GitHub for the state.
+            pull: Some(FilePull {
+                number: pull.number,
+                state: PullState::Open,
+            }),
+            ..PanelFile::default()
+        };
+        self.open_item(PanelItem::File(file), true);
+        true
+    }
+
+    pub fn has_lines(&self, file: &PanelFile) -> bool {
+        self.lines.as_ref().is_some_and(|(asked, _)| asked.same(file))
+    }
+
+    /// The lines this file was opened at, told once.
+    pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
+        let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
+        Some(lines.1)
+    }
+
+    pub fn show_tab(&mut self, tab: PanelTab) {
+        self.open_item(PanelItem::Tab(tab), true);
+    }
+
+    /// Shows the changes of the folder the panel works in, also when a branch was picked before.
+    pub fn show_changes(&mut self) {
+        if let Some(group) = self.group().map(|group| group.key.clone()) {
+            self.changes_of.remove(&group);
+        }
+        if let Some(place) = self.work_place() {
+            self.picks.remove(&place.project);
+        }
+        self.show_tab(PanelTab::Changes);
+    }
+
+    /// Whether the files of a session can be read: not on a machine that herdr-core does not know.
+    pub fn has_changes_of(&self, session: &Session) -> bool {
+        self.works_in(session).is_some()
+    }
+
+    /// Shows the changes of the folder a session works in, until others are shown.
+    pub fn show_changes_of(&mut self, session: &Session) {
+        let Some((project, page, place)) = self.works_in(session) else {
+            return;
+        };
+        self.picks.remove(&place.project);
+        self.changes_of.insert(project.clone(), (page, place.wanted));
+        if self.group().is_none_or(|group| group.key != project) {
+            self.open(Page::Project(project));
+        }
+        self.show_tab(PanelTab::Changes);
+    }
+
+    /// The project of a session, its part of it, and the folder it works in.
+    fn works_in(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
+        let mut groups = self.groups.iter();
+        let group = groups.find(|group| group.sessions.iter().any(|each| each.key() == session.key()))?;
+        let page = launch::place_of(active_project_member(group, Some(session))?);
+        let place = folder_in(group, &page, &session.session.directory)?;
+        Some((group.key.clone(), page, place))
+    }
+
+    pub fn pick_branch(&mut self, project: String, key: String) {
+        self.picks.insert(project, key);
+    }
+
+    /// Shows this issue in Issues.
+    pub fn show_issue(&mut self, issue_id: &str) {
+        self.issue = Some(issue_id.into());
+        self.show_tab(PanelTab::Issues);
+    }
+
+    /// The issue to show, until `issue_shown`: a new one is listed a little after something led to it.
+    pub fn leads_to_issue(&self) -> Option<&str> {
+        self.issue.as_deref()
+    }
+
+    pub fn issue_shown(&mut self) {
+        self.issue = None;
+    }
+
+    /// Changes the panel of a project; the views hear of it only when something is different.
+    pub fn update_panel(&mut self, project: &str, change: impl FnOnce(&mut PanelState)) {
+        let before = project_panel(&self.panels, project);
+        let mut panel = before.clone();
+        change(&mut panel);
+        if panel != before {
+            self.panels.insert(project.into(), panel);
+        }
+    }
+
+    pub fn set_panel_mode(&mut self, mode: PanelMode) {
+        self.panel_mode = mode;
+        self.in_panel &= matches!(mode, PanelMode::Split | PanelMode::Panel);
+    }
+
+    /// Whether the person's last click was in the panel. It is over when the conversation takes the keyboard.
+    pub fn in_panel(&self) -> bool {
+        self.in_panel
+    }
+
+    pub fn set_in_panel(&mut self, is_inside: bool) {
+        self.in_panel = is_inside;
+    }
+
+    /// Closes the panel's tab when the last click was there. Overview stays open. False when it was elsewhere.
+    pub fn close_panel_tab(&mut self) -> bool {
+        let project = self.group().map(|group| group.key.clone());
+        let Some(project) = project.filter(|_| self.in_panel) else {
+            return false;
+        };
+        self.update_panel(&project, |panel| panel.close_item(&panel.active.clone()));
+        true
+    }
+
+    pub fn set_main_share(&mut self, share: f32) {
+        self.main_share = share;
+    }
+
+    pub fn toggle_sidebar(&mut self) {
+        self.sidebar_open = !self.sidebar_open;
+    }
+
+    pub fn set_sidebar_width(&mut self, width: f32) {
+        self.sidebar_width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+    }
+}

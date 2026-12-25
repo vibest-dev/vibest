@@ -1,0 +1,189 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/main.rs and ui/shell.rs at 1761c6f50; changed: Rune's
+//! window, and what follows the person's files and the store is one tick.
+//!
+//! The window: where it is, what it hears, and what it is drawn from. The parts of its page are in `view`.
+
+mod banner;
+mod commands;
+mod place;
+mod view;
+mod widths;
+
+use std::sync::Arc;
+
+use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
+use vibest_client::saved::{Keeper, Place};
+use vibest_client::settings::ColorMode;
+use vibest_client::settings::files::FILES;
+use vibest_client::start::Started;
+use vibest_client::store::{Event, STORE, Store};
+use vibest_feature_panes::Terminals;
+use vibest_feature_terminal::{herdr_core, panes};
+use vibest_kernel::{App, Builder, Slot};
+use vibest_ui::look::{self, Look};
+
+pub use banner::STORIES;
+pub use view::view;
+
+/// What belongs to the window and is not drawn.
+struct Frame {
+    /// Starts vibest on this computer.
+    start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Writes state.json; None while a fixture is played.
+    keeper: Option<Keeper>,
+    place: Place,
+    has_moved: bool,
+    /// The person never had this window before.
+    is_first: bool,
+    /// The versions of the store and of the person's files that the window last followed.
+    store: u64,
+    files: Option<u64>,
+}
+
+static FRAME: Slot<Frame> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&banner::STARTING).on_poll(tick);
+    commands::register(app);
+}
+
+/// The window with all that is in it, not yet opened.
+pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
+    let place = started.place.clone();
+    let window = match &place {
+        Some(place) => window.window_placement(place::restored(place)),
+        None => window.centered(),
+    };
+    window
+        .init(move || {
+            let mut app = App::new(crate::PARTS);
+            vibest_feature_project::join(
+                &mut app,
+                vibest_feature_project::Agents {
+                    look: vibest_feature_panes::look,
+                    menu: vibest_feature_panes::open_agent_menu,
+                },
+            );
+            app.put(&STORE, started.store);
+            app.put(&FILES, started.files);
+            app.put(
+                &FRAME,
+                Frame {
+                    start_vibest: started.start_vibest,
+                    keeper: started.keeper,
+                    is_first: place.is_none(),
+                    place: place.unwrap_or_else(place::first),
+                    has_moved: false,
+                    store: app.version(&STORE),
+                    files: None,
+                },
+            );
+            let terminals = Terminals {
+                view: panes::pane,
+                choose: panes::choose,
+                wait: panes::wait,
+                is_waiting: panes::is_waiting,
+            };
+            vibest_feature_panes::join(&mut app, terminals, vibest_feature_hub::show_ask);
+            panes::join(&mut app, vibest_feature_panes::look_into);
+            vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
+            app
+        })
+        .transparent(true)
+        .on_placement(place::moved)
+        .on_visibility(|app, is_visible, _| app[&STORE].set_visible(is_visible))
+        // Closing the window hides the app; what runs in it goes on. Cmd-Q quits.
+        .on_close_request(|_, tx| {
+            tx.hide_app();
+            CloseResponse::Defer
+        })
+        .on_quit(|app, _| {
+            if let Some(mut keeper) = app[&FRAME].keeper.take() {
+                keeper.write(&app[&STORE], &app[&FRAME].place);
+            }
+        })
+}
+
+/// Hears that the window got or lost the keyboard.
+pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
+    vibest_feature_terminal::on_window_focus(app, on, tx);
+    vibest_feature_alerts::on_window_focus(app, on);
+    crate::menu_bar::on_window_focus(app, on);
+}
+
+/// Escape that nothing on the page wants leads back to the project, also while the sidebar is hidden.
+pub fn on_key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
+    event.key == Key::Escape && event.mods == Mods::default() && app[&STORE].leave_page()
+}
+
+/// Takes what came from other threads and from the person's files, and has the window follow it.
+fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    if app[&FILES].has_news() {
+        app[&FILES].poll();
+    }
+    let has_news = app[&STORE].has_news();
+    if has_news {
+        // What the person asked for is heard before its answer is taken, also when that was quicker than the window: only
+        // then does the keyboard wait for a new terminal or agent.
+        hear(app, tx);
+        app[&STORE].poll();
+        hear(app, tx);
+    }
+    let is_new = follow_files(app, tx);
+    keep(app);
+    has_news || is_new
+}
+
+/// Does what the store has to tell.
+fn hear(app: &mut App, tx: &mut Tx) {
+    for event in app[&STORE].take_events() {
+        match event {
+            Event::Failed { title, refusal } => herdr_core::refused(app, title, refusal, tx),
+            Event::CoreAnswers => herdr_core::answers(app, tx),
+            Event::TerminalChosen => vibest_feature_panes::focus(app, tx),
+            Event::LinkOpened => vibest_feature_panes::close_look(app),
+            Event::TerminalOpened(key) => panes::opened(app, key),
+        }
+    }
+}
+
+/// Gives the window the person's colours, fonts, zoom and keys, at the start and when they are different.
+fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
+    if app[&FRAME].files == Some(app.version(&FILES)) {
+        return false;
+    }
+    let files = &app[&FILES];
+    let settings = files.settings();
+    let look = Look {
+        mode: match settings.color_mode {
+            ColorMode::System => ColorScheme::System,
+            ColorMode::Light => ColorScheme::Light,
+            ColorMode::Dark => ColorScheme::Dark,
+        },
+        zoom: settings.zoom as f32,
+        sans: settings.interface_font.clone(),
+        mono: settings.terminal_font.clone(),
+        light: files.light().clone(),
+        dark: files.dark().clone(),
+    };
+    let keys = files.keys().clone();
+    look::set(app, look, tx);
+    let wrong = app.bind(&keys);
+    tx.set_keymap(app.keymap());
+    app[&FILES].set_wrong_keys(wrong);
+    let version = app.version(&FILES);
+    app[&FRAME].files = Some(version);
+    true
+}
+
+/// Has state.json follow the store and the window's place.
+fn keep(app: &mut App) {
+    let version = app.version(&STORE);
+    let frame = &mut app[&FRAME];
+    let has_changed = std::mem::replace(&mut frame.store, version) != version;
+    let has_moved = std::mem::take(&mut frame.has_moved);
+    if let Some(mut keeper) = frame.keeper.take() {
+        keeper.tick(has_changed || has_moved, &app[&STORE], &app[&FRAME].place);
+        app[&FRAME].keeper = Some(keeper);
+    }
+}

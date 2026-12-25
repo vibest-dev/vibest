@@ -1,0 +1,25 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "remove-00000000-0000-4000-8000-000000000003"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Remove devbox?\")",
+    "any(.elements[]; .key == \"question-yes\")",
+    "any(.elements[]; .text == \"devbox\")"
+  ]
+}

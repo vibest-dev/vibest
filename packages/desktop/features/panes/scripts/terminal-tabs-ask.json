@@ -1,0 +1,95 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "core": [
+    {
+      "address": "t90",
+      "state": "live",
+      "created_ms": 1,
+      "cwd": "/work/quiet",
+      "title": "dev server",
+      "pid": 101,
+      "foreground": {
+        "pid": 201,
+        "name": "node",
+        "argv": ["node", "server.js"],
+        "cwd": "/work/quiet"
+      },
+      "labels": {
+        "vibest.runtime": "hc",
+        "vibest.project": "prj_00000000000dFixtureFixture"
+      }
+    },
+    {
+      "address": "t91",
+      "state": "live",
+      "created_ms": 2,
+      "cwd": "/work/quiet",
+      "title": "tests",
+      "pid": 102,
+      "foreground": {
+        "pid": 202,
+        "name": "node",
+        "argv": ["node", "--test"],
+        "cwd": "/work/quiet"
+      },
+      "labels": {
+        "vibest.runtime": "hc",
+        "vibest.project": "prj_00000000000dFixtureFixture"
+      }
+    },
+    {
+      "address": "t92",
+      "state": "live",
+      "created_ms": 3,
+      "cwd": "/work/quiet",
+      "title": "notes",
+      "pid": 103,
+      "foreground": {
+        "pid": 203,
+        "name": "vim",
+        "argv": ["vim", "notes.md"],
+        "cwd": "/work/quiet"
+      },
+      "labels": {
+        "vibest.runtime": "hc",
+        "vibest.project": "prj_00000000000dFixtureFixture"
+      }
+    }
+  ],
+  "terminals": {
+    "t90": "$ node server.js\r\nready\r\n"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/quiet"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
+    },
+    {
+      "t": 1.6,
+      "type": "secondary-click",
+      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tab-menu-close-others"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Close 2 tabs?\")",
+    "any(.elements[]; .text == \"This ends what runs there: node, vim.\")"
+  ]
+}

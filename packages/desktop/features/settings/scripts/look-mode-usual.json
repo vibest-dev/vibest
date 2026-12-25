@@ -1,0 +1,22 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "reset-color-mode"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .key != \"reset-color-mode\")",
+    "any(.elements[]; .key == \"main\" and .fill == \"#0d1117ff\")"
+  ]
+}
