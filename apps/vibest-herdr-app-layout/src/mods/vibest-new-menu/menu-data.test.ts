@@ -75,8 +75,9 @@ describe("menu-data", () => {
     expect(menuHeight(3, false)).toBe(128)
     expect(menuHeight(6, true)).toBe(261)
     expect(menuHeight(20, true)).toBe(540)
-    expect(spaceMenuHeight(3)).toBe(257)
-    expect(spaceMenuHeight(20)).toBe(540)
+    expect(spaceMenuHeight(3, true)).toBe(257)
+    expect(spaceMenuHeight(3, false)).toBe(197)
+    expect(spaceMenuHeight(20, true)).toBe(540)
   })
 
   it("builds space agent rows with installed shortcuts and up to two uninstalled entries", () => {
