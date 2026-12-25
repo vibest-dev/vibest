@@ -52,10 +52,7 @@
     {
       "t": 1.6,
       "drop_files": {
-        "paths": [
-          "AGENTS.md",
-          "../../apps/vibest-web/public/icon-192.png"
-        ],
+        "paths": ["AGENTS.md", "../../apps/vibest-web/public/icon-192.png"],
         "key": "start-frame",
         "hover": 0.1
       }
