@@ -550,10 +550,7 @@ describe.concurrent("an idle session takes its next batch", () => {
           text: "report from afar",
         },
       ])
-      assert.strictEqual(
-        formatDelivery(taken!.detail),
-        `Message from @General · Ask me (${remote.sessionId})\nreport from afar`,
-      )
+      assert.strictEqual(formatDelivery(taken!.detail), `Message from @General · Ask me (${remote.sessionId})`)
       assert.strictEqual(
         taken!.content,
         sessionEnvelope(remote.sessionId, "report from afar", { environmentId: remoteId }),

@@ -207,7 +207,14 @@ export const queuedEntry = (entry: Detail): QueuedEntry => ({
 const formatQueued = (entries: ReadonlyArray<QueuedEntry>) =>
   entries.map((entry) => `${entry.sender}\n${entry.excerpt}`).join("\n\n")
 
-export const formatDelivery = (detail: ReadonlyArray<Detail>) => formatQueued(detail.map(queuedEntry))
+export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
+  detail
+    .map((entry) =>
+      entry.sender.type === "session" || entry.sender.type === "unresolved"
+        ? senderHead(entry.sender)
+        : formatQueued([queuedEntry(entry)]),
+    )
+    .join("\n\n")
 
 export const Taken = Schema.Struct({
   messageIds: Schema.Array(Schema.Number),

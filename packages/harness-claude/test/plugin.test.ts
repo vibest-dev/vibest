@@ -327,7 +327,6 @@ describe("Claude plugin inbox", () => {
 
     const first = [
       "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
-      "hello",
       "",
       "Message from Vibest",
       "gone",
@@ -367,6 +366,39 @@ describe("Claude plugin inbox", () => {
       "context",
       "a line that already ends with the full text gets no context",
     )
+  })
+
+  it("messages of one sender show the same line and each gets its own text, also after one entered without this hook", async () => {
+    const h = host()
+
+    const sender = {
+      type: "session" as const,
+      environmentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      sessionId: "ses_6b8b00e4111141118111111111",
+    }
+
+    const line = "Message from ses_6b8b00e4111141118111111111"
+
+    const takes = ["one", "two", "three"].map((text, i) => batch(i + 1, [{ sender, text }], `full ${text}`))
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+
+    const next = async () => {
+      await h.tick()
+      await h.draw()
+    }
+
+    const end = () => h.executionComplete({ reason: "answer", answer: "done" })
+    const context = async () => ((await h.prompt(line, ownSubmit)) as { context: string[] }).context
+
+    await next()
+    assert.deepStrictEqual(await context(), ["full one"])
+    await end()
+    await next()
+    await end()
+    await next()
+    assert.deepStrictEqual(await context(), ["full three"])
+    assert.deepStrictEqual(h.submitted, [line, line, line])
   })
 
   it("a subagent that starts a turn while the session is idle does not hold the inbox", async () => {

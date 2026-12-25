@@ -14,7 +14,6 @@ export const GUARD_BACKOFF_MS = [100, 300, 900] as const
 export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as const
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
-export const FULL_MAX = 100
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
@@ -115,12 +114,12 @@ const LAUNCH_TURN = "launch"
 
 export function register(on: On) {
   const queue: Array<Taken> = []
-  const full = new Map<string, Array<Taken>>()
   const queued: Array<Queued> = []
   let running: string | undefined
   let entering = 0
   let asking = false
   let draining = false
+  let submitted: Taken | undefined
   let failures = 0
   let mismatched = false
   let reports: Promise<void> = Promise.resolve()
@@ -396,33 +395,6 @@ export function register(on: On) {
     })
   }
 
-  const keep = (line: string, taken: Taken) => {
-    const list = full.get(line)
-
-    if (list) list.push(taken)
-    else full.set(line, [taken])
-
-    while (full.size > FULL_MAX) full.delete(full.keys().next().value!)
-  }
-
-  const takeFull = (text: string) => {
-    const list = full.get(text)
-    const taken = list?.shift()
-
-    if (list?.length === 0) full.delete(text)
-
-    return taken
-  }
-
-  const forget = (line: string, batch: Taken) => {
-    const list = full.get(line)
-    const at = list?.lastIndexOf(batch) ?? -1
-
-    if (list && at >= 0) list.splice(at, 1)
-
-    if (list?.length === 0) full.delete(line)
-  }
-
   on("session.start", async ($, e, next) => {
     const host = nativeHost($)
     const ready = announce(host)
@@ -468,14 +440,13 @@ export function register(on: On) {
       const host = nativeHost($)
       draining = true
       queue.shift()
-      const line = shown(batch.detail)
-      keep(line, batch)
-      await host.submit(line, steer ? false : undefined).then(
+      submitted = batch
+      await host.submit(shown(batch.detail), steer ? false : undefined).then(
         async (r) => {
           draining = false
 
           if (r.drop !== undefined) {
-            forget(line, batch)
+            submitted = undefined
             woke = true
             const draft = await holdsDraft(host)
             void report(host, hookRoute("claude", "prompt"), {
@@ -492,7 +463,7 @@ export function register(on: On) {
         },
         () => {
           draining = false
-          forget(line, batch)
+          submitted = undefined
           queue.unshift(batch)
           host.redraw()
         },
@@ -549,11 +520,13 @@ export function register(on: On) {
       const host = nativeHost($)
 
       const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-      const taken = own ? takeFull(event.text) : undefined
+      const taken = own ? submitted : undefined
 
       if (own && taken === undefined) return next(event)
 
       if (taken !== undefined) {
+        submitted = undefined
+
         const entered = event.text.includes(taken.content.trim())
           ? event
           : { ...event, context: [...(event.context ?? []), taken.content] }
