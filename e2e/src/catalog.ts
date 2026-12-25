@@ -25,6 +25,7 @@ import machines from "./scenarios/machines.ts"
 import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
+import questions from "./scenarios/questions.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
@@ -61,6 +62,7 @@ export const areas = {
   hc: area(hc, hcTerminals, hcPi),
   rex: area(rex),
   opencode: area(opencode),
+  questions: area(questions),
   sessions: area(sessions),
   delivery: area(delivery, steer, links, gaps("delivery")),
   routing: area(routing),
