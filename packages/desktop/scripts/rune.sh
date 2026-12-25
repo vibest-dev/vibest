@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Puts the one crate of Rune that we change into vendor/rune: the files of the revision that Cargo.toml names, with
-# vendor/rune.patch in them. Cargo.toml's [patch] builds with it, so cargo stops until this has run. bundle.sh and play.sh
-# run it by themselves; run it once after a clone and again when the revision or the patch changes. A patch that no longer
-# fits stops it.
+# vendor/rune.patch in them. Cargo.toml's [patch] builds with it: cargo stops until this has run, and again when the patch
+# changes. bundle.sh and play.sh run it by themselves; otherwise run it after a clone and when the patch or the revision
+# changes. A patch that no longer fits stops it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,7 +10,11 @@ url=https://github.com/anomalyco/rune
 crate=crates/rune-text-raster
 rev=$(grep -m1 -oE 'rev = "[0-9a-f]{40}"' Cargo.toml | cut -d'"' -f2)
 made="$rev $(cat vendor/rune.patch scripts/rune.sh | git hash-object --stdin)"
-[ "$(cat vendor/rune/made 2> /dev/null || true)" != "$made" ] || exit 0
+if [ "$(cat vendor/rune/made 2> /dev/null || true)" = "$made" ]; then
+  # A new checkout gives the patch a new time, for which cargo would compile everything above the crate again.
+  touch -r vendor/rune/made vendor/rune.patch
+  exit 0
+fi
 
 rm -rf vendor/rune
 git init --quiet vendor/rune
@@ -22,5 +26,17 @@ git apply ../rune.patch
 # What the crate uses of Rune comes from the same revision as everywhere else.
 sed -E "s#\{ path = \"crates/[^\"]+\"#{ git = \"$url\", rev = \"$rev\"#" Cargo.toml > Cargo.toml.new
 mv Cargo.toml.new Cargo.toml
+# It is never published, so cargo deny takes its dependencies without a version.
+sed 's/^\[package\]$/&\npublish = false/' "$crate/Cargo.toml" > Cargo.toml.new
+mv Cargo.toml.new "$crate/Cargo.toml"
+cp ../rune.patch .
+cat > "$crate/build.rs" << 'END'
+fn main() {
+    let read = |path: &str| std::fs::read_to_string(path).expect(path);
+    println!("cargo::rerun-if-changed=../../../rune.patch");
+    let is_new = read("../../rune.patch") == read("../../../rune.patch");
+    assert!(is_new, "vendor/rune.patch has changed: run bash scripts/rune.sh");
+}
+END
 echo "$made" > made
 echo "vendor/rune: $crate of ${rev:0:9} with vendor/rune.patch"

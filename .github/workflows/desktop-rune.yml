@@ -81,8 +81,9 @@ jobs:
           long=$(git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 > 800')
           test -z "$long" || { echo "$long"; exit 1; }
       - run: cargo deny --locked check
+      # Without --no-deps it would check the code of Rune in vendor/rune too.
       - id: clippy
-        run: cargo clippy --locked --all-targets --keep-going -- -D warnings
+        run: cargo clippy --locked --all-targets --keep-going --no-deps -- -D warnings
       - run: cargo test --locked --no-fail-fast
       # Also when a test failed: one run tells everything that is wrong.
       - if: ${{ !cancelled() && steps.clippy.outcome == 'success' }}
