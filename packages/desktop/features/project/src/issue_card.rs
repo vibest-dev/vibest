@@ -85,25 +85,30 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         true => (chips, None),
         false => (None, chips.map(|chips| chips.max_w_frac(0.6).justify_end())),
     };
+    let number = text(format!("I-{}", issue.number)).font(META).color(p.muted);
+    let named = row().w_full().center_y().gap(INLINE_GAP_TIGHT).child(number);
     let title = match edited {
-        Some((_, title)) => TextInput::new(title)
-            .label("Title")
-            .text_style(BODY)
-            .height(HEADING_HEIGHT)
-            .width(None)
-            .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|(_, title)| title))
-            .on_submit(|app: &mut App, _: &mut Tx| save_title(app))
-            .on_blur(|app: &mut App, _: &mut Tx| app[&ISSUES].rename = None)
-            .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-                let is_escape = event.key == Key::Escape;
-                if is_escape {
-                    app[&ISSUES].rename = None;
-                }
-                is_escape
-            })
-            .select_all_on_focus(true)
-            .build(k)
-            .key(TITLE),
+        Some((_, title)) => {
+            let field = TextInput::new(title)
+                .label("Title")
+                .text_style(BODY)
+                .height(HEADING_HEIGHT)
+                .width(None)
+                .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|(_, title)| title))
+                .on_submit(|app: &mut App, _: &mut Tx| save_title(app))
+                .on_blur(|app: &mut App, _: &mut Tx| app[&ISSUES].rename = None)
+                .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                    let is_escape = event.key == Key::Escape;
+                    if is_escape {
+                        app[&ISSUES].rename = None;
+                    }
+                    is_escape
+                })
+                .select_all_on_focus(true)
+                .build(k)
+                .key(TITLE);
+            named.child(field.grow(1.0).shrink().min_w(0.0))
+        }
         None => {
             let tone = if is_closed { p.muted } else { p.foreground };
             let title = highlighted(&row_of.title, current, p).font(BODY).color(tone);
@@ -116,7 +121,7 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
             col()
                 .min_h(HIT_BOX)
                 .justify_center()
-                .child(title.truncate())
+                .child(named.child(title.truncate().shrink().min_w(0.0)))
                 .children(subtitle)
                 .children(has_none.then(|| start_button(issue, p)))
         }
@@ -127,13 +132,11 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         *issue.title,
         relative_time(Some(millis(&issue.updated_at) as i64), now())
     );
-    let number = text(format!("I-{}", issue.number)).font(META).color(p.muted);
     let first = row()
         .w_full()
         .center_y()
         .gap(INLINE_GAP_TIGHT)
         .child(status_button(issues, row_of, k, p))
-        .child(number)
         .child(title.grow(1.0).shrink().min_w(0.0))
         .children(beside);
     let secondary = issue_id.clone();
