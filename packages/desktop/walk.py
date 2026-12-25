@@ -21,6 +21,10 @@ def walk(name):
     fixture = read(spec['fixture'])
     for key in ['answers','after','settings','terminals']:
         fixture[key] = {**(fixture.get(key) or {}), **(spec.get(key) or {})}
+    if name=='root':
+        programs = fixture['answers'][f'GET /api/harness {env}']['data']
+        programs.append({**programs[0], 'harnessId':'pi', 'binary':'pi'})
+        fixture['answers'][f'GET /api/harness/pi/model {env}'] = {'data':[], 'cursor':{}}
     if name in ['limit','overview']:
         fixture['answers'].update(refused['answers'])
         fixture['answers'][f'POST /api/session/{agent}/handoff {env}'] = {'sessionId':agent, 'environmentId':env, 'message':'The next turn will use Fast.'}
@@ -53,12 +57,19 @@ def walk(name):
         time.sleep(1)
         print(name, inspect('hello')[:90],flush=True)
         if name=='root':
-            for e in move['events'][:-1]: do(e)
-            tree=shot('01-confirm-root')
+            for e in move['events'][:-2]: do(e)
+            tap('handoff-pi')
+            tree=shot('01-same-program')
+            assert 'will continue in the same folder' in tree and 'old program does not come back' in tree
+            tap('question-no')
+            for e in move['events'][2:-1]: do(e)
+            tree=shot('02-confirm-root')
             assert 'question-yes' in tree and 'cut off the current turn' in tree
+            assert 'starts a new conversation' in tree and 'It does not get the earlier messages.' in tree
+            assert 'The program that runs now is stopped first.' in tree and 'old program does not come back' in tree
             tap('question-yes')
-            tree=shot('02-moved')
-            assert 'Handed off entry to other' in tree and 'The project chose the fast model.' in tree
+            tree=shot('03-starting')
+            assert 'other is starting in entry' in tree and 'The project chose the fast model.' in tree
             return
         if name=='tab':
             for e in tab['events'][:2]: do(e)
@@ -92,7 +103,9 @@ def walk(name):
             tap('handoff-other')
             assert 'Fast' in shot('03b-models-again')
         do({'type':'key','name':'Enter'})
-        assert 'question-yes' in shot('04-confirm')
+        tree = shot('04-confirm')
+        assert 'question-yes' in tree and 'will continue in the same folder' in tree
+        assert 'old program does not come back' not in tree
         tap('question-yes')
         result = shot('05-result')
         assert 'peek-back' not in result
