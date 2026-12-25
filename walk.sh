@@ -6,6 +6,7 @@ mkdir -p "$WALK/old" "$WALK/broken" "$WALK/new" "$HOME/.local/bin"
 case "$RUNNER_OS-$RUNNER_ARCH" in
   Linux-X64) platform=linux-x86_64; sum=3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df ;;
   macOS-ARM64) platform=macos-aarch64; sum=90798daadefa8d126b90ef0bcdbe9c7dda9c6cfbf011a247065ab5da348f350e ;;
+  macOS-X64) platform=macos-x86_64; sum=35144041969e870ddb4edcd2fd08fd26dfe5cee7d18e6b48adb276f90a48aa19 ;;
   *) exit 1;;
 esac
 # Only the two programs used in the walk. A new home on a disposable runner, no provider login.
@@ -44,3 +45,7 @@ export VIBEST_E2E_INSTALL="$HOME/.local" VIBEST_E2E_METHOD=curl
 curl -fsSL "file://$WALK/old/install.sh" | sh -s -- --from "$WALK/old"
 sh "$WALK/old/install.sh" --from "$WALK/old" --root "$WALK/peer"
 bun walk.ts | tee walk-out/results.txt
+# The fresh install prints the last line; the upgrade itself does not.
+(cd "$WALK/new" && shasum -a 256 "$archive" > SHA256SUMS)
+mkdir "$WALK/fresh"
+HOME="$WALK/fresh" sh packages/cli/install.sh --from "$WALK/new" | tee walk-out/fresh-install.txt
