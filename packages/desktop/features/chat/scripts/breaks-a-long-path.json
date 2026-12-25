@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-path",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": -880,
+      "dh": 0,
+      "dur": 0.1
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select((.text // \"\") | startswith(\"Why does this one fail?\")) | .rect) | .[0] + .[2] <= 320 and .[3] >= 80",
+    "first(.elements[] | select((.text // \"\") | startswith(\"pnpm test /Users\")) | .rect) | .[0] + .[2] <= 320 and .[3] >= 60"
+  ]
+}

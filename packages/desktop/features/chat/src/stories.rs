@@ -397,6 +397,36 @@ fn messages(app: &mut App) {
     play(app, &chat(messages, json!([])), AgentStatus::Blocked, &[], json!({}));
 }
 
+/// A path that is longer than a line, in what the person wrote and in a command.
+fn path(app: &mut App) {
+    let path =
+        "/Users/me/shop/src/warehouse/delivery/confirmation/saturday/groups/ExpectedSaturdayDeliveryGroup.test.tsx";
+    let test = step("a1", "command", "pnpm test", (60, 5));
+    let ask = format!("Why does this one fail?\n{path}");
+    let messages = json!([
+        given(1, 1, 90, &ask, person()),
+        message(
+            "a",
+            "assistant",
+            1,
+            60,
+            json!([test, says("It waits for a day that is over.")])
+        ),
+    ]);
+    let mut whole = test.clone();
+    whole["input"] = json!({ "command": format!("pnpm test {path}") });
+    whole["output"] = json!("1 failed");
+    let turns = json!([turn(1, 90, Some(50), json!("completed"))]);
+    let open = ["turn-1/worked", "a1"];
+    play(
+        app,
+        &chat(messages, turns),
+        AgentStatus::Idle,
+        &open,
+        json!({ "a1": whole }),
+    );
+}
+
 fn long(app: &mut App) {
     let turns = 1..=60;
     let messages = turns.clone().flat_map(|at| {
@@ -478,6 +508,7 @@ pub const STORIES: &[Story] = &[
     ("chat-messages", messages),
     ("chat-files", files),
     ("chat-writes", writes),
+    ("chat-path", path),
     ("chat-long", long),
     ("chat-asks-command", |app| {
         let detail = "pnpm test retry --platform linux && \\\n  pnpm check";
