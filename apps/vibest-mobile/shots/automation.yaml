@@ -19,3 +19,12 @@ appId: dev.vibest.mobile
 - scroll
 - waitForAnimationToEnd
 - takeScreenshot: automation-end
+- scrollUntilVisible:
+    element: "Run now"
+    direction: UP
+- tapOn: Run now
+- extendedWaitUntil:
+    visible:
+      id: banner
+    timeout: 10000
+- takeScreenshot: banner

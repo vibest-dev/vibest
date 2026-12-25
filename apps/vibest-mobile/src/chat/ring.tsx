@@ -59,6 +59,13 @@ export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPres
 }
 
 const styles = StyleSheet.create({
-  ring: { minHeight: 44, minWidth: 32, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
+  ring: {
+    minHeight: 44,
+    paddingHorizontal: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+  },
   number: { fontVariant: ["tabular-nums"] },
 })

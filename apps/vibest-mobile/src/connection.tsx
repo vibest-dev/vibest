@@ -45,7 +45,7 @@ function Connected({
   const demo = isDemo(computers)
 
   const { fleet, queryClient } = useMemo(() => {
-    const client = newQueryClient()
+    const client = newQueryClient((error) => console.warn(error))
     const opened = openFleet(computers, client)
 
     opened.hear(invalidateFor(client))
@@ -78,7 +78,7 @@ function Connected({
   const services = useMemo(() => {
     const notify: Notify = {
       done: (title) => toast({ text: title }),
-      failed: (title, error) => toast({ text: `${title}: ${error.message}`, failed: true }),
+      failed: (title) => toast({ text: title, failed: true }),
     }
 
     return { api: fleet.api, live: fleet, notify }

@@ -16,6 +16,7 @@ function Tabs() {
       backgroundColor={IOS ? undefined : theme.bar}
       iconColor={IOS ? undefined : { default: theme.mutedForeground, selected: theme.onTintFill }}
       indicatorColor={theme.tintFill}
+      labelVisibilityMode="labeled"
       minimizeBehavior="onScrollDown"
       tintColor={theme.tint}
     >

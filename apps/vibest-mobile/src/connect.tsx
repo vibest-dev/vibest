@@ -8,7 +8,7 @@ import { Linking, Platform, StyleSheet, View } from "react-native"
 import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
 import { radius, space, useTheme } from "./theme.ts"
-import { Button, Callout, Field, Ghost, Screen, Section, Txt } from "./ui.tsx"
+import { Button, Callout, Coded, Field, Ghost, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
 
@@ -73,7 +73,9 @@ export function Connect({
         <Head text="This link signs this phone in to the computer. It can then read and steer your agents there." />
         <Txt kind="headline">{`Connect to ${asked.host}?`}</Txt>
         <View style={styles.actions}>
-          <Button onPress={() => connect(link)}>Connect</Button>
+          <Button onPress={() => connect(link)} testID="connect-go">
+            Connect
+          </Button>
           <Ghost onPress={() => setAnswered(link)}>Not now</Ghost>
         </View>
       </Screen>
@@ -85,7 +87,7 @@ export function Connect({
         text={
           store.demoOnly
             ? "The web preview runs the demo only. Connect to a computer from the phone app."
-            : "Run vibest device add on the computer, then scan the code it shows."
+            : "Run `vibest device add` on the computer, then scan the code it shows."
         }
       />
       {problem === "" ? null : (
@@ -121,6 +123,7 @@ export function Connect({
               label="Link"
               onChange={setPasted}
               placeholder="https://…ts.net/auth/enter?code=…"
+              testID="connect-link"
               url
               value={pasted}
             />
@@ -129,7 +132,7 @@ export function Connect({
       )}
       <View style={styles.actions}>
         {store.demoOnly || pasted.trim() === "" ? null : (
-          <Button disabled={busy} kind="secondary" onPress={() => connect(pasted)}>
+          <Button disabled={busy} kind="secondary" onPress={() => connect(pasted)} testID="connect-go">
             Connect
           </Button>
         )}
@@ -147,7 +150,9 @@ function Head({ text }: { text: string }) {
       <Txt accessibilityRole="header" kind="largeTitle">
         Connect
       </Txt>
-      <Txt color={useTheme().mutedForeground}>{text}</Txt>
+      <Txt color={useTheme().mutedForeground}>
+        <Coded>{text}</Coded>
+      </Txt>
     </View>
   )
 }

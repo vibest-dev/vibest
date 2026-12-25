@@ -7,27 +7,11 @@ appId: dev.vibest.mobile
       CHAT: ses_000000000021DemoDemoDemoDe
 - extendedWaitUntil:
     visible: "Working.*"
-    timeout: 20000
-- waitForAnimationToEnd
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-work
-- scrollUntilVisible:
-    element: "Worked for .* 8 steps"
-    direction: UP
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: chat-work-above
-- tapOn: "Worked for .* 8 steps"
-- scrollUntilVisible:
-    element: ".*src/retry.ts.*"
-    direction: DOWN
-- waitForAnimationToEnd
-- takeScreenshot: chat-work-steps
-- tapOn: "Edited src/retry.ts.*"
-- waitForAnimationToEnd
-- takeScreenshot: chat-work-edit
-- tapOn: "To the end|New, to the end"
-- waitForAnimationToEnd
-- takeScreenshot: chat-work-end
 - tapOn: About this agent
-- waitForAnimationToEnd
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: chat-about

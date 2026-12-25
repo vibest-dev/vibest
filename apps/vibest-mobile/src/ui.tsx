@@ -67,6 +67,20 @@ export function Txt({ kind = "body", color, style, ...rest }: TextProps & { kind
   )
 }
 
+export function Coded({ children }: { children: string }) {
+  const theme = useTheme()
+
+  return children.split("`").map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <Text key={i} style={[styles.code, { backgroundColor: theme.fill }]}>
+        {part}
+      </Text>
+    ),
+  )
+}
+
 export function Screen({
   children,
   form = false,
@@ -282,7 +296,7 @@ export function Callout({
       <Icon color={colors.text} name={icon} size={20} />
       <View style={styles.fill}>
         <Txt kind="subhead" style={styles.strong}>
-          {title}
+          <Coded>{title}</Coded>
         </Txt>
         {text === undefined || text === "" ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
@@ -322,7 +336,7 @@ export function EmptyState({
       </Txt>
       {text === undefined ? null : (
         <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
-          {text}
+          <Coded>{text}</Coded>
         </Txt>
       )}
       {children}
@@ -584,11 +598,15 @@ export function Button({
   testID?: string
 }) {
   const theme = useTheme()
-  const colors = buttonColors(theme, kind)
+
+  const colors = disabled
+    ? { back: kind === "plain" ? "transparent" : theme.fill, text: theme.faint }
+    : buttonColors(theme, kind)
+
   const off = disabled === true || busy === true
 
   return (
-    <View style={[styles.button, { backgroundColor: colors.back, opacity: disabled ? 0.38 : 1 }]}>
+    <View style={[styles.button, { backgroundColor: colors.back }]}>
       <Pressable
         accessibilityLabel={label ?? children}
         accessibilityRole="button"
@@ -779,6 +797,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   centered: { textAlign: "center" },
+  code: { fontFamily: type.mono.fontFamily },
   disabled: { opacity: 0.38 },
   pressed: { opacity: 0.55 },
   screen: {
@@ -859,7 +878,7 @@ const styles = StyleSheet.create({
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   chip: {
     borderRadius: IOS ? radius.pill : 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: IOS ? StyleSheet.hairlineWidth : 1,
     overflow: "hidden",
     alignSelf: "flex-start",
   },

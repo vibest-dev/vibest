@@ -3,13 +3,14 @@ import { useApp } from "@vibest/app-api/context"
 import { type Attached, isPicture } from "@vibest/app-api/turns"
 import { Image } from "expo-image"
 import { useState } from "react"
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native"
+import { Pressable, StyleSheet, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { space, useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { useChatPlace } from "./context.ts"
 import { PictureViewer } from "./picture-viewer.tsx"
+import { Spinner } from "./spinner.tsx"
 
 const useContentUrl = ({ ref, url }: Attached) => {
   const { api } = useApp()
@@ -52,7 +53,7 @@ function Picture({ file }: { file: Attached }) {
         style={[styles.picture, size, { backgroundColor: theme.fill }]}
       >
         {url === null ? (
-          <ActivityIndicator size="small" />
+          <Spinner />
         ) : (
           <Image
             contentFit="cover"

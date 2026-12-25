@@ -81,17 +81,17 @@ export function Waiting({ messages, ...actions }: WaitingActions & { messages: r
 
   return (
     <Surface>
-      {(all ? messages : messages.slice(0, FEW)).map((message, n) => (
-        <View key={message.messageId}>
-          {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
-          <WaitingMessage message={message} {...actions} />
-        </View>
-      ))}
       {more <= 0 ? null : (
         <Button kind="plain" onPress={() => setAll(!all)} small>
           {all ? "Show less" : `${more} more waiting`}
         </Button>
       )}
+      {(all ? messages : messages.slice(-FEW)).map((message, n) => (
+        <View key={message.messageId}>
+          {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
+          <WaitingMessage message={message} {...actions} />
+        </View>
+      ))}
     </Surface>
   )
 }
