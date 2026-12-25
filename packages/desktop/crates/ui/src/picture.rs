@@ -43,5 +43,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let picture = Preview::new(|app: &mut App| &mut app[&OPEN].zoom, size, el().pixels(image.pixels()))
         .label("Picture")
         .on_close(|app: &mut App, _: &mut Tx| app[&OPEN].image = None);
-    over.push(picture.build(&open.zoom, &cx.kit(), [wide, high], still));
+    let k = cx.kit();
+    over.push(el().size(wide, high).fill(k.c.scrim));
+    over.push(picture.build(&open.zoom, &k, [wide, high], still));
 }
