@@ -233,6 +233,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
           ) : null}
           <View
             onLayout={({ nativeEvent }) => {
+              list.current?.dockChanges()
               dockHeight.value = nativeEvent.layout.height
             }}
             style={[

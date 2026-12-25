@@ -17,8 +17,11 @@ const NEAR = 0.1
 
 const COMES_TO_REST = 60
 
+const DOCK_SETTLES_WITHIN = 100
+
 export interface ConversationListRef {
   readonly toEnd: () => void
+  readonly dockChanges: () => void
 }
 
 const kindOf = ({ line }: Row) => (line.type === "item" ? line.item.type : line.type)
@@ -54,6 +57,8 @@ export function ConversationList({
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   const dragged = useRef(false)
+  const dock = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const stays = useRef(false)
   const still = useReducedMotion()
   const [landed, setLanded] = useState(false)
   const [settled, setSettled] = useState(open)
@@ -64,6 +69,17 @@ export function ConversationList({
       dragged.current = false
       setSettled(open)
       void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+    },
+    dockChanges: () => {
+      const state = list.current?.getState()
+      stays.current ||= state !== undefined && (state.isAtEnd || state.isFollowingEnd)
+      clearTimeout(dock.current)
+      dock.current = setTimeout(() => {
+        if (stays.current && list.current?.getState().isAtEnd === false)
+          void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+
+        stays.current = false
+      }, DOCK_SETTLES_WITHIN)
     },
   }))
 
