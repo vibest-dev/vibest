@@ -1,0 +1,32 @@
+appId: dev.vibest.mobile
+---
+# A long answer is followed to its end, each time anew; the first follows on a page that was read further up. The person's
+# own scrolling stops it, and the button goes on with it.
+- runFlow: everything.yaml
+- runFlow:
+    file: common/long.yaml
+    env:
+      ROUND: "1"
+- runFlow:
+    file: common/long.yaml
+    env:
+      ROUND: "2"
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Write a long answer
+- extendedWaitUntil:
+    visible: ".*asks for plant 20 .*"
+    timeout: 90000
+- swipe:
+    start: 50%, 35%
+    end: 50%, 65%
+- extendedWaitUntil:
+    visible: "Jump to.*"
+    timeout: 10000
+- takeScreenshot: ${WHO}-long-up
+- tapOn: "Jump to.*"
+- extendedWaitUntil:
+    visible: ".*asks for plant 60 .*"
+    timeout: 90000
+- takeScreenshot: ${WHO}-long-again
