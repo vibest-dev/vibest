@@ -147,7 +147,7 @@ pub fn working_mark(p: &Palette) -> El {
                 still: 0.6,
                 fps: STEPS_A_SECOND,
             })
-            // Says nothing to a screen reader, and only then does Rune draw a step without building the page.
+            // A screen reader has the word beside it, and Rune paints a step without the rest of the page only then.
             .a11y_hidden()
     };
     el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
