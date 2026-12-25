@@ -20,7 +20,7 @@ const RUNTIME: &str = "hc";
 
 /// The start page of a project on screen, or a session that was started without it.
 pub(super) struct Start {
-    request: StartRequest,
+    pub(super) request: StartRequest,
     place: StartPlace,
     /// Not when the person closed the page, nor for a session started from a menu.
     open: bool,
