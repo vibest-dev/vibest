@@ -122,6 +122,8 @@ export const makeDemo = () => {
     if (found === undefined) return
 
     found.needs = needs
+
+    if (found.state === "stopped") found.state = "running"
     found.activeAt = Date.now()
     push(found.environmentId, { type: "session.updated", data: { session: { ...found } } })
   }

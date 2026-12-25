@@ -17,6 +17,7 @@ import { NewAgentScreen } from "../src/screens/new-agent.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
+import { search } from "./expo-router.tsx"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
@@ -82,6 +83,34 @@ describe("phone app", () => {
 
     await user.click(await button("Issues"))
     expect(await screen.findByText("I-2")).toBeTruthy()
+  })
+
+  it("shows agents that were stopped under Earlier and finds them by name; a message wakes one", async () => {
+    const app = open()
+    const user = userEvent.setup()
+    const project = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+
+    await screen.findByText("Rename the flags")
+    inOrder(["Ship 1.4", "Earlier", "Rename the flags"])
+    project.unmount()
+
+    const home = app.show(<HomeScreen />)
+
+    await screen.findByText("Needs you")
+    expect(screen.queryByText("Rename the flags")).toBeNull()
+    act(() => search.type("flags"))
+    await user.click(await button("Rename the flags"))
+    expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.flags}`])
+    home.unmount()
+
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.flags} />)
+    await user.type(await screen.findByTestId("message"), "Also rename them in the README")
+    await user.click(await button("Send"))
+    await screen.findByText("Also rename them in the README")
+    cleanup()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Rename the flags")
   })
 
   it("answers an ask with its form: a check stops an empty answer, then the words go along", async () => {

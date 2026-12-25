@@ -35,6 +35,7 @@ export const DEMO = {
   backups: demoId("ses", 7),
   notesSync: demoId("ses", 8),
   bench: demoId("ses", 9),
+  flags: demoId("ses", 10),
   ask: demoId("att", 1),
   backupAsk: demoId("att", 2),
   gate: demoId("aut", 1),

@@ -14,6 +14,8 @@ export const issueKey = (environmentId: string, issueId: string) => ["issue", en
 
 export const sessionKey = (environmentId: string, sessionId: string) => ["session", environmentId, sessionId] as const
 
+export const endedKey = (environmentId: string, projectId = "") => ["ended", environmentId, projectId] as const
+
 export const issuesKey = (environmentId: string, projectId: string) => ["issues", environmentId, projectId] as const
 
 export const chatKey = (environmentId: string, sessionId: string) => ["chat", environmentId, sessionId] as const
@@ -42,6 +44,7 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: ["issues", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["issue", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["session", item.environmentId] })
+        void client.invalidateQueries({ queryKey: ["ended", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["requests", item.environmentId] })
         void client.invalidateQueries({ queryKey: ["chat", item.environmentId] })
         void client.invalidateQueries({ queryKey: automationsKey(item.environmentId) })
@@ -80,9 +83,13 @@ export const invalidateFor =
         void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.session.sessionId) })
         void client.invalidateQueries({ queryKey: usageKey(item.environmentId) })
 
+        if (item.data.session.state === "stopped" || item.data.session.state === "archived")
+          void client.invalidateQueries({ queryKey: ["ended", item.environmentId] })
+
         return
       case "session.removed":
         void client.invalidateQueries({ queryKey: sessionKey(item.environmentId, item.data.sessionId) })
+        void client.invalidateQueries({ queryKey: ["ended", item.environmentId] })
 
         return
       case "session.request.changed":

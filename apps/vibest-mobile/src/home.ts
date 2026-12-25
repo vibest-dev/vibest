@@ -28,6 +28,7 @@ export interface AwayComputer {
 }
 
 export interface Home {
+  readonly all: readonly AgentLine[]
   readonly asks: readonly OpenAsk[]
   readonly needsYou: readonly AgentLine[]
   readonly waiting: readonly AgentLine[]
@@ -63,13 +64,19 @@ export const lineOf = (agent: VibestSession, ask?: VibestAttention, reply?: stri
 
 export const askKey = (ask: VibestAttention): string => `${ask.environmentId}:${ask.sessionId}`
 
-const recent = (a: AgentLine, b: AgentLine): number =>
+export const recent = (a: AgentLine, b: AgentLine): number =>
   (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
 
 const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
   const inbox = agentInbox(session)
 
   return inbox === "idle" && helpers > 0 ? "working" : inbox
+}
+
+export const placeIn = (state: WatchedState, group: ProjectGroup, environmentId: string): string => {
+  const computer = state.environments.length > 1 ? environmentPlace(state, environmentId).label : null
+
+  return computer === null ? group.label : `${group.label} · ${computer}`
 }
 
 export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], open: readonly OpenAsk[]): Home => {
@@ -79,7 +86,6 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
   const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
   const away = state.environments.filter(isAway)
   const awayIds = new Set(away.map(({ environmentId }) => environmentId))
-  const many = state.environments.length > 1
 
   const parentOf = ({ session }: VibestSession): VibestSession | undefined =>
     session.parentSessionId === null
@@ -101,12 +107,11 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
   const lines = groups.flatMap((group) =>
     group.sessions.map((session): AgentLine => {
       const key = sessionKey(session.session)
-      const computer = many ? environmentPlace(state, session.session.environmentId).label : null
 
       return {
         session,
         text: lineOf(session, asks.get(key), replies.get(key)),
-        place: computer === null ? group.label : `${group.label} · ${computer}`,
+        place: placeIn(state, group, session.session.environmentId),
         helpers: helpers.get(key) ?? 0,
       }
     }),
@@ -123,6 +128,7 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
   const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
 
   return {
+    all: [...lines].sort(recent),
     asks: live,
     needsYou,
     waiting: needsYou.filter((line) => !asking(line)),
