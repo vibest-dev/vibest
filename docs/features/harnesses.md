@@ -93,6 +93,12 @@ agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest 
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
 within 10 seconds the turn may still be running, so the execution stays open and the command says so.
 
+When agy's turn left a plan to review, a message the person wrote is typed as their answer to it: `vibest send` from their
+own terminal, a client, or an answer to the listed question ([S96](sessions.md#s96-answering-what-an-agent-asks)). A
+message of another agent, or of vibest, waits until the turn that follows ends, so it never stands for the person's yes.
+Vibest types only while agy's screen shows the plan above its input box: with the `/artifact` panel open, or anything else
+on the screen, the message waits until the plan is answered or the next message comes.
+
 ## H11. agy runs on herdr-core
 
 On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
