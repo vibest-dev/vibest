@@ -110,7 +110,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const keep = async (name: string, value: Schema.Json) => {
         known[name] = value
-        await w.writeEvidence(path.join(evidence, `${id}.json`), JSON.stringify(known, null, 2))
+        await w.writeEvidence(path.join(evidence, `${id}-files.json`), JSON.stringify(known, null, 2))
       }
 
       const send = async (input: Schema.JsonObject) => {
@@ -357,7 +357,7 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
         chat.afterTurn(command, async () => {
           await model.next("on the new model")
 
-          if (harness === "opencode") await model.next("what was said, shorter")
+          if (harness === "opencode") await model.next("## Objective\n- Go on")
         }),
       )
 
