@@ -1,4 +1,5 @@
 import type { Editor, Location, TuiContext } from "./opencode.ts"
+import { openFromHome, screenReport } from "./screen.ts"
 
 const POLL_MS = 200
 
@@ -87,15 +88,29 @@ const submitLaunchPrompt = (ctx: TuiContext, session: string, text: string) => {
   return stop
 }
 
+const followScreen = (ctx: TuiContext) => {
+  const report = screenReport(ctx)
+  const timer = setInterval(() => void report(), POLL_MS)
+  const off = ctx.data.on("session.created", openFromHome(ctx))
+
+  return () => {
+    clearInterval(timer)
+    off()
+  }
+}
+
 export default {
   id: "vibest",
   setup: (ctx: TuiContext) => {
+    if (!process.env.VIBEST_SESSION_ID) return undefined
     const session = flag(process.argv, "--session")
     const text = flag(process.argv, "--prompt")
+    const unfollow = followScreen(ctx)
+    const stop = session === undefined || !text ? undefined : submitLaunchPrompt(ctx, session, text)
 
-    if (!process.env.VIBEST_SESSION_ID || session === undefined || text === undefined || text === "") return undefined
-    const stop = submitLaunchPrompt(ctx, session, text)
-
-    return async () => stop()
+    return async () => {
+      unfollow()
+      stop?.()
+    }
   },
 }
