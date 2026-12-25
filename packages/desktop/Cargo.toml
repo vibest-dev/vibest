@@ -1,0 +1,129 @@
+# Vibest desktop on Rune. The layout, the Rune pin, the profiles and the lints are those of OpenCode's desktop app
+# (https://github.com/anomalyco/opencode, packages/desktop at 43d7c61db, MIT), without what only its other apps need.
+[workspace]
+resolver = "3"
+members = ["apps/desktop", "crates/*", "features/*"]
+exclude = ["vendor"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.100.1"
+
+[workspace.dependencies]
+# Every line has the same revision: the one OpenCode's desktop app uses. embedded-fonts is left out, since
+# apps/desktop registers the app's own fonts.
+rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = [
+  "animated",
+  "cpu-boot",
+  "desktop-shell",
+  "devtools",
+  "json",
+  "layer-effects",
+  "media",
+  "partial-damage",
+  "retained-paint",
+  "text-edit",
+  "text-full",
+  "uber-shaders",
+  "virtual-list",
+] }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+anyhow = "1"
+base64 = "0.22"
+bytes = "1"
+fancy-regex = "0.20"
+http-body = "1"
+http-body-util = { version = "0.1", features = ["channel"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+notify = "9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+ttf-parser = "0.25"
+unicode-bidi = "0.3"
+ghostty-sys = { path = "crates/ghostty-sys" }
+vibest-api = { path = "crates/api" }
+vibest-state = { path = "crates/state" }
+vibest-client = { path = "crates/client" }
+vibest-kernel = { path = "crates/kernel" }
+vibest-terminal = { path = "crates/terminal" }
+vibest-ui = { path = "crates/ui" }
+vibest-feature-alerts = { path = "features/alerts" }
+vibest-feature-changes = { path = "features/changes" }
+vibest-feature-chat = { path = "features/chat" }
+vibest-feature-files = { path = "features/files" }
+vibest-feature-finder = { path = "features/finder" }
+vibest-feature-hub = { path = "features/hub" }
+vibest-feature-panes = { path = "features/panes" }
+vibest-feature-project = { path = "features/project" }
+vibest-feature-pulls = { path = "features/pulls" }
+vibest-feature-settings = { path = "features/settings" }
+vibest-feature-sidebar = { path = "features/sidebar" }
+vibest-feature-terminal = { path = "features/terminal" }
+
+# scripts/rune.sh makes this folder: one crate of the revision above with vendor/rune.patch, which draws the Mac's Chinese
+# font as heavy as macOS does. It goes when Rune does so itself.
+[patch."https://github.com/anomalyco/rune"]
+rune-text-raster = { path = "vendor/rune/crates/rune-text-raster" }
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+dbg_macro = "deny"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+expect_used = "warn"
+let_underscore_must_use = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.build-override]
+opt-level = 0
+debug = false
+
+# Never codegen-units = 1 here: rustc 1.99.1 compiles some of Rune wrongly for Apple silicon with it.
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+codegen-units = 32
+
+[profile.dev.package.rune-cpu-boot]
+opt-level = 3
+[profile.dev.package.rune-paint]
+opt-level = 3
+[profile.dev.package.rune-text]
+opt-level = 3
+[profile.dev.package.rune-image]
+opt-level = 3
+[profile.dev.package.rune-devtools]
+opt-level = 0
+[profile.dev.package.rune-shell]
+opt-level = 0
+[profile.dev.package.syn]
+opt-level = 0
+[profile.dev.package.serde_derive]
+opt-level = 0
+
+# What ships.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+incremental = false
+
+# The app to look at: the same code, built in a fraction of the time.
+[profile.release-quick]
+inherits = "release"
+lto = false
+codegen-units = 16

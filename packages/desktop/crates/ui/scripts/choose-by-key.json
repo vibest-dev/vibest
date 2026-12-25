@@ -1,0 +1,22 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "choose",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "type",
+      "text": "e"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "ArrowDown"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"Shell was chosen\")"]
+}

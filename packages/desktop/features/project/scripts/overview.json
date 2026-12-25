@@ -1,0 +1,47 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["status"],
+      "stdout": "# branch.oid aaaaaaaaaa\n# branch.head feature\n# branch.upstream origin/feature\n# branch.ab +2 -0\n"
+    },
+    {
+      "words": ["for-each-ref"],
+      "stdout": "refs/heads/main\t\n"
+    },
+    {
+      "words": ["merge-base"],
+      "stdout": "aaa\n"
+    },
+    {
+      "words": ["rev-list"],
+      "stdout": "1\n"
+    },
+    {
+      "words": ["--numstat"],
+      "stdout": "3\t1\tsrc/a.rs\u0000"
+    },
+    {
+      "words": ["--name-status"],
+      "stdout": "M\u0000src/a.rs\u0000"
+    },
+    {
+      "words": [],
+      "stdout": ""
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"feature\")",
+    "any(.elements[]; .text == \"↑2 · 1 ahead of main\")",
+    "any(.elements[]; .text == \"1 file changed\")",
+    "any(.elements[]; .text == \"+3\")",
+    "any(.elements[]; .text == \"−1\")"
+  ]
+}

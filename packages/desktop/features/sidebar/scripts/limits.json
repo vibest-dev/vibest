@@ -1,0 +1,68 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/experimental/usage 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "harness": "claude",
+          "provider": "",
+          "account": {
+            "type": "subscription"
+          },
+          "limits": [
+            {
+              "window": "5h",
+              "percent": 42,
+              "status": "available",
+              "resetAt": 1800003600000
+            },
+            {
+              "window": "7d",
+              "percent": 12.5,
+              "status": "available",
+              "resetAt": 1799996400000
+            }
+          ],
+          "updatedAt": 1
+        },
+        {
+          "harness": "grok",
+          "provider": "",
+          "account": {
+            "type": "subscription"
+          },
+          "limits": [],
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/usage 00000000-0000-4000-8000-000000000002": {
+      "data": [
+        {
+          "harness": "pi",
+          "provider": "",
+          "account": {
+            "type": "subscription"
+          },
+          "limits": [
+            {
+              "window": "5h",
+              "percent": 100,
+              "status": "limited",
+              "resetAt": 1800003600000
+            }
+          ],
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [],
+  "expect": [
+    "any(.elements[]; .key == \"limits-00000000-0000-4000-8000-000000000001-claude-\" and .label == \"Claude Code 5h 42%\")",
+    "any(.elements[]; .key == \"limits-00000000-0000-4000-8000-000000000002-pi-\" and (.label | startswith(\"Pi · mac-mini 5h 100%, resets \")))",
+    "all(.elements[]; .key != \"limits-00000000-0000-4000-8000-000000000001-grok-\")"
+  ]
+}

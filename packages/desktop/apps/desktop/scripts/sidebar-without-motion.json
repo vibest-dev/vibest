@@ -1,0 +1,21 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0,
+      "prefer": {
+        "reduce_motion": true
+      }
+    },
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "hide-sidebar"
+    }
+  ],
+  "expect": [
+    ".reduced_motion",
+    "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+    "any(.elements[]; .key == \"show-sidebar\")"
+  ]
+}

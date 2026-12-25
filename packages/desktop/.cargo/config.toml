@@ -1,0 +1,7 @@
+[net]
+# Fetch git dependencies with the git CLI's configured credentials.
+git-fetch-with-cli = true
+
+[env]
+# The macOS the app bundle asks for (LSMinimumSystemVersion).
+MACOSX_DEPLOYMENT_TARGET = "13.0"

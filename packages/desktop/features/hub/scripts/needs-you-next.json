@@ -1,0 +1,21 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "j",
+      "logo": true
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "j",
+      "logo": true
+    }
+  ],
+  "expect": [
+    "[.elements[] | select(.text == \"And the changelog?\")] | length == 2",
+    "[.elements[] | select(.text == \"Ship the app?\")] | length == 1"
+  ]
+}
