@@ -6,6 +6,7 @@ on:
     branches: ["walk/phone-*"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: walk-phone-${{ github.ref }}
   cancel-in-progress: true
@@ -13,67 +14,18 @@ env:
   MAESTRO_CLI_NO_ANALYTICS: "1"
   REQUEST: /dev/null
 jobs:
-  cli:
-    name: vibest
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - run: pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --no-wrapper --archives dist/github
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cli
-          path: packages/cli/dist/github/vibest-linux-x64.tar.gz
-          retention-days: 3
-  app:
-    name: Phone app
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: trial/pictures
-          path: .kit
-          persist-credentials: false
-      - run: bash .kit/prepare.sh
-      - uses: ./.github/actions/setup
-      - id: native
-        run: echo "key=$(bash .kit/native-key.sh android)" >> "$GITHUB_OUTPUT"
-      - id: app
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: app
-          key: android-app-1-${{ steps.native.outputs.key }}
-      - run: bash .kit/android.sh
-      - if: steps.app.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: app
-          key: ${{ steps.app.outputs.cache-primary-key }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: app
-          path: app/vibest.apk
-          retention-days: 3
   walk:
     name: Walk (${{ matrix.who }}, ${{ matrix.size }})
-    needs: [cli, app]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        who: ["claude", "pi", "opencode"]
+        who: ["pi", "opencode"]
         size: ["pixel_6", "small_phone"]
     env:
       WHO: ${{ matrix.who }}
-      ACTS: long
+      ACTS: up
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -85,6 +37,10 @@ jobs:
           persist-credentials: false
       - run: bash .kit/prepare.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          # The app and the vibest that walk/phone-8 built.
+          run-id: 51854995666
+          github-token: ${{ github.token }}
       - run: bash trial/programs.sh
       - run: |
           echo "OUT=$PWD/walk-out" >> "$GITHUB_ENV"
