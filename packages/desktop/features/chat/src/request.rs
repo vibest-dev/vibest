@@ -421,7 +421,8 @@ impl Drawn<'_> {
                     .child(lines);
                 Some(self.k.scroll_bar(lines))
             }
-            None if asked.detail.is_empty() => None,
+            // A command without a description is its own title.
+            None if asked.detail.is_empty() || asked.detail == asked.title => None,
             None => Some(output(&self.name("asked"), None, &self.card.detail, 0, self.k)),
         };
         [head]
