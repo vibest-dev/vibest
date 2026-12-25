@@ -24,7 +24,7 @@ The phone and the computer must be on the same network for Metro.
 
 Run `vibest device add` on the computer and scan the code on the Connect screen, or paste its link. Computer and phone must both be in the same Tailscale network ([docs/features/device.md](../../docs/features/device.md)). `vibest://connect?link=<link, percent-encoded>` opens the app with a link.
 
-For a trial in a simulator no Tailscale is needed: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest session ls`):
+For a trial in a simulator no Tailscale is needed: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
 
 ```bash
 link=$(jq -r --arg id "$ENVIRONMENT_ID" '.http | "\(.url)/auth/enter?token=\(.token)&id=\($id)"' "$VIBEST_HOME/vibestd.json")
