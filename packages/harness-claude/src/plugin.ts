@@ -435,6 +435,7 @@ export function register(on: On) {
   })
 
   on("turn.start", async ($, e, next) => {
+    if (e.agentId !== undefined) return next(e)
     turnSeen = true
     running = e.turnId
     void abortInterrupted(nativeHost($))

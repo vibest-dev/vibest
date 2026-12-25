@@ -787,6 +787,21 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(h.submitted, ["Message from Vibest\nBATCH"])
   })
 
+  it("a subagent that starts a turn while the session is idle does not hold the inbox", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.turnStart("first", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await h.hooks["turn.start"]!(h.$, { text: "go on", turnId: "a1", agentId: "agent-1" }, async (e: HookEvent) => e)
+    takes.push(batch(4, [{ sender: { type: "vibest" }, text: "later" }], "later"))
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 1)
+    await h.draw()
+    assert.deepStrictEqual(h.submitted, ["Message from Vibest\nlater"])
+  })
+
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, text: "same" }], "first")]

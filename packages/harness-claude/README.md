@@ -13,7 +13,8 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
-  `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete`, and no
+  `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete` (a
+  subagent's turns carry an `agentId` and do not count), and no
   prompt the person typed over a running turn that has not started its own turn yet. Such a prompt is reported when its
   turn starts (matched by its text in `turn.start`), so its execution and reply are its own, also after an Esc
   (`aborted`), when Claude starts the queued prompt at once. A queued prompt whose turn has not started 5 s after the
