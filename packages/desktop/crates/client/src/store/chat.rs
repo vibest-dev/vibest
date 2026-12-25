@@ -208,9 +208,8 @@ impl Store {
         };
         let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
         let files = letter.files.iter().enumerate();
-        reading
-            .files
-            .extend(files.map(|(at, file)| (file_ref(id, at), file.bytes.clone())));
+        let files = files.map(|(at, file)| (file_ref(id, at), file.bytes.clone()));
+        reading.files.extend(files);
         reading.sending += 1;
         let answer = async move {
             let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {

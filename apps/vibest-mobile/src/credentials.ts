@@ -1,34 +1,52 @@
-import { credentialsFromManual, type Credentials } from "@vibest/app-api/pairing"
+import type { Computer } from "@vibest/app-api/pairing"
+import { Schema } from "effect"
 import * as SecureStore from "expo-secure-store"
 
-const URL_KEY = "vibest.serverUrl"
-const TOKEN_KEY = "vibest.token"
+const LIST = "vibest.computers"
 
-export interface CredentialStore {
+const keyOf = (id: string) => `vibest.computer.${id}`
+
+const options: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
+
+const Ids = Schema.fromJsonString(Schema.Array(Schema.String))
+
+const Saved = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    url: Schema.String,
+    token: Schema.String,
+    deviceId: Schema.String,
+  }),
+)
+
+export interface ComputerStore {
   readonly demoOnly: boolean
-  readonly read: () => Promise<Credentials | null>
-  readonly write: (credentials: Credentials) => Promise<void>
-  readonly clear: () => Promise<void>
+  readonly read: () => Promise<readonly Computer[]>
+  readonly add: (computer: Computer) => Promise<void>
+  readonly remove: (id: string) => Promise<void>
 }
 
-export const deviceStore: CredentialStore = {
+const ids = async (): Promise<readonly string[]> =>
+  Schema.decodeUnknownSync(Ids)((await SecureStore.getItemAsync(LIST)) ?? "[]")
+
+export const deviceStore: ComputerStore = {
   demoOnly: false,
   read: async () => {
-    const url = await SecureStore.getItemAsync(URL_KEY)
-    const token = await SecureStore.getItemAsync(TOKEN_KEY)
+    const saved = await Promise.all((await ids()).map((id) => SecureStore.getItemAsync(keyOf(id))))
 
-    if (url === null || token === null || url === "" || token === "") return null
-
-    return credentialsFromManual(url, token)
+    return saved.flatMap((text) => (text === null ? [] : [Schema.decodeUnknownSync(Saved)(text)]))
   },
-  write: async (credentials) => {
-    const next = credentialsFromManual(credentials.url, credentials.token)
+  add: async (computer) => {
+    const known = await ids()
 
-    await SecureStore.setItemAsync(URL_KEY, next.url)
-    await SecureStore.setItemAsync(TOKEN_KEY, next.token)
+    await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
+
+    if (!known.includes(computer.id))
+      await SecureStore.setItemAsync(LIST, JSON.stringify([...known, computer.id]), options)
   },
-  clear: async () => {
-    await SecureStore.deleteItemAsync(URL_KEY)
-    await SecureStore.deleteItemAsync(TOKEN_KEY)
+  remove: async (id) => {
+    await SecureStore.setItemAsync(LIST, JSON.stringify((await ids()).filter((each) => each !== id)), options)
+    await SecureStore.deleteItemAsync(keyOf(id))
   },
 }

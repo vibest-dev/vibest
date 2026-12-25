@@ -11,7 +11,7 @@ import (
 
 func TestWebOpensHomeInTheBrowserAndPrintsTheLink(t *testing.T) {
 	h := newHarness(t, false)
-	link := "http://127.0.0.1:4000/auth/enter?ticket=t&next=%2F"
+	link := "http://127.0.0.1:4000/auth/enter?code=c"
 	bin := filepath.Join(h.dir, "opener-bin")
 	opened := filepath.Join(h.dir, "opened")
 	for _, name := range []string{"open", "xdg-open"} {

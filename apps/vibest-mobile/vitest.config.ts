@@ -11,11 +11,17 @@ export default defineConfig({
     alias: {
       "react-native": "react-native-web",
       "expo-secure-store": path.join(import.meta.dirname, "test/secure-store.ts"),
+      "expo-camera": path.join(import.meta.dirname, "test/camera.tsx"),
+      "expo-constants": path.join(import.meta.dirname, "test/constants.ts"),
       "expo-router": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "@legendapp/list/react-native": path.join(import.meta.dirname, "test/legend-list.tsx"),
       "expo-symbols": path.join(import.meta.dirname, "test/native.tsx"),
       "expo-haptics": path.join(import.meta.dirname, "test/native.tsx"),
       "react-native-safe-area-context": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-keyboard-controller": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-svg": path.join(import.meta.dirname, "test/native.tsx"),
+      "react-native-reanimated": path.join(import.meta.dirname, "test/reanimated.tsx"),
+      "@expo/ui/community/bottom-sheet": path.join(import.meta.dirname, "test/bottom-sheet.tsx"),
     },
   },
   test: {
