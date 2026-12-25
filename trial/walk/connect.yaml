@@ -8,23 +8,15 @@ appId: dev.vibest.mobile
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: connect
-- evalScript: ${output.link = encodeURIComponent(json(http.get('http://127.0.0.1:8931/link').body).link)}
-- openLink: vibest://connect?link=${output.link}
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          text: Open
-          optional: true
-- extendedWaitUntil:
-    visible: "Connect to .*"
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: connect-link
+# Pasted, not opened: expo-router takes the encoding off a link's value, so the "&id=" of a link for 127.0.0.1 gets lost.
+- evalScript: ${output.link = json(http.get('http://127.0.0.1:8931/link').body).link}
 - tapOn:
-    text: Connect
-    below: "Connect to .*"
+    id: connect-link
+- inputText: ${output.link}
+- takeScreenshot: connect-link
+- pressKey: Enter
+- tapOn:
+    id: connect-go
 - extendedWaitUntil:
     visible:
       id: "agent-.*"
