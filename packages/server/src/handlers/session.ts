@@ -12,6 +12,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
+import { SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
@@ -40,6 +41,11 @@ import { Routing } from "./remote.ts"
 
 const LOOKED = {
   why: "says that the user looked at a session, so only the user may call it",
+  actionBy: "user",
+} as const
+
+const PERSONS_ANSWER = {
+  why: "shows and answers what the harness asks the person, so only the user may call it",
   actionBy: "user",
 } as const
 
@@ -86,6 +92,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const self = yield* Identity.Service
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
+    const requests = yield* SessionRequests.Service
+
+    const personSession = (method: string, input: string, why?: Parameters<typeof userOnly>[1]) =>
+      userOnly(method, why).pipe(
+        Effect.andThen(sessionStore.resolveSession(input)),
+        Effect.catchTag("AmbiguousSession", (e) =>
+          Effect.fail(new SessionNotFound({ sessionId: input, message: e.message })),
+        ),
+      )
 
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
@@ -533,17 +548,20 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
+      .handle("experimental.session.requestList", ({ params: { sessionId: id } }) =>
+        personSession("experimental.session.requestList", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap(requests.list),
+          Effect.map((data) => ({ data, cursor: {} })),
+        ),
+      )
+      .handle("experimental.session.requestReply", ({ params: { sessionId: id, requestId }, payload }) =>
+        personSession("experimental.session.requestReply", id, PERSONS_ANSWER).pipe(
+          Effect.flatMap((resolved) => requests.reply(resolved, requestId, payload)),
+        ),
+      )
       .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>
         Effect.gen(function* () {
-          yield* userOnly("experimental.session.transcript")
-
-          const resolved = yield* sessionStore
-            .resolveSession(id)
-            .pipe(
-              Effect.catchTag("AmbiguousSession", (e) =>
-                Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),
-              ),
-            )
+          const resolved = yield* personSession("experimental.session.transcript", id)
 
           return query.part === undefined
             ? yield* transcript.page(resolved, { ...query, limit: query.limit ?? DEFAULT_LIMIT })

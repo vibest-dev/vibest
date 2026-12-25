@@ -468,6 +468,18 @@ describe("contract diff: review round 1 pairs", () => {
     )
   })
 
+  it("a union member without a discriminator that gains a field is the same member", () => {
+    const union = (page: ReadonlyArray<string>) => ({
+      anyOf: [object(Object.fromEntries(page.map((name) => [name, text])), ["messages"]), object({ part: text })],
+    })
+
+    const old = contract({ output: union(["messages"]) })
+    const next = contract({ output: union(["messages", "turns"]) })
+
+    assert.deepStrictEqual(breaking(old, next), [])
+    assert.deepStrictEqual(additive(old, next), ["session.run output (object {messages}).turns: new optional field"])
+  })
+
   it("a parameter moved between query and header is a removed and a new field", () => {
     const at = (place: string) => contract({ parameters: [{ name: "all", in: place, required: true, schema: text }] })
 

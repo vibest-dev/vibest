@@ -59,13 +59,13 @@ impl Client {
         serde_json::from_value(answer).map_err(Error::Decode)
     }
 
-    /// `experimental.session.request.list`: what the agent asks now, the oldest first.
+    /// `experimental.session.requestList`: what the agent asks now, the oldest first.
     pub async fn session_request_list(&self, target: &Target, session_id: &str) -> Result<SessionRequests, Error> {
         let path = format!("/api/experimental/session/{}/request", encode(session_id));
         self.get(path, target).await
     }
 
-    /// `experimental.session.request.reply`: refused as `RequestNotOpen` when its terminal was faster.
+    /// `experimental.session.requestReply`: refused as `RequestNotOpen` when its terminal was faster.
     pub async fn session_request_reply(
         &self,
         target: &Target,
