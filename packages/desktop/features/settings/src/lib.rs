@@ -32,7 +32,7 @@ const PAGE_X: f32 = 16.0;
 const NAMES_WIDTH: f32 = 160.0;
 const NAMES_GAP: f32 = 2.0;
 /// With less room, as with a large zoom, the names of the pages stand over the page.
-const NARROW: f32 = 520.0;
+const NARROW: f32 = 640.0;
 const ROOM: &str = "settings-room";
 /// Wider than this a control is too far from its name.
 const PAGE_MAX: f32 = 720.0;
