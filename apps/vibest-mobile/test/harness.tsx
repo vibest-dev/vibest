@@ -1,53 +1,59 @@
 import { render } from "@testing-library/react"
-import { promiseApi } from "@vibest/app-api/api"
+import type { Api } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient } from "@vibest/app-api/context"
-import { makeDemo } from "@vibest/app-api/demo"
-import { LiveStore } from "@vibest/app-api/live"
+import { DEMO_COMPUTERS, makeDemo } from "@vibest/app-api/demo"
+import { Fleet, type LastSeen } from "@vibest/app-api/fleet"
 import { invalidateFor } from "@vibest/app-api/queries"
-import { ManagedRuntime } from "effect"
 import type { ReactNode } from "react"
 
+import { type Computers, ComputersContext } from "../src/computers.ts"
 import { ThemeProvider } from "../src/theme.ts"
+import { HomeProvider } from "../src/use-home.ts"
 import { pushed } from "./expo-router.tsx"
 
-class Relay {
-  live: LiveStore | undefined
-}
+Reflect.deleteProperty(Array.prototype, "toSorted")
 
-export const mount = () => {
-  const relay = new Relay()
-  const runtime = ManagedRuntime.make(makeDemo().layer({ expired: () => relay.live?.signedOut() }))
-  const api = promiseApi(runtime)
+const nothing = async () => undefined
+
+export const mount = (own: Partial<Api> = {}, only?: string, lastSeen?: LastSeen) => {
+  const demo = makeDemo()
+  const links = demo.links.filter(({ computer }) => only === undefined || computer.id === only)
+  const fleet = new Fleet(links, lastSeen ?? demo.lastSeen)
   const queryClient = newQueryClient()
-  const live = new LiveStore(api, invalidateFor(queryClient), 10)
   const failures: string[] = []
 
   const services = {
-    api,
-    live,
+    api: { ...fleet.api, ...own },
+    live: fleet,
     notify: { done: () => undefined, failed: (title: string) => failures.push(title) },
   }
 
-  relay.live = live
+  const computers: Computers = {
+    list: DEMO_COMPUTERS,
+    demo: true,
+    refresh: nothing,
+    wake: () => undefined,
+    readLists: () => fleet.refresh(),
+    remove: nothing,
+    showDemo: nothing,
+    leaveDemo: nothing,
+    lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
+  }
+
+  fleet.hear(invalidateFor(queryClient))
   pushed.length = 0
-  void live.start()
+  fleet.start()
 
   const show = (screen: ReactNode) =>
     render(
       <ThemeProvider>
-        <AppProvider queryClient={queryClient} services={services}>
-          {screen}
-        </AppProvider>
+        <ComputersContext value={computers}>
+          <AppProvider queryClient={queryClient} services={services}>
+            <HomeProvider>{screen}</HomeProvider>
+          </AppProvider>
+        </ComputersContext>
       </ThemeProvider>,
     )
 
-  return {
-    show,
-    pushed,
-    failures,
-    done: async () => {
-      live.stop()
-      await runtime.dispose()
-    },
-  }
+  return { show, pushed, failures, api: fleet.api, push: demo.push, done: () => fleet.stop() }
 }

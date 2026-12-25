@@ -38,7 +38,7 @@ export const settle = async () => {
   for (let i = 0; i < 200; i++) await Promise.resolve()
 }
 
-type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
+export type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
 
 export type Answer = { status: number; body?: unknown } | Error
 

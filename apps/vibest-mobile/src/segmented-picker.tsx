@@ -22,9 +22,9 @@ export function Segment({ options, value, onChange }: SegmentProps) {
               tap()
               onChange(option.id)
             }}
-            style={[styles.item, on ? { backgroundColor: theme.raised } : null]}
+            style={[styles.item, on ? { backgroundColor: theme.dark ? theme.tintFill : theme.raised } : null]}
           >
-            <Text style={[type.subhead, { color: theme.foreground }]}>{option.label}</Text>
+            <Text style={[type.subhead, { color: on ? theme.foreground : theme.mutedForeground }]}>{option.label}</Text>
           </Pressable>
         )
       })}
@@ -34,5 +34,5 @@ export function Segment({ options, value, onChange }: SegmentProps) {
 
 const styles = StyleSheet.create({
   segment: { flexDirection: "row", borderRadius: 999, padding: 2 },
-  item: { flex: 1, alignItems: "center", borderRadius: 999, paddingVertical: 8 },
+  item: { flex: 1, minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: 999 },
 })

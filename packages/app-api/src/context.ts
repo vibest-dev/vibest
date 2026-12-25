@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { WatchedState } from "@vibest/state/vibest-model"
 import { createContext, createElement, type ReactNode, useContext, useSyncExternalStore } from "react"
 
@@ -10,9 +10,11 @@ export interface Notify {
   readonly failed: (title: string, error: Error) => void
 }
 
+export type Live = Pick<LiveStore, "subscribe" | "getSnapshot" | "hear">
+
 export interface Services {
   readonly api: Api
-  readonly live: LiveStore
+  readonly live: Live
   readonly notify: Notify
 }
 
@@ -32,8 +34,11 @@ export const useLive = <T>(select: (state: WatchedState) => T): T => {
   return useSyncExternalStore(live.subscribe, () => select(live.getSnapshot()))
 }
 
-export const newQueryClient = () =>
-  new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: 1 } } })
+export const newQueryClient = (log: (error: Error) => void = () => {}) =>
+  new QueryClient({
+    mutationCache: new MutationCache({ onError: (error) => log(error) }),
+    defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: 1 } },
+  })
 
 export function AppProvider({
   services,

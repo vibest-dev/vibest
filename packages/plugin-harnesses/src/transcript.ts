@@ -20,10 +20,10 @@ export interface Dialect {
 export const TITLE_KEYS = [
   "description",
   "command",
+  "pattern",
   "file_path",
   "notebook_path",
   "path",
-  "pattern",
   "url",
   "query",
   "subject",
@@ -34,6 +34,7 @@ export const TITLE_KEYS = [
 const NAMES = new Map([
   ["AskUserQuestion", "Question"],
   ["AskQuestion", "Question"],
+  ["ask_question", "Question"],
   ["question", "Question"],
   ["ExitPlanMode", "Plan"],
   ["CreatePlan", "Plan"],
@@ -41,7 +42,26 @@ const NAMES = new Map([
   ["UpdateTodos", "To-dos"],
   ["ReadTodos", "To-dos"],
   ["todowrite", "To-dos"],
+  ["update_steps", "To-dos"],
 ])
+
+const TODO_MARKS = new Map([
+  ["done", "✓"],
+  ["completed", "✓"],
+  ["in_progress", "▸"],
+])
+
+export const todoLine = (text: string, status = "") => `${TODO_MARKS.get(status) ?? "○"} ${text}`
+
+const Todo = Schema.Struct({
+  title: Schema.optional(Schema.String),
+  content: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.String),
+})
+
+const decodeTodos = Schema.decodeUnknownOption(
+  Schema.Struct({ todos: Schema.optional(Schema.Array(Todo)), steps: Schema.optional(Schema.Array(Todo)) }),
+)
 
 const MCP = /^mcp__(.+?)__(.+)$/
 
@@ -49,6 +69,14 @@ const nameOf = (toolName: string) => {
   const mcp = MCP.exec(toolName)
 
   return mcp === null ? (NAMES.get(toolName) ?? toolName) : `${mcp[1]}: ${mcp[2]!.replaceAll("_", " ")}`
+}
+
+const todosIn = (toolName: string, input: Schema.Json) => {
+  if (nameOf(toolName) !== "To-dos") return undefined
+  const found = Option.getOrUndefined(decodeTodos(input))
+  const list = found?.todos ?? found?.steps
+
+  return list?.map(({ title, content, status }) => todoLine(title ?? content ?? "", status)).join("\n")
 }
 
 const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
@@ -181,7 +209,8 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const failed = "error" in result || exitCode !== 0
     const edits = failed ? [] : editsOf({ toolName, input, detail, output })
     const launch = failed ? undefined : launchOf(input, output)
-    const shown = edits.length === 0 ? output : edits.map(patchOf).join("\n")
+    const answer = failed ? output : (todosIn(toolName, input) ?? output)
+    const shown = edits.length === 0 ? answer : edits.map(patchOf).join("\n")
 
     parts.splice(
       parts.indexOf(part),
@@ -192,7 +221,9 @@ export const transcriptBuilder = (dialect: Dialect) => {
         data: { toolCallId, path: edit.path, ...countsOf(edit) },
       })),
       ...(launch === undefined ? [] : [{ type: "data-vibest-session" as const, data: launch }]),
-      ...files.map((file, n) => T.file(`${ref}.file${n}`, file)),
+      ...files.map((file, n) =>
+        T.file(`${ref}.file${n}`, { ...file, filename: (file.filename ?? T.pathIn(input))?.split("/").at(-1) }),
+      ),
     )
   }
 
