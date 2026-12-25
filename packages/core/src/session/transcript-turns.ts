@@ -14,10 +14,13 @@ type Row = InboxRow & { readonly handoff: boolean }
 
 const TYPED_BEFORE = 10_000
 
+const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some(({ type }) => type === "dynamic-tool")
+
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
   let executionId: number | undefined
 
   return messages.map((message) => {
+    if (ranByPerson(message)) return message
     const { time } = message.metadata
 
     if (time !== undefined) {
