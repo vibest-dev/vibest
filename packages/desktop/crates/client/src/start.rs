@@ -49,7 +49,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         Some(fixture) => Cores::new(|_| None).played(fixture["answers"].clone()),
         None => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
     };
+    let walk = fixture.as_ref().is_some_and(|fixture| fixture["walk"] == true);
     let exec = match &fixture {
+        Some(_) if walk => walk_files(),
         Some(fixture) => Exec::played(&fixture["programs"]),
         None => Exec::core(cores.clone()),
     };
@@ -121,6 +123,60 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
             });
             said.detach();
         }),
+    })
+}
+
+// Walk branch only: an isolated fixture with real file reads, the local search and a recording editor.
+fn walk_files() -> Exec {
+    use crate::exec::Output;
+    let dir = std::path::PathBuf::from(std::env::var_os("D").unwrap());
+    let out = std::path::PathBuf::from(std::env::var_os("OUT").unwrap());
+    Exec::fake(move |command| {
+        let ok = |stdout: Vec<u8>| Output {
+            code: Some(0),
+            stdout,
+            ..Output::default()
+        };
+        let argv = &command.argv;
+        match argv[0].as_str() {
+            "/usr/bin/osascript" => {
+                let found = Command::new(&argv[0]).args(&argv[1..]).output().unwrap();
+                std::fs::write(out.join("installed.json"), &found.stdout).unwrap();
+                std::fs::write(out.join("discovery.log"), &found.stderr).unwrap();
+                let mut apps: Value = serde_json::from_slice(&found.stdout).unwrap_or(json!({}));
+                apps["dev.zed.Zed"] = json!("/Fixture/Zed.app");
+                apps["com.microsoft.VSCode"] = json!("/Fixture/VS Code.app");
+                ok(apps.to_string().into_bytes())
+            }
+            "/Fixture/Zed.app/Contents/MacOS/cli" | "open" => {
+                std::fs::write(out.join("launch.json"), json!(argv).to_string()).unwrap();
+                ok(vec![])
+            }
+            "sh" if argv.get(3).is_some_and(|arg| arg == "files") && Path::new(&argv[4]).starts_with(&dir) => {
+                let read = Command::new("sh").args(&argv[1..]).output().unwrap();
+                Output {
+                    code: read.status.code(),
+                    stdout: read.stdout,
+                    ..Output::default()
+                }
+            }
+            "git" if command.cwd.as_ref().is_some_and(|cwd| Path::new(cwd).starts_with(&dir)) => {
+                let read = Command::new("git")
+                    .current_dir(command.cwd.as_ref().unwrap())
+                    .args(&argv[1..])
+                    .output()
+                    .unwrap();
+                Output {
+                    code: read.status.code(),
+                    stdout: read.stdout,
+                    ..Output::default()
+                }
+            }
+            _ => Output {
+                code: Some(1),
+                ..Output::default()
+            },
+        }
     })
 }
 

@@ -25,7 +25,8 @@ pub enum Search {
 impl Search {
     pub fn start(store: &Store, root: &TreeRoot, query: &str) -> Self {
         let exec = store.exec().clone();
-        let local = root.on.is_none() && store.recorded.is_none();
+        // Walk only: keep the terminals recorded but use the real local search in the temporary project.
+        let local = root.on.is_none() && (store.recorded.is_none() || std::env::var_os("D").is_some());
         let mut script = format!(
             r#"{SEARCH}
 exec {WALK} -exec grep -IHinF --null -e "$query" {{}} +"#
