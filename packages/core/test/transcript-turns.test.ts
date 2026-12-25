@@ -161,6 +161,12 @@ describe("Transcript turns", () => {
         assert.isFalse(newer.replaced)
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
         assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
+
+        say("assistant", 302_000, command("t5", { error: "Command aborted" }))
+        yield* TestClock.setTime(310_000)
+        yield* store.closeExecution(S, second, "interrupted")
+        const stopped = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(stopped.turns?.at(-1)?.commands, { total: 1, failed: 0 })
       }).pipe(Effect.provide(layer)),
   )
 

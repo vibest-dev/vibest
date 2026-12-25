@@ -20,10 +20,10 @@ export interface Dialect {
 export const TITLE_KEYS = [
   "description",
   "command",
+  "pattern",
   "file_path",
   "notebook_path",
   "path",
-  "pattern",
   "url",
   "query",
   "subject",
