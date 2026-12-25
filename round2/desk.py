@@ -65,7 +65,10 @@ def cmd(text):
 def panel(index):
     if tap('panel-add-button'):
         save('menu'+str(index))
-        tap('panel-add-item'+str(index),1.45)
+        label = {2:'Files',3:'Changes',4:'PRs'}[index]
+        key = next((r['key'] for r in tree()[1] if r['key'].startswith('panel-add-item') and r.get('name') == label),None)
+        if key: tap(key,1.7)
+        else: note('not in menu',label)
 def row(name):
     n = tree()[1]
     key = next((r['key'] for r in n if r['key'].startswith('project-') and str(r.get('name','')).lower().startswith(name)),None)
@@ -83,7 +86,11 @@ def tour():
         for i,k in enumerate(tabs):
             tap(k); save(f'03-agent{i}')
             if tap(k.replace('tab-', 'pane-chat-')): save(f'04-chat{i}')
-        if tap('tab-agents'): save('05-agents')
+        if tap('tab-agents'):
+            save('05-agents')
+            if k := first('agent-'):
+                tap(k,1); save('05-helper')
+                if tabs: tap(tabs[0]); save('05-main')
         if terminal():
             cmd('pwd; git status --short; node test/cart.test.js && echo Cart-ok'); save('06-check')
         row('help'); save('07-help')
@@ -94,6 +101,8 @@ def tour():
         if k := first('tab-terminal:'): tap(k); save('11-terminal')
     else:
         row('help'); save('12-help')
+        watch(2.2); save('12-still')
+        act({'type':'move','x':750,'y':410}); save('12-clear')
         row('shop'); save('13-back')
         panel(2); save('14-files')
         if not tap('changed-test/cart.test.js'):
@@ -103,11 +112,12 @@ def tour():
             act({'type':'type','text':'cart'}); save('16-find')
             if tap('filter-src/cart.js'): save('17-source')
         panel(4); save('18-pulls')
-        if tap('pull-https://github.com/acme/shop/pull/14',1.6):
+        if (k := first('pull-https://')) and tap(k,1.6):
             save('19-pull')
             for section in ['Changes','Checks']:
                 if tap('pull-section-'+section,1.2): save('20-'+section)
         panel(3); save('21-changes')
+        note('changes', [k for k in tree()[2] if k.startswith(('change-', 'commit'))][:10])
         if tap('change-Unstaged-README.md'): save('22-draft')
         if tap('change-Staged-test/cart.test.js'): save('23-test')
         if tap('commit-message'):
@@ -128,7 +138,7 @@ finally:
     p.terminate(); p.wait(timeout=10)
     ended=clock()
     if seq:
-        for f in out.glob('*.png'):
+        for f in [*out.glob('*.png'),*out.glob('first/*.png')]:
             sp.run(['ffmpeg','-hide_banner','-loglevel','error','-i',str(f),'-vf','scale=800:-2',str(f.with_suffix('.jpg'))],check=True)
         (frames/'times.txt').write_text(''.join(f"file '{f.name}'\nduration {(seq[i+1][1] if i+1<len(seq) else ended+.6)-ts:.3f}\n" for i,(f,ts) in enumerate(seq)))
         shutil.copy(frames/'times.txt',out/'times.txt')

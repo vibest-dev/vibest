@@ -14,6 +14,7 @@ if [ "${1:-}" = finish ]; then
   timeout 20 script -qec 'git log -2 --oneline; git status --short; git show --stat --oneline HEAD; vibest ls | jq -r ".data[] | [.title,.harness,.state,.needs,.execution.outcome] | @tsv"' "$OUT/final.txt"
   cd "$HOME/help"
   timeout 20 script -qec 'vibest ls | jq -r ".data[] | [.title,.harness,.state,.needs,.execution.outcome] | @tsv"' "$OUT/help.txt"
+  if [ -e "$root/round2/github/asked.log" ]; then cp "$root/round2/github/asked.log" "$OUT/finish/"; fi
   timeout 8 hc server stop || true
   exit 0
 fi
