@@ -37,9 +37,13 @@ pub fn status_letter(status: FileStatus, p: &Palette) -> El {
 
 /// "+3" and "−1"; a file without either shows neither.
 pub fn line_counts(add: u64, del: u64, p: &Palette) -> impl Iterator<Item = El> {
-    let count = |words: String, status| text(words).font(META).color(status_color(status, p));
-    let added = (add > 0).then(|| count(format!("+{add}"), FileStatus::Added));
-    let removed = (del > 0).then(|| count(format!("−{del}"), FileStatus::Deleted));
+    line_count_words(add, del, p).map(|(words, color)| text(words).font(META).color(color))
+}
+
+/// What `line_counts` says, in META, for a place that measures it first.
+pub fn line_count_words(add: u64, del: u64, p: &Palette) -> impl Iterator<Item = (String, Color)> {
+    let added = (add > 0).then(|| (format!("+{add}"), status_color(FileStatus::Added, p)));
+    let removed = (del > 0).then(|| (format!("−{del}"), status_color(FileStatus::Deleted, p)));
     added.into_iter().chain(removed)
 }
 
