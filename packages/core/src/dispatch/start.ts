@@ -12,6 +12,7 @@ import {
   createIsolatedWorktrees,
   discardIsolatedWorktrees,
   listProjectRepositories,
+  outsideGit,
   type PinnedFolder,
 } from "../project/create.ts"
 import { Runtimes } from "../runtime/registry.ts"
@@ -233,6 +234,14 @@ export const make = Effect.gen(function* () {
 
       const folders = pin.folders ?? listed
       const { base } = pin
+
+      if (folders === undefined && (yield* outsideGit(root))) {
+        if (base === undefined) return root
+
+        return yield* new ExecutionAllocationFailed({
+          message: `--worktree-base ${base}: this project is not a git repository and gets no worktree; leave --worktree-base out`,
+        })
+      }
 
       if (base !== undefined && folders)
         return yield* new ExecutionAllocationFailed({

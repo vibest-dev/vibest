@@ -188,6 +188,15 @@ export const listProjectRepositories = Effect.fn("Project.listProjectRepositorie
   return found.length > 0 ? found : undefined
 })
 
+export const outsideGit = Effect.fn("Project.outsideGit")(function* (directory: string) {
+  const fs = yield* FileSystem.FileSystem
+  const git = yield* Git.Service
+
+  if (yield* git.insideWorkTree(directory)) return false
+
+  return yield* fs.exists(directory).pipe(Effect.orElseSucceed(() => false))
+})
+
 const isMainCheckout = (dir: string) => Git.Service.use((git) => git.isMainCheckout(dir))
 
 export const projectRoot = Effect.fn("Project.projectRoot")(function* (directory: string) {
@@ -244,7 +253,10 @@ export const projectRepositories = Effect.fn("Project.projectRepositories")(func
 
   const checkouts = children
     ? yield* Effect.forEach(children, (child) => mainCheckout(child.path), { concurrency: REPO_CONCURRENCY })
-    : [yield* mainCheckout(root)]
+    : yield* mainCheckout(root).pipe(
+        Effect.map((checkout): ReadonlyArray<string> => [checkout]),
+        Effect.catchTag("NotInRepository", () => Effect.succeed<ReadonlyArray<string>>([])),
+      )
 
   const realPaths = yield* Effect.forEach(checkouts, (checkout) => fs.realPath(checkout), {
     concurrency: REPO_CONCURRENCY,

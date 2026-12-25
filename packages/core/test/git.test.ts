@@ -119,7 +119,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       yield* fake.repository(repo)
       const projects = yield* ProjectStore.Service
       const sessions = yield* SessionStore.Service
-      const first = yield* resolveProject(projects, yield* locateProject(repo))
+      const first = yield* resolveProject(projects, yield* locateProject(projects, repo))
       const inside = "ses_aaaaaaaaaaaaGitMoveSessA01"
       const outside = "ses_bbbbbbbbbbbbGitMoveSessB01"
       yield* sessions.insertSession(session(inside), first.id, { cwd: `${repo}/sub` })
@@ -139,7 +139,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       yield* fs.rename(repo, moved)
       yield* fs.rename(parent, path.join(root, "renamed"))
       yield* fake.repository(moved)
-      const located = yield* locateProject(moved)
+      const located = yield* locateProject(projects, moved)
       const from = path.join(alias, "parent", "repo")
       const stopped = { ...projects, moveProject: () => Effect.die("vibestd stopped") }
       assert.isTrue(Exit.isFailure(yield* Effect.exit(moveProjectHere(stopped, located, from))))

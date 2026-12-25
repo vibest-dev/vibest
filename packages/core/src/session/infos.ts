@@ -10,7 +10,7 @@ import { archived, exitedAt, type SessionRow, terminalOf } from "../database/row
 import { PlatformNode } from "../effect/platform.ts"
 import { Identity } from "../identity.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { workspaceGit } from "../project/create.ts"
+import { outsideGit, workspaceGit } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { gitState } from "../worktree.ts"
@@ -107,6 +107,8 @@ export const make = Effect.gen(function* () {
           why: unsaved ? `${unsaved.name}: ${unsaved.why}` : "",
         })
       }
+
+      if (yield* outsideGit(worktree)) return null
 
       return knownGit(yield* gitState(worktree))
     }).pipe(Effect.catch((error) => Effect.succeed(unreadableGit(messageOf(error)))))
