@@ -24,7 +24,8 @@ use crate::find::{self, Find};
 use crate::{PAGE, picture};
 
 const CODE: &str = "file-code";
-const CODE_SCROLL: &str = "file-code/scroll";
+/// The code scrolls inside what has the scroll bar.
+const CODE_SCROLL: &str = "file-code/scroll-scroll-area/scroll";
 const ROOM: &str = "file-room";
 /// How far from the top a line stands that the page goes to: the lines before it say where it is.
 const ABOVE: f32 = 120.0;
