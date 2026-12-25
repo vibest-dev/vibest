@@ -40,5 +40,5 @@ export function ComputerStrip() {
 
 const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg, flexGrow: 0 },
-  strip: { gap: space.sm, paddingHorizontal: space.lg },
+  strip: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: 1 },
 })

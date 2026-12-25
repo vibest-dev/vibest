@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
   form: { gap: space.lg },
   column: { gap: space.lg },
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  button: { flexGrow: 1, flexBasis: "40%" },
+  button: { flexGrow: 1, maxWidth: "100%" },
   cell: { flexGrow: 1, flexShrink: 1 },
   card: { borderRadius: radius.group, borderCurve: "continuous", padding: space.lg },
   labelled: { gap: space.sm },
