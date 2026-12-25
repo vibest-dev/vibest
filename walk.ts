@@ -49,7 +49,10 @@ const model = Bun.serve({
     if (value.includes('Ready for review')) return say(reply('Received the review.'))
     if (value.includes('WALK_REMINDER')) return say(reply('Reminder received.'))
     if (value.includes('WALK_BLUE')) return say(reply('Blue it is.'))
-    if (value.includes('WALK_PLAIN')) return say(reply('Notes are open.'))
+    if (value.includes('WALK_PLAIN')) {
+      const context = text(messages.find(m => ['system','developer'].includes(m.role)))
+      return say(reply(context.includes('it is not a git repository.') ? 'Notes are open and shared.' : 'Missing folder instructions.'))
+    }
     return say(reply('Message received.'))
   },
 })
@@ -145,7 +148,8 @@ try {
   await check('doctor',()=>run(['doctor']))
   await check('P17: start Vibest outside Git',async()=>{
     const id = await start('WALK_PLAIN',plain)
-    await wait('plain folder agent answered',()=>answered(id,'Notes are open'))
+    await wait('agent saw that the project folder is shared',()=>answered(id,'Notes are open and shared.'))
+    await run(['result',id],{cwd:plain})
     const project = (await json(['project','ls'],{cwd:plain})).data.find(p=>p.directory.endsWith('/notes'))
     assert.ok((await run(['ls'],{cwd:plain})).includes(id))
     assert.deepEqual(project.repositories,[])
