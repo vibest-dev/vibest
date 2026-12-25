@@ -188,6 +188,8 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
+const SHOWN_ELSEWHERE = new Set(["/compact", "/model", "/effort"])
+
 export const claudeTranscript: T.Decode = (lines) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
@@ -224,7 +226,7 @@ export const claudeTranscript: T.Decode = (lines) => {
         return
       case "command-name":
       case "command-message": {
-        if (within(text, "command-name") === "/compact") return
+        if (SHOWN_ELSEWHERE.has(within(text, "command-name"))) return
         const command = `${within(text, "command-name")} ${within(text, "command-args")}`.trim()
 
         return transcript.user(ref, at, [{ type: "text", text: command }])

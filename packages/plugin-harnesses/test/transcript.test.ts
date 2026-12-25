@@ -248,9 +248,11 @@ describe("transcript decoders", () => {
     const messages = claudeTranscript([
       record(1, "user", "<bash-input>git status</bash-input>"),
       record(2, "user", "<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"),
-      record(3, "user", "<command-name>/model</command-name>\n<command-args>opus</command-args>"),
-      record(4, "user", "<local-command-stdout>Set model to opus</local-command-stdout>"),
-      record(4, "user", "<command-name>/compact</command-name>\n<command-args></command-args>"),
+      record(3, "user", "<command-name>/review</command-name>\n<command-args>12</command-args>"),
+      record(4, "user", "<local-command-stdout>Reviewing</local-command-stdout>"),
+      ...["/compact", "/model", "/effort"].map((name) =>
+        record(4, "user", `<command-name>${name}</command-name>\n<command-args></command-args>`),
+      ),
       record(5, "user", "Run the tests"),
       call(6, "t1", "Bash", { command: "pnpm test\necho done", description: "Run the tests" }),
       failed(9, "t1", "Exit code 2\n1 failed"),
@@ -260,7 +262,7 @@ describe("transcript decoders", () => {
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", ["text:!git status", "tool:Bash:output-available:clean:git status"]],
-      ["user", ["text:/model opus"]],
+      ["user", ["text:/review 12"]],
       ["user", ["text:Run the tests"]],
       [
         "assistant",
