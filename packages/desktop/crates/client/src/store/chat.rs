@@ -52,7 +52,7 @@ impl Store {
         let query = TranscriptQuery::Part(part.into());
         let answer = async move { client.session_transcript(&target, &session_id, &query).await };
         let (pane, part) = (pane.to_string(), part.to_string());
-        let take = move |store: &mut Self, answer| match answer {
+        let take = move |store: &mut Self, answer: Result<_, Error>| match answer {
             Ok(SessionTranscriptAnswer::Variant1(content)) => {
                 if let Some(reading) = store.chats.get_mut(&pane) {
                     reading.parts.insert(part, content.part);
