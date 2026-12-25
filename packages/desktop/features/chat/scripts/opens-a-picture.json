@@ -117,7 +117,5 @@
       "wait_s": 2
     }
   ],
-  "expect": [
-    "any(.elements[]; .key == \"image-preview-zoom-level\")"
-  ]
+  "expect": ["any(.elements[]; .key == \"image-preview-zoom-level\")"]
 }
