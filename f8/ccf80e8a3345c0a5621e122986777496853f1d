@@ -1,0 +1,22 @@
+walk/hooks.mjs
+  s_41837843bb05e6::t_1da927f580c0fa 128,175-188,192-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f8ccf80e8a3345c0a5621e122986777496853f1d",
+  "prompts": {},
+  "sessions": {
+    "s_41837843bb05e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b211361-d797-495b-bcc4-b6f903c54e95",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1da927f580c0fa": 1
+  }
+}
