@@ -1,17 +1,15 @@
 import type { OpenAsk } from "@vibest/state/project-focus"
-import { relativeTime, type VibestSession } from "@vibest/state/vibest-model"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
-import { StyleSheet, View } from "react-native"
 
-import { AgentRow } from "../agent-row.tsx"
+import { AgentRow, LineRow } from "../agent-row.tsx"
 import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
 import { askHref } from "../routes.ts"
-import { space, useTheme } from "../theme.ts"
-import { EmptyState, Loading, MARK_ROW_INSET, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+import { EmptyState, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 
 export const askerOf = ({ ask, group }: OpenAsk): VibestSession | undefined =>
@@ -22,40 +20,32 @@ export const askerOf = ({ ask, group }: OpenAsk): VibestSession | undefined =>
 const computerOf = ({ ask, group }: OpenAsk): string | null =>
   group.members.find((member) => member.environmentId === ask.environmentId)?.label ?? null
 
-export const placeOf = (item: OpenAsk): string =>
-  [askerOf(item)?.session.title, item.group.label, computerOf(item)].filter(Boolean).join(" · ")
+export const placeOf = (item: OpenAsk): string => [item.group.label, computerOf(item)].filter(Boolean).join(" · ")
 
 export function AskRow({ item, now, old = false }: { item: OpenAsk; now: number; old?: boolean }) {
-  const theme = useTheme()
   const router = useRouter()
   const { ask, group } = item
   const asker = askerOf(item)
 
   return (
-    <RowPress
+    <LineRow
+      at={ask.updatedAt}
+      facts={asker === undefined ? (computerOf(item) ?? "") : placeOf(item)}
+      icon={
+        asker === undefined ? (
+          <ProjectMark name={group.label} />
+        ) : (
+          <HarnessIcon harness={asker.session.harness} tone={old ? "idle" : "needs-you"} />
+        )
+      }
       label={ask.summary}
+      now={now}
       onPress={() => router.push(askHref(ask.environmentId, ask.projectId, ask.attentionId))}
       testID={`ask-${ask.attentionId}`}
-    >
-      {asker === undefined ? (
-        <ProjectMark name={group.label} />
-      ) : (
-        <HarnessIcon harness={asker.session.harness} tone={old ? "idle" : "needs-you"} />
-      )}
-      <View style={styles.text}>
-        <Txt numberOfLines={3} style={styles.summary}>
-          {ask.summary}
-        </Txt>
-        <View style={styles.facts}>
-          <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1} style={styles.text}>
-            {placeOf(item)}
-          </Txt>
-          <Txt color={theme.mutedForeground} kind="footnote">
-            {relativeTime(ask.updatedAt, now)}
-          </Txt>
-        </View>
-      </View>
-    </RowPress>
+      text={ask.summary}
+      title={asker?.session.title ?? group.label}
+      tone={old ? null : "needs-you"}
+    />
   )
 }
 
@@ -93,9 +83,3 @@ export function AttentionScreen() {
     </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  text: { flex: 1, gap: space.xs },
-  summary: { fontWeight: "600" },
-  facts: { flexDirection: "row", gap: space.sm },
-})
