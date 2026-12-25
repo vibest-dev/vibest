@@ -415,8 +415,9 @@ A message has these parts:
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
-failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
-worked belongs to the turn it was read in.
+failed, the files its steps edited with their lines, and how many commands ran and failed. A command that stopped because
+the turn was interrupted is not a failed one. A message sent while the agent worked belongs to the turn it was read in; a
+command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the

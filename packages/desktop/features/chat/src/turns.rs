@@ -31,6 +31,8 @@ pub struct Turn {
 pub enum Outcome {
     #[default]
     Done,
+    /// The person said something more, and it goes on below that.
+    Continued,
     Failed,
     Stopped,
 }
@@ -197,7 +199,50 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
             }
         }
     }
-    turns
+    turns.into_iter().flat_map(parts).collect()
+}
+
+/// A message the person sent while the agent worked starts a part of its own, so that an answer stands under what it
+/// answers. How the turn went is said below the last thing the agent did.
+fn parts(turn: Turn) -> Vec<Turn> {
+    let did = |part: &Turn| part.items.iter().any(|item| !matches!(item, Item::Message(_)));
+    let mut parts = vec![];
+    let mut part = Turn {
+        id: turn.id.clone(),
+        started_at: turn.started_at,
+        ended_at: turn.ended_at,
+        ..Turn::default()
+    };
+    for item in turn.items {
+        if let Item::Message(Message {
+            id,
+            from: Sender::Person,
+            sent_at,
+            ..
+        }) = &item
+            && did(&part)
+        {
+            let next = Turn {
+                id: format!("{}/{id}", turn.id),
+                started_at: sent_at.unwrap_or(part.started_at),
+                ended_at: turn.ended_at,
+                ..Turn::default()
+            };
+            part.ended_at = Some(next.started_at);
+            part.outcome = Outcome::Continued;
+            parts.push(std::mem::replace(&mut part, next));
+        }
+        part.items.push(item);
+    }
+    parts.push(part);
+    let last = match turn.ended_at {
+        Some(_) => parts.iter().rposition(did).unwrap_or(0),
+        None => parts.len() - 1,
+    };
+    let last = &mut parts[last];
+    last.ended_at = turn.ended_at;
+    (last.outcome, last.error, last.result) = (turn.outcome, turn.error, turn.result);
+    parts
 }
 
 fn of(facts: &SessionTranscriptTurn) -> Turn {

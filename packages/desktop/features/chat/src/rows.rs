@@ -63,7 +63,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let last_step = items
         .iter()
         .rposition(|item| matches!(item, Item::Step(step) if !step.is_own));
-    // A turn that did not come to its end has an answer only when it still said something after its last step.
+    // One that did not come to its end has an answer only when it still said something after its last step.
     let answer = items
         .iter()
         .rposition(|item| matches!(item, Item::Text { .. }))
@@ -86,7 +86,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let took_words = took.filter(|took| *took >= 1000).map(duration);
     // Said once: in the line the turn folds into, or at its end when it has no steps.
     let (word, link) = match turn.outcome {
-        Outcome::Done => ("Worked", "for"),
+        Outcome::Done | Outcome::Continued => ("Worked", "for"),
         Outcome::Failed => ("Failed", "after"),
         Outcome::Stopped => ("Stopped", "after"),
     };
@@ -149,7 +149,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         });
         let took = match turn.outcome {
             _ if steps > 0 => None,
-            Outcome::Done => took_words.filter(|_| answer.is_some()),
+            Outcome::Done | Outcome::Continued => took_words.filter(|_| answer.is_some()),
             Outcome::Failed | Outcome::Stopped => Some(went),
         };
         let result = turn.result;
@@ -347,6 +347,46 @@ mod tests {
             "it said nothing after its last step"
         );
         assert_eq!(rows[0].line, Line::Worked("Stopped · 2 steps".into()));
+    }
+
+    #[test]
+    fn what_was_written_before_a_message_of_the_person_stays_above_it() {
+        let message = |id: &str, role: &str, time: i64, parts: Value| json!({ "id": id, "role": role, "metadata": { "harness": "pi", "time": time, "executionId": 1 }, "parts": parts });
+        let says = |text: &str| json!({ "type": "text", "text": text });
+        let messages = [
+            message("a", "user", 0, json!([says("Write a long answer")])),
+            message("b", "assistant", 10, json!([says("Sixty lines.")])),
+            message("c", "user", 58_000, json!([says("Then change a file")])),
+            message(
+                "d",
+                "assistant",
+                58_010,
+                json!([tool("s", "edit", "notes.md", "output-available"), says("I wrote it.")]),
+            ),
+        ];
+        let rows = |many: usize, ended_at: i64| {
+            let turns = read(json!({
+                "messages": messages[..many],
+                "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": ended_at, "outcome": "completed", "failure": null,
+                    "files": [], "commands": { "total": 0, "failed": 0 } }],
+                "cursor": { "before": null, "after": null }, "replaced": false,
+            }));
+            let rows = turns.iter().flat_map(|turn| turn_rows(turn, |_| false));
+            rows.collect::<Vec<_>>()
+        };
+        let all = rows(4, 60_000);
+        assert_eq!(
+            keys(&all),
+            ["a", "b/0", "turn-1/end", "c", "turn-1/c/worked", "d/1", "turn-1/c/end"]
+        );
+        assert_eq!(all[4].line, Line::Worked("Worked for 2s · 1 step".into()));
+        // The agent was done before it had the message.
+        let rows = rows(3, 57_000);
+        assert_eq!(keys(&rows), ["a", "b/0", "turn-1/end", "c"]);
+        let Line::Ended { took, .. } = &rows[2].line else {
+            panic!("{:?}", rows[2])
+        };
+        assert_eq!(took.as_deref(), Some("57s"));
     }
 
     #[test]

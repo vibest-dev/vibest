@@ -2,6 +2,7 @@ import { KeyboardAwareLegendList, useKeyboardScrollToEnd } from "@legendapp/list
 import type { LegendListRef } from "@legendapp/list/react-native"
 import type { Row } from "@vibest/app-api/rows"
 import { type ReactElement, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react"
+import { KeyboardEvents } from "react-native-keyboard-controller"
 import type { SharedValue } from "react-native-reanimated"
 import { useReducedMotion } from "react-native-reanimated"
 
@@ -9,6 +10,8 @@ import { IOS } from "../platform.ts"
 import { RowView } from "./line.tsx"
 
 const LANDS_WITHIN = 700
+
+const SETTLES_WITHIN = 250
 
 export interface ConversationListRef {
   readonly toEnd: () => void
@@ -22,6 +25,8 @@ const renderRow = ({ item }: { item: Row }) => <RowView row={item} />
 
 export function ConversationList({
   rows,
+  open,
+  above,
   sessionId,
   header,
   top,
@@ -32,6 +37,8 @@ export function ConversationList({
   ref,
 }: {
   rows: readonly Row[]
+  open: ReadonlySet<string>
+  above: boolean
   sessionId: string
   header: ReactElement
   top: number
@@ -44,10 +51,14 @@ export function ConversationList({
   const list = useRef<LegendListRef>(null)
   const still = useReducedMotion()
   const [landed, setLanded] = useState(false)
+  const [settled, setSettled] = useState(open)
   const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef: list })
 
   useImperativeHandle(ref, () => ({
-    toEnd: () => void scrollMessageToEnd({ animated: !still, closeKeyboard: false }),
+    toEnd: () => {
+      setSettled(open)
+      void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+    },
   }))
 
   useEffect(() => {
@@ -57,23 +68,56 @@ export function ConversationList({
   }, [])
 
   useEffect(() => {
+    let stays = false
+
+    const opens = KeyboardEvents.addListener("keyboardWillShow", () => {
+      stays = list.current?.getState().isAtEnd === true
+    })
+
+    const opened = KeyboardEvents.addListener("keyboardDidShow", () => {
+      if (stays && list.current?.getState().isAtEnd === false)
+        void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
+    })
+
+    return () => {
+      opens.remove()
+      opened.remove()
+    }
+  }, [scrollMessageToEnd, still])
+
+  useEffect(() => {
     const state = list.current?.getState()
 
     if (!landed || state === undefined) return
 
-    const tell = () => {
-      const { isAtEnd, isFollowingEnd } = list.current?.getState() ?? state
+    const look = () => {
+      const { isAtEnd, isNearEnd } = list.current?.getState() ?? state
 
-      onAbove(!isAtEnd && !isFollowingEnd)
+      onAbove(!isNearEnd)
+
+      if (isAtEnd) setSettled(open)
     }
 
-    const [end, following] = [state.listen("isAtEnd", tell), state.listen("isFollowingEnd", tell)]
+    let timer = setTimeout(look, SETTLES_WITHIN)
+
+    const lookLater = () => {
+      clearTimeout(timer)
+      timer = setTimeout(look, SETTLES_WITHIN)
+    }
+
+    const end = state.listen("isAtEnd", (isAtEnd) => {
+      if (isAtEnd) setSettled(open)
+      lookLater()
+    })
+
+    const near = state.listen("isNearEnd", lookLater)
 
     return () => {
+      clearTimeout(timer)
       end()
-      following()
+      near()
     }
-  }, [landed, onAbove])
+  }, [landed, onAbove, open])
 
   return (
     <KeyboardAwareLegendList
@@ -92,10 +136,11 @@ export function ConversationList({
       keyboardShouldPersistTaps="handled"
       keyExtractor={keyOf}
       ListHeaderComponent={header}
-      maintainScrollAtEnd
+      maintainScrollAtEnd={settled === open && !above}
       maintainScrollAtEndThreshold={0.05}
       maintainVisibleContentPosition
       onReady={() => setLanded(true)}
+      onEndReachedThreshold={0.1}
       onStartReached={loadOlder}
       onStartReachedThreshold={1.25}
       ref={list}

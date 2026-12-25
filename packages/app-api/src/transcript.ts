@@ -117,7 +117,7 @@ const sentRows = ({ id, text, files, at }: Sent): readonly Row[] => {
           {
             key: `${key}/files`,
             inside: false,
-            line: { ...line, item: { type: "files" as const, id: `${key}/files`, mine: true, files } },
+            line: { ...line, item: { type: "files" as const, id: `${key}/files`, mine: true, sent: true, files } },
           },
         ]),
   ]

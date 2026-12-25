@@ -128,6 +128,15 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     const { sessionId } = story.info
 
     settle(story, outcome)
+
+    const { executionId } = story.turns.at(-1)!
+
+    story.info.execution = {
+      executionId,
+      outcome,
+      summary: outcome === "completed" ? "Done" : "Stopped",
+      endedAt: Date.now(),
+    }
     write(sessionId, [])
     setStatus(sessionId, "idle")
     setNeeds(sessionId, needs)

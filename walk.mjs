@@ -88,7 +88,14 @@ for (const { sessionId, harness } of data) {
       say(nodes(), /^chat-(waiting|message|now|back|edit)-/)
     } else console.log("  no Send now")
   } else console.log("  no Take back")
-  await until(hasWords(/I wrote notes.md/), 60, "the changed file")
+  const yes = (all) => all.find((n) => n.role === "button" && n.name === "Yes")
+  all = await until((all) => yes(all) || hasWords(/I wrote notes.md/)(all), 60, "the changed file")
+  if (yes(all)) {
+    await pic(harness + "-asks")
+    await tap(yes(all).key)
+    await until(hasWords(/I wrote notes.md/), 30, "the changed file")
+  }
+  await sleep(1500)
   await pic(harness + "-after")
 
   for (const [what, args] of [["chat", ["experimental.session.chat", "--session-id", sessionId]], ["models", ["harness.models", "--harness", harness]]]) {
@@ -114,6 +121,13 @@ for (const { sessionId, harness } of data) {
       await pic(harness + "-model-changed")
       say(nodes(), /^chat-(runs|context)-/)
     } else await input({ type: "key", name: "Escape" })
+    await tap("chat-field-" + pane)
+    await type("Read the project")
+    await enter()
+    await sleep(12000)
+    await pic(harness + "-with-the-new-model")
+    say(nodes(), /^chat-(runs|context)-/)
+    console.log("  model now:", JSON.parse(fs.readFileSync(OUT + "/model.log", "utf8").trim().split("\n").at(-1)).model)
   } else console.log("  no model button")
 }
 

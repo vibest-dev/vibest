@@ -13,7 +13,9 @@ import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
-export const DEVICE_SIGN_IN_PATH = "/api/experimental/device/sign-in"
+export const DEVICE_PATH = "/api/experimental/device"
+
+export const DEVICE_SIGN_IN_PATH = `${DEVICE_PATH}/sign-in` as const
 
 const endpoints = HttpApiGroup.make("server.device").add(
   HttpApiEndpoint.post("experimental.device.add", "/api/experimental/device", {
