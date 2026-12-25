@@ -25,7 +25,8 @@
           "updatedAt": 1,
           "resolvedAt": null
         }
-      ]
+      ],
+      "cursor": {}
     }
   },
   "after": {
