@@ -14,6 +14,7 @@ use vibest_ui::parts::{card, pill};
 use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
+use crate::conversation::list_key;
 use crate::request;
 use crate::turns::{Sender, sender};
 
@@ -150,7 +151,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .plain()
         .width(None)
         .on_edit(move |app: &mut App| app[&DRAFTS].of(&edits))
-        .on_submit(move |app: &mut App, _: &mut Tx| send(app, &submits))
+        .on_submit(move |app: &mut App, tx: &mut Tx| send(app, &submits, tx))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.mods != Mods::default() {
                 return false;
@@ -186,7 +187,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
             .help("Send")
             .disabled(is_empty)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                send(app, &pressed);
+                send(app, &pressed, tx);
                 choose(&pressed, tx);
             }),
     };
@@ -210,10 +211,12 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     k.elevate(field, &k.elevation.raised)
 }
 
-/// Sends what is in the field. It stays there when there is no session to send it to.
-fn send(app: &mut App, pane: &str) {
+/// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
+/// is no session to send it to.
+fn send(app: &mut App, pane: &str, tx: &mut Tx) {
     let words = app[&DRAFTS].of(pane).text.trim().to_string();
     if !words.is_empty() && app[&STORE].send_chat(pane, words) {
         app[&DRAFTS].write(pane, String::new());
+        tx.scroll_to_bottom(list_key(pane));
     }
 }
