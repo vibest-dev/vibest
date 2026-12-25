@@ -9,8 +9,18 @@ start) # <rounds>: from opening an app to its picture and to a typed letter, wit
   clean; for a in vibest herdr; do typing $a; shut; done
   for n in $(seq "$1"); do for a in $(order $n); do echo "== $a, round $n"; speed start "$(app_of $a)" $K/env $X $Y $WD $HT; shut; done; done;;
 typing) # <round>: a letter in a quiet terminal, that terminal scrolled, a letter beside eight that print, what that costs.
-  for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; typing $a; shot typing-$a; seen 100 1000; speed scroll "$pid" 700 450 40 5 1
+  all="before vibest herdr"; [ $(( $1 % 2 )) = 1 ] || all="herdr vibest before"; [ -d "$OLD" ] || all=$(order "$1")
+  for a in $all; do echo "== $a, round $1"; shut; clean; typing $a; shot typing-$a; seen 100 1000
     eight $a; shot busy-$a; rate; seen 100 700; use "eight that print, in view" 20; hide; use "eight that print, hidden" 20; done;;
+scroll) # a terminal with 50,000 lines.
+  for a in vibest herdr; do echo "== $a"; shut; clean; alone $a python3 -I $K/lines.py 12; sleep 14
+    speed scroll "$pid" 700 450 40 3 1 > /dev/null & sleep 4; shot scroll-$a; wait $!; speed scroll "$pid" 700 450 40 5 3; done;;
+diff) # <round>: 500 lines of one file, then 200, scrolled; where they stand and what is seen before, half way and at the end.
+  for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; preset docs split; [ $a = vibest ] && launch $a --inspect-socket $SOCK || launch $a
+    for p in docs small; do project $p; sleep 2; echo "$p:"; [ $p = docs ] && step=12 || step=5
+      where() { [ $a = vibest ] && look | grep -E "scroll-view|changes-diff|diff-lines|diff-header|list.*Diff|commit" | cut -c1-140; shot diff-$p-$a-$1; }
+      where before; speed scroll "$pid" 1150 600 -$step 5 1 > /dev/null & sleep 6; where end; wait $!; sleep 1; where back
+      speed scroll "$pid" 1150 600 -$step 5 3; done; done;;
 rest) # <round>: with one shell that waits.
   for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a /bin/zsh -i; sleep 10; use "at rest, in view" 20
     hide; use "at rest, hidden" 20; front "$pid"; speed cover 27 & sleep 3; use "at rest, covered" 20; wait $!; done;;
@@ -19,6 +29,7 @@ acts) # from a key to the first and to the finished picture; the file and the di
     speed scroll "$pid" 1150 500 -40 5 3
     project docs; sleep 2; shot diff-$a; speed scroll "$pid" 1150 600 -40 5 3
     k() { echo "key:ctrl+$(digit "$(nth "$1")")"; }
+    key cmd+18; sleep 1; key cmd+19; sleep 0.1; shot tab-early-$a; sleep 1.5; shot tab-late-$a; key cmd+18; sleep 1
     echo "with the panel"; speed acts "$pid" 5 "shop+file=$(k shop)" "docs+diff=$(k docs)" "market=$(k market)" "shop+file+again=$(k shop)" tab2=key:cmd+19 tab1=key:cmd+18 fold=key:cmd+11 unfold=key:cmd+11 list=key:cmd+shift+35 list-away=key:53
     echo "panel away and back"; speed acts "$pid" 5 panel-away=key:cmd+shift+11 panel-back=key:cmd+shift+11
     key cmd+shift+11; sleep 1; shot nopanel-$a
@@ -38,12 +49,12 @@ profile) # what Vibest does meanwhile: <typing|busy|scroll|file|diff|rest>
   case $1 in
     typing) typing vibest; speed seen "$pid" 15 400 & ;;
     busy) typing vibest; eight vibest; sleep 1 & ;;
-    scroll) typing vibest; speed scroll "$pid" 700 450 40 5 1 & ;;
+    scroll) clean; alone vibest python3 -I $K/lines.py 12; sleep 14; speed scroll "$pid" 700 450 40 5 1 & ;;
     file) clean; preset shop split; launch vibest; project shop; speed scroll "$pid" 1150 500 -40 5 1 & ;;
     diff) clean; preset docs split; launch vibest; project docs; speed scroll "$pid" 1150 600 -40 5 1 & ;;
     rest) clean; alone vibest /bin/zsh -i; sleep 10; sleep 1 & ;;
   esac
-  other=$!; sleep 2.5; sample "$pid" 5 1 -file $K/sample-$1.txt > /dev/null 2>&1; wait $other; python3 -I $K/tree.py $K/sample-$1.txt 0.03 | head -c 9000;;
+  other=$!; sleep 2.5; sample "$pid" 5 1 -file $K/sample-$1.txt > /dev/null 2>&1; wait $other; python3 -I $K/tree.py $K/sample-$1.txt 0.01;;
 *) echo "no such part: $part"; exit 1;;
 esac
 shut; echo "DONE $part $*"

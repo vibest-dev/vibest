@@ -3,8 +3,8 @@
 # Run it in the repository, on a new cloud Mac. What it installs is outside the repository.
 export PATH=/opt/homebrew/bin:$HOME/.cargo/bin:$PATH REPO=$PWD
 K=/tmp/speed; T=/tmp/op-tools; mkdir -p $K $T/bin $T/hc /tmp/zig
-swiftc -O -swift-version 5 -o $K/speed $K/speed.swift 2>&1 | grep -A4 "error" | head -n 80
-clang -fobjc-arc -O -framework AppKit -framework CoreGraphics -o $K/hidpi $K/hidpi.m 2>&1 | grep -A6 "error" | head -n 40
+swiftc -O -swift-version 5 -o $K/speed $K/speed.swift 2>&1 | grep -A4 "error:" | head -n 80
+clang -fobjc-arc -O -framework AppKit -framework CoreGraphics -o $K/hidpi $K/hidpi.m 2>&1 | grep -A6 "error:" | head -n 40
 $K/speed access || { echo "FAILED: speed.swift was not compiled"; exit 1; }
 [ "$1" = programs ] && exit 0
 step() { local name=$1; shift; "$@" > $K/log-$name.txt 2>&1 && echo "ok $name" || { echo "FAILED $name"; tail -n 60 $K/log-$name.txt; exit 1; }; }
@@ -28,6 +28,10 @@ step mise need mise
 step rust bash -c 'cd packages/desktop && rustup toolchain install && rustc --version'
 ( step zig zig ) || exit 1
 cd "$REPO"
+if [ -n "$BEFORE" ]; then
+  git checkout -q "$BEFORE" -- packages/desktop && step before bash packages/desktop/scripts/bundle.sh
+  mkdir -p $K/old; ditto packages/desktop/target/bundle/Vibest.app $K/old/Vibest.app; git checkout -q HEAD -- packages/desktop
+fi
 time step app bash packages/desktop/scripts/bundle.sh
 step tools bash -c 'mise trust; mise install; mise ls --current'
 export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$HOME/.local/share/mise/shims:$PATH"

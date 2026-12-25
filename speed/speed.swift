@@ -107,6 +107,10 @@ func colour(_ pixel: UInt32) -> Int {
 final class Watch: NSObject, SCStreamOutput {
     let wide: Int, high: Int
     var sums: [UInt64]
+    /// How bright every square is, and these of every picture that changed one, when they are wanted.
+    var means: [UInt8]
+    var pictures: [(at: Double, means: [UInt8])] = []
+    var keeps = false
     var changes: [(at: Double, squares: [Int32])] = []
     var colours: [(at: Double, kind: Int)] = [(0, 0)]
     var block: (x: Int, y: Int)?
@@ -116,6 +120,7 @@ final class Watch: NSObject, SCStreamOutput {
         wide = Int(size.width) / SIDE
         high = Int(size.height) / SIDE
         sums = Array(repeating: 0, count: wide * high)
+        means = Array(repeating: 0, count: wide * high)
     }
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let notes = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
@@ -138,6 +143,20 @@ final class Watch: NSObject, SCStreamOutput {
                 }
             }
         }
+        if keeps {
+            for square in changed {
+                let across = Int(square) % wide, down = Int(square) / wide
+                var light: UInt64 = 0
+                for line in 0..<SIDE {
+                    let bytes = (base + (down * SIDE + line) * row + across * SIDE * 4).assumingMemoryBound(to: UInt32.self)
+                    for x in 0..<SIDE {
+                        let pixel = bytes[x]
+                        light += UInt64((pixel & 255) + ((pixel >> 8) & 255) + ((pixel >> 16) & 255))
+                    }
+                }
+                means[Int(square)] = UInt8(light / UInt64(SIDE * SIDE * 3))
+            }
+        }
         func at(_ x: Int, _ y: Int) -> Int { colour((base + y * row + x * 4).assumingMemoryBound(to: UInt32.self).pointee) }
         func whole(_ x: Int, _ y: Int) -> Int {
             let kind = at(x, y)
@@ -157,11 +176,12 @@ final class Watch: NSObject, SCStreamOutput {
         lock.lock()
         frames += 1
         if !changed.isEmpty { changes.append((time, changed)) }
+        if !changed.isEmpty && keeps { pictures.append((time, means)) }
         if colours.last!.kind != kind { colours.append((time, kind)) }
         lock.unlock()
     }
     func read<T>(_ what: (Watch) -> T) -> T { lock.lock(); defer { lock.unlock() }; return what(self) }
-    func forget() { lock.lock(); changes.removeAll(); lock.unlock() }
+    func forget() { lock.lock(); changes.removeAll(); pictures.removeAll(); lock.unlock() }
 }
 
 func follow(_ filter: SCContentFilter, _ size: CGSize, _ part: CGRect?) async throws -> (SCStream, Watch) {
@@ -229,7 +249,7 @@ case "cover":
     over.isOpaque = true
     over.orderFrontRegardless()
     NSApplication.shared.activate(ignoringOtherApps: true)
-    RunLoop.current.run(until: Date().addingTimeInterval(number(2)))
+    try await Task.sleep(nanoseconds: UInt64(number(2) * 1e9))
 
 case "start":
     // start <app> <file with its environment> <x> <y> <width> <height>: from opening the app to its picture and the first letter.
@@ -319,10 +339,12 @@ case "seen":
 
 case "acts":
     // acts <pid> <rounds> <name=key:cmd+18 | name=click:x,y>…: each in turn, from the key or the click to the first and the
-    // last picture that it changes. Places are those of the window.
+    // last picture that it changes. "Looks finished" is when no square is more than 3 of 255 from how bright it ends.
+    // Places are those of the window.
     let (stream, watch, place) = try await followWindow(Int(args[2])!)
+    watch.keeps = true
     try await Task.sleep(nanoseconds: 1_000_000_000)
-    var firsts: [String: [Double]] = [:], lasts: [String: [Double]] = [:], shares: [String: [Double]] = [:], gaps: [String: [Double]] = [:]
+    var firsts: [String: [Double]] = [:], looks: [String: [Double]] = [:], stories: [String: String] = [:], lasts: [String: [Double]] = [:], shares: [String: [Double]] = [:], gaps: [String: [Double]] = [:]
     var names: [String] = []
     for round in 0..<Int(args[3])! {
         for step in args.dropFirst(4) {
@@ -350,6 +372,27 @@ case "acts":
                 if squares.count > 1 { seen.append((change.at - began) * 1000); touched.formUnion(squares) }
             }
             guard let first = seen.first, let last = seen.last else { continue }
+            let pictures = watch.read { $0.pictures }.filter { $0.at > began && $0.at <= began + 2 }
+            var looks_finished = first
+            if let end = pictures.last?.means {
+                for (n, picture) in pictures.enumerated().dropLast() {
+                    let differs = touched.contains { abs(Int(picture.means[Int($0)]) - Int(end[Int($0)])) > 3 }
+                    if differs { looks_finished = max(looks_finished, (pictures[n + 1].at - began) * 1000) }
+                }
+            }
+            looks[name, default: []].append(looks_finished)
+            // The pictures of the last round, each with where it changed something, in points of the window.
+            var story: [String] = [], before = -100.0
+            for change in changes where change.at > began && change.at <= began + 2 {
+                let squares = change.squares.filter { !moving.contains($0) }.map { Int($0) }
+                let ms = (change.at - began) * 1000
+                if squares.count > 1 && (ms - before > 60 || ms == last) {
+                    let xs = squares.map { $0 % watch.wide * SIDE }, ys = squares.map { $0 / watch.wide * SIDE }
+                    story.append("\(Int(ms)):\(squares.count)@\(xs.min()!),\(ys.min()!)-\(xs.max()! + SIDE),\(ys.max()! + SIDE)")
+                    before = ms
+                }
+            }
+            stories[name] = story.joined(separator: " ")
             var longest = 0.0
             for (one, next) in zip(seen, seen.dropFirst()) { longest = max(longest, next - one) }
             firsts[name, default: []].append(first)
@@ -361,7 +404,9 @@ case "acts":
     try await stream.stopCapture()
     for name in names {
         guard let first = firsts[name], let last = lasts[name] else { print("ACT \(name): nothing changed"); continue }
-        print(String(format: "ACT %@: first picture %.0f ms (worst %.0f), finished %.0f (worst %.0f), %.0f%% of the window, longest gap %.0f | first %@ | finished %@", name as NSString, middle(first), first.max()!, middle(last), last.max()!, middle(shares[name]!), gaps[name]!.max()!, text(first) as NSString, text(last) as NSString))
+        let look = looks[name]!
+        print(String(format: "ACT %@: first picture %.0f ms (worst %.0f), looks finished %.0f (worst %.0f), last change %.0f (worst %.0f), %.0f%% of the window, longest gap %.0f | looks finished %@", name as NSString, middle(first), first.max()!, middle(look), look.max()!, middle(last), last.max()!, middle(shares[name]!), gaps[name]!.max()!, text(look) as NSString))
+        print("  " + stories[name]!)
     }
 
 case "scroll":
@@ -395,8 +440,10 @@ case "scroll":
             for (one, next) in zip(near, near.dropFirst()) { between.append((next - one) * 1000) }
             every += between
             let rate = Double(near.count) / (ended - began)
+            // Of a view that moves all the time this is all of the time. A cursor that blinks there gives a long gap each time.
+            let moves = between.filter { $0 <= 100 }.reduce(0, +) / 1000
             let first = near.first.map { ($0 - began) * 1000 } ?? .nan
-            print(String(format: "  round %d %@: %.0f pictures a second, first after %.0f ms, longest gap %.0f ms, %d gaps over 34 ms", round + 1, way == 1 ? "there" : "back", rate, first, between.max() ?? .nan, between.filter { $0 > 34 }.count))
+            print(String(format: "  round %d %@: %.0f pictures a second, moves for %.1f of %.1f s, first after %.0f ms, longest gap %.0f ms, %d gaps over 34 ms", round + 1, way == 1 ? "there" : "back", rate, moves, ended - began, first, between.max() ?? .nan, between.filter { $0 > 34 }.count))
         }
     }
     try await stream.stopCapture()

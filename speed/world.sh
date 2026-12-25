@@ -7,6 +7,7 @@ bun acceptance/src/main.ts seed op || { echo "FAILED seed"; exit 1; }
 ( cd "$REPO"; nohup bun -e 'import { Slot } from "./acceptance/src/slot.ts"
 const slot = new Slot("op")
 await slot.fixtureRepository("market", "# market\n")
+await slot.fixtureRepository("small", "# small\n")
 await slot.liveModel()
 await slot.start()
 console.log("ready")
@@ -26,8 +27,12 @@ os.makedirs(repos + "docs/src")
 for n in range(10): open(repos + "docs/src/part%d.ts" % n, "w").write(code(250, "before"))
 commit("docs")
 for n in range(10): open(repos + "docs/src/part%d.ts" % n, "w").write(code(250, "after"))
+os.makedirs(repos + "small/src")
+def small(word):
+    open(repos + "small/src/one.ts", "w").write(code(100, "same") + code(100, word) + code(100, "end"))
+small("before"); commit("small"); small("after")
 EOF
-slot repos/market vibest project add > /dev/null
+slot repos/market vibest project add > /dev/null; slot repos/small vibest project add > /dev/null
 slot . env > $K/env
 slot repos/shop vibest project ls > $K/projects.json
 python3 -I - > $K/ids <<'EOF'
@@ -35,7 +40,7 @@ import json, os
 all = {p["directory"].split("/")[-1]: p for p in json.load(open("/tmp/speed/projects.json"))["data"]}
 print("REPOS=" + os.path.dirname(all["shop"]["directory"]))
 print("ENVIRONMENT=" + json.load(open("/tmp/dg/op/work/vibest/identity.json"))["id"])
-for name in ("shop", "docs", "market"): print(name.upper() + "=" + all[name]["projectId"])
+for name in ("shop", "docs", "market", "small"): print(name.upper() + "=" + all[name]["projectId"])
 EOF
 cat $K/ids; . $K/ids
 for repo in shop shop docs; do
@@ -47,5 +52,6 @@ preset market hidden
 for a in vibest herdr; do echo "$a, opened for the first time on this machine:"; speed start "$(app_of $a)" $K/env $X $Y $WD $HT; pid=$(of $a); front "$pid"; speed window "$pid"; shot first-$a; shut; done
 # The Herdr app takes the keys of our layout over when it is opened this way and has none.
 mv $WORK/herdr-app/keys.json $K/keys.old; bun acceptance/src/main.ts start op --app; sleep 5; shut
-slot repos/shop vibest ls; slot . hc ls | head -20
+# What stands here now are the terminals of the sessions; everything else is ended between two measurements.
+echo "SESSIONS=\"$(plain | tr '\n' ' ')\"" >> $K/ids; tail -n 1 $K/ids
 echo "WORLD DONE"

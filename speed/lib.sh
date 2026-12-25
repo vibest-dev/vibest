@@ -3,7 +3,7 @@
 . /tmp/speed/where
 [ -f /tmp/speed/ids ] && . /tmp/speed/ids
 K=/tmp/speed WORK=/tmp/dg/op/work SHOTS=/tmp/speed/shots SOCK=/tmp/desktop.sock
-VIBEST=${VIBEST:-$REPO/packages/desktop/target/bundle/Vibest.app} HERDR=$HOME/Applications/Herdr.app
+VIBEST=${VIBEST:-$REPO/packages/desktop/target/bundle/Vibest.app} OLD=/tmp/speed/old/Vibest.app HERDR=$HOME/Applications/Herdr.app
 X=20 Y=40 WD=1400 HT=840
 mkdir -p $SHOTS $K/lines
 speed() { $K/speed "$@"; }
@@ -14,12 +14,13 @@ awake() { caffeinate -d -i -u -t 5400 > /dev/null 2>&1 & AWAKE=$!; trap 'kill $A
 # two: the screen of two pixels a point. It goes away when the shell call ends that started it.
 two() { local i; for i in 1 2 3; do speed access | grep -q "pixels 2880 x 1800" && { echo "two pixels a point"; return; }
   (nohup $K/hidpi 1440 900 > $K/hidpi.log 2>&1 < /dev/null &); sleep 10; done; echo "NOT two pixels a point"; cat $K/hidpi.log; speed access; }
-of() { case $1 in vibest) pgrep -f "Vibest.app/Contents/MacOS/";; herdr) pgrep -f "Herdr.app/Contents/MacOS/|bin/herdr-app";; esac | head -n 1; }
+# before: Vibest without the change that is measured; build.sh makes it when BEFORE is a commit.
+of() { case $1 in vibest | before) pgrep -f "Vibest.app/Contents/MacOS/";; herdr) pgrep -f "Herdr.app/Contents/MacOS/|bin/herdr-app";; esac | head -n 1; }
 front() { ask "tell application \"System Events\" to set visible of (first process whose unix id is $1) to true" > /dev/null
   ask "tell application \"System Events\" to set frontmost of (first process whose unix id is $1) to true"; sleep 1; }
 shut() { local a p i; for a in vibest herdr; do p=$(of $a); [ -n "$p" ] || continue; front "$p"; key cmd+12
   for i in $(seq 20); do kill -0 "$p" 2> /dev/null || break; sleep 0.25; done; kill "$p" 2> /dev/null; done; sleep 1; }
-app_of() { [ "$1" = herdr ] && echo "$HERDR" || echo "$VIBEST"; }
+app_of() { case $1 in herdr) echo "$HERDR";; before) echo "$OLD";; *) echo "$VIBEST";; esac; }
 # launch <vibest|herdr> [arguments]: opens it at its place and sets pid.
 launch() { local name=$1 e=() l i; shift; while IFS= read -r l; do e+=(--env "$l"); done < $K/env
   open -n -a "$(app_of $name)" "${e[@]}" --stdout $K/$name.log --stderr $K/$name.log --args "$@"
@@ -41,7 +42,7 @@ project() { key "ctrl+$(digit "$(nth "$1")")"; sleep 1.5; }
 plain() { slot . hc ls --json | python3 -I -c 'import json, sys
 all = json.load(sys.stdin)
 for one in all["terminals"] if isinstance(all, dict) else all:
-    if "vibest.session" not in (one.get("labels") or {}): print(one["address"])'; }
+    if one["address"] not in sys.argv[1:]: print(one["address"])' $SESSIONS; }
 clean() { local a; for a in $(plain); do slot . hc kill "$a" > /dev/null 2>&1 & done; wait_all; }
 wait_all() { local j; for j in $(jobs -p); do [ "$j" = "$AWAKE" ] || wait "$j" 2> /dev/null; done; }
 # mine <command…>: a terminal of the project market, as Vibest makes them. It says its address.
@@ -52,11 +53,11 @@ preset() { python3 -I $K/preset.py "$@"; }
 typing() { alone "$1" python3 -I $K/echo.py; sleep 4; }
 # alone <vibest|herdr> <command…>: opens the app with one terminal of this command and nothing else beside the sidebar.
 alone() { local a=$1 run; shift; preset market hidden
-  if [ "$a" = vibest ]; then echo_at=$(mine "$@"); launch vibest; project market; key cmd+18
-  else launch herdr; run=$(python3 -I -c 'import json, sys
+  if [ "$a" != herdr ]; then echo_at=$(mine "$@"); launch $a; project market; key cmd+18
+  else launch herdr; project shop; run=$(python3 -I -c 'import json, sys
 print(json.dumps(sys.argv[1:]))' "$@"); echo_at=$(herdr space.new --name alone --folder $WORK/repos/market --argv "$run" | said terminal); fi; sleep 2; }
 # eight <vibest|herdr>: beside it eight that print, in two columns of four.
-eight() { local a b c d e; if [ "$1" = vibest ]; then
+eight() { local a b c d e; if [ "$1" != herdr ]; then
     for a in cmd+2 cmd+2 cmd+shift+2 cmd+shift+2 up up cmd+shift+2 left cmd+shift+2 cmd+shift+2 up up cmd+shift+2 left; do
       case $a in up) key cmd+opt+126;; left) key cmd+opt+123;; *) key $a; sleep 1.8;; esac; done
     for a in $(plain); do [ "$a" = "$echo_at" ] || slot . hc send "$a" "exec python3 -I $K/printer.py" > /dev/null 2>&1 & done; wait_all
