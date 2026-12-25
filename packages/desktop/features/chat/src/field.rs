@@ -14,6 +14,7 @@ use vibest_ui::parts::{card, pill};
 use vibest_ui::style::{BODY, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
+use crate::request;
 use crate::turns::{Sender, sender};
 
 /// The field with one line. More lines keep its corners.
@@ -151,16 +152,27 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .on_edit(move |app: &mut App| app[&DRAFTS].of(&edits))
         .on_submit(move |app: &mut App, _: &mut Tx| send(app, &submits))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            if event.key != Key::Escape || event.mods != Mods::default() {
+            if event.mods != Mods::default() {
                 return false;
             }
-            let stops = app[&STORE].is_busy(&hears);
-            match stops {
-                true => app[&STORE].stop_turn(&hears),
-                // It closes what is open over the page, else it would take the keyboard from the field.
-                false => choose(&hears, tx),
+            let store = &app[&STORE];
+            match event.key {
+                // The card over the field gives the keyboard back with Escape.
+                Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.requests.is_empty()) => {
+                    tx.focus(request::key(&hears), true);
+                    true
+                }
+                Key::Escape if store.is_busy(&hears) => {
+                    app[&STORE].stop_turn(&hears);
+                    true
+                }
+                Key::Escape => {
+                    // It closes what is open over the page, else it would take the keyboard from the field.
+                    choose(&hears, tx);
+                    false
+                }
+                _ => false,
             }
-            stops
         })
         .build(k);
     let button = match is_empty && store.is_busy(pane) {
