@@ -350,7 +350,7 @@ impl Store {
                 store.refresh_chat(&pane);
             }
         };
-        self.after(tokio::time::sleep(AGAIN), look).detach();
+        self.after(async { tokio::time::sleep(AGAIN).await }, look).detach();
     }
 
     fn read_requests(&mut self, pane: &str) {
