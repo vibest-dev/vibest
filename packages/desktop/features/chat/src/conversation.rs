@@ -229,7 +229,8 @@ impl Page {
     pub fn unread_pictures(&mut self, is_read: impl Fn(&str) -> bool) -> Vec<String> {
         let files = self.rows.iter().flat_map(|row| match &row.line {
             Line::Item(Item::Message(message), _) => message.files.as_slice(),
-            Line::Item(Item::File { file, .. }, _) => std::slice::from_ref(file),
+            Line::Item(Item::Files { files, .. }, _) => files,
+            Line::Item(Item::Step(step), _) if self.open.contains(&row.key) => &step.files,
             _ => &[],
         });
         let new = files.filter(|file| file.is_picture && !self.pictures.contains_key(&file.part));

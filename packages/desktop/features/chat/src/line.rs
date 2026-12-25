@@ -123,10 +123,7 @@ impl Drawing<'_> {
                 let detail = || self.shown(part.as_deref().unwrap_or_default());
                 self.thought(key, is_last, part.is_some(), detail)
             }
-            Item::File { file, .. } => {
-                let file = self.files(std::slice::from_ref(file));
-                col().w_full().py(INLINE_GAP).children(file)
-            }
+            Item::Files { files, .. } => col().w_full().py(INLINE_GAP).children(self.files(files)),
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(1.0).fill(p.border);

@@ -182,7 +182,10 @@ impl Drawing<'_> {
             end: self.end(step),
             opens: true,
         };
-        self.opening(strip, || self.shown(&step.part))
+        self.opening(strip, || {
+            let files = self.files(&step.files).map(|files| self.below(files));
+            col().w_full().child(self.shown(&step.part)).children(files)
+        })
     }
 
     /// What came of a step, at the right end of its line.

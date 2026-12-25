@@ -61,6 +61,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     };
     let items = &turn.items;
     let answer = items.iter().rposition(|item| matches!(item, Item::Text { .. }));
+    let files = items.iter().rposition(|item| matches!(item, Item::Files { .. }));
     let steps = items
         .iter()
         .filter(|item| matches!(item, Item::Step(step) if !step.is_own));
@@ -69,8 +70,8 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         Item::Step(step) => !step.is_own,
         Item::Reasoning { .. } => true,
         Item::Text { .. } => Some(at) != answer,
-        // What the agent shows with its answer stays.
-        Item::File { .. } => answer.is_some_and(|answer| at < answer),
+        // The last picture belongs to the answer: it was made for it, or shows how things are now.
+        Item::Files { .. } => Some(at) != files,
         Item::Message(_) | Item::Note { .. } => false,
     };
     let took = turn.ended_at.map(|ended_at| ended_at - turn.started_at);
@@ -145,12 +146,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
 /// The step when it only looks at something; several of them are one line. One that failed keeps its own.
 fn look(item: &Item) -> Option<&Step> {
     match item {
-        Item::Step(step)
-            if matches!(step.kind, Kind::Read | Kind::Search | Kind::Web)
-                && matches!(step.state, StepState::Done | StepState::Running) =>
-        {
-            Some(step)
-        }
+        Item::Step(step) if step.looks() && matches!(step.state, StepState::Done | StepState::Running) => Some(step),
         _ => None,
     }
 }
@@ -334,7 +330,12 @@ mod tests {
             message(
                 "c",
                 "assistant",
-                json!([file("before.png"), { "type": "text", "text": "Here." }, file("after.png")]),
+                json!([
+                    tool("s2", "read", "before.png", "output-available"), file("before.png"),
+                    tool("s3", "other", "Take a picture", "output-available"), file("early.png"),
+                    tool("s4", "other", "Take a picture", "output-available"), file("late.png"), file("wide.png"),
+                    { "type": "text", "text": "Here." },
+                ]),
             ),
         ];
         let turns = read(
@@ -351,7 +352,18 @@ mod tests {
             (message.text.as_str(), message.files[0].name.as_str()),
             ("", "shot.png")
         );
-        assert_eq!(keys(&turn_rows(asked, |_| false)), ["b", "c/0", "c/1", "c/2", "b/end"]);
+        assert_eq!(
+            keys(&turn_rows(asked, |_| false)),
+            ["b", "b/worked", "c/5", "c/7", "b/end"]
+        );
+        let (Item::Step(look), Item::Files { files, .. }) = (&asked.items[1], &asked.items[5]) else {
+            panic!("{:?}", asked.items)
+        };
+        assert_eq!(
+            (look.files.len(), files.len()),
+            (1, 2),
+            "what it looked at is in the step"
+        );
     }
 
     #[test]

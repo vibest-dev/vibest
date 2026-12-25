@@ -58,10 +58,10 @@ pub enum Item {
         part: Option<String>,
     },
     Step(Step),
-    /// A picture or another file that the agent shows.
-    File {
+    /// Pictures and other files that a step brought.
+    Files {
         id: String,
-        file: File,
+        files: Vec<File>,
     },
     /// Something that happened to the conversation, such as a compaction.
     Note {
@@ -120,6 +120,8 @@ pub struct Step {
     pub exit_code: Option<i64>,
     /// The lines an edit added and took away.
     pub lines: (u64, u64),
+    /// What it looked at, where that is a picture.
+    pub files: Vec<File>,
     /// The agent it started: its machine and its session.
     pub agent: Option<(String, String)>,
 }
@@ -140,7 +142,7 @@ impl Item {
             | Item::Text { id, .. }
             | Item::Reasoning { id, .. }
             | Item::Step(Step { id, .. })
-            | Item::File { id, .. }
+            | Item::Files { id, .. }
             | Item::Note { id, .. } => id,
         }
     }
@@ -263,6 +265,14 @@ fn texts(parts: &[Part]) -> String {
     texts.collect::<Vec<_>>().join("\n\n")
 }
 
+impl Step {
+    /// Whether it only looks at something.
+    pub fn looks(&self) -> bool {
+        use SessionStepKind::{Read, Search, Web};
+        matches!(self.kind, Read | Search | Web)
+    }
+}
+
 impl File {
     fn new(part: &str, media_type: &str, name: Option<&str>) -> Self {
         let is_picture = media_type.starts_with("image/");
@@ -336,6 +346,7 @@ macro_rules! step {
             ended_at: facts.ended_at,
             exit_code: facts.exit_code,
             lines: (0, 0),
+            files: vec![],
             agent: None,
         })
     }};
@@ -369,10 +380,14 @@ fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
         ),
         Part::DynamicTool3(step) => step!(step, is_own, StepState::Done),
         Part::DynamicTool4(step) => step!(step, is_own, StepState::Failed),
-        Part::File(_) => match file(part) {
-            Some(file) => Item::File { id, file },
-            None => return,
-        },
+        Part::File(_) => {
+            let files = file(part).into_iter().collect::<Vec<_>>();
+            match turn.items.last_mut() {
+                Some(Item::Step(step)) if step.looks() => return step.files.extend(files),
+                Some(Item::Files { files: last, .. }) => return last.extend(files),
+                _ => Item::Files { id, files },
+            }
+        }
         Part::DataVibestEdit(edit) => {
             let data = &edit.data;
             if let Some(step) = step_of(turn, data.tool_call_id.as_deref()) {
