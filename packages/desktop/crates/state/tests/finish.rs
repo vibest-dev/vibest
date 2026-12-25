@@ -1,0 +1,235 @@
+//! What is next for changes and for a pull request, from what git and GitHub say.
+
+use serde_json::{Value, json};
+use vibest_state::finish::{
+    BranchPull, Changed, ChangesNext, LOOKS, PullNext, branch_pull, changes_next, gh_refused, pull_next,
+};
+use vibest_state::pulls::{CheckState, PullCheck, PullDetail, PullState};
+
+const ON_A_BRANCH: Changed = Changed {
+    folder: "/work/shop",
+    branch: Some("cart"),
+    tip: "aaa",
+    base: Some("origin/main"),
+    has_changes: true,
+    has_commits: true,
+    is_unpushed: true,
+    can_open: true,
+    pull: None,
+};
+
+fn pull_of_the_branch(state: PullState, tip: &str) -> BranchPull {
+    BranchPull {
+        number: 12,
+        url: "https://github.com/shop/web/pull/12".into(),
+        state,
+        tip: tip.into(),
+    }
+}
+
+/// The button, and what the agent of the changes is told.
+fn asked(changed: &Changed) -> Option<(&'static str, String)> {
+    match changes_next(changed)? {
+        ChangesNext::Ask(errand) => Some((errand.label, errand.words)),
+        ChangesNext::Show(pull) => Some(("Show", pull.url)),
+    }
+}
+
+#[test]
+fn changes_lead_to_a_pull_request() {
+    let words = |changed: &Changed| asked(changed).unwrap_or_default().1;
+    assert_eq!(words(&ON_A_BRANCH), "Commit, push and open a pull request.");
+    let committed = Changed {
+        has_changes: false,
+        ..ON_A_BRANCH
+    };
+    assert_eq!(words(&committed), "Push and open a pull request.");
+
+    let open = pull_of_the_branch(PullState::Draft, "aaa");
+    let in_pull = |changed| Changed {
+        pull: Some(&open),
+        ..changed
+    };
+    assert_eq!(words(&in_pull(ON_A_BRANCH)), "Commit and push.");
+    assert_eq!(words(&in_pull(committed)), "Push.");
+    let pushed = Changed {
+        is_unpushed: false,
+        ..committed
+    };
+    assert_eq!(asked(&in_pull(pushed)), Some(("Show", open.url.clone())));
+
+    let merged = pull_of_the_branch(PullState::Merged, "aaa");
+    let after = |tip| Changed {
+        pull: Some(&merged),
+        tip,
+        ..pushed
+    };
+    assert_eq!(asked(&after("aaa")), None);
+    assert_eq!(words(&after("bbb")), "Push and open a pull request.");
+}
+
+#[test]
+fn a_pull_request_gets_a_branch_of_its_own() {
+    for branch in [Some("main"), None] {
+        let changed = Changed { branch, ..ON_A_BRANCH };
+        let label = "Commit, push and open a pull request";
+        let words = "Commit on a new branch, push it and open a pull request.";
+        assert_eq!(asked(&changed), Some((label, words.into())));
+        // Elsewhere than on GitHub the client opens none.
+        let elsewhere = Changed {
+            can_open: false,
+            ..changed
+        };
+        assert_eq!(asked(&elsewhere), Some(("Commit and push", "Commit and push.".into())));
+    }
+}
+
+#[test]
+fn a_new_agent_is_told_where_the_changes_are() {
+    let Some(ChangesNext::Ask(errand)) = changes_next(&ON_A_BRANCH) else {
+        panic!("nothing is asked");
+    };
+    let task = "Commit, push and open a pull request.\nThe changes are in /work/shop, on the branch cart.\n";
+    assert_eq!((errand.task.as_str(), errand.name.as_str()), (task, "cart"));
+}
+
+#[test]
+fn a_branch_has_its_newest_pull_request_or_none() {
+    let reply = |nodes: Value| json!({ "data": { "r0": { "pullRequests": { "nodes": nodes } } } }).to_string();
+    let open = json!([{ "number": 12, "url": "https://github.com/shop/web/pull/12", "state": "OPEN", "isDraft": true,
+        "headRefOid": "aaa" }]);
+    let pull = pull_of_the_branch(PullState::Draft, "aaa");
+    assert_eq!(branch_pull(&reply(open)), Ok(Some(pull)));
+    assert_eq!(branch_pull(&reply(json!([]))), Ok(None));
+}
+
+fn detail(state: PullState, checks: &[(&str, CheckState)]) -> PullDetail {
+    let checks: Vec<_> = checks
+        .iter()
+        .map(|(name, state)| PullCheck {
+            name: (*name).into(),
+            state: *state,
+        })
+        .collect();
+    PullDetail {
+        number: 12,
+        title: "Add a cart".into(),
+        url: "https://github.com/shop/web/pull/12".into(),
+        state,
+        head: "cart".into(),
+        base: "main".into(),
+        check_count: checks.len(),
+        checks,
+        body: String::new(),
+        author: None,
+        additions: 0,
+        deletions: 0,
+        files: vec![],
+        file_count: 0,
+        commits: vec![],
+        commit_count: 0,
+        passed: 0,
+        reviews: vec![],
+        review_count: 0,
+    }
+}
+
+/// The reply about a pull request that can be merged in every way, but for this.
+fn reply(but: &Value) -> String {
+    let mut repository = json!({
+        "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true, "rebaseMergeAllowed": true,
+        "pullRequest": { "id": "PR_1", "headRefOid": "aaa", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
+            "reviewDecision": null },
+    });
+    for (name, value) in but.as_object().into_iter().flatten() {
+        let is_of_pull = repository.get(name).is_none();
+        let of = if is_of_pull {
+            &mut repository["pullRequest"]
+        } else {
+            &mut repository
+        };
+        of[name] = value.clone();
+    }
+    json!({ "data": { "r0": repository } }).to_string()
+}
+
+fn next(but: &Value, pull: &PullDetail) -> PullNext {
+    match pull_next(&reply(but), pull) {
+        Ok(Some(next)) => next,
+        other => panic!("nothing is next: {other:?}"),
+    }
+}
+
+#[test]
+fn a_pull_request_that_can_be_merged_is_merged_as_the_repository_allows() {
+    let green = detail(PullState::Open, &[("test", CheckState::Pass)]);
+    let merge = |but: Value| match next(&but, &green) {
+        PullNext::Do(act) => (act.mutation, act.question.unwrap_or_default().1),
+        other => panic!("not merged: {other:?}"),
+    };
+    assert_eq!(
+        merge(json!({})),
+        (
+            "mutation { mergePullRequest(input: {pullRequestId: \"PR_1\", mergeMethod: SQUASH, expectedHeadOid: \
+             \"aaa\"}) { clientMutationId } }"
+                .into(),
+            "Add a cart goes into main as one commit.".into()
+        )
+    );
+    let no_squash = json!({ "squashMergeAllowed": false });
+    assert!(merge(no_squash).0.contains("mergeMethod: MERGE"));
+    let only_rebase = json!({ "squashMergeAllowed": false, "mergeCommitAllowed": false });
+    assert!(merge(only_rebase).0.contains("mergeMethod: REBASE"));
+    let reader = json!({ "viewerPermission": "READ" });
+    assert_eq!(next(&reader, &green), PullNext::Wait("Can be merged"));
+}
+
+#[test]
+fn a_pull_request_says_what_is_between_it_and_its_merge() {
+    let red = [
+        ("test", CheckState::Fail),
+        ("lint", CheckState::Fail),
+        ("docs", CheckState::Pass),
+    ];
+    let words = |but: Value| match next(&but, &detail(PullState::Open, &red)) {
+        PullNext::Ask(errand) => (errand.label, errand.words),
+        other => panic!("no agent is asked: {other:?}"),
+    };
+    let checks = "Fix the failing checks (test, lint) of https://github.com/shop/web/pull/12";
+    assert_eq!(words(json!({})), ("Fix the failing checks", checks.into()));
+    let conflicts = "Resolve the conflicts with main of https://github.com/shop/web/pull/12";
+    let conflicting = json!({ "mergeable": "CONFLICTING", "mergeStateStatus": "DIRTY" });
+    assert_eq!(words(conflicting), ("Resolve the conflicts", conflicts.into()));
+
+    let running = detail(PullState::Open, &[("test", CheckState::Pending)]);
+    assert_eq!(next(&json!({}), &running), PullNext::Wait("Checks running"));
+    let open = detail(PullState::Open, &[]);
+    let waits = |status: &str, review: Option<&str>| {
+        next(&json!({ "mergeStateStatus": status, "reviewDecision": review }), &open)
+    };
+    assert_eq!(
+        waits("BLOCKED", Some("REVIEW_REQUIRED")),
+        PullNext::Wait("Not reviewed")
+    );
+    assert_eq!(
+        waits("BLOCKED", Some("CHANGES_REQUESTED")),
+        PullNext::Wait("Changes requested")
+    );
+    assert_eq!(waits("UNKNOWN", None), PullNext::Wait(LOOKS));
+}
+
+#[test]
+fn a_draft_becomes_ready_and_a_merged_one_has_nothing_next() {
+    let PullNext::Do(ready) = next(&json!({}), &detail(PullState::Draft, &[])) else {
+        panic!("a draft is not made ready");
+    };
+    assert_eq!((ready.label, ready.question), ("Ready for review", None));
+    assert_eq!(pull_next(&reply(&json!({})), &detail(PullState::Merged, &[])), Ok(None));
+}
+
+#[test]
+fn a_refusal_is_told_in_the_words_of_github() {
+    let why = "gh: Pull request is not mergeable\n";
+    assert_eq!(gh_refused(1, why, None), "Pull request is not mergeable");
+    assert!(gh_refused(4, "gh: To get started, run: gh auth login", None).starts_with("Run gh auth login"));
+}

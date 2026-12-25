@@ -12,14 +12,19 @@ use std::time::{Duration, Instant};
 
 use vibest_api::Target as At;
 use vibest_state::changes::{
-    BranchOption, ChangedFile, FileStatus, Selection, Target, files_to_commit, kept_selection, repository_options,
-    worktree_of,
+    BranchOption, ChangedFile, FileStatus, GroupKind, Selection, Target, files_to_commit, kept_selection,
+    repository_options, worktree_of,
 };
+use vibest_state::finish::{BranchPull, Changed, ChangesNext, base_name, changes_next};
+use vibest_state::model::Session;
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::pulls::{GitHubFolder, github_name};
 use vibest_state::worktrees::OwnerSession;
 
 use crate::changes::{Read, read};
 use crate::exec::{Command, Exec};
+use crate::github::GitHub;
+use crate::pulls_page::Asked;
 use crate::store::Store;
 use crate::watch_files::{Watch, due};
 use crate::work::Job;
@@ -77,6 +82,11 @@ pub struct ChangesPage {
     committing: Option<Job<Result<String, String>>>,
     refused: Option<String>,
     comments: Comments,
+    /// The newest pull request of the branch with this `Read::key`.
+    pull: (String, Asked<Option<BranchPull>>),
+    finding: Option<Job<Result<Option<BranchPull>, String>>>,
+    /// How many errands of agents were over at the last look.
+    errands_over: usize,
 }
 
 fn wanted(store: &Store) -> Option<Option<Target>> {
@@ -97,6 +107,8 @@ impl ChangesPage {
             || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.committing.as_ref().is_some_and(Job::is_ready)
             || self.comments.sending.as_ref().is_some_and(Job::is_ready)
+            || self.finding.as_ref().is_some_and(Job::is_ready)
+            || self.errands_over != store.errands_over()
             || self.asked != wanted(store)
     }
 
@@ -107,6 +119,17 @@ impl ChangesPage {
         if self.asked != wanted {
             self.asked.clone_from(&wanted);
             self.locate(store, wanted);
+        }
+        if let Some(pull) = self.finding.as_mut().and_then(Job::take) {
+            self.finding = None;
+            self.pull.1.answered(pull);
+        }
+        if self.errands_over != store.errands_over() {
+            self.errands_over = store.errands_over();
+            self.pull.1.at = None;
+            if self.following.is_some() {
+                self.refresh(store);
+            }
         }
         match self.following.take() {
             Some(Following::Reading(mut job)) => match job.take() {
@@ -211,6 +234,7 @@ impl ChangesPage {
 
     /// Reads the changes now, and from then on whenever there may be others.
     pub fn refresh(&mut self, store: &Store) {
+        self.pull.1.at = None;
         self.follow(store, None);
     }
 
@@ -249,6 +273,7 @@ impl ChangesPage {
             Ok((read, patches)) => {
                 self.problem = None;
                 self.show(store, read, patches);
+                self.find_pull(store);
             }
             Err(problem) => self.problem = Some(problem),
         }
@@ -285,6 +310,82 @@ impl ChangesPage {
             Some(None) => self.load(store),
             None => self.leave_patch(),
         }
+    }
+
+    /// Where the pull request of the branch on screen would be, and the name of the branch; None for one that has none,
+    /// such as the main branch.
+    fn pull_place(&self, store: &Store) -> Option<(GitHub, String, String)> {
+        let (target, read) = (self.target.as_ref()?, self.read.as_ref()?);
+        let (list, tree) = read.worktree()?;
+        let name = github_name(store.remote_of(&target.place, &list.path)?)?.to_string();
+        let branch = tree.branch.clone()?;
+        if read.base.as_deref().map(base_name) == Some(branch.as_str()) {
+            return None;
+        }
+        let github = GitHub {
+            on: read.on.clone(),
+            root: list.path.clone(),
+            repositories: vec![GitHubFolder {
+                path: list.path.clone(),
+                name: name.clone(),
+            }],
+            owners: vec![],
+        };
+        Some((github, name, branch))
+    }
+
+    /// Asks GitHub once a minute about the branch on screen, and at once about another one.
+    fn find_pull(&mut self, store: &Store) {
+        let Some(key) = self.read.as_ref().map(Read::key) else {
+            return;
+        };
+        if self.pull.0 != key {
+            self.pull = (key, Asked::default());
+            self.finding = None;
+        }
+        let Some((github, name, branch)) = self.pull_place(store) else {
+            return;
+        };
+        if self.finding.is_none() && self.pull.1.rest().is_zero() {
+            let exec = store.exec().clone();
+            let find = async move { github.branch_pull(&exec, &name, &branch).await };
+            self.finding = Some(store.work().start(find));
+        }
+    }
+
+    /// What is next for the changes on screen: none in a repository without a remote, and until GitHub said whether the
+    /// branch has a pull request.
+    pub fn next(&self, store: &Store) -> Option<ChangesNext> {
+        let (target, read) = (self.target.as_ref()?, self.read.as_ref()?);
+        let (list, tree) = read.worktree()?;
+        let remote = store.remote_of(&target.place, &list.path)?;
+        let pull = &self.pull.1;
+        let (pull, can_open) = match self.pull_place(store) {
+            None => (None, github_name(remote).is_some()),
+            Some(_) if pull.value.is_none() && pull.notice.is_empty() => return None,
+            Some(_) => (pull.value.as_ref().and_then(Option::as_ref), pull.notice.is_empty()),
+        };
+        let has = |is: fn(GroupKind) -> bool| read.groups.iter().any(|group| is(group.kind));
+        changes_next(&Changed {
+            folder: &tree.path,
+            branch: tree.branch.as_deref(),
+            tip: &tree.head,
+            base: read.base.as_deref(),
+            has_changes: has(|kind| kind != GroupKind::Commits),
+            has_commits: has(|kind| kind == GroupKind::Commits),
+            is_unpushed: read.is_unpushed,
+            can_open,
+            pull,
+        })
+    }
+
+    /// The session that works in the open worktree.
+    pub fn worker<'a>(&self, store: &'a Store) -> Option<&'a Session> {
+        let (target, read) = (self.target.as_ref()?, self.read.as_ref()?);
+        let (_, tree) = read.worktree()?;
+        let trees = read.lists.iter().flat_map(|list| &list.worktrees);
+        let folders: Vec<&str> = trees.map(|tree| tree.path.as_str()).collect();
+        store.worker(&target.place.environment_id, &folders, &tree.path)
     }
 
     fn leave_patch(&mut self) {
