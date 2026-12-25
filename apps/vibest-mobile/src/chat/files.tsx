@@ -49,7 +49,7 @@ function Picture({ file }: { file: Attached }) {
   return (
     <>
       <Pressable
-        accessibilityLabel={`Picture ${file.name}`}
+        accessibilityLabel={`Image ${file.name}`}
         accessibilityRole="imagebutton"
         disabled={url === null}
         onPress={() => setOpen(true)}

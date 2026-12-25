@@ -31,14 +31,12 @@ appId: dev.vibest.mobile
     element: Leave the demo
 - tapOn: Leave the demo
 - extendedWaitUntil:
-    visible: Try the demo
+    visible: Show the demo
     timeout: 60000
-- tapOn: Try the demo
+- tapOn: Show the demo
 - extendedWaitUntil:
-    visible: "MacBook Pro.*"
+    visible: Leave the demo
     timeout: 60000
-- waitForAnimationToEnd
-- takeScreenshot: away-home-none
 - runFlow:
     file: common/open.yaml
     env:
