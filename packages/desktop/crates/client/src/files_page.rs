@@ -55,6 +55,7 @@ pub struct FilesPage {
     listed: Option<Listed>,
     words: String,
     pub search: Option<Search>,
+    pub editors: crate::editors::Editors,
 }
 
 /// Whether the panel shows this page, or a file of it.
@@ -95,6 +96,7 @@ impl FilesPage {
     pub fn has_news(&self, store: &Store) -> bool {
         self.folder.as_ref().is_some_and(Folder::has_news)
             || self.search.as_ref().is_some_and(Search::has_news)
+            || self.editors.has_news()
             || self.preview.has_news()
             || self.listed.as_ref().is_some_and(|listed| listed.reading.is_ready())
             || self.asked != wanted(store)
@@ -107,6 +109,9 @@ impl FilesPage {
             self.asked.clone_from(&wanted);
             self.locate(store, wanted);
             if changed {
+                if self.asked.as_ref().is_some_and(|asked| asked.root.on.is_none()) {
+                    self.editors.discover(store);
+                }
                 self.search_again(store);
             }
         }
@@ -116,6 +121,7 @@ impl FilesPage {
         if self.folder.as_mut().is_some_and(Folder::poll) {
             self.preview.refresh(store);
         }
+        self.editors.poll();
         self.preview.poll();
         if let Some(listed) = &mut self.listed
             && let Some(entries) = listed.reading.take()

@@ -19,6 +19,7 @@ pub mod comments;
 pub mod confirm_text;
 pub mod content_search;
 mod cron_text;
+pub mod editors;
 pub mod file_links;
 pub mod file_meta;
 pub mod find;

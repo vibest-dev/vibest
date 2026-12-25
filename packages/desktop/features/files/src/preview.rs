@@ -6,7 +6,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::{Cx, El, Image, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text};
-use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, toggle_fold};
+use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, toggle_fold};
 use rune_kit::{Kit, Markdown};
 use vibest_client::files_page::{FilesPage, on_screen};
 use vibest_client::preview::Content;
@@ -102,6 +102,30 @@ impl Shown {
 /// Whether the panel shows a file as code, in which words can be found.
 pub fn shows_code(app: &App) -> bool {
     on_screen(&app[&STORE], PanelTab::Files) && is_code(app)
+}
+
+/// Prefer the selected or matching line while it is in view, otherwise the first visible one.
+pub fn editor_line(app: &App, cx: &Cx<App>) -> Option<usize> {
+    if !is_code(app) {
+        return None;
+    }
+    let shown = &app[&PAGE].preview;
+    let top = shown.layout.read_anchor()?.line;
+    let height = cx.layout_size(ROOM)?[1];
+    let bottom = shown
+        .layout
+        .read_anchor_at(shown.layout.scroll_offset()[1] + height)?
+        .line;
+    let code = &shown.code;
+    let line = |byte| byte_to_line_col(&code.text, byte).0;
+    let caret = (code.focus != code.text.len()).then(|| line(code.focus));
+    let found = shown.find.found().get(shown.find.at()).map(|hit| line(hit.start));
+    let marked = shown.marked.as_ref().map(|lines| lines.start().saturating_sub(1));
+    let visible = [caret, found, marked]
+        .into_iter()
+        .flatten()
+        .find(|row| (top..=bottom).contains(row));
+    Some(visible.unwrap_or(top) + 1)
 }
 
 /// Whether the file is shown as code.
