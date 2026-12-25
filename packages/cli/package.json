@@ -1,6 +1,6 @@
 {
   "name": "@vibest/cli",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "vibest: vibestd and the vibest CLI. Root sessions directing sessions in herdr panes.",
   "license": "Apache-2.0",
   "repository": {
