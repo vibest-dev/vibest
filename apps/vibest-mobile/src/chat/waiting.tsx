@@ -1,4 +1,4 @@
-import { shownActor } from "@vibest/app-api/turns"
+import { waitsFor } from "@vibest/app-api/transcript"
 import type { Transcript } from "@vibest/schema/transcript"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
@@ -9,15 +9,6 @@ import { Button, Txt } from "../ui.tsx"
 import { Surface } from "./surface.tsx"
 
 const FEW = 2
-
-const stateOf = ({ sender, failed }: Transcript.InboxMessage) => {
-  if (failed !== undefined) return `Not delivered: ${failed}`
-  const from = shownActor(sender)
-
-  if (from.type === "person") return "Waiting"
-
-  return `${from.type === "session" ? from.title : from.name} · Waiting`
-}
 
 export interface WaitingActions {
   readonly onEdit: (messageId: number) => void
@@ -47,7 +38,7 @@ function WaitingMessage({ message, onEdit, onNow, onReuse }: WaitingActions & { 
             kind="footnote"
             style={styles.words}
           >
-            {stateOf(message)}
+            {waitsFor(message)}
           </Txt>
         </View>
       </View>
