@@ -218,6 +218,34 @@ describe.concurrent("agy person turn", () => {
   )
 
   test(
+    "agy's terminal goes on saying working while a command runs in its background: a message waits for the end of the turn, not of the command",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const { id, sessions } = yield* runWorking(yield* makeRepository, "agy")
+      yield* herdr.updateAgent(id, (a) => ({ ...a, status: "working", registerPrompt: false }))
+      const who = { id, harness: AGY.id }
+      const starts = integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+      const ends = integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+
+      const typed = (text: string) =>
+        Effect.map(herdr.callsTo("send"), (calls) => calls.some((c) => c.text?.includes(text) === true))
+
+      yield* starts
+      yield* sessions.send(id, "sent during the turn")
+
+      for (let i = 0; i < 20; i++) yield* untilVirtual(Effect.succeed(0), () => true)
+      assert.isFalse(yield* typed("sent during the turn"))
+      yield* ends
+      yield* untilVirtual(typed("sent during the turn"), (sent) => sent)
+      yield* starts
+      yield* ends
+      yield* sessions.send(id, "sent beside the command")
+      yield* untilVirtual(typed("sent beside the command"), (sent) => sent)
+    }),
+  )
+
+  test(
     "agy goes on after the Esc: its screen shows no stop, so vibest interrupt leaves the execution open",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime

@@ -213,4 +213,4 @@ case ":$PATH:" in
     fi
     ;;
 esac
-if [ -z "$previous$linked" ]; then echo "Run vibest in a Git repository to start."; fi
+if [ -z "$previous$linked" ]; then echo "Run vibest in the folder you want to work in."; fi

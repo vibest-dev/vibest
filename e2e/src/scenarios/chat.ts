@@ -455,15 +455,12 @@ const claudeControls: Check = {
     }),
 }
 
-const afterNew = async (
-  { hc, terminal, model }: StatusCore,
-  { chat, record, works }: ReturnType<typeof controlled>,
-) => {
+const startScreen = async ({ hc, terminal }: StatusCore, left: RegExp) => {
   await hc("send", terminal(), "/new")
   await until(
     "the start screen after /new",
     async () => {
-      if (!/Go on|on the new model/.test(await hc("read", terminal()))) return true
+      if (!left.test(await hc("read", terminal()))) return true
       await hc("keys", terminal(), "enter")
       await Bun.sleep(1_000)
 
@@ -472,6 +469,11 @@ const afterNew = async (
     30_000,
   )
   await Bun.sleep(1_000)
+}
+
+const afterNew = async (core: StatusCore, { chat, record, works }: ReturnType<typeof controlled>) => {
+  const { model } = core
+  await startScreen(core, /Go on|on the new model/)
   const back = await record("after /new", chat.outcome({ type: "model", provider: "fake", model: "m" }))
   await chat.until("the model of the new conversation", (known) => known.model?.model === "m")
   const asked = await works("A fresh start.")
@@ -481,6 +483,38 @@ const afterNew = async (
   expect(
     asked.model === "m" && request.includes("A fresh start.") && !request.includes("Go on."),
     `the turn after /new: ${request.slice(0, 2_000)}`,
+  )
+}
+
+const whileAnotherAnswers = async (
+  w: World,
+  agent: string,
+  core: StatusCore,
+  { at, chat, record, works }: ReturnType<typeof controlled>,
+) => {
+  const { model } = core
+  const answering = await works("Keep at it.")
+  await startScreen(core, /Keep at it/)
+  const chosen = await record("while another answers", chat.outcome({ type: "model", provider: "fake", model: "m2" }))
+  await chat.until("the model of the conversation on the screen", (known) => known.model?.model === "m2")
+  await w.ok(["send", agent, "--", "Somewhere else."], at)
+  await model.next("kept at it")
+  await until("the message in the new conversation", () => model.requests.at(-1)!.includes("Somewhere else."), 60_000)
+  const request = model.requests.at(-1)!
+  await model.next("somewhere else")
+
+  const ended = row<{ outcome: string }>(
+    w,
+    "SELECT outcome FROM execution WHERE session_id = ? AND reply = ?",
+    agent,
+    "kept at it",
+  )
+
+  expect(answering.model === "m" && chosen?.status === "done", `the choice: ${JSON.stringify(chosen)}`)
+  expect(ended?.outcome === "completed", `the turn that was left: ${JSON.stringify(ended)}`)
+  expect(
+    requestOf(request).model === "m2" && !request.includes("Keep at it."),
+    `the turn in the conversation opened meanwhile: ${request.slice(0, 2_000)}`,
   )
 }
 
@@ -542,7 +576,10 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
       )
       expect(ran?.status === "done", `the command after the turn: ${JSON.stringify(ran)}`)
 
-      if (harness === "opencode") await afterNew(core, control)
+      if (harness === "opencode") {
+        await afterNew(core, control)
+        await whileAnotherAnswers(w, agent, core, control)
+      }
     }),
 })
 
@@ -562,7 +599,7 @@ const checks: ReadonlyArray<Check> = [
   ),
   otherControls(
     "opencode",
-    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn; after /new in its terminal a new model and the next message go to a new conversation",
+    "a real OpenCode (fake model) reports its model, its efforts and its commands; what OpenCode does not take fails with the reason; a model and an effort given through the api are what it goes on with, and compacting asked for while it works waits for the end of the turn; after /new in its terminal a new model and the next message go to a new conversation, also while the one that was left still answers",
     "the plan",
   ),
 ]

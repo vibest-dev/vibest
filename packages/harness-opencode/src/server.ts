@@ -200,13 +200,26 @@ const integration = (ctx: Context, sessionId: string) =>
           return true
         })
 
+      const onScreen = Effect.gen(function* () {
+        const session = yield* Ref.get(current)
+
+        return (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+      })
+
+      const conversationAt = (open: string) =>
+        Effect.gen(function* () {
+          const session = yield* Ref.get(current)
+
+          return session === undefined || open === session || (yield* topLevel(open)) ? open : session
+        })
+
       const openShown = (shown: Shown) =>
         Effect.gen(function* () {
           const open = yield* Effect.tryPromise(() => sessionShown(ctx, shown))
 
           if (shown.session === undefined) yield* Ref.set(screen, { session: open })
 
-          return (yield* follow(open)) ? open : ((yield* Ref.get(current)) ?? open)
+          return yield* conversationAt(open)
         })
 
       const hand = (session: string, taken: Taken, delivery: "queue" | "steer") => {
@@ -229,7 +242,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
           const session = yield* Ref.get(current)
-          const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+          const shown = yield* onScreen
 
           if (shown === undefined || (yield* Ref.get(initial)) !== undefined) return
           const turn = yield* Ref.get(busy)
@@ -243,6 +256,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (turn && session !== undefined) return yield* hand(session, taken, "steer")
           yield* Ref.set(busy, true)
           yield* openShown(shown).pipe(
+            Effect.tap(follow),
             Effect.flatMap((open) => hand(open, taken, "queue")),
             Effect.tapError(() => Ref.set(busy, false)),
           )
@@ -335,12 +349,17 @@ const integration = (ctx: Context, sessionId: string) =>
           )
         }).pipe(Effect.ignore)
 
-      const reportChat = (known?: ReadonlyArray<Message>) =>
-        Effect.gen(function* () {
-          const session = yield* Ref.get(current)
+      const addressed = Effect.gen(function* () {
+        const open = (yield* Ref.get(screen))?.session
 
-          if (session !== undefined) yield* send(yield* Effect.tryPromise(() => factsOf(ctx, session, known)))
-        }).pipe(Effect.ignore, reporting.withPermit)
+        return open === undefined ? yield* Ref.get(current) : yield* conversationAt(open)
+      })
+
+      const reportChat = Effect.gen(function* () {
+        const session = yield* addressed
+
+        if (session !== undefined) yield* send(yield* Effect.tryPromise(() => factsOf(ctx, session)))
+      }).pipe(Effect.ignore, reporting.withPermit)
 
       const compacting = yield* Ref.make<ReadonlyArray<string>>([])
 
@@ -349,21 +368,24 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.forEach(asked, (controlId) => send({ outcome: { controlId, status, text } }), { discard: true }),
         )
 
-      const conversation = Effect.gen(function* () {
-        const session = yield* Ref.get(current)
+      const conversationFor = (control: Chat.Control) =>
+        Effect.gen(function* () {
+          const shown = yield* onScreen
 
-        if (session !== undefined && (yield* Ref.get(busy))) return session
-        const shown = (yield* Ref.get(screen)) ?? (session === undefined ? undefined : { session })
+          if (shown === undefined) return
+          const open = yield* openShown(shown)
 
-        return shown && (yield* openShown(shown))
-      }).pipe(
-        Effect.orElseSucceed(() => undefined),
-        taking.withPermit,
-      )
+          if (control.type === "command" || !(yield* Ref.get(busy))) yield* follow(open)
+
+          return open
+        }).pipe(
+          Effect.orElseSucceed(() => undefined),
+          taking.withPermit,
+        )
 
       const ordered = ({ controlId, control }: Chat.Order) =>
         Effect.gen(function* () {
-          const session = yield* conversation
+          const session = yield* conversationFor(control)
 
           if (session === undefined) return
 
@@ -375,14 +397,14 @@ const integration = (ctx: Context, sessionId: string) =>
 
           if (failed === null && compacts(control)) return
           yield* Ref.update(compacting, (asked) => asked.filter((each) => each !== controlId))
-          yield* reportChat()
+          yield* reportChat
           yield* send({ outcome: { controlId, status: failed === null ? "done" : "failed", text: failed } })
         })
 
       const compacted = ({ data: { sessionID, reason, error } }: CompactionEvent) =>
         Effect.gen(function* () {
           if (sessionID !== (yield* Ref.get(current))) return
-          yield* reportChat()
+          yield* reportChat
 
           if (reason === "manual")
             yield* compactionsEnded(error === undefined ? "done" : "failed", error?.message ?? null)
@@ -416,7 +438,7 @@ const integration = (ctx: Context, sessionId: string) =>
           )
           yield* Ref.set(busy, false)
           yield* takeNext
-          yield* reportChat(messages)
+          yield* reportChat
         })
 
       const guarded = (event: ToolEvent) =>
@@ -477,9 +499,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (isCompaction(event)) return compacted(event)
 
           if (isModel(event))
-            return Effect.flatMap(Ref.get(current), (session) =>
-              event.data.sessionID === session ? reportChat() : Effect.void,
-            )
+            return Effect.flatMap(addressed, (session) => (event.data.sessionID === session ? reportChat : Effect.void))
 
           return ended(event).pipe(Effect.ignore)
         }),
@@ -489,7 +509,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
       const subscription = withVibest(yield* claim, (client) =>
         client["server.inbox"]["inbox.subscribe"]().pipe(
-          Effect.tap(() => reportChat()),
+          Effect.tap(() => reportChat),
           Effect.flatMap((stream) =>
             Stream.runForEach(stream, (signal) => {
               switch (signal.type) {

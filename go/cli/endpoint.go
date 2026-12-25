@@ -96,15 +96,6 @@ func (m *Matches) Int(id string) (int64, bool) {
 	return number, err == nil
 }
 
-func findEndpoint(path []string) *Endpoint {
-	for i := range Endpoints {
-		if strings.Join(Endpoints[i].Command, " ") == strings.Join(path, " ") {
-			return &Endpoints[i]
-		}
-	}
-	return nil
-}
-
 func endpointArg(param Param) *Arg {
 	arg := &Arg{ID: param.Field, Help: param.Help, Required: param.Required}
 	if param.Index >= 0 {
@@ -251,7 +242,7 @@ func fileValue(param Param, raw string) (any, bool) {
 			exitText(guidance("InvalidInput", "cannot read the "+param.Name+" file "+raw+": "+sock.OSErrorText(err), "Give a file that exists, or - to read it from stdin; nothing was sent.", "caller"))
 			return nil, false
 		}
-		text = lossyString(data)
+		text = sock.LossyUTF8(data)
 	}
 	content, err := readTextInput(text, param.Name)
 	if err != nil {

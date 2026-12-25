@@ -12,7 +12,7 @@ mod panel;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
-use vibest_client::store::STORE;
+use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelState;
@@ -27,13 +27,15 @@ const HEADING_HEIGHT: f32 = 28.0;
 const TAG_HEIGHT: f32 = 20.0;
 const TAG_INSET_X: f32 = 6.0;
 
-/// What the panel opens of an agent, which another feature draws.
+/// What the panel opens of an agent, which other features draw.
 #[derive(Clone, Copy)]
 pub struct Agents {
     /// Looks into an agent that another session started, over the conversation.
     pub look: fn(&mut App, &Session),
     /// Opens the menu of an agent where the pointer is in the window.
     pub menu: fn(&mut App, &Session, f32, f32),
+    /// Goes to what an agent asks in Attention.
+    pub show_ask: fn(&mut App, AskKey),
 }
 
 static AGENTS: Slot<Option<Agents>> = Slot::new();
@@ -78,6 +80,12 @@ fn open_session(app: &mut App, session: &Session) {
 fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
     if let Some(agents) = app[&AGENTS] {
         (agents.menu)(app, session, x, y);
+    }
+}
+
+fn show_ask(app: &mut App, ask: AskKey) {
+    if let Some(agents) = app[&AGENTS] {
+        (agents.show_ask)(app, ask);
     }
 }
 
