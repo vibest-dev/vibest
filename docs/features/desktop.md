@@ -129,8 +129,9 @@ there, the page of a new one opens with it. A repository without a remote has no
 ## Pull requests
 
 The project's pull requests on GitHub in groups, with their checks and review, read with the person's own `gh`; without
-it, or without a sign-in, the page says what to run. One opens in a tab of its own with its description, changes,
-commits, checks and reviews.
+it, or without a sign-in, the page says what to run. Open starts expanded. Each project keeps the groups you fold or
+expand while the window is open. A pull request opens in a tab of its own with its description, changes, commits, checks
+and reviews.
 
 Under its branches stands the one next step. "Ready for review" ends a draft. "Fix the failing checks" and "Resolve the
 conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Merge" asks
