@@ -4,6 +4,7 @@
 //! The sizes and text styles of the interface, in points. The zoom changes all of them.
 
 use rune::TextStyle;
+use rune_kit::{Kit, MarkdownStyle};
 
 /// Around the window's panes, and between two of them.
 pub const GAP: f32 = 6.0;
@@ -23,9 +24,6 @@ pub const INLINE_GAP_TIGHT: f32 = 4.0;
 /// The row at the top of a pane, and how far its buttons are from the pane's edge.
 pub const BAR_HEIGHT: f32 = 34.0;
 pub const BAR_PAD: f32 = 6.0;
-/// The row at the top of the sidebar, whose button is level with those of the panes.
-pub const SIDEBAR_HEADER: f32 = 41.0;
-pub const SIDEBAR_HEADER_PAD: f32 = 13.0;
 pub const SIDEBAR_FOOTER: f32 = 32.0;
 
 pub const ROW_HEIGHT: f32 = 24.0;
@@ -55,3 +53,9 @@ pub const META_MEDIUM: TextStyle = TextStyle::new(12.0, MEDIUM).lh(16.0);
 pub const CODE: TextStyle = TextStyle::new(13.0, REGULAR).lh(18.0).mono();
 /// The text of a file and of its changes, as large as a terminal's usual text.
 pub const TERMINAL: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0).mono();
+
+/// How Markdown looks. Its bold is as bold as a heading: PingFang goes no further in the apps of macOS, and Rune's own
+/// goes to 670.
+pub fn markdown_look(k: &Kit) -> MarkdownStyle {
+    MarkdownStyle::from_kit(k).strong_weight(SEMIBOLD)
+}
