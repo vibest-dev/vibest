@@ -300,6 +300,78 @@ describe("transcript decoders", () => {
     assert.lengthOf(await validated(messages), messages.length)
   })
 
+  it("Claude: a real conversation shows its steps, the messages vibest brought in, work that ended behind it, a command the person ran and a turn they stopped", async () => {
+    const messages = claudeTranscript(fixture("claude-session.jsonl")).map((m) => ({
+      ...m,
+      parts: m.parts.map(T.summary),
+    }))
+
+    const task = [
+      "<vibest-agent-message>",
+      "<session-id>ses_d533c91fdffeXE6s0crvCjxAdE</session-id>",
+      "<message>",
+      "TASK-ONE Do the work.",
+      "",
+      "In small steps.",
+      "</message>",
+      "</vibest-agent-message>",
+    ].join("\n")
+
+    const fromAgent = "Message from @Coordinator · Vibest/shop (ses_d533c91fdffeXE6s0crvCjxAdE)"
+    const answer = (nth: number) => ["assistant", [`text:done ${nth}\nstatus: completed`]]
+
+    assert.deepStrictEqual(conversation(messages), [
+      ["user", [`text:${task}`]],
+      [
+        "assistant",
+        [
+          "tool:Bash:output-available::Say hello",
+          "tool:Bash:output-error:failed:Fail",
+          "tool:Write:output-available::/work/repo/notes.md",
+          "edit:/work/repo/notes.md:+3-0",
+          "tool:Read:output-available::/work/repo/notes.md",
+          "tool:Bash:output-available::List",
+          "tool:Read:output-error:failed:/work/repo/notes.md.none",
+          "tool:Edit:output-available::/work/repo/notes.md",
+          "edit:/work/repo/notes.md:+2-1",
+          "tool:Bash:output-available::Wait",
+        ],
+      ],
+      ["user", ["text:Message from User\nSTEER-PERSON first line…"]],
+      ["assistant", ["tool:Agent:output-available::Look around", "tool:Bash:output-available::Work behind"]],
+      [
+        "assistant",
+        ['tool:Background task:output-available::Agent "Look around" finished', "text:done 9\nstatus: completed"],
+      ],
+      ["user", [`text:${fromAgent}`]],
+      answer(11),
+      ["user", ["text:Message from User\nPLAIN-ONE…"]],
+      answer(13),
+      ["user", [`text:${fromAgent}`]],
+      answer(15),
+      [
+        "assistant",
+        [
+          'tool:Background task:output-available::Background command "Work behind" completed (exit code 0)',
+          "text:done 17\nstatus: completed",
+        ],
+      ],
+      ["user", ["text:Typed by hand"]],
+      answer(19),
+      ["user", ["text:!echo typed-command", "tool:Bash:output-available::echo typed-command"]],
+      answer(21),
+      ["user", ["text:Message from User\nHOLD-ME"]],
+      ["user", ["text:vibest: you have new messages [wwkiq3]"]],
+    ])
+
+    const waited = messages[1]!.parts.at(-1)
+    assert.deepInclude(waited?.type === "dynamic-tool" ? waited.callProviderMetadata.vibest : undefined, {
+      startedAt: Date.parse("2026-12-25T10:33:42.626Z"),
+      endedAt: Date.parse("2026-12-25T10:33:47.664Z"),
+    })
+    assert.lengthOf(await validated(messages), messages.length)
+  })
+
   it("Claude: every call of a parallel batch gets its result, and a message sent while Claude works shows where it was read", () => {
     const record = (uuid: string, parentUuid: string | null, value: Schema.JsonObject) => ({
       ref: `k:${uuid}`,
