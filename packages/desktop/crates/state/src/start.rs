@@ -68,7 +68,7 @@ pub fn with_task(draft: &str, before: Option<&str>, task: &str) -> String {
 /// Whether a text still names the issue it was begun for.
 pub fn names_issue(text: &str, issue: &IssueInfo) -> bool {
     let name = format!("I-{}", issue.number);
-    text.split(|letter: char| !letter.is_alphanumeric() && letter != '-')
+    text.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '-')
         .any(|word| word == name)
 }
 
@@ -132,6 +132,7 @@ mod tests {
         });
         let issue: IssueInfo = serde_json::from_value(issue).unwrap();
         assert!(names_issue(&format!("Hurry.\n\n{}", issue_task(&issue)), &issue));
+        assert!(names_issue("处理I-1的问题", &issue));
         assert!(!names_issue("Fix the typo, not I-12", &issue));
     }
 }
