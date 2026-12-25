@@ -40,11 +40,16 @@ const QUESTION = {
 }
 
 const FORM = `<a2ui>
-text = Text("The sign-in page is ready. How many days should somebody stay signed in?")
-words = TextField(label="Your own words", variant="longText", value=path("words"))
-one = Button(Text("One day"), action=Event("reply", userMessage="Keep people signed in for one day"), variant="primary")
-month = Button(Text("30 days"), action=Event("reply", userMessage="Keep people signed in for 30 days"))
-root = Column([text, words, Row([one, month])])
+surface("main")
+$/words = ""
+root = Column([
+  Text("The sign-in page is ready. How many days should somebody stay signed in?"),
+  TextField("Your own words", $/words, variant="longText"),
+  Row([
+    Button(Text("One day"), "primary", action=Event("reply", userMessage="Keep people signed in for one day")),
+    Button(Text("30 days"), action=Event("reply", userMessage="Keep people signed in for 30 days"))
+  ])
+])
 </a2ui>`
 
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
