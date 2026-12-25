@@ -16,7 +16,7 @@
     },
     {
       "words": ["for-each-ref", "--format=%(refname)%09%(symref)"],
-      "stdout": "refs/heads/main\t\n"
+      "stdout": "refs/heads/main\t\nrefs/remotes/origin/HEAD\trefs/remotes/origin/main\nrefs/remotes/origin/main\t\n"
     },
     {
       "words": ["for-each-ref"],
@@ -126,6 +126,7 @@
     "any(.elements[]; .key == \"change-Commits-packages/desktop/features/changes/src/a_name_that_is_longer_than_the_list_is_wide.rs\" and .itemSelected)",
     "first(.elements[] | select(.text == \"desktop.md\") | .rect) as $name | first(.elements[] | select(.text == \"docs/features\") | .rect) | $name[0] + $name[2] <= .[0]",
     "first(.elements[] | select(.key == \"changes-list\") | .rect) as $list | first(.elements[] | select(.text == \"−981\") | .rect) | .[0] + .[2] <= $list[0] + $list[2]",
-    "first(.elements[] | select(.key == \"changes-list\") | .rect) as $list | first(.elements[] | select(.key == \"changes-diff\") | .rect) | .[0] + .[2] <= $list[0]"
+    "first(.elements[] | select(.key == \"changes-list\") | .rect) as $list | first(.elements[] | select(.key == \"changes-diff\") | .rect) | .[0] + .[2] <= $list[0]",
+    "any(.elements[]; .text == \"12 commits ahead of origin/main\")"
   ]
 }
