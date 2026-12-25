@@ -26,7 +26,6 @@ import { space, type ToneName, useTheme } from "../theme.ts"
 import {
   Button,
   EmptyState,
-  Fab,
   ICON_ROW_INSET,
   ListRow,
   Loading,
@@ -190,7 +189,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   return (
     <>
       <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} />
-      <Screen onRefresh={refresh}>
+      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
         {group.members.map((member) => (
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
         ))}
@@ -208,7 +207,6 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
         <Segment onChange={setTab} options={TABS} value={tab} />
         {tab === "agents" ? <Agents onStart={start} place={found} /> : <Issues place={found} />}
       </Screen>
-      <Fab icon={ICONS.add} label="New agent" onPress={start} />
     </>
   )
 }
