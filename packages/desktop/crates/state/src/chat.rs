@@ -5,9 +5,9 @@
 use serde::{Deserialize, Serialize};
 use vibest_api::TranscriptQuery;
 use vibest_api::types::{
-    SessionRequest, SessionTranscript, SessionTranscriptPart as Part, SessionTranscriptPartDataVibestNoticeDataKind,
-    SessionTranscriptPartText, SessionTranscriptPartTextType, SessionTranscriptTurn, SessionTranscriptWaiting,
-    VibestUiMessage, VibestUiMessageMetadata, VibestUiMessageRole as Role,
+    SessionInboxMessage, SessionRequest, SessionTranscript, SessionTranscriptPart as Part,
+    SessionTranscriptPartDataVibestNoticeDataKind, SessionTranscriptPartText, SessionTranscriptPartTextType,
+    SessionTranscriptTurn, VibestUiMessage, VibestUiMessageMetadata, VibestUiMessageRole as Role,
 };
 
 use crate::model::{AgentStatus, millis};
@@ -113,8 +113,8 @@ impl Sent {
         }
     }
 
-    fn waiting(&self) -> SessionTranscriptWaiting {
-        SessionTranscriptWaiting {
+    fn waiting(&self) -> SessionInboxMessage {
+        SessionInboxMessage {
             message_id: self.id,
             text: self.text.clone(),
             sender: None,
@@ -133,7 +133,7 @@ pub struct Chat {
     /// The turns of these messages, as far as vibestd knows them.
     pub turns: Vec<SessionTranscriptTurn>,
     /// What the agent has not taken yet, the next one first.
-    pub waiting: Vec<SessionTranscriptWaiting>,
+    pub waiting: Vec<SessionInboxMessage>,
     /// What the agent asks now, the oldest first.
     pub requests: Vec<SessionRequest>,
     /// Why the conversation cannot be read.
@@ -143,7 +143,7 @@ pub struct Chat {
     /// Where the newer messages begin; None before the first page.
     after: Option<String>,
     /// What waits as the last page says; None from a vibestd that does not say it.
-    queued: Option<Vec<SessionTranscriptWaiting>>,
+    queued: Option<Vec<SessionInboxMessage>>,
     sent: Vec<Sent>,
     /// How many were sent, for their numbers.
     count: i64,
@@ -189,8 +189,7 @@ impl Chat {
 
     /// When the turn began that goes on: vibestd says it, else the last message of the person does.
     fn began(&self) -> Option<i64> {
-        let goes_on = |turn: &&SessionTranscriptTurn| millis(&turn.ended_at) == 0.0;
-        let turn = self.turns.last().filter(goes_on);
+        let turn = self.turns.last().filter(|turn| turn.ended_at.is_none());
         let asked = || {
             let mut messages = self.messages.iter().rev();
             messages
@@ -198,10 +197,9 @@ impl Chat {
                 .metadata
                 .time
                 .as_ref()
-                .map(millis)
+                .map(|time| millis(time) as i64)
         };
-        let began = turn.map(|turn| millis(&turn.allocated_at)).or_else(asked);
-        began.map(|began| began as i64)
+        turn.map(|turn| turn.allocated_at).or_else(asked)
     }
 
     /// Keeps what the agent asks; None when vibestd cannot say it.

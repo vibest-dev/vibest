@@ -21,6 +21,17 @@ afterEach(() => {
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 
+const answering = (...answers: readonly (Response | Error)[]) => {
+  const left = answers.values()
+
+  return async () => {
+    const next = left.next().value
+
+    if (next instanceof Response) return next
+    throw next ?? new Error("asked too often")
+  }
+}
+
 const rejects = async <A>(run: () => Promise<A>, pattern: RegExp) => {
   try {
     await run()
@@ -34,7 +45,7 @@ const rejects = async <A>(run: () => Promise<A>, pattern: RegExp) => {
 }
 
 describe("claude types cache", () => {
-  it("drops an unverified cache when the fetch is wrong or unavailable", async () => {
+  it("drops an unverified cache when the fetch is wrong or refused, without asking again", async () => {
     const dir = temp()
     const cache = path.join(dir, "cache.d.ts")
     const good = bytes("good")
@@ -45,7 +56,7 @@ describe("claude types cache", () => {
           cachePath: cache,
           expectedSha256: sha256(good),
           url: "https://example.invalid/types",
-          fetch: async () => bytes("wrong"),
+          fetch: answering(new Response("wrong"), new Response("good")),
         }),
       /failed checksum/,
     )
@@ -58,10 +69,25 @@ describe("claude types cache", () => {
           cachePath: cache,
           expectedSha256: sha256(good),
           url: "https://example.invalid/types",
-          fetch: async () => Promise.reject(new Error("offline")),
+          fetch: answering(new Response(null, { status: 404 }), new Response("good")),
         }),
-      /offline/,
+      /returned 404/,
     )
     assert.isFalse(fs.existsSync(cache))
+  })
+
+  it("asks again when the server is busy or does not answer", async () => {
+    const cache = path.join(temp(), "cache.d.ts")
+    const good = bytes("good")
+
+    const outcome = await prepareClaudeTypes({
+      cachePath: cache,
+      expectedSha256: sha256(good),
+      url: "https://example.invalid/types",
+      fetch: answering(new Response(null, { status: 503 }), new Error("offline"), new Response("good")),
+    })
+
+    assert.strictEqual(outcome, "acquired")
+    assert.strictEqual(fs.readFileSync(cache, "utf8"), "good")
   })
 })
