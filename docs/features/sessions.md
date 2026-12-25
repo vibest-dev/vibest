@@ -383,3 +383,27 @@ read along its active branch (a rewound branch is left out; a compaction continu
 call of a parallel batch and with a message that was sent while Claude worked, at the place where Claude read it. agy's is
 `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl`; its tool calls carry no id,
 so each pairs with the next tool step after it, in order. A harness definition's `transcript` names the file and decodes it.
+
+## S96. Answering what Claude asks
+
+What Claude asks the person in its terminal, a client of vibest can answer too: its permission dialogs, its questions and
+its plans, also those of its own subagents. The terminal and a client show the same request, and the first answer counts.
+`experimental.session.request.list` (the user only) lists what a session asks now, `session.request.changed` on the event
+stream says when to read it again, and `experimental.session.request.reply` answers one:
+
+- a permission: the tool, what would run (the command, the patch of an edit, the content of a file to write, else the
+  tool's input), what a yes allows beyond that ("Runs outside the sandbox", "Replaces every match in the file",
+  "Replaces the whole file if it exists") and the choices: "Yes", "No" and, when Claude suggests a rule or a mode, a yes
+  that says what it adds and where. A call with an option vibest does not know shows its whole input.
+- a question: its choices, one or several, and the person's own words instead of or beside them.
+- a plan: its text, each permission it asks for along with it, three yeses (go on in Auto, accept edits, ask before each
+  edit), which set Claude's mode for the session, and "No".
+
+A request of a subagent says which one asks (`subagent`). A "No" takes the person's words with it, and Claude goes on with
+them; without words it stops, as in its terminal. An answer that the request does not offer, or for a request that is
+closed, answers `RequestNotOpen`. vibest stores no request and answers none itself: a request is open only while Claude
+waits. After a restart of vibestd the waiting hook asks again, and the request is back. What may run without asking stays
+Claude's own setting.
+
+These stay in the terminal: Claude's sign-in, its menus and notices, the network requests of a command in its sandbox, and
+whatever another harness asks.
