@@ -24,6 +24,7 @@ use vibest_state::worktrees::OwnerSession;
 use crate::changes::{Read, read};
 use crate::exec::{Command, Exec};
 use crate::github::GitHub;
+use crate::preview::{Preview, is_image};
 use crate::pulls_page::Asked;
 use crate::store::Store;
 use crate::watch_files::{Watch, due};
@@ -72,6 +73,8 @@ pub struct ChangesPage {
     closed: bool,
     patch: String,
     unread: Option<String>,
+    /// What the open file holds when it is a picture, of which git has no lines.
+    picture: Preview,
     following: Option<Following>,
     loading: Option<Job<Result<String, String>>>,
     /// The whole of the open file, and the patch it goes with.
@@ -103,6 +106,7 @@ impl ChangesPage {
         };
         follows
             || self.loading.as_ref().is_some_and(Job::is_ready)
+            || self.picture.has_news()
             || self.whole.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.committing.as_ref().is_some_and(Job::is_ready)
@@ -187,7 +191,25 @@ impl ChangesPage {
             }
             self.whole = None;
         }
+        self.picture.poll();
+        self.follow_picture(store);
         news
+    }
+
+    /// Reads the open file when it is a picture on the disk.
+    fn follow_picture(&mut self, store: &Store) {
+        let file = self.open_picture();
+        self.picture.show(store, file.as_ref());
+    }
+
+    fn open_picture(&self) -> Option<PanelFile> {
+        let file = self.read.as_ref()?.file(self.open.as_ref()?)?;
+        self.on_disk(file).filter(|_| file.stat.binary && is_image(&file.path))
+    }
+
+    /// The open file as it is now, when it is a picture.
+    pub fn picture(&self) -> Option<&Preview> {
+        self.open_picture().map(|_| &self.picture)
     }
 
     /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
@@ -303,6 +325,9 @@ impl ChangesPage {
         self.read = Some(read);
         match self.open.as_ref().map(|open| patches.remove(open)) {
             Some(Some(patch)) => {
+                if patch != self.patch {
+                    self.picture.refresh(store);
+                }
                 self.leave_patch();
                 self.patch = patch;
             }
@@ -402,6 +427,7 @@ impl ChangesPage {
         self.open = (!self.closed).then_some(file);
         self.leave_patch();
         self.load(store);
+        self.follow_picture(store);
     }
 
     /// Reads the diff of the file that was opened.

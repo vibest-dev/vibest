@@ -165,7 +165,7 @@ fn tabs(cx: &Cx<App>, detail: Option<&PullDetail>, shown: Section, p: &Palette) 
         let counts = counts.map(|(words, style, _)| INLINE_GAP_TIGHT + advance(&words, style));
         counts.sum::<f32>()
     };
-    let each = SECTIONS.map(|section| 2.0 * CONTROL_INSET_X + advance(&format!("{section:?}"), BODY) + wide(section));
+    let each = SECTIONS.map(|section| 2.0 * INLINE_GAP_TIGHT + advance(&format!("{section:?}"), BODY) + wide(section));
     let all = each.iter().sum::<f32>() + INLINE_GAP_TIGHT * (each.len() - 1) as f32;
     // Until the row was drawn once it has all of them.
     let room = cx.layout_size(SECTION_ROW).map_or(f32::INFINITY, |[room, _]| room);
@@ -182,7 +182,7 @@ fn tabs(cx: &Cx<App>, detail: Option<&PullDetail>, shown: Section, p: &Palette) 
             .focusable(true)
             .focus_selected(is_on)
             .h(ROW)
-            .px(CONTROL_INSET_X)
+            .px(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .radius(RADIUS)
