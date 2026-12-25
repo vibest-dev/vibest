@@ -242,10 +242,11 @@ fn kit(p: &Palette, cover: f32) -> Kit {
         border_width: 0.0,
     };
     let switch = SwitchLook::flat(&k);
-    let radio = RadioLook {
-        unchecked_border: k.dark.then_some(outline),
-        ..RadioLook::flat(&k)
-    };
+    let mut radio = RadioLook::flat(&k);
+    if k.dark {
+        radio.unchecked_border = checkbox.unchecked_border;
+        radio.border_width = checkbox.border_width;
+    }
     let m = &mut k.metrics;
     (m.checkbox, m.switch_look, m.radio_look) = (Some(checkbox), Some(switch), Some(radio));
     (m.menu, m.keybind, m.badge) = (Some(menu), Some(keybind), Some(badge));
