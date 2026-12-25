@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { enteredOf, fillOf, joined, mediaTypeOf, saidOf, settingsOf, tooLarge } from "../src/chat.ts"
+import { endedOf, enteredOf, fillOf, joined, mediaTypeOf, saidOf, settingsOf, tooLarge } from "../src/chat.ts"
 import { chatOf, modelsOf } from "../src/demo-stories.ts"
 
 const offered = { commands: [{ name: "review", description: "" }], terminalCommands: ["login"] }
@@ -31,6 +31,19 @@ describe("the field of the chat", () => {
     expect(said("failed", "Not signed in")).toBe("Model Opus failed: Not signed in")
     expect(said("done", null)).toBeNull()
     expect(said("done", "Set model to Opus")).toBe("Model Opus: Set model to Opus")
+  })
+
+  it("puts a command back that failed or that vibestd forgot while it waited", () => {
+    const typed = [{ controlId: "ctl_1", text: "/review" }]
+    const control = { type: "command", name: "review", args: "" } as const
+    const asked = (status: "waiting" | "done" | "failed") => [{ controlId: "ctl_1", control, status, text: null }]
+    const seen = new Set(["ctl_1"])
+
+    expect(endedOf(typed, [], new Set())).toEqual({ ended: [], back: [] })
+    expect(endedOf(typed, asked("waiting"), seen)).toEqual({ ended: [], back: [] })
+    expect(endedOf(typed, asked("done"), seen)).toEqual({ ended: typed, back: [] })
+    expect(endedOf(typed, asked("failed"), new Set())).toEqual({ ended: typed, back: ["/review"] })
+    expect(endedOf(typed, [], seen)).toEqual({ ended: typed, back: ["/review"] })
   })
 
   it("says no effort when none is chosen", () => {
