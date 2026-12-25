@@ -12,6 +12,8 @@ import { agentPlugin } from "./agent.ts"
 import { guardPlugin } from "./guard.ts"
 import { runtimeChoicePlugin } from "./runtime-choice.ts"
 
+export { SqliteFile } from "@vibest/plugin-harnesses/sqlite-file"
+
 export interface Builtin {
   readonly source: string
   readonly revision: string

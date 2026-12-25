@@ -1,211 +1,209 @@
-import { type ProjectPlace, useDisconnected, useGroup, useProjectData } from "@vibest/app-api/project-data"
+import { useLive } from "@vibest/app-api/context"
+import { type PlacedIssue, type ProjectPlace, useGroup, useProjectGroupData } from "@vibest/app-api/project-data"
+import { isClosedIssue, ISSUE_ORDER, issueLabel } from "@vibest/state/project-focus"
+import { type AgentRow as TreeRow, agentTree, type ProjectGroup } from "@vibest/state/project-groups"
+import { agentInbox, inboxRank } from "@vibest/state/project-status"
 import {
-  firstBranch,
-  isClosedIssue,
-  ISSUE_ORDER,
-  issueLabel,
-  openIssueCount,
-  waitsForYou,
-  type VibestIssue,
-} from "@vibest/state/project-focus"
-import { agentInbox, INBOX_LABEL, inboxRank } from "@vibest/state/project-status"
-import { relativeTime, type VibestSession } from "@vibest/state/vibest-model"
-import { useNavigation, useRouter } from "expo-router"
-import { useEffect, useState } from "react"
+  environmentPlace,
+  relativeTime,
+  sessionKey,
+  type VibestSession,
+  type VibestState,
+} from "@vibest/state/vibest-model"
+import { useRouter } from "expo-router"
+import { useState } from "react"
+import { StyleSheet, View } from "react-native"
 
-import { agentHref, issueHref } from "../routes.ts"
-import { ListRow, Muted, Note, Screen, Section, Segment, StaleBanner, Status } from "../ui.tsx"
-import { INBOX_TONE } from "./projects.tsx"
+import { AgentRow } from "../agent-row.tsx"
+import { HeaderActions } from "../header-actions"
+import { ICONS } from "../icon.tsx"
+import { ProjectMark, StatusDot } from "../marks.tsx"
+import { useNow } from "../now.ts"
+import { IOS } from "../platform.ts"
+import { useRefresh } from "../refresh.ts"
+import { issueHref, newAgentHref } from "../routes.ts"
+import { space, type ToneName, useTheme } from "../theme.ts"
+import {
+  Button,
+  EmptyState,
+  ICON_ROW_INSET,
+  ListRow,
+  Loading,
+  MARK_ROW_INSET,
+  Screen,
+  Section,
+  Segment,
+  StaleBanner,
+  Txt,
+} from "../ui.tsx"
+import { useLineText } from "../use-home.ts"
+import { computersOf } from "./projects.tsx"
 
-const SNIPPET = 160
-
-const snippet = (text: string): string => {
-  const line = text.replace(/\s+/g, " ").trim()
-
-  return line.length > SNIPPET ? `${line.slice(0, SNIPPET - 1)}…` : line
+export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>> = {
+  in_review: "needs-you",
+  blocked: "error",
+  in_progress: "working",
+  todo: "idle",
+  backlog: "idle",
+  done: "done",
+  canceled: "idle",
 }
 
-const latestReply = (session: VibestSession["session"]): string | null => {
-  const last = session.execution
+const byUrgency = (a: VibestSession, b: VibestSession): number =>
+  inboxRank(agentInbox(a)) - inboxRank(agentInbox(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
 
-  return last !== null && last.summary.trim() !== "" ? last.summary : null
+const treeOf = (group: ProjectGroup): readonly TreeRow[] => {
+  const sorted = [...group.sessions].sort(byUrgency)
+
+  return [...group.tops]
+    .sort(byUrgency)
+    .flatMap((session) => [{ session, depth: 0 }, ...agentTree(sorted, session.session, 1)])
 }
 
-const TABS = [
-  { id: "overview", label: "Overview" },
-  { id: "agents", label: "Agents" },
-  { id: "issues", label: "Issues" },
-]
+const whereOf = (state: VibestState, { session }: VibestSession): string | null =>
+  environmentPlace(state, session.environmentId).label
 
-function Overview({
-  place,
-  onIssue,
-  onAgent,
-}: {
-  place: ProjectPlace
-  onIssue: (id: string) => void
-  onAgent: (session: VibestSession) => void
-}) {
-  const data = useProjectData(place)
-  const disconnected = useDisconnected(place.member.environmentId)
+function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }) {
+  const state = useLive((each) => each)
+  const textOf = useLineText()
+  const now = useNow()
+  const { group } = place
+  const rows = treeOf(group)
 
-  if (data.loading) return <Note>Loading…</Note>
+  if (rows.length === 0) {
+    return (
+      <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
+        <Button icon={ICONS.add} onPress={onStart}>
+          New agent
+        </Button>
+      </EmptyState>
+    )
+  }
 
-  const open = openIssueCount(data.issues)
+  const several = group.members.length > 1
 
-  const counts = [
-    ...(data.focus.working.length > 0 ? [`${data.focus.working.length} working`] : []),
-    ...(open > 0 ? [open === 1 ? "1 open issue" : `${open} open issues`] : []),
-  ].join(" · ")
+  return (
+    <Section inset={MARK_ROW_INSET}>
+      {rows.map(({ session, depth }) => {
+        const line = {
+          session,
+          text: textOf(session),
+          place: whereOf(state, session) ?? group.label,
+          helpers: 0,
+        }
+
+        return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
+      })}
+    </Section>
+  )
+}
+
+function Issues({ place }: { place: ProjectPlace }) {
+  const router = useRouter()
+  const { issues, loading } = useProjectGroupData(place)
+  const now = useNow()
+
+  if (loading && issues.length === 0) return <Loading />
+
+  if (issues.length === 0) {
+    return <EmptyState icon={ICONS.issue} text="Issues filed in this project show up here." title="No issues yet" />
+  }
+
+  const newest = [...issues].sort((a, b) => b.updatedAt - a.updatedAt)
+
+  const row = (issue: PlacedIssue) => (
+    <ListRow
+      chevron
+      detail={relativeTime(issue.updatedAt, now)}
+      key={issue.issueId}
+      label={issue.title}
+      leading={
+        <View style={styles.dot}>
+          <StatusDot size={10} tone={ISSUE_TONE[issue.status]} />
+        </View>
+      }
+      onPress={() => router.push(issueHref(issue.environmentId, issue.projectId, issue.issueId))}
+      subtitle={`I-${issue.number}`}
+      testID={`issue-${issue.number}`}
+      title={issue.title}
+    />
+  )
+
+  const closed = newest.filter(({ status }) => isClosedIssue(status))
 
   return (
     <>
-      <Section footer={counts === "" ? undefined : counts} title={data.focus.headline}>
-        {data.focus.needsYou.map((item) => {
-          const unanswerable = disconnected && item.kind === "attention"
+      {ISSUE_ORDER.map((status) => {
+        const list = isClosedIssue(status) ? [] : newest.filter((issue) => issue.status === status)
 
-          return (
-            <ListRow
-              chevron
-              key={item.id}
-              onPress={() => {
-                if (item.kind === "issue") onIssue(item.id)
-                else if (item.session) onAgent(item.session)
-              }}
-              subtitle={unanswerable ? ["disconnected", item.detail].filter(Boolean).join(" · ") : item.detail}
-              title={item.title}
-              tone={unanswerable ? "idle" : waitsForYou(data.focus.status) ? "warning" : undefined}
-            />
-          )
-        })}
-      </Section>
-      {data.focus.toReview.length === 0 ? null : (
-        <Section title="To review">
-          {data.focus.toReview.map((item) => (
-            <ListRow chevron key={item.id} onPress={() => onIssue(item.id)} subtitle={item.detail} title={item.title} />
-          ))}
+        return list.length === 0 ? null : (
+          <Section inset={ICON_ROW_INSET} key={status} title={issueLabel(status)}>
+            {list.map(row)}
+          </Section>
+        )
+      })}
+      {closed.length === 0 ? null : (
+        <Section inset={ICON_ROW_INSET} title="Closed">
+          {closed.map(row)}
         </Section>
       )}
     </>
   )
 }
 
-function Agents({ place, onAgent }: { place: ProjectPlace; onAgent: (session: VibestSession) => void }) {
-  const { cards } = useProjectData(place)
-  const now = Date.now()
-
-  const list = [...cards.active, ...cards.finished]
-    .map((card) => ({ card, inbox: agentInbox(card.session) }))
-    .sort(
-      (a, b) =>
-        inboxRank(a.inbox) - inboxRank(b.inbox) ||
-        (b.card.session.session.activeAt ?? 0) - (a.card.session.session.activeAt ?? 0),
-    )
-
-  if (list.length === 0) return <Note>Agents started in this project show up here.</Note>
-
-  return (
-    <Section>
-      {list.map(({ card, inbox }) => {
-        const s = card.session
-        const reply = latestReply(s.session)
-        const branch = firstBranch(s.branch)
-
-        const facts = [
-          s.session.harness,
-          ...(card.role === null ? [] : [card.role]),
-          relativeTime(s.session.activeAt, now),
-          ...(branch === "" ? [] : [branch]),
-        ].join(" · ")
-
-        return (
-          <ListRow
-            chevron
-            key={s.session.sessionId}
-            onPress={() => onAgent(s)}
-            subtitle={facts}
-            title={s.session.title}
-            trailing={<Status tone={INBOX_TONE[inbox]}>{INBOX_LABEL[inbox]}</Status>}
-          >
-            {reply === null ? null : <Muted>{snippet(reply)}</Muted>}
-          </ListRow>
-        )
-      })}
-    </Section>
-  )
-}
-
-function Issues({ place, onIssue }: { place: ProjectPlace; onIssue: (issueId: string) => void }) {
-  const { issues, loading } = useProjectData(place)
-
-  if (loading) return <Note>Loading…</Note>
-
-  if (issues.length === 0) return <Note>Issues filed in this project show up here.</Note>
-
-  const sections = ISSUE_ORDER.map((status) => ({
-    status,
-    issues: issues.filter((issue) => issue.status === status),
-  })).filter((section) => section.issues.length > 0)
-
-  const open = sections.filter((section) => !isClosedIssue(section.status))
-  const closed = sections.filter((section) => isClosedIssue(section.status)).flatMap((section) => section.issues)
-
-  const rows = (list: readonly VibestIssue[]) =>
-    list.map((issue) => (
-      <ListRow
-        chevron
-        key={issue.issueId}
-        label={issue.title}
-        onPress={() => onIssue(issue.issueId)}
-        subtitle={issueLabel(issue.status)}
-        title={`I-${issue.number}  ${issue.title}`}
-      />
-    ))
-
-  return (
-    <>
-      {open.map((section) => (
-        <Section key={section.status} title={`${issueLabel(section.status)} · ${section.issues.length}`}>
-          {rows(section.issues)}
-        </Section>
-      ))}
-      {closed.length === 0 ? null : <Section title={`${closed.length} closed`}>{rows(closed)}</Section>}
-    </>
-  )
-}
+const TABS = [
+  { id: "agents", label: "Agents" },
+  { id: "issues", label: "Issues" },
+]
 
 export function ProjectScreen({ projectId, environmentId }: { projectId: string; environmentId: string }) {
+  const theme = useTheme()
   const router = useRouter()
-  const navigation = useNavigation()
+  const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
-  const [tab, setTab] = useState("overview")
-  const label = found?.group.label
+  const refresh = useRefresh()
+  const [tab, setTab] = useState("agents")
 
-  useEffect(() => {
-    if (label !== undefined) navigation.setOptions({ title: label })
-  }, [navigation, label])
-
-  if (!found) {
+  if (found === null) {
     return (
       <Screen>
-        <StaleBanner />
-        <Note>Not found</Note>
+        <StaleBanner environmentId={environmentId} />
+        {state.projects.length === 0 ? <Loading /> : <EmptyState icon={ICONS.projects} title="Project not found" />}
       </Screen>
     )
   }
 
-  const openAgent = ({ session }: VibestSession) =>
-    router.push(agentHref(session.environmentId, session.projectId, session.sessionId))
-
-  const openIssue = (issueId: string) => router.push(issueHref(environmentId, projectId, issueId))
+  const { group } = found
+  const place = computersOf(state, group)
+  const start = () => router.push(newAgentHref({ environmentId, projectId }))
 
   return (
-    <Screen>
-      <StaleBanner />
-      <Segment onChange={setTab} options={TABS} value={tab} />
-      {tab === "overview" ? <Overview onAgent={openAgent} onIssue={openIssue} place={found} /> : null}
-      {tab === "agents" ? <Agents onAgent={openAgent} place={found} /> : null}
-      {tab === "issues" ? <Issues onIssue={openIssue} place={found} /> : null}
-    </Screen>
+    <>
+      {IOS ? <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start }} /> : null}
+      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start }} onRefresh={refresh}>
+        {group.members.map((member) => (
+          <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
+        ))}
+        <View style={styles.head}>
+          <ProjectMark name={group.label} size={48} />
+          <View style={styles.fill}>
+            <Txt accessibilityRole="header" kind="title" numberOfLines={2}>
+              {group.label}
+            </Txt>
+            <Txt color={theme.mutedForeground} kind="subhead" numberOfLines={2}>
+              {place === "" ? found.member.project.project.directory : place}
+            </Txt>
+          </View>
+        </View>
+        <Segment onChange={setTab} options={TABS} value={tab} />
+        {tab === "agents" ? <Agents onStart={start} place={found} /> : <Issues place={found} />}
+      </Screen>
+    </>
   )
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  head: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xs },
+  dot: { width: 28, alignItems: "center" },
+})

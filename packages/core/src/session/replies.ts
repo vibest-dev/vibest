@@ -74,6 +74,24 @@ export const sessionEnvelope = (
     ["message", message],
   )
 
+export const withAttachments = (text: string, files: ReadonlyArray<string>) =>
+  [text, files.map((file) => `<attachment>${escapeText(file)}</attachment>`).join("\n")].filter(Boolean).join("\n\n")
+
+const unescapeText = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
+
+export const splitAttachments = (text: string, folder: string) => {
+  const lines = text.split("\n")
+  const start = `<attachment>${escapeText(folder)}/`
+  const first = lines.findLastIndex((line) => !line.startsWith(start)) + 1
+
+  if (first === lines.length) return { text, files: [] }
+
+  return {
+    text: lines.slice(0, first).join("\n").slice(0, -1),
+    files: lines.slice(first).map((line) => unescapeText(line.slice("<attachment>".length, -"</attachment>".length))),
+  }
+}
+
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
 export const envelopeOf = (sender: Actor, message: string, local: Environment.Id) => {
@@ -120,6 +138,7 @@ export type ObservedEnd = {
   readonly conversation: string | undefined
   readonly needsReady: boolean
   readonly execution?: number | undefined
+  readonly own?: boolean | undefined
   readonly limits?: ReadonlyArray<SubscriptionLimit> | undefined
 }
 
@@ -147,6 +166,7 @@ export const executionEndFrom = (
     readonly interrupted?: boolean
     readonly harnessSessionId?: string
     readonly executionId?: number
+    readonly own?: boolean
     readonly limits?: ReadonlyArray<SubscriptionLimit>
   },
   at: number,
@@ -164,6 +184,7 @@ export const executionEndFrom = (
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: pulls(adapter),
     ...(observed.executionId !== undefined && { execution: observed.executionId }),
+    ...(observed.own && { own: true }),
     ...(observed.limits !== undefined && { limits: observed.limits }),
   }
 }
