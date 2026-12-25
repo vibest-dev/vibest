@@ -10,7 +10,7 @@ mod automation;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, KitCx as _, Markdown};
+use rune_kit::{Kit, KitCx as _, Markdown, MarkdownStyle};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
@@ -50,12 +50,12 @@ pub fn register(app: &mut Builder) {
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
         Page::Automation => automation::view(app, &cx.kit(), bar),
-        _ => attention::view(app, &cx.kit(), bar),
+        _ => attention::view(app, cx, bar),
     }
 }
 
-/// A page: its title level with the traffic lights, its one-line description, which machines could not say their part
-/// of its list, then its body.
+/// The page Automation: its title level with the traffic lights, its one-line description, which machines could not say
+/// their part of its list, then its body.
 fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
@@ -161,10 +161,14 @@ fn note(words: impl Into<String>, p: &Palette) -> El {
 }
 
 fn prose(name: String, words: &str, k: &Kit) -> El {
+    written(name, words, &markdown_look(k))
+}
+
+fn written(name: String, words: &str, look: &MarkdownStyle) -> El {
     Markdown::new(words)
         .key(name)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .render(&markdown_look(k))
+        .render(look)
 }
 
 /// Markdown that scrolls past this height.

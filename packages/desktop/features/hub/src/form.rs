@@ -1,25 +1,28 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/form.rs at aa0908a79; changed: the fields of Rune's
-//! kit, whose text the form reads where it lies, so that nothing follows their changes.
+//! kit, whose text the form reads where it lies, so that nothing follows their changes, and the answer at its end, which
+//! floats over its text.
 //!
 //! The form of an attention item: read once the item is shown, and answered with the reply of the button pressed.
 
 use std::collections::HashMap;
 
-use rune::{El, TextEdit, col, el, row, text};
-use rune_kit::{Checkbox, Field, Kit, RadioGroup, RadioItem, TextArea, TextInput};
+use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, TextArea, TextInput};
 use serde_json::Value;
 use vibest_api::types::AttentionUiMessages;
 use vibest_api::{Error, Target};
-use vibest_client::a2ui::{Choice, Data, Drawn, Surface, chosen, fields_of, layout, set_at, surface_of};
+use vibest_client::a2ui::{
+    Button, Choice, Data, Dock, Drawn, Surface, TextField, chosen, fields_of, layout, set_at, split, surface_of,
+};
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, META, RADIUS, reading_look};
 use vibest_ui::theme::Palette;
 
-use crate::attention::{ATTENTION, resolve, sending};
-use crate::{PART_GAP, prose};
+use crate::attention::{ATTENTION, floating, resolve, sending};
+use crate::{PART_GAP, written};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
 const LINES: usize = 5;
@@ -39,6 +42,8 @@ pub(crate) struct Filled {
     surface: Surface,
     data: Data,
     fields: HashMap<String, Written>,
+    /// The button pressed last whose condition was not met.
+    missed: Option<String>,
 }
 
 struct Written {
@@ -86,15 +91,17 @@ impl Filled {
     fn new(surface: Surface) -> Option<Self> {
         let data = surface.data.clone();
         let drawn = layout(&surface, &data)?;
-        let written = |field: &Drawn| match field {
-            Drawn::Field { id, value, path, .. } => {
-                let (path, text) = (path.clone(), TextEdit::new(value.as_str()));
-                Some((id.clone(), Written { path, text }))
-            }
-            _ => None,
+        let written = |field: &TextField| {
+            let (path, text) = (field.path.clone(), TextEdit::new(field.value.as_str()));
+            (field.id.clone(), Written { path, text })
         };
-        let fields = fields_of(&drawn).into_iter().filter_map(written).collect();
-        Some(Self { surface, data, fields })
+        let fields = fields_of(&drawn).into_iter().map(written).collect();
+        Some(Self {
+            surface,
+            data,
+            fields,
+            missed: None,
+        })
     }
 
     /// The form as it stands, with the text of its fields.
@@ -109,22 +116,25 @@ impl Filled {
     }
 }
 
-/// The form of the item that is shown; None where the summary stands alone.
-pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, k: &Kit) -> Option<El> {
+/// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
+/// stands alone.
+pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, k: &Kit) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
-        None | Some(Form::Reading(_)) => Some(text("Loading the form…").font(META).color(p.dim)),
+        None | Some(Form::Reading(_)) => Some((text("Loading the form…").font(META).color(p.dim), None)),
         Some(Form::Summary) => None,
-        Some(Form::Failed(why)) => Some(failure(ask, why, k)),
+        Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
         Some(Form::Filled(filled)) => {
             let ui = Ui {
                 ask,
                 project_id,
                 fields: &filled.fields,
+                missed: filled.missed.as_deref(),
                 is_sending: sending(app, ask),
                 k,
             };
-            Some(ui.node(&filled.drawn()?))
+            let (form, dock) = split(filled.drawn()?);
+            Some((ui.node(&form), dock.map(|dock| ui.dock(&dock))))
         }
     }
 }
@@ -152,6 +162,17 @@ fn put(app: &mut App, ask: &AskKey, path: Option<&str>, value: Value) {
     }
 }
 
+/// Says why a button sends nothing yet, and gives the keyboard to what it is about.
+fn miss(app: &mut App, ask: &AskKey, button: &str, about: Option<&str>, tx: &mut Tx) {
+    if let Some(Form::Filled(filled)) = app[&ATTENTION].forms.get_mut(ask) {
+        filled.missed = Some(button.into());
+    }
+    if let Some(about) = about {
+        tx.scroll_into_view(about);
+        tx.focus(about, tx.by_keys());
+    }
+}
+
 fn grown(el: El, grow: bool) -> El {
     match grow {
         true => el.grow(1.0).shrink().min_w(0.0),
@@ -159,10 +180,19 @@ fn grown(el: El, grow: bool) -> El {
     }
 }
 
+/// What a field is called by who hears the page.
+fn name_of(field: &TextField) -> &str {
+    match field.label.as_str() {
+        "" => &field.placeholder,
+        label => label,
+    }
+}
+
 struct Ui<'a> {
     ask: &'a AskKey,
     project_id: &'a str,
     fields: &'a HashMap<String, Written>,
+    missed: Option<&'a str>,
     is_sending: bool,
     k: &'a Kit,
 }
@@ -176,6 +206,67 @@ impl Ui<'_> {
     fn puts(&self, path: Option<&String>, value: Value) -> impl Fn(&mut App) + use<> {
         let (ask, path) = (self.ask.clone(), path.cloned());
         move |app: &mut App| put(app, &ask, path.as_deref(), value.clone())
+    }
+
+    /// The answer that a form ends with: its field, with one line until more is written, and its buttons.
+    fn dock(&self, Dock { field, buttons }: &Dock) -> El {
+        let missed = buttons.iter().find_map(|button| self.why(button));
+        let wrong = field.as_ref().and_then(|field| field.error.as_deref());
+        let why = missed.or(wrong.filter(|wrong| !wrong.is_empty()));
+        let field = field.as_ref().and_then(|field| {
+            let words = [field.label.as_str(), field.placeholder.as_str()];
+            let words = words.into_iter().filter(|words| !words.is_empty());
+            let area = self
+                .area(field)?
+                .placeholder(words.collect::<Vec<_>>().join(" · "))
+                .auto_grow(1, MAX_LINES)
+                .invalid(why.is_some())
+                .plain();
+            Some(area.build(self.k).key(self.name(&field.id)))
+        });
+        let buttons = buttons.iter().map(|button| self.button(button, ControlSize::Regular));
+        let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
+        floating(field, buttons.collect(), why.is_some(), self.k)
+    }
+
+    /// A button that answers. One whose condition is not met says so when it is pressed.
+    fn button(&self, button: &Button, size: ControlSize) -> El {
+        let (ask, project_id, reply) = (self.ask.clone(), self.project_id.to_owned(), button.reply.clone());
+        let id = button.id.clone();
+        let blocked = button.blocked.as_ref();
+        let blocked = blocked.map(|blocked| blocked.about.as_deref().map(|about| self.name(about)));
+        pill(&button.label, button.primary)
+            .control_size(size)
+            .disabled(reply.is_none() || self.is_sending)
+            .on_press(move |app: &mut App, tx: &mut Tx| match &blocked {
+                Some(about) => miss(app, &ask, &id, about.as_deref(), tx),
+                None => resolve(app, &ask, &project_id, reply.clone()),
+            })
+            .build(self.k)
+            .key(self.name(&button.id))
+    }
+
+    /// Why the button pressed last sent nothing, as long as that is so.
+    fn why<'b>(&self, button: &'b Button) -> Option<&'b str> {
+        let blocked = button.blocked.as_ref()?;
+        let is_said = self.missed == Some(button.id.as_str()) && !blocked.why.is_empty();
+        is_said.then_some(blocked.why.as_str())
+    }
+
+    fn reason(&self, why: &str) -> El {
+        text(why).font(META).color(self.k.ext::<Palette>().blocked).wrap()
+    }
+
+    /// A field with several lines.
+    fn area(&self, field: &TextField) -> Option<TextArea> {
+        let (ask, of) = (self.ask.clone(), field.id.clone());
+        let area = TextArea::new(&self.fields.get(&field.id)?.text)
+            .label(name_of(field))
+            .return_inserts_newline(true)
+            .indent_with_tab(false)
+            .width(None)
+            .on_edit_opt(move |app: &mut App| app[&ATTENTION].forms.get_mut(&ask)?.text(&of));
+        Some(area)
     }
 
     fn node(&self, node: &Drawn) -> El {
@@ -222,63 +313,35 @@ impl Ui<'_> {
                 text,
             } => match caption {
                 true => grown(small(text, k), *grow),
-                false => grown(prose(self.name(id), text, k), *grow),
+                false => grown(written(self.name(id), text, &reading_look(k)), *grow),
             },
-            Drawn::Button {
-                id,
-                label,
-                primary,
-                blocked,
-                reply,
-            } => {
-                let is_off = blocked.is_some() || reply.is_none() || self.is_sending;
-                let (ask, project_id, reply) = (self.ask.clone(), self.project_id.to_owned(), reply.clone());
-                let button = pill(label, *primary)
-                    .disabled(is_off)
-                    .on_press(move |app: &mut App| resolve(app, &ask, &project_id, reply.clone()));
-                let why = blocked.as_deref().filter(|why| !why.is_empty());
-                row()
-                    .gap(INLINE_GAP)
-                    .center_y()
-                    .child(button.build(k).key(self.name(id)))
-                    .children(why.map(|why| small(why, k)))
-            }
-            Drawn::Field {
-                id,
-                grow,
-                label,
-                long,
-                placeholder,
-                error,
-                ..
-            } => {
-                let Some(field) = self.fields.get(id) else { return col() };
-                let named = match label.as_str() {
-                    "" => placeholder.as_str(),
-                    label => label,
+            Drawn::Button(button) => row()
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(self.button(button, ControlSize::Small))
+                .children(self.why(button).map(|why| self.reason(why))),
+            Drawn::Field(field) => {
+                let error = field.error.as_deref().filter(|error| !error.is_empty());
+                let placeholder = field.placeholder.as_str();
+                let control = match field.long {
+                    true => self.area(field).map(|area| {
+                        let area = area.placeholder(placeholder).auto_grow(LINES, MAX_LINES);
+                        area.invalid(error.is_some()).build(k)
+                    }),
+                    false => self.fields.get(&field.id).map(|written| {
+                        let (ask, of) = (self.ask.clone(), field.id.clone());
+                        TextInput::new(&written.text)
+                            .label(name_of(field))
+                            .placeholder(placeholder)
+                            .invalid(error.is_some())
+                            .width(None)
+                            .on_edit_opt(move |app: &mut App| app[&ATTENTION].forms.get_mut(&ask)?.text(&of))
+                            .build(k)
+                    }),
                 };
-                let (ask, of) = (self.ask.clone(), id.clone());
-                let is_wrong = error.as_ref().is_some_and(|error| !error.is_empty());
-                let field = match long {
-                    true => TextArea::new(&field.text)
-                        .label(named)
-                        .placeholder(placeholder)
-                        .auto_grow(LINES, MAX_LINES)
-                        .return_inserts_newline(true)
-                        .indent_with_tab(false)
-                        .invalid(is_wrong)
-                        .width(None)
-                        .on_edit_opt(move |app: &mut App| app[&ATTENTION].forms.get_mut(&ask)?.text(&of))
-                        .build(k),
-                    false => TextInput::new(&field.text)
-                        .label(named)
-                        .placeholder(placeholder)
-                        .invalid(is_wrong)
-                        .width(None)
-                        .on_edit_opt(move |app: &mut App| app[&ATTENTION].forms.get_mut(&ask)?.text(&of))
-                        .build(k),
-                };
-                grown(self.labelled(label, error.as_deref(), field.key(self.name(id))), *grow)
+                let Some(control) = control else { return col() };
+                let control = control.key(self.name(&field.id));
+                grown(self.labelled(&field.label, error, control), field.grow)
             }
             Drawn::Check {
                 id,
@@ -305,14 +368,21 @@ impl Ui<'_> {
                 let each = options.iter().enumerate();
                 let each = each.map(|(at, each)| (self.name(&format!("{id}-{at}")), each));
                 let list = match (chips, many) {
-                    (true, _) => row().flex_wrap().gap(INLINE_GAP).children(each.map(|(name, each)| {
-                        let chip = pill(&each.label, each.on).pressed(each.on);
-                        chip.on_press(picks(each)).build(k).key(name)
-                    })),
-                    (false, true) => col().gap(INLINE_GAP).children(each.map(|(name, each)| {
-                        let check = Checkbox::new(each.on).label(&each.label).wrap();
-                        check.on_toggle(picks(each)).build(k).key(name)
-                    })),
+                    (true, _) => {
+                        let chips = each.map(|(name, each)| {
+                            let chip = pill(&each.label, each.on).pressed(each.on);
+                            chip.on_press(picks(each)).build(k).key(name)
+                        });
+                        let list = row().key(self.name(id)).flex_wrap().gap(INLINE_GAP);
+                        list.children(chips)
+                    }
+                    (false, true) => {
+                        let checks = each.map(|(name, each)| {
+                            let check = Checkbox::new(each.on).label(&each.label).wrap();
+                            check.on_toggle(picks(each)).build(k).key(name)
+                        });
+                        col().key(self.name(id)).gap(INLINE_GAP).children(checks)
+                    }
                     (false, false) => each
                         .fold(RadioGroup::new().key(self.name(id)), |group, (name, each)| {
                             let item = RadioItem::new(&each.label, each.on).key(name);

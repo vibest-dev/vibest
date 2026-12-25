@@ -10,6 +10,7 @@ use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconB
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
+use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
@@ -219,7 +220,26 @@ pub fn hover_fill(p: &Palette) -> Color {
 
 /// An issue status's icon in its colour.
 pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
-    let (glyph, tone) = match status {
+    let (glyph, tone) = status_look(status, p);
+    icon(glyph, size).color(tone)
+}
+
+/// An issue status's icon and name on a ground of its colour.
+pub fn status_pill(status: IssueStatus, p: &Palette) -> El {
+    let (glyph, tone) = status_look(status, p);
+    row()
+        .h(ROW_HEIGHT)
+        .px(CARD_INSET_X)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .radius(ROW_HEIGHT / 2.0)
+        .fill(tone.alpha(0.12))
+        .child(icon(glyph, INLINE_ICON).color(tone))
+        .child(text(issue_label(status)).font(META_MEDIUM).color(tone))
+}
+
+fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
+    match status {
         IssueStatus::Backlog => (&icons::STATUS_BACKLOG, p.issue_backlog),
         IssueStatus::Todo => (&icons::STATUS_TODO, p.issue_todo),
         IssueStatus::InProgress => (&icons::STATUS_IN_PROGRESS, p.issue_in_progress),
@@ -227,8 +247,7 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
         IssueStatus::Blocked => (&icons::STATUS_BLOCKED, p.issue_blocked),
         IssueStatus::Done => (&icons::STATUS_DONE, p.issue_done),
         IssueStatus::Canceled => (&icons::STATUS_CANCELED, p.issue_canceled),
-    };
-    icon(glyph, size).color(tone)
+    }
 }
 
 /// A colour the shared state names, such as a file kind's.
