@@ -47,7 +47,7 @@ test(
     const api = yield* client
     const user = (yield* asCli(api, repo))["server.session"]
 
-    const report = (type: "ask" | "settled", command: string, process?: number) =>
+    const report = (type: "ask" | "settled", command: string, process?: string) =>
       withHeaders(
         api["server.hook"]["hook.request"]({
           params: { harness: "pi" },
@@ -60,7 +60,7 @@ test(
       Effect.map(({ data }) => data),
     )
 
-    assert.strictEqual(failureTag(yield* Effect.exit(report("ask", "npm test", 999))), "Forbidden")
+    assert.strictEqual(failureTag(yield* Effect.exit(report("ask", "npm test", "999"))), "Forbidden")
     const first = yield* Effect.forkScoped(report("ask", "npm test"))
     yield* until(listed, (open) => open.length === 1)
     const second = yield* Effect.forkScoped(report("ask", "npm run build"))
