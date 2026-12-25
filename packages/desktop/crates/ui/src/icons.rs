@@ -10,6 +10,7 @@ macro_rules! icons {
 
 icons! {
     ARCHIVE "archive"
+    ARROW_DOWN "arrow-down"
     ARROW_UP "arrow-up"
     ATTENTION "attention"
     AUTOMATION "automation"
@@ -29,9 +30,12 @@ icons! {
     GIT_BRANCH "git-branch"
     GIT_COMPARE "git-compare"
     GIT_MERGE "git-merge"
+    GLOBE "globe"
     IMAGE "image"
     LAYERS "layers"
+    LIGHTBULB "lightbulb"
     LINK "link"
+    LOCK "lock"
     MACHINE_CLOUD "machine-cloud"
     MACHINE_LAPTOP "machine-laptop"
     MACHINE_LINUX "machine-linux"
@@ -73,6 +77,7 @@ icons! {
     UNZOOM "unzoom"
     VIEW_BOARD "view-board"
     VIEW_LIST "view-list"
+    WRENCH "wrench"
     X "x"
     ZOOM "zoom"
 }
