@@ -32,17 +32,27 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+      "key": "tabs-after"
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "tab-agents"
+      "key": "listed-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
+      "key": "tab-agents"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tabs-after"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "listed-terminal:00000000-0000-4000-8000-000000000001/t90"
     }
   ],
   "expect": [
