@@ -4,7 +4,7 @@ import { Claim, claimHeaders, hookCall, HttpConnector, withVibest } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { Accepted, senderHead, type Taken } from "@vibest/schema/session"
+import { Accepted, formatDelivery, senderHead, type Taken } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -61,7 +61,7 @@ const namedModel = (name: string | undefined): ModelRef | undefined => {
 
 const lastReply = (messages: ReadonlyArray<Message>) => {
   const answer = messages
-    .slice(messages.findLastIndex((m) => m.type === "user") + 1)
+    .slice(messages.findLastIndex((m) => m.type === "user" || m.metadata?.vibest !== undefined) + 1)
     .findLast((m) => m.type === "assistant" && (m.content ?? []).some((part) => part.type === "text"))
 
   return (answer?.content ?? []).flatMap((part) => (part.type === "text" && part.text ? [part.text] : [])).join("")
@@ -166,15 +166,22 @@ const integration = (ctx: Context, sessionId: string) =>
           Effect.ignore,
         )
 
-      const hand = (session: string, taken: Taken, delivery: "queue" | "steer") =>
-        Effect.tryPromise(() =>
-          ctx.session.prompt({
-            sessionID: session,
-            text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
-            metadata: { vibest: { ids: [...taken.messageIds] } },
-            delivery,
-          }),
+      const hand = (session: string, taken: Taken, delivery: "queue" | "steer") => {
+        const message = {
+          sessionID: session,
+          text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
+          metadata: { vibest: { ids: [...taken.messageIds] } },
+          delivery,
+        }
+
+        if (taken.detail.every((entry) => entry.sender.type === "user"))
+          return Effect.tryPromise(() => ctx.session.prompt(message))
+
+        return Effect.andThen(
+          acknowledge(taken.messageIds),
+          Effect.tryPromise(() => ctx.session.synthetic({ ...message, description: formatDelivery(taken.detail) })),
         )
+      }
 
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
@@ -214,6 +221,15 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* settle
         })
 
+      const acknowledge = (messageIds: ReadonlyArray<number>) =>
+        Effect.gen(function* () {
+          yield* launchDecided
+          yield* Ref.set(launchOpen, false)
+          yield* Ref.set(initial, undefined)
+          yield* Ref.set(bound, undefined)
+          yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", messageIds }))
+        })
+
       const configuredModel = Effect.tryPromise(() =>
         ctx.model.default({ location: { directory: ctx.location.directory } }),
       ).pipe(
@@ -244,15 +260,7 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.gen(function* () {
           const delivered = decodeDelivered(event.metadata?.vibest)
 
-          if (Option.isSome(delivered)) {
-            yield* launchDecided
-            yield* Ref.set(launchOpen, false)
-            yield* Ref.set(initial, undefined)
-            yield* Ref.set(bound, undefined)
-            yield* bindAnswer(yield* report("hook.prompt", { type: "accepted", messageIds: delivered.value.ids }))
-
-            return
-          }
+          if (Option.isSome(delivered)) return yield* acknowledge(delivered.value.ids)
 
           if (event.sessionID !== (yield* Ref.get(current))) {
             if (!(yield* topLevel(event.sessionID))) return

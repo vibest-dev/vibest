@@ -32,6 +32,7 @@ export interface ExecutionEvent {
 
 export interface Message {
   readonly type: string
+  readonly metadata?: { readonly vibest?: Schema.Json }
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
 }
 
@@ -65,6 +66,13 @@ export interface Context {
       readonly metadata: { readonly vibest: Schema.JsonObject }
       readonly delivery: "queue" | "steer"
     }) => Promise<void>
+    readonly synthetic: (input: {
+      readonly sessionID: string
+      readonly text: string
+      readonly description: string
+      readonly metadata: { readonly vibest: Schema.JsonObject }
+      readonly delivery: "queue" | "steer"
+    }) => Promise<object>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
     readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>
   }

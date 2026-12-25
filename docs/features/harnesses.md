@@ -161,8 +161,8 @@ interrupted when OpenCode reports it interrupted. `vibest interrupt` presses no 
 inbox stream, and the plugin calls OpenCode's plain session interrupt for the session it reports to vibestd, so the interrupted
 message stays in OpenCode's history and nothing is put into or taken from the input box; a message sent right after the interrupt
 is delivered as one turn after it. OpenCode's own `Esc Esc` stays the person's, with OpenCode's take-back of a prompt not yet answered. Messages for the session are pulled by the
-plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends; the prompt begins with the same `Message from` line
-the other harnesses show, naming the sender. A tool call vibest's guard refuses
+plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends. A person's message is an ordinary prompt that begins with the `Message from User`
+line. Any other batch goes in as OpenCode's synthetic message: the model gets the sender's line and the full text, and the TUI shows only the lines the other harnesses show. A tool call vibest's guard refuses
 fails with the guard's reason as the tool's result and the session goes on; when vibestd cannot be reached the call is refused. A
 prompt typed in the pane is reported as the session's input. After the session process ends, the next send resumes the same
 OpenCode session (`--session ses_<id>`) with its history; the plugin's TUI part submits the launch's `--prompt` from OpenCode's own

@@ -361,7 +361,7 @@ const listed: Check = {
 const draftAndChild: Check = {
   id: "H20",
   title:
-    "OpenCode on herdr-core with vibest's plugin: a draft typed in OpenCode's input box stays there, unsent, while a send is delivered as its own execution, shown with its Message from header; a subagent's child session finishing does not end the parent's execution or give it the child's reply",
+    "OpenCode on herdr-core with vibest's plugin: a draft typed in OpenCode's input box stays there, unsent, while a send is delivered as its own execution, shown with its Message from header; another session's message shows that header alone and reaches the model whole; a subagent's child session finishing does not end the parent's execution or give it the child's reply",
   run: async (w) => {
     const o = await openCodeWorld(w, "hc", "ocadv")
     const terminal = terminalControls(w, o.core, "")
@@ -401,6 +401,21 @@ const draftAndChild: Check = {
       expect(
         !o.model.requests.some((m) => m.some((x) => text(x).includes("my draft"))),
         "the draft was sent to the model",
+      )
+
+      await w.okViaEntry(["send", id, "--", "oc-ping from an agent"], { cwd: o.repo })
+      await wait("the agent's message as an execution", settled + 2)
+      expect(o.executions(id)[settled + 1]!.reply === "OC-PONG", `the agent's message: ${shown(o, id)}`)
+      expect(
+        o.model.requests.some(
+          (m) => lastUser(m).includes("<vibest-agent-message>") && lastUser(m).includes("oc-ping from an agent"),
+        ),
+        `the model did not get the agent's message: ${shown(o, id)}`,
+      )
+      const told = await terminal.screen(id)
+      expect(
+        told.includes("Message from @Coordinator") && !told.includes("oc-ping from an agent"),
+        `the agent's message does not show its header alone: ${told}`,
       )
     } finally {
       await o.close(ids)

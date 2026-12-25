@@ -24,7 +24,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   included, so a turn's end arrives before the next prompt. Ordinary batches are taken only while idle.
   During a turn the plugin takes only steered messages with `{ turn: true }` and submits them
   at once with `wait: false` (Claude Code 2.1.333), which enters the running turn at its next step and interrupts nothing. A batch comes with its row ids,
-  the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from User`) and its full text. The line is submitted with
+  the lines to show and its full text. A session's message shows as `Message from @General · <title> (<id>)` alone; a notice is `Message from Vibest` and a user send is `Message from User`, each with the first line of its text below. The lines are submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. The plugin acknowledges a batch with `{ type: "accepted", messageIds }`
   and uses the execution ID returned by vibestd in the end report. A `drop` (Claude refuses a plugin's submit
@@ -39,7 +39,7 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way
-  and the line went out without its full text. Full texts wait for `prompt.submit` for at most the last 100 lines. When the submitted text already ends with the full content, that content is not attached again. Using the AbovePrompt render hook as a place to submit from is undocumented; E2E covers it.
+  and the line went out without its full text. The plugin has one submit under way at a time and its `prompt.submit` hook attaches that batch's text, so messages that show the same line are never mixed up. When the submitted text already ends with the full content, that content is not attached again. Using the AbovePrompt render hook as a place to submit from is undocumented; E2E covers it.
 
 Reports (execution end, prompt) retry in the background after 1, 2, 4, 8, 15 and 30 s while vibestd does not take them.
 After five failed waits the status line says that vibestd does not answer and the plugin is still trying.
