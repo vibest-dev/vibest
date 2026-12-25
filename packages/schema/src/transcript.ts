@@ -73,9 +73,23 @@ export const Notice = Schema.Struct({ kind: NoticeKind, text: Schema.String })
 
 export const NoticePart = Schema.Struct({ type: Schema.Literal("data-vibest-notice"), data: Notice })
 
-export const Part = Schema.Union([TextPart, ReasoningPart, ToolPart, EditPart, LaunchPart, NoticePart]).annotate({
-  identifier: "SessionTranscriptPart",
+export const FilePart = Schema.Struct({
+  type: Schema.Literal("file"),
+  mediaType: Schema.String,
+  filename: Schema.optionalKey(Schema.String),
+  url: Schema.String.annotate({ description: "A data: URL; empty on a page, its part answers it" }),
+  providerMetadata: Schema.Struct({ vibest: Ref }),
 })
+
+export const Part = Schema.Union([
+  TextPart,
+  ReasoningPart,
+  ToolPart,
+  EditPart,
+  LaunchPart,
+  NoticePart,
+  FilePart,
+]).annotate({ identifier: "SessionTranscriptPart" })
 
 export type Part = typeof Part.Type
 
@@ -202,6 +216,20 @@ export const reasoning = (ref: string, text: string): Part => ({
   providerMetadata: { vibest: { ref, size: text.length } },
 })
 
+export interface Attached {
+  readonly mediaType: string
+  readonly url: string
+  readonly filename?: string | undefined
+}
+
+export const file = (ref: string, { mediaType, url, filename }: Attached): Part => ({
+  type: "file",
+  mediaType,
+  ...(filename !== undefined && { filename }),
+  url,
+  providerMetadata: { vibest: { ref, size: url.length } },
+})
+
 export interface ToolCall {
   readonly ref: string
   readonly toolCallId: string
@@ -284,6 +312,8 @@ export const summary = (part: Part): Part => {
   switch (part.type) {
     case "reasoning":
       return { ...part, text: "" }
+    case "file":
+      return { ...part, url: "" }
     case "dynamic-tool": {
       const input = summaryInput(part.input)
 
@@ -304,6 +334,7 @@ export const summary = (part: Part): Part => {
 export const refOf = (part: Part) => {
   switch (part.type) {
     case "reasoning":
+    case "file":
       return part.providerMetadata.vibest.ref
     case "dynamic-tool":
       return part.callProviderMetadata.vibest.ref

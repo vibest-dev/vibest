@@ -7406,7 +7406,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "Messages written since a page, its last message again included: the cursor.after of that page"
+                  "description": "Messages written since a page, its last turn again included: the cursor.after of that page"
                 }
               ]
             },
@@ -7419,7 +7419,7 @@
               "type": "string",
               "allOf": [
                 {
-                  "description": "Answer one reasoning or tool part's full content instead of a page: the part's ref"
+                  "description": "Answer one reasoning, tool or file part's full content instead of a page: the part's ref"
                 }
               ]
             },
@@ -7646,7 +7646,7 @@
             }
           }
         },
-        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text or tool output; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
+        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages: the last messages first, older ones with before, new ones with after (replaced is true when the harness started a new transcript, and the page is its latest messages). Pages carry no reasoning text, tool output or picture; part answers one part's full content. session.transcript.changed on event.subscribe says when to read with after.",
         "summary": "Read the session transcript",
         "x-vibest-access": "user",
         "x-vibest-header-sets": [
@@ -43844,6 +43844,61 @@
             "required": [
               "type",
               "data"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file"
+                ]
+              },
+              "mediaType": {
+                "type": "string"
+              },
+              "filename": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "description": "A data: URL; empty on a page, its part answers it"
+              },
+              "providerMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "mediaType",
+              "url",
+              "providerMetadata"
             ],
             "additionalProperties": false
           }
