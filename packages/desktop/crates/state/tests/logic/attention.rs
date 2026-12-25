@@ -1,10 +1,8 @@
 use serde_json::{Value, json};
-use vibest_api::types::{AttentionInfo, IssueInfo, SessionRef};
-use vibest_state::attention::{
-    attention_target, chosen_attention, group_by_project, issue_update, last_reply_id, one_line,
-};
+use vibest_api::types::{AttentionInfo, IssueInfo};
+use vibest_state::IssueUpdate;
+use vibest_state::attention::{attention_target, chosen_attention, group_by_project, issue_update, one_line};
 use vibest_state::focus::Attention;
-use vibest_state::{IssueUpdate, SessionReply};
 
 use crate::input::{arg, group, groups, list, maybe, read_from, text};
 
@@ -38,11 +36,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
             &arg::<Vec<String>>(input, "keys"),
             maybe(input, "selected")
         )),
-        "lastReplyId" => {
-            let session: SessionRef = arg(input, "session");
-            let replies: Vec<SessionReply> = arg(input, "replies");
-            json!(last_reply_id(&replies, &session.environment_id, &session.session_id))
-        }
         "issueUpdate" => {
             let updates: Vec<IssueUpdate> = list(input, "updates")
                 .iter()

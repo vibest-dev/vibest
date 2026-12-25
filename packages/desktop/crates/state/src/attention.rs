@@ -2,7 +2,7 @@
 
 use crate::focus::Attention;
 use crate::groups::{ProjectGroup, main_session};
-use crate::model::{IssueUpdate, Session, SessionReply};
+use crate::model::{IssueUpdate, Session};
 use crate::project_page::SessionOrStart;
 
 pub fn one_line(text: &str) -> String {
@@ -75,14 +75,6 @@ pub fn chosen_attention<'a>(keys: &'a [String], selected: Option<&str>) -> Optio
         .find(|key| Some(key.as_str()) == selected)
         .or(keys.first())
         .map(String::as_str)
-}
-
-/// The newest answer of the session.
-pub fn last_reply_id<'a>(replies: &'a [SessionReply], environment_id: &str, session_id: &str) -> Option<&'a str> {
-    replies
-        .iter()
-        .rfind(|each| each.environment_id == environment_id && each.session_id == session_id)
-        .map(|each| each.reply.id.as_str())
 }
 
 /// The newest known state of the question's issue.
