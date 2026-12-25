@@ -99,7 +99,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: bash trial/phone.sh android app/vibest.apk
       - if: always()
-        run: cp "$HOME"/.vibest/*.log "$OUT/" || true
+        run: find "$HOME/.vibest" -maxdepth 1 \( -name '*.log' -o -name 'vibest.db*' \) -exec cp {} "$OUT/" \;
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
