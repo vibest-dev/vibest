@@ -166,6 +166,43 @@ impl Store {
         }
     }
 
+    /// Puts a tab with all its panes beside a pane of another tab, and shows it there.
+    pub fn join_tab(&mut self, key: &str, to: &Beside) {
+        let list = self.tabs.by_project.get(&to.project);
+        if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
+            self.change_splits(|splits| splits.join(&entry, &to.tab, &to.pane, to.side));
+            self.select_tab(&to.project, &to.tab);
+        }
+    }
+
+    /// Takes a pane out of its tab and shows it in one of its own, at this place in the row, or else after the tab it was
+    /// in.
+    pub fn own_tab(&mut self, project: &str, pane: &str, at: Option<usize>) {
+        let Some(tab) = self.splits.tab_of(pane).map(String::from) else {
+            return;
+        };
+        let row = self.tabs(project);
+        let after = row
+            .iter()
+            .position(|entry| entry.key() == tab)
+            .map_or(row.len(), |at| at + 1);
+        let name = self.splits.of(&tab).name(pane).map(String::from);
+        let session = self.session_at(pane).cloned();
+        self.change_splits(|splits| {
+            splits.change(&tab, |layout| {
+                layout.close(pane);
+            });
+        });
+        match session {
+            Some(session) => self.open_session(session.environment_id(), session.id()),
+            None => self.select_tab(project, pane),
+        }
+        self.place_tab(project, pane, at.unwrap_or(after));
+        if name.is_some() {
+            self.rename_tab(project, pane, name);
+        }
+    }
+
     pub(super) fn activate(&mut self, project: String, entry: TabEntry) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();

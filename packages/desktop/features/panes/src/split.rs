@@ -2,12 +2,12 @@
 //! elements, and the terminals themselves are the app's to open, draw and close (`crate::Terminals`).
 //!
 //! The terminals of the tab on screen, side by side when it is split: which of them has the keyboard, the dividers that
-//! are dragged to give them other sizes, and the drag that moves one to another place in the tab.
+//! are dragged to give them other sizes, and what a drag of a tab or of the line over one does there.
 
 use rune::{Cx, El, Tx, col, el};
 use rune_kit::KitCx as _;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
+use vibest_client::store::{Beside, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::project_tabs::TabEntry;
@@ -21,10 +21,11 @@ use crate::{close, contents, focus, peek, projects};
 
 const ROOM: &str = "panes";
 
-/// A pane that is dragged to another place.
-#[derive(Clone)]
-struct Moved {
-    pane: String,
+/// A tab that is dragged to another place, or one of its panes.
+pub struct Moved {
+    pub project: String,
+    pub tab: String,
+    pub pane: Option<String>,
 }
 
 /// How the tab on screen is arranged, when it has more than one pane.
@@ -111,7 +112,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
                 .press_on_down()
                 .on_press(move |app: &mut App, tx: &mut Tx| arrange(app, tx, |layout| layout.focus(&chosen)))
                 .on_double_press(move |app: &mut App| rename(app, Some(&renamed)));
-            let moved = Moved { pane: pane.into() };
+            let moved = Moved {
+                project: group.key.clone(),
+                tab: tab.key(),
+                pane: Some(pane.into()),
+            };
             match can_move {
                 true => movable(line, moved, app[&STORE].pane_title(&layout, pane)),
                 false => line,
@@ -139,19 +144,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
                 }
             });
         let whole = whole.children(head).child(contents);
-        let (over, onto) = (pane.to_string(), pane.to_string());
+        let (project, key, over) = (group.key.clone(), tab.key(), pane.to_string());
+        let onto = (project.clone(), key.clone(), over.clone());
         parts.push(takes(
             app,
             whole,
             &format!("pane-{pane}"),
             &p,
-            move |_, moved: &Moved, side| offered(moved, &over, side),
-            move |app, moved: &Moved, side, tx| {
-                arrange(app, tx, |layout| match side {
-                    Some(side) => layout.move_beside(&moved.pane, &onto, side),
-                    None => layout.swap(&moved.pane, &onto),
-                });
-            },
+            move |_, moved: &Moved, side| offered(moved, (&project, &key, &over), side),
+            move |app, moved: &Moved, side, tx| put(app, moved, &onto, side, tx),
         ));
     }
     let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
@@ -165,11 +166,33 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, tab: &TabEntry, r
     col().padding(EDGE - GAP / 2.0).child(panes)
 }
 
-/// What a drop on this side of a pane does, or in its middle.
-fn offered(moved: &Moved, pane: &str, side: Option<Side>) -> Option<&'static str> {
-    let words = match side {
-        Some(_) => "Move here",
-        None => "Change places",
-    };
-    (moved.pane != pane).then_some(words)
+/// What a drop on this side of a pane does, or in its middle. A tab goes only to a side, and beside another tab.
+fn offered(moved: &Moved, (project, tab, pane): (&str, &str, &str), side: Option<Side>) -> Option<&'static str> {
+    let is_here = moved.tab == tab;
+    match (&moved.pane, side) {
+        _ if moved.project != project => None,
+        (None, Some(_)) => (!is_here).then_some("Open here"),
+        (None, None) => None,
+        (Some(from), _) if !is_here || from == pane => None,
+        (Some(_), Some(_)) => Some("Move here"),
+        (Some(_), None) => Some("Change places"),
+    }
+}
+
+/// Puts a tab or a pane on this side of another pane, or a pane in its place.
+fn put(app: &mut App, moved: &Moved, (project, tab, onto): &(String, String, String), side: Option<Side>, tx: &mut Tx) {
+    match (&moved.pane, side) {
+        (Some(pane), Some(side)) => arrange(app, tx, |layout| layout.move_beside(pane, onto, side)),
+        (Some(pane), None) => arrange(app, tx, |layout| layout.swap(pane, onto)),
+        (None, Some(side)) => {
+            let to = Beside {
+                project: project.clone(),
+                tab: tab.clone(),
+                pane: onto.clone(),
+                side,
+            };
+            app[&STORE].join_tab(&moved.tab, &to);
+        }
+        (None, None) => {}
+    }
 }

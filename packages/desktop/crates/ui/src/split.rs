@@ -56,10 +56,8 @@ pub fn takes<T: Any + Send + Sync>(
 ) -> El {
     let offers = Rc::new(offers);
     let (offered, on) = (offers.clone(), key.to_string());
-    let shade = app[&OVER]
-        .as_ref()
-        .filter(|over| over.on == key)
-        .map(|over| shade(over, p));
+    let over = app[&OVER].as_ref().filter(|over| over.on == key);
+    let shade = over.map(|over| shade(over.side, over.words, over.size, p));
     target
         .key(key)
         .children(shade)
@@ -87,28 +85,27 @@ pub fn takes<T: Any + Send + Sync>(
 }
 
 /// Covers what a drop gets of the element it is over: the half on that side, or all of it.
-fn shade(over: &Over, p: &Palette) -> El {
-    let area = over.side.map_or(Area::TAB, |side| Area::TAB.half(side));
-    let (width, height) = over.size;
+pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32), p: &Palette) -> El {
+    let area = side.map_or(Area::TAB, |side| Area::TAB.half(side));
     let (x, y, wide, tall) = place(area, (width + GAP, height + GAP));
-    let words = text(over.words).font(META_MEDIUM).color(p.solid_foreground);
-    let words = row()
+    let label = text(words).font(META_MEDIUM).color(p.solid_foreground);
+    let label = row()
         .h(ROW_HEIGHT)
         .px(CONTROL_INSET_X)
         .center_y()
         .radius(RADIUS_SMALL)
         .fill(p.solid)
-        .child(words);
+        .child(label);
     row()
         .key("drop")
-        .label(over.words)
+        .label(words)
         .absolute(x - GAP / 2.0, y - GAP / 2.0)
         .size(wide, tall)
         .center()
         .radius(RADIUS_SMALL)
         .fill(p.foreground.alpha(SHADE))
         .border(1.0, p.muted)
-        .child(words)
+        .child(label)
 }
 
 /// The place of a part in a room of this size, without its half of the gaps.
