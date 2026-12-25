@@ -8,16 +8,12 @@ import { DEMO } from "../src/demo-data.ts"
 import { demoSession } from "../src/demo-work.ts"
 import { endedKey, invalidateFor, issueKey, sessionKey } from "../src/queries.ts"
 
-const event = (environmentId: string, type: string, data: unknown) =>
-  Schema.decodeUnknownSync(EventStream.Item)({
-    eventId: "evt_000000000002TestTestTestTe",
-    createdAt: 1,
-    environmentId,
-    type,
-    data,
-  })
+const item = Schema.decodeUnknownSync(EventStream.Item)
 
-const connected = (environmentId: string) => event(environmentId, "server.connected", { stream: "again" })
+const SENT = { eventId: "evt_000000000002TestTestTestTe", createdAt: 1 }
+
+const connected = (environmentId: string) =>
+  item({ ...SENT, environmentId, type: "server.connected", data: { stream: "again" } })
 
 const watched = (client: QueryClient, queryKey: readonly string[]) => {
   const reads = { count: 0 }
@@ -59,11 +55,20 @@ describe("invalidateFor", () => {
     const names = () => client.getQueryData<readonly Session.Info[]>(endedKey(M1))?.map(({ title }) => title)
 
     client.setQueryData(endedKey(M1), [first])
-    hear(event(M1, "session.updated", { session: { ...second, state: "running" } }))
+    hear(
+      item({ ...SENT, environmentId: M1, type: "session.updated", data: { session: { ...second, state: "running" } } }),
+    )
     expect(names()).toEqual(["Rename the flags"])
-    hear(event(M1, "session.updated", { session: second }))
+    hear(item({ ...SENT, environmentId: M1, type: "session.updated", data: { session: second } }))
     expect(names()).toEqual(["Rename the flags", "Docs"])
-    hear(event(M1, "session.removed", { sessionId: DEMO.flags, projectId: DEMO.vibest }))
+    hear(
+      item({
+        ...SENT,
+        environmentId: M1,
+        type: "session.removed",
+        data: { sessionId: DEMO.flags, projectId: DEMO.vibest },
+      }),
+    )
     expect(names()).toEqual(["Docs"])
   })
 })
