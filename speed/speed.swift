@@ -352,7 +352,7 @@ case "pictures":
     try await stream.stopCapture()
 case "acts":
     // acts <pid> <rounds> <name=key:cmd+18 | name=click:x,y>…: each in turn, from the key or the click to the first and the
-    // last picture that it changes. "Looks finished" is when no square is more than 3 of 255 from how bright it ends.
+    // last picture that it changes. "Looks finished" is when at most 2 squares are more than 3 of 255 from how bright they end.
     // Places are those of the window.
     let (stream, watch, place) = try await followWindow(Int(args[2])!)
     watch.keeps = true
@@ -389,8 +389,9 @@ case "acts":
             var looks_finished = first
             if let end = pictures.last?.means {
                 for (n, picture) in pictures.enumerated().dropLast() {
-                    let differs = touched.contains { abs(Int(picture.means[Int($0)]) - Int(end[Int($0)])) > 3 }
-                    if differs { looks_finished = max(looks_finished, (pictures[n + 1].at - began) * 1000) }
+                    let differs = touched.filter { abs(Int(picture.means[Int($0)]) - Int(end[Int($0)])) > 3 }.count
+                    // A text cursor that blinks is in two squares at most.
+                    if differs > 2 { looks_finished = max(looks_finished, (pictures[n + 1].at - began) * 1000) }
                 }
             }
             looks[name, default: []].append(looks_finished)
