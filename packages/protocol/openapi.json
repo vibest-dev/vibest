@@ -17393,7 +17393,8 @@
           "fields": {
             "output": {
               "help": "The output, as JSON when your task gives a JSON Schema, or - to read it from stdin",
-              "stdin": true
+              "stdin": true,
+              "nonEmpty": false
             }
           }
         },

@@ -92,6 +92,7 @@ type Param struct {
 	Required bool
 	Index    int
 	Stdin    bool
+	Empty    bool
 	File     bool
 	Into     string
 	Fixed    string
