@@ -60,7 +60,7 @@ export const make = Effect.gen(function* () {
 
     endStep: end,
 
-    stepEnd: Effect.fn("WorkflowStore.stepEnd")((id: string) =>
+    stepEnd: (id: string) =>
       Effect.acquireUseRelease(
         Effect.tap(Deferred.make<void>(), (waiter) => Effect.sync(() => waiting.set(id, waiter))),
         (waiter) =>
@@ -71,7 +71,6 @@ export const make = Effect.gen(function* () {
           }).pipe(Effect.orDie),
         () => Effect.sync(() => waiting.delete(id)),
       ),
-    ),
 
     insertRun: Effect.fn("WorkflowStore.insertRun")(function* (row: Pick<RunRow, "id" | "creatorSessionId" | "code">) {
       yield* insertRun(sql, row, yield* now).pipe(Effect.orDie)

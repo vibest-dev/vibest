@@ -87,7 +87,7 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const written = yield* sessionStore.endObserved(who.id, end, who.process)
 
-          if (written?.closed && end.status === "failed")
+          if (written?.closed && end.status === "failed" && !end.own)
             yield* inboxStore.insertInbox({ sessionId: who.id, text: yield* failedNotice(who.id, end) }, end.at)
 
           return written
@@ -138,6 +138,12 @@ const make = Effect.gen(function* () {
       yield* sessionStore.acceptExecution(who.id, prompt.executionId)
 
       return
+    }
+
+    if ("own" in prompt) {
+      const execution = yield* sessionStore.startOwnTurn(who.id, yield* Clock.currentTimeMillis, who.process)
+
+      return execution === undefined ? undefined : { executionId: execution }
     }
 
     const launchMessage =

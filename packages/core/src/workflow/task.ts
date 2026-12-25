@@ -25,21 +25,19 @@ export type Options = typeof Options.Type
 
 export interface Task {
   readonly prompt: string
-  readonly options: Options
   readonly schema: string | undefined
 }
 
 const wrong = (message: string): WorkflowScript.Failure => ({ message })
 
-export const taskOf = Effect.fnUntraced(function* ([prompt, given]: ReadonlyArray<unknown>): Effect.fn.Return<
-  Task,
-  WorkflowScript.Failure
-> {
-  if (!Predicate.isString(prompt) || prompt.trim() === "") return yield* Effect.fail(wrong("the prompt must be a text"))
+const objectOf = Effect.fnUntraced(function* ([given]: ReadonlyArray<unknown>) {
   const input = Option.getOrUndefined(Json.parseJsonOption(JSON.stringify(given ?? {})))
 
-  if (!Json.isJsonObject(input)) return yield* Effect.fail(wrong("the options must be an object"))
-  const { schema, ...texts } = input
+  return Json.isJsonObject(input) ? input : yield* Effect.fail(wrong("the options must be an object"))
+})
+
+export const optionsOf = Effect.fnUntraced(function* (args: ReadonlyArray<unknown>) {
+  const { worktree: _, ...texts } = yield* objectOf(args)
 
   for (const [name, value] of Object.entries(texts)) {
     if (!(name in Options.fields)) return yield* Effect.fail(wrong(`unknown option "${name}"`))
@@ -47,19 +45,28 @@ export const taskOf = Effect.fnUntraced(function* ([prompt, given]: ReadonlyArra
     if (!Predicate.isString(value)) return yield* Effect.fail(wrong(`${name} must be a string`))
   }
 
-  if (schema !== undefined) {
-    if (!Json.isJsonObject(schema)) return yield* Effect.fail(wrong("schema must be an object"))
-    yield* Effect.try({
-      try: () => compile(schema),
-      catch: (cause) => wrong(`schema cannot be used: ${messageOf(cause)}`),
-    })
-  }
+  return Option.getOrElse(decodeOptions(texts), (): Options => ({}))
+})
 
-  return {
-    prompt,
-    options: Option.getOrElse(decodeOptions(texts), () => ({})),
-    schema: schema === undefined ? undefined : JSON.stringify(schema),
-  }
+export const taskOf = Effect.fnUntraced(function* ([prompt, given]: ReadonlyArray<unknown>): Effect.fn.Return<
+  Task,
+  WorkflowScript.Failure
+> {
+  if (!Predicate.isString(prompt) || prompt.trim() === "") return yield* Effect.fail(wrong("the prompt must be a text"))
+  const { schema, ...others } = yield* objectOf([given])
+  const [other] = Object.keys(others)
+
+  if (other !== undefined) return yield* Effect.fail(wrong(`unknown option "${other}"`))
+
+  if (schema === undefined) return { prompt, schema }
+
+  if (!Json.isJsonObject(schema)) return yield* Effect.fail(wrong("schema must be an object"))
+  yield* Effect.try({
+    try: () => compile(schema),
+    catch: (cause) => wrong(`schema cannot be used: ${messageOf(cause)}`),
+  })
+
+  return { prompt, schema: JSON.stringify(schema) }
 })
 
 export const taskText = ({ prompt, schema }: Task) =>

@@ -13,7 +13,7 @@ use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::icons;
 
-use crate::{Files, PAGE, change_panel, open_file};
+use crate::{Files, PAGE, open_file};
 
 pub const ACTIONS: &str = "files-actions";
 
@@ -79,7 +79,8 @@ fn file_actions(app: &App, mut menu: Menu) -> Menu {
     if is_document {
         let label = if is_source { "Preview Markdown" } else { "View source" };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
-        menu = menu.item(item.on_select(move |app: &mut App| change_panel(app, |panel| panel.md_source = !is_source)));
+        menu = menu
+            .item(item.on_select(move |app: &mut App| app[&STORE].change_panel(|panel| panel.md_source = !is_source)));
     }
     if is_text && (is_source || !is_document) {
         let label = match files.preview.wraps() {
@@ -89,9 +90,16 @@ fn file_actions(app: &App, mut menu: Menu) -> Menu {
         let item = MenuItem::new(label).icon(&icons::LAYERS);
         menu = menu.item(item.on_select(|app: &mut App| app[&PAGE].preview.toggle_wrap()));
     }
-    let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
-    menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()))
-        .separator()
+    let has_repositories = app[&STORE].has_repositories();
+    if has_repositories {
+        let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
+        menu = menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()));
+    }
+    // A text has an item above.
+    match has_repositories || is_text {
+        true => menu.separator(),
+        false => menu,
+    }
 }
 
 fn path_actions(menu: Menu, file: &PanelFile, is_folder: bool, relative: Option<&str>, label: &str) -> Menu {
