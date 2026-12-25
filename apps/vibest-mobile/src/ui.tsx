@@ -494,6 +494,7 @@ export function IconButton({
   onPress,
   color,
   disabled,
+  size = 22,
   testID,
 }: {
   name: IconName
@@ -501,6 +502,7 @@ export function IconButton({
   onPress: () => void
   color?: ColorValue
   disabled?: boolean
+  size?: number
   testID?: string
 }) {
   const theme = useTheme()
@@ -521,7 +523,7 @@ export function IconButton({
       ]}
       testID={testID}
     >
-      <Icon color={color ?? theme.foreground} name={name} size={22} />
+      <Icon color={color ?? theme.foreground} name={name} size={size} />
     </Pressable>
   )
 }

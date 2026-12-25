@@ -37,14 +37,20 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, re
     if (readsAbove && went !== "") setOpen(new Set([...open, ...went.split("\n")]))
   }
 
+  const doing = doingOf(status, turns, asking.requests)
+  const since = doing?.type === "works" ? doing.since : undefined
+
   const rows = useMemo(() => {
     before.current = kept(before.current, [
       ...turns.flatMap((turn) => turnRows(turn, open)),
       ...(transcript === null ? [] : saidNow(transcript)),
+      ...(since === undefined
+        ? []
+        : [{ key: "now", inside: false, line: { type: "now", doing: { type: "works", since } } } as const]),
     ])
 
     return before.current
-  }, [open, transcript, turns])
+  }, [open, since, transcript, turns])
 
   const last = transcript?.messages.at(-1)
 
@@ -57,7 +63,7 @@ export const useConversation = (session: SessionRequest, status: AgentStatus, re
       setOpen((now) => (now.has(key) ? new Set([...now].filter((each) => each !== key)) : new Set([...now, key]))),
     waiting: transcript === null ? [] : waitingOf(transcript),
     unsupported: transcript === null ? null : unsupportedOf(transcript),
-    doing: doingOf(status, turns, asking.requests),
+    doing,
     busy: BUSY[status],
     newest: last === undefined ? "" : `${last.id}/${last.parts.length}`,
   }

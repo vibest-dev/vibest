@@ -6,4 +6,6 @@ export const useRouter = () => router
 
 const navigation = { setOptions: () => undefined }
 
+export const useHeaderHeight = () => 0
+
 export const useNavigation = () => navigation
