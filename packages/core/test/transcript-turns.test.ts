@@ -214,7 +214,7 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("a harness whose conversation vibest cannot read still says what waits for it", () =>
+  it.effect("a harness whose conversation Vibest cannot read still says what waits for it", () =>
     Effect.gen(function* () {
       const { inbox, transcript, send, deliver } = yield* start
       yield* deliver([(yield* inbox.untakenTask(S))!.id])
@@ -222,7 +222,7 @@ describe("Transcript turns", () => {
       const page = yield* transcript.page(S, { limit: 50 })
 
       assert.deepStrictEqual(page.messages[0]?.parts, [
-        T.notice("unsupported", "vibest cannot read pi transcripts yet"),
+        T.notice("unsupported", "Vibest cannot read pi transcripts yet"),
       ])
       assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push", delivery: "queue" }])
     }).pipe(Effect.provide(layerWith(unread))),
