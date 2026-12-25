@@ -361,7 +361,9 @@ A message in `waiting` with a `delivery` can be taken back: `queue` waits for th
 step. So can one that failed, which stays in `waiting` until then. `experimental.session.takeBack` (the user only)
 takes it back: the agent never sees it, its folder is deleted, and the answer has its text and files, to change and send
 again. To send it now, a client takes it back and sends it with `delivery: "steer"` (S85). A message that is being handed
-to the agent or was handed to it, or that another agent sent, has no `delivery` and answers `MessageNotWaiting`.
+to the agent or was handed to it, or that another agent sent, has no `delivery` and answers `MessageNotWaiting`. So
+does one typed into a terminal whose agent did not report it: it may have been read, and stays in `waiting` without a
+`delivery` until the agent reports it.
 
 ## S98. What an agent runs with, and changing it
 
@@ -423,7 +425,8 @@ command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
+began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 The files the person sent with a message are its `files` (S95).
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed, with the reason in `failed`: the person's own until they take it back (S95), any other

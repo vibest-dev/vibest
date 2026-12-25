@@ -46,6 +46,17 @@ interface Located {
   readonly location: { readonly directory: string }
 }
 
+export interface Shown {
+  readonly session?: string
+  readonly model?: ModelRef
+}
+
+export interface ScreenDefinition {
+  readonly id: string
+  readonly methods: { readonly shown: { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject } }
+  readonly events: Readonly<Record<string, never>>
+}
+
 export interface ToolEvent {
   readonly tool: string
   readonly sessionID: string
@@ -149,6 +160,17 @@ export interface Context {
       readonly delivery: "queue"
     }) => Promise<void>
     readonly compact: (input: { readonly sessionID: string; readonly delivery: "queue" }) => Promise<object>
+    readonly create: (input: {
+      readonly location: { readonly directory: string }
+      readonly model?: ModelRef
+      readonly metadata: { readonly vibest: Schema.JsonObject }
+    }) => Promise<{ readonly id: string }>
+  }
+  readonly rpc: {
+    readonly register: (
+      definition: ScreenDefinition,
+      handlers: { readonly shown: (input: Shown) => Promise<Schema.JsonObject> },
+    ) => Promise<Registration>
   }
   readonly model: {
     readonly default: (input: Located) => Promise<{ readonly data?: ModelRef }>
@@ -186,6 +208,10 @@ export interface Location {
   readonly workspaceID?: string
 }
 
+export interface SessionCreated {
+  readonly data: { readonly sessionID: string; readonly metadata?: { readonly vibest?: Schema.Json } }
+}
+
 export interface TuiContext {
   readonly location: Location | undefined
   readonly renderer: {
@@ -196,7 +222,11 @@ export interface TuiContext {
     }
   }
   readonly keymap: { readonly dispatch: (command: "prompt.submit") => void }
+  readonly client: {
+    readonly rpc: (definition: ScreenDefinition) => { readonly shown: (input: Shown) => Promise<Schema.JsonObject> }
+  }
   readonly data: {
+    readonly on: (type: "session.created", handler: (event: SessionCreated) => void) => () => void
     readonly location: {
       readonly sync: (location: Location) => Promise<void>
       readonly agent: { readonly list: (location: Location) => ReadonlyArray<object> | undefined }
@@ -205,7 +235,14 @@ export interface TuiContext {
     }
   }
   readonly ui: {
-    readonly router: { readonly current: () => { readonly type: string; readonly sessionID?: string } }
-    readonly model: { readonly current: () => object | undefined }
+    readonly router: {
+      readonly current: () => { readonly type: string; readonly sessionID?: string }
+      readonly navigate: (to: { readonly type: "session"; readonly sessionID: string }) => void
+    }
+    readonly model: {
+      readonly current: () =>
+        | { readonly providerID: string; readonly modelID: string; readonly variant?: string }
+        | undefined
+    }
   }
 }
