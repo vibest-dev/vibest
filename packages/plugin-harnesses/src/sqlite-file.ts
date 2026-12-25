@@ -18,7 +18,7 @@ const unreadable = (harness: string, conversation: string): T.Read => ({
   id: T.refAt(conversation, 0),
   role: "assistant",
   metadata: { harness },
-  parts: [T.notice("unsupported", `vibest cannot read this ${harness} conversation`)],
+  parts: [T.notice("unsupported", `Vibest cannot read this ${harness} conversation`)],
 })
 
 export const readStore =
