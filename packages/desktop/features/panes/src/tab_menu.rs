@@ -256,7 +256,7 @@ pub fn stop(app: &mut App, environment_id: &str, id: &str) {
     confirm(app, title, words, "Stop", move |app, _| end(app, to, ids));
 }
 
-fn name_of(session: &Session) -> String {
+pub(crate) fn name_of(session: &Session) -> String {
     match session.session.title.as_str() {
         "" => session.id().into(),
         title => title.into(),

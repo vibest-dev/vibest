@@ -32,7 +32,7 @@
     { "t": 2.6, "type": "tap", "key": "question-yes" }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Handed off entry to other\")",
+    "any(.elements[]; .text == \"other is starting in entry\")",
     "any(.elements[]; .text == \"The project chose the fast model.\")"
   ]
 }

@@ -178,19 +178,32 @@ fn models(app: &mut App, mut picker: Picker, destination: Destination) {
 
 fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput) {
     let session = app[&STORE].session_at(&pane_of(session)).unwrap_or(session);
-    let title = match session.session.title.as_str() {
-        "" => session.id(),
-        title => title,
+    let title = crate::tab_menu::name_of(session);
+    let question = confirm_title("Hand off", &title);
+    let changes_program = input.harness.as_ref() != Some(&session.session.harness);
+    let request = Handoff::new(session, input);
+    let moving = matches!(request, Handoff::Move(..));
+    let mut words = if moving && changes_program {
+        format!(
+            "{name} starts a new conversation in this session, in the same folder. It does not get the earlier messages."
+        )
+    } else {
+        format!("{name} will continue in the same folder with this session’s messages.")
     };
-    let question = confirm_title("Hand off", title);
-    let mut words = format!("{name} will continue in the same folder with this session’s messages.");
     if interrupts_turn(session) {
         words.push_str(" This will cut off the current turn.");
     }
-    let request = Handoff::new(session, input);
+    let done = if moving {
+        words.push_str(&format!(
+            " The program that runs now is stopped first. If {name} does not start, the session stays, \
+             but the old program does not come back."
+        ));
+        format!("{name} is starting in {title}")
+    } else {
+        format!("Handed off {title} to {name}")
+    };
     let key = format!("handoff-{}", session.key());
     let progress = format!("Handing off {title} to {name}…");
-    let done = format!("Handed off {title} to {name}");
     let failed = format!("Couldn't hand off {title}");
     confirm(app, question, words, "Hand off", move |app, tx| {
         if app[&SENDING].contains_key(&key) {
