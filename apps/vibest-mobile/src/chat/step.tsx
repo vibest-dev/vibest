@@ -5,7 +5,7 @@ import { count } from "@vibest/app-api/rows"
 import { bodyOf, failureOf, lastLines, type StepBody, tookOf, wordsOf } from "@vibest/app-api/step"
 import type { Step } from "@vibest/app-api/turns"
 import type { ReactNode } from "react"
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native"
+import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
 import { IOS } from "../platform.ts"
@@ -14,8 +14,9 @@ import { Button, tap, Txt } from "../ui.tsx"
 import { plainText, spanColor, spansOf } from "./ansi.ts"
 import { CodeCard } from "./code.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
-import { useNow } from "./elapsed.tsx"
+import { Took, useNow } from "./elapsed.tsx"
 import { Markdown } from "./markdown.tsx"
+import { Spinner } from "./spinner.tsx"
 
 const STEP_ICONS: Readonly<Record<Step["kind"], IconName>> = {
   command: ICONS.command,
@@ -199,7 +200,7 @@ export function PartBody({ partRef, version, title }: { partRef: string; version
     queryFn: () => api.part(sessionId, environmentId, partRef),
   })
 
-  if (read.isPending) return <ActivityIndicator size="small" style={styles.wait} />
+  if (read.isPending) return <Spinner style={styles.wait} />
   const body = read.data === undefined ? null : bodyOf(read.data)
 
   if (body === null)
@@ -247,11 +248,11 @@ function StepEnd({ step }: { step: Step }) {
         </Txt>
       ) : null}
       {took === null ? null : (
-        <Txt color={theme.faint} kind="footnote" style={styles.numbers}>
+        <Took color={theme.faint} kind="footnote">
           {took}
-        </Txt>
+        </Took>
       )}
-      {step.state === "running" ? <ActivityIndicator size="small" /> : null}
+      {step.state === "running" ? <Spinner /> : null}
     </>
   )
 }
