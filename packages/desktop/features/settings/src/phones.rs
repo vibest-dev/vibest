@@ -1,5 +1,5 @@
-//! The Phones page: a code that signs a phone in, those that are signed in, and what this computer lacks for it. vibestd
-//! makes the code and says what is missing.
+//! The Phones page: a code that signs a phone in, those that are signed in, and what this computer lacks for it.
+//! vibestd makes the code and says what is missing.
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Shape, Tx, WakeKey, el, row};

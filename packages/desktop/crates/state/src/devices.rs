@@ -1,5 +1,5 @@
-//! The phones that are signed in to this computer, as the Phones page of the settings says them, and what helps when none
-//! can be added.
+//! The phones that are signed in to this computer, as the Phones page of the settings says them, and what helps when
+//! none can be added.
 
 use vibest_api::types::DeviceInfo;
 
