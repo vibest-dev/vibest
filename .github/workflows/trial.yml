@@ -25,7 +25,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm check --continue
+      # Our own kit belongs to no package of the repository.
+      - run: rm -r trial && pnpm check --continue
 
   cli:
     name: vibest ${{ matrix.target }}
