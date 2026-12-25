@@ -34,7 +34,7 @@ rest) # <round>: with one shell that waits.
   for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; alone $a /bin/zsh -i; sleep 10; use "at rest, in view" 20
     hide; use "at rest, hidden" 20; front "$pid"; speed cover 27 & sleep 3; use "at rest, covered" 20; wait $!; done;;
 acts) # from a key to the first and to the finished picture; the file and the diff scrolled.
-  for a in vibest herdr; do echo "== $a"; shut; clean; preset shop split; launch $a; project docs; project shop; key cmd+18; sleep 2; shot file-$a
+  for a in ${APPS:-vibest herdr}; do echo "== $a"; shut; clean; preset shop split; launch $a; project docs; project shop; key cmd+18; sleep 2; shot file-$a
     speed scroll "$pid" 1150 500 -40 5 3
     project docs; sleep 2; shot diff-$a; speed scroll "$pid" 1150 600 -40 5 3
     k() { echo "key:ctrl+$(digit "$(nth "$1")")"; }
