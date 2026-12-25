@@ -33,6 +33,7 @@ def walk(name):
     path.write_text(json.dumps(fixture))
     sock = run / f'{name}.sock'
     opts = [str(root / 'target/debug/vibest-desktop'), '--fixture', str(path), '--theme', fixture['settings']['colorMode'], '--size', '1280x800', '--inspect-socket', str(sock)]
+    opts.append('--realtime')
     p = sp.Popen(opts, cwd=dest, env={**os.environ, 'VIBEST_HOME':str(run/'home'), 'HC_SOCKET':str(run/'hc.sock')})
     def inspect(action,*args):
         r = sp.run(['rune','inspect',action,'--socket',str(sock),'--compact',*args], capture_output=True, timeout=20)
