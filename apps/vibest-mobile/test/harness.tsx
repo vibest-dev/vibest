@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 
 import { type Computers, ComputersContext } from "../src/computers.ts"
 import { ThemeProvider } from "../src/theme.ts"
+import { HomeProvider } from "../src/use-home.ts"
 import { pushed } from "./expo-router.tsx"
 
 const nothing = async () => undefined
@@ -27,6 +28,7 @@ export const mount = () => {
     list: DEMO_COMPUTERS,
     demo: true,
     refresh: nothing,
+    wake: () => undefined,
     remove: nothing,
     showDemo: nothing,
     leaveDemo: nothing,
@@ -42,7 +44,7 @@ export const mount = () => {
       <ThemeProvider>
         <ComputersContext value={computers}>
           <AppProvider queryClient={queryClient} services={services}>
-            {screen}
+            <HomeProvider>{screen}</HomeProvider>
           </AppProvider>
         </ComputersContext>
       </ThemeProvider>,
