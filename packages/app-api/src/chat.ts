@@ -6,17 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { ModelsRequest, SessionRequest } from "./api.ts"
 import { useApp } from "./context.ts"
 import type { Conversation } from "./conversation.ts"
+import { type Attachment, type Draft, EMPTY, joined, type StoredWords, useDraft } from "./draft.ts"
 import { chatKey } from "./queries.ts"
-import type { Attached } from "./turns.ts"
-
-export interface Attachment extends Omit<Attached, "ref"> {
-  readonly content: Uint8Array
-}
-
-export interface Draft {
-  readonly text: string
-  readonly files: readonly Attachment[]
-}
 
 export interface Setting {
   readonly label: string
@@ -147,15 +138,6 @@ const NOTHING: Chat.Info = {
   controls: [],
 }
 
-const EMPTY: Draft = { text: "", files: [] }
-
-export interface Drafts {
-  readonly read: (sessionId: string) => string
-  readonly write: (sessionId: string, text: string) => void
-}
-
-const drafts = new Map<string, Draft>()
-
 const PICTURES = new Map([
   ["png", "image/png"],
   ["jpg", "image/jpeg"],
@@ -167,11 +149,6 @@ const PICTURES = new Map([
 
 export const mediaTypeOf = (name: string): string =>
   PICTURES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
-
-export const joined = (first: Draft, then: Draft): Draft => ({
-  text: [first.text, then.text].filter(Boolean).join("\n\n"),
-  files: [...first.files, ...then.files],
-})
 
 const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content }) => sum + content.byteLength, 0)
 
@@ -185,22 +162,13 @@ export const useChat = ({
   provider,
   conversation,
   stored,
-}: SessionRequest & ModelsRequest & { readonly conversation: Conversation; readonly stored: Drafts }) => {
+}: SessionRequest & ModelsRequest & { readonly conversation: Conversation; readonly stored: StoredWords }) => {
   const { api } = useApp()
-  const [draft, setDraft] = useState(() => drafts.get(sessionId) ?? { text: stored.read(sessionId), files: [] })
-  const kept = useRef(draft.text)
+  const [draft, setDraft] = useDraft(sessionId, stored)
   const [problem, setProblem] = useState<string | null>(null)
   const [typed, setTyped] = useState<readonly Typed[]>([])
   const waited = useRef<ReadonlySet<string>>(new Set())
   const [read, setRead] = useState<readonly string[]>([])
-
-  useEffect(() => {
-    drafts.set(sessionId, draft)
-
-    if (kept.current === draft.text) return
-    kept.current = draft.text
-    stored.write(sessionId, draft.text)
-  }, [draft, sessionId, stored])
 
   const { data: chat = NOTHING } = useQuery({
     queryKey: chatKey(environmentId, sessionId),
@@ -213,7 +181,7 @@ export const useChat = ({
     enabled: chat.changes !== null,
   })
 
-  const putBack = (given: Draft) => setDraft((now) => joined(given, now))
+  const putBack = useCallback((given: Draft) => setDraft((now) => joined(given, now)), [setDraft])
 
   const send = useMutation({
     mutationFn: ({ text, files, delivery }: Draft & { readonly delivery: Delivery }) =>
@@ -280,7 +248,7 @@ export const useChat = ({
     if (ended.length === 0) return
     setTyped((before) => before.filter((each) => !ended.includes(each)))
     putBack({ text: back.join("\n\n"), files: [] })
-  }, [chat.controls, typed])
+  }, [chat.controls, putBack, typed])
 
   const clear = () => {
     setProblem(null)
@@ -325,7 +293,7 @@ export const useChat = ({
 
       if (entered.type === "refused") return setProblem(entered.reason)
       clear()
-      setDraft(EMPTY)
+      setDraft(() => EMPTY)
 
       if (entered.type === "message") send.mutate({ ...message, delivery: "queue" })
       else change.mutate({ control: entered.control, text: message.text })

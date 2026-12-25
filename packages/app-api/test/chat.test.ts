@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { endedOf, enteredOf, fillOf, joined, mediaTypeOf, saidOf, settingsOf, tooLarge } from "../src/chat.ts"
+import { endedOf, enteredOf, fillOf, mediaTypeOf, saidOf, settingsOf, tooLarge } from "../src/chat.ts"
 import { chatOf, modelsOf } from "../src/demo-stories.ts"
+import { joined } from "../src/draft.ts"
 
 const offered = { commands: [{ name: "review", description: "" }], terminalCommands: ["login"] }
 const files = [{ name: "a.png", mediaType: "image/png", url: null, content: new Uint8Array(4) }]
