@@ -27,16 +27,18 @@ const Call = {
   agent_id: Schema.optional(Schema.String),
 }
 
-const decodeAsked = Schema.decodeUnknownOption(
-  Schema.Struct({
-    type: Schema.optional(Schema.Literal("asked")),
-    hook_event_name: Schema.Literal("PermissionRequest"),
-    agent_type: Schema.optional(Schema.String),
-    permission_mode: Schema.optional(Schema.String),
-    permission_suggestions: Schema.optional(Schema.Json),
-    ...Call,
-  }),
-)
+const Asked = Schema.Struct({
+  type: Schema.optional(Schema.Literal("asked")),
+  hook_event_name: Schema.Literal("PermissionRequest"),
+  agent_type: Schema.optional(Schema.String),
+  permission_mode: Schema.optional(Schema.String),
+  permission_suggestions: Schema.optional(Schema.Json),
+  ...Call,
+})
+
+type Asked = typeof Asked.Type
+
+const decodeAsked = Schema.decodeUnknownOption(Asked)
 
 const decodeSettled = Schema.decodeUnknownOption(Schema.Struct({ type: Schema.Literal("settled"), ...Call }))
 
@@ -137,8 +139,8 @@ const decided = (decision: Schema.JsonObject): Schema.Json => ({
   hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
 })
 
-const denied = (text: string | undefined) =>
-  decided({ behavior: "deny", ...(text ? { message: text } : { interrupt: true }) })
+const denied = (text: string | undefined, stops = true) =>
+  decided({ behavior: "deny", ...(text ? { message: text } : stops && { interrupt: true }) })
 
 type Asks = Omit<NonNullable<Harness.HarnessRequest["asks"]>, "subagent">
 
@@ -220,6 +222,7 @@ const permission = (
   step: ReturnType<typeof stepOf>,
   input: Schema.JsonObject,
   suggested: Schema.Json | undefined,
+  subagent: boolean,
 ): Asks => {
   const { facts, detail = step.detail } = reachOf(step.toolName, input)
   const suggestions = Option.getOrUndefined(decodeSuggestions(suggested))
@@ -233,7 +236,7 @@ const permission = (
     asked: { type: "permission", ...step, detail, facts, options: [YES, ...always, NO] },
     answer: (answer) => {
       if (answer.type !== "option" || answer.optionId === NO.optionId)
-        return denied(answer.type === "option" ? answer.text : undefined)
+        return denied(answer.type === "option" ? answer.text : undefined, !subagent)
 
       return decided({
         behavior: "allow",
@@ -257,14 +260,16 @@ const saidBy = (toolName: string, input: Schema.JsonObject) => {
 const callOf = (call: Schema.Struct.Type<typeof Call>) =>
   JSON.stringify([call.agent_id, call.tool_name, saidBy(call.tool_name, call.tool_input)])
 
-const asksOf = (toolName: string, input: Schema.JsonObject, suggested: Schema.Json | undefined) => {
+const asksOf = (asked: Asked) => {
+  const { tool_name: toolName, tool_input: input } = asked
+
   switch (toolName) {
     case "AskUserQuestion":
       return questions(input)
     case "ExitPlanMode":
       return plan(input)
     default:
-      return permission(stepOf(toolName, input), input, suggested)
+      return permission(stepOf(toolName, input), input, asked.permission_suggestions, asked.agent_id !== undefined)
   }
 }
 
@@ -277,7 +282,7 @@ export const claudeRequest: NonNullable<Harness.HarnessDefinition["request"]> = 
   if (asked === undefined || asked.permission_mode === "dontAsk") return undefined
 
   if (asked.agent_id !== undefined && (asked.type === undefined || asked.tool_name === "ExitPlanMode")) return undefined
-  const asks = asksOf(asked.tool_name, asked.tool_input, asked.permission_suggestions)
+  const asks = asksOf(asked)
   const subagent = asked.agent_id === undefined ? undefined : asked.agent_type
 
   return asks && { call: callOf(asked), asks: { ...(subagent !== undefined && { subagent }), ...asks } }

@@ -449,7 +449,7 @@ export function register(on: On) {
     })?.[1]
   }
 
-  const answerable = async <T>(host: Host, agentId: string, toolUseId: string, run: () => Promise<T>) => {
+  const answerable = async <T>(agentId: string, toolUseId: string, run: () => Promise<T>) => {
     let answer = (_decision: PermissionRequestDecision) => {}
     const answered = new Promise<PermissionRequestDecision>((resolve) => (answer = resolve))
     const call: SubagentCall = { agentId, answer }
@@ -457,10 +457,7 @@ export function register(on: On) {
     const inTerminal = run()
     call.decision = await Promise.race([answered, inTerminal.then(() => undefined)])
 
-    if (call.decision === undefined) return inTerminal
-    host.notice(toolUseId, ANSWERED)
-
-    return run()
+    return call.decision === undefined ? inTerminal : run()
   }
 
   on("session.start", async ($, e, next) => {
@@ -698,12 +695,15 @@ export function register(on: On) {
   })
 
   on("tool.run", async ($, event, next) => {
-    settled(nativeHost($), event)
+    const host = nativeHost($)
+    settled(host, event)
     const call = subagentCalls.get(event.tool_use_id)
 
-    if (call?.decision !== undefined && call.ran) return { deny: ANSWERED }
+    if (call?.decision === undefined) return next(event)
 
-    if (call !== undefined) call.ran = true
+    if (call.ran) return { deny: ANSWERED }
+    call.ran = true
+    host.notice(event.tool_use_id, ANSWERED)
 
     return next(event)
   })
@@ -724,7 +724,7 @@ export function register(on: On) {
           if (Predicate.isString(deny)) return { deny }
           const run = () => next(event)
 
-          const ran = event.agentId === undefined ? run() : answerable(host, event.agentId, event.tool_use_id, run)
+          const ran = event.agentId === undefined ? run() : answerable(event.agentId, event.tool_use_id, run)
 
           return ran.finally(() => {
             subagentCalls.delete(event.tool_use_id)

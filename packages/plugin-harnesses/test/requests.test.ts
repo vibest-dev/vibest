@@ -181,6 +181,7 @@ describe("Claude's requests", () => {
     const asks = claudeAsks("Bash", { command: "ls" }, { type: "asked", agent_id: "a1", agent_type: "Explore" })
     assert.strictEqual(asks?.subagent, "Explore")
     assert.strictEqual(asks?.asked.type, "permission")
+    assert.deepStrictEqual(asks?.answer({ type: "option", optionId: "deny" }), decided({ behavior: "deny" }))
   })
 
   it("the command hook never waits for one of Claude's own agents, since Claude shows no dialog until it ends", () => {
