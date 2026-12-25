@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
+use vibest_api::Target;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Event, Store};
@@ -149,6 +150,55 @@ async fn a_message_waits_until_the_agent_took_it() {
     })
     .await;
     assert_eq!(store.chat(&pane).unwrap().messages.len(), 5);
+}
+
+#[tokio::test]
+async fn stopping_a_session_keeps_its_program_and_a_follow_up_resumes_the_same_tab() {
+    let fixture = fixture();
+    let (vibestd, mut store, woken, pane) = store_over(&fixture).await;
+    store.open_session(LOCAL, ID);
+    let running = &fixture["steps"][2]["lists"]["sessions"][0];
+    let mut ended = running.clone();
+    ended["state"] = json!("stopped");
+    ended["terminal"] = Value::Null;
+    let update = |session: &Value, event_id: &str| {
+        vec![json!({
+            "type": "session.updated", "eventId": event_id, "createdAt": 99,
+            "environmentId": LOCAL, "data": { "session": session },
+        })]
+    };
+    let stop = format!("POST {SESSION}/stop");
+    let send = format!("POST {SESSION}/send");
+    let ack = json!({ "sessionId": ID, "environmentId": LOCAL });
+    {
+        let mut data = vibestd.data();
+        data.answers.insert(stop.clone(), ack.clone());
+        data.answers.insert(send.clone(), ack);
+        data.after
+            .insert(stop, update(&ended, "evt_000000000096FixtureFixture"));
+        data.after
+            .insert(send.clone(), update(running, "evt_000000000097FixtureFixture"));
+    }
+    store
+        .client()
+        .session_stop(&Target::environment(LOCAL), ID)
+        .await
+        .unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_ended(&pane)
+    })
+    .await;
+    assert_eq!(store.tab().unwrap().key(), pane);
+    assert_eq!(store.session_at(&pane).unwrap().session.harness, "claude");
+    assert!(store.send_chat(&pane, "Go on".into()));
+    until(&woken, || {
+        store.poll();
+        !store.has_ended(&pane)
+    })
+    .await;
+    assert_eq!(vibestd.asked(&send)[0].body, Some(json!({ "text": "Go on" })));
+    assert_eq!(store.tab().unwrap().key(), pane);
 }
 
 #[tokio::test]

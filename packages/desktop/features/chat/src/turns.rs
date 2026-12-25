@@ -22,7 +22,7 @@ pub struct Turn {
     pub ended_at: Option<i64>,
     pub outcome: Outcome,
     /// Why it failed.
-    pub error: Option<String>,
+    pub error: Option<(i64, String)>,
     pub result: TurnResult,
     pub items: Vec<Item>,
 }
@@ -261,7 +261,7 @@ fn of(facts: &SessionTranscriptTurn) -> Turn {
             Some(SessionTranscriptTurnOutcome::Interrupted) => Outcome::Stopped,
             Some(_) => Outcome::Failed,
         },
-        error: facts.failure.clone(),
+        error: facts.failure.clone().map(|why| (facts.execution_id, why)),
         result: TurnResult {
             files: files.len(),
             added: files.iter().map(|file| file.added as u64).sum(),

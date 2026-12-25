@@ -3,7 +3,8 @@
 //!
 //! The page of one pull request, in five parts.
 
-use rune::{Color, El, ScrollSpec, Tx, col, icon, row, text};
+use rune::text::advance;
+use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
 use rune_kit::diff::DiffView;
 use rune_kit::{Kit, Markdown};
 use vibest_client::live::now;
@@ -14,7 +15,7 @@ use vibest_kernel::App;
 use vibest_state::model::{ThemeColor, relative_time};
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
-use vibest_ui::changed::{code_font, line_counts, pull_icon};
+use vibest_ui::changed::{code_font, line_count_words, line_counts, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill, themed};
@@ -22,15 +23,20 @@ use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_Y, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
     TITLE, markdown_look,
 };
+use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, ROW, card, next, with_page};
+
+const SECTION_ROW: &str = "pull-sections";
+/// Whose counts go when the row is too narrow, the first ones first. How the checks stand is said the longest.
+const FIRST_OUT: [Section; 4] = [Section::Commits, Section::Reviews, Section::Changes, Section::Checks];
 
 pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
 
-pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
+pub fn view(app: &App, cx: &Cx<App>, pull: &Pull, k: &Kit, p: &Palette) -> El {
     let page = app[&PULLS].page.page();
     let detail = page.and_then(|page| page.detail.value.as_ref());
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
@@ -51,7 +57,9 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         };
         // The parts are there for the keyboard before what is in them.
         let shown = app[&PULLS].page.section(&pull.url);
-        return shell.child(tabs(None, shown, p)).child(line(words, p).key("pull-note"));
+        return shell
+            .child(tabs(cx, None, shown, p))
+            .child(line(words, p).key("pull-note"));
     };
     let title = text(detail.title.as_str()).font(TITLE).color(p.foreground);
     let author = detail.author.as_deref();
@@ -69,7 +77,7 @@ pub fn view(app: &App, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .child(branches)
         .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
         .children(next::line(app, page, k, p))
-        .child(tabs(Some(detail), page.section, p))
+        .child(tabs(cx, Some(detail), page.section, p))
         .child(part(app, pull, page, detail, k, p))
 }
 
@@ -132,22 +140,41 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.as_str()))
 }
 
-/// The names of the five parts, and what is in them. Left and right go through them.
-fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
-    let count = |words: String| vec![text(words).font(BODY).color(p.dim)];
-    let extra = |section: Section, detail: &PullDetail| -> Vec<El> {
-        match section {
-            Section::Description => vec![],
-            Section::Changes => line_counts(detail.additions, detail.deletions, p).collect(),
-            Section::Commits => count(detail.commit_count.to_string()),
-            Section::Checks => count(format!("{}/{}", detail.passed, detail.check_count)),
-            Section::Reviews if detail.review_count == 0 => vec![],
-            Section::Reviews => count(detail.review_count.to_string()),
+/// How much there is in a part, as texts with their font and colour.
+fn counts(section: Section, detail: &PullDetail, p: &Palette) -> Vec<(String, TextStyle, Color)> {
+    let count = |words: String| vec![(words, BODY, p.dim)];
+    match section {
+        Section::Description => vec![],
+        Section::Changes => {
+            let words = line_count_words(detail.additions, detail.deletions, p);
+            words.map(|(words, color)| (words, META, color)).collect()
         }
+        Section::Commits => count(detail.commit_count.to_string()),
+        Section::Checks => count(format!("{}/{}", detail.passed, detail.check_count)),
+        Section::Reviews if detail.review_count == 0 => vec![],
+        Section::Reviews => count(detail.review_count.to_string()),
+    }
+}
+
+/// The names of the five parts, and what is in them. Left and right go through them. A cut number says another one, so in
+/// a narrow row counts go before it scrolls.
+fn tabs(cx: &Cx<App>, detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
+    let counts = |section| detail.map_or(vec![], |detail| counts(section, detail, p));
+    let wide = |section| {
+        let counts = counts(section).into_iter();
+        let counts = counts.map(|(words, style, _)| INLINE_GAP_TIGHT + advance(&words, style));
+        counts.sum::<f32>()
     };
+    let each = SECTIONS.map(|section| 2.0 * INLINE_GAP_TIGHT + advance(&format!("{section:?}"), BODY) + wide(section));
+    let all = each.iter().sum::<f32>() + INLINE_GAP_TIGHT * (each.len() - 1) as f32;
+    // Until the row was drawn once it has all of them.
+    let room = cx.layout_size(SECTION_ROW).map_or(f32::INFINITY, |[room, _]| room);
+    let out = &FIRST_OUT[..too_many(room, all, FIRST_OUT.map(wide))];
     let tabs = SECTIONS.map(|section| {
         let is_on = section == shown;
         let name = text(format!("{section:?}")).font(BODY);
+        let counts = (!out.contains(&section)).then(|| counts(section));
+        let counts = counts.into_iter().flatten();
         let tab = row()
             .key(section_key(section))
             .role("tab")
@@ -155,14 +182,17 @@ fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
             .focusable(true)
             .focus_selected(is_on)
             .h(ROW)
-            .px(CONTROL_INSET_X)
+            .px(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .radius(RADIUS)
             .hover_fill(p.hover)
             .child(name.color(if is_on { p.foreground } else { p.muted }))
-            .children(detail.map(|detail| extra(section, detail)).unwrap_or_default())
-            .on_press(move |app: &mut App| with_page(app, |page, store| page.show_section(store, section)));
+            .children(counts.map(|(words, style, color)| text(words).font(style).color(color)))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                with_page(app, |page, store| page.show_section(store, section));
+                tx.scroll_into_view_in(SECTION_ROW, section_key(section));
+            });
         let tab = if is_on { tab.fill(p.hover) } else { tab };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
             true => tab.on_hover_change(card::hover),
@@ -170,7 +200,7 @@ fn tabs(detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
         }
     });
     row()
-        .key("pull-sections")
+        .key(SECTION_ROW)
         .role("tablist")
         .label("Pull request")
         .focus_group()

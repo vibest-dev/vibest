@@ -12,9 +12,13 @@ pub struct Dock {
 /// Takes the answer off the end of a form's root column: the buttons there and the text field right before them. Small
 /// lines among them become the end of the text. A form that does not end with buttons stays whole.
 pub fn split(mut form: Drawn) -> (Drawn, Option<Dock>) {
+    let mut root = &mut form;
+    while let Drawn::Card { child, .. } = root {
+        root = child;
+    }
     let Drawn::Stack {
         row: false, children, ..
-    } = &mut form
+    } = root
     else {
         return (form, None);
     };
@@ -172,6 +176,21 @@ mod tests {
             Drawn::Card { .. } => "card".into(),
         });
         names.collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn a_card_keeps_its_fields_but_not_its_answer_buttons() {
+        let card = |parts| Drawn::Card {
+            grow: false,
+            child: Box::new(form(parts)),
+        };
+        let (rest, dock) = split(card("field choice check line row( wait *go )"));
+        assert_eq!(rest, card("field choice check"));
+        let dock = dock.unwrap();
+        assert_eq!(
+            dock.buttons.iter().map(|b| b.label.as_str()).collect::<Vec<_>>(),
+            ["wait", "go"]
+        );
     }
 
     #[test]
