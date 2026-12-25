@@ -196,6 +196,88 @@ async fn a_new_issue_has_its_title_and_leads_to_its_card() {
     assert_eq!(asked[0].body, Some(json!({ "title": "Cut the film" })));
 }
 
+/// The store over the conversation of crates/state/fixtures/chat.json, with the key of its pane.
+async fn store_with_chat() -> (FakeVibestd, Store, Arc<Notify>, String) {
+    let fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    let id = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
+    until(&woken, || {
+        store.poll();
+        store.groups()[0].sessions.iter().any(|session| session.id() == id)
+    })
+    .await;
+    (
+        vibestd,
+        store,
+        woken,
+        format!("session:00000000-0000-4000-8000-000000000001:{id}"),
+    )
+}
+
+const CHAT: &str = "/api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd";
+
+#[tokio::test]
+async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
+    let (vibestd, mut store, woken, pane) = store_with_chat().await;
+    let request = json!({ "requestId": "req_2ab7c0315001Zx3CvB6nMqWeRt", "asked": { "type": "permission", "toolName": "Bash",
+        "kind": "command", "title": "Push", "detail": "git push", "facts": [],
+        "options": [{ "optionId": "allow", "label": "Yes", "effect": "allow" }] } });
+    let list = format!("GET {CHAT}/request");
+    vibestd
+        .data()
+        .answers
+        .insert(list.clone(), json!({ "data": [request], "cursor": {} }));
+    assert!(store.chat(&pane).is_none());
+    store.show_chat(&pane);
+    until(&woken, || {
+        store.poll();
+        store.chat(&pane).is_some_and(|chat| !chat.requests.is_empty())
+    })
+    .await;
+    assert_eq!(store.chat(&pane).unwrap().messages.len(), 4);
+
+    store.read_chat_part(&pane, "c41:2210");
+    until(&woken, || {
+        store.poll();
+        store.chat_part(&pane, "c41:2210").is_some()
+    })
+    .await;
+
+    let reply = format!("POST {CHAT}/request/req_2ab7c0315001Zx3CvB6nMqWeRt/reply");
+    vibestd.data().answers.insert(reply.clone(), json!(""));
+    vibestd.data().answers.insert(list, json!({ "data": [], "cursor": {} }));
+    let answer = json!({ "type": "option", "optionId": "allow" });
+    store.reply(
+        &pane,
+        "req_2ab7c0315001Zx3CvB6nMqWeRt",
+        serde_json::from_value(answer.clone()).unwrap(),
+    );
+    until(&woken, || {
+        store.poll();
+        store.chat(&pane).is_some_and(|chat| chat.requests.is_empty())
+    })
+    .await;
+    assert_eq!(vibestd.asked(&reply)[0].body, Some(answer));
+}
+
+#[tokio::test]
+async fn a_conversation_that_cannot_be_read_says_why() {
+    let (vibestd, mut store, woken, pane) = store_with_chat().await;
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
+    vibestd.data().answers.insert(format!("GET {CHAT}/transcript"), refusal);
+    store.show_chat(&pane);
+    until(&woken, || {
+        store.poll();
+        store.chat(&pane).is_some()
+    })
+    .await;
+    assert_eq!(
+        store.chat(&pane).unwrap().unread.as_deref(),
+        Some("mini does not answer")
+    );
+}
+
 #[tokio::test]
 async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
     let mut store = store().await;

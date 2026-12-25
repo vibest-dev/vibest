@@ -1,0 +1,963 @@
+{
+  "SessionTranscriptSender": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["session"]
+          },
+          "environmentId": {
+            "$ref": "#/components/schemas/EnvironmentId"
+          },
+          "sessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "environmentId", "sessionId"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["plugin"]
+          },
+          "plugin": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["type", "plugin"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["vibest"]
+          }
+        },
+        "required": ["type"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["user"]
+          },
+          "harness": {
+            "type": "string",
+            "minLength": 1
+          },
+          "harnessSessionId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "app": {
+            "type": "string",
+            "minLength": 1
+          },
+          "appSessionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["type"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["unresolved"]
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "environmentName": {
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "sessionId"],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "VibestUIMessage": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "role": {
+        "type": "string",
+        "enum": ["user", "assistant"]
+      },
+      "metadata": {
+        "type": "object",
+        "properties": {
+          "harness": {
+            "type": "string"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          },
+          "executionId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "delivered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionTranscriptDelivered"
+            }
+          }
+        },
+        "required": ["harness"],
+        "additionalProperties": false
+      },
+      "parts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionTranscriptPart"
+        }
+      }
+    },
+    "required": ["id", "role", "metadata", "parts"],
+    "additionalProperties": false
+  },
+  "SessionTranscriptDelivered": {
+    "type": "object",
+    "properties": {
+      "messageId": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "text": {
+        "type": "string"
+      },
+      "sender": {
+        "$ref": "#/components/schemas/SessionTranscriptSender"
+      }
+    },
+    "required": ["messageId", "text"],
+    "additionalProperties": false
+  },
+  "SessionTranscriptWaiting": {
+    "type": "object",
+    "properties": {
+      "messageId": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "text": {
+        "type": "string"
+      },
+      "sender": {
+        "$ref": "#/components/schemas/SessionTranscriptSender"
+      },
+      "failed": {
+        "type": "string"
+      }
+    },
+    "required": ["messageId", "text"],
+    "additionalProperties": false
+  },
+  "SessionTranscriptTurn": {
+    "type": "object",
+    "properties": {
+      "executionId": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "allocatedAt": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "enum": ["Infinity", "-Infinity", "NaN"]
+          }
+        ]
+      },
+      "endedAt": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "enum": ["Infinity", "-Infinity", "NaN"]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "outcome": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": ["completed", "failed", "interrupted", "lost", "not_started"]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "failure": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "added": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": ["path", "added", "removed"],
+          "additionalProperties": false
+        }
+      },
+      "commands": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["total", "failed"],
+        "additionalProperties": false
+      }
+    },
+    "required": ["executionId", "allocatedAt", "endedAt", "outcome", "failure", "files", "commands"],
+    "additionalProperties": false
+  },
+  "SessionTranscript": {
+    "type": "object",
+    "properties": {
+      "messages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/VibestUIMessage"
+        }
+      },
+      "turns": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionTranscriptTurn"
+        }
+      },
+      "waiting": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionTranscriptWaiting"
+        }
+      },
+      "cursor": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["before", "after"],
+        "additionalProperties": false
+      },
+      "replaced": {
+        "type": "boolean"
+      }
+    },
+    "required": ["messages", "cursor", "replaced"],
+    "additionalProperties": false
+  },
+  "SessionStepKind": {
+    "type": "string",
+    "enum": ["command", "edit", "read", "search", "web", "agent", "other"]
+  },
+  "SessionTranscriptPart": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["text"]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "text"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["reasoning"]
+          },
+          "text": {
+            "type": "string"
+          },
+          "providerMetadata": {
+            "type": "object",
+            "properties": {
+              "vibest": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["ref", "size"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["vibest"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["type", "text", "providerMetadata"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["dynamic-tool"]
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "input": {},
+          "callProviderMetadata": {
+            "type": "object",
+            "properties": {
+              "vibest": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "$ref": "#/components/schemas/SessionStepKind"
+                  },
+                  "startedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["Infinity", "-Infinity", "NaN"]
+                      }
+                    ]
+                  },
+                  "endedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["Infinity", "-Infinity", "NaN"]
+                      }
+                    ]
+                  },
+                  "exitCode": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["ref", "size", "title"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["vibest"],
+            "additionalProperties": false
+          },
+          "state": {
+            "type": "string",
+            "enum": ["input-available"]
+          }
+        },
+        "required": ["type", "toolName", "toolCallId", "input", "callProviderMetadata", "state"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["dynamic-tool"]
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "input": {},
+          "callProviderMetadata": {
+            "type": "object",
+            "properties": {
+              "vibest": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "$ref": "#/components/schemas/SessionStepKind"
+                  },
+                  "startedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["Infinity", "-Infinity", "NaN"]
+                      }
+                    ]
+                  },
+                  "endedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["Infinity", "-Infinity", "NaN"]
+                      }
+                    ]
+                  },
+                  "exitCode": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["ref", "size", "title"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["vibest"],
+            "additionalProperties": false
+          },
+          "state": {
+            "type": "string",
+            "enum": ["output-available"]
+          },
+          "output": {}
+        },
+        "required": ["type", "toolName", "toolCallId", "input", "callProviderMetadata", "state", "output"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["dynamic-tool"]
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "toolCallId": {
+            "type": "string"
+          },
+          "input": {},
+          "callProviderMetadata": {
+            "type": "object",
+            "properties": {
+              "vibest": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "$ref": "#/components/schemas/SessionStepKind"
+                  },
+                  "startedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["Infinity", "-Infinity", "NaN"]
+                      }
+                    ]
+                  },
+                  "endedAt": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": ["Infinity", "-Infinity", "NaN"]
+                      }
+                    ]
+                  },
+                  "exitCode": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["ref", "size", "title"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["vibest"],
+            "additionalProperties": false
+          },
+          "state": {
+            "type": "string",
+            "enum": ["output-error"]
+          },
+          "errorText": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "toolName", "toolCallId", "input", "callProviderMetadata", "state", "errorText"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["data-vibest-edit"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "added": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "removed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "toolCallId": {
+                "type": "string"
+              }
+            },
+            "required": ["path", "added", "removed"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["data-vibest-session"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "environmentId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["sessionId", "environmentId", "title"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["data-vibest-notice"]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["compacted", "cleared", "unsupported"]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": ["kind", "text"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["type", "data"],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "SessionRequests": {
+    "type": "object",
+    "properties": {
+      "data": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionRequest"
+        }
+      },
+      "cursor": {
+        "$ref": "#/components/schemas/PageCursor"
+      }
+    },
+    "required": ["data", "cursor"],
+    "additionalProperties": false
+  },
+  "SessionRequest": {
+    "type": "object",
+    "properties": {
+      "requestId": {
+        "type": "string"
+      },
+      "asked": {
+        "$ref": "#/components/schemas/SessionAsked"
+      },
+      "subagent": {
+        "type": "string"
+      }
+    },
+    "required": ["requestId", "asked"],
+    "additionalProperties": false
+  },
+  "SessionAsked": {
+    "anyOf": [
+      {
+        "$ref": "#/components/schemas/SessionPermissionRequest"
+      },
+      {
+        "$ref": "#/components/schemas/SessionQuestionRequest"
+      },
+      {
+        "$ref": "#/components/schemas/SessionPlanRequest"
+      }
+    ]
+  },
+  "SessionPermissionRequest": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": ["permission"]
+      },
+      "toolName": {
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "#/components/schemas/SessionStepKind"
+      },
+      "title": {
+        "type": "string"
+      },
+      "detail": {
+        "type": "string"
+      },
+      "facts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "options": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionRequestOption"
+        }
+      }
+    },
+    "required": ["type", "toolName", "kind", "title", "detail", "facts", "options"],
+    "additionalProperties": false
+  },
+  "SessionQuestionRequest": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": ["question"]
+      },
+      "questions": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionRequestQuestion"
+        }
+      }
+    },
+    "required": ["type", "questions"],
+    "additionalProperties": false
+  },
+  "SessionRequestQuestion": {
+    "type": "object",
+    "properties": {
+      "question": {
+        "type": "string"
+      },
+      "header": {
+        "type": "string"
+      },
+      "options": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "required": ["label"],
+          "additionalProperties": false
+        }
+      },
+      "multiple": {
+        "type": "boolean"
+      }
+    },
+    "required": ["question", "options", "multiple"],
+    "additionalProperties": false
+  },
+  "SessionPlanRequest": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "enum": ["plan"]
+      },
+      "plan": {
+        "type": "string"
+      },
+      "facts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "options": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SessionRequestOption"
+        }
+      }
+    },
+    "required": ["type", "plan", "facts", "options"],
+    "additionalProperties": false
+  },
+  "SessionRequestOption": {
+    "type": "object",
+    "properties": {
+      "optionId": {
+        "type": "string"
+      },
+      "label": {
+        "type": "string"
+      },
+      "effect": {
+        "type": "string",
+        "enum": ["allow", "allow_always", "deny"]
+      }
+    },
+    "required": ["optionId", "label", "effect"],
+    "additionalProperties": false
+  },
+  "SessionRequestAnswer": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["option"]
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["type", "optionId"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["choices"]
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": ["type", "choices"],
+        "additionalProperties": false
+      }
+    ]
+  }
+}
