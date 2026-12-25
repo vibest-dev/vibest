@@ -9,9 +9,10 @@
 mod playing;
 
 use serde_json::json;
+use tokio::sync::Notify;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
-use vibest_client::store::Page;
+use vibest_client::store::{Page, Store};
 use vibest_state::composer::{Attached, Letter};
 use vibest_state::project_tabs::TabEntry;
 
@@ -83,6 +84,21 @@ async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_o
     );
 }
 
+/// Opens the start page and has its choices read. Answers what its field is kept under.
+async fn open_start(store: &mut Store, woken: &Notify) -> String {
+    store.open_start("h/cards", None);
+    let key = store.start_key().unwrap();
+    until(woken, || {
+        store.poll();
+        if store.lacks_choices() {
+            store.read_choices();
+        }
+        !store.roles().is_empty() && store.runs(&key).is_some_and(|runs| runs.can_change)
+    })
+    .await;
+    key
+}
+
 #[tokio::test]
 async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
     const LAUNCH: &str = "POST /api/session/launch";
@@ -102,21 +118,17 @@ async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
     ];
     let answers = answers.map(|(call, answer)| (call.to_string(), answer));
     vibestd.data().answers.extend(answers);
+    let (mut before, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    let key = open_start(&mut before, &woken).await;
+    assert_eq!(before.runs(&key).unwrap().model.as_deref(), Some("glm"));
+    before.choose_role(Some("reviewer"));
+    let grok = before.run_offers(&key).unwrap().models.remove(1);
+    before.control(&key, grok.control);
+
+    // Both are still chosen after a restart.
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open_start("h/cards", None);
-    let key = store.start_key().unwrap();
-    until(&woken, || {
-        store.poll();
-        if store.lacks_choices() {
-            store.read_choices();
-        }
-        !store.roles().is_empty() && store.runs(&key).is_some_and(|runs| runs.can_change)
-    })
-    .await;
-    assert_eq!(store.runs(&key).unwrap().model.as_deref(), Some("glm"));
-    store.choose_role(Some("reviewer"));
-    let grok = store.run_offers(&key).unwrap().models.remove(1);
-    store.control(&key, grok.control);
+    store.restore(before.saved());
+    open_start(&mut store, &woken).await;
     assert_eq!(store.runs(&key).unwrap().model.as_deref(), Some("grok"));
     let letter = Letter {
         text: "Read this".into(),
