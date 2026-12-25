@@ -15,6 +15,6 @@
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .label == \"Pi · entry\")",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\" and .label == \"Pi · entry on mac-mini\")",
-    "[.elements[] | select(.role == \"tab\" and (.key | startswith(\"tab-session:\"))) | .rect[2]] == [160, 160]"
+    "[.elements[] | select(.role == \"tab\" and (.key | startswith(\"tab-session:\"))) | .rect[2]] == [152, 152]"
   ]
 }

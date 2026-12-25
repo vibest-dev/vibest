@@ -22,7 +22,7 @@ use vibest_ui::theme::Palette;
 use crate::peek::pane_of;
 use crate::{MenuOf, PANES, close, opens, switch};
 
-const USUAL_WIDTH: f32 = 160.0;
+const USUAL_WIDTH: f32 = 152.0;
 const PROGRAM_TILE: f32 = 18.0;
 const CLOSE_BOX: f32 = 18.0;
 const MARK: f32 = 12.0;
