@@ -17,7 +17,6 @@ mod needs;
 mod panel;
 mod project;
 mod project_colors;
-mod resets;
 mod seen;
 mod tabs;
 mod terminals;
@@ -188,8 +187,6 @@ pub struct Store {
     pictures: HashMap<PaneId, String>,
     /// The panes over all others, the last one in front.
     covers: Vec<PaneId>,
-    /// When the next used limit resets, and the wait for it.
-    resets: Option<(i64, Job<()>)>,
     /// What the views keep in state.json, by name.
     kept: Saved,
     /// The issue that Issues shows next, when something led to it.
@@ -257,7 +254,6 @@ impl Store {
             recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
-            resets: None,
             kept: Saved::new(),
             issue: None,
             chats: vec![],
@@ -408,7 +404,6 @@ impl Store {
         self.derive();
         self.follow();
         self.take_seats();
-        self.follow_resets();
         self.follow_chats();
     }
 

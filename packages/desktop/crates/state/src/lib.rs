@@ -42,7 +42,6 @@ pub mod right_clicks;
 pub mod split_layout;
 pub mod start;
 pub mod terminal_tabs;
-pub mod usage;
 pub mod watch;
 pub mod worktrees;
 pub mod zoom;

@@ -168,7 +168,6 @@ impl FakeVibestd {
             ("GET /api/issue".into(), none.clone()),
             ("GET /api/attention".into(), none.clone()),
             ("GET /api/automation".into(), none.clone()),
-            ("GET /api/experimental/usage".into(), none.clone()),
             ("POST /api/attention/resolve".into(), none.clone()),
         ]);
         let mut events = vec![];
