@@ -5,11 +5,13 @@ import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
 import type { Project } from "@vibest/schema/project"
 import type { AgentStatus, Session } from "@vibest/schema/session"
-import type { Transcript } from "@vibest/schema/transcript"
 import { Effect, Layer, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientResponse, UrlParams } from "effect/http"
 
 import { type AppServices, clientLayer, LiveEvents, RemoteTarget, SignedOut } from "./api.ts"
+import { demoChat } from "./demo-chat.ts"
+import { STORIES, storyOf, tellStories } from "./demo-stories.ts"
+import { storyteller, type Mutable, type Part, type SessionInfo, type Story, tellTurn } from "./demo-story.ts"
 
 export const DEMO_URL = "demo"
 
@@ -20,6 +22,7 @@ const id = (prefix: string, n: number) => `${prefix}_${String(n).padStart(12, "0
 export const DEMO = {
   vibest: id("prj", 1),
   website: id("prj", 2),
+  shop: id("prj", 3),
   specWriter: id("ses", 1),
   runner: id("ses", 2),
   reviewer: id("ses", 3),
@@ -27,15 +30,8 @@ export const DEMO = {
   ask: id("att", 1),
   gate: id("aut", 1),
   digest: id("aut", 2),
+  chats: STORIES,
 }
-
-type Mutable<T> = { -readonly [K in keyof T]: T[K] }
-
-type SessionInfo = typeof Session.Info.Encoded
-
-type Message = typeof Transcript.Message.Encoded
-
-type Part = typeof Transcript.Part.Encoded
 
 const project = (projectId: string, directory: string): typeof Project.Info.Encoded => ({
   projectId,
@@ -66,35 +62,6 @@ const session = (sessionId: string, projectId: string, title: string, minutesAgo
   createdAt: Date.now() - 90 * MINUTE,
   activeAt: Date.now() - minutesAgo * MINUTE,
 })
-
-const text = (value: string): Part => ({ type: "text", text: value })
-
-const tool = (ref: string, toolName: string, title: string, output: string): Part => ({
-  type: "dynamic-tool",
-  toolName,
-  toolCallId: ref,
-  input: { command: title },
-  state: "output-available" as const,
-  output,
-  callProviderMetadata: { vibest: { ref, size: output.length, title } },
-})
-
-const reasoning = (ref: string, value: string): Part => ({
-  type: "reasoning",
-  text: value,
-  providerMetadata: { vibest: { ref, size: value.length } },
-})
-
-const message = (n: number, role: "user" | "assistant", parts: readonly Part[]): Message => ({
-  id: `m${n}`,
-  role,
-  metadata: { harness: "pi" },
-  parts: [...parts],
-})
-
-const summary = (part: Part): Part => (part.type === "reasoning" ? { ...part, text: "" } : part)
-
-const PAGE = 4
 
 const ASK_UI = `<a2ui>
 q = Text("The spec is in artifacts/web-ui.md. Approve it?")
@@ -144,7 +111,6 @@ const ASK_UI_MESSAGES = [
 const decodeEvent = Schema.decodeUnknownSync(EventStream.Item)
 
 const Body = Schema.Struct({
-  text: Schema.optionalKey(Schema.String),
   status: Schema.optionalKey(Issue.Status),
   attentionId: Schema.optionalKey(Schema.String),
   message: Schema.optionalKey(Schema.String),
@@ -157,14 +123,49 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body))
 type DemoEvent =
   | { readonly type: "session.status"; readonly data: { readonly status: typeof Session.Status.Encoded } }
   | { readonly type: "session.updated"; readonly data: { readonly session: typeof Session.Info.Encoded } }
-  | { readonly type: "session.transcript.changed"; readonly data: { readonly sessionId: string } }
+  | {
+      readonly type: "session.transcript.changed" | "session.request.changed" | "session.chat.changed"
+      readonly data: { readonly sessionId: string }
+    }
 
 export const makeDemo = () => {
   const now = Date.now()
 
-  const sessions: Array<Mutable<typeof Session.Info.Encoded>> = [
-    { ...session(DEMO.specWriter, DEMO.vibest, "Spec writer", 2), needs: "answer" },
+  const full = new Map<string, Part>()
+  const tell = storyteller(full)
+
+  const runner = storyOf(
     { ...session(DEMO.runner, DEMO.vibest, "Live state", 1), task: "Make the live state survive a reconnect" },
+    "working",
+  )
+
+  tellTurn(
+    runner,
+    {
+      startedAt: now - 4 * MINUTE,
+      said: [{ messageId: 1, text: "Make the live state survive a reconnect, then run the tests." }],
+      runs: true,
+    },
+    [
+      tell.read("packages/app-api/src/live.ts", "export class LiveStore {"),
+      tell.say("Read the live store and the reconnect loop"),
+      tell.search("LiveStore", "packages/app-api/src/live.ts"),
+      tell.say("Wrote a failing test for a dropped stream"),
+      tell.say("Kept the cached state with a stale note"),
+      tell.run("pnpm check", "Tasks: 214 successful", 41),
+      tell.say("Ran the web and phone tests"),
+    ],
+  )
+
+  const specWriter = storyOf({ ...session(DEMO.specWriter, DEMO.vibest, "Spec writer", 2), needs: "answer" }, "idle")
+
+  tellTurn(
+    specWriter,
+    { startedAt: now - 5 * MINUTE, said: [{ messageId: 1, text: "Write the web UI spec for I-2." }] },
+    [tell.say("The spec is in artifacts/web-ui.md. I asked you to approve it.")],
+  )
+
+  const reviewer = storyOf(
     {
       ...session(DEMO.reviewer, DEMO.vibest, "Reviewer", 12),
       needs: "look",
@@ -175,15 +176,27 @@ export const makeDemo = () => {
         endedAt: now - 12 * MINUTE,
       },
     },
-    { ...session(DEMO.docs, DEMO.website, "Docs", 45), directory: "/work/website" },
+    "idle",
+  )
+
+  tellTurn(reviewer, { startedAt: now - 13 * MINUTE, said: [] }, [
+    tell.say("Approved with two nits: rename a hook, drop a comment."),
+  ])
+
+  const docs = storyOf({ ...session(DEMO.docs, DEMO.website, "Docs", 45), directory: "/work/website" }, "idle")
+
+  tellTurn(docs, { startedAt: now - 46 * MINUTE, said: [] }, [tell.say("The install page is live.")])
+
+  const stories: readonly Story[] = [
+    specWriter,
+    runner,
+    reviewer,
+    docs,
+    ...tellStories(tell, { environmentId: DEMO_MACHINE, projectId: DEMO.shop, now }),
   ]
 
-  const statuses = new Map<string, AgentStatus>([
-    [DEMO.specWriter, "blocked"],
-    [DEMO.runner, "working"],
-    [DEMO.reviewer, "idle"],
-    [DEMO.docs, "idle"],
-  ])
+  const sessions = stories.map(({ info }) => info)
+  const statuses = new Map<string, AgentStatus>(stories.map(({ info, status }) => [info.sessionId, status]))
 
   const issue = (n: number, projectId: string, title: string, status: Issue.Status, sessionId: string) => ({
     issueId: id("iss", n),
@@ -253,56 +266,6 @@ export const makeDemo = () => {
     },
   ]
 
-  const runnerSteps = [
-    "Read the live store and the reconnect loop",
-    "Wrote a failing test for a dropped stream",
-    "Replayed the inventory after reconnect",
-    "Kept the cached state with a stale note",
-    "Ran the web and phone tests",
-  ]
-
-  const full = new Map<string, Part>()
-
-  const remember = (part: Part): Part => {
-    if (part.type === "reasoning") full.set(part.providerMetadata.vibest.ref, part)
-
-    if (part.type === "dynamic-tool") full.set(part.callProviderMetadata.vibest.ref, part)
-
-    return summary(part)
-  }
-
-  const transcripts = new Map<string, Message[]>([
-    [
-      DEMO.runner,
-      [
-        message(1, "user", [text("Make the live state survive a reconnect, then run the tests.")]),
-        ...runnerSteps.map((step, i) =>
-          message(i + 2, "assistant", [
-            remember(reasoning(`r${i}`, `Next: ${step.toLowerCase()}.`)),
-            remember(
-              tool(
-                `t${i}`,
-                "bash",
-                i === 4 ? "pnpm check" : "rg LiveStore packages",
-                i === 4 ? "Tasks: 214 successful" : "packages/app-api/src/live.ts",
-              ),
-            ),
-            text(step),
-          ]),
-        ),
-      ],
-    ],
-    [
-      DEMO.specWriter,
-      [
-        message(1, "user", [text("Write the web UI spec for I-2.")]),
-        message(2, "assistant", [text("The spec is in artifacts/web-ui.md. I asked you to approve it.")]),
-      ],
-    ],
-    [DEMO.reviewer, [message(1, "assistant", [text("Approved with two nits: rename a hook, drop a comment.")])]],
-    [DEMO.docs, [message(1, "assistant", [text("The install page is live.")])]],
-  ])
-
   const subscribers = new Set<Queue.Queue<EventStream.Item>>()
   let eventCount = 1
 
@@ -332,50 +295,17 @@ export const makeDemo = () => {
     push({ type: "session.status", data: { status: { environmentId: DEMO_MACHINE, sessionId, status, git: null } } })
   }
 
-  const say = (sessionId: string, role: "user" | "assistant", parts: readonly Part[]) => {
-    const list = transcripts.get(sessionId) ?? []
-
-    list.push(message(list.length + 1, role, parts))
-    transcripts.set(sessionId, list)
-    push({ type: "session.transcript.changed", data: { sessionId } })
-  }
-
-  const answer = (sessionId: string, prompt: string) => {
-    setNeeds(sessionId, null)
-    setStatus(sessionId, "working")
-    setTimeout(() => {
-      say(sessionId, "assistant", [
-        remember(tool(`t${Date.now()}`, "bash", "pnpm check", "Tasks: 214 successful")),
-        text(`Done: ${prompt}`),
-      ])
-      setStatus(sessionId, "idle")
-      setNeeds(sessionId, "look")
-    }, 1500)
-  }
+  const chat = demoChat({
+    stories,
+    full,
+    tell,
+    statusOf: (sessionId) => statuses.get(sessionId) ?? "idle",
+    setStatus,
+    setNeeds,
+    changed: (type, sessionId) => push({ type, data: { sessionId } }),
+  })
 
   const page = <T>(data: readonly T[]) => ({ data, cursor: {} })
-
-  const transcriptPage = (sessionId: string, query: URLSearchParams) => {
-    const list = transcripts.get(sessionId) ?? []
-    const before = query.get("before")
-    const after = query.get("after")
-
-    if (after !== null)
-      return {
-        messages: list.slice(Number(after)),
-        cursor: { before: null, after: String(list.length) },
-        replaced: false,
-      }
-
-    const end = before === null ? list.length : Number(before)
-    const start = Math.max(0, end - PAGE)
-
-    return {
-      messages: list.slice(start, end),
-      cursor: { before: start > 0 ? String(start) : null, after: String(list.length) },
-      replaced: false,
-    }
-  }
 
   const route = (
     method: string,
@@ -390,7 +320,14 @@ export const makeDemo = () => {
       case "GET environment":
         return [200, { environmentId: DEMO_MACHINE, guests: [], ...page([]) }]
       case "GET project":
-        return [200, page([project(DEMO.vibest, "/work/vibest"), project(DEMO.website, "/work/website")])]
+        return [
+          200,
+          page([
+            project(DEMO.vibest, "/work/vibest"),
+            project(DEMO.website, "/work/website"),
+            project(DEMO.shop, "/work/shop"),
+          ]),
+        ]
       case "GET session":
         return [200, { ...page(sessionsOf()), environments: [] }]
       case "GET session/:id":
@@ -410,11 +347,6 @@ export const makeDemo = () => {
               ),
             ]
           : [200, { session: sessions.find((s) => s.sessionId === key), reply: null }]
-      case "POST session/:id/send":
-        say(key!, "user", [text(body.text ?? "")])
-        answer(key!, body.text ?? "")
-
-        return [200, { sessionId: key!, environmentId: DEMO_MACHINE }]
       case "POST session/:id/mark-seen":
         setNeeds(key!, null)
 
@@ -431,13 +363,8 @@ export const makeDemo = () => {
         if (ask === undefined) return [404, { message: "no such request" }]
         ask.resolvedAt = Date.now()
 
-        if (body.message !== undefined && ask.sessionId !== null) {
-          say(ask.sessionId, "user", [text(body.message)])
-          answer(ask.sessionId, body.message)
-        } else if (ask.sessionId !== null) {
-          setStatus(ask.sessionId, "idle")
-          setNeeds(ask.sessionId, null)
-        }
+        if (body.message !== undefined && ask.sessionId !== null) chat.deliver(ask.sessionId, body.message)
+        else if (ask.sessionId !== null) setNeeds(ask.sessionId, null)
 
         return [200, page([ask])]
       }
@@ -492,37 +419,23 @@ export const makeDemo = () => {
     }
   }
 
-  const experimentalRoute = (path: string, query: URLSearchParams): readonly [number, object] | null => {
-    if (/^\/api\/experimental\/attention\/[^/]+\/ui$/.test(path))
-      return [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
-
-    const match = /^\/api\/experimental\/session\/([^/]+)\/transcript$/.exec(path)
-
-    if (match === null) return null
-
-    const part = query.get("part")
-
-    if (part !== null) return [200, { part: full.get(part) ?? {} }]
-
-    return [200, transcriptPage(match[1]!, query)]
-  }
-
   const http = HttpClient.make((request) =>
     Effect.sync(() => {
       const url = new URL(request.url, "http://demo")
       const query = new URLSearchParams(UrlParams.toString(request.urlParams))
 
-      const body = Predicate.isTagged(request.body, "Uint8Array")
-        ? decodeBody(new TextDecoder().decode(request.body.body))
-        : {}
+      const body = Predicate.isTagged(request.body, "Uint8Array") ? new TextDecoder().decode(request.body.body) : "{}"
 
-      const [status, json] =
-        experimentalRoute(url.pathname, query) ??
-        route(request.method, url.pathname, request.headers[PROJECT_HEADER], body)
+      const [status, json] = /^\/api\/experimental\/attention\/[^/]+\/ui$/.test(url.pathname)
+        ? [200, { type: "a2ui", messages: ASK_UI_MESSAGES }]
+        : (chat.route(request.method, url.pathname, query, body) ??
+          route(request.method, url.pathname, request.headers[PROJECT_HEADER], decodeBody(body)))
 
       return HttpClientResponse.fromWeb(
         request,
-        new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } }),
+        status === 204
+          ? new Response(null, { status })
+          : new Response(JSON.stringify(json), { status, headers: { "content-type": "application/json" } }),
       )
     }),
   )
