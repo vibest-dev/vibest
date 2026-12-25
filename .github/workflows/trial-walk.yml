@@ -1,0 +1,113 @@
+# Walks through the phone app of a commit against a real vibestd of the same commit, with the real agents and a scripted
+# model (trial/world.sh, trial/phone.sh). Starts on a push to a branch named walk/phone-…; never merged into main.
+name: Walk with the phone
+on:
+  push:
+    branches: ["walk/phone-*"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-phone-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  REQUEST: /dev/null
+jobs:
+  cli:
+    name: vibest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --no-wrapper --archives dist/github
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cli
+          path: packages/cli/dist/github/vibest-linux-x64.tar.gz
+          retention-days: 3
+  app:
+    name: Phone app
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - run: bash .kit/prepare.sh
+      - uses: ./.github/actions/setup
+      - id: native
+        run: echo "key=$(bash .kit/native-key.sh android)" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: app
+          key: android-app-1-${{ steps.native.outputs.key }}
+      - run: bash .kit/android.sh
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: app
+          key: ${{ steps.app.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: app
+          path: app/vibest.apk
+          retention-days: 3
+  walk:
+    name: Walk (${{ matrix.who }})
+    needs: [cli, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        who: ["claude", "pi"]
+    env:
+      WHO: ${{ matrix.who }}
+      ACTS: f5earlier f5model f5issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - run: bash .kit/prepare.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - run: bash trial/programs.sh
+      - run: |
+          echo "OUT=$PWD/walk-out" >> "$GITHUB_ENV"
+          OUT=$PWD/walk-out bash trial/world.sh cli/vibest-linux-x64.tar.gz
+      - run: bash trial/f5-before.sh
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: bash trial/phone.sh android app/vibest.apk
+      - if: always()
+        run: bash trial/f5-after.sh
+      - if: always()
+        run: find "$HOME/.vibest" -maxdepth 1 \( -name '*.log' -o -name 'vibest.db*' \) -exec cp {} "$OUT/" \;
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-${{ matrix.who }}
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,50 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Agents
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-home
+- tapOn: Projects
+- tapOn:
+    id: "project-.*"
+    index: 0
+- extendedWaitUntil:
+    visible: Earlier
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-earlier
+- launchApp
+- extendedWaitUntil:
+    visible: Agents
+    timeout: 60000
+- tapOn: "Search.*"
+- inputText: show me
+- extendedWaitUntil:
+    visible: Earlier
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-found
+- tapOn: "Show me everything.*"
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-stopped
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: And now the tests
+- extendedWaitUntil:
+    visible: 'Understood: .And now the tests.*'
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-awake
+- launchApp
+- extendedWaitUntil:
+    visible: "Show me everything.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-home-again

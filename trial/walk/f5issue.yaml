@@ -1,0 +1,50 @@
+appId: dev.vibest.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 60000
+- tapOn: Projects
+- tapOn:
+    id: "project-.*"
+    index: 0
+- extendedWaitUntil:
+    visible: Issues
+    timeout: 30000
+- tapOn: Issues
+- tapOn:
+    id: issue-1
+- extendedWaitUntil:
+    visible: Start an agent
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-issue
+- tapOn: Start an agent
+- extendedWaitUntil:
+    visible: "Work on I-1.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-issue-start
+- tapOn:
+    id: start-agent
+- extendedWaitUntil:
+    visible: 'Understood: .*'
+    timeout: 90000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-issue-started
+- launchApp
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 60000
+- tapOn: Projects
+- tapOn:
+    id: "project-.*"
+    index: 0
+- tapOn: Issues
+- tapOn:
+    id: issue-1
+- extendedWaitUntil:
+    visible: "Work on I-1.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-f5-issue-agent
