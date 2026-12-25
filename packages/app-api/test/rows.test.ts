@@ -69,7 +69,7 @@ describe("the lines of a turn", () => {
     const folded = turnRows(over, NONE)
 
     expect(keys(folded)).toEqual(["m", "turn-1/worked", "a/4", "turn-1/end"])
-    expect(folded[1]!.line).toEqual({ type: "worked", title: "Worked for 20s · 2 steps" })
+    expect(folded[1]!.line).toEqual({ type: "worked", title: "20s · 2 steps" })
     expect(folded[3]!.line).toEqual({
       type: "ended",
       took: null,
@@ -149,7 +149,7 @@ describe("the lines of a turn", () => {
     const all = rowsOf(4, 60_000)
 
     expect(keys(all)).toEqual(["a", "b/0", "turn-1/end", "c", "turn-1/c/worked", "d/1", "turn-1/c/end"])
-    expect(all[4]!.line).toEqual({ type: "worked", title: "Worked for 2s · 1 step" })
+    expect(all[4]!.line).toEqual({ type: "worked", title: "2s · 1 step" })
 
     const before = rowsOf(3, 57_000)
 
@@ -160,7 +160,7 @@ describe("the lines of a turn", () => {
   it("says no time for less than a second", () => {
     expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toEqual({
       type: "worked",
-      title: "Worked · 1 step",
+      title: "1 step",
     })
     expect(turnRows(turn([], fact(900)), NONE).at(-1)!.line).toMatchObject({ type: "ended", took: null })
   })

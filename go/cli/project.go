@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"net/url"
 	"strconv"
@@ -234,7 +233,7 @@ func locateProject(directory string) (string, error) {
 		return "", errors.New(rawErrorLine(apiErr))
 	}
 	var found api.ProjectLocateResponse
-	if err := json.Unmarshal(response.Body, &found); err != nil {
+	if err := api.Decode(response.Body, &found); err != nil {
 		return "", errors.New(malformedResponse)
 	}
 	return found.ProjectId, nil

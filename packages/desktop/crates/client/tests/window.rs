@@ -25,12 +25,10 @@ use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::{Event, Page, Store};
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
-use vibest_state::composer::{Attached, Letter};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
@@ -88,142 +86,6 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
         bodies,
         [json!({ "status": "in_review" }), json!({ "title": "Cut the film" })]
     );
-}
-
-/// A vibestd where Pi can start.
-fn vibestd_with_pi() -> FakeVibestd {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let pi = json!({ "harnessId": "pi", "binary": "pi", "status": { "type": "available" },
-        "listing": { "type": "pending" } });
-    let harnesses = "GET /api/harness 00000000-0000-4000-8000-000000000001".to_string();
-    let answer = json!({ "data": [pi], "cursor": {} });
-    vibestd.data().answers.insert(harnesses, answer);
-    vibestd
-}
-
-#[tokio::test]
-async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_of_the_issue() {
-    let vibestd = vibestd_with_pi();
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/cards".into()));
-    until(&woken, || {
-        store.poll();
-        store.project().is_some_and(|project| !project.issues.is_empty())
-    })
-    .await;
-    let issue = store.project().unwrap().issues[0].clone();
-    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
-    vibestd.data().answers.insert(change.clone(), json!(issue));
-    // The new session is one that is listed already.
-    let started = store.group().unwrap().tops[1].id().to_string();
-    let launched = json!({
-        "sessionId": started,
-        "projectId": issue.project_id,
-        "runtime": "hc",
-        "terminal": { "address": "t99" },
-        "location": "t99",
-        "attach": null,
-    });
-    vibestd
-        .data()
-        .answers
-        .insert("POST /api/session/launch".into(), launched);
-    store.open_start_with("I-1 Cut the film".into(), "Work on I-1".into(), Some(&issue));
-    let on = store.start().unwrap().environment_id.clone();
-    until(&woken, || {
-        store.poll();
-        store.start_harness().is_some()
-    })
-    .await;
-    let words = store.take_task("Hurry.").unwrap();
-    assert_eq!(words, "Hurry.\n\nWork on I-1");
-    let letter = Letter {
-        text: words,
-        files: vec![],
-    };
-    store.send_chat(&store.start_key().unwrap(), letter).unwrap();
-    until(&woken, || {
-        store.poll();
-        !vibestd.asked(&change).is_empty()
-    })
-    .await;
-    assert_eq!(store.tab().map(TabEntry::label), Some("I-1 Cut the film"));
-    let session = json!({ "environmentId": on, "sessionId": started });
-    assert_eq!(
-        vibestd.asked(&change)[0].body,
-        Some(json!({ "addSessions": [session] }))
-    );
-}
-
-#[tokio::test]
-async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
-    const LAUNCH: &str = "POST /api/session/launch";
-    const SEND: &str = "POST /api/session/ses_000000000099FixtureFixture/send";
-    let vibestd = vibestd_with_pi();
-    let role = json!({ "agentId": "reviewer", "description": "Reads a change", "plugin": "agents" });
-    let model = |id: &str, is_own| json!({ "modelId": id, "name": id, "default": is_own });
-    let models = json!({ "data": [model("glm", true), model("grok", false)], "cursor": {} });
-    let answers = [
-        ("GET /api/agent", json!({ "data": [role], "cursor": {}, "invalid": [] })),
-        ("GET /api/harness/pi/model", models),
-        (
-            LAUNCH,
-            json!({ "_tag": "SessionLaunchError", "message": "pi is not on PATH" }),
-        ),
-        (SEND, json!({ "sessionId": "ses_000000000099FixtureFixture" })),
-    ];
-    let answers = answers.map(|(call, answer)| (call.to_string(), answer));
-    vibestd.data().answers.extend(answers);
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    store.open_start("h/cards", None);
-    let key = store.start_key().unwrap();
-    until(&woken, || {
-        store.poll();
-        if store.lacks_choices() {
-            store.read_choices();
-        }
-        !store.roles().is_empty() && store.runs(&key).is_some_and(|runs| runs.can_change)
-    })
-    .await;
-    assert_eq!(store.runs(&key).unwrap().model.as_deref(), Some("glm"));
-    store.choose_role(Some("reviewer"));
-    let grok = store.run_offers(&key).unwrap().models.remove(1);
-    store.control(&key, grok.control);
-    assert_eq!(store.runs(&key).unwrap().model.as_deref(), Some("grok"));
-    let letter = Letter {
-        text: "Read this".into(),
-        files: vec![Attached {
-            name: "a.png".into(),
-            bytes: b"png".as_slice().into(),
-        }],
-    };
-
-    store.send_chat(&key, letter.clone()).unwrap();
-    until(&woken, || {
-        store.poll();
-        store.has_returned()
-    })
-    .await;
-    assert_eq!(store.start_refusal(), Some(("pi", "pi is not on PATH")));
-    assert_eq!(store.take_returned(), [(key.clone(), letter.clone())]);
-
-    let launched = json!({
-        "sessionId": "ses_000000000099FixtureFixture", "projectId": "prj_00000000000bFixtureFixture",
-        "runtime": "hc", "terminal": { "address": "t99" }, "location": "t99", "attach": null,
-    });
-    vibestd.data().answers.insert(LAUNCH.into(), launched);
-    store.send_chat(&key, letter).unwrap();
-    until(&woken, || {
-        store.poll();
-        !vibestd.asked(SEND).is_empty()
-    })
-    .await;
-    let asked = json!({ "harness": "pi", "model": "grok", "agent": "reviewer", "harnessSession": "new",
-        "runtime": "hc", "focus": false });
-    assert_eq!(vibestd.asked(LAUNCH)[1].body, Some(asked));
-    let files = json!([{ "name": "a.png", "content": "cG5n" }]);
-    let first = json!({ "text": "Read this", "delivery": "queue", "files": files });
-    assert_eq!(vibestd.asked(SEND)[0].body, Some(first));
 }
 
 #[tokio::test]

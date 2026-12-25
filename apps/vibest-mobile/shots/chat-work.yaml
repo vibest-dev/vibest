@@ -11,6 +11,10 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-work
+- swipe:
+    start: 50%,30%
+    end: 50%,42%
+    duration: 1000
 - scrollUntilVisible:
     element: "File upload.log"
     direction: UP

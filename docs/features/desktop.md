@@ -22,7 +22,9 @@ terminals too. An item that does nothing where you are is grey. A question that 
 
 Two lists open over the window from the menu bar, and Escape closes them. Command palette, in the menu View, finds a
 command by its name and runs it, and leaves out those that do nothing where you are. Go to…, in the menu Window, goes to a
-project, a session or an open terminal by its name, those that need you first.
+project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
+agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
+agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
@@ -59,11 +61,22 @@ branch and status.
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
 
+“Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
+they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
+reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
+picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
+The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
+its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). A different
+program starts a new conversation in that root session, in the same folder. It does not get the earlier messages.
+A handoff shows its progress and the service’s answer, including the reason for any refusal.
+When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
+same choice and shows the local reset time when known. A failure summary alone is not a limit report.
+
 ## Conversation
 
 "Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
 every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
-that is done folds to one line, "Worked for 2m · 6 steps", above its answer; a click opens the steps, and a step opens
+that is done folds to one line, "2m · 6 steps", above its answer; a click opens the steps, and a step opens
 to its output or its changed lines. An answer and its code can be copied. The last pictures of a turn stay with the
 answer, those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears
 while Claude Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
@@ -79,7 +92,8 @@ sent now, or taken back into the field with its files, as is one that was not de
 step of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the
 model and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the
 context is, from the first message on. What a harness does not say or cannot change is not there for it. Words that
-were not sent are there again after a restart, on the start page too; files are not.
+were not sent are there again after a restart, on the start page too, with the harness, the role and the model chosen
+there; files are not.
 
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.
@@ -95,30 +109,50 @@ The open project's pages, each in a tab. The plus button opens one that is close
 its menu; a drag moves it. Each project keeps its own tabs. In full screen the tabs stand over the whole page, with one
 that leads back to the conversation.
 
-Overview says who waits for you, what is ready, and what is changed on the branch. Agents lists the helpers under the
-open conversation, those that wait for you first, then the pinned ones. Issues shows the board or the list, finds an
-issue by its words, makes a new one from a title, and changes its status and title; the chips on a card lead to its
-sessions, files, pull requests and links. Notes shows the project's `notes.md`.
+Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
+item in Attention.
+
+Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Expand
+Earlier to see the project's last twenty agents that ended. Search by name across all of them, or choose Show more for
+the next twenty. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the
+earlier messages or says why it cannot read them. Sending a message resumes the same session.
+
+Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
+and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.
 
 ## Files, Library and Changes
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. It follows the disk, finds a file by its name, and opens it in its own program or in the Finder. A drag puts a
-file into a terminal or the Finder. Library shows the files that agents and people keep in the project's folder of
-vibest, the newest five on top.
+pictures. It follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
+repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
+the old one. A click opens the matching line, showing Markdown as source. When the file changes, the mark follows the
+matching text without scrolling the page and disappears if the match is gone. On this Mac the file menu opens a file in
+its default app, reveals it in the Finder or opens it in an installed editor at the line in view. The last editor chosen in
+this window comes first. A drag puts a file into a terminal or the Finder. Library shows the files that agents and people
+keep in the project's folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
-it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. What
-is staged is committed with a message. Comments on lines go in one message to the agent whose changes are open. When git
-refuses something, the page says what git said.
+it. A change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. A picture
+shows as it is now. What is staged is committed with a message. Comments on lines go in one message to the agent whose
+changes are open. When git refuses something, the page says what git said.
+
+A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
+"Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the
+pull request when that has everything. What it says goes into the agent's conversation as your message. Without an agent
+there, the page of a new one opens with it. A repository without a remote has no such button.
 
 ## Pull requests
 
 The project's pull requests on GitHub in groups, with their checks and review, read with the person's own `gh`; without
 it, or without a sign-in, the page says what to run. One opens in a tab of its own with its description, changes,
 commits, checks and reviews.
+
+Under its branches stands the one next step. "Ready for review" ends a draft. "Fix the failing checks" and "Resolve the
+conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Merge" asks
+once, and merges as the repository allows: as one commit if it may, else with a merge commit, else by rebase. While it
+has to wait, for its checks or a review, the page says so. When GitHub refuses, the page says what GitHub said.
 
 ## Attention and Automation
 

@@ -24,7 +24,7 @@ appId: dev.vibest.mobile
     env:
       TEXT: The model is another one now
 - extendedWaitUntil:
-    visible: 'Understood: .The model is another.*'
+    visible: "Understood: .The model is another.*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-model-after

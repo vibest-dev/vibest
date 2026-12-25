@@ -10,7 +10,6 @@
     "lint": "cd .. && oxlint replay"
   },
   "dependencies": {
-    "@vibest/cli": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/e2e": "workspace:*",
     "@vibest/schema": "workspace:*",

@@ -30,7 +30,7 @@ appId: dev.vibest.mobile
 - takeScreenshot: ${WHO}-form-sent
 - runFlow: common/open.yaml
 - extendedWaitUntil:
-    visible: 'Understood: .Keep people signed in for 30 days.*'
+    visible: "Understood: .Keep people signed in for 30 days.*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-form-answered

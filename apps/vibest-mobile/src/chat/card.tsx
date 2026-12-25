@@ -1,6 +1,6 @@
 import { count } from "@vibest/app-api/rows"
-import { type ReactNode, useState } from "react"
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
+import { type ReactNode, useEffect, useRef, useState } from "react"
+import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useKeyboardState } from "react-native-keyboard-controller"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
@@ -33,6 +33,7 @@ export function DockCard({
   onToggle,
   actions,
   answers = [],
+  fromEnd = false,
   children,
 }: {
   icon: IconName
@@ -42,6 +43,7 @@ export function DockCard({
   onToggle: () => void
   actions?: ReactNode
   answers?: readonly ReactNode[]
+  fromEnd?: boolean
   children: ReactNode
 }) {
   const theme = useTheme()
@@ -52,6 +54,7 @@ export function DockCard({
   const [moved, setMoved] = useState(false)
   const [room, setRoom] = useState(Infinity)
   const [length, setLength] = useState(0)
+  const scroll = useRef<ScrollViewInstance>(null)
   const edges = [...ends.values()]
   const part = answers.length === 0 ? PART : PART_WITH_ANSWERS
   const cut = cutOf(edges, height * (typing ? PART_OVER_KEYBOARD : part))
@@ -59,7 +62,14 @@ export function DockCard({
   const large = fontScale > LARGE_TYPE
 
   const hidden =
-    below > 0 ? `${count(below, "more answer")} below` : large && length > room + PEEK ? "More below" : null
+    below > 0 ? `${count(below, "more answer")} below` : large && !fromEnd && length > room + PEEK ? "More below" : null
+
+  useEffect(() => {
+    if (!fromEnd || moved) return
+    const drawn = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+
+    return () => cancelAnimationFrame(drawn)
+  }, [fromEnd, length, moved, room])
 
   const choices =
     actions === undefined || typing ? null : <View style={[styles.actions, large ? null : styles.foot]}>{actions}</View>
@@ -99,6 +109,7 @@ export function DockCard({
             onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
             onScrollBeginDrag={() => setMoved(true)}
             persistentScrollbar
+            ref={scroll}
             style={{ maxHeight: cut }}
           >
             {children}

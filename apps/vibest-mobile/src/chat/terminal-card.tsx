@@ -52,6 +52,7 @@ export function TerminalCard({
 
   return (
     <DockCard
+      fromEnd
       icon={ICONS.command}
       onToggle={() => setOpen(!open)}
       open={open}

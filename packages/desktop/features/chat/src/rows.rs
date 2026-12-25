@@ -85,17 +85,23 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     // Not every harness says when it did something, and "0s" says nothing.
     let took_words = took.filter(|took| *took >= 1000).map(duration);
     // Said once: in the line the turn folds into, or at its end when it has no steps.
-    let (word, link) = match turn.outcome {
-        Outcome::Done | Outcome::Continued => ("Worked", "for"),
-        Outcome::Failed => ("Failed", "after"),
-        Outcome::Stopped => ("Stopped", "after"),
+    // The time alone is not called work, as the agent may have waited for the person.
+    let word = match turn.outcome {
+        Outcome::Done | Outcome::Continued => None,
+        Outcome::Failed => Some("Failed"),
+        Outcome::Stopped => Some("Stopped"),
     };
-    let went = match &took_words {
-        Some(took) => format!("{word} {link} {took}"),
-        None => word.into(),
+    let went = match (word, took_words) {
+        (Some(word), Some(took)) => Some(format!("{word} after {took}")),
+        (Some(word), None) => Some(word.into()),
+        (None, took) => took,
     };
     let mut worked = took.filter(|_| steps > 0).map(|_| {
-        let title = format!("{went} · {}", count(steps, "step", "steps"));
+        let steps = count(steps, "step", "steps");
+        let title = match &went {
+            Some(went) => format!("{went} · {steps}"),
+            None => steps,
+        };
         row(worked_key(&turn.id), Line::Worked(title))
     });
     let is_folded = worked.as_ref().is_some_and(|row| !open(&row.key));
@@ -147,11 +153,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             Item::Text { id, text } => Some((id.clone(), text.clone())),
             _ => None,
         });
-        let took = match turn.outcome {
-            _ if steps > 0 => None,
-            Outcome::Done | Outcome::Continued => took_words.filter(|_| answer.is_some()),
-            Outcome::Failed | Outcome::Stopped => Some(went),
-        };
+        let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
         let result = turn.result;
         let is_empty = took.is_none() && answer.is_none() && result.files == 0;
         let line = Line::Ended { took, result, answer };
@@ -272,7 +274,7 @@ mod tests {
             ["message-7", "turn-4/worked", "c41:612/4", "turn-4/end"]
         );
         let rows = turn_rows(over, |_| true);
-        assert_eq!(rows[1].line, Line::Worked("Worked for 20s · 2 steps".into()));
+        assert_eq!(rows[1].line, Line::Worked("20s · 2 steps".into()));
         let steps = rows.iter().filter_map(|row| match &row.line {
             Line::Item(Item::Step(step), _) => Some((step.part.as_str(), step.state, step.exit_code, step.lines)),
             _ => None,
@@ -379,7 +381,7 @@ mod tests {
             keys(&all),
             ["a", "b/0", "turn-1/end", "c", "turn-1/c/worked", "d/1", "turn-1/c/end"]
         );
-        assert_eq!(all[4].line, Line::Worked("Worked for 2s · 1 step".into()));
+        assert_eq!(all[4].line, Line::Worked("2s · 1 step".into()));
         // The agent was done before it had the message.
         let rows = rows(3, 57_000);
         assert_eq!(keys(&rows), ["a", "b/0", "turn-1/end", "c"]);

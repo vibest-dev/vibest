@@ -132,7 +132,7 @@ export const fillOf = (context: Chat.Info["context"]): Fill | null =>
         window: context.window,
       }
 
-const NOTHING: Chat.Info = {
+export const UNREPORTED: Chat.Info = {
   model: null,
   effort: null,
   efforts: [],
@@ -178,7 +178,7 @@ export const useChat = ({
     queryFn: () => api.chat({ sessionId, environmentId }),
   })
 
-  const chat = data ?? NOTHING
+  const chat = data ?? UNREPORTED
 
   const { data: models = [] } = useQuery({
     queryKey: ["models", environmentId, harness, provider],

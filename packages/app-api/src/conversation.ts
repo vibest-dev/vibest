@@ -9,10 +9,23 @@ import { doingOf, type Row, turnRows, workedKey } from "./rows.ts"
 import { notRecorded, saidNow, unsupportedOf, useTranscript, waitingOf, writingRows } from "./transcript.ts"
 import { turnsOf } from "./turns.ts"
 
-const kept = (before: readonly Row[], rows: readonly Row[]): readonly Row[] => {
-  const known = new Map(before.map((row) => [row.key, row]))
+const idOf = ({ key, line }: Row) => (line.type === "item" ? line.item.id : key)
 
-  return rows.map((row) => replaceEqualDeep(known.get(row.key), row))
+const textOf = (row: Row | undefined) =>
+  row?.line.type === "item" && row.line.item.type === "text" ? row.line.item.text.trim() : ""
+
+const kept = (before: readonly Row[], written: Row | undefined, rows: readonly Row[]): readonly Row[] => {
+  const known = new Map(before.map((row) => [idOf(row), row]))
+  const wrote = textOf(written)
+
+  const recorded =
+    wrote === "" ? undefined : rows.findLast((row) => !known.has(idOf(row)) && textOf(row).startsWith(wrote))
+
+  return rows.map((row) => {
+    const was = row === recorded ? written : known.get(idOf(row))
+
+    return was === undefined ? row : replaceEqualDeep(was, { ...row, key: was.key })
+  })
 }
 
 interface Reader {
@@ -41,6 +54,7 @@ export const useConversation = (
   const { transcript, writing } = reading
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const before = useRef<readonly Row[]>([])
+  const written = useRef<readonly Row[]>([])
 
   const turns = useMemo(
     () => (transcript === null ? [] : turnsOf(transcript.messages, transcript.turns, works)),
@@ -60,13 +74,19 @@ export const useConversation = (
   const since = doing?.type === "works" ? doing.since : undefined
 
   const said = useMemo(() => {
-    before.current = kept(before.current, [
+    before.current = kept(before.current, written.current.at(-1), [
       ...turns.flatMap((turn) => turnRows(turn, open)),
       ...(transcript === null ? [] : saidNow(transcript)),
     ])
 
     return before.current
   }, [open, transcript, turns])
+
+  const writes = useMemo(() => {
+    written.current = transcript === null ? [] : writingRows(notRecorded(writing, transcript), said)
+
+    return written.current
+  }, [said, transcript, writing])
 
   const now = useMemo(
     (): readonly Row[] =>
@@ -83,13 +103,8 @@ export const useConversation = (
   const publishes = unpublished && changed && rests
 
   const rows = useMemo(
-    () => [
-      ...said,
-      ...(transcript === null ? [] : writingRows(notRecorded(writing, transcript))),
-      ...(publishes ? PUBLISH : []),
-      ...now,
-    ],
-    [now, publishes, said, transcript, writing],
+    () => [...said, ...writes, ...(publishes ? PUBLISH : []), ...now],
+    [now, publishes, said, writes],
   )
 
   const toggle = useCallback(

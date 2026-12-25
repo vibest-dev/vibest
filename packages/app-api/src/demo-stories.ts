@@ -2,6 +2,7 @@ import type { Chat } from "@vibest/schema/chat"
 import type { AgentStatus, HarnessModel } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 
+import { UNREPORTED } from "./chat.ts"
 import { CART_PICTURE, CHECKS_PICTURE } from "./demo-pictures.ts"
 import { type Delivered, type Mutable, type SessionInfo, type Story, type Storyteller, tellTurn } from "./demo-story.ts"
 
@@ -67,8 +68,8 @@ const OTHER_MODELS: readonly HarnessModel[] = [
 export const modelsOf = (harness: string): readonly HarnessModel[] => MODELS.get(harness) ?? OTHER_MODELS
 
 export const chatOf = (harness: string, tokens = 42_000): Chat.Info => {
+  if (harness === "grok" || harness === "agy") return UNREPORTED
   const first = modelsOf(harness).find((each) => each.default)
-  const changes = harness === "claude" ? "default" : "session"
 
   return {
     model: first === undefined ? null : { provider: first.provider ?? null, model: first.modelId },
@@ -81,7 +82,7 @@ export const chatOf = (harness: string, tokens = 42_000): Chat.Info => {
       { name: "init", description: "Write down how this project works" },
     ],
     terminalCommands: ["login", "config", "quit"],
-    changes: harness === "grok" || harness === "agy" ? null : changes,
+    changes: harness === "claude" ? "default" : "session",
     controls: [],
   }
 }
@@ -189,7 +190,20 @@ What I would change:
 1. Read all pictures of a product with one question
 2. Keep the sizes with the picture, so that nothing`
 
-const TERMINAL = `  Grok Build 0.9.4
+const TERMINAL = `  > Bring the build tools up to date.
+
+  ● pnpm outdated
+
+    Package       Current   Latest
+    vite          8.1.0     8.2.0
+    typescript    6.0.2     6.1.0
+
+  Two tools are behind. I update them one after
+  the other.
+
+  ──────────────────────────────────────────────
+
+  Grok Build 0.9.4
 
   An update is ready: 0.9.4 → 0.10.1
 
@@ -568,9 +582,7 @@ export const tellStories = (
     ],
   )
 
-  const long = storyOf(session(STORIES.long, "Speed up the checkout", "agy", { ...place, activeAt: ago(22) }), "idle", {
-    chat: chatOf("agy", 184_000),
-  })
+  const long = storyOf(session(STORIES.long, "Speed up the checkout", "agy", { ...place, activeAt: ago(22) }), "idle")
 
   for (let n = 1; n <= 60; n += 1) {
     const before = 1900 - n * 24

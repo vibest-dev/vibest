@@ -10,7 +10,7 @@ import { shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibe
 import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AccessibilityInfo, StyleSheet, View } from "react-native"
+import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native"
 import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -39,10 +39,13 @@ const FIRST_HEIGHT = 130
 
 const UNDER_FIELD = 24
 
+const BESIDE_TITLE = IOS ? 76 : 60
+
 const SLIDES_IN = 1000
 
 function HeaderTitle({ agent }: { agent: VibestSession }) {
   const theme = useTheme()
+  const { width } = useWindowDimensions()
   const status = shownStatus(agent)
 
   return (
@@ -50,7 +53,7 @@ function HeaderTitle({ agent }: { agent: VibestSession }) {
       accessibilityLabel={`${agent.session.title}, ${harnessName(agent.session.harness)}, ${statusLabel(status)}`}
       accessibilityRole="header"
       accessible
-      style={styles.title}
+      style={[styles.title, { maxWidth: width - 2 * BESIDE_TITLE }]}
     >
       <Txt kind="headline" maxFontSizeMultiplier={1.3} numberOfLines={1}>
         {agent.session.title}
@@ -188,7 +191,6 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
     return (
       <ConversationList
-        above={above}
         dockHeight={dockHeight}
         header={header}
         loadOlder={loadOlder}
@@ -315,7 +317,7 @@ export function AgentScreen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  title: { alignItems: IOS ? "center" : "flex-start", maxWidth: 240 },
+  title: { alignItems: IOS ? "center" : "flex-start" },
   status: { flexDirection: "row", alignItems: "center", gap: 5 },
   head: { position: "absolute", top: 0, left: 0, right: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   under: { position: "absolute", bottom: 0, left: 0, right: 0 },

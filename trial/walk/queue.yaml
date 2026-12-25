@@ -18,7 +18,7 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-queued
 - extendedWaitUntil:
-    visible: 'Understood: .And then this.*'
+    visible: "Understood: .And then this.*"
     timeout: 240000
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-queued-done

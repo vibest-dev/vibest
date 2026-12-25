@@ -15,6 +15,8 @@ const SETTLES_WITHIN = 250
 
 const NEAR = 0.1
 
+const COMES_TO_REST = 60
+
 export interface ConversationListRef {
   readonly toEnd: () => void
 }
@@ -28,7 +30,6 @@ const renderRow = ({ item }: { item: Row }) => <RowView row={item} />
 export function ConversationList({
   rows,
   open,
-  above,
   sessionId,
   header,
   top,
@@ -40,7 +41,6 @@ export function ConversationList({
 }: {
   rows: readonly Row[]
   open: ReadonlySet<string>
-  above: boolean
   sessionId: string
   header: ReactElement
   top: number
@@ -52,6 +52,8 @@ export function ConversationList({
 }) {
   const list = useRef<LegendListRef>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const dragged = useRef(false)
   const still = useReducedMotion()
   const [landed, setLanded] = useState(false)
   const [settled, setSettled] = useState(open)
@@ -59,6 +61,7 @@ export function ConversationList({
 
   useImperativeHandle(ref, () => ({
     toEnd: () => {
+      dragged.current = false
       setSettled(open)
       void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
     },
@@ -88,17 +91,36 @@ export function ConversationList({
     }
   }, [scrollMessageToEnd, still])
 
+  const moves = () => clearTimeout(rest.current)
+
+  const drags = () => {
+    moves()
+    dragged.current = true
+  }
+
+  const rests = () => {
+    moves()
+    rest.current = setTimeout(() => {
+      const state = list.current?.getState()
+
+      if (state === undefined || !dragged.current) return
+      dragged.current = state.distanceFromEnd > NEAR * state.scrollLength
+
+      if (dragged.current) list.current?.anchorVisibleContent()
+    }, COMES_TO_REST)
+  }
+
   const lookLater = useCallback(() => {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
       const state = list.current?.getState()
 
       if (state === undefined) return
-      onAbove(state.distanceFromEnd > NEAR * state.scrollLength)
+      onAbove(state.distanceFromEnd > NEAR * state.scrollLength && !(state.isFollowingEnd && settled === open))
 
       if (state.isAtEnd) setSettled(open)
     }, SETTLES_WITHIN)
-  }, [onAbove, open])
+  }, [onAbove, open, settled])
 
   useEffect(() => {
     const state = list.current?.getState()
@@ -137,12 +159,16 @@ export function ConversationList({
       keyboardShouldPersistTaps="handled"
       keyExtractor={keyOf}
       ListHeaderComponent={header}
-      maintainScrollAtEnd={settled === open && !above}
+      maintainScrollAtEnd={settled === open}
       maintainScrollAtEndThreshold={0.05}
       maintainVisibleContentPosition
       onReady={() => setLanded(true)}
       onEndReachedThreshold={NEAR}
+      onMomentumScrollBegin={moves}
+      onMomentumScrollEnd={rests}
       onScroll={landed ? lookLater : undefined}
+      onScrollBeginDrag={drags}
+      onScrollEndDrag={rests}
       onStartReached={loadOlder}
       onStartReachedThreshold={1.25}
       ref={list}

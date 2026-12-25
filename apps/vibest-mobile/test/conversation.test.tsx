@@ -59,7 +59,7 @@ describe("the conversation of an agent", () => {
     await screen.findByText(/The test measured real time/)
     expect(screen.queryByText("pnpm test retry --repeat 20")).toBeNull()
 
-    await user.click(await button(/^Worked for .* · 8 steps$/))
+    await user.click(await button(/ · 8 steps$/))
     await user.click(await button(/^Edited src\/retry\.ts/))
 
     expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
@@ -73,12 +73,22 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByRole("button", { name: "Jump to the end" }, SOON)).toBeTruthy()
   })
 
+  it("stays with the text when much of it comes at once", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.long)
+    await user.click(await button("Scroll to the start"))
+    expect(await screen.findByRole("button", { name: "Jump to the end" }, SOON)).toBeTruthy()
+    await user.click(await button("Grow under the end"))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Jump to the end" })).toBeNull(), SOON)
+  })
+
   it("names the agent a message came from, and opens it and a helper", async () => {
     const app = open(DEMO.chats.retry)
     const user = userEvent.setup()
 
     await user.click(await button(/Review the retry change/))
-    await user.click(await button(/^Worked for .* · 3 steps$/))
+    await user.click(await button(/ · 3 steps$/))
     await user.click(await button("Check the three callers"))
 
     expect(app.pushed).toEqual([
@@ -288,6 +298,23 @@ describe("the conversation of an agent", () => {
     await user.type(await screen.findByLabelText("Message New agent"), "Write a short poem")
     await user.click(await button("Send"))
     await waitFor(() => expect(screen.getAllByText("Done: Write a short poem")).toHaveLength(1), SOON)
+  })
+
+  it("leaves an answer where it was written when it is done", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.empty)
+
+    for (const [many, text] of ["Write a poem", "Write one more"].entries()) {
+      await user.type(await screen.findByLabelText("Message New agent"), text)
+      await user.click(await button("Send"))
+      await waitFor(() => expect(screen.getAllByText(/^Done:/)).toHaveLength(many + 1), SOON)
+      const writes = screen.getAllByText(/^Done:/)[many]!
+
+      await waitFor(() => expect(screen.getAllByText("1 command")).toHaveLength(many + 1), SOON)
+      expect(writes.isConnected).toBe(true)
+      expect(writes.textContent).toBe(`Done: ${text}`)
+    }
   })
 
   it("follows the text again when its line broke", async () => {
