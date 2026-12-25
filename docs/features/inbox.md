@@ -5,7 +5,8 @@ A task starts a session. Agents use `vibest send` to message one another and `vi
 ## S2. Send while busy
 
 `vibest send` queues a message when the session is busy. Once idle, the session takes queued messages in batches
-(S70), one prompt and one execution per batch.
+(S70), one prompt and one execution per batch. A command that agy left running in its background does not make the
+session busy: agy's terminal goes on saying so, but its turn has ended.
 
 ## S3. An execution end sends nothing
 

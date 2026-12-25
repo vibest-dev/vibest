@@ -18,16 +18,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
-import {
-  alive,
-  agentState,
-  busy,
-  type Runtime,
-  Runtimes,
-  RuntimeError,
-  stateOf,
-  type Terminal,
-} from "../runtime/registry.ts"
+import { alive, busy, type Runtime, Runtimes, RuntimeError, stateOf, type Terminal } from "../runtime/registry.ts"
 import { Executions, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
@@ -102,7 +93,7 @@ export const make = Effect.gen(function* () {
       return
     const h = yield* runtimes.route(runtimeOf(session))
     const terminal = terminalOf(session)?.target
-    const seen = terminal === undefined ? ("absent" as const) : yield* agentState(h, terminal)
+    const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
     if (state !== undefined && busy(state)) return
