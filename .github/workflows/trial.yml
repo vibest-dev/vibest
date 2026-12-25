@@ -5,7 +5,7 @@ name: Trial builds
 # when the same commit is pushed to trial/handover.
 on:
   push:
-    branches: [trial/chat-everywhere, trial/handover]
+    branches: [trial/chat-everywhere, trial/handover, trial/next]
 
 permissions:
   contents: read
@@ -15,6 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Only for a new set: the merged branches together, before anybody tries them.
+  check:
+    if: github.ref_name == 'trial/next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm check --continue
+
   cli:
     name: vibest ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
