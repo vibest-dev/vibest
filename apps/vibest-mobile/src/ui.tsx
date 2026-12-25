@@ -67,6 +67,20 @@ export function Txt({ kind = "body", color, style, ...rest }: TextProps & { kind
   )
 }
 
+export function Coded({ children }: { children: string }) {
+  const theme = useTheme()
+
+  return children.split("`").map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <Text key={i} style={[styles.code, { backgroundColor: theme.fill }]}>
+        {part}
+      </Text>
+    ),
+  )
+}
+
 export function Screen({
   children,
   form = false,
@@ -322,7 +336,7 @@ export function EmptyState({
       </Txt>
       {text === undefined ? null : (
         <Txt color={theme.mutedForeground} kind="subhead" style={styles.centered}>
-          {text}
+          <Coded>{text}</Coded>
         </Txt>
       )}
       {children}
@@ -783,6 +797,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   strong: { fontWeight: "600" },
   centered: { textAlign: "center" },
+  code: { fontFamily: type.mono.fontFamily },
   disabled: { opacity: 0.38 },
   pressed: { opacity: 0.55 },
   screen: {

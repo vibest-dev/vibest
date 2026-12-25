@@ -8,7 +8,7 @@ import { Linking, Platform, StyleSheet, View } from "react-native"
 import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
 import { radius, space, useTheme } from "./theme.ts"
-import { Button, Callout, Field, Ghost, Screen, Section, Txt } from "./ui.tsx"
+import { Button, Callout, Coded, Field, Ghost, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
 
@@ -87,7 +87,7 @@ export function Connect({
         text={
           store.demoOnly
             ? "The web preview runs the demo only. Connect to a computer from the phone app."
-            : "Run vibest device add on the computer, then scan the code it shows."
+            : "Run `vibest device add` on the computer, then scan the code it shows."
         }
       />
       {problem === "" ? null : (
@@ -150,7 +150,9 @@ function Head({ text }: { text: string }) {
       <Txt accessibilityRole="header" kind="largeTitle">
         Connect
       </Txt>
-      <Txt color={useTheme().mutedForeground}>{text}</Txt>
+      <Txt color={useTheme().mutedForeground}>
+        <Coded>{text}</Coded>
+      </Txt>
     </View>
   )
 }

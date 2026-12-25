@@ -12,7 +12,14 @@ import { ProjectMark, StatusPill } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { CONNECT, projectHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
-import { Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, Txt } from "../ui.tsx"
+import { Button, Coded, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, Txt } from "../ui.tsx"
+import { ADD_PROJECT } from "./projects.tsx"
+
+const nextOf = (noProjects: boolean, noAgents: boolean) => {
+  if (noProjects) return <Coded>{ADD_PROJECT}</Coded>
+
+  return noAgents ? "No agents here yet. Open a project to start one." : undefined
+}
 
 export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const theme = useTheme()
@@ -22,6 +29,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   const groups = useGroups()
   const { demo, list, remove, lastAnswer } = useComputers()
   const environment = useLive((state) => state.environments.find((each) => each.environmentId === environmentId))
+  const idle = useLive((state) => state.sessions.every(({ session }) => session.environmentId !== environmentId))
   const paired = list.find((each) => each.id === environmentId)
 
   useEffect(() => navigation.setOptions({ title: "" }), [navigation])
@@ -81,7 +89,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         ) : null}
       </View>
       <Section
-        footer={projects.length === 0 ? "No projects on this computer." : undefined}
+        footer={environment.status === "connected" ? nextOf(projects.length === 0, idle) : undefined}
         inset={MARK_ROW_INSET}
         title="Projects"
       >
