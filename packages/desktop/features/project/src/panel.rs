@@ -23,7 +23,9 @@ use crate::{agents, change_panel, issues, notes, overview, places};
 
 const CLOSE_SLOT: f32 = 16.0;
 /// A narrower tab has no room for its name.
-const NAMED: f32 = 72.0;
+const NAMED: f32 = 64.0;
+/// Enough for an icon, a short name and a count or close button.
+const SHORT: f32 = 92.0;
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
 const ROOM: &str = "panel-tab-room";
@@ -38,6 +40,7 @@ enum MenuOf {
     /// The tabs that are out of sight before and after what shows of the row.
     Before(String),
     After(String),
+    Hidden(String),
     /// A right-click on a tab.
     Tab(PanelItem, f32, f32),
 }
@@ -109,12 +112,15 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let count = tabs.len() + usize::from(with_chat);
     let movable = layout.tree.is_split() && !is_chat;
     let room = if movable { room - TAB_HEIGHT } else { room };
-    let usual = panel_tab_size(f32::INFINITY).width;
-    let (width, wide) = short_tabs(room, count, (room / 3.).clamp(NAMED, usual));
-    let size = PanelTabSize {
-        width,
-        compact: width < NAMED,
+    let usual = panel_tab_size(room / count.clamp(1, 3) as f32).width.max(SHORT);
+    let (width, wide) = short_tabs(room, count, usual);
+    let compact = width < NAMED;
+    let (width, wide) = if compact {
+        short_tabs(room, count, TAB_HEIGHT)
+    } else {
+        (width, wide)
     };
+    let size = PanelTabSize { width, compact };
     let conversation = with_chat.then(|| {
         let title = store.group().map(|group| group.full_name()).unwrap_or_default();
         let name = ink(text(title.as_str()).font(BODY).truncate(), is_chat, &p);
@@ -156,13 +162,37 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .children(tabs)
         .children((count > 0).then(|| unseen.line(stride, wide, &p)).flatten());
     let strip = scrolls(strip, &strip_key, count, stride, Some(chosen(store, place)));
-    let [before, after] = unseen.buttons(&named("panel-tabs", id), &k);
+    let bar_key = named("panel-bar", id);
+    let bar_width = cx.layout_size(&bar_key).map_or(f32::INFINITY, |[width, _]| width);
+    let combined = movable && bar_width < 320.;
+    let [before, after] = if combined {
+        [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
+    } else {
+        unseen.buttons(&named("panel-tabs", id), &k)
+    };
     let before = before.map(|button| opens(app, MenuOf::Before(id.into()), button, &k));
-    let after = after.map(|button| opens(app, MenuOf::After(id.into()), button, &k));
-    let grow = last.then(|| {
+    let after = after.map(|button| {
+        let menu = if combined {
+            MenuOf::Hidden(id.into())
+        } else {
+            MenuOf::After(id.into())
+        };
+        opens(app, menu, button, &k)
+    });
+    let grow = (last && (!combined || bar_width >= 220.)).then(|| {
         let (name, glyph, hint, next) = match mode.is_full() {
-            true => ("panel-restore", &icons::MINIMIZE, "Exit full screen", PanelMode::Split),
-            false => ("panel-full", &icons::MAXIMIZE, "Enter full screen", PanelMode::Panel),
+            true => (
+                "panel-restore",
+                &icons::MINIMIZE,
+                "Restore the whole panel",
+                PanelMode::Split,
+            ),
+            false => (
+                "panel-full",
+                &icons::MAXIMIZE,
+                "Expand the whole panel",
+                PanelMode::Panel,
+            ),
         };
         icon_button(glyph, hint, false)
             .on_press(move |app: &mut App| app[&STORE].set_panel_mode(next))
@@ -178,8 +208,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
             &k,
         )
     });
-    let bar_key = named("panel-bar", id);
-    let show_name = cx.layout_size(&bar_key).is_some_and(|[width, _]| width >= 480.);
+    let show_name = bar_width >= 480.;
     let owner = store.group().filter(|_| first && !with_chat).map(|group| {
         let name = group.full_name();
         let tile = project_tile(
@@ -199,9 +228,9 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     });
     let zoom = (layout.tree.is_split() && !is_chat).then(|| {
         let (glyph, label) = if layout.tree.zoomed().is_some() {
-            (&icons::MINIMIZE, "Restore panes")
+            (&icons::UNZOOM, "Restore this pane")
         } else {
-            (&icons::MAXIMIZE, "Maximize pane")
+            (&icons::ZOOM, "Maximize this pane")
         };
         let target = id.to_owned();
         icon_button(glyph, label, false)
@@ -248,6 +277,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
 fn menu(of: &MenuOf) -> Menu {
     match of {
         MenuOf::Add(id) => Menu::new(named(ADD, id)),
+        MenuOf::Hidden(id) => Menu::new(named("panel-tabs-hidden-menu", id)),
         MenuOf::Before(id) => Menu::new(named("panel-tabs-before-menu", id)),
         MenuOf::After(id) => Menu::new(named("panel-tabs-after-menu", id)),
         MenuOf::Tab(_, x, y) => Menu::new("panel-tab-menu").at(*x, *y),
@@ -402,11 +432,12 @@ fn look(tab: El, is_on: bool, p: &Palette) -> El {
 }
 
 fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) -> El {
-    let (left, right) = match size.compact {
-        true => (2.0, 2.0),
-        false => (6.0, (HIT_BOX - CLOSE_SLOT) / 2.0),
+    let tab = row().w(size.width).h(TAB_HEIGHT).gap(3.0).center_y();
+    let tab = if size.compact {
+        tab.center()
+    } else {
+        tab.pl(6.).pr((HIT_BOX - CLOSE_SLOT) / 2.)
     };
-    let tab = row().w(size.width).h(TAB_HEIGHT).pl(left).pr(right).gap(3.0).center_y();
     look(tab, is_on, p).key(name).label(about).help(about)
 }
 
@@ -497,7 +528,7 @@ fn close_slot(item: &PanelItem, name: &str, count: usize, closable: bool, k: &Ki
 fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let (MenuOf::Before(id) | MenuOf::After(id)) = of else {
+    let (MenuOf::Before(id) | MenuOf::After(id) | MenuOf::Hidden(id)) = of else {
         return vec![];
     };
     let Some(place) = store.panel().layout.places.get(id) else {
@@ -508,11 +539,17 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let conversation = (store.panel_mode().is_full() && first).then_some(None);
     let tabs = items(store, place).into_iter().map(Some);
     let tabs: Vec<Option<PanelItem>> = conversation.into_iter().chain(tabs).collect();
-    let tabs = match of {
-        MenuOf::Before(_) => unseen.before(&tabs),
-        _ => unseen.after(&tabs),
+    let before = if matches!(of, MenuOf::After(_)) {
+        &[][..]
+    } else {
+        unseen.before(&tabs)
     };
-    let rows = tabs.iter().cloned().map(|item| {
+    let after = if matches!(of, MenuOf::Before(_)) {
+        &[][..]
+    } else {
+        unseen.after(&tabs)
+    };
+    let rows = before.iter().chain(after).cloned().map(|item| {
         let (name, title, glyph) = match &item {
             Some(item) => {
                 let label = label(item, panel_tab_size(f32::INFINITY), false, store, &p);
@@ -564,7 +601,9 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 app[&STORE].show_tab(tab);
             }))
         }),
-        MenuOf::Before(_) | MenuOf::After(_) => listed(app, of, &k).into_iter().fold(menu(of), Menu::item),
+        MenuOf::Before(_) | MenuOf::After(_) | MenuOf::Hidden(_) => {
+            listed(app, of, &k).into_iter().fold(menu(of), Menu::item)
+        }
         MenuOf::Tab(item, ..) => {
             let Some(id) = panel.place_of(item) else { return };
             let (closed, kept) = (item.clone(), item.clone());
