@@ -8,5 +8,5 @@ appId: dev.vibest.mobile
     timeout: 60000
 - tapOn: Try the demo
 - extendedWaitUntil:
-    visible: website
+    visible: Needs you
     timeout: 30000

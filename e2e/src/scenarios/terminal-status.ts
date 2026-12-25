@@ -3,13 +3,22 @@ import path from "node:path"
 
 import type { Request } from "@vibest/schema/request"
 import type { Session } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Predicate, type Schema } from "effect"
 
 import type { Check } from "../check.ts"
+import { heldReplies, paced, sseHeaders } from "../fake-model.ts"
+import { followingText } from "../live-text.ts"
 import { binary, checkout, expect, needs, row, rows, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
+import { inboxRows } from "./delivery.ts"
 
-type Reply = string | { tool: string; input: Schema.JsonObject } | { error: string }
+type Reply =
+  | string
+  | ReadonlyArray<string>
+  | ReadableStream<Uint8Array>
+  | { tool: string; input: Schema.JsonObject }
+  | { error: string }
 
 const fakeModel = () => {
   const waiting: Array<(reply: Reply) => void> = []
@@ -17,20 +26,28 @@ const fakeModel = () => {
   let sequence = 0
 
   const answer = (reply: Reply, openAI = false) => {
-    if (!Predicate.isString(reply) && "error" in reply)
+    if (reply instanceof ReadableStream) return new Response(reply, { headers: sseHeaders })
+
+    if (Predicate.hasProperty(reply, "error"))
       return Response.json(
         { type: "error", error: { type: "authentication_error", message: reply.error } },
         { status: 401 },
       )
-    const text = Predicate.isString(reply)
+    const call = Predicate.hasProperty(reply, "tool") ? reply : undefined
+    const texts: ReadonlyArray<string> = Predicate.isString(reply) ? [reply] : Array.isArray(reply) ? reply : []
 
-    const block = text
-      ? { type: "text", text: "" }
-      : { type: "tool_use", id: "toolu_status_" + ++sequence, name: reply.tool, input: {} }
+    const streamed = (frames: ReadonlyArray<string>) =>
+      new Response(texts.length > 1 ? paced(frames) : frames.join(""), { headers: sseHeaders })
 
-    const delta = text
-      ? { type: "text_delta", text: reply }
-      : { type: "input_json_delta", partial_json: JSON.stringify(reply.input) }
+    const block =
+      call === undefined
+        ? { type: "text", text: "" }
+        : { type: "tool_use", id: "toolu_status_" + ++sequence, name: call.tool, input: {} }
+
+    const deltas =
+      call === undefined
+        ? texts.map((text) => ({ type: "text_delta", text }))
+        : [{ type: "input_json_delta", partial_json: JSON.stringify(call.input) }]
 
     if (openAI) {
       const chunk = (delta: Schema.JsonObject, finish: string | null = null) =>
@@ -45,23 +62,27 @@ const fakeModel = () => {
         }) +
         "\n\n"
 
-      const delta = Predicate.isString(reply)
-        ? { role: "assistant", content: reply }
-        : {
-            role: "assistant",
-            tool_calls: [
+      const deltas =
+        call === undefined
+          ? texts.map((content) => ({ role: "assistant", content }))
+          : [
               {
-                index: 0,
-                id: "call_" + sequence,
-                type: "function",
-                function: { name: reply.tool, arguments: JSON.stringify(reply.input) },
+                role: "assistant",
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "call_" + sequence,
+                    type: "function",
+                    function: { name: call.tool, arguments: JSON.stringify(call.input) },
+                  },
+                ],
               },
-            ],
-          }
+            ]
 
-      return new Response(chunk(delta) + chunk({}, text ? "stop" : "tool_calls") + "data: [DONE]\n\n", {
-        headers: { "content-type": "text/event-stream" },
-      })
+      return streamed([
+        ...deltas.map((delta) => chunk(delta)),
+        chunk({}, call === undefined ? "stop" : "tool_calls") + "data: [DONE]\n\n",
+      ])
     }
 
     const message = {
@@ -77,20 +98,20 @@ const fakeModel = () => {
     const events = [
       ["message_start", { message }],
       ["content_block_start", { index: 0, content_block: block }],
-      ["content_block_delta", { index: 0, delta }],
+      ...deltas.map((delta) => ["content_block_delta", { index: 0, delta }] as const),
       ["content_block_stop", { index: 0 }],
       [
         "message_delta",
-        { delta: { stop_reason: text ? "end_turn" : "tool_use", stop_sequence: null }, usage: { output_tokens: 1 } },
+        {
+          delta: { stop_reason: call === undefined ? "end_turn" : "tool_use", stop_sequence: null },
+          usage: { output_tokens: 1 },
+        },
       ],
       ["message_stop", {}],
     ] as const
 
-    return new Response(
-      events
-        .map(([event, data]) => "event: " + event + "\ndata: " + JSON.stringify({ type: event, ...data }) + "\n\n")
-        .join(""),
-      { headers: { "content-type": "text/event-stream" } },
+    return streamed(
+      events.map(([event, data]) => "event: " + event + "\ndata: " + JSON.stringify({ type: event, ...data }) + "\n\n"),
     )
   }
 
@@ -307,6 +328,16 @@ const statusCore = async (
   }
 }
 
+const piWorker = async (
+  w: World,
+  model: ReturnType<typeof fakeModel>,
+  worker: (harness: string, flags: Array<string>) => Promise<string>,
+) => {
+  const folder = await piShadow(path.join(w.root, "pi-status"), "first-run", { fake: { baseUrl: model.url + "/v1" } })
+
+  return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
+}
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "G7",
@@ -314,19 +345,7 @@ const checks: ReadonlyArray<Check> = [
       "a built-in plugin adds a runtime (over an isolated herdr-core) and routes a Pi subagent to it: the subagent starts in that runtime's terminal and its result arrives",
     run: (w, evidence) =>
       statusCore(w, evidence, "G7", "pi", async ({ env, model, hc, terminal, worker }) => {
-        const piConfig = await piShadow(path.join(w.root, "pi-status"), "first-run", {
-          fake: { baseUrl: model.url + "/v1" },
-        })
-
-        const pi = await worker("pi", [
-          "--provider",
-          "fake",
-          "--model",
-          "m",
-          "--env",
-          "PI_CODING_AGENT_DIR=" + piConfig,
-        ])
-
+        const pi = await piWorker(w, model, worker)
         await model.next("pi-status-completed")
         await until(
           "the Pi subagent's result",
@@ -504,6 +523,84 @@ const checks: ReadonlyArray<Check> = [
         await inTerminal.ran()
         await until("no request left", async () => (await open()).length === 0, 30_000)
         await model.next("done")
+      }),
+  },
+  {
+    id: "S97",
+    title:
+      "a client that follows a real Claude (fake model) sees the answer grow while it is written and then the sign that the transcript has it, and the transcript does; vibest.guard refuses a call in the same session",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S97", "claude", async ({ env, model, worker }) => {
+        const folder = path.join(w.root, "home/.claude")
+        await fs.cp(w.config.claude, folder, { recursive: true })
+        const claude = await worker("claude", ["--env", "CLAUDE_CONFIG_DIR=" + folder])
+
+        await followingText(
+          w,
+          claude,
+          { cwd: w.repository, env },
+          path.join(evidence, "S97-live.txt"),
+          async (live) => {
+            await Bun.sleep(2_000)
+            await model.next({ tool: "Bash", input: { command: "VIBEST_SESSION_ID=other vibest ls" } })
+            await model.next(["LIVE", "-AN", "SWER"])
+            await live.only("LIVE-ANSWER")
+            await live.only("")
+            await live.grew("LIVE", "LIVE-AN", "LIVE-ANSWER", "")
+            const read = ["api", "experimental.session.transcript", "--session-id", claude]
+            const page = await w.json<typeof Transcript.Page.Encoded>(read, { env })
+            const parts = page.messages.flatMap((message) => message.parts)
+            expect(
+              parts.some((part) => part.type === "text" && part.text === "LIVE-ANSWER"),
+              `the transcript has the answer; Claude wrote to ${await fs.readdir(path.join(folder, "projects"))}`,
+            )
+            const step = parts.find((part) => part.type === "dynamic-tool")
+            const opened = await w.ok([...read, "--part", step?.callProviderMetadata.vibest.ref ?? ""], { env })
+            expect(opened.includes("own VIBEST_SESSION_ID"), "the guard refused the command")
+          },
+        )
+      }),
+  },
+  {
+    id: "S97-pi",
+    covers: ["S97"],
+    title:
+      "a client that follows a real Pi (fake model) sees the answer grow while it is written; a steer in the middle of an answer is read after it in the same turn, and the live text starts anew with the second",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S97-pi", "pi", async ({ env, model, worker }) => {
+        const pi = await piWorker(w, model, worker)
+        const at = { cwd: w.repository, env }
+
+        const executions = () =>
+          rows<{ outcome: string | null }>(w, "SELECT outcome FROM execution WHERE session_id = ?", pi)
+            .map((execution) => execution.outcome ?? "open")
+            .join()
+
+        const held = heldReplies()
+
+        await followingText(w, pi, at, path.join(evidence, "S97-pi-live.txt"), async (live) => {
+          await Bun.sleep(2_000)
+          await model.next(held.write("WRITTEN-one"))
+          await live.only("WRITTEN-one")
+
+          await w.ok(["send", "--steer", pi, "--", "SEND-NOW"], { ...at, timeoutMs: 60_000 })
+          await until(
+            "the steer handed to Pi",
+            () => inboxRows(w, "recipient_session_id = ? AND delivery = 'steer' AND status != 'pending'", pi) === 1,
+            30_000,
+          )
+
+          held.finish()
+          await until("the model asked again", () => model.waiting.length > 0, 30_000)
+          await live.only("")
+
+          await model.next(["WRITTEN", "-t", "wo"])
+          await live.only("WRITTEN-two")
+          await live.only("")
+          await live.grew("WRITTEN-one", "", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
+          await until("the turn ended", () => executions() !== "open", 30_000)
+          expect(executions() === "completed", `the executions: ${executions()}`)
+        })
       }),
   },
 ]

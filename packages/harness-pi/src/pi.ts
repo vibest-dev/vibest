@@ -7,6 +7,7 @@ import type {
   InputEvent,
   InputEventResult,
   MessageStartEvent,
+  MessageUpdateEvent,
   ProjectTrustContext,
   ProjectTrustEvent,
   ProjectTrustEventResult,
@@ -15,6 +16,8 @@ import type {
   SessionStartEvent,
   ToolCallEvent,
   ToolCallEventResult,
+  ToolExecutionStartEvent,
+  TurnEndEvent,
 } from "@earendil-works/pi-coding-agent"
 import { Context, Effect, Exit, FiberSet, Layer, Scope } from "effect"
 
@@ -33,6 +36,9 @@ interface Events {
   readonly input: { readonly event: InputEvent; readonly result: InputEventResult | void }
   readonly tool_call: { readonly event: ToolCallEvent; readonly result: ToolCallEventResult | undefined }
   readonly message_start: { readonly event: MessageStartEvent; readonly result: void }
+  readonly message_update: { readonly event: MessageUpdateEvent; readonly result: void }
+  readonly tool_execution_start: { readonly event: ToolExecutionStartEvent; readonly result: void }
+  readonly turn_end: { readonly event: TurnEndEvent; readonly result: void }
   readonly agent_end: { readonly event: AgentEndEvent; readonly result: void }
   readonly agent_settled: { readonly event: AgentSettledEvent; readonly result: void }
 }
@@ -53,6 +59,9 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   input: (handler) => api.on("input", handler),
   tool_call: (handler) => api.on("tool_call", handler),
   message_start: (handler) => api.on("message_start", handler),
+  message_update: (handler) => api.on("message_update", handler),
+  tool_execution_start: (handler) => api.on("tool_execution_start", handler),
+  turn_end: (handler) => api.on("turn_end", handler),
   agent_end: (handler) => api.on("agent_end", handler),
   agent_settled: (handler) => api.on("agent_settled", handler),
 })

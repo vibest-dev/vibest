@@ -13,7 +13,7 @@ import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 
 import { VibestApiTools } from "../codemode/vibest-api-tools.ts"
-import { sameToken } from "../web-login.ts"
+import { Devices } from "../devices.ts"
 import { Iroh } from "./iroh.ts"
 import { servePipe } from "./serve-pipe.ts"
 
@@ -67,7 +67,7 @@ const make = Effect.gen(function* () {
     lock.withPermit(
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
-        const secret = [...invites.keys()].find((known) => sameToken(known, input.secret))
+        const secret = [...invites.keys()].find((known) => Devices.sameToken(known, input.secret))
 
         if (secret === undefined || invites.get(secret)! <= now) return undefined
 

@@ -59,7 +59,7 @@ const answerText = ({ asked }: Request.Info, answer: Request.Answer) => {
 }
 
 export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, changed }: Host) => {
-  const chats = new Map(stories.map(({ info, chat }) => [info.sessionId, chat]))
+  const chats = new Map<string, Chat.Info>()
   const written = new Map(stories.map(({ info, writing }) => [info.sessionId, writing]))
   const readers = new Map<string, Set<(live: Transcript.Live) => void>>()
   const contents = new Map<string, readonly (typeof File.Type)[]>()
@@ -264,9 +264,10 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
     return NOTHING
   }
 
-  const control = (sessionId: string, body: string): Answered => {
+  const control = (story: Story, body: string): Answered => {
+    const { sessionId } = story.info
     const given = decodeControl(body)
-    const chat = chats.get(sessionId)!
+    const chat = chats.get(sessionId) ?? story.chat
 
     const asked: Chat.Asked = { controlId: `control-${nextId()}`, control: given, status: "done", text: null }
 
@@ -328,9 +329,9 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, c
       case "POST request":
         return reply(story, key, body)
       case "GET chat":
-        return [200, chats.get(sessionId)!]
+        return [200, chats.get(sessionId) ?? story.chat]
       case "POST chat":
-        return control(sessionId, body)
+        return control(story, body)
       case "DELETE message":
         return takeBack(story, Number(key))
       case "GET read":

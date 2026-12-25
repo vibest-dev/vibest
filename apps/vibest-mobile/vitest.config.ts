@@ -11,10 +11,12 @@ export default defineConfig({
     alias: {
       "react-native": "react-native-web",
       "expo-secure-store": path.join(import.meta.dirname, "test/secure-store.ts"),
+      "expo-camera": path.join(import.meta.dirname, "test/camera.tsx"),
+      "expo-constants": path.join(import.meta.dirname, "test/constants.ts"),
+      "expo-router/react-navigation": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "expo-router": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "@legendapp/list/react-native": path.join(import.meta.dirname, "test/legend-list.tsx"),
       "@legendapp/list/keyboard": path.join(import.meta.dirname, "test/legend-list.tsx"),
-      "expo-router/react-navigation": path.join(import.meta.dirname, "test/expo-router.tsx"),
       "expo-clipboard": path.join(import.meta.dirname, "test/native.tsx"),
       "expo-document-picker": path.join(import.meta.dirname, "test/picked.ts"),
       "expo-file-system": path.join(import.meta.dirname, "test/picked.ts"),

@@ -16,6 +16,7 @@ import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { useAppOpen } from "../app-open.ts"
+import { SessionAsks } from "../attention-form.tsx"
 import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
 import { Dock } from "../chat/dock.tsx"
@@ -210,7 +211,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
                 conversation={conversation}
                 onSent={toEnd}
                 onStop={stop}
-              />
+              >
+                <SessionAsks environmentId={environmentId} sessionId={sessionId} />
+              </Dock>
             )}
           </View>
         </KeyboardStickyView>

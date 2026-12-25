@@ -1,4 +1,4 @@
-import type { Session } from "@vibest/schema/session"
+import { Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -78,7 +78,7 @@ const make = Effect.gen(function* () {
       SessionEvent.ExecutionInterrupted,
       SessionEvent.ExecutionUnresolved,
     ],
-    (event) => done(event.data.sessionId),
+    (event) => done(Session.Id.make(event.data.sessionId)),
   )
 
   return Service.of({

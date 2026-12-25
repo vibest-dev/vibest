@@ -1,5 +1,6 @@
-import { FUNCTIONS } from "@vibest/a2ui/components"
 import type { Schema } from "effect"
+
+import { FUNCTIONS } from "./components.ts"
 
 export type Json = Schema.Json
 
@@ -202,7 +203,9 @@ const replyOf = (action: Json | undefined): Dynamic | null | "refused" => {
 const checkOf = (check: Json): Check | null => {
   const condition = isData(check) ? dynamicOf(check.condition) : null
 
-  return condition === null || !isData(check) ? null : { condition, message: textOr(check.message, "") }
+  return condition === null || !isData(check)
+    ? null
+    : { condition, message: isText(check.message) ? check.message : "" }
 }
 
 const checksOf = (raw: Data): readonly Check[] | null =>
@@ -375,7 +378,7 @@ export const copyData = (data: Data): Data => {
 }
 
 const ownAt = (at: Json, key: string): Json =>
-  !(isData(at) || isList(at)) || !Object.hasOwn(at, key) ? null : isList(at) ? at[Number(key)] : at[key]
+  !(isData(at) || isList(at)) || !Object.hasOwn(at, key) ? null : ((isList(at) ? at[Number(key)] : at[key]) ?? null)
 
 const valueAt = (data: Json, path: string): Json => keysOf(path).reduce<Json>(ownAt, data)
 
@@ -468,6 +471,8 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
   const draw = (id: string): Drawn => {
     const c = surface.components.get(id)
 
+    if (c === undefined) throw new Error(`the surface has no component ${id}`)
+
     switch (c.type) {
       case "Column":
       case "Row":
@@ -494,7 +499,7 @@ export const layout = (surface: Surface, data: Data): Drawn | null => {
         return {
           kind: "button",
           id,
-          label: child.type === "Text" ? textOf(child.text, data) : "",
+          label: child?.type === "Text" ? textOf(child.text, data) : "",
           primary: c.primary,
           blocked: unmet(c.checks, data),
           reply: c.reply === null ? null : textOf(c.reply, data),

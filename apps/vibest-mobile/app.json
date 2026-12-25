@@ -30,6 +30,14 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Vibest takes photos you send to an agent, and scans the code of a computer.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Vibest reads the photos you pick to send them to an agent.",

@@ -1,3 +1,4 @@
+import { AgentGroup } from "@vibest/protocol/groups/agent"
 import { AttentionGroup } from "@vibest/protocol/groups/attention"
 import { AutomationGroup } from "@vibest/protocol/groups/automation"
 import { EnvironmentGroup } from "@vibest/protocol/groups/environment"
@@ -12,11 +13,11 @@ import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
 import type { Chat } from "@vibest/schema/chat"
-import type { EventStream } from "@vibest/schema/event-stream"
+import { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import type { Issue } from "@vibest/schema/issue"
 import type { Request } from "@vibest/schema/request"
-import type { Delivery, HarnessModel, Session } from "@vibest/schema/session"
+import type { AgentEntry, Delivery, HarnessModel, Session } from "@vibest/schema/session"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -24,12 +25,14 @@ import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/st
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { Lists } from "@vibest/state/watch-state"
 import { Context, type Duration, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { Sse } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
 
 export const WebApi = HttpApi.make("server")
   .add(ProjectGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(SessionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
+  .add(AgentGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(HarnessGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(IssueGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
   .add(AttentionGroup.middleware(RemoteCallsMiddleware).middleware(DefectMiddleware))
@@ -63,7 +66,7 @@ export interface Remote {
   readonly token?: string
 }
 
-const Target = Context.Reference<Readonly<Record<string, string>>>("@vibest/app-api/Target", {
+export const Target = Context.Reference<Readonly<Record<string, string>>>("@vibest/app-api/Target", {
   defaultValue: () => ({}),
 })
 
@@ -100,19 +103,39 @@ export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["
     HttpClient.tap((response) => Effect.sync(() => (response.status === 401 ? signedOut.expired() : undefined))),
   )
 
-export const clientLayer = Layer.effect(
-  VibestClient,
-  Effect.gen(function* () {
-    const http = httpClient(yield* HttpClient.HttpClient, yield* SignedOut, yield* RemoteTarget)
+export class ReadyHttp extends Context.Service<ReadyHttp, HttpClient.HttpClient>()("@vibest/app-api/ReadyHttp") {}
 
-    return yield* HttpApiClient.makeWith(WebApi, { httpClient: http })
+const readyHttpLayer = Layer.effect(
+  ReadyHttp,
+  Effect.gen(function* () {
+    return httpClient(yield* HttpClient.HttpClient, yield* SignedOut, yield* RemoteTarget)
   }),
 )
+
+export const readyClientLayer = Layer.effect(
+  VibestClient,
+  Effect.flatMap(ReadyHttp, (http) => HttpApiClient.makeWith(WebApi, { httpClient: http })),
+)
+
+export const clientLayer = readyClientLayer.pipe(Layer.provideMerge(readyHttpLayer))
+
+const CONNECT: Duration.Input = "10 seconds"
+
+const SILENCE: Duration.Input = "40 seconds"
 
 export const liveEventsLayer = Layer.effect(
   LiveEvents,
   Effect.map(VibestClient, (client) => ({
-    subscribe: knownEvents(Stream.unwrap(client["server.event"]["event.subscribe"]({ query: {} }))),
+    subscribe: client["server.event"]["event.subscribe"]({ query: {}, responseMode: "response-only" }).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.timeout(CONNECT),
+      Effect.map((response) => response.stream.pipe(Stream.timeout(SILENCE))),
+      Stream.unwrap,
+      Stream.decodeText,
+      Stream.pipeThroughChannel(Sse.decodeDataSchema(EventStream.Unread)),
+      Stream.map((event) => event.data),
+      knownEvents,
+    ),
     writing: (sessionId) =>
       Stream.unwrap(client["server.session"]["experimental.session.live"]({ params: { sessionId } })),
   })),
@@ -188,6 +211,14 @@ export interface SendRequest extends SessionRequest {
   readonly delivery: Delivery
 }
 
+export interface LaunchRequest {
+  readonly projectId: string
+  readonly environmentId: string
+  readonly harness: string
+  readonly agent?: string
+  readonly prompt?: string
+}
+
 export interface TakeBackRequest extends SessionRequest {
   readonly messageId: number
 }
@@ -220,7 +251,7 @@ export type TranscriptQuery = { readonly before: string } | { readonly after: st
 
 export type VibestAutomation = typeof Automation.Info.Encoded & { readonly environmentId: string }
 
-export type AppServices = VibestClient | LiveEvents
+export type AppServices = VibestClient | LiveEvents | ReadyHttp
 
 export const READ_TIMEOUT: Duration.Input = "10 seconds"
 
@@ -333,6 +364,30 @@ export const promiseApi = (
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.get"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
+      ),
+    roles: (environmentId: string): Promise<readonly AgentEntry[]> =>
+      read(
+        Effect.flatMap(VibestClient, (client) => client["server.agent"]["agent.list"]()).pipe(
+          Effect.map((page) => page.data),
+          on(target(environmentId)),
+        ),
+      ),
+    launch: ({ projectId, environmentId, harness, agent, prompt }: LaunchRequest): Promise<string> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["session.launch"]({
+            headers: {},
+            payload: {
+              harness,
+              focus: false,
+              ...(agent !== undefined && { agent }),
+              ...(prompt !== undefined && { prompt }),
+            },
+          }),
+        ).pipe(
+          Effect.map(({ sessionId }) => sessionId),
+          on(target(environmentId, projectId)),
+        ),
       ),
     sendToSession: ({ sessionId, environmentId, text, files = [], delivery }: SendRequest): Promise<void> =>
       run(

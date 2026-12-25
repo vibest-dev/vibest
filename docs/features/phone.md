@@ -3,6 +3,47 @@
 What the app for iPhone and Android (`apps/vibest-mobile`) does, by page. Each part says what a person can do there and
 when it counts as working. How it is built and tried is in its [README](../../apps/vibest-mobile/README.md).
 
+## Agents, the first page
+
+It shows the agents of all paired computers in this order: who needs the person, who works, what is finished and not
+opened yet, then earlier ones. An agent stands on one row with its last words, its project and its computer; its helpers
+are counted there and get a row of their own only while they need the person. An open request without an agent stands
+under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on every client.
+
+With more than one computer a line above the list names each with its state. A computer that is away has a section of its
+own with what was last seen there. While the app is open, a banner says when an agent begins to need the person and
+leads to it; the app sends no push messages.
+
+## Attention
+
+All open requests of agents ([P11](project.md#p11-attention-queue)), the newest first, with their number on the tab. The page of a request
+shows the form the agent sent, with its fields, choices and buttons; the same button sends the same words as on the
+desktop. A button whose check fails says what is missing. When the form has no text field, or there is no form, a field
+takes the person's own words. _Dismiss_ closes a request without an answer. A request that was answered elsewhere says
+so. The conversation of the agent shows its open requests above the message field.
+
+## New agent
+
+A task, photos and files, the agent program, a role and the project. Only computers that are connected and programs that
+can run there are offered. The program and the project of the last start are chosen at the next one. The conversation of
+the new agent opens.
+
+## Projects, issues and automations
+
+A project that is on several computers is one row. Its page shows the agents, helpers under the agent that started them,
+and the issues by state. An issue shows its agents and files; its state can be changed. An automation shows when it runs,
+what it did last and what it sends; it can be paused, resumed and run now.
+
+## Computers and settings
+
+The settings list each computer with its state: connected, connecting, signed out, other version or offline. The page of
+a computer says why it is away in one sentence and when it was last seen, and removes it from the phone. The look is the
+system's, light or dark; the size of the text is always the system's. _Show the demo_ puts three made-up computers in
+place of the paired ones until it is left.
+
+What was last seen stays readable without a connection. It is marked as old, and what needs the computer is switched off
+until it answers.
+
 ## Conversation
 
 The page of an agent is its conversation, in the same order and words as in the [desktop client](desktop.md). It opens at
