@@ -12,7 +12,7 @@ appId: dev.vibest.mobile
     timeout: 3000
 - takeScreenshot: chat-long
 - tapOn:
-    text: "Worked for .* 4 steps"
+    text: ".* · 4 steps"
     below: "Round 60: measure.*"
 - waitForAnimationToEnd:
     timeout: 3000
