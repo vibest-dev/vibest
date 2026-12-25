@@ -29,7 +29,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use crate::field;
+use crate::field::{self, DRAFTS};
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output, patch};
 
@@ -103,9 +103,13 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
             tx.focus(to, true);
         }
     }
+    let is_new = card.is_some();
     cards.open.extend(card.map(|card| (pane.to_owned(), card)));
     if let Some(card) = cards.open.get_mut(pane) {
         card.many = many;
+    }
+    if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane).filter(|_| is_new) {
+        draft.asked();
     }
     true
 }
@@ -225,6 +229,9 @@ fn reply(app: &mut App, pane: &str, answer: Answer) {
 /// What the field under the card asks for while its words are the answer; None when the agent takes none.
 pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
     let card = app[&CARDS].open.get(pane)?;
+    if app[&DRAFTS].by_pane.get(pane).is_some_and(|draft| draft.is_message) {
+        return None;
+    }
     let refuses = || first(app, pane, Effect::Deny).is_some();
     match &card.request.asked {
         Asked::PermissionRequest(_) => refuses().then_some("Or tell the agent what to do instead"),

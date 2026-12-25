@@ -69,8 +69,9 @@ answer, those the agent only looked at are in their steps, and a click shows a p
 while Claude Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
 
 What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
-long as it is open, the field takes the answer in one's own words. It goes away when it was answered in the terminal
-first. A question that only its terminal can take says "Grok waits for you in its terminal".
+long as it is open, the field takes the answer in one's own words; what stood in it before stays a message. It goes away
+when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
+terminal".
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. Its button and Escape stop the agent. A message the agent has not taken yet stands over the field: it is
