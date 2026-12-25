@@ -103,7 +103,6 @@ async fn open_start(store: &mut Store, woken: &Notify) -> String {
 async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
     const LAUNCH: &str = "POST /api/session/launch";
     const SEND: &str = "POST /api/session/ses_000000000099FixtureFixture/send";
-    let vibestd = vibestd_with_pi();
     let role = json!({ "agentId": "reviewer", "description": "Reads a change", "plugin": "agents" });
     let model = |id: &str, is_own| json!({ "modelId": id, "name": id, "default": is_own });
     let models = json!({ "data": [model("glm", true), model("grok", false)], "cursor": {} });
@@ -117,8 +116,12 @@ async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
         (SEND, json!({ "sessionId": "ses_000000000099FixtureFixture" })),
     ];
     let answers = answers.map(|(call, answer)| (call.to_string(), answer));
-    vibestd.data().answers.extend(answers);
-    let (mut before, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    let played = || {
+        let vibestd = vibestd_with_pi();
+        vibestd.data().answers.extend(answers.clone());
+        vibestd
+    };
+    let (mut before, woken) = store_running(&played(), Exec::played(&json!([]))).await;
     let key = open_start(&mut before, &woken).await;
     assert_eq!(before.runs(&key).unwrap().model.as_deref(), Some("glm"));
     before.choose_role(Some("reviewer"));
@@ -126,6 +129,7 @@ async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
     before.control(&key, grok.control);
 
     // Both are still chosen after a restart.
+    let vibestd = played();
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
     store.restore(before.saved());
     open_start(&mut store, &woken).await;
