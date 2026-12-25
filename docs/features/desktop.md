@@ -31,7 +31,7 @@ window catches up by itself.
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
 that needs a login offers the command. A project under the pointer shows a card with its machines, folders and agents,
-and a button that opens its start page. At the foot stands how much of its limits each harness on each machine has used.
+and a button that opens its start page.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be closed, gives it a
@@ -60,14 +60,16 @@ terminal over the page. From there it is stopped, or kept as a tab or beside the
 
 ## Conversation
 
-The switch in the line over an agent's pane shows its conversation instead of its terminal, for every harness; the pane
-keeps to it after a restart. A turn that is done folds to one line, "Worked for 2m · 6 steps", above its answer; a click
-opens the steps, and a step opens to its output or its changed lines. The last pictures of a turn stay with the answer,
-those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears while Claude
-Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
+"Terminal | Chat" over an agent's pane, one button in a narrow pane, shows its conversation instead of its terminal, for
+every harness and also while it works; the pane keeps to it after a restart. It goes back to the first message. A turn
+that is done folds to one line, "Worked for 2m · 6 steps", above its answer; a click opens the steps, and a step opens
+to its output or its changed lines. An answer and its code can be copied. The last pictures of a turn stay with the
+answer, those the agent only looked at are in their steps, and a click shows a picture over the window. Text appears
+while Claude Code, Pi and OpenCode write it. A record that vibest cannot read says so, and the terminal goes on working.
 
-What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. A
-question that only its terminal can take says "Grok waits for you in its terminal".
+What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers and
+room for words to a no. It goes away when it was answered in the terminal first. A question that only its terminal can
+take says "Grok waits for you in its terminal".
 
 The field takes words, and files and pictures from its button, a drop anywhere on the
 conversation or a paste, 25 MB for one message. A message the agent has not taken yet stands over the field: it is sent
@@ -110,9 +112,10 @@ commits, checks and reviews.
 
 Attention lists every open item of every project, and beside the list the chosen one: its issue, which a click opens, the
 session that asks and its form. The field and the buttons that a form ends with stay in sight while its text scrolls. A
-button that still lacks something says what when it is pressed. An answer sent there resolves the item. An item of a
-disconnected machine stays, and takes no answer. Automation lists every automation with its next run, and one can be
-paused, resumed or run at once.
+button that still lacks something says what when it is pressed. An answer sent there resolves the item. One that is
+closed elsewhere while you fill it in says so, and stays with what you wrote until you go to another or leave the page.
+An item of a disconnected machine stays, and takes no answer. Automation lists every automation with its next run, and
+one can be paused, resumed or run at once.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
