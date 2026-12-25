@@ -433,7 +433,8 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
   if (relays === undefined)
     problems.push("vibest.json relays: expected a list of https URLs; environments added by code stay off")
 
-  const maxMessagesPerTurn = raw.maxMessagesPerTurn === undefined ? undefined : success(MaxMessagesPerTurn, raw.maxMessagesPerTurn)
+  const maxMessagesPerTurn =
+    raw.maxMessagesPerTurn === undefined ? undefined : success(MaxMessagesPerTurn, raw.maxMessagesPerTurn)
   if (raw.maxMessagesPerTurn !== undefined && maxMessagesPerTurn === undefined)
     problems.push(`vibest.json maxMessagesPerTurn: expected a positive integer; using ${DEFAULT_MAX_MESSAGES_PER_TURN}`)
 

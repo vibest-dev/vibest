@@ -21,7 +21,7 @@ const agent = (session: string): Actor => ({
 })
 
 describe("nextBatch", () => {
-  it("takes every non-user message up to the first user message, whoever sent them", () => {
+  it("limits waiting messages across senders and counts only those left, even beyond a user message", () => {
     const pending = [
       row(1, agent("ses_aaaaaaaaaaaa0000000000000A")),
       row(2, { type: "vibest" }),
@@ -31,32 +31,31 @@ describe("nextBatch", () => {
       row(6, agent("ses_aaaaaaaaaaaa0000000000000A")),
     ]
 
-    assert.deepStrictEqual(
-      nextBatch(pending).map((r) => r.id),
-      [1, 2, 3, 4],
-    )
+    assert.deepStrictEqual(nextBatch(pending, 3), { rows: pending.slice(0, 3), remaining: 2 })
+    assert.deepStrictEqual(nextBatch(pending, 6), { rows: pending.slice(0, 4), remaining: 1 })
+    assert.deepStrictEqual(nextBatch([], 3), { rows: [], remaining: 0 })
   })
 
-  it("takes user messages alone", () => {
-    const pending = [row(1, { type: "user" }), row(2, { type: "user" }), row(3, { type: "vibest" })]
-
-    assert.deepStrictEqual(
-      nextBatch(pending).map((r) => r.id),
-      [1, 2],
-    )
-  })
-
-  it("batches a steered message like a follow-up, in front of the messages behind it", () => {
+  it("takes user messages together without a limit, including a steer", () => {
     const pending = [
       { ...row(3, { type: "user" }), delivery: "steer" as const },
       row(1, { type: "user" }),
       row(2, { type: "user" }),
+      row(4, { type: "vibest" }),
     ]
 
-    assert.deepStrictEqual(
-      nextBatch(pending).map((r) => r.id),
-      [3, 1, 2],
-    )
+    assert.deepStrictEqual(nextBatch(pending, 1), { rows: pending.slice(0, 3), remaining: 1 })
+  })
+
+  it("takes all steers before the allotted queued messages", () => {
+    const pending = [
+      { ...row(3, { type: "vibest" }), delivery: "steer" as const },
+      { ...row(4, { type: "vibest" }), delivery: "steer" as const },
+      row(1, { type: "vibest" }),
+      row(2, { type: "vibest" }),
+    ]
+
+    assert.deepStrictEqual(nextBatch(pending, 1), { rows: pending.slice(0, 3), remaining: 1 })
   })
 
   it("keeps ordinary messages with handoff-shaped retry tokens in the same batch", () => {
@@ -65,7 +64,7 @@ describe("nextBatch", () => {
       { ...row(2, agent("ses_aaaaaaaaaaaa0000000000000A")), requestId: "handoff:1" },
     ]
 
-    assert.deepStrictEqual(nextBatch(pending), pending)
+    assert.deepStrictEqual(nextBatch(pending, 3), { rows: pending, remaining: 0 })
   })
 
   it("takes a handoff alone, before the messages waiting behind it", () => {
@@ -75,9 +74,6 @@ describe("nextBatch", () => {
       row(3, agent("ses_aaaaaaaaaaaa0000000000000A")),
     ]
 
-    assert.deepStrictEqual(
-      nextBatch(pending).map((r) => r.id),
-      [1],
-    )
+    assert.deepStrictEqual(nextBatch(pending, 3), { rows: [pending[0]], remaining: 2 })
   })
 })

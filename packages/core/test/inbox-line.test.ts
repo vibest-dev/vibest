@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { spillFile, spillNotice } from "@vibest/core/inbox/spill"
+import { content, headed, spillFile, spillNotice, spills } from "@vibest/core/inbox/spill"
 import { detailOf, envelopeOf, noticeEnvelope, sessionEnvelope } from "@vibest/core/session/replies"
 import { Environment } from "@vibest/schema/environment"
 import type { Actor, SessionActor } from "@vibest/schema/event"
@@ -19,6 +19,24 @@ const alpha: SessionActor = {
 const row = (text: string, sender: Actor) => ({ sender, text })
 
 describe("delivery detail", () => {
+  it("keeps the whole batch through 16 KiB and adds the waiting count only to the prompt", () => {
+    const batch = ["first", "second", "x".repeat(16369)].map((text, id) => ({
+      id,
+      text,
+      sender: alpha,
+      recipient: null,
+      status: "pending" as const,
+      delivery: "queue" as const,
+    }))
+    const whole = content(batch)
+    assert.strictEqual(whole.length, 16384)
+    assert.isFalse(spills(batch))
+    assert.isTrue(spills([...batch, { ...batch[0]!, text: "é" }]))
+    assert.strictEqual(headed("plain", whole, 0), whole)
+    assert.strictEqual(headed("plain", whole, 1), whole + "\n\n1 more message waits for your next turn.")
+    assert.strictEqual(headed("plain", whole, 3), whole + "\n\n3 more messages wait for your next turn.")
+  })
+
   it("an agent message keeps the sender and the unwrapped text", () => {
     assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "hello\nrest"), alpha)]), [
       { sender: alpha, text: "hello\nrest" },

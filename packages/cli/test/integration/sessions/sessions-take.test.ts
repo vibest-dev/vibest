@@ -16,7 +16,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
-import { formatDelivery } from "@vibest/schema/session"
+import { formatDelivery, type InboxRow } from "@vibest/schema/session"
 import { Effect, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -372,7 +372,7 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "the wake line typed after a refusal carries an id; a take with that id takes every pending row once, steer first, and a take with any other id takes nothing",
+    "the wake line typed after a refusal carries an id; a take with that id takes the next batch once, steer first, and a take with any other id takes nothing",
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
@@ -559,11 +559,45 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
-    "a backlog of three non-user messages from different senders is one execution whose input points to one file",
+    "twelve messages sent while busy reach four turns once, in order and in full",
+    Effect.gen(function* () {
+      const { inboxStore, sessionStore, inbox, entryId } = yield* entryAsked
+      const first = (yield* inbox.take(entryId, undefined))!
+      const busy = (yield* sessionStore.acceptClaim(entryId, first.messageIds))!
+      const queued: Array<InboxRow> = []
+      for (let n = 1; n <= 12; n++) {
+        const sent = yield* inboxStore.sendOnce(entryId, `report ${n}\nfull details ${n}`, {
+          type: "plugin",
+          plugin: "watcher",
+        })
+        queued.push(sent!.row!)
+      }
+      assert.isUndefined(yield* inbox.take(entryId, undefined))
+      yield* sessionStore.closeExecution(entryId, busy, "completed", {})
+      for (const start of [0, 3, 6, 9]) {
+        assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
+        const taken = (yield* inbox.take(entryId, undefined))!
+        const expected = queued.slice(start, start + 3)
+        assert.deepStrictEqual(
+          taken.messageIds,
+          expected.map((r) => r.id),
+        )
+        const notice = start === 9 ? "" : `\n\n${9 - start} more messages wait for your next turn.`
+        assert.strictEqual(taken.content, expected.map((r) => r.text).join("\n\n") + notice)
+        const execution = (yield* sessionStore.acceptClaim(entryId, taken.messageIds))!
+        yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      }
+      assert.isUndefined(yield* inbox.take(entryId, undefined))
+      assert.isEmpty(yield* inboxStore.pendingInbox(entryId))
+    }),
+  )
+
+  test(
+    "three non-user messages over 16 KiB from different senders point to one file",
     Effect.gen(function* () {
       const { inboxStore, inbox, entryId, sender } = yield* entryAsked
       const fs = yield* FileSystem.FileSystem
-      const long = `plugin report\n${"x".repeat(200)}`
+      const long = `plugin report\n${"x".repeat(16_384)}`
       yield* inboxStore.sendOnce(entryId, "a vibest notice", { type: "vibest" })
       yield* inboxStore.sendOnce(entryId, long, { type: "plugin", plugin: "watcher" })
       const taken = (yield* inbox.take(entryId, undefined))!

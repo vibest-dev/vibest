@@ -66,14 +66,14 @@ export const make = Effect.gen(function* () {
     terminal: Terminal | undefined,
     hand?: Into<E>,
   ) {
-    const into: Into<E | Effect.Error<ReturnType<typeof typed.prompt>>> =
-      hand ??
-      ((text, onHandover) =>
-        terminal === undefined
-          ? Effect.die("deliverQueued called without a terminal")
-          : typed.prompt(h, session, terminal, text, onHandover))
-
     const task = yield* inboxStore.untakenTask(session.id)
+
+    if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
+    const into: Into<E | RuntimeError> =
+      hand ??
+      (yield* terminal === undefined
+        ? Effect.die("deliverQueued called without a terminal")
+        : typed.prepare(h, session, terminal))
 
     if (task !== undefined) {
       const first = yield* taskInput(session, task.text)
@@ -82,7 +82,6 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    if (hand === undefined && inbox.pulls(harnessIdOf(session))) return
     yield* typed.hand(session, into)
   })
 
