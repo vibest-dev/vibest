@@ -28,6 +28,7 @@ export interface AwayComputer {
 
 export interface Home {
   readonly needsYou: readonly AgentLine[]
+  readonly waiting: readonly AgentLine[]
   readonly loose: readonly OpenAsk[]
   readonly working: readonly AgentLine[]
   readonly finished: readonly AgentLine[]
@@ -115,8 +116,11 @@ export const homeOf = (state: WatchedState, groups: readonly ProjectGroup[], ope
   const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
     tops.filter((line) => !asking(line) && inboxOf(line) === inbox)
 
+  const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
+
   return {
-    needsYou: here.filter((line) => inboxOf(line) === "needs-you" || asking(line)),
+    needsYou,
+    waiting: needsYou.filter((line) => !asking(line)),
     loose: open.filter(({ ask }) => !listed.has(askKey(ask))),
     working: quiet("working"),
     finished: quiet("done"),

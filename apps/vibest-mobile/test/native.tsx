@@ -21,6 +21,8 @@ export const KeyboardAwareScrollView = ScrollView
 
 export const KeyboardStickyView = View
 
+export const KeyboardEvents = { addListener: () => ({ remove: () => undefined }) }
+
 export const useKeyboardState = () => false
 
 export const GlassView = View

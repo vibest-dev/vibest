@@ -7,6 +7,7 @@ import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
 import { chosenHarness, usable } from "@vibest/state/start"
 import { environmentPlace, isDisconnected } from "@vibest/state/vibest-model"
+import { Predicate } from "effect"
 import { useRouter } from "expo-router"
 import { useRef, useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
@@ -50,8 +51,13 @@ const isAt = ({ member }: ProjectPlace, place: Place | null | undefined): boolea
 
 type Open = "project" | "role" | "files" | null
 
+const whyNot = (error: Error, host: string): string =>
+  Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
+    ? `Agents run in a terminal, and ${host} has none open. Run \`vibest\` there once, then try again.`
+    : `Your task is still here. Try again, or run \`vibest doctor\` on ${host}.`
+
 export function NewAgentScreen({ given }: { given: Place | null }) {
-  const { api, notify } = useApp()
+  const { api } = useApp()
   const router = useRouter()
   const toast = useToast()
   const state = useLive((each) => each)
@@ -109,7 +115,6 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
       router.back()
       router.push(agentHref(where, projectId, sessionId))
     },
-    onError: (error) => notify.failed("Couldn't start the agent", error),
   })
 
   if (place === undefined) {
@@ -126,6 +131,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
 
   const { projectId } = place.member.project.project
   const computer = environmentPlace(state, environmentId).label
+  const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the computer"
   const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null
 
   return (
@@ -133,17 +139,27 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
       <HeaderActions left={IOS ? { label: "Close", icon: ICONS.close, onPress: () => router.back() } : undefined} />
       <Screen
         footer={
-          <Button
-            busy={start.isPending}
-            disabled={!ready}
-            onPress={() =>
-              harness !== null &&
-              start.mutate({ projectId, environmentId, harness: harness.id, ...(role && { agent: role.agentId }) })
-            }
-            testID="start-agent"
-          >
-            Start agent
-          </Button>
+          <View style={styles.footer}>
+            {start.error === null ? null : (
+              <Callout
+                icon={ICONS.error}
+                text={whyNot(start.error, host)}
+                title="Couldn't start the agent"
+                tone="error"
+              />
+            )}
+            <Button
+              busy={start.isPending}
+              disabled={!ready}
+              onPress={() =>
+                harness !== null &&
+                start.mutate({ projectId, environmentId, harness: harness.id, ...(role && { agent: role.agentId }) })
+              }
+              testID="start-agent"
+            >
+              Start agent
+            </Button>
+          </View>
         }
         form
       >
@@ -271,6 +287,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
 }
 
 const styles = StyleSheet.create({
+  footer: { gap: space.sm },
   files: { paddingHorizontal: space.lg, paddingVertical: space.sm },
   chips: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md },
 })

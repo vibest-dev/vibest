@@ -96,7 +96,7 @@ export function FilesRow({ files, mine }: { files: readonly Attached[]; mine: bo
 }
 
 const styles = StyleSheet.create({
-  files: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, paddingBottom: space.sm },
+  files: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: space.sm, paddingBottom: space.sm },
   mine: { justifyContent: "flex-end" },
   picture: { borderRadius: 16, borderCurve: "continuous", overflow: "hidden", justifyContent: "center" },
   file: {
