@@ -10,7 +10,12 @@ appId: dev.vibest.mobile
 - inputText: Read the project
 - hideKeyboard:
     optional: true
-- tapOn: ${NAME}
+- tapOn:
+    id: program
+- waitForAnimationToEnd
+- tapOn:
+    text: ${NAME}
+    index: 0
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-new
 - tapOn:
