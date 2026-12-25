@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# phone.sh android|iphone <app>: walks through the phone app against the vibestd that world.sh started: signs in with a
+# link, then does with the agent of each program in $WHO what a person does ($ACTS, the flows in trial/walk). Pictures go to
+# $OUT/<system>, what Maestro kept of it to $OUT/maestro. An act that fails does not stop the next; without a sign-in there
+# is no walk.
+set -uo pipefail
+system=$1 app=$2
+here=$(cd "$(dirname "$0")" && pwd)
+port=$(jq -r .port "$OUT/server.json")
+flows="$(mktemp -d)/walk"
+mkdir -p "$OUT/$system" "$OUT/maestro"
+cp -R "$here/walk" "$flows"
+cp "$here/../apps/vibest-mobile/assets/icon.png" "$flows/plant.png"
+read -ra who <<< "${WHO:-claude pi opencode grok agy}"
+
+if [ "$system" = android ]; then
+  adb install -r "$app"
+  adb reverse "tcp:$port" "tcp:$port"
+  device=$(adb get-serialno)
+  # The first start on a machine that is still busy takes longer than Android waits ("Vibest isn't responding").
+  adb shell am start -W -n dev.vibest.mobile/.MainActivity
+  sleep 30
+  adb shell am force-stop dev.vibest.mobile
+else
+  device=${DEVICE:?the udid of a booted simulator}
+  xcrun simctl install "$device" "$app"
+fi
+
+acts_of() {
+  case $1 in
+    claude) echo read everything stop queue steer photo model commands edit permission question ;;
+    pi) echo read everything stop queue steer photo model commands edit question form new ;;
+    # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
+    opencode) echo read everything stop queue steer photo model commands edit question ;;
+    # These two tell vibest neither their models nor their commands: the chat has no list of either.
+    agy) echo read everything stop queue steer photo edit question ;;
+    grok) echo read everything stop queue steer photo question ;;
+  esac
+}
+names() { case $1 in claude) echo "Claude Code" ;; pi) echo Pi ;; opencode) echo OpenCode ;; grok) echo "Grok Build" ;; agy) echo Antigravity ;; esac; }
+order=()
+for each in "${who[@]}"; do
+  chat=$(jq -r --arg harness "$each" '[.data[] | select(.harness == $harness)][0] | "vibest://agent/\(.environmentId)/\(.projectId)/\(.sessionId)"' "$OUT/sessions.json")
+  model=".*[Ll]ocal[ -][Ll]arge"
+  if [ "$each" = claude ]; then model=".*Sonnet.*"; fi
+  for act in ${ACTS:-$(acts_of "$each")}; do
+    printf 'appId: dev.vibest.mobile\n---\n- runFlow:\n    file: %s.yaml\n    env:\n      WHO: %s\n      NAME: %s\n      CHAT: %s\n      MODEL: "%s"\n' \
+      "$act" "$each" "$(names "$each")" "$chat" "$model" > "$flows/$each-$act.yaml"
+    order+=("$each-$act")
+  done
+done
+order+=(pages)
+{
+  printf 'flows:\n'
+  printf -- '  - %s.yaml\n' "${order[@]}"
+  printf 'executionOrder:\n  continueOnFailure: true\n  flowsOrder:\n'
+  printf -- '    - %s\n' "${order[@]}"
+} > "$flows/config.yaml"
+
+# What the programs show in their terminals meanwhile, with the state vibest gives them.
+( cd "${PROJECT:-$HOME/shop}" && while sleep 20; do
+    date -u +"== %T"
+    vibest ls | jq -c '.data[] | [.harness, .state, .needs, .execution.outcome]'
+    vibest ls | jq -r '.data[].sessionId' | while read -r id; do vibest read "$id" | tail -30; done
+  done ) > "$OUT/terminals.txt" 2>&1 &
+watch=$!
+trap 'kill "$watch"' EXIT
+
+failed=0
+walk() { maestro --device "$device" test --test-output-dir "$OUT/maestro" "$1" || failed=1; }
+walk "$flows/connect.yaml"
+if [ $failed = 1 ]; then
+  failed=0
+  walk "$flows/connect.yaml"
+fi
+[ $failed = 1 ] || walk "$flows"
+find "$OUT/maestro" -name '*.png' | while read -r picture; do
+  name=$(basename "$picture")
+  case $name in step-*) name="failed-$(basename "$(dirname "$(dirname "$picture")")")-$name" ;; esac
+  cp "$picture" "$OUT/$system/$name"
+done
+exit $failed

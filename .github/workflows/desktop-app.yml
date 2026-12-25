@@ -12,9 +12,15 @@ on:
       - packages/herdr-core-sdk/schema/hc-version.json
       - packages/protocol/openapi.json
       - .github/workflows/desktop-app.yml
+  # trial.yml builds it together with everything else.
+  workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-app-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   ZIG_VERSION: 0.16.0
