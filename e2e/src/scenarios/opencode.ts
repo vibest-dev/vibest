@@ -2,19 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import {
-  entryRun,
-  heldReplies,
-  type Message,
-  piDir,
-  reply,
-  slowReply,
-  sseHeaders,
-  text,
-  toolCall,
-} from "../fake-model.ts"
+import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
-import { followingText } from "../live-text.ts"
 import { askedOf } from "../requests.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
@@ -50,7 +39,6 @@ const SIZES = {
 const fakeOpenCodeModel = (ran: string) => {
   const requests: Array<Array<Message>> = []
   const models: Array<{ model: string; task: string }> = []
-  const held = heldReplies()
   let childDone = false
 
   const answer = async (messages: Array<Message>, signal: AbortSignal) => {
@@ -99,13 +87,6 @@ const fakeOpenCodeModel = (ran: string) => {
       return signal.aborted ? "" : reply("OC-HOLD-DONE")
     }
 
-    if (task.includes("oc-grow") && text(messages[0]).includes("OpenCode")) return slowReply("GROWN", "-u", "p")
-
-    const written = /ocwrite(\w+)/.exec(task)?.[1]
-
-    if (written !== undefined)
-      return text(messages[0]).includes("OpenCode") ? held.write(`WRITTEN-${written}`) : reply("A title")
-
     if (task.includes("oc-child"))
       return toolDone
         ? reply("OC-PARENT-DONE")
@@ -153,7 +134,6 @@ const fakeOpenCodeModel = (ran: string) => {
     requests,
     models,
     childDone: () => childDone,
-    finish: held.finish,
     url: `http://127.0.0.1:${server.port}/v1`,
     stop: () => server.stop(true),
   }
@@ -211,7 +191,7 @@ const glmProvider = (baseURL: string): ProviderConfig => ({
   model: "glm/glm-5.4",
 })
 
-const openCodeEnv = async (w: World, name: string, provider: ProviderConfig): Promise<Record<string, string>> => {
+const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => {
   const dir = path.join(w.root, `opencode-${name}`)
   const config = path.join(dir, "opencode.json")
 
@@ -241,7 +221,6 @@ const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?
         cwd: repo,
         runtime: "hc",
         extra: ["--runtime", "hc"],
-        processEnv: { XDG_DATA_HOME: env.XDG_DATA_HOME },
         hc: { run: core.hc },
         name: `${name}-entry`,
       })
@@ -592,52 +571,6 @@ const steered: Check = {
   },
 }
 
-const written: Check = {
-  id: "S97-opencode",
-  covers: ["S97"],
-  title:
-    "OpenCode on herdr-core with vibest's plugin: a client sees the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
-  run: async (w, evidence) => {
-    const o = await openCodeWorld(w, "hc", "ocwritten")
-    const at = { cwd: o.repo, env: o.cliEnv }
-    const terminal = terminalControls(w, o.core, "")
-    const ids: Array<string> = []
-
-    try {
-      const id = await o.start("ocwriteone")
-      ids.push(id)
-
-      await followingText(w, id, at, path.join(evidence, "S97-opencode-live.txt"), async (live) => {
-        await live.only("WRITTEN-one")
-        await w.ok(["send", "--steer", id, "--", "ocwritetwo"], { ...at, timeoutMs: 60_000 })
-        await Bun.sleep(3_000)
-        o.model.finish()
-        await live.only("WRITTEN-two")
-        expect(o.executions(id).length === 1, `the steer started another execution: ${shown(o, id)}`)
-        o.model.finish()
-        await until("the first execution", () => o.ended(id, 1), 60_000)
-        await live.recorded("WRITTEN-one", "WRITTEN-two")
-
-        await o.send(id, "oc-grow")
-        await live.only("GROWN-up")
-        await live.recorded("WRITTEN-one", "WRITTEN-two", "GROWN-up")
-        await live.grew("WRITTEN-one", "WRITTEN-two", "", "GROWN", "GROWN-u", "GROWN-up", "")
-
-        await terminal.pressKeys(id, ["ctrl+x", "n"])
-        await Bun.sleep(2_000)
-        await terminal.typeText(id, "ocwritethree")
-        await until("the task typed", async () => (await terminal.screen(id)).includes("ocwritethree"), 20_000)
-        await terminal.pressKeys(id, ["enter"])
-        await live.only("WRITTEN-three")
-        o.model.finish()
-        await live.recorded("WRITTEN-three")
-      })
-    } finally {
-      await o.close(ids)
-    }
-  },
-}
-
 const questions: Check = {
   id: "S96-opencode",
   covers: ["S96"],
@@ -716,7 +649,6 @@ const questions: Check = {
 const checks: ReadonlyArray<Check> = [
   listed,
   steered,
-  written,
   questions,
   fullIntegration("hc"),
   fullIntegration("rex"),

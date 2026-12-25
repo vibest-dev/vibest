@@ -29,11 +29,9 @@ export const InboxHandler = HttpApiBuilder.group(VibestApi, "server.inbox", (han
 
           const waited = yield* inbox.wait(sessionId, processOf(reader(request.headers)))
 
-          if (waited === undefined || waited === "ready") return { ready: waited === "ready" }
-
           return {
-            ready: false,
-            ...("interrupt" in waited ? { interruptExecutionId: waited.interrupt } : { controls: waited.controls }),
+            ready: waited === "ready",
+            ...(waited !== undefined && waited !== "ready" && { interruptExecutionId: waited.interrupt }),
           }
         }),
       )

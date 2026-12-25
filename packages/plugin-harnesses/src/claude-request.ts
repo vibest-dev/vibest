@@ -5,7 +5,6 @@ import { Option, Predicate, Schema } from "effect"
 
 import { CLAUDE } from "./claude-transcript.ts"
 import { patchOf } from "./patch.ts"
-import { titleOf } from "./transcript.ts"
 
 const Place = { destination: Schema.String }
 
@@ -208,14 +207,14 @@ const plan = (input: Schema.JsonObject): Asks => {
 
 const stepOf = (toolName: string, input: Schema.JsonObject) => {
   const kind = CLAUDE.kinds[toolName] ?? "other"
-  const edits = CLAUDE.editsOf({ toolName, input, detail: undefined })
+  const edit = CLAUDE.editOf({ toolName, input, detail: undefined })
   const command = kind === "command" ? T.field(input, ["command"]) : undefined
 
   return {
     toolName,
     kind,
-    title: titleOf(CLAUDE, toolName, input),
-    detail: command ?? (edits.length === 0 ? JSON.stringify(input, null, 2) : edits.map(patchOf).join("\n")),
+    title: T.titleOf(input, CLAUDE.titleKeys),
+    detail: command ?? (edit === undefined ? JSON.stringify(input, null, 2) : patchOf(edit)),
   }
 }
 

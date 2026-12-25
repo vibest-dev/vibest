@@ -6,7 +6,7 @@ import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Project } from "@vibest/core/project"
 import { extension, services } from "@vibest/harness-pi/src/extension.ts"
-import { Pi, type PiApi } from "@vibest/harness-pi/src/pi.ts"
+import { Pi } from "@vibest/harness-pi/src/pi.ts"
 import { piRequest } from "@vibest/plugin-harnesses/pi-request"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, Effect, FileSystem, Layer, type Schema, Scope } from "effect"
@@ -23,7 +23,6 @@ export type FakeContext = {
   readonly ui?: { readonly notify: (message: string) => void } & Partial<
     Pick<ExtensionUIContext, "select" | "confirm" | "input">
   >
-  readonly getContextUsage?: () => { readonly tokens: number | null; readonly contextWindow: number } | undefined
 }
 
 export type FakeAnswer = Schema.Json | undefined | void
@@ -32,10 +31,7 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
-export const pulled = {
-  harnesses: [{ ...PI, delivery: "pull" as const, changes: "session" as const, request: piRequest }, CLAUDE, AGY],
-  models: ["glm-5.4-air", "locked", "broken"],
-}
+export const pulled = { harnesses: [{ ...PI, delivery: "pull" as const, request: piRequest }, CLAUDE, AGY] }
 
 export const pulling = () => testLayer(pulled)
 
@@ -82,7 +78,6 @@ export const session = (env: Record<string, string>) =>
     const handlers = new Map<string, Array<FakeHandler>>()
     const messages: Array<{ message: SentMessage; options: Parameters<ExtensionAPI["sendMessage"]>[1] }> = []
     const renderers: Array<unknown> = []
-    const controls: Array<string> = []
 
     const fake: Pick<ExtensionAPI, "sendMessage" | "registerToolRenderer"> & {
       on: (event: string, handler: FakeHandler) => () => void
@@ -100,46 +95,12 @@ export const session = (env: Record<string, string>) =>
       registerToolRenderer: (resolver) => void renderers.push(resolver),
     }
 
-    const controlled: Omit<PiApi, "on" | "sendMessage"> = {
-      sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
-      setModel: async ({ provider, id }) => {
-        if (id === "broken") throw new Error("the model list is broken")
-        controls.push(`model ${provider}/${id}`)
-
-        return id !== "locked"
-      },
-      setThinkingLevel: (level) => void controls.push(`effort ${level}`),
-      getCommands: () => [
-        {
-          name: "fix",
-          description: "Fix it",
-          source: "prompt",
-          sourceInfo: { path: "fix.md", source: "local", scope: "user", origin: "top-level" },
-        },
-        {
-          name: "llama",
-          description: "Manage local models",
-          source: "extension",
-          sourceInfo: { path: "builtin:llama", source: "builtin", scope: "temporary", origin: "top-level" },
-        },
-      ],
-    }
-
-    const api = {
-      ...(fake as Pick<ExtensionAPI, "on" | "sendMessage" | "registerToolRenderer">),
-      ...controlled,
-    }
+    const api = fake as Pick<ExtensionAPI, "on" | "sendMessage" | "registerToolRenderer">
 
     const emit = (event: string, e: FakeEvent = {}, ctx: FakeContext = {}) =>
       Effect.promise(async () => {
         const results: Array<FakeAnswer> = []
-
-        const full = {
-          sessionManager: { getSessionId: () => "pi-session" },
-          isIdle: () => true,
-          getContextUsage: () => undefined,
-          ...ctx,
-        }
+        const full = { sessionManager: { getSessionId: () => "pi-session" }, isIdle: () => true, ...ctx }
 
         for (const h of handlers.get(event) ?? []) results.push(await h(e, full))
 
@@ -156,7 +117,7 @@ export const session = (env: Record<string, string>) =>
 
     yield* Effect.addFinalizer(() => emit("session_shutdown"))
 
-    return { handlers, messages, renderers, controls, statuses, emit }
+    return { handlers, messages, renderers, statuses, emit }
   })
 
 export const tuiStart = {

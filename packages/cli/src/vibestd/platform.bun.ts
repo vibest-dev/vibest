@@ -14,7 +14,6 @@ import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 
 import { removeEmptyDirectory } from "./empty-directory.ts"
-import { sqliteFiles } from "./sqlite.bun.ts"
 
 const readOnDemand = (handle: fs.FileHandle) =>
   Effect.flatMap(
@@ -80,7 +79,6 @@ export const services = Layer.mergeAll(
   Layer.succeed(UserUid, process.getuid?.()),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
   user,
-  sqliteFiles,
 )
 
 export const httpServer = (path: string) =>

@@ -3,7 +3,6 @@ import agents from "./scenarios/agents.ts"
 import agy from "./scenarios/agy.ts"
 import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
-import chat from "./scenarios/chat.ts"
 import codemode from "./scenarios/codemode.ts"
 import gaps from "./scenarios/coverage.ts"
 import delivery from "./scenarios/delivery.ts"
@@ -69,7 +68,7 @@ export const areas = {
   routing: area(routing),
   entry: area(entrySession),
   machines: area(machines, machinesSessions, machinesRepositories, machinesStates, machinesHerdr, gaps("machines")),
-  "terminal-status": area(terminalStatus, chat),
+  "terminal-status": area(terminalStatus),
   auth: area(auth),
   secrets: area(secrets),
   codemode: area(codemode, gaps("codemode")),

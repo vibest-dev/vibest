@@ -1,5 +1,5 @@
 #!/bin/bash
-# Asks a person with the real Antigravity 1.6.4 under vibest against a scripted model; results in walk-out/
+# A plan that waits, with the real Antigravity 1.6.4 under vibest against a scripted model; results in walk-out/
 export SHELL=/bin/bash
 REPO=$PWD
 mkdir -p /tmp/out ~/.local/bin ~/Projects/agy ~/tools "$REPO/walk-out"
@@ -24,19 +24,16 @@ END
 cp ~/.bash_profile ~/.bashrc; . ~/.bash_profile
 export XDG_RUNTIME_DIR=/tmp/run; mkdir -p -m 700 /tmp/run
 mkdir -p ~/.vibest ~/.gemini/antigravity-cli
-echo '{"modelProvider":"gemini","permissions":{"ask":["command(git tag)"]}}' > ~/.gemini/antigravity-cli/settings.json
+echo '{"modelProvider":"gemini"}' > ~/.gemini/antigravity-cli/settings.json
 echo '{"defaultVibestHarness":"agy","plugins":["-vibest.runtime-herdr","-vibest.runtime-rex"]}' > ~/.vibest/vibest.json
 mkdir -p ~/Projects/agy/shop && cd ~/Projects/agy/shop && echo "# Shop" > README.md && git init -q -b main && git config user.name "Sam Fern" && git config user.email sam@fernway.example && git add -A && git commit -qm "Start shop"
 (cd /tmp && setsid node "$REPO/walk/model.mjs" > /tmp/out/model.out 2>&1 < /dev/null &)
 sleep 1; cat /tmp/out/model.out
 for c in agy hc vibest; do echo "$c: $($c --version 2>&1 | head -1)"; done
 hc server start | head -3; vibest server start
-bun "$REPO/walk/ask.mjs" before
 script -qec "vibest harness setup agy" /dev/null <<< $'y\n' | tail -2
 vibest project add | tail -1
 echo "ready after $SECONDS s"
-bun "$REPO/walk/ask.mjs" after
-bun "$REPO/walk/ask.mjs" session
+bun "$REPO/walk/plan.mjs"
 echo "tried after $SECONDS s"
-cp ~/.gemini/antigravity-cli/settings.json /tmp/out/agy/
 exit 0

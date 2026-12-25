@@ -1,7 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Effect, type FileSystem, Predicate, type Schema } from "effect"
 
-import { agyReader } from "./agy-transcript.ts"
+import { agyTranscript, agyTranscriptPath } from "./agy-transcript.ts"
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
@@ -117,7 +117,21 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
   }),
 )
 
-const STOPPED = /^\s*⎿\s+Interrupted ·/m
+const STOPPED = /^\s*⎿\s+Interrupted ·/
+
+const RULE = /^\s*─{4,}\s*$/
+
+const BOX_RULES = 2
+
+export const agyStopped = (screen: string) => {
+  const lines = screen.split("\n")
+  const at = lines.findLastIndex((line) => STOPPED.test(line))
+
+  return at >= 0 && lines.slice(at).filter((line) => RULE.test(line)).length <= BOX_RULES
+}
+
+export const agyPlanWaits = (screen: string) =>
+  screen.includes("/artifact to review") && /^\s*\? for shortcuts/m.test(screen)
 
 const LINE_KILLS = 40
 
@@ -149,7 +163,8 @@ const agyDefinition: Harness.HarnessDefinition = {
   promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"], stopped: (screen) => STOPPED.test(screen) },
+  interrupt: { keys: ["esc"], stopped: agyStopped },
+  planWaits: agyPlanWaits,
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,
@@ -169,11 +184,11 @@ const agyDefinition: Harness.HarnessDefinition = {
   prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
+  transcript: { path: agyTranscriptPath, decode: agyTranscript },
 }
 
 export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   ...agyDefinition,
-  transcript: agyReader(fs),
   executionEnd: (event) => {
     const end = agyExecutionEnd(event)
 

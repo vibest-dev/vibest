@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, FileSystem, type Schema } from "effect"
 
-import { agy as agyWith, agyModels } from "../src/agy.ts"
+import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
@@ -331,19 +331,37 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(agy.prompt!({ hookEventName: "SessionStart", conversationId: "c1" }))
   })
 
-  it("agy's screen shows a stopped turn; a running one, or an answer with the same words, is not one", () => {
-    assert.isNotString(agy.interrupt)
+  it("agy's screen shows a stopped turn; a running one, an earlier turn's stop, or an answer with the same words, is not one", () => {
+    const rule = "─".repeat(60)
+    const box = [rule, ">", rule, "? for shortcuts"]
 
-    if (agy.interrupt === "integration") return
-    const box = "\n────────\n>\n────────\n? for shortcuts"
-    const stopped = agy.interrupt.stopped!
-    assert.isTrue(
-      stopped(
-        `● Ran (sleep 120) (ctrl+o to expand)\n\n  ⎿  Interrupted · What should Antigravity CLI do instead?${box}`,
-      ),
+    const stop = [
+      "● Ran (sleep 120) (ctrl+o to expand)",
+      "",
+      "  ⎿  Interrupted · What should Antigravity CLI do instead?",
+    ]
+
+    const turn = (prompt: string, ...rest: ReadonlyArray<string>) => [rule, `> ${prompt}`, ...rest]
+    const stopped = (...lines: ReadonlyArray<string>) => agyStopped([...lines, ...box].join("\n"))
+    const first = turn("Watch the server.", ...stop)
+
+    assert.isTrue(stopped(...first))
+    assert.isTrue(stopped(...first, ...turn("Watch it again.", ...stop)))
+    assert.isFalse(stopped(...turn("Watch the server.", "● Running (sleep 120)")))
+    assert.isFalse(stopped(...first, ...turn("Watch it again.", "● Running (sleep 120)")))
+    assert.isFalse(stopped(...turn("What does it show?", '  "Interrupted · What should Antigravity CLI do instead?".')))
+  })
+
+  it("agy's screen shows a plan that waits; not while the plan is open for review, nor without one", () => {
+    const rule = "─".repeat(60)
+    const box = [rule, ">", rule, "? for shortcuts                    Gemini 4 Neon · high"]
+    const plan = "                                    1 artifact · /artifact to review"
+
+    assert.isTrue(agyPlanWaits(["  Here is the plan.", plan, ...box].join("\n")))
+    assert.isFalse(agyPlanWaits(["  Here is the plan.", ...box].join("\n")))
+    assert.isFalse(
+      agyPlanWaits(["  Here is the plan.", plan, rule, "Action required (1 left)", "y/n Approve/reject"].join("\n")),
     )
-    assert.isFalse(stopped(`● Running (sleep 120)${box}`))
-    assert.isFalse(stopped(`  The line says "Interrupted · What should Antigravity CLI do instead?".${box}`))
   })
 
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
@@ -475,13 +493,7 @@ describe("harness output", () => {
               displayName: "Default (recommended)",
               description: "Opus 5.5",
             },
-            {
-              value: "opus",
-              resolvedModel: "claude-opus-5-5",
-              displayName: "Opus 5.5",
-              description: "complex work",
-              supportedEffortLevels: ["low", "high"],
-            },
+            { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "complex work" },
             { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5", description: "routine" },
           ],
         },
@@ -496,22 +508,8 @@ describe("harness output", () => {
 
     const hook = j({ type: "system", subtype: "hook_started" })
     assert.deepStrictEqual(claudeModels([hook, claudeList, claudeApplied("claude-sonnet-5-5")]), [
-      {
-        model: "opus",
-        name: "Opus 5.5",
-        description: "complex work",
-        default: false,
-        resolved: "claude-opus-5-5",
-        efforts: ["low", "high"],
-      },
-      {
-        model: "sonnet",
-        name: "Sonnet 5.5",
-        description: "routine",
-        default: true,
-        resolved: "claude-sonnet-5-5",
-        efforts: undefined,
-      },
+      { model: "opus", name: "Opus 5.5", description: "complex work", default: false },
+      { model: "sonnet", name: "Sonnet 5.5", description: "routine", default: true },
     ])
     assert.deepStrictEqual(claudeModels([claudeList, claudeApplied("grok-4.6")])?.at(-1), {
       model: "grok-4.6",

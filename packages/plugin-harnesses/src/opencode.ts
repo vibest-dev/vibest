@@ -5,7 +5,7 @@ import { opencodeRequest } from "./opencode-request.ts"
 
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 
-export const openCodeSession = (id: string) => `ses_${id}`
+const openCodeSession = (id: string) => `ses_${id}`
 
 export const opencodeModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const models = lines.flatMap((line) => {
@@ -54,5 +54,4 @@ export const opencode: Harness.HarnessDefinition = {
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
   request: opencodeRequest,
-  changes: "session",
 }

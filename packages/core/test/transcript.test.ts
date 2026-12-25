@@ -4,16 +4,19 @@ import { Harness as HarnessHost } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { InboxStore } from "@vibest/core/inbox/store"
 import type { LoadedHarness } from "@vibest/core/plugin/domains"
-import { Attachments } from "@vibest/core/session/attachments"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ConfigProvider, Effect, FileSystem, Layer } from "effect"
+import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Stream } from "effect"
 
 const files = new Map<string, string>()
 const reads: Array<number> = []
+const noop = FileSystem.makeNoop({})
+
+const startOf = (options: { readonly offset?: ByteSize.Input | undefined } | undefined) =>
+  options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
 
 const state = { conversation: "c1" as string | null, harness: "fake", configDir: undefined as string | undefined }
 
@@ -41,34 +44,29 @@ const decode: T.Decode = (lines) =>
         : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
   )
 
-const linesFrom = (text: string, key: string, from: number) => {
-  const lines = text.slice(from).split("\n").slice(0, -1)
-
-  return lines.map((line, n) => ({
-    ref: T.refAt(key, from + lines.slice(0, n).reduce((size, each) => size + each.length + 1, 0)),
-    text: line,
-  }))
-}
-
 const definition: LoadedHarness = {
   ...PI,
   id: Harness.Id.make("fake"),
   transcript: {
     configDirEnv: "FAKE_CONFIG_DIR",
-    file: (s) => Effect.succeed(`${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`),
-    read: (path, key, from) =>
-      Effect.sync(() => {
-        reads.push(from)
-
-        return decode(linesFrom(files.get(path) ?? "", key, from))
-      }),
+    path: (s) => `${s.configDir ?? `${s.userHome}/t`}/${s.directory}/${s.harnessSessionId}.jsonl`,
+    decode,
   },
 }
 
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      FileSystem.layerNoop({ exists: (path) => Effect.succeed(files.has(path)) }),
+      FileSystem.layerNoop({
+        exists: (path) => Effect.succeed(files.has(path)),
+        stream: (path, options) => {
+          const text = files.get(path)
+          const offset = startOf(options)
+          reads.push(offset)
+
+          return text === undefined ? noop.stream(path) : Stream.make(new TextEncoder().encode(text).subarray(offset))
+        },
+      }),
       Layer.mock(SessionStore.Service, {
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: (id: string) =>
@@ -87,7 +85,6 @@ const transcript = Transcript.layer.pipe(
           ) as never,
       }),
       Layer.mock(InboxStore.Service, { undeliveredTo: () => Effect.succeed([]) }),
-      Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
       Layer.mock(HarnessHost.Service, {
         loginEnv: (name) => Effect.succeed(name === "FAKE_CONFIG_DIR" ? state.configDir : undefined),
@@ -107,7 +104,7 @@ const texts = (p: T.Page) =>
 
 describe("Transcript", () => {
   it.effect(
-    "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over)",
+    "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over), a partial last line is left out",
     () =>
       Effect.gen(function* () {
         files.set(FILE, "one\nthink why\nthree\npart")
@@ -208,7 +205,7 @@ describe("Transcript", () => {
       state.harness = "other"
       const unsupported = yield* page()
       assert.deepStrictEqual(unsupported.messages[0]!.parts, [
-        T.notice("unsupported", "Vibest cannot read other transcripts yet"),
+        T.notice("unsupported", "vibest cannot read other transcripts yet"),
       ])
     }).pipe(Effect.provide(transcript)),
   )

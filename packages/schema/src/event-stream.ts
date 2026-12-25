@@ -22,7 +22,6 @@ export const ViewEvents = Event.inventory(
   Session.Event.Status,
   Session.Event.TranscriptChanged,
   Session.Event.RequestChanged,
-  Session.Event.ChatChanged,
   Environment.Event.Updated,
   Runtime.Event.Status,
   HarnessEvent.Updated,

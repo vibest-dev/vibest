@@ -15,7 +15,6 @@ import {
   type PinnedFolder,
 } from "../project/create.ts"
 import { Runtimes } from "../runtime/registry.ts"
-import { type Attachment, Attachments } from "../session/attachments.ts"
 import { SessionStore } from "../session/store.ts"
 import {
   addWorktree,
@@ -27,11 +26,34 @@ import {
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 
+export interface Attachment {
+  readonly name: string
+  readonly content: Uint8Array
+}
+
+const UNNAMED = new Set(["", ".", ".."])
+
+export const attachmentNames = (names: ReadonlyArray<string>) => {
+  const taken = new Set<string>()
+
+  return names.map((given) => {
+    const name = UNNAMED.has(given) ? "file" : given.replace(/\p{Cc}/gu, "_")
+    const dot = name.lastIndexOf(".")
+    const stem = dot > 0 ? name.slice(0, dot) : name
+    const extension = dot > 0 ? name.slice(dot) : ""
+    let unique = name
+
+    for (let n = 2; taken.has(unique); n++) unique = `${stem}-${n}${extension}`
+    taken.add(unique)
+
+    return unique
+  })
+}
+
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const runtimes = yield* Runtimes.Service
   const harnesses = yield* Harnesses.Service
-  const attachments = yield* Attachments.Service
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -86,23 +108,39 @@ export const make = Effect.gen(function* () {
       return rt
     })
 
-  const attach = (projectId: string, id: string, given: ReadonlyArray<Attachment>) =>
+  const attach = (projectId: string, id: string, attachments: ReadonlyArray<Attachment>) =>
     Effect.gen(function* () {
-      const drop =
-        given.length === 0
+      const sessionFolder = layout.sessionFolder(projectId, id)
+      const filesFolder = path.join(sessionFolder, "files")
+
+      const files = attachmentNames(attachments.map((file) => path.basename(file.name))).map((name) =>
+        path.join(filesFolder, name),
+      )
+
+      const dropAttachments =
+        attachments.length === 0
           ? Effect.void
-          : fs.remove(layout.sessionFolder(projectId, id), { recursive: true, force: true }).pipe(Effect.ignore)
+          : fs.remove(sessionFolder, { recursive: true, force: true }).pipe(Effect.ignore)
+
+      const writeAttachments =
+        attachments.length === 0
+          ? Effect.void
+          : fs.makeDirectory(filesFolder, { recursive: true }).pipe(
+              Effect.andThen(
+                Effect.forEach(attachments, (file, i) => fs.writeFile(files[i]!, file.content), { discard: true }),
+              ),
+              Effect.onError(() => dropAttachments),
+              Effect.mapError(
+                (e) =>
+                  new ExecutionAllocationFailed({
+                    message: `cannot copy the attached files into ${filesFolder}: ${e.message}`,
+                  }),
+              ),
+            )
 
       const owned = yield* Ref.make(false)
-
-      const files = yield* Effect.acquireRelease(
-        attachments.add({ projectId, id }, given).pipe(
-          Effect.onError(() => drop),
-          Effect.mapError(
-            (e) => new ExecutionAllocationFailed({ message: `cannot copy the attached files: ${e.message}` }),
-          ),
-        ),
-        () => Ref.get(owned).pipe(Effect.flatMap((kept) => (kept ? Effect.void : drop))),
+      yield* Effect.acquireRelease(writeAttachments, () =>
+        Ref.get(owned).pipe(Effect.flatMap((kept) => (kept ? Effect.void : dropAttachments))),
       )
 
       return { files, owned }

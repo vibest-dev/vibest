@@ -443,8 +443,7 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
         </ChatFold>
       )
     case "dynamic-tool": {
-      const { title, ref, kind } = part.callProviderMetadata.vibest
-      const whole = kind === "other" && title !== ""
+      const { title, ref } = part.callProviderMetadata.vibest
       const state = TOOL_STATE[part.state]
 
       return (
@@ -452,8 +451,8 @@ function PartView({ part, role, where }: { part: Part; role: "user" | "assistant
           label={
             <>
               <Glyph icon={WrenchIcon} />
-              <Text weight="medium">{whole ? title : part.toolName}</Text>
-              {whole || title === "" ? null : (
+              <Text weight="medium">{part.toolName}</Text>
+              {title === "" ? null : (
                 <Text mono size="xs" tone="muted" truncate>
                   {title}
                 </Text>

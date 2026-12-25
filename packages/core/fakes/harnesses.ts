@@ -70,6 +70,7 @@ export const AGY: HarnessDefinition = {
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"], stopped: (screen) => screen.includes("Interrupted") },
+  planWaits: (screen) => screen.includes("/artifact to review"),
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", "ctrl+u"],
   checkProvider: noProvider("agy"),
@@ -210,8 +211,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
           : {
               models: normalizeModels(id, provider, [
                 { model: "fake-model", default: true },
-                { model: "fake-strong", default: false, resolved: "fake-strong-1", efforts: ["low", "max"] },
-                ...(options.models ?? []).map((model) => ({ model, default: false })),
+                ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
               ]),
               failure: null,
               listedAt: 0,

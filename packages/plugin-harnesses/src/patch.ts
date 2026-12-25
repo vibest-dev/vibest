@@ -54,28 +54,6 @@ export const replacing = (before: string, after: string): Hunk => {
   }
 }
 
-const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
-
-export const hunksOf = (patch: string): ReadonlyArray<Hunk> => {
-  const hunks: Array<Hunk & { readonly lines: Array<string> }> = []
-
-  for (const line of patch.replace(/\n$/, "").split("\n")) {
-    const head = HUNK.exec(line)
-
-    if (head === null) hunks.at(-1)?.lines.push(line)
-    else
-      hunks.push({
-        oldStart: Number(head[1]),
-        oldLines: Number(head[2] ?? 1),
-        newStart: Number(head[3]),
-        newLines: Number(head[4] ?? 1),
-        lines: [],
-      })
-  }
-
-  return hunks
-}
-
 export const patchOf = ({ path, hunks, created }: FileChange) =>
   [
     `--- ${created === true ? "/dev/null" : path}`,

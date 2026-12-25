@@ -1,42 +1,46 @@
 import fs from "node:fs"
 import http from "node:http"
 
-const color = { question: "Which color?", options: ["Blue", "Red"] }
-const sizes = { question: "Which sizes?", options: ["Small", "Large", "Huge"], is_multi_select: true }
 const run = (command) => ({ name: "run_command", args: { CommandLine: command, toolSummary: "Trial command", WaitMsBeforeAsync: 5000 } })
 const SCRIPTS = {
-  "ask-one": [{ name: "ask_question", args: { questions: [color] } }],
-  "ask-two": [{ name: "ask_question", args: { questions: [color, sizes] } }],
-  "ask-own": [{ name: "ask_question", args: { questions: [color] } }],
-  "ask-esc": [{ name: "ask_question", args: { questions: [color] } }],
-  "ask-mail": [{ name: "ask_question", args: { questions: [color] } }],
-  "run-rule": [run("git tag -f trial-rule")],
-  "run-push": [run("git push origin main")],
-  "run-plain": [run("git status --short && echo plain > /tmp/plain.txt")],
-  "run-review": [run("echo review > /tmp/review.txt")],
-  "edit-plain": [{ name: "write_file", args: { Path: process.env.HOME + "/Projects/agy/shop/note.md", Content: "# Note\n" } }],
-  "plan-review": [{ plan: true }],
-  "plan-again": [{ plan: true }],
+  "spawn-helper": [run("vibest run --harness agy --runtime hc -- helper-wait")],
+  "helper-wait": [{ mail: true }],
+  "helper-mail": [run("echo mail > /tmp/mail.txt")],
+  "plan-review": [{ plan: "1. Ask for all stock at once." }],
+  "plan-again": [{ plan: "1. Ask for all stock at once.\n2. Cache it for a minute." }],
+  "plan-third": [{ plan: "1. Ask for all stock at once.\n2. Cache it for a minute.\n3. Log each miss." }],
+  "go-ahead": [run("echo go > /tmp/go.txt")],
+  "go-again": [run("echo go > /tmp/go2.txt")],
+  "go-third": [run("echo go > /tmp/go3.txt")],
 }
 const KEY = new RegExp("\\b(" + Object.keys(SCRIPTS).join("|") + ")\\b")
 let calls = 0
 
-const next = (body) => {
+const released = async () => {
+  for (let n = 0; n < 600 && !fs.existsSync("/tmp/out/release"); n++) await new Promise((r) => setTimeout(r, 200))
+}
+
+const next = async (body) => {
   const all = JSON.stringify(body)
   const parts = (body.contents ?? []).flatMap((m, at) => (m.parts ?? []).map((p) => ({ ...p, role: m.role, at })))
   const last = parts.findLast((p) => p.role !== "model" && p.text !== undefined && KEY.test(p.text))
-  if ((body.tools ?? []).length === 0) return { text: "Questions" }
+  if ((body.tools ?? []).length === 0) return { text: "Plans" }
   if (last === undefined) return { text: "NOTHING-TO-DO" }
   const key = last.text.match(new RegExp(KEY, "g")).at(-1)
   const first = parts.findIndex((p) => p.role !== "model" && p.text !== undefined && p.text.includes(key))
   const done = parts.slice(first).filter((p) => p.functionResponse !== undefined).length
   const step = SCRIPTS[key][done]
-  if (step === undefined) return { text: "DONE-" + key }
+  const seen = { key, done, last: last.text.slice(-240) }
+  if (step === undefined) return { ...seen, text: "DONE-" + key }
+  if (step.mail) {
+    await released()
+    return { ...seen, call: run("vibest send " + fs.readFileSync("/tmp/out/creator", "utf8").trim() + " -- helper-mail") }
+  }
   if (step.plan) {
     const brain = /\/[^"\s\\]*antigravity-cli\/brain\/[0-9a-f-]{36}/.exec(all)?.[0]
-    return { call: { name: "write_file", args: { Path: brain + "/implementation_plan.md", Content: "# Plan\n\n1. Ask for all stock at once.\n", ArtifactMetadata: { Summary: "The plan", UserFacing: true, RequestFeedback: true } } } }
+    return { ...seen, call: { name: "write_file", args: { Path: brain + "/implementation_plan.md", Content: "# Plan\n\n" + step.plan + "\n", ArtifactMetadata: { Summary: "The plan", UserFacing: true, RequestFeedback: true } } } }
   }
-  return { call: step }
+  return { ...seen, call: step }
 }
 
 http.createServer(async (req, res) => {
@@ -45,9 +49,9 @@ http.createServer(async (req, res) => {
   const url = req.url ?? ""
   const body = text ? JSON.parse(text) : {}
   if (/enerateContent/.test(url)) {
-    const answer = next(body)
+    const { key, done, last, ...answer } = await next(body)
     const responses = (body.contents ?? []).flatMap((m) => m.parts ?? []).filter((p) => p.functionResponse).map((p) => p.functionResponse)
-    fs.appendFileSync("/tmp/out/model.log", JSON.stringify({ at: new Date().toISOString(), answer, response: responses.at(-1) }) + "\n")
+    fs.appendFileSync("/tmp/out/model.log", JSON.stringify({ at: new Date().toISOString(), key, done, last, answer, response: responses.at(-1) }) + "\n")
     const parts = answer.call ? [{ functionCall: { id: "fc_" + ++calls, ...answer.call }, thoughtSignature: "c2ln" }] : [{ text: answer.text }]
     const out = { candidates: [{ index: 0, content: { role: "model", parts }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, totalTokenCount: 1280 }, modelVersion: "local" }
     const stream = /:streamGenerateContent/.test(url)

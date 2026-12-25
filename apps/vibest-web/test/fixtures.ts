@@ -304,7 +304,7 @@ export const unsupportedPage = (harness: string): typeof Transcript.Page.Encoded
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [Transcript.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
+      parts: [Transcript.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
     },
   ],
   cursor: { before: null, after: null },

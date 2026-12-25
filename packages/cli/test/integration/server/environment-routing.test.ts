@@ -380,7 +380,7 @@ test("unix", "the session transcript of a peer's session is read on that peer", 
     const there = yield* request(path, b.id)
     assert.strictEqual(there.status, 200, JSON.stringify(there.body))
     assert.deepStrictEqual(Schema.decodeUnknownSync(Transcript.Page)(there.body).messages[0]!.parts, [
-      Transcript.notice("unsupported", "Vibest cannot read pi transcripts yet"),
+      Transcript.notice("unsupported", "vibest cannot read pi transcripts yet"),
     ])
   }),
 )
