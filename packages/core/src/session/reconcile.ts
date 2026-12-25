@@ -115,9 +115,13 @@ export const make = Effect.gen(function* () {
     const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
     yield* planReview.watch(
       id,
-      open || state !== "blocked" || terminal === undefined || planWaits === undefined
+      state !== "blocked" || terminal === undefined || planWaits === undefined
         ? undefined
-        : showsPlan(h, terminal, planWaits),
+        : Effect.zipWith(
+            showsPlan(h, terminal, planWaits),
+            sessionStore.openExecution(id),
+            (shows, execution) => shows && execution === undefined,
+          ),
     )
 
     const exited =
