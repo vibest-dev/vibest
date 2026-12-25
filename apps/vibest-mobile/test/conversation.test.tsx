@@ -122,6 +122,31 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("Done: Leave the version alone", undefined, SOON)).toBeTruthy()
   })
 
+  it("leaves a message that is being written a message when the agent asks meanwhile", async () => {
+    const user = userEvent.setup()
+    const answers: unknown[] = []
+    let asks = false
+
+    const app = open(DEMO.chats.permission, {
+      requests: (session) => (asks ? app.api.requests(session) : Promise.resolve([])),
+      replyTo: async (answer) => void answers.push(answer),
+    })
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Publish the package")
+
+    await user.type(field, "Also check the docs")
+    asks = true
+    app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
+
+    await button(/^Run this command\?/)
+    expect(screen.queryByLabelText("Or tell the agent what to do instead")).toBeNull()
+    expect(field.value).toBe("Also check the docs")
+    await user.click(await button("Send"))
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(await screen.findByLabelText(/^You: Also check the docs|^Also check the docs/, undefined, SOON)).toBeTruthy()
+    expect(answers).toEqual([])
+  })
+
   it("keeps what was written while the card is folded to read the conversation", async () => {
     const user = userEvent.setup()
     const placeholder = "Or tell the agent what to do instead"
