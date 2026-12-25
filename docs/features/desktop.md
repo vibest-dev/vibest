@@ -76,6 +76,11 @@ of the turn, so for the end of a long answer; Grok Build stops its answer for it
 and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the context is.
 What a harness does not say or cannot change is not there for it.
 
+A slash at the start of the field lists the commands and skills of the harness that can be finished in the chat, by the
+letters after it: the arrows choose one, Enter or Tab writes it into the field, and Enter gives it to the harness. What
+it answers stands over the field until the next message. One that works only in the terminal says so and stays in the
+field.
+
 ## Panel
 
 The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button or from
@@ -124,9 +129,9 @@ conversation, the buttons under the changes. A helper's news goes to the agent t
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
-invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that pairs a phone or a browser
-elsewhere over Tailscale, once and within five minutes; what is missing for it, with what helps; and the paired devices,
-each with when it was last used and a button that removes it.
+invite code, remove it, log in, and update vibest there or herdr-core here. Phones: a code that pairs a phone over
+Tailscale, once and within five minutes; what is missing for it, with what helps; and the paired phones, each with when
+it was last used and a button that removes it.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
 editor shows at once, and a file with a mistake is named and left as it is.

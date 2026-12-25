@@ -6,14 +6,12 @@
         {
           "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd",
           "name": "My iPhone",
-          "via": "tailscale",
           "createdAt": 1766000000000,
           "usedAt": 1766600000000
         },
         {
           "deviceId": "dev_2ab7c0315002Qm4RtY8uIoPaSd",
-          "name": "Safari on iPad",
-          "via": "tailscale",
+          "name": "iPad",
           "createdAt": 1766000000000,
           "usedAt": 1766000000000
         }
