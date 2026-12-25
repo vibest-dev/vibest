@@ -23,7 +23,7 @@ use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META
 use vibest_ui::theme::Palette;
 
 use crate::menu::MenuOf;
-use crate::{PAGE, change_panel, note, with_page};
+use crate::{PAGE, note, with_page};
 
 const ROW: f32 = 29.0;
 const INDENT: f32 = 16.0;
@@ -141,7 +141,7 @@ fn open(app: &mut App, path: &str, keep: bool) {
 
 /// Gives the search the keyboard.
 pub fn search(app: &mut App, tx: &mut Tx) {
-    change_panel(app, |panel| panel.files_tree_open = true);
+    app[&STORE].change_panel(|panel| panel.files_tree_open = true);
     app[&PAGE].tree.searching = true;
     tx.focus_when_shown(FIELD, tx.by_keys());
 }

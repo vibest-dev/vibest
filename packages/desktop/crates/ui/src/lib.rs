@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod apps;
+pub mod beside;
 pub mod changed;
 pub mod choose;
 pub mod dialog;
@@ -30,6 +31,7 @@ pub fn register(app: &mut Builder) {
         .slot(&dialog::ASKED)
         .slot(&choose::CHOOSING)
         .slot(&messages::MESSAGES)
+        .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)

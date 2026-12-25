@@ -3,15 +3,11 @@
   "events": [
     {
       "t": 0.1,
-      "type": "key",
-      "name": "j",
-      "logo": true
+      "menu": "go-to.needs-you"
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "j",
-      "logo": true
+      "menu": "go-to.needs-you"
     }
   ],
   "expect": [

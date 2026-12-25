@@ -1,0 +1,12 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-answered",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-copy-turn-1/end"
+    }
+  ],
+  "expect": ["any(.elements[]; .label == \"Copied\")"]
+}

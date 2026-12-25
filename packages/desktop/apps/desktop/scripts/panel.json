@@ -1,6 +1,6 @@
 {
   "fixture": "../state/fixtures/focus.json",
-  "events": [{ "t": 0.1, "type": "key", "name": "b", "logo": true, "shift": true }],
+  "events": [{ "t": 0.1, "menu": "panel.toggle" }],
   "expect": [
     "any(.elements[]; .key == \"panel\" and .rect[2] == 0)",
     "any(.elements[]; .key == \"main\" and (.rect[2] - 926 | fabs) < 1)"

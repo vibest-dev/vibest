@@ -9,7 +9,6 @@ mod files;
 mod issue;
 mod project;
 mod session;
-mod usage;
 
 use std::{fmt, sync::Arc};
 

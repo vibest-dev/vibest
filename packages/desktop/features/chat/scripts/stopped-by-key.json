@@ -1,0 +1,54 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": {
+      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    }
+  },
+  "after": {
+    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/interrupt": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "status": "idle",
+            "git": null
+          }
+        },
+        "eventId": "evt_000000000f31FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "Escape"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "all(.elements[]; (.text // \"\") | startswith(\"Working\") | not)",
+    "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\")",
+    "all(.elements[]; (.text // \"\") | contains(\"Couldn't\") | not)"
+  ]
+}

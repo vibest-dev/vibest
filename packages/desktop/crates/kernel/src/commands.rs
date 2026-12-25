@@ -1,25 +1,24 @@
 //! From OpenCode, packages/desktop/crates/opencode-kernel/src/commands.rs at 43d7c61db (MIT); changed: the
-//! names, keys and arguments of our commands, and no translations or slash commands.
+//! names and keys of our commands, and no arguments, translations or slash commands.
 //!
-//! The commands: one table that the palette, the menu bar, the list of shortcuts and the keys read.
+//! The commands: one table that the palette, the menu bar and the keys read.
 
 use std::rc::Rc;
 
-use rune::Tx;
-use serde_json::{Map, Value};
+use rune::{KeySequence, Tx};
 
 use crate::App;
 
 type Run = Rc<dyn Fn(&mut App, &mut Tx)>;
 
-/// Something the person can have done, by key, from the menu bar or from the palette.
+/// Something the person can have done, from the menu bar, from the palette or by key.
 #[derive(Clone)]
 pub struct Command {
-    /// Its name in keys.json.
+    /// Its name, by which the menu bar and a script have it too.
     pub name: String,
     pub label: String,
-    /// The keys it has when keys.json says nothing about it, the one to show first.
-    pub keys: Vec<String>,
+    /// The keys it has, the one to show first. Most have none.
+    pub keys: Vec<KeySequence>,
     can_run: fn(&App) -> bool,
     run: Run,
 }
@@ -35,8 +34,9 @@ impl Command {
         }
     }
 
+    /// Gives it keys, as in `cmd+m`. Only what every Mac app has and what writes in a terminal gets some.
     pub fn keys(mut self, keys: &[&str]) -> Self {
-        self.keys = keys.iter().map(|key| key.to_string()).collect();
+        self.keys = keys.iter().map(|key| KeySequence::new(key)).collect();
         self
     }
 
@@ -71,36 +71,6 @@ impl Command {
             Some("theme") => "Theme",
             _ => "Window",
         }
-    }
-}
-
-/// Commands that take arguments. An entry of keys.json writes one as `name:value`, which gives the first argument, or as
-/// `{ "command": name, "args": { … } }`.
-#[derive(Clone, Copy)]
-pub struct Family {
-    pub name: &'static str,
-    /// The arguments it knows.
-    pub takes: &'static [&'static str],
-    /// The command for these arguments, or None when they make no sense.
-    pub read: fn(&Args) -> Option<Command>,
-}
-
-/// The arguments of an entry in keys.json.
-pub struct Args(pub(crate) Map<String, Value>);
-
-impl Args {
-    pub fn text(&self, name: &str) -> Option<&str> {
-        self.0.get(name)?.as_str()
-    }
-
-    /// A whole number, which `name:value` gives as text.
-    pub fn whole(&self, name: &str) -> Option<i64> {
-        let value = self.0.get(name)?;
-        value.as_i64().or_else(|| value.as_str()?.parse().ok())
-    }
-
-    pub fn number(&self, name: &str) -> Option<f64> {
-        self.0.get(name)?.as_f64()
     }
 }
 
