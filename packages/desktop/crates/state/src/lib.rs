@@ -22,6 +22,7 @@ mod cron_text;
 pub mod file_links;
 pub mod file_meta;
 pub mod find;
+pub mod finish;
 pub mod focus;
 pub mod git_refs;
 pub mod groups;

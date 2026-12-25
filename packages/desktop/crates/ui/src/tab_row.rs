@@ -75,6 +75,11 @@ impl Unseen {
         &tabs[tabs.len().saturating_sub(self.tabs.1)..]
     }
 
+    pub fn combined_button(&self, name: &str, k: &Kit) -> Option<El> {
+        let count = self.tabs.0 + self.tabs.1;
+        lists(Button::new(count.to_string()), name, "out of sight", count, k)
+    }
+
     /// The buttons before and after the row, `name`-before and `name`-after; None where every tab shows.
     pub fn buttons(&self, name: &str, k: &Kit) -> [Option<El>; 2] {
         let (before, after) = self.tabs;

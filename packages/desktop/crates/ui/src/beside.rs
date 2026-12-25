@@ -2,7 +2,7 @@
 //!
 //! A page with a list of files at its right: a drag on the edge between them makes the list wider, and a button hides it.
 
-use rune::{Drag, El, Phase, Tx, col, row};
+use rune::{Cx, Drag, El, Phase, Tx, col, row};
 use rune_kit::IconButton;
 use vibest_kernel::App;
 
@@ -21,6 +21,11 @@ impl Default for ListWidth {
     fn default() -> ListWidth {
         ListWidth(FIRST)
     }
+}
+
+/// The list and the file take turns when they cannot stand side by side.
+pub fn narrow(cx: &Cx<App>, page: &str) -> bool {
+    cx.layout_size(page).is_some_and(|[width, _]| width < 300.)
 }
 
 impl ListWidth {

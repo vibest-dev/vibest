@@ -24,7 +24,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, ROW, card, with_page};
+use crate::{PULLS, PageId, ROW, card, next, with_page};
 
 pub fn scope(url: &str) -> String {
     format!("pull-{url}")
@@ -74,6 +74,7 @@ pub fn view(app: &App, id: PageId, pull: &Pull, k: &Kit, p: &Palette) -> El {
         .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
         .child(branches)
         .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
+        .children(next::line(app, id, page, k, p))
         .child(tabs(id, Some(detail), page.section, p))
         .child(part(app, id, pull, page, detail, k, p))
 }

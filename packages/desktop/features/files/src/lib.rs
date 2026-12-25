@@ -23,7 +23,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
-use vibest_ui::beside::{ListWidth, beside, list_button};
+use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::style::{BODY, CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META};
@@ -45,6 +45,7 @@ pub(crate) struct Files {
     menu: MenuState,
     menu_of: Option<MenuOf>,
     tree_width: ListWidth,
+    tree_alone: bool,
 }
 
 pub(crate) static PAGE: Slot<Pages<Files>> = Slot::new();
@@ -116,29 +117,44 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let p = k.ext::<Palette>();
     let files = &app[&PAGE][id];
     let is_open = files.page.file().is_some();
-    let has_tree = !is_open || app[&PAGE].place(&app[&STORE], id).files_tree_open;
-    let shown = match is_open {
-        true => preview::view(app, id, cx, &k, &p),
-        false => empty::view(files, &k, &p),
+    let narrow = narrow(cx, &id.key("files"));
+    let has_tree = !is_open
+        || if narrow {
+            files.tree_alone
+        } else {
+            app[&PAGE].place(&app[&STORE], id).files_tree_open
+        };
+    let page = if narrow && has_tree {
+        col()
+            .w_full()
+            .grow(1.)
+            .shrink()
+            .min_h(0.)
+            .child(tree::view(app, id, &k, &p))
+    } else {
+        let shown = match is_open {
+            true => preview::view(app, id, cx, &k, &p),
+            false => empty::view(files, &k, &p),
+        };
+        let tree = has_tree.then(|| tree::view(app, id, &k, &p));
+        beside(shown, tree, "files-tree-edge", files.tree_width, move |app| {
+            &mut app[&PAGE][id].tree_width
+        })
     };
-    let tree = has_tree.then(|| tree::view(app, id, &k, &p));
-    let page = beside(shown, tree, "files-tree-edge", files.tree_width, move |app| {
-        &mut app[&PAGE][id].tree_width
-    });
     col()
         .key(id.key("files"))
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(toolbar(app, id, has_tree, &k, &p))
+        .child(toolbar(app, id, has_tree, narrow, &k, &p))
         .child(page)
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none())
 }
 
-fn toolbar(app: &App, id: PageId, has_tree: bool, k: &Kit, p: &Palette) -> El {
+fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let root = files.page.folder().map(|folder| folder.root());
     let file = files.page.file();
@@ -184,8 +200,12 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, k: &Kit, p: &Palette) -> El {
         .build(k);
     let toggle = file.map(|_| {
         list_button(has_tree)
-            .on_press(|app: &mut App| {
-                app[&STORE].change_panel(|panel| panel.focused_mut().files_tree_open = !panel.focused().files_tree_open)
+            .on_press(move |app: &mut App| {
+                if narrow {
+                    app[&PAGE][id].tree_alone = !has_tree;
+                } else {
+                    app[&STORE].change_panel(|panel| panel.focused_mut().files_tree_open = !has_tree);
+                }
             })
             .build(k)
             .key("files-toggle-tree")

@@ -9,47 +9,11 @@ import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import * as RexNode from "@vibest/runtime-rex/node"
 import { UserUid } from "@vibest/schema/layout"
-import { Cause, Duration, Effect, FileSystem, Layer, Stdio, Stream } from "effect"
+import { Duration, Effect, FileSystem, Layer } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 
 import { removeEmptyDirectory } from "./empty-directory.ts"
-
-const readOnDemand = (handle: fs.FileHandle) =>
-  Effect.flatMap(
-    Effect.promise(() => handle.read(Buffer.alloc(4096)).catch(() => ({ bytesRead: 0, buffer: Buffer.alloc(0) }))),
-    ({ bytesRead, buffer }) =>
-      bytesRead === 0 ? Cause.done() : Effect.succeed([buffer.subarray(0, bytesRead)] as const),
-  )
-
-const terminalUntilGone = Stream.scoped(
-  Stream.fromPull(
-    Effect.map(
-      Effect.acquireRelease(
-        Effect.promise(() => fs.open("/dev/stdin")),
-        (handle) => Effect.promise(() => handle.close()),
-      ),
-      readOnDemand,
-    ),
-  ),
-)
-
-const unrefStdio = Layer.effect(
-  Stdio.Stdio,
-  Effect.map(Stdio.Stdio, (bun) =>
-    Stdio.make({
-      ...bun,
-      stdin: Stream.suspend(() =>
-        process.stdin.isTTY
-          ? terminalUntilGone
-          : Stream.ensuring(
-              bun.stdin,
-              Effect.sync(() => process.stdin.unref?.()),
-            ),
-      ),
-    }),
-  ),
-).pipe(Layer.provide(BunServices.layer))
 
 const user = Layer.succeed(UserPlatform, {
   uid: process.getuid?.(),
@@ -71,7 +35,6 @@ export const services = Layer.mergeAll(
   SecureRandom.layerWebCrypto,
   FetchHttpClient.layer,
   Layer.succeed(FetchHttpClient.Fetch, globalThis.fetch),
-  unrefStdio,
   HerdrBun.layerSocketConnector,
   HcBun.layerSocketConnector,
   RexNode.layer,

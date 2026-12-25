@@ -128,7 +128,7 @@ func savedDefaults(home string) api.ConfigDefaults {
 	for _, key := range settings.Keys() {
 		value, _ := settings.Get(key)
 		if one, err := json.Marshal(sock.NewObject().Set(key, value)); err == nil {
-			_ = json.Unmarshal(one, &defaults)
+			_ = api.Decode(one, &defaults)
 		}
 	}
 	return defaults
