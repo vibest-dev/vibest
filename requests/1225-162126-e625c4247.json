@@ -1,0 +1,22 @@
+{
+  "ref": "e625c42478a61e62ba4d7c1f847b17aeccbc44bb",
+  "pages": [
+    "home",
+    "attention",
+    "ask",
+    "projects",
+    "automation",
+    "new-agent",
+    "settings",
+    "chat-asks"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "flows": {}
+}
