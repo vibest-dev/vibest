@@ -79,6 +79,34 @@ impl Client {
         Ok(())
     }
 
+    /// `experimental.session.chat`: what the agent runs with, and what can be changed about it.
+    pub async fn session_chat(&self, target: &Target, session_id: &str) -> Result<SessionChat, Error> {
+        let path = format!("/api/experimental/session/{}/chat", encode(session_id));
+        self.get(path, target).await
+    }
+
+    /// `experimental.session.control`: asks the agent for a change. `session_chat` says what became of it.
+    pub async fn session_control(
+        &self,
+        target: &Target,
+        session_id: &str,
+        control: &SessionChatControl,
+    ) -> Result<SessionChatAsked, Error> {
+        let path = format!("/api/experimental/session/{}/chat", encode(session_id));
+        self.post(path, target, Some(control)).await
+    }
+
+    /// `experimental.session.takeBack`: refused as `MessageNotWaiting` once the agent has it.
+    pub async fn session_take_back(
+        &self,
+        target: &Target,
+        session_id: &str,
+        message_id: i64,
+    ) -> Result<SessionTakenBack, Error> {
+        let path = format!("/api/experimental/session/{}/message/{message_id}", encode(session_id));
+        self.json(Method::DELETE, path, target, None).await
+    }
+
     /// Starts a session of the target's project in a terminal, or opens one again there.
     pub async fn session_launch(&self, target: &Target, input: &EntryLaunchInput) -> Result<EntryLaunched, Error> {
         self.post("/api/session/launch".into(), target, Some(input)).await

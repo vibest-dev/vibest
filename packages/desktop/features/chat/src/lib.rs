@@ -3,14 +3,17 @@
 
 #![forbid(unsafe_code)]
 
+mod attach;
 mod conversation;
 mod field;
 mod line;
+mod model;
 mod request;
 mod rows;
 mod step;
 mod stories;
 mod turns;
+mod waiting;
 
 use vibest_kernel::Builder;
 
@@ -21,6 +24,7 @@ pub use stories::STORIES;
 
 pub fn register(app: &mut Builder) {
     field::register(app);
+    model::register(app);
     request::register(app);
     conversation::register(app);
 }
