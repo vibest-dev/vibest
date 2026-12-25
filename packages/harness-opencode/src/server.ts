@@ -204,6 +204,8 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.gen(function* () {
           const open = yield* Effect.tryPromise(() => sessionShown(ctx, shown))
 
+          if (shown.session === undefined) yield* Ref.set(screen, { session: open })
+
           return (yield* follow(open)) ? open : ((yield* Ref.get(current)) ?? open)
         })
 
