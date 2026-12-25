@@ -86,7 +86,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let tabs = store.tabs(&group.key);
-    let (chosen, on) = selected(store, project).unzip();
+    let chosen = selected(store, project);
+    let on = chosen.as_ref().map(|(_, at)| *at);
     let count = tabs.len();
     let has_start = store.start_in(project).is_some();
     let all = count + usize::from(has_start);
