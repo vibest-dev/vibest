@@ -1,5 +1,5 @@
 import { count } from "@vibest/app-api/rows"
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useKeyboardState } from "react-native-keyboard-controller"
 
@@ -64,9 +64,12 @@ export function DockCard({
   const hidden =
     below > 0 ? `${count(below, "more answer")} below` : large && !fromEnd && length > room + PEEK ? "More below" : null
 
-  const stayAtEnd = () => {
-    if (fromEnd && !moved) scroll.current?.scrollToEnd({ animated: false })
-  }
+  useEffect(() => {
+    if (!fromEnd || moved) return
+    const drawn = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }))
+
+    return () => cancelAnimationFrame(drawn)
+  }, [fromEnd, length, moved, room])
 
   const choices =
     actions === undefined || typing ? null : <View style={[styles.actions, large ? null : styles.foot]}>{actions}</View>
@@ -102,14 +105,8 @@ export function DockCard({
           <ScrollView
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
-            onContentSizeChange={(_, high) => {
-              setLength(high)
-              stayAtEnd()
-            }}
-            onLayout={({ nativeEvent }) => {
-              setRoom(nativeEvent.layout.height)
-              stayAtEnd()
-            }}
+            onContentSizeChange={(_, high) => setLength(high)}
+            onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
             onScrollBeginDrag={() => setMoved(true)}
             persistentScrollbar
             ref={scroll}
