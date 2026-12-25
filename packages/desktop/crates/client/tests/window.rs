@@ -380,21 +380,16 @@ async fn a_remote_search_failure_is_not_an_empty_result() {
 }
 
 #[tokio::test]
-async fn only_a_changed_remote_listing_refreshes_hits_and_keeps_them_until_replaced() {
+async fn a_remote_edit_with_the_same_listing_refreshes_hits_without_blanking_them() {
     use vibest_client::content_search::Search;
     use vibest_client::files_page::FilesPage;
     use vibest_state::panel_tabs::FileProject;
 
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let listings = Arc::new(AtomicUsize::new(0));
-    let reads = listings.clone();
     let searches = AtomicUsize::new(0);
     let exec = Exec::fake(move |command| {
         let stdout = if command.argv.last().is_some_and(|arg| arg == "/work/") {
-            match reads.fetch_add(1, Ordering::Relaxed) {
-                0 | 1 => "f\0notes.md\0".to_string(),
-                _ => "f\0notes.md\0f\0preferences.md\0".to_string(),
-            }
+            "f\0notes.md\0".to_string()
         } else if command.argv.iter().any(|arg| arg == "search") {
             let line = searches.fetch_add(1, Ordering::Relaxed) + 1;
             format!("notes.md\0{line}\0word\n")
@@ -433,16 +428,16 @@ async fn only_a_changed_remote_listing_refreshes_hits_and_keeps_them_until_repla
         line(&page) == Some(1)
     })
     .await;
-    for read in [2, 3] {
-        page.change_folder(Folder::refresh);
-        until(&woken, || {
+    // Unlike other window events, the unwatched folder's timer takes ten seconds.
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        while matches!(page.search, Some(Search::Done(_))) {
+            woken.notified().await;
             page.poll(&store);
-            listings.load(Ordering::Relaxed) >= read
-        })
-        .await;
-        assert_eq!(line(&page), Some(1));
-        assert_eq!(matches!(page.search, Some(Search::Done(_))), read == 2);
-    }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(line(&page), Some(1));
     until(&woken, || {
         page.poll(&store);
         line(&page) == Some(2)
