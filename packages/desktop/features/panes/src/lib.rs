@@ -14,7 +14,7 @@ mod tabs;
 
 use rune::{Cx, El, Tx, col};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
-use vibest_client::store::{Beside, Closing, Renaming, STORE, Store};
+use vibest_client::store::{AskKey, Beside, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::split_layout::Side;
@@ -25,7 +25,8 @@ use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
 use pane_head::Branches;
-pub use peek::{close as close_look, look};
+use peek::Looked;
+pub use peek::{close as close_look, look, look_into};
 use split::Dragged;
 use start::Start;
 use tab_menu::Stopping;
@@ -78,12 +79,13 @@ pub(crate) struct Panes {
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
+    /// Shows an item on the page Attention.
+    show_ask: Option<fn(&mut App, AskKey)>,
     branches: Branches,
     /// The room of the panes, as it was last laid out.
     room: (f32, f32),
     dragged: Option<Dragged>,
-    /// The session that is looked into, as it was when that began.
-    peek: Option<Session>,
+    peek: Option<Looked>,
     /// The pane that the keyboard was last meant for.
     typed_into: Option<String>,
 }
@@ -99,9 +101,15 @@ pub fn register(app: &mut Builder) {
     commands::register(app);
 }
 
-/// Hands over the terminals, before the window opens.
-pub fn join(app: &mut App, terminals: Terminals) {
+/// Hands over the terminals and the way to an item of Attention, before the window opens.
+pub fn join(app: &mut App, terminals: Terminals, show_ask: fn(&mut App, AskKey)) {
     app[&PANES].terminals = Some(terminals);
+    app[&PANES].show_ask = Some(show_ask);
+}
+
+/// Whether something is looked into, over the page.
+pub fn is_looking(app: &App) -> bool {
+    app[&PANES].peek.is_some()
 }
 
 /// Opens the menu of an agent's card, where the pointer is in the window.
@@ -163,7 +171,7 @@ fn without_project(store: &Store, k: &Kit) -> El {
         .child(choose.build(k).key("add-first-project"))
 }
 
-/// Gives the keyboard to the conversation on screen, which the person chose, or to the session that is looked into.
+/// Gives the keyboard to the conversation on screen, which the person chose, or to what is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
@@ -202,6 +210,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         tab_menu::poll(app, tx),
         tabs::poll(app, tx),
         pane_head::poll(app, now, tx),
+        peek::poll(app),
     ];
     // Another terminal takes the keyboard when nothing else on the page has it, also from one that is waited for and
     // closed before it was there, and one that is looked into always.

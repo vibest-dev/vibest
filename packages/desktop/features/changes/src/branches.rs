@@ -10,10 +10,11 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::start::branch_task;
 use vibest_ui::icons;
+use vibest_ui::parts::menu_note;
 use vibest_ui::style::{BODY_MEDIUM, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
 
-use crate::{CHANGES, Changes, with_page};
+use crate::{CHANGES, Changes, note, with_page};
 
 const MENU: &str = "changes-branches";
 const WIDTH: f32 = 320.0;
@@ -66,7 +67,11 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let shown = changes.page.read().map(|read| &read.branch.key);
     let mut menu = Menu::new(MENU).min_width(WIDTH).max_width(WIDTH);
-    for option in changes.page.options() {
+    let options = changes.page.options();
+    if options.is_empty() {
+        menu = menu.item(menu_note(&note(app)));
+    }
+    for option in options {
         let (project, key) = (target.place.project.clone(), option.key.clone());
         let item = MenuItem::new(option.title.as_deref().unwrap_or(&option.name))
             .key(format!("changes-branch-{}", option.key))
@@ -77,16 +82,24 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             None => item,
         });
     }
-    // A branch with a worktree has an agent there, or is the person's own.
-    let shown = changes.page.read().and_then(|read| read.branch.reference.as_ref());
-    if let Some(branch) = shown {
-        let task = branch_task(branch);
+    if let Some(branch) = without_worktree(changes) {
+        let started = branch.to_string();
         let start = MenuItem::new(format!("Start an agent on {branch}…")).key("changes-start-agent");
         let start = start.icon(&icons::PLUS);
         menu = menu
             .separator()
-            .item(start.on_select(move |app: &mut App| app[&STORE].open_start_with(task.clone(), None)));
+            .item(start.on_select(move |app: &mut App| start_agent(app, &started)));
     }
     menu.open_state(&changes.branches, |app: &mut App| &mut app[&CHANGES].branches)
         .build_overlay(&cx.kit(), over);
+}
+
+/// The branch on screen, if it has no worktree. One with a worktree has an agent there, or is the person's own.
+pub(crate) fn without_worktree(changes: &Changes) -> Option<&str> {
+    changes.page.read()?.branch.reference.as_deref()
+}
+
+/// Opens the start page for an agent on this branch.
+pub(crate) fn start_agent(app: &mut App, branch: &str) {
+    app[&STORE].open_start_with(branch.into(), branch_task(branch), None);
 }

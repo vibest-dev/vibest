@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::model::{HERE_WITHIN, out_of_core};
 use vibest_state::project_tabs::{TabEntry, terminal_tab_key};
 use vibest_state::split_layout::{Side, SplitLayout, environment_of, terminal_of};
 use vibest_state::terminal_tabs::{self, CoreTerminals};
@@ -191,8 +192,7 @@ impl Store {
         show: impl FnOnce(&mut Self, String) + Send + 'static,
     ) {
         let place = &member.place;
-        if let (Some(label), None) = (&place.label, &place.machine) {
-            let why = format!("herdr-core on this computer does not know {label}.");
+        if let Some(why) = out_of_core(&self.snapshot().state, place) {
             return self.fail(NOT_OPENED, why);
         }
         let mut params = json!({
@@ -264,7 +264,7 @@ impl Store {
             Some((project, environment_id)) => self.new_terminal(&project, Some(&environment_id), Some(line)),
             None => self.fail(
                 NOT_OPENED,
-                format!("Add a project on this computer, or run it yourself: {line}"),
+                format!("Add a project on {HERE_WITHIN}, or run it yourself: {line}"),
             ),
         }
     }

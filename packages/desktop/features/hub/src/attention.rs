@@ -18,7 +18,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::OpenAsk;
-use vibest_state::model::{Session, environment_place, is_disconnected, millis};
+use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::apps::harness_label;
 use vibest_ui::parts::{icon_button, pill, raised};
@@ -27,14 +27,11 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
 use crate::form::{self, Form};
-use crate::last_reply::LastReply;
-use crate::{PART_GAP, empty, heading, line, list_and_detail, page, part, prose, scrolled, sheet, tile};
+use crate::{PART_GAP, empty, heading, line, list_and_detail, page, part, prose, sheet, tile};
 
 #[cfg(test)]
 mod tests;
 
-/// The last message scrolls past this height.
-const REPLY_MAX: f32 = 240.0;
 const ROW_GAP: f32 = 2.0;
 const ROW_PAD: f32 = 8.0;
 const HEAD_PAD: f32 = 4.0;
@@ -50,10 +47,10 @@ pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 pub(crate) struct Attention {
     /// The item last shown, picked or not.
     selected: Option<AskKey>,
+    /// The project the person comes from, until an item is chosen on the page.
+    from: Option<String>,
     sent: Vec<Sent>,
     pub forms: HashMap<AskKey, Form>,
-    /// The last reply of the session the selected item asks from.
-    reply: LastReply,
     /// The version of the store that what is read was last chosen by.
     followed: Option<u64>,
 }
@@ -69,6 +66,7 @@ struct Sent {
 impl Attention {
     fn select(&mut self, ask: AskKey) {
         self.selected = Some(ask);
+        self.from = None;
         self.followed = None;
     }
 
@@ -82,37 +80,38 @@ impl Attention {
     }
 
     /// Whether the form of the item is drawn, or still read. It says all the person needs, so what the session that asks
-    /// works on and said last is left out.
+    /// works on is left out.
     fn has_form(&self, store: &Store, ask: &OpenAsk) -> bool {
         let form = self.forms.get(&key_of(ask));
         ask.ask.info.ui.is_some() && answering(store, ask).is_some() && form.is_none_or(Form::is_there)
     }
 
     fn has_news(&self) -> bool {
-        self.reply.has_news() || self.forms.values().any(Form::has_news)
+        self.forms.values().any(Form::has_news)
     }
 
-    /// Reads what the shown item needs: its form the first time, or without one the last reply of the session that asks.
+    /// Reads the form of the shown item the first time.
     fn follow(&mut self, store: &Store) {
         self.forms.values_mut().for_each(Form::take);
-        self.reply.take();
         if *store.page() != Page::Attention {
+            self.from = store.group().map(|group| group.key.clone());
             return;
         }
         let open = store.open_asks();
+        // Opened from a project, the page begins with an item of that one.
+        if let Some(from) = self.from.take() {
+            let own: Vec<OpenAsk> = open.iter().filter(|ask| ask.group.key == from).copied().collect();
+            let own = chosen(&own, self.selected.as_ref()).map(key_of);
+            self.selected = own.or(self.selected.take());
+        }
         self.forms.retain(|key, _| open.iter().any(|ask| key_of(ask) == *key));
         let Some(ask) = chosen(&open, self.selected.as_ref()) else {
             return;
         };
         let key = key_of(ask);
-        if let Some(session) = answering(store, ask) {
-            if ask.ask.info.ui.is_some() && !self.forms.contains_key(&key) {
-                let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
-                self.forms.insert(key.clone(), form);
-            }
-            if !self.has_form(store, ask) {
-                self.reply.follow(session, store);
-            }
+        if ask.ask.info.ui.is_some() && answering(store, ask).is_some() && !self.forms.contains_key(&key) {
+            let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
+            self.forms.insert(key.clone(), form);
         }
         // It stays when a newer one comes before it: the person may be filling in its form.
         self.selected = Some(key);
@@ -165,6 +164,12 @@ pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Op
     let mut page = std::mem::take(&mut app[&ATTENTION]);
     page.send(&app[&STORE], ask, project_id, message);
     app[&ATTENTION] = page;
+}
+
+/// Shows an item on the page.
+pub fn show_ask(app: &mut App, ask: AskKey) {
+    app[&STORE].open(Page::Attention);
+    app[&ATTENTION].select(ask);
 }
 
 /// Goes to what needs the person next, over all projects.
@@ -311,9 +316,7 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let (info, on, group) = (ask.ask.info, ask.ask.environment_id, ask.group);
     let id = info.attention_id.as_str();
     let is_away = is_disconnected(state, on);
-    let machine = environment_place(state, on)
-        .label
-        .unwrap_or_else(|| "This machine".into());
+    let machine = environment_place(state, on).label.unwrap_or_else(|| HERE.into());
     let age = ago(millis(&info.updated_at) as i64, now());
     let tone = if is_away { p.dim } else { p.foreground };
     let summary = text(info.summary.to_string()).font(SUMMARY).color(tone).wrap().w_full();
@@ -341,10 +344,11 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         None => (None, open),
     };
     let has_form = app[&ATTENTION].has_form(store, ask);
-    let asked = asked_by.map(|session| asked(app, session, id, has_form, by_asker, k));
+    let asked = asked_by.map(|session| asked(session, id, has_form, by_asker, k));
 
     let form = answering(store, ask).filter(|_| info.ui.is_some());
     let form = form.and_then(|_| form::view(app, &key_of(ask), info.project_id.as_str(), k));
+    let has_label = form.is_none();
     let answer = form.unwrap_or_else(|| {
         let words = match info.session_id {
             _ if is_away => format!("{machine} is disconnected. Answer when it is back."),
@@ -363,22 +367,19 @@ fn detail(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         .child(head)
         .children(issue)
         .children(asked)
-        .child(part("Your answer", answer, &p))
+        .child(match has_label {
+            true => part("Your answer", answer, &p),
+            false => answer,
+        })
 }
 
-/// Who asks, and without a form what it works on and what it said last.
-fn asked(app: &App, session: &Session, id: &str, has_form: bool, open: Option<El>, k: &Kit) -> El {
+/// Who asks, and without a form what it works on.
+fn asked(session: &Session, id: &str, has_form: bool, open: Option<El>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let of = &session.session;
     let who = line(format!("{} · {}", harness_label(&of.harness), of.title), &p).truncate();
     let task = of.task.as_deref().filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| part("Working on", prose(format!("attention-task-{id}"), task, k), &p));
-    let reply = app[&ATTENTION].reply.text(session);
-    let reply = reply.filter(|reply| !has_form && !reply.trim().is_empty());
-    let reply = reply.map(|reply| {
-        let said = scrolled(format!("attention-reply-{id}"), reply, REPLY_MAX, k);
-        part("Last message", said, &p)
-    });
     let open = open.map(|open| row().key("asked-open").w_full().justify_end().child(open));
     col()
         .key("asked")
@@ -386,6 +387,5 @@ fn asked(app: &App, session: &Session, id: &str, has_form: bool, open: Option<El
         .gap(PART_GAP)
         .child(part("Asked by", who, &p))
         .children(task)
-        .children(reply)
         .children(open)
 }

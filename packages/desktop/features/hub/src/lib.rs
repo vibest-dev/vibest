@@ -8,7 +8,6 @@
 mod attention;
 mod automation;
 mod form;
-mod last_reply;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, Markdown};
@@ -22,6 +21,8 @@ use vibest_ui::stories::Story;
 use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
+
+pub use attention::show_ask;
 
 const PAGE_X: f32 = 16.0;
 const LIST_WIDTH: f32 = 320.0;

@@ -18,6 +18,18 @@ pub const NOT_CONNECTED: &str = "Not connected to vibest";
 pub const MODS_OUTDATED: &str = "The vibest mods need updating to match vibest";
 pub const REFUSED: &str = "vibest refused the connection";
 
+/// What this computer is called, at the start of a line and within one.
+pub const HERE: &str = if cfg!(target_os = "macos") {
+    "This Mac"
+} else {
+    "This computer"
+};
+pub const HERE_WITHIN: &str = if cfg!(target_os = "macos") {
+    "this Mac"
+} else {
+    "this computer"
+};
+
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
 }
@@ -105,7 +117,7 @@ pub fn shown_status(s: &Session) -> AgentStatus {
 }
 
 /// Its last execution failed, or never started.
-fn has_failed(s: &Session) -> bool {
+pub(crate) fn has_failed(s: &Session) -> bool {
     let last = s.session.execution.as_ref().and_then(|last| last.outcome.as_ref());
     matches!(
         last,
@@ -254,6 +266,13 @@ pub fn environment_down(state: &Watched, environment_id: &str) -> Option<String>
     let mut environments = state.environments.iter();
     let environment = environments.find(|e| e.environment_id.as_str() == environment_id)?;
     away(&state.environments, environment)
+}
+
+/// Why herdr-core of this computer reaches nothing on the machine of a project; None while it does.
+pub fn out_of_core(state: &Watched, place: &EnvironmentPlace) -> Option<String> {
+    let label = place.label.as_ref().filter(|_| place.machine.is_none())?;
+    let unknown = || Some(format!("herdr-core on {HERE_WITHIN} does not know {label}."));
+    environment_down(state, &place.environment_id).or_else(unknown)
 }
 
 /// Why herdr-core does not show a session's terminal on this machine.

@@ -36,8 +36,8 @@ pub struct AgentRow {
     pub pinned: bool,
 }
 
-/// The agents that are shown, from the top down. Those of one level keep the order they are given in, the pinned ones
-/// before the others.
+/// The agents that are shown, from the top down. Those of one level keep the order they are given in, but first come the
+/// ones that wait for the person or have one under them that does, then the pinned ones.
 pub fn agent_tree(
     agents: &[AgentCard],
     is_pinned: impl Fn(&Session) -> bool,
@@ -51,21 +51,30 @@ pub fn agent_tree(
         folded: is_folded(&card.session),
         pinned: is_pinned(&card.session),
     };
-    let mut agents: Vec<AgentRow> = agents.iter().map(alone).collect();
-    agents.sort_by_key(|agent| !agent.pinned);
+    let agents: Vec<AgentRow> = agents.iter().map(alone).collect();
     let is_started = |agent: &AgentRow| agents.iter().any(|each| started(each, agent));
-    let tops = agents.iter().filter(|agent| !is_started(agent));
-    tops.flat_map(|agent| rows(agent, 0, &agents)).collect()
+    level(agents.iter().filter(|agent| !is_started(agent)), 0, &agents)
+}
+
+/// The agents of one level, each with what is shown under it.
+fn level<'a>(of: impl Iterator<Item = &'a AgentRow>, depth: usize, agents: &[AgentRow]) -> Vec<AgentRow> {
+    let mut each: Vec<Vec<AgentRow>> = of.map(|agent| rows(agent, depth, agents)).collect();
+    each.sort_by_key(|rows| (!waits(&rows[0]) && rows[0].waiting == 0, !rows[0].pinned));
+    each.into_iter().flatten().collect()
+}
+
+fn waits(agent: &AgentRow) -> bool {
+    waits_for_you(shown_status(&agent.card.session))
 }
 
 /// An agent and what is shown under it.
 fn rows(agent: &AgentRow, depth: usize, agents: &[AgentRow]) -> Vec<AgentRow> {
     let own = agents.iter().filter(|each| started(agent, each));
-    let below: Vec<AgentRow> = own.flat_map(|each| rows(each, depth + 1, agents)).collect();
+    let below = level(own, depth + 1, agents);
     let (mut under, mut waiting) = (0, 0);
     for row in below.iter().filter(|row| row.depth == depth + 1) {
         under += 1 + row.under;
-        waiting += usize::from(waits_for_you(shown_status(&row.card.session))) + row.waiting;
+        waiting += usize::from(waits(row)) + row.waiting;
     }
     let folded = under > 0 && agent.folded;
     let row = AgentRow {

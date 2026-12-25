@@ -10,6 +10,7 @@ use rune_kit::{Kit, KitCx as _, glyphs};
 use vibest_client::live::{Problem, Snapshot};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
+use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{beside_lights, pill, working_mark};
 use vibest_ui::stories::{self, Story};
@@ -66,16 +67,17 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     // With the sidebar hidden the traffic lights stand over the banner.
     Some(match store.sidebar_open() {
         true => banner,
-        false => banner.pl(beside_lights(app, cx)),
+        false => banner.pl(beside_lights(cx)),
     })
 }
 
 fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let is_missing = *problem == Problem::NotRunning && start == Start::Missing;
+    let missing = format!("Vibest is not installed on {HERE_WITHIN}");
     let (title, words) = match problem {
         Problem::NotRunning if is_missing => (
-            "Vibest is not installed on this Mac",
+            missing.as_str(),
             "Install it with this command in a terminal, then press Start vibest.".to_string(),
         ),
         Problem::NotRunning => (

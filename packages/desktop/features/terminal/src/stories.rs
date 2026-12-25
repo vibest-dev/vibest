@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{PointerPress, col, el};
+use rune::{Cx, El, PointerPress, col, el};
 use rune_kit::KitCx as _;
 use vibest_client::cores::{Fix, Refusal};
 use vibest_kernel::App;
@@ -44,17 +44,25 @@ fn play(app: &mut App, output: &str) {
         open(app, "story", terminal);
     }
     app[&TERMINALS].keyboard = Some("story".into());
-    show(app, |app, cx, _| {
-        let k = cx.kit();
-        let p = k.ext::<Palette>();
-        let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
-        page.child(view(app, cx, "story", (760.0, 480.0)))
-    });
+    show(app, |app, cx, _| page(app, cx, (760.0, 480.0)));
+}
+
+fn page(app: &App, cx: &mut Cx<App>, size: (f32, f32)) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
+    page.child(view(app, cx, "story", size))
 }
 
 fn history(app: &mut App) {
     let lines: Vec<_> = (1..=200).map(|at| format!("line {at}")).collect();
     play(app, &lines.join("\r\n"));
+}
+
+/// As narrow as a pane is with three beside each other.
+fn narrow(app: &mut App) {
+    history(app);
+    show(app, |app, cx, _| page(app, cx, (190.0, 480.0)));
 }
 
 /// Panes whose terminals are not live: one with the last screen of its session, one with nothing to show.
@@ -80,6 +88,7 @@ pub const STORIES: &[Story] = &[
     ("terminal", |app| play(app, SHELL)),
     ("terminal-program", |app| play(app, PROGRAM)),
     ("terminal-history", history),
+    ("terminal-narrow", narrow),
     ("terminal-not-live", not_live),
     ("terminal-menu", |app| {
         play(app, SHELL);

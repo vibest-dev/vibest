@@ -16,13 +16,13 @@ use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, lists, scrolls};
+use vibest_ui::tab_row::{Unseen, lists, scrolls, tab_width};
 use vibest_ui::theme::Palette;
 
+use crate::peek::pane_of;
 use crate::{MenuOf, PANES, close, opens};
 
-const WIDTH: f32 = 152.0;
-const STEP: f32 = WIDTH + PANEL_TAB_GAP;
+const LEAST_WIDTH: f32 = 152.0;
 const PROGRAM_TILE: f32 = 18.0;
 const CLOSE_BOX: f32 = 18.0;
 const MARK: f32 = 12.0;
@@ -30,6 +30,7 @@ const MARK: f32 = 12.0;
 const DRAG_MIN_W: f32 = 24.0;
 const BACK_WIDTH: f32 = 180.0;
 const STRIP: &str = "session-tabs";
+const FREE: &str = "session-tabs-free";
 pub(crate) static UNSEEN: Slot<Unseen> = Slot::new();
 /// The start page's tab, which stands after the others.
 const START: &str = "tab-start";
@@ -77,9 +78,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let p = k.ext::<Palette>();
     let tabs = store.tabs(&group.key);
     let (chosen, on) = selected(store).unzip();
-    let start = store.start().map(|_| start_tab(&k, &p));
     let count = tabs.len();
-    let wide = (count + usize::from(start.is_some())) as f32 * STEP - PANEL_TAB_GAP;
+    let all = count + usize::from(store.start().is_some());
+    // What is free beside the row is there for its tabs too.
+    let [strip, free] = [STRIP, FREE].map(|part| cx.layout_size(part).map_or(0.0, |[width, _]| width));
+    let width = tab_width(strip + free - DRAG_MIN_W, all, LEAST_WIDTH);
+    let step = width + PANEL_TAB_GAP;
+    let start = store.start().map(|_| start_tab(width, &k, &p));
+    let wide = all as f32 * step - PANEL_TAB_GAP;
     let strip = row()
         .role("tablist")
         .label("Tabs")
@@ -90,13 +96,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .min_w(0.0)
         .h(TAB_HEIGHT)
         .gap(PANEL_TAB_GAP)
-        .children(on.map(|at| tab_mark(at, STEP, WIDTH, &p).key(format!("mark-{}", group.key))))
+        // Tabs of another width have their mark in place at once.
+        .children(on.map(|at| tab_mark(at, step, width, &p).key(format!("mark-{}-{width}", group.key))))
         .children(tabs.iter().enumerate().map(|(at, each)| {
             let is_on = on == Some(at);
-            tab(app, group, each, at, is_on, &k)
+            tab(app, group, each, (at, width), is_on, &k)
         }))
         .children(start);
-    let strip = scrolls(strip, STRIP, &UNSEEN, count, STEP, chosen);
+    let strip = scrolls(strip, STRIP, &UNSEEN, count, step, chosen);
     let [before, after] = app[&UNSEEN].buttons("tabs", &k);
     let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
     let after = after.map(|button| opens(app, MenuOf::After, button, &k));
@@ -115,7 +122,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let starter = store.session().and_then(|shown| store.snapshot().state.starter(shown));
     let back = starter.map(|starter| {
         let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
-        let back = back_button(starter, &k, move |app| app[&STORE].open_session(&environment_id, &id));
+        let back = back_button(store, starter, &k, move |app| {
+            app[&STORE].open_session(&environment_id, &id)
+        });
         back.key("back-to-starter")
     });
     bar.children(before)
@@ -123,14 +132,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(after)
         .child(add)
         .children(away)
-        .child(spacer().min_w(DRAG_MIN_W))
+        .child(spacer().key(FREE).min_w(DRAG_MIN_W))
         .children(back)
         .children(panel)
 }
 
-/// The way from a helper back to the session that started it.
-pub fn back_button(starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
-    let title = starter.session.title.clone();
+/// The way from a helper back to the session that started it, which is called as its tab is.
+pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
+    let tab = store.terminal_at(&pane_of(starter));
+    let title = tab.map_or_else(|| starter.session.title.clone(), |(_, title)| title);
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
@@ -161,7 +171,7 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
 }
 
 /// The shape of a tab. The mark is under the one that is selected. The arrows go along the row, Enter opens.
-fn card(name: &str, about: &str, is_on: bool, p: &Palette) -> El {
+fn card(name: &str, about: &str, width: f32, is_on: bool, p: &Palette) -> El {
     let card = row()
         .key(name)
         .role("tab")
@@ -170,7 +180,7 @@ fn card(name: &str, about: &str, is_on: bool, p: &Palette) -> El {
         .focusable(true)
         .focus_selected(is_on)
         .preserve_focus_on_press(true)
-        .w(WIDTH)
+        .w(width)
         .h(TAB_HEIGHT)
         .pl(8.0)
         .pr(4.0)
@@ -197,8 +207,8 @@ fn close_button(name: &str, press: impl Fn(&mut App) + 'static, k: &Kit) -> El {
         .focus_group_item(false)
 }
 
-fn start_tab(k: &Kit, p: &Palette) -> El {
-    card(START, "New session", true, p)
+fn start_tab(width: f32, k: &Kit, p: &Palette) -> El {
+    card(START, "New session", width, true, p)
         .child(icon(&icons::PLUS, INLINE_ICON).color(p.foreground))
         .child(words("New session", true, p))
         .child(close_button(START, |app| app[&STORE].close_start(), k))
@@ -207,8 +217,8 @@ fn start_tab(k: &Kit, p: &Palette) -> El {
         })
 }
 
-/// The tab at this place in the row.
-fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, at: usize, is_on: bool, k: &Kit) -> El {
+/// The tab at this place in the row, so wide.
+fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, (at, width): (usize, f32), is_on: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
@@ -256,7 +266,7 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, at: usize, is_on: bool, 
     let chosen = (group.key.clone(), key.clone());
     let renamed = chosen.clone();
     let clicked = key.clone();
-    let card = card(&name, &about(store, group, tab), is_on, &p)
+    let card = card(&name, &about(store, group, tab), width, is_on, &p)
         .opacity(if is_down { 0.6 } else { 1.0 })
         .child(apps::stack(&cards(store, group, tab), PROGRAM_TILE, badge, k))
         .child(title)
@@ -277,7 +287,11 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, at: usize, is_on: bool, 
                 drag.data = at as f32;
                 return;
             }
-            let moved = if drag.cancelled() { 0.0 } else { drag.dx / STEP };
+            let moved = if drag.cancelled() {
+                0.0
+            } else {
+                drag.dx / (width + PANEL_TAB_GAP)
+            };
             let place = (drag.data + moved).round().max(0.0) as usize;
             app[&STORE].place_tab(&project, &key, place);
             let is_shown = app[&STORE].tab().is_some_and(|tab| tab.key() == key);
@@ -295,11 +309,19 @@ pub fn rename(app: &mut App, project: &str, tab: &str) {
 
 /// What runs in a pane.
 pub fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
-    if let Some(address) = terminal_of(pane) {
-        let argv = store.terminals().and_then(|terminals| terminals.argv(address));
-        return program(argv.unwrap_or_default());
+    if terminal_of(pane).is_some() {
+        return terminal_app(store, pane);
     }
     row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
+}
+
+/// What runs in the pane of a terminal without a session.
+pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
+    let argv = store.terminals().zip(terminal_of(pane));
+    program(
+        argv.and_then(|(terminals, address)| terminals.argv(address))
+            .unwrap_or_default(),
+    )
 }
 
 /// What runs in the panes of a tab, the one with the keyboard in front.

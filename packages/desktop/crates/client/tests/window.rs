@@ -29,8 +29,10 @@ use vibest_client::work::Work;
 use vibest_state::changes::Target;
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
+use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
@@ -125,7 +127,7 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
 }
 
 #[tokio::test]
-async fn an_agent_started_on_an_issue_is_linked_to_it() {
+async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_of_the_issue() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_over(&vibestd, &json!([])).await;
     store.open(Page::Project("h/cards".into()));
@@ -137,8 +139,10 @@ async fn an_agent_started_on_an_issue_is_linked_to_it() {
     let issue = store.project().unwrap().issues[0].clone();
     let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
     vibestd.data().answers.insert(change.clone(), json!(issue));
+    // The new session is one that is listed already.
+    let started = store.group().unwrap().tops[1].id().to_string();
     let launched = json!({
-        "sessionId": "ses_000000000099FixtureFixture",
+        "sessionId": started,
         "projectId": issue.project_id,
         "runtime": "hc",
         "terminal": { "address": "t99" },
@@ -149,18 +153,19 @@ async fn an_agent_started_on_an_issue_is_linked_to_it() {
         .data()
         .answers
         .insert("POST /api/session/launch".into(), launched);
-    store.open_start_with("Work on it".into(), Some(&issue));
+    store.open_start_with("I-1 Cut the film".into(), "Work on it".into(), Some(&issue));
     let task = store.take_task().unwrap();
     assert_eq!(task.words, "Work on it");
     let on = store.start().unwrap().environment_id.clone();
-    let started = store.launch("h/cards", &on, "pi", "Work on it", task.issue);
+    let job = store.launch("h/cards", &on, "pi", "Work on it", Some(task));
     until(&woken, || {
         store.poll();
         !vibestd.asked(&change).is_empty()
     })
     .await;
-    assert!(started.is_some());
-    let session = json!({ "environmentId": on, "sessionId": "ses_000000000099FixtureFixture" });
+    assert!(job.is_some());
+    assert_eq!(store.tab().map(TabEntry::label), Some("I-1 Cut the film"));
+    let session = json!({ "environmentId": on, "sessionId": started });
     assert_eq!(
         vibestd.asked(&change)[0].body,
         Some(json!({ "addSessions": [session] }))
@@ -373,6 +378,20 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
 }
 
 #[tokio::test]
+async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dragged() {
+    let mut store = store().await;
+    assert_eq!(store.main_share(), 0.5);
+    let mut restored = |share: f32| {
+        let saved = json!({ "mainShare": share });
+        store.restore(saved.as_object().unwrap().clone());
+        store.main_share()
+    };
+    assert_eq!(restored(0.6), 0.6);
+    // Nobody dragged it in a version that began with another width.
+    assert_eq!(restored(1. / 2.4), 0.5);
+}
+
+#[tokio::test]
 async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
     let (work, woken) = work();
     let exec = Exec::played(&json!([
@@ -571,6 +590,41 @@ Say what it does.
 "
     );
     assert!(changes.review().unwrap().unsent().is_empty());
+}
+
+#[tokio::test]
+async fn the_comments_are_for_the_agent_whose_changes_are_open() {
+    let mut focus = fixture("focus");
+    let helpers = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let helper = helpers.iter_mut().find(|helper| helper["title"] == "Helper D").unwrap();
+    helper["directory"] = json!("/work/cards/src");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, woken) = store_running(&vibestd, repository().1).await;
+    let changes = changes_of(&mut store, &woken).await;
+    let title = |session: Option<&Session>| session.map(|session| session.session.title.to_string());
+    assert_ne!(title(store.session()), Some("Helper D".into()));
+    assert_eq!(title(changes.agent(&store)), Some("Helper D".into()));
+}
+
+#[tokio::test]
+async fn the_changes_of_a_helper_are_those_of_its_folder_until_others_are_shown() {
+    let mut focus = fixture("focus");
+    let sessions = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let helper = sessions.iter_mut().find(|session| session["title"] == "Helper D");
+    helper.unwrap()["directory"] = json!("/trees/film");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, _) = store_running(&vibestd, repository().1).await;
+    store.open(Page::Project("h/cards".into()));
+    let folder = |store: &Store| store.changes_target().unwrap().place.wanted;
+    let own = folder(&store);
+    let mut sessions = store.group().unwrap().sessions.iter();
+    let helper = sessions.find(|session| session.session.title.as_str() == "Helper D");
+    let helper = helper.unwrap().clone();
+    store.show_changes_of(&helper);
+    assert!(store.shows(PanelTab::Changes));
+    assert_eq!(folder(&store), "/trees/film");
+    store.show_changes();
+    assert_eq!(folder(&store), own);
 }
 
 #[tokio::test]

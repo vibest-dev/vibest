@@ -8,7 +8,7 @@ use rune::{Color, ColorScheme, Cx, El, Spring, Tx};
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, FieldMetrics, FocusRingMetrics, IconButtonLook,
     IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus, PaletteSeed,
-    PopupBackdrop, PopupRowMetrics, StateColors, SwitchLook, TooltipAppearance, TooltipStyle,
+    PopupBackdrop, PopupRowMetrics, RadioLook, StateColors, SwitchLook, TooltipAppearance, TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
 
@@ -240,9 +240,9 @@ fn kit(p: &Palette, cover: f32) -> Kit {
         radius: RADIUS_SMALL,
         border_width: 0.0,
     };
-    let switch = SwitchLook::flat(&k);
+    let (switch, radio) = (SwitchLook::flat(&k), RadioLook::flat(&k));
     let m = &mut k.metrics;
-    (m.checkbox, m.switch_look) = (Some(checkbox), Some(switch));
+    (m.checkbox, m.switch_look, m.radio_look) = (Some(checkbox), Some(switch), Some(radio));
     (m.menu, m.keybind, m.badge) = (Some(menu), Some(keybind), Some(badge));
     k.extensions.insert(p.clone());
     k
@@ -280,6 +280,8 @@ fn colors(k: &mut Kit, p: &Palette) {
     };
     (c.danger, c.warning) = (state(p.blocked), state(p.blocked));
     (c.success, c.info) = (state(p.done), state(p.working));
+    // As red as the counts of removed lines.
+    k.roles.removed = Some(p.ansi[1]);
 }
 
 #[cfg(test)]

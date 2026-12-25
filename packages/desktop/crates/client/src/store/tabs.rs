@@ -56,6 +56,18 @@ impl Store {
             .unwrap_or_default()
     }
 
+    /// The project of a terminal without a session and what its tab or its pane is called; None once it has neither.
+    pub fn terminal_at(&self, pane: &str) -> Option<(&str, String)> {
+        let tab = self.splits.tab_of(pane).unwrap_or(pane);
+        let mut lists = self.tabs.by_project.iter();
+        let (project, entry) = lists.find_map(|(project, list)| Some((project, list.entry(tab)?)))?;
+        let title = match tab == pane {
+            true => entry.label().into(),
+            false => self.pane_title(&self.splits.of(tab), pane).into(),
+        };
+        Some((project.as_str(), title))
+    }
+
     /// The place on this side of the pane with the keyboard.
     pub fn beside(&self, side: Side) -> Option<Beside> {
         let (project, tab) = (self.group()?.key.clone(), self.tab()?.key());

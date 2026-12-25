@@ -6,14 +6,13 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::{Color, Cursor, Cx, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
-use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisualKind, file_visual};
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
 use crate::icons;
-use crate::look::look;
 use crate::motion;
 use crate::style::{
     BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
@@ -44,6 +43,12 @@ pub fn bar() -> El {
         .window_drag()
 }
 
+/// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu
+/// without one the arrows and Enter are dead, also once its rows are there.
+pub fn menu_note(words: &str) -> MenuItem {
+    MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
+}
+
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
@@ -60,9 +65,10 @@ pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
 }
 
 /// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
-pub fn beside_lights(app: &App, cx: &Cx<App>) -> f32 {
-    // They keep their size and their place whatever the zoom is, and are not there in full screen.
-    (cx.titlebar_inset() / look(app).zoom + 1.0 - EDGE).max(EDGE)
+pub fn beside_lights(cx: &Cx<App>) -> f32 {
+    // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
+    // screen.
+    (cx.titlebar_inset() + 1.0 - EDGE).max(EDGE)
 }
 
 /// A square button with an icon in it; `on` shows it pressed.

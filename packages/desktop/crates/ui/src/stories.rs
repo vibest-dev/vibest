@@ -15,8 +15,8 @@ use crate::choose::{Choice, Choices, choose};
 use crate::feedback::copy_button;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
-    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, pane, pill, section_label,
-    solid, status_icon, status_word,
+    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, machine_icon, menu_note, pane, pill,
+    section_label, solid, status_icon, status_word,
 };
 use crate::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, CHROME_ICON, CODE, HEADING, INLINE_GAP, INLINE_ICON, META, META_MEDIUM,
@@ -283,6 +283,7 @@ fn menu(_: &App, cx: &mut Cx<App>, over: &mut Vec<El>) -> El {
         .item(MenuItem::new("Keep on top").checked(true))
         .item(MenuItem::new("Split right").icon(&icons::PANEL_RIGHT).shortcut("⌘D"))
         .item(MenuItem::new("Move to a new window").disabled(true))
+        .item(menu_note("Checking harnesses…"))
         .separator()
         .item(MenuItem::new("Close").shortcut("⌘W").danger(true))
         .open(true)
