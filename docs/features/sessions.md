@@ -405,7 +405,8 @@ A message has these parts:
 - a step for each tool call, paired with its result: its `kind` (`command`, `edit`, `read`, `search`, `web`, `agent` or
   `other`), a title, when it started and ended, and a failed command's exit code. The title of an `other` step is all a
   client shows of it (`github: search issues · retry`, `Skill · commit`); another kind's says only what the step was
-  about, and is empty when the harness did not say. An edit's output is its patch. A command the person ran themselves
+  about, and is empty when the harness did not say. An edit's output is its patch, and a to-do list's is the list, one line
+  each: `✓` done, `▸` at it, `○` to do. A command the person ran themselves
   (`!git status`) is their message, with the command and its output as a step; a background task that ended is a step of
   its own.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
@@ -415,8 +416,9 @@ A message has these parts:
 - a notice, for a compaction or a record vibest does not know.
 
 A message names its turn (`executionId`), and `turns` gives each turn on the page: when it began and ended, how, why it
-failed, the files its steps edited with their lines, and how many commands ran and failed. A message sent while the agent
-worked belongs to the turn it was read in.
+failed, the files its steps edited with their lines, and how many commands ran and failed. A command that stopped because
+the turn was interrupted is not a failed one. A message sent while the agent worked belongs to the turn it was read in; a
+command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
@@ -446,8 +448,9 @@ so each pairs with the next tool step after it, in order.
 Pi's is `~/.pi/agent/sessions/--<worktree path, each / as ->--/<time>_<harness session id>.jsonl` (`PI_CODING_AGENT_DIR`),
 read along its active branch. OpenCode's is the rows of its session in `~/.local/share/opencode/opencode.db`
 (`XDG_DATA_HOME`), Grok's `~/.grok/agent-host/sessions/<harness session id>/session.sqlite` (`GROK_HOME`); vibestd opens
-both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. A harness
-definition's `transcript` finds the record and reads it.
+both databases read only. `after` and `part` read these from a message's number on instead of a byte offset. What the
+person took back with `/undo` in OpenCode is left out. A harness definition's `transcript` finds the record and reads it;
+its `attachment` reads a picture that the record keeps elsewhere, which only `part` asks for.
 
 ## S96. Answering what an agent asks
 

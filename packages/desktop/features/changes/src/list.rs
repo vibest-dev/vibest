@@ -22,9 +22,9 @@ use vibest_ui::theme::Palette;
 use crate::{CHANGES, Changes, with_page};
 
 pub const ROW: f32 = 26.0;
-/// The list is this high at least, beside a diff that takes the rest.
-const LEAST: f32 = 44.0;
 pub const LIST: &str = "changes-list";
+/// How wide the list is when the heading of the commits says what they are compared with.
+const NAMES_BASE: f32 = 320.0;
 pub const NO_BASE: &str = "No main or origin/main to compare this branch's commits against";
 
 /// A row of the list.
@@ -68,7 +68,6 @@ pub fn rows(changes: &Changes) -> Vec<Row> {
 }
 
 pub fn view(rows: Vec<Row>, k: &Rc<Kit>) -> El {
-    let border = k.ext::<Palette>().border;
     let (count, k) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let keys = rows.clone();
@@ -93,11 +92,10 @@ pub fn view(rows: Vec<Row>, k: &Rc<Kit>) -> El {
         .w_full()
         .grow(1.0)
         .shrink()
-        .min_h(LEAST)
-        .max_h(count as f32 * ROW + 2.0 * EDGE)
+        .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(list).border_sides([0.0, 0.0, 1.0, 0.0], border)
+    bars.scroll_bar(list)
 }
 
 fn draw(changes: &Changes, row: &Row, k: &Kit) -> El {
@@ -106,7 +104,7 @@ fn draw(changes: &Changes, row: &Row, k: &Kit) -> El {
     let drawn = match row {
         Row::Group(kind) => {
             let group = read.and_then(|read| read.groups.iter().find(|group| group.kind == *kind));
-            group.map(|group| heading(group, changes.folded.contains(kind), &p))
+            group.map(|group| heading(group, changes, &p))
         }
         Row::File(selection) => {
             let drawn = read.and_then(|read| read.file(selection));
@@ -127,18 +125,34 @@ fn line() -> El {
         .radius(RADIUS)
 }
 
-fn heading(group: &FileGroup, folded: bool, p: &Palette) -> El {
-    let kind = group.kind;
+fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
+    let (kind, whole) = (group.kind, group.title.as_str());
+    let folded = changes.folded.contains(&kind);
     let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
     let count = text(group.files.len().to_string()).font(META).color(p.dim);
+    let short = whole.split_once(" ahead of ").map(|(commits, _)| commits);
+    let short = short.filter(|_| !changes.list_width.reaches(NAMES_BASE));
+    let title = text(short.unwrap_or(whole)).font(META_MEDIUM).color(p.muted).truncate();
+    let title = match short {
+        Some(_) => title.help(whole),
+        None => title.help_when_truncated(whole),
+    };
     line()
-        .label(group.title.as_str())
+        .label(whole)
         .focusable(true)
         .focus_on_press()
         .expanded(!folded)
         .child(chevron(!folded, p))
-        .child(text(group.title.as_str()).font(META_MEDIUM).color(p.muted).truncate())
-        .child(row().grow(1.0).child(count))
+        .child(
+            row()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .gap(INLINE_GAP_TIGHT)
+                .center_y()
+                .child(title)
+                .child(count),
+        )
         .children(line_counts(sum(|file| file.stat.add), sum(|file| file.stat.del), p))
         .on_press(move |app: &mut App| {
             let folded = &mut app[&CHANGES].folded;
@@ -149,21 +163,14 @@ fn heading(group: &FileGroup, folded: bool, p: &Palette) -> El {
 }
 
 fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palette) -> El {
-    let (folder, name) = match file.path.rfind('/') {
-        Some(end) => file.path.split_at(end + 1),
-        None => ("", file.path.as_str()),
-    };
+    let (folder, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
     let is_open = page.open() == Some(selection);
     let toggles = |selection: &Selection| {
         let selection = selection.clone();
         move |app: &mut App| with_page(app, |page, store| page.toggle(store, selection.clone()))
     };
-    let path = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .child(text(folder).font(BODY).color(p.dim).truncate().shrink().min_w(0.0))
-        .child(text(name).font(BODY).color(p.foreground).truncate().max_w_full());
+    // The folder has what the name leaves.
+    let folder = text(folder).font(META).color(p.dim).truncate().grow(1.0).min_w(0.0);
     let line = match is_open {
         true => line().fill(p.hover),
         false => line(),
@@ -191,7 +198,8 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palet
         .focus_selected(is_open)
         .hover_fill(p.hover)
         .child(row().w(INLINE_ICON).child(status_letter(file.status, p)))
-        .child(path)
+        .child(text(name).font(BODY).color(p.foreground).truncate())
+        .child(folder)
         .children(comments)
         .children(seen)
         .children(line_counts(file.stat.add, file.stat.del, p))

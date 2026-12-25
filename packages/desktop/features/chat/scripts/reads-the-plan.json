@@ -1,0 +1,15 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-asks-plan",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read-plan-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-plan-close\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Cover a wait of zero\"))"
+  ]
+}

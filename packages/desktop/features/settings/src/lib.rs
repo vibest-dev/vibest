@@ -1,17 +1,15 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/settings/mod.rs at aa0908a79; changed: Rune's
 //! elements, and the controls of a row are in `rows`.
 //!
-//! The settings: a page for the look, the keyboard, the alerts and the machines. A control changes the person's settings,
+//! The settings: a page for the look, the alerts and the machines. A control changes the person's settings,
 //! and whoever draws with them draws again.
 
 #![forbid(unsafe_code)]
 
 mod add_machine;
 mod alerts;
-mod keyboard;
 mod look;
 mod machines;
-mod pressed;
 mod rows;
 
 use std::collections::BTreeMap;
@@ -20,7 +18,7 @@ use rune::{Color, Cx, El, ScrollSpec, Transition, col, row, text};
 use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
-use vibest_kernel::{App, Builder, Command, Family, Layer, Slot};
+use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_ui::parts::raised;
 use vibest_ui::stories::Story;
 use vibest_ui::style::{BODY, CARD_INSET_X, EDGE, RADIUS, TAB_HEIGHT, TITLE};
@@ -47,7 +45,6 @@ type Contents = fn(&App, &Kit) -> Vec<Group>;
 /// The pages, in their order, each with its name.
 const PAGES: &[(&str, Contents)] = &[
     ("Look", look::page),
-    ("Keyboard", keyboard::page),
     ("Alerts", alerts::page),
     (machines::NAME, machines::page),
 ];
@@ -55,9 +52,8 @@ const PAGES: &[(&str, Contents)] = &[
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("settings", |app| show(app, 0)),
-    ("settings-keyboard", |app| show(app, 1)),
-    ("settings-alerts", |app| show(app, 2)),
-    ("settings-machines", |app| show(app, 3)),
+    ("settings-alerts", |app| show(app, 1)),
+    ("settings-machines", |app| show(app, 2)),
 ];
 
 pub(crate) static OPEN: Slot<Open> = Slot::new();
@@ -70,8 +66,6 @@ pub(crate) struct Open {
     list: Option<String>,
     /// What is typed into the rows with a number.
     numbers: BTreeMap<String, NumberFieldState>,
-    /// The command that gets the next key pressed.
-    waiting: Option<String>,
 }
 
 pub fn register(app: &mut Builder) {
@@ -81,19 +75,13 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Dialog, add_machine::draw)
         .on_poll(add_machine::poll);
     let open = Command::new("settings.open", "Settings", |app, _| app[&STORE].open(Page::Settings));
-    app.command(open.keys(&["cmd-,"]));
+    app.command(open.keys(&["cmd+,"]));
     for (at, (name, _)) in PAGES.iter().enumerate() {
         let command = format!("settings.open:{}", name.to_lowercase());
         app.command(Command::new(command, format!("Settings: {name}"), move |app, _| {
             show(app, at);
         }));
     }
-    // Every page there is has a command of its own above.
-    app.family(Family {
-        name: "settings.open",
-        takes: &["page"],
-        read: |_| None,
-    });
 }
 
 /// Opens the settings at one of their pages, by its place in [`PAGES`].

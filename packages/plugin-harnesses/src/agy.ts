@@ -117,6 +117,19 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
   }),
 )
 
+const STOPPED = /^\s*⎿\s+Interrupted ·/
+
+const RULE = /^\s*─{4,}\s*$/
+
+const BOX_RULES = 2
+
+export const agyStopped = (screen: string) => {
+  const lines = screen.split("\n")
+  const at = lines.findLastIndex((line) => STOPPED.test(line))
+
+  return at >= 0 && lines.slice(at).filter((line) => RULE.test(line)).length <= BOX_RULES
+}
+
 const LINE_KILLS = 40
 
 const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
@@ -147,7 +160,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"] },
+  interrupt: { keys: ["esc"], stopped: agyStopped },
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,

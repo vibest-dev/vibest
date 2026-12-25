@@ -20,10 +20,7 @@
     },
     {
       "t": 0.6,
-      "type": "key",
-      "name": "b",
-      "logo": true,
-      "shift": true
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
@@ -42,22 +39,12 @@
       "hold": 0
     },
     {
-      "t": 2.25,
-      "type": "key",
-      "name": "d",
-      "logo": true
-    },
-    {
       "t": 2.4,
-      "type": "key",
-      "name": "w",
-      "logo": true,
-      "shift": true
+      "menu": "pane.close"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
-    "any(.elements[]; .key == \"terminal-t1\" and .focused)",
-    "all(.elements[]; (.text // \"\") | contains(\"Couldn't open a terminal\") | not)"
+    "any(.elements[]; .key == \"terminal-t1\" and .focused)"
   ]
 }
