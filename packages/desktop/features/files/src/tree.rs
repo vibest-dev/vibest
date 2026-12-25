@@ -23,7 +23,7 @@ use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META
 use vibest_ui::theme::Palette;
 
 use crate::menu::MenuOf;
-use crate::{PAGE, PageId, note, with_page};
+use crate::{PAGE, PageId, Pages, PanelTab, note, with_page};
 
 const ROW: f32 = 29.0;
 const INDENT: f32 = 16.0;
@@ -54,6 +54,7 @@ pub struct FileTree {
     open: Option<String>,
     /// Its row was not brought into view yet.
     hides_open: bool,
+    focus_on_reveal: bool,
     query: TextEdit,
     searching: bool,
     found: Vec<String>,
@@ -81,12 +82,15 @@ impl FileTree {
     }
 
     /// Brings the row of a file that was opened into view, as soon as it is there.
-    pub fn reveal(&mut self, tx: &mut Tx) {
+    pub fn reveal(&mut self, id: PageId, tx: &mut Tx) {
         if let Some(open) = self.open.as_deref().filter(|_| self.hides_open)
             && self.model.contains(open)
         {
             self.model.reveal(open, tx);
             self.hides_open = false;
+            if std::mem::take(&mut self.focus_on_reveal) {
+                tx.focus_when_shown_in(id.key("files"), TREE, true);
+            }
         }
     }
 
@@ -132,10 +136,37 @@ fn add(model: &mut TreeModel<Entry>, folder: &Folder, parent: &str, dirty: &Hash
 }
 
 /// One click shows the file, a second one keeps its tab.
-fn open(app: &mut App, id: PageId, path: &str, keep: bool) {
-    let file = app[&PAGE][id].page.folder().map(|folder| folder.root().file(path));
-    if let Some(file) = file {
-        app[&STORE].open_item(PanelItem::File(file), keep);
+fn open(app: &mut App, id: PageId, path: &str, keep: bool, tx: &mut Tx) {
+    let files = &app[&PAGE][id];
+    let Some(folder) = files.page.folder() else { return };
+    let item = PanelItem::File(folder.root().file(path));
+    let search = files
+        .tree
+        .searching
+        .then(|| (files.tree.query.text.clone(), files.tree.chosen));
+    app[&STORE].open_item(item.clone(), keep);
+    Pages::sync(app, &PAGE, PanelTab::Files);
+    let Some(next) = app[&PAGE].id(&item) else { return };
+    if app[&PAGE].visible().any(|page| page == id) {
+        return;
+    }
+    // A preview that replaced this tree keeps its search and keyboard. One beside it leaves them here.
+    if let Some((query, chosen)) = search {
+        let tree = &mut app[&PAGE][next].tree;
+        tree.query.replace_text(&query);
+        tree.searching = true;
+        tree.chosen = chosen;
+        with_page(app, next, |page, store| {
+            page.poll(store, Some(&item));
+            page.change_folder(|folder| folder.search(!query.trim().is_empty()));
+        });
+        if tx.by_keys() {
+            tx.focus_when_shown_in(next.key("files"), FIELD, true);
+        }
+    } else if tx.by_keys() {
+        let tree = &mut app[&PAGE][next].tree;
+        tree.hides_open = true;
+        tree.focus_on_reveal = true;
     }
 }
 
@@ -228,10 +259,10 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
                 .trailing(close.build(k).key("files-filter-clear"))
                 .on_edit(move |app: &mut App| &mut app[&PAGE][id].tree.query)
                 .on_change(move |app: &mut App, _: &mut Tx| searched(app, id))
-                .on_submit(move |app: &mut App, _: &mut Tx| {
+                .on_submit(move |app: &mut App, tx: &mut Tx| {
                     let tree = &app[&PAGE][id].tree;
                     if let Some(path) = tree.found.get(tree.chosen).cloned() {
-                        open(app, id, &path, false);
+                        open(app, id, &path, false, tx);
                     }
                 })
                 .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| step(app, id, event, tx))
@@ -311,14 +342,14 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             }
         }
     })
-    .on_select_with(move |app: &mut App, path, cause, _| {
+    .on_select_with(move |app: &mut App, path, cause, tx| {
         if cause == TreeSelectCause::Pointer && !app[&PAGE][id].tree.is_folder(path) {
-            open(app, id, path, false);
+            open(app, id, path, false, tx);
         }
     })
-    .on_open(move |app: &mut App, path, _| {
+    .on_open(move |app: &mut App, path, tx| {
         let is_shown = app[&PAGE][id].page.open_path() == Some(path);
-        open(app, id, path, is_shown);
+        open(app, id, path, is_shown, tx);
     })
     .on_toggle(move |app: &mut App, path, is_open, _| {
         with_page(app, id, |page, _| {
@@ -382,8 +413,8 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
                     .shrink()
                     .min_w(0.0),
             )
-            .on_press(move |app: &mut App| open(app, id, &shown, false))
-            .on_double_press(move |app: &mut App| open(app, id, &kept, true))
+            .on_press(move |app: &mut App, tx: &mut Tx| open(app, id, &shown, false, tx))
+            .on_double_press(move |app: &mut App, tx: &mut Tx| open(app, id, &kept, true, tx))
             .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
                 app[&PAGE][id].open_menu(MenuOf::Row(clicked.clone(), at.x, at.y));
             });

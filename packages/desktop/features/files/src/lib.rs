@@ -83,7 +83,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             let item = item.cloned();
             with_page(app, id, |page, store| page.poll(store, item.as_ref()));
             if item.is_some() {
-                app[&PAGE][id].tree.reveal(tx);
+                app[&PAGE][id].tree.reveal(id, tx);
             }
             changed = true;
         }
