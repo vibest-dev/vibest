@@ -318,7 +318,7 @@ describe("transcript decoders", () => {
     ].join("\n")
 
     const fromAgent = "Message from @Coordinator · Vibest/shop (ses_d533c91fdffeXE6s0crvCjxAdE)"
-    const answer = (nth: number) => ["assistant", [`text:done ${nth}\nstatus: completed`]]
+    const answer = (nth: number): ["assistant", Array<string>] => ["assistant", [`text:done ${nth}\nstatus: completed`]]
 
     assert.deepStrictEqual(conversation(messages), [
       ["user", [`text:${task}`]],
