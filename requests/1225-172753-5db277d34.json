@@ -1,0 +1,19 @@
+{
+  "ref": "5db277d3462457b86217d5c6208f12e8741f3238",
+  "pages": [
+    "connect",
+    "home",
+    "attention",
+    "projects",
+    "chat-asks",
+    "chat-work"
+  ],
+  "devices": [
+    "android-small"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "flows": {}
+}
