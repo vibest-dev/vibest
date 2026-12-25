@@ -167,11 +167,11 @@ const agyDefinition: Harness.HarnessDefinition = {
   prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
-  transcript: agyReader(fs),
 }
 
 export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   ...agyDefinition,
+  transcript: agyReader(fs),
   executionEnd: (event) => {
     const end = agyExecutionEnd(event)
 
