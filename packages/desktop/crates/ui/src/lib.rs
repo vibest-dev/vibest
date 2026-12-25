@@ -18,6 +18,7 @@ pub mod messages;
 pub mod motion;
 pub mod parts;
 pub mod recovery;
+pub mod split;
 pub mod stories;
 pub mod style;
 pub mod tab_row;
@@ -34,6 +35,8 @@ pub fn register(app: &mut Builder) {
         .slot(&messages::MESSAGES)
         .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
+        .slot(&split::OVER)
+        .slot(&tab_row::ROWS)
         .slot(&stories::SHOWN)
         .slot(&tile::PICTURES)
         .on_start(|app, waker| app[&tile::PICTURES] = Some(rune::ImageCache::new(waker)))

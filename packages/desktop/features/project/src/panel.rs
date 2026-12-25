@@ -17,7 +17,7 @@ use vibest_state::pulls::PullState;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, scrolls, short_tabs};
+use vibest_ui::tab_row::{scrolls, short_tabs, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::{agents, change_panel, issues, notes, overview};
@@ -55,7 +55,6 @@ pub(crate) struct Tabs {
 }
 
 pub(crate) static TABS: Slot<Tabs> = Slot::new();
-pub(crate) static UNSEEN: Slot<Unseen> = Slot::new();
 /// The project and the tab that were last brought into view.
 pub(crate) static SHOWN: Slot<(String, String)> = Slot::new();
 
@@ -118,8 +117,8 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         true => Some(0),
         false => tabs.iter().position(|item| is_shown(item, panel)),
     };
+    let selected = selected.map(|at| if is_full && !is_chat { at + 1 } else { at });
     let mark = selected.map(|at| {
-        let at = if is_full && !is_chat { at + 1 } else { at };
         let project = store.group().map(|group| group.key.as_str()).unwrap_or_default();
         // Tabs of another width have their mark in place at once.
         let name = format!("panel-tab-mark-{project}-{}", size.width);
@@ -142,8 +141,9 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(conversation)
         .children(tabs);
     let stride = size.width + PANEL_TAB_GAP;
-    let strip = scrolls(strip, STRIP, &UNSEEN, count, stride, Some(chosen(store)));
-    let [before, after] = app[&UNSEEN].buttons("panel-tabs", &k);
+    let chosen = selected.map(|at| (chosen(store), at));
+    let strip = scrolls(strip, STRIP, count, stride, chosen);
+    let [before, after] = unseen(app, STRIP).buttons("panel-tabs", &k);
     let before = before.map(|button| opens(app, MenuOf::Before, button, &k));
     let after = after.map(|button| opens(app, MenuOf::After, button, &k));
     let (name, glyph, hint, next) = match is_full {
@@ -454,8 +454,8 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
     let tabs = items(store).into_iter().map(Some);
     let tabs: Vec<Option<PanelItem>> = conversation.into_iter().chain(tabs).collect();
     let tabs = match of {
-        MenuOf::Before => app[&UNSEEN].before(&tabs),
-        _ => app[&UNSEEN].after(&tabs),
+        MenuOf::Before => unseen(app, STRIP).before(&tabs),
+        _ => unseen(app, STRIP).after(&tabs),
     };
     let rows = tabs.iter().cloned().map(|item| {
         let (name, title, glyph) = match &item {

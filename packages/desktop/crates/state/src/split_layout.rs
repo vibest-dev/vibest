@@ -25,6 +25,20 @@ pub enum Side {
 }
 
 impl Side {
+    /// The side to which something goes that is dropped at this point of a rectangle of this size: the nearest one from
+    /// its outer quarter, and none from the middle.
+    pub fn at((x, y): (f32, f32), (width, height): (f32, f32)) -> Option<Side> {
+        let (x, y) = (x / width, y / height);
+        let sides = [
+            (x, Side::Left),
+            (1. - x, Side::Right),
+            (y, Side::Up),
+            (1. - y, Side::Down),
+        ];
+        let (away, side) = sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+        (away < NEAR).then_some(side)
+    }
+
     fn axis(self) -> Axis {
         match self {
             Side::Left | Side::Right => Axis::Row,
@@ -60,11 +74,6 @@ impl Area {
             Axis::Row => (self.x, self.x + self.width),
             Axis::Column => (self.y, self.y + self.height),
         }
-    }
-
-    fn holds(self, x: f32, y: f32) -> bool {
-        let inside = |(start, end): (f32, f32), at: f32| (start..end).contains(&at);
-        inside(self.along(Axis::Row), x) && inside(self.along(Axis::Column), y)
     }
 
     /// The half on that side.
@@ -120,9 +129,9 @@ pub struct Divider {
     pub at: f32,
 }
 
-/// A pane keeps at least this share of its split and its neighbour.
-const LEAST: f32 = 0.1;
-/// A pane that is dropped this close to a side of another one goes there; further in, the two change places.
+/// A drag of the divider between two parts leaves each of them this many points.
+const LEAST: f32 = 24.;
+/// What is dropped this close to a side of a pane goes there.
 const NEAR: f32 = 0.25;
 /// Shares that differ by less are the same.
 const SAME: f32 = 0.001;
@@ -166,15 +175,14 @@ impl Node {
     }
 
     /// Puts `new` on a side of `target`; the two share the room `target` had.
-    fn insert(&mut self, target: &str, side: Side, new: &str) -> bool {
-        let new_pane = || Node::Pane(new.to_owned());
+    fn insert(&mut self, target: &str, side: Side, new: &Node) -> bool {
         match self {
             Node::Pane(id) if id == target => {
                 let old = Node::Pane(id.clone());
                 let pair = if side.after() {
-                    [old, new_pane()]
+                    [old, new.clone()]
                 } else {
-                    [new_pane(), old]
+                    [new.clone(), old]
                 };
                 *self = Node::Split {
                     axis: side.axis(),
@@ -188,7 +196,7 @@ impl Node {
                     parts[at].share /= 2.;
                     let new = Part {
                         share: parts[at].share,
-                        node: new_pane(),
+                        node: new.clone(),
                     };
                     parts.insert(at + usize::from(side.after()), new);
                     true
@@ -332,9 +340,15 @@ impl SplitLayout {
 
     /// Opens `new` on a side of `target` and gives it the keyboard.
     pub fn split(&mut self, target: &str, side: Side, new: &str) {
-        if self.root.insert(target, side, new) {
+        self.take_in(target, side, SplitLayout::new(new));
+    }
+
+    /// Puts the panes of `other` as they stand on a side of `target`. The one that has the keyboard there has it here.
+    pub fn take_in(&mut self, target: &str, side: Side, other: SplitLayout) {
+        if self.root.insert(target, side, &other.root) {
             self.zoomed = false;
-            self.focus(new);
+            self.used.extend(other.used);
+            self.names.extend(other.names);
         }
     }
 
@@ -386,27 +400,12 @@ impl SplitLayout {
             .map(|(id, ..)| id)
     }
 
-    /// Two panes change places.
+    /// Two panes change places. The first one gets the keyboard.
     pub fn swap(&mut self, pane: &str, other: &str) {
         if self.root.holds(pane) && self.root.holds(other) {
             self.root.swap(pane, other);
             self.focus(pane);
         }
-    }
-
-    /// Where a pane goes that is dropped at a point of the tab: to a side of another pane, or with None in its place.
-    pub fn target(&self, pane: &str, x: f32, y: f32) -> Option<(&str, Option<Side>)> {
-        let panes = self.panes();
-        let (id, area) = panes.iter().find(|(id, area)| *id != pane && area.holds(x, y))?;
-        let (x, y) = ((x - area.x) / area.width, (y - area.y) / area.height);
-        let sides = [
-            (x, Side::Left),
-            (1. - x, Side::Right),
-            (y, Side::Up),
-            (1. - y, Side::Down),
-        ];
-        let (away, side) = sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
-        Some((id, (away < NEAR).then_some(side)))
     }
 
     /// A pane goes on under another name.
@@ -424,14 +423,15 @@ impl SplitLayout {
     /// Takes a pane from its place and puts it on a side of another one.
     pub fn move_beside(&mut self, pane: &str, target: &str, side: Side) {
         if pane != target && self.root.holds(target) && self.root.remove(pane) {
-            self.root.insert(target, side, pane);
+            self.root.insert(target, side, &Node::Pane(pane.to_owned()));
             self.focus(pane);
         }
     }
 
-    /// Moves the divider nearest a pane to that side by a share of the tab, whichever side of the pane it is on. Nothing
-    /// moves while one pane fills the tab, nor when the pane has no other beside it that way.
-    pub fn resize(&mut self, pane: &str, side: Side, by: f32) {
+    /// Moves the divider nearest a pane by this many points to that side, whichever side of the pane it is on. The tab is
+    /// `room` points long that way. Nothing moves while one pane fills the tab, nor when the pane has no other beside it
+    /// that way.
+    pub fn resize(&mut self, pane: &str, side: Side, by: f32, room: f32) {
         let Some(way) = self.root.way(pane).filter(|_| !self.zoomed) else {
             return;
         };
@@ -454,21 +454,19 @@ impl SplitLayout {
         });
         let Some(divider) = nearest else { return };
         let (start, end) = divider.split.along(divider.axis);
+        let by = by / room;
         let to = start + divider.at * (end - start) + if side.after() { by } else { -by };
-        self.place_divider(&divider.path, divider.after, to, to);
+        self.place_divider(&divider.path, divider.after, to, room);
     }
 
-    /// Puts the divider after a part of the split at `path` to a point of the tab.
-    pub fn place_divider(&mut self, path: &[usize], after: usize, x: f32, y: f32) {
+    /// Puts the divider after a part of the split at `path` to a place in the tab, which is `room` points long that way.
+    /// `to` is a share of it.
+    pub fn place_divider(&mut self, path: &[usize], after: usize, to: f32, room: f32) {
         let dividers = self.dividers();
         let Some(divider) = dividers.iter().find(|d| d.path == path && d.after == after) else {
             return;
         };
         let (start, end) = divider.split.along(divider.axis);
-        let to = match divider.axis {
-            Axis::Row => x,
-            Axis::Column => y,
-        };
         let by = (to - start) / (end - start) - divider.at;
         let mut node = &mut self.root;
         for at in path {
@@ -477,7 +475,7 @@ impl SplitLayout {
         }
         let Node::Split { parts, .. } = node else { return };
         let both = parts[after].share + parts[after + 1].share;
-        let least = LEAST.min(both / 2.);
+        let least = (LEAST / ((end - start) * room)).min(both / 2.);
         parts[after].share = (parts[after].share + by).clamp(least, both - least);
         parts[after + 1].share = both - parts[after].share;
     }
@@ -511,6 +509,19 @@ impl Splits {
     pub fn tab_of(&self, pane: &str) -> Option<&str> {
         let (tab, _) = self.0.iter().find(|(_, layout)| layout.root.holds(pane))?;
         Some(tab)
+    }
+
+    /// Puts a whole tab on a side of a pane of the tab `to`. What the person calls the tab, its first pane is called then.
+    pub fn join(&mut self, tab: &TabEntry, to: &str, pane: &str, side: Side) {
+        let key = tab.key();
+        if key == to || !self.of(to).root.holds(pane) {
+            return;
+        }
+        let mut moved = self.0.remove(&key).unwrap_or_else(|| SplitLayout::new(&key));
+        if let Some(name) = tab.name() {
+            moved.names.entry(key).or_insert(name.into());
+        }
+        self.change(to, |layout| layout.take_in(pane, side, moved));
     }
 
     /// Gives a pane the keyboard; another one that fills the tab gives way. The tab it is in, when that is split.

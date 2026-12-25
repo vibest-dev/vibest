@@ -102,13 +102,19 @@ fn panes_change_places_and_move_beside_each_other() {
 }
 
 #[test]
-fn a_dragged_pane_goes_to_the_near_side_of_another_one_and_in_its_middle_changes_places() {
-    let layout = three();
-    assert_eq!(layout.target("a", 0.55, 0.25), Some(("b", Some(Side::Left))));
-    assert_eq!(layout.target("a", 0.75, 0.45), Some(("b", Some(Side::Down))));
-    assert_eq!(layout.target("a", 0.75, 0.75), Some(("c", None)));
-    assert_eq!(layout.target("a", 0.2, 0.5), None);
-    assert_eq!(layout.target("a", 1.2, 0.5), None);
+fn what_is_dropped_on_the_outer_quarter_goes_to_the_nearest_side() {
+    let wide = |x, y| Side::at((x, y), (800., 200.));
+    assert_eq!(wide(199., 100.), Some(Side::Left));
+    assert_eq!(wide(601., 100.), Some(Side::Right));
+    assert_eq!(wide(400., 49.), Some(Side::Up));
+    assert_eq!(wide(400., 151.), Some(Side::Down));
+    assert_eq!(
+        wide(100., 10.),
+        Some(Side::Up),
+        "an eighth of the width is further away than a twentieth of the height"
+    );
+    assert_eq!(wide(200., 50.), None);
+    assert_eq!(wide(400., 100.), None);
     let half = Area {
         x: 0.5,
         width: 0.5,
@@ -124,28 +130,41 @@ fn a_divider_goes_where_it_is_dragged_and_leaves_both_panes_some_room() {
     let paths: Vec<_> = dividers.iter().map(|d| (d.path.clone(), d.after, d.axis)).collect();
     assert_eq!(paths, [(vec![], 0, Axis::Row), (vec![1], 0, Axis::Column)]);
     assert_eq!((dividers[1].split.x, dividers[1].at), (0.5, 0.5));
-    layout.place_divider(&[], 0, 0.7, 0.9);
-    layout.place_divider(&[1], 0, 0.1, 0.2);
+    layout.place_divider(&[], 0, 0.7, 800.);
+    layout.place_divider(&[1], 0, 0.2, 600.);
     assert_eq!(
         places(&layout),
         [("a", [0, 0, 70, 100]), ("b", [70, 0, 30, 20]), ("c", [70, 20, 30, 80])]
     );
-    layout.place_divider(&[1], 0, 0., 0.);
-    assert_eq!(places(&layout)[1], ("b", [70, 0, 30, 10]));
+    layout.place_divider(&[1], 0, 0., 600.);
+    assert_eq!(places(&layout)[1], ("b", [70, 0, 30, 4]), "24 points of 600");
+    layout.split("b", Side::Right, "d");
+    layout.place_divider(&[1, 0], 0, 0.9999, 800.);
+    let d = layout.panes()[2].1.width * 800.;
+    assert!(
+        (d - 24.).abs() < 0.01,
+        "24 points in a part of the tab too, and not {d}"
+    );
+    layout.place_divider(&[1], 0, 1., 40.);
+    assert_eq!(
+        places(&layout)[3],
+        ("c", [70, 50, 30, 50]),
+        "half when there is no room for both"
+    );
 }
 
 #[test]
 fn the_keyboard_moves_the_divider_nearest_the_pane() {
     let mut layout = three();
-    layout.resize("c", Side::Left, 0.1);
-    layout.resize("a", Side::Left, 0.1);
-    layout.resize("c", Side::Up, 0.2);
+    layout.resize("c", Side::Left, 100., 1000.);
+    layout.resize("a", Side::Left, 100., 1000.);
+    layout.resize("c", Side::Up, 200., 1000.);
     let wide = [("a", [0, 0, 30, 100]), ("b", [30, 0, 70, 30]), ("c", [30, 30, 70, 70])];
     assert_eq!(places(&layout), wide);
-    layout.resize("a", Side::Down, 0.1);
+    layout.resize("a", Side::Down, 100., 1000.);
     assert_eq!(places(&layout), wide, "nothing is above or below it");
     layout.toggle_zoom("b");
-    layout.resize("b", Side::Down, 0.1);
+    layout.resize("b", Side::Down, 100., 1000.);
     layout.toggle_zoom("b");
     assert_eq!(places(&layout), wide, "one pane fills the tab");
 }
@@ -288,6 +307,37 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
 
     let row = follow(&mut splits, &mut tabs, named(listed(&["t2", "t3"])));
     assert_eq!(row, [SESSION, &s2, &t3], "the tab goes on as the session");
+}
+
+#[test]
+fn a_tab_joins_another_one_with_all_its_panes_and_its_name() {
+    let [t1, t2, t3] = ["t1", "t2", "t3"].map(|id| terminal_tab_key("e1", id));
+    let (mut splits, mut tabs) = (Splits::default(), ProjectTabs::default());
+    let all = || live(&["t1", "t2", "t3"]);
+    follow(&mut splits, &mut tabs, all());
+    splits.change(&t1, |layout| layout.split(&t1, Side::Down, &t2));
+    follow(&mut splits, &mut tabs, all());
+    tabs.rename("shop", &t1, Some("server".into()));
+    let server = tabs.by_project["shop"].entry(&t1).unwrap().clone();
+
+    splits.join(&server, &t1, &t2, Side::Left);
+    splits.join(&server, SESSION, &t3, Side::Left);
+    assert_eq!(
+        follow(&mut splits, &mut tabs, all()),
+        [SESSION, &t1, &t3],
+        "not beside itself, nor beside nothing"
+    );
+
+    splits.join(&server, SESSION, SESSION, Side::Left);
+    assert_eq!(follow(&mut splits, &mut tabs, all()), [SESSION, &t3]);
+    let layout = splits.of(SESSION);
+    let there = [
+        (t1.as_str(), [0, 0, 50, 50]),
+        (t2.as_str(), [0, 50, 50, 50]),
+        (SESSION, [50, 0, 50, 100]),
+    ];
+    assert_eq!(places(&layout), there);
+    assert_eq!((layout.focused(), layout.name(&t1)), (t2.as_str(), Some("server")));
 }
 
 #[test]

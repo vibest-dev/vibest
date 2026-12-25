@@ -39,8 +39,13 @@
     },
     {
       "t": 2.6,
+      "type": "secondary-click",
+      "key": "pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    },
+    {
+      "t": 3.1,
       "type": "tap",
-      "key": "pane-close-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+      "key": "tab-menu-close-pane"
     }
   ],
   "expect": [
