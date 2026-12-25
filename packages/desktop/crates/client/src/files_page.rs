@@ -121,6 +121,9 @@ impl FilesPage {
         if self.folder.as_mut().is_some_and(Folder::poll) {
             self.preview.refresh(store);
         }
+        if self.folder.as_ref().is_some_and(|folder| folder.changed) && matches!(self.search, Some(Search::Done(_))) {
+            self.search_again(store);
+        }
         self.editors.poll();
         self.preview.poll();
         if let Some(listed) = &mut self.listed

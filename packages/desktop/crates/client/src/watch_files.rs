@@ -25,8 +25,8 @@ fn rest_after(took: Duration) -> Duration {
     }
 }
 
-/// Waits until a folder should be read again. `took` is how long the last read of it was.
-pub async fn due(watch: Option<&Watch>, took: Duration) {
+/// True for a disk change or an unwatched folder, false for a periodic Git refresh alone.
+pub async fn due(watch: Option<&Watch>, took: Duration) -> bool {
     tokio::time::sleep(rest_after(took)).await;
     let changed = async {
         match watch {
@@ -35,8 +35,8 @@ pub async fn due(watch: Option<&Watch>, took: Duration) {
         }
     };
     tokio::select! {
-        () = changed => {}
-        () = tokio::time::sleep(EVERY - SETTLE) => {}
+        () = changed => true,
+        () = tokio::time::sleep(EVERY - SETTLE) => watch.is_none(),
     }
 }
 

@@ -8,14 +8,14 @@ use vibest_state::content_search::{LIMIT, Matches};
 use vibest_state::file_meta::{PROJECT_FILES, TreeRoot};
 
 use crate::exec::{Command, Output};
+use crate::folder::WALK;
 use crate::store::Store;
 use crate::work::{Job, blocking};
 
 const SEARCH: &str = r#"query=$1; shift
 if [ "$1" = . ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exec git --no-optional-locks -c core.fsmonitor=false grep --untracked --exclude-standard --no-color -IinFz -e "$query" -- .
-fi
-exec find "$@" \( -name .git -o -name node_modules -o -name dist -o -name build -o -name target -o -name .turbo -o -name .next -o -name .cache \) -prune -o -type f -exec grep -IHinF --null -e "$query" {} +"#;
+fi"#;
 
 pub enum Search {
     Running(Job<Result<Matches, String>>),
@@ -26,16 +26,19 @@ impl Search {
     pub fn start(store: &Store, root: &TreeRoot, query: &str) -> Self {
         let exec = store.exec().clone();
         let local = root.on.is_none() && store.recorded.is_none();
-        let script = if local {
-            SEARCH.into()
-        } else {
-            format!("(\n{SEARCH}\n) | head -n {}", LIMIT + 1)
-        };
+        let mut script = format!(
+            r#"{SEARCH}
+exec {WALK} -exec grep -IHinF --null -e "$query" {{}} +"#
+        );
+        if !local {
+            script = format!("(\n{script}\n) | head -n {}", LIMIT + 1);
+        }
         let mut argv = vec!["sh", "-c", &script, "search", query];
-        if root.project.is_some() {
-            argv.extend(PROJECT_FILES);
-        } else {
+        let workspace = root.project.is_none();
+        if workspace {
             argv.push(".");
+        } else {
+            argv.extend(PROJECT_FILES);
         }
         let command = Command::new(root.on.as_deref(), root.cwd.as_deref(), &argv);
         let query = query.to_string();
@@ -46,6 +49,9 @@ impl Search {
             } else {
                 exec.run(command).await?
             };
+            if workspace && output.stdout.is_empty() && !output.stderr.is_empty() {
+                return Err(output.stderr.trim().to_string());
+            }
             if !matches!(output.code, Some(0 | 1)) && !output.truncated {
                 return Err("Cannot search this folder".into());
             }

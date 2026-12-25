@@ -119,6 +119,9 @@ pub struct FilePull {
 #[serde(rename_all = "camelCase", default)]
 pub struct PanelFile {
     pub path: String,
+    /// An image opened at a source line, only for this visit.
+    #[serde(skip)]
+    pub as_text: bool,
     /// The hc machine the file is on; None for this one.
     pub on: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
