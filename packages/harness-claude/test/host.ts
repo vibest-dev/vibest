@@ -38,7 +38,7 @@ export const settle = async () => {
   for (let i = 0; i < 200; i++) await Promise.resolve()
 }
 
-type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
+export type Request = { url: string; socketPath: string; headers: Record<string, string>; body: unknown }
 
 export type Answer = { status: number; body?: unknown } | Error
 
@@ -49,11 +49,12 @@ export const SESSION = {
 
 export const WORKER = { ...SESSION, VIBEST_SESSION_ID: "w1" }
 
-export const host = (env: Record<string, string> = SESSION, launch?: number) => {
+export const host = (env: Record<string, string> = SESSION, launch?: number, unknown?: string) => {
   const hooks: Record<string, Function> = {}
   const catches: Record<string, Function> = {}
 
   const on = (event: string, a: HookFilter | Function, b?: Function) => {
+    if (event === unknown) throw new Error(`"${event}" is not an event`)
     hooks[event] = (b ?? a) as Function
 
     return { catch: (handler: Function) => void (catches[event] = handler) }
@@ -65,6 +66,7 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
   const statuses: Array<string | undefined> = []
   const after: Array<{ ms: number; fn: () => void; cancelled: boolean }> = []
   const aborted: Array<string | undefined> = []
+  const askedClients: Array<Json> = []
 
   const state = {
     conversation: "c1",
@@ -72,6 +74,7 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
     answer: (_r: Request): Answer | Promise<Answer> => ({ status: 204 }),
     submit: async (_text: string): Promise<{ text: string; drop?: undefined } | { drop: string }> => ({ text: "x" }),
     box: "",
+    clients: Promise.resolve(undefined) as Promise<Json | undefined>,
     rateLimits: undefined as ReadonlyArray<{ kind: string; percentUsed: number; resetsAt?: string }> | undefined,
   }
 
@@ -118,7 +121,15 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
     },
     ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
     turn: { abort: async (input: { turnId?: string }) => void aborted.push(input.turnId) },
-    process: { run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }) },
+    process: {
+      run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }),
+      spawn: async function* ({ input }: { input: string }) {
+        askedClients.push(JSON.parse(input))
+        const answer = await state.clients
+
+        if (answer !== undefined) yield { stream: "stdout", text: JSON.stringify(answer) }
+      },
+    },
     clock: {
       after: (ms: number, fn: () => void) => {
         const t = { ms, fn, cancelled: false }
@@ -141,6 +152,7 @@ export const host = (env: Record<string, string> = SESSION, launch?: number) => 
     waits,
     statuses,
     aborted,
+    askedClients,
     state,
     paths: () =>
       requests.flatMap((r) => {

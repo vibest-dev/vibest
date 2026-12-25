@@ -14,7 +14,7 @@ use crate::work::Job;
 
 const REFRESH: Duration = Duration::from_secs(10);
 
-/// A folder git is asked about, and its machine as herdr-core knows it.
+/// A folder git is asked about, and its machine as herdr-core knows it. A project without a repository has none.
 type Folder = (String, Option<String>);
 type Answer = Result<WorkContext, String>;
 
@@ -28,7 +28,8 @@ pub struct Checkout {
 }
 
 fn folder(store: &Store) -> Option<Folder> {
-    store.work_place().map(|place| (place.wanted, place.on))
+    let place = store.work_place().filter(|_| store.has_repositories())?;
+    Some((place.wanted, place.on))
 }
 
 fn wanted(store: &Store) -> Option<Folder> {

@@ -14,7 +14,7 @@
     "any(.elements[]; .key == \"ask-att_000000000023FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000024FixtureFixture\")",
     "all(.elements[]; .key != \"ask-att_000000000021FixtureFixture\")",
-    "any(.elements[]; .text == \"Decisions, reviews and blockers your agents are waiting on, in every project.\")",
+    "all(.elements[]; (.text // \"\") | contains(\"Decisions, reviews and blockers\") | not)",
     "any(.elements[]; .text == \"No session asked this, so there is no one to answer. Resolve it when it is done.\")"
   ]
 }

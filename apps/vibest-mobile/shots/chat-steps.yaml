@@ -1,0 +1,57 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000027DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Round 60.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-long
+- tapOn:
+    text: "Worked for .* 4 steps"
+    below: "Round 60: measure.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-steps
+- swipe:
+    start: 50%, 55%
+    end: 50%, 40%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn: "Edited .*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-edit
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 60%
+          duration: 200
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-older
+- tapOn: "To the end|New, to the end"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-end
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000026DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: ".*overloaded.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-failed
+- tapOn: ".* 16s .*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-failed-steps

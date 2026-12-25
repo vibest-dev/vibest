@@ -1,0 +1,21 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-long",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "wheel",
+      "key": "chat-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture",
+      "dy": 900
+    },
+    {
+      "t": 1.2,
+      "type": "tap",
+      "key": "chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "all(.elements[]; (.key == \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\") | not)",
+    "any(.elements[]; (.text // \"\") | contains(\"Answer 60\"))"
+  ]
+}

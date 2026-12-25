@@ -238,8 +238,10 @@ export const transcriptPage = (
   messages: readonly Message[],
   cursor: { before?: string; after?: string },
   replaced = false,
+  waiting: readonly string[] = [],
 ): typeof Transcript.Page.Encoded => ({
   messages,
+  waiting: waiting.map((waits, n) => ({ messageId: n + 1, text: waits })),
   cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
   replaced,
 })
@@ -304,7 +306,7 @@ export const unsupportedPage = (harness: string): typeof Transcript.Page.Encoded
       id: "unsupported",
       role: "assistant",
       metadata: { harness },
-      parts: [Transcript.notice("unsupported", `vibest cannot read ${harness} transcripts yet`)],
+      parts: [Transcript.notice("unsupported", `Vibest cannot read ${harness} transcripts yet`)],
     },
   ],
   cursor: { before: null, after: null },

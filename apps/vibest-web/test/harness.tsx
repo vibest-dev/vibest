@@ -91,6 +91,7 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
         return Stream.fromQueue(queue)
       }),
     ),
+    writing: () => Stream.never,
   })
 
   const client = clientLayer.pipe(

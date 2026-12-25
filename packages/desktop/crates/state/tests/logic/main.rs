@@ -26,7 +26,6 @@ mod project_tabs;
 mod pulls;
 mod start;
 mod status;
-mod switcher;
 mod worktrees;
 mod zoom;
 
@@ -56,14 +55,15 @@ fn normal(value: Value) -> Value {
     }
 }
 
-/// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, and a
-/// machine that is away says so without the words of ssh.
-const ONLY_LAYOUT: [&str; 5] = [
+/// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, a
+/// machine that is away says so without the words of ssh, and no key selects a tab by its number.
+const ONLY_LAYOUT: [&str; 6] = [
     "agentRows",
     "nextMenuHover",
     "closeStartPage",
     "projectAfterLastTab",
     "environmentNote",
+    "projectTabAtIndex",
 ];
 
 /// What the client says in other words than the layout.
@@ -127,7 +127,7 @@ macro_rules! modules {
 
 modules! {
     attention automations branch changes confirm_text file_meta git_refs issues library machine_links panel_data
-    panel_state panel_tabs project_card project_page project_tabs pulls start status switcher worktrees zoom
+    panel_state panel_tabs project_card project_page project_tabs pulls start status worktrees zoom
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn every_fixture_has_a_module() {
                 .unwrap()
                 .replace('-', "_")
         })
-        .filter(|module| !["space_tabs", "space_tree"].contains(&module.as_str()))
+        .filter(|module| !["space_tabs", "space_tree", "switcher"].contains(&module.as_str()))
         .collect();
     files.sort();
     assert_eq!(files, MODULES);

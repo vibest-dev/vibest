@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, FileSystem, type Schema } from "effect"
 
-import { agy as agyWith, agyModels } from "../src/agy.ts"
+import { agy as agyWith, agyModels, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
@@ -331,6 +331,27 @@ describe("HarnessAdapter", () => {
     assert.isUndefined(agy.prompt!({ hookEventName: "SessionStart", conversationId: "c1" }))
   })
 
+  it("agy's screen shows a stopped turn; a running one, an earlier turn's stop, or an answer with the same words, is not one", () => {
+    const rule = "─".repeat(60)
+    const box = [rule, ">", rule, "? for shortcuts"]
+
+    const stop = [
+      "● Ran (sleep 120) (ctrl+o to expand)",
+      "",
+      "  ⎿  Interrupted · What should Antigravity CLI do instead?",
+    ]
+
+    const turn = (prompt: string, ...rest: ReadonlyArray<string>) => [rule, `> ${prompt}`, ...rest]
+    const stopped = (...lines: ReadonlyArray<string>) => agyStopped([...lines, ...box].join("\n"))
+    const first = turn("Watch the server.", ...stop)
+
+    assert.isTrue(stopped(...first))
+    assert.isTrue(stopped(...first, ...turn("Watch it again.", ...stop)))
+    assert.isFalse(stopped(...turn("Watch the server.", "● Running (sleep 120)")))
+    assert.isFalse(stopped(...first, ...turn("Watch it again.", "● Running (sleep 120)")))
+    assert.isFalse(stopped(...turn("What does it show?", '  "Interrupted · What should Antigravity CLI do instead?".')))
+  })
+
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
     assert.deepStrictEqual(grok.prompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
       text: "look here",
@@ -426,11 +447,21 @@ describe("HarnessAdapter", () => {
 
 describe("harness output", () => {
   it("claude startup menus: Down until the accept option is under ❯, then Enter, once", () => {
-    const trustDialog = "Do you trust the files in this folder?\n\n ❯ 1. No, exit\n   2. Yes, I trust this folder\n"
-    const moved = "Do you trust the files in this folder?\n\n   1. No, exit\n ❯ 2. Yes, I trust this folder\n"
-    assert.deepStrictEqual(claudeMenuKey(trustDialog, []), { menu: "trust", key: "down" })
-    assert.deepStrictEqual(claudeMenuKey(moved, []), { menu: "trust", key: "enter" })
-    assert.strictEqual(claudeMenuKey(moved, ["trust"]), undefined)
+    for (const [question, place] of [
+      ["Accessing workspace:\n\n /r\n\n Quick safety check: Is this a project you created or one you trust?", "folder"],
+      ["Trust this folder?\n\n /r\n\n Files here can run code without asking.", "folder"],
+      [
+        "Trust this repository?\n\n /r\n Opened from /worktrees/r\n\n Files here can run code without asking.",
+        "repository",
+      ],
+    ] as const) {
+      const trustDialog = ` ${question}\n\n ❯ No, exit\n   Yes, I trust this ${place}\n`
+      const moved = ` ${question}\n\n   No, exit\n ❯ Yes, I trust this ${place}\n`
+      assert.deepStrictEqual(claudeMenuKey(trustDialog, []), { menu: "trust", key: "down" })
+      assert.deepStrictEqual(claudeMenuKey(moved, []), { menu: "trust", key: "enter" })
+      assert.strictEqual(claudeMenuKey(moved, ["trust"]), undefined)
+    }
+
     assert.strictEqual(claudeMenuKey("❯ ready", []), undefined)
   })
 
@@ -450,7 +481,13 @@ describe("harness output", () => {
               displayName: "Default (recommended)",
               description: "Opus 5.5",
             },
-            { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", description: "complex work" },
+            {
+              value: "opus",
+              resolvedModel: "claude-opus-5-5",
+              displayName: "Opus 5.5",
+              description: "complex work",
+              supportedEffortLevels: ["low", "high"],
+            },
             { value: "sonnet", resolvedModel: "claude-sonnet-5-5", displayName: "Sonnet 5.5", description: "routine" },
           ],
         },
@@ -465,8 +502,22 @@ describe("harness output", () => {
 
     const hook = j({ type: "system", subtype: "hook_started" })
     assert.deepStrictEqual(claudeModels([hook, claudeList, claudeApplied("claude-sonnet-5-5")]), [
-      { model: "opus", name: "Opus 5.5", description: "complex work", default: false },
-      { model: "sonnet", name: "Sonnet 5.5", description: "routine", default: true },
+      {
+        model: "opus",
+        name: "Opus 5.5",
+        description: "complex work",
+        default: false,
+        resolved: "claude-opus-5-5",
+        efforts: ["low", "high"],
+      },
+      {
+        model: "sonnet",
+        name: "Sonnet 5.5",
+        description: "routine",
+        default: true,
+        resolved: "claude-sonnet-5-5",
+        efforts: undefined,
+      },
     ])
     assert.deepStrictEqual(claudeModels([claudeList, claudeApplied("grok-4.6")])?.at(-1), {
       model: "grok-4.6",
