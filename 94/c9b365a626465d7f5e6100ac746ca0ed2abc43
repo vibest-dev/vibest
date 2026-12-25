@@ -1,0 +1,25 @@
+walk.sh
+  s_68c0f489b5e3a4::t_e45145145f105d 2,4,6-14,21-25
+.github/workflows/walk.yml
+  s_68c0f489b5e3a4::t_7c05b2ac52a2bf 12,24-40
+packages/desktop/crates/client/src/start.rs
+  s_68c0f489b5e3a4::t_466dcaef5518a1 143-149
+walk.py
+  s_68c0f489b5e3a4::t_83ea8667b5eff8 122-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "94c9b365a626465d7f5e6100ac746ca0ed2abc43",
+  "prompts": {},
+  "sessions": {
+    "s_68c0f489b5e3a4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "8e91955e-db06-46f5-ad11-e2231409f8a9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
