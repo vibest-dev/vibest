@@ -1,6 +1,8 @@
 import { Harness } from "@vibest/plugin/builtin"
 import { Base64 } from "effect/encoding"
 
+import { opencodeRequest } from "./opencode-request.ts"
+
 const MODEL_LINE = /^([^\s/]+)\/(\S+)$/
 
 const openCodeSession = (id: string) => `ses_${id}`
@@ -51,4 +53,5 @@ export const opencode: Harness.HarnessDefinition = {
   models: { args: () => ["models", "--standalone"], answer: opencodeModels },
   prompt: Harness.hookPrompt,
   executionEnd: Harness.hookExecutionEnd,
+  request: opencodeRequest,
 }

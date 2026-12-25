@@ -45077,6 +45077,10 @@
           },
           "multiple": {
             "type": "boolean"
+          },
+          "ownWords": {
+            "type": "boolean",
+            "description": "false when only the options are an answer; absent, the person's own words are one too"
           }
         },
         "required": [

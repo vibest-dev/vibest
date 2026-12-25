@@ -37,6 +37,19 @@ export type WritingEvent =
     }
   | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } }
 
+export interface AskedForm {
+  readonly id: string
+  readonly sessionID: string
+  readonly title: string
+  readonly fields: ReadonlyArray<Schema.JsonObject>
+}
+
+export type FormEvent =
+  | { readonly type: "form.created"; readonly data: { readonly form: AskedForm } }
+  | { readonly type: "form.replied" | "form.cancelled"; readonly data: { readonly id: string } }
+
+export type FormAnswer = Readonly<Record<string, string | ReadonlyArray<string>>>
+
 export interface Message {
   readonly type: string
   readonly metadata?: { readonly vibest?: Schema.Json }
@@ -81,7 +94,17 @@ export interface Context {
       readonly delivery: "queue" | "steer"
     }) => Promise<object>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
-    readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>
+    readonly get: (input: { readonly sessionID: string }) => Promise<{
+      readonly parentID?: string
+      readonly agent?: string
+    }>
+    readonly form: {
+      readonly reply: (input: {
+        readonly sessionID: string
+        readonly formID: string
+        readonly answer: FormAnswer
+      }) => Promise<void>
+    }
   }
   readonly model: {
     readonly default: (input: { readonly location: { readonly directory: string } }) => Promise<{
@@ -95,7 +118,7 @@ export interface Context {
     readonly subscribe: (options: {
       readonly types: ReadonlyArray<string>
       readonly signal: AbortSignal
-    }) => AsyncIterable<ExecutionEvent | WritingEvent>
+    }) => AsyncIterable<ExecutionEvent | WritingEvent | FormEvent>
   }
 }
 
