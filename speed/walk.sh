@@ -27,6 +27,10 @@ frames) # <app>: why it draws, from Rune's own log: eight that print; the same w
   clean; typing $a; part "typing in a quiet terminal" speed seen "$pid" 30 400
   eight $a; part "eight that print" sleep 10; part "typing beside eight that print" speed seen "$pid" 40 300; tail -n 1 $log
   shut; clean; thinks $a; sleep 8; part "one that works and prints nothing" sleep 8;;
+way) # <app>: which part of its way a key waits on; needs a build that notes it. Then the main thread meanwhile.
+  a=$1; clean; typing $a; echo "== $a, quiet"; seen 100 400; python3 -I $K/way.py
+  eight $a; echo "== $a, beside eight that print"; seen 100 400; python3 -I $K/way.py
+  seen 40 400 > /dev/null & sleep 3; sample "$pid" 8 1 -file $K/sample-way.txt > /dev/null 2>&1; wait $!; python3 -I $K/tree.py $K/sample-way.txt 0.01;;
 mark) # <round>: one agent that works and prints nothing, as while it thinks.
   for a in $(order "$1"); do echo "== $a, round $1"; shut; clean; thinks $a; sleep 5; shot mark-$a; speed pictures "$pid" 5
     use "one that works and prints nothing, in view" 20; done;;

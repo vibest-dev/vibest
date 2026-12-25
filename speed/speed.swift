@@ -334,6 +334,7 @@ case "seen":
     late.sort()
     guard !late.isEmpty else { print("SEEN none of \(pressed.count)"); exit(0) }
     print(String(format: "SEEN %d of %d: middle %.1f ms, 95th %.1f, worst %.1f | %.0f pictures a second, %.0f of them with new rows of a terminal", late.count, pressed.count, middle(late), late[Int(Double(late.count) * 0.95)], late.last!, rate, wide))
+    try? clock.map { String(format: "%.5f", $0) }.joined(separator: "\n").write(toFile: "/tmp/speed/posted.txt", atomically: true, encoding: .utf8)
     let heard = ((try? String(contentsOfFile: "/tmp/speed/heard.txt", encoding: .utf8)) ?? "").split(separator: "\n").compactMap { Double($0) }.filter { $0 >= clock[0] - 0.001 }
     if heard.count == clock.count {
         let way = zip(clock, heard).map { ($1 - $0) * 1000 }.sorted()
