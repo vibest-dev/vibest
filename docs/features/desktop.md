@@ -81,7 +81,8 @@ that leads back to the conversation.
 Overview says who waits for you, what is ready, and what is changed on the branch. Agents lists the helpers under the
 open conversation, those that wait for you first, then the pinned ones. Expand Earlier to see the project's last twenty
 agents that ended. Search by name across all of them, or choose Show more for the next twenty. From here or Go to…,
-opening an agent that ended shows its conversation without restarting it. Sending a message resumes that conversation.
+opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
+read them. Sending a message resumes the same session.
 
 Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
 and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.
