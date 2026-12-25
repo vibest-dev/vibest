@@ -1,0 +1,38 @@
+packages/cli/test/integration/sessions/workflow.test.ts
+  s_41837843bb05e6::t_447c2553be4c30 263
+packages/core/src/session/executions.ts
+  s_41837843bb05e6::t_290f246ccbb3a1 184
+packages/harness-agy/README.md
+  s_41837843bb05e6::t_b930643aa4f9c6 28-29
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_41837843bb05e6::t_8ba4e978a2026e 227-230
+  s_41837843bb05e6::t_f8ab30b74e76ea 225
+  s_41837843bb05e6::t_6eccde16c6d2d8 267,292
+  s_41837843bb05e6::t_4525c9f6ac5d87 264
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9ec9e77b95a7297b399d4e8a8d116ee1b53a38f4",
+  "prompts": {},
+  "sessions": {
+    "s_41837843bb05e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b211361-d797-495b-bcc4-b6f903c54e95",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_290f246ccbb3a1": 2,
+    "t_447c2553be4c30": 2,
+    "t_4525c9f6ac5d87": 2,
+    "t_6eccde16c6d2d8": 2,
+    "t_8ba4e978a2026e": 2,
+    "t_b930643aa4f9c6": 2,
+    "t_dc868fab858fe9": 2,
+    "t_f8ab30b74e76ea": 2
+  }
+}
