@@ -22,6 +22,8 @@ for device in $(jq -r '.devices[] | select(startswith("iphone"))' "$REQUEST"); d
     *) type="iPhone 17" ;;
   esac
   udid=$(xcrun simctl create "$device" "$type" "$runtime")
-  xcrun simctl boot "$udid"
+  # One at a time, shots.sh starts the next: a cloud Mac runs out of processes with three.
+  [ -n "${first:-}" ] || xcrun simctl boot "$udid"
+  first=$udid
 done
 xcrun simctl list devices booted
