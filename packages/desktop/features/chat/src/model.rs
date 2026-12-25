@@ -108,8 +108,11 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .separator()
             .item(menu_note("Also for the sessions you start later"));
     }
-    let state_of = |app: &mut App| &mut app[&MENU].get_or_insert_default().1;
     menu.open_state(state, state_of).build_overlay(&cx.kit(), over);
+}
+
+fn state_of(app: &mut App) -> &mut MenuState {
+    &mut app[&MENU].get_or_insert_default().1
 }
 
 fn item(pane: &str, offer: &Offer) -> MenuItem {
