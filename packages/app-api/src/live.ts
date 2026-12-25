@@ -17,8 +17,6 @@ export const CONNECTING = "Connecting…"
 
 export const EXPIRED = "Session expired: open again from herdr-app or `vibest web`"
 
-export const TOKEN_REFUSED = "The token was refused. Connect again."
-
 export const RETRY_MS = 3000
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -48,6 +46,7 @@ export class LiveStore {
   paused = false
   attempt = new AbortController()
   wake: () => void = nothing
+  delay: number
 
   constructor(
     readonly api: Api,
@@ -55,7 +54,10 @@ export class LiveStore {
     readonly retryMs = RETRY_MS,
     readonly expiredNote = EXPIRED,
     readonly explain: (failure: Failure) => Problem | null = () => null,
-  ) {}
+    readonly slowestMs = retryMs,
+  ) {
+    this.delay = retryMs
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -99,7 +101,21 @@ export class LiveStore {
 
   resume(): void {
     this.paused = false
+    this.delay = this.retryMs
     this.wake()
+  }
+
+  async refresh(): Promise<void> {
+    if (!this.initialized) return
+
+    const { order, state } = this
+    const local = state.localEnvironmentId === null ? [] : [state.localEnvironmentId]
+
+    const peers = state.environments.flatMap(({ environmentId, status }) =>
+      status === "connected" ? [environmentId] : [],
+    )
+
+    await Promise.all([...new Set([...local, ...peers])].map((each) => this.read(order, order.begin(each))))
   }
 
   rest(ms?: number): Promise<void> {
@@ -137,7 +153,11 @@ export class LiveStore {
 
       this.problem = this.pending === null && !this.initialized ? this.explain(failure) : null
       this.set({ ...this.state, note: RECONNECTING })
-      await this.rest(this.retryMs)
+
+      const delay = this.initialized ? this.retryMs : this.delay
+
+      this.delay = Math.min(delay * 2, this.slowestMs)
+      await this.rest(delay)
     }
   }
 
@@ -205,7 +225,7 @@ export class LiveStore {
     if (lists === null) {
       await wait(this.retryMs)
 
-      return this.read(order, read)
+      return this.attempt.signal.aborted ? undefined : this.read(order, read)
     }
 
     const held = order.settle(read)

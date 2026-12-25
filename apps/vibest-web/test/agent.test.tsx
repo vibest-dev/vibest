@@ -202,19 +202,22 @@ describe("Agent view", () => {
     expect(transcriptReads(app)).toEqual(["", "?part=t1"])
   })
 
-  it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {
-    const app = await open([
-      [`${TRANSCRIPT}?after=a1`, transcriptPage([say("m5", "user", text("Also run the tests"))], { after: "a2" })],
+  it("sends from the composer through session.send and shows the message until the transcript has it", async () => {
+    const map = answers([
+      [`${TRANSCRIPT}?after=a1`, transcriptPage([], { after: "a1" }, false, ["Also run the tests"])],
     ])
+
+    const app = await open([], undefined, map)
 
     await screen.findByText("Rebase onto main")
     await userEvent.type(screen.getByLabelText("Message"), "Also run the tests")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
-    await waitFor(() => expect(app.calls.filter((c) => c.route === SEND)).toHaveLength(1))
+    await waitFor(() => expect(transcriptReads(app)).toContain("?after=a1"))
     expect(app.calls.find((c) => c.route === SEND)!.body).toEqual({ text: "Also run the tests", delivery: "queue" })
     expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toContain("Also run the tests")
 
+    map.set(`${TRANSCRIPT}?after=a1`, transcriptPage([say("m5", "user", text("Also run the tests"))], { after: "a2" }))
     app.push(transcriptChanged(2, RUNNER))
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
@@ -242,56 +245,22 @@ describe("Agent view", () => {
     expect(transcriptReads(app).filter((search) => search === "?part=t9")).toHaveLength(2)
   })
 
-  it("drops the echoes of queued sends the harness delivered as one prompt", async () => {
-    await open([
-      [
-        `${TRANSCRIPT}?after=a1`,
-        transcriptPage([say("m5", "user", text("Run the tests\n\nThen push"))], { after: "a2" }),
-      ],
-    ])
-    const app = mounted.at(-1)!
+  it("shows queued messages until the harness took them, also when it took them as one prompt", async () => {
+    const both = ["Run the tests", "Then push"]
+    const map = answers([[`${TRANSCRIPT}?after=a1`, transcriptPage([], { after: "a1" }, false, both)]])
+    const app = await open([], undefined, map)
 
     await screen.findByText("Rebase onto main")
 
-    for (const message of ["Run the tests", "Then push"]) {
-      await userEvent.type(screen.getByLabelText("Message"), message)
-      await userEvent.click(screen.getByRole("button", { name: "Send" }))
-      await waitFor(() => expect(app.calls.filter((c) => c.route === SEND).length).toBeGreaterThan(0))
-    }
-
-    await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
-    app.push(transcriptChanged(2, RUNNER))
-    await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
-  })
-
-  it("matches echoes only as whole messages of a batched prompt, in any order", async () => {
-    await open([
-      [
-        `${TRANSCRIPT}?after=a1`,
-        transcriptPage([say("m5", "user", text("run tests before you push"))], { after: "a2" }),
-      ],
-      [
-        `${TRANSCRIPT}?after=a2`,
-        transcriptPage([say("m6", "user", text("run tests before you push\n\npush"))], { after: "a3" }),
-      ],
-    ])
-    const app = mounted.at(-1)!
-
-    await screen.findByText("Rebase onto main")
-
-    for (const message of ["push", "run tests before you push"]) {
+    for (const message of both) {
       await userEvent.type(screen.getByLabelText("Message"), message)
       await userEvent.click(screen.getByRole("button", { name: "Send" }))
       await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Message").value).toBe(""))
     }
 
     await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(2))
+    map.set(`${TRANSCRIPT}?after=a1`, transcriptPage([say("m5", "user", text(both.join("\n\n")))], { after: "a2" }))
     app.push(transcriptChanged(2, RUNNER))
-    await waitFor(() => expect(transcriptReads(app)).toContain("?after=a1"))
-    await waitFor(() => expect(screen.getAllByText("Sent")).toHaveLength(1))
-    expect(screen.getByText("Sent").closest("[data-slot=chat-turn]")?.textContent).toBe("Sentpush")
-
-    app.push(transcriptChanged(3, RUNNER))
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
   })
 

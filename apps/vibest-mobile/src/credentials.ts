@@ -40,8 +40,8 @@ const saved = async (id: string): Promise<readonly Computer[]> => {
 const leave = async (computer: Computer) => {
   if (!computer.url.startsWith("http") || (await signOut(computer))) return
   Alert.alert(
-    "Removed on this phone only",
-    `${computer.name} did not answer, so it still lists this phone. Remove it there too: run vibest device ls, then vibest device remove with the id of this phone.`,
+    "Removed from this phone only",
+    `${computer.name} was offline, so it still lists this phone. Remove it on ${computer.name} in Settings → Phones, or with vibest device remove.`,
   )
 }
 

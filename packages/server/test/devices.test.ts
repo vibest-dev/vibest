@@ -80,13 +80,14 @@ const servingIs = (host: Host, expected: Record<string, string>) =>
     ),
   )
 
-const vibestd = Effect.fnUntraced(function* (url = HERE) {
+const built = Effect.gen(function* () {
   const scope = yield* Scope.fork(yield* Effect.scope)
   const devices = Context.get(yield* Layer.buildWithScope(Layer.fresh(Devices.layer), scope), Devices.Service)
-  yield* devices.listen(url)
 
   return { devices, stop: Scope.close(scope, Exit.void) }
 })
+
+const vibestd = (url = HERE) => Effect.tap(built, ({ devices }) => devices.listen(url))
 
 const computer = (host: Host) =>
   LayerNode.compile(
@@ -200,6 +201,24 @@ describe("the address in Tailscale", () => {
       yield* TestClock.adjust(Devices.GRACE)
       yield* servingIs(host, { "3000": ELSEWHERE })
       yield* second.stop
+    }).pipe(Effect.scoped, Effect.provide(computer(host)))
+  })
+
+  it.effect("stays when a phone is added while vibestd is still starting", () => {
+    const host: Host = {}
+
+    return Effect.gen(function* () {
+      const { devices } = yield* built
+      const link = yield* Effect.forkChild(devices.add(undefined))
+      yield* Effect.yieldNow
+      yield* devices.listen(HERE)
+      const { url } = yield* Fiber.join(link)
+      yield* until(
+        Effect.sync(() => host.asked ?? 0),
+        (asked) => asked > 1,
+      )
+      yield* signIn(devices, url)
+      assert.deepStrictEqual(host.serving, { "443": HERE })
     }).pipe(Effect.scoped, Effect.provide(computer(host)))
   })
 
