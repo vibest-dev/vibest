@@ -8,6 +8,7 @@
 mod card;
 mod filter;
 mod list;
+mod next;
 mod page;
 
 use rune::{Cx, El, TextEdit, Transition, Tx, col, text};
@@ -90,7 +91,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = &app[&PULLS].page;
     let shown = match (page.project(), page.pull()) {
         (None, _) => note(&no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()), &p),
-        (Some(_), Some(pull)) => page::view(app, pull, &k, &p),
+        (Some(_), Some(pull)) => page::view(app, cx, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, github.repositories.len() > 1, &k, &p),
     };
     col()

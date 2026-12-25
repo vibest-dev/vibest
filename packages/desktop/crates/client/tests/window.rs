@@ -592,6 +592,23 @@ async fn the_changes_of_a_helper_are_those_of_its_folder_until_others_are_shown(
 }
 
 #[tokio::test]
+async fn a_project_without_a_repository_has_no_pages_of_git() {
+    let mut focus = fixture("focus");
+    focus["steps"][2]["lists"]["projects"][0]["repositories"] = json!([]);
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, _) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("h/focus".into()));
+    assert!(store.offers(PanelTab::Changes));
+    assert!(store.has_changes_of(&store.group().unwrap().sessions[0]));
+    let folder = "environment:00000000-0000-4000-8000-000000000001:/work/cards";
+    store.open(Page::Project(folder.into()));
+    assert!(!store.offers(PanelTab::Changes));
+    assert!(!store.offers(PanelTab::Prs));
+    assert!(store.offers(PanelTab::Files));
+    assert!(!store.has_changes_of(&store.group().unwrap().sessions[0]));
+}
+
+#[tokio::test]
 async fn comments_and_seen_files_outlive_a_restart() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (repo, exec) = repository();

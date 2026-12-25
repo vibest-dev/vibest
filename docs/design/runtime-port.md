@@ -119,11 +119,6 @@ online.
 `session`, `project` and `live` from `Launcher.show`; any other key is the caller's own, and a runtime shows only the keys it knows.
 
 Unit tests use fake clients, connections or sockets instead of installed runtimes.
-The `runtimeContract` helper in `@vibest/plugin/testing` checks required members, then each optional one present. It is framework-free and fails with
-`ContractFailure` naming the member and why, so a test file or a CLI check can drive it. `attach` is
-checked as a member only, never run. The suite types into the shell `open` started, so a read proves the program ran
-rather than its own echoed command; it follows `events` from the start, so a program that ends on its own is seen
-without a `close`, and `process` on it reports `running: false`, then `not_found` once the terminal is gone.
 
 ## 4. Choosing a runtime
 
@@ -169,7 +164,9 @@ the runtime owns its connections to its product.
   `vibest.sock`. Core records matched outcomes and replies. Neither an idle terminal nor a process exit proves success.
   An interrupt ([`vibest interrupt`](../../packages/core/src/session/delivery.ts), a steered send, stop, archive) is
   confirmed only when the open execution ends through its end hook (completed, failed or interrupted) within the stop
-  wait; the terminal status is not read. Unconfirmed, the command says so and the execution is unchanged.
+  wait; the terminal status is not read. A harness that reports no stop (agy) says in its definition how its screen
+  shows one (`interrupt.stopped`); core reads the screen during the stop wait and ends the execution interrupted when it
+  does. Unconfirmed, the command says so and the execution is unchanged.
 - Every runtime supplies `events`. Core [subscribes](../../packages/core/src/runtime/registry.ts) rather than polling in
   the background. It retries a failed stream, not a cancelled subscription. Core [reconciles](../../packages/core/src/session/reconcile.ts)
   at startup and each time the runtime comes online. An unknown [agent status](#3-the-interface) does not confirm message pickup.
@@ -181,11 +178,15 @@ the runtime owns its connections to its product.
   execution. Executions open and close only through hooks, an interrupt and the process exit: no status report
   opens, accepts or closes one. A harness that misses its end hook leaves the execution open until its next end hook or the
   process exit, and queued messages wait for it. A definition whose `promptStartsTurn` is set (agy, which sends no
-  `Stop` after an Esc) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
+  `Stop` after an Esc the person pressed) reports a prompt only at the start of a turn: a prompt hook that arrives while a started
   execution is open ends that execution interrupted, with no reply, and opens a new one; an open execution not yet
   started (a message vibest typed) is started instead. A later end hook without an execution id ends only the newest. Reconciliation cannot reconstruct a missing reply. A [late report](../features/sessions.md#s5-reading-sessions) naming that
   execution can settle it, never a newer one. Core [does not guess](../../packages/core/src/session/transition.ts) when
-  a report without an execution id could belong to an earlier unresolved execution of the same process.
+  a report without an execution id could belong to an earlier unresolved execution of the same process; one that never
+  started is none once the harness has reported a later one. A prompt hook that arrives while vibest still types a message
+  is that message's when it has no text or holds the message's; any other is left out. One that arrives after the confirm
+  time takes the message along into the execution it opens when it holds the message's text. The confirm time of a message does
+  not run while the terminal reports `blocked`: the harness shows a dialog, such as the pages of its first start.
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
   place that joins a definition's arguments and a message: always `[binary, ...launchArgs, ...promptArgs, message]`,
   so no option that takes several values can swallow the message. `open` and `run` receive `launch: { harness, argv, prompt?, env }` instead of a wrapped argv: `argv` is that harness argv with the message text last (when `env` has `VIBEST_CLI_PATH`, it is run as `sh -c 'PATH=${VIBEST_CLI_PATH%/*}:$PATH exec "$@"' sh <harness argv>`, so whichever way a runtime starts it, after any login shell, the harness finds the vibest that started it first on `PATH`), `prompt` is the first message, `env` and `launchEnv` are `Harness.harnessEnv`: `env` is the definition's `launchEnv`, then the caller's `--env` over it, then the session's `VIBEST_*` over both. The system prompt is text inside `argv` (or the harness's env), so `argv` can be run as it is. A runtime that types a line calls `launchLine(launch)` (`@vibest/plugin`, re-exported from core), which writes `first-input.md` and returns `env -u OSC7577_TOKEN <identity pairs> <launch.launchEnv pairs> sh -c 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"' <first-input.md> <binary> <args...> <promptArgs...>`: run through sh, that line yields exactly `launch.argv`. `launch.launchEnv` is the definition's own `launchEnv` (also in `env`), so a typed or login-shell launch still sets it after the shell (`OPENCODE_CONFIG_CONTENT` reaches a detached OpenCode, I-473) and it wins over the same variable from the shell or the caller's `--env`; `launchLine` and `typedLine` (with its `launch.sh`) never carry a caller's `--env` or `PATH`: herdr and herdr-core pass both as the terminal's env (the pane env, the `terminal.run` env), and the rc's `PATH` stays. Rex has no env option for a terminal, so its runtime puts the whole `launch.env`, `--env` and `PATH` included, in the arguments of the command it opens (`/usr/bin/env K=V …`, [runtime-rex.md](runtime-rex.md)). The harness never gets the terminal's OSC 7577 resume token: a harness that registers its own resume command (Pi does) would otherwise be run again by herdr-core when its core restarts, without vibest's identity variables, where vibest cannot see it; vibest restarts a session itself, on its next input ([herdr-core.md](../features/herdr-core.md), S68, S88). A runtime that types into a shell calls `typedLine(launch)` instead: it writes that line to `launch.sh` beside `first-input.md` and returns the short line `sh <launch.sh>`, because a tty in canonical mode, before the shell has entered its line editor, keeps only the first 1024 bytes of a line and drops the rest with the newline (a Claude launch with its `--allowedTools` is longer). A runtime that can exec an argv may use `launch.argv` directly; herdr-core runs the `launchLine` argv in the user's login shell through `terminal.run` for a new terminal ([runtime-herdr-core.md](runtime-herdr-core.md#terminals)), so the `PATH` pin runs after the login rc, and types `typedLine` only for `run`. Every start goes through one function
@@ -214,7 +215,7 @@ the runtime owns its connections to its product.
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
-  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook within the stop wait; the terminal status is not read. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
+  a retype). Not clearing first does not keep an unsent draft unsent. A harness definition's `clearKeys` are sent in one case only. The open execution must be the one tracked in memory: `Typed.prompt` when a message or retype is typed, or `openFirst` when the launch's first message is in the argv (agy's `--prompt-interactive` included). The harness echoing that text as a submitted prompt does not change the tracking. The definition must interrupt by keys, and the stop must be observed: the execution completed, failed, or was interrupted through its end hook, or as its screen shows it (agy), within the stop wait; the terminal status is not read. `session.interrupt`, a steered `session.send`, `session.stop`, and `session.archive` call that interrupt. The keys remove the prompt the harness may draw back (grok does when the interrupt lands before it starts working). A draft the person typed while that execution ran can be erased with them. An unobserved stop sends no keys. grok's `clearKeys` are `ctrl+a` then `ctrl+k`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and

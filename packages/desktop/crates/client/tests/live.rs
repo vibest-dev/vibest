@@ -294,24 +294,6 @@ async fn reads_the_issues_of_a_project_added_after_the_lists() {
 }
 
 #[tokio::test]
-async fn reads_what_is_used_of_the_limits_beside_the_lists() {
-    let limit = json!({ "window": "5h", "percent": 42, "status": "available", "resetAt": null });
-    let used = json!({
-        "harness": "claude", "provider": "", "account": { "type": "subscription" }, "limits": [limit], "updatedAt": 1,
-    });
-    let vibestd = one_machine(
-        json!({ format!("GET /api/experimental/usage {LOCAL}"): page(&json!([used])) }),
-        Stream::Events {
-            events: vec![connected("s1")],
-            open: true,
-        },
-    );
-    let (mut snapshots, _) = follow(&vibestd, NEVER);
-    let snapshot = until(&mut snapshots, |s| !s.usage.is_empty()).await;
-    assert_eq!(snapshot.usage[LOCAL][0].limits.len(), 1);
-}
-
-#[tokio::test]
 async fn applies_automation_rows_without_reading_automations_again() {
     let fixture = fixture("attention");
     let vibestd = FakeVibestd::from_state_fixture(&fixture);

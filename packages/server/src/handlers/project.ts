@@ -15,6 +15,7 @@ import { type ProjectId, ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
+import { ProjectMoveRefused } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -22,7 +23,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, atProject, openAt, knownAt, ownProject, inOwnProject } = yield* CallerChecks.Service
+    const { project: scope, folderAt, openAt, knownAt, ownProject, inOwnProject } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
@@ -82,8 +83,12 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         Effect.gen(function* () {
           const caller = yield* Caller
 
+          const here = yield* folderAt(to).pipe(
+            Effect.catchTag("ProjectFolderRefused", (e) => Effect.fail(new ProjectMoveRefused({ message: e.message }))),
+          )
+
           const moved = yield* withProjectPlatform(
-            moveProjectHere(projectStore, yield* atProject(to), from, (id) =>
+            moveProjectHere(projectStore, here, from, (id) =>
               Effect.provideService(inOwnProject("project.move", id), Caller, caller),
             ),
           )

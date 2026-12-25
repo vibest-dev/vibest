@@ -45,7 +45,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(pane) = terminals.open.get(id) else { return };
     let item = |name: &'static str, label: &str| {
         let item = MenuItem::new(label).key(name);
-        let item = match app.keys_of(name).first() {
+        let item = match app.command(name).and_then(|command| command.keys.first()) {
             Some(keys) => item.shortcut(keys.label()),
             None => item,
         };

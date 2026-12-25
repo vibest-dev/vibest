@@ -5,7 +5,8 @@
 //! implementations must give the same answers.
 //!
 //! Not ported, as only herdr-app uses them: the published view strings (`published`, `viewOf`, `placed`, `kindsOf`),
-//! mark choices (`chosenMark`), project favicons, and spaces (space-tabs.ts, space-tree.ts).
+//! mark choices (`chosenMark`), project favicons, the cards of Ctrl+Tab (switcher.ts), and spaces (space-tabs.ts,
+//! space-tree.ts).
 
 pub mod agent_tree;
 pub mod agents;
@@ -20,6 +21,7 @@ mod cron_text;
 pub mod file_links;
 pub mod file_meta;
 pub mod find;
+pub mod finish;
 pub mod focus;
 pub mod git_refs;
 pub mod groups;
@@ -40,9 +42,7 @@ pub mod pulls;
 pub mod right_clicks;
 pub mod split_layout;
 pub mod start;
-pub mod switcher;
 pub mod terminal_tabs;
-pub mod usage;
 pub mod watch;
 pub mod worktrees;
 pub mod zoom;

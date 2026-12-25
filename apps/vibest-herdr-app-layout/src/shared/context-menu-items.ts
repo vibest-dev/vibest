@@ -400,11 +400,12 @@ export interface FileToolbarContextInput {
   readonly mdSource: boolean
   readonly hasEditor: boolean
   readonly softWrap: boolean
+  readonly git: boolean
   readonly isMac: boolean
 }
 
 export const fileToolbarContextItems = (input: FileToolbarContextInput): ContextMenuItem[] => {
-  const { fullPath, relPath, on, isMarkdown, mdSource, hasEditor, softWrap, isMac } = input
+  const { fullPath, relPath, on, isMarkdown, mdSource, hasEditor, softWrap, git, isMac } = input
   const top: ContextMenuItem[] = []
 
   if (isMarkdown) {
@@ -427,13 +428,15 @@ export const fileToolbarContextItems = (input: FileToolbarContextInput): Context
     })
   }
 
-  top.push({
-    kind: "action",
-    id: "file-toolbar-show-changes",
-    label: "Show changes",
-    icon: "git-compare",
-    action: { kind: "show-panel-tab", tab: "changes" },
-  })
+  if (git) {
+    top.push({
+      kind: "action",
+      id: "file-toolbar-show-changes",
+      label: "Show changes",
+      icon: "git-compare",
+      action: { kind: "show-panel-tab", tab: "changes" },
+    })
+  }
 
   const bottom: ContextMenuItem[] = []
 
@@ -465,7 +468,7 @@ export const fileToolbarContextItems = (input: FileToolbarContextInput): Context
     })
   }
 
-  return [...top, { kind: "separator" }, ...bottom]
+  return top.length > 0 ? [...top, { kind: "separator" }, ...bottom] : bottom
 }
 
 export interface TerminalContextInput {

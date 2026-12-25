@@ -21,7 +21,9 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
 
 ## Limits
 
-- `vibest interrupt` sends Esc. Without a stop report, the execution stays open. The next prompt ends it as
+- agy reports no stop. `vibest interrupt`, a steer, `vibest stop` and `vibest archive` send Esc and read the stop from the
+  screen (`⎿ Interrupted ·` below the last prompt), which ends the execution as interrupted. When the screen shows none within 10 seconds, the
+  execution stays open. An Esc the person presses in the terminal also leaves it open; the next prompt ends it as
   interrupted and opens another (`promptStartsTurn`).
 - The launcher passes `--dangerously-skip-permissions`. The hook has a 30-second timeout; a guard that agy skips
   cannot block a tool call.

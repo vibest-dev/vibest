@@ -2324,6 +2324,8 @@ version = "0.0.0"
 dependencies = [
  "rune",
  "rune-kit-core",
+ "serde",
+ "serde_json",
  "vibest-api",
  "vibest-client",
  "vibest-kernel",
@@ -2415,7 +2417,6 @@ dependencies = [
  "rune",
  "rune-kit-core",
  "serde_json",
- "tokio",
  "vibest-api",
  "vibest-client",
  "vibest-kernel",
@@ -2456,8 +2457,6 @@ name = "vibest-kernel"
 version = "0.0.0"
 dependencies = [
  "rune",
- "serde",
- "serde_json",
 ]
 
 [[package]]

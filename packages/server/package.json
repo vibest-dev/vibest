@@ -21,13 +21,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/codemode": "workspace:*",
     "@vibest/docs": "workspace:*",
-    "@vibest/plugin-harnesses": "workspace:*",
-    "@vibest/runtime-herdr": "workspace:*",
     "@vibest/skills": "workspace:*",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",

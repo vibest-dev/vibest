@@ -1,6 +1,6 @@
-//! From apps/vibest-desktop/crates/app/src/settings/files.rs; changed: plain data that is polled; the window says which entries of keys.json it cannot use.
+//! From apps/vibest-desktop/crates/app/src/settings/files.rs; changed: plain data that is polled, and no file of keys.
 //!
-//! The person's folder, `${VIBEST_HOME:-~/.vibest}/desktop`: settings.json, keys.json and themes/<name>.json. A file with
+//! The person's folder, `${VIBEST_HOME:-~/.vibest}/desktop`: settings.json and themes/<name>.json. A file with
 //! a mistake is never written over: its mistake is kept for the window to show, and what was read before stays.
 
 use std::collections::BTreeMap;
@@ -11,7 +11,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 use vibest_kernel::Slot;
-use vibest_kernel::keys::Keys;
 use vibest_ui::theme::{self, BUNDLED, Palette};
 
 use super::{DARK, LIGHT, Settings, ThemeName, first_zoom, next_zoom};
@@ -19,7 +18,6 @@ use crate::watch_files::Watch;
 use crate::work::{Work, blocking};
 
 const SETTINGS: &str = "settings.json";
-const KEYS: &str = "keys.json";
 const THEMES: &str = "themes";
 
 /// Where the app keeps them: `app[&FILES]`. apps/desktop puts them there at the start.
@@ -31,15 +29,12 @@ pub struct Files {
     /// There was no settings.json when the app started.
     is_first: bool,
     settings: Settings,
-    keys: Keys,
     /// The names of the person's own themes.
     themes: Vec<String>,
     light: Palette,
     dark: Palette,
     /// What is wrong, by the name of the file.
     mistakes: BTreeMap<&'static str, String>,
-    /// The entries of keys.json that the window cannot use.
-    wrong_keys: Vec<String>,
     /// Something in the folder is different since it was read.
     changed: Arc<AtomicBool>,
 }
@@ -51,12 +46,10 @@ impl Files {
             is_first: folder.as_ref().is_some_and(|folder| !folder.join(SETTINGS).exists()),
             folder,
             settings: Settings::default(),
-            keys: Keys::new(),
             themes: vec![],
             light: theme::LIGHT.clone(),
             dark: theme::DARK.clone(),
             mistakes: BTreeMap::new(),
-            wrong_keys: vec![],
             changed: Arc::default(),
         };
         files.read();
@@ -104,11 +97,6 @@ impl Files {
         &self.settings
     }
 
-    /// The changes to the usual keys, as keys.json has them.
-    pub fn keys(&self) -> &Keys {
-        &self.keys
-    }
-
     /// The colours of the light mode, and those of the dark one.
     pub fn light(&self) -> &Palette {
         &self.light
@@ -121,18 +109,11 @@ impl Files {
     fn read(&mut self) {
         let folder = self.folder.as_deref();
         let settings = load(folder, SETTINGS, Settings::parse);
-        let keys = load(folder, KEYS, |text| {
-            serde_json::from_str(text).map_err(|error| error.to_string())
-        });
         self.themes = theme_files(folder);
         self.mistake(SETTINGS, settings.as_ref().err().cloned());
-        self.mistake(KEYS, keys.as_ref().err().cloned());
         // The last ones that could be read stay, at the start the usual ones.
         if let Ok(settings) = settings {
             self.settings = settings;
-        }
-        if let Ok(keys) = keys {
-            self.keys = keys;
         }
         self.show();
     }
@@ -181,34 +162,9 @@ impl Files {
         });
     }
 
-    /// Changes the person's keys and their file.
-    pub fn change_keys(&mut self, keys: Keys) {
-        let text = format!("{:#}\n", json!(keys));
-        self.keys = keys;
-        self.save(KEYS, text);
-    }
-
-    /// Takes back every change to the usual keys, also from a file that cannot be read, and answers what to say about it.
-    /// The file is kept under another name; when that fails, nothing changes.
-    pub fn reset_keys(&mut self) -> Result<String, String> {
-        let kept = self.folder.as_deref().map_or(Ok(None), set_keys_aside)?;
-        self.keys = Keys::new();
-        self.wrong_keys = vec![];
-        self.mistake(KEYS, None);
-        Ok(match kept {
-            Some(name) => format!("The usual keys are back. Yours are in {name}."),
-            None => "The usual keys are back".into(),
-        })
-    }
-
-    /// Keeps what the window says is wrong with entries of keys.json.
-    pub fn set_wrong_keys(&mut self, wrong: Vec<String>) {
-        self.wrong_keys = wrong;
-    }
-
     /// Writes a file in one step, unless it has a mistake.
     fn save(&mut self, file: &'static str, text: String) {
-        let is_wrong = self.mistakes.contains_key(file) || (file == KEYS && !self.wrong_keys.is_empty());
+        let is_wrong = self.mistakes.contains_key(file);
         let Some(folder) = self.folder.as_ref().filter(|_| !is_wrong) else {
             return;
         };
@@ -232,11 +188,8 @@ impl Files {
 
     /// What the window says about the files that cannot be used.
     pub fn mistakes(&self) -> Vec<String> {
-        let files = self.mistakes.iter().map(|(file, why)| format!("{file}: {why}"));
-        let wrong_keys = Some(self.wrong_keys.join("; ")).filter(|wrong| !wrong.is_empty());
-        files
-            .chain(wrong_keys.map(|wrong| format!("{KEYS}: {wrong}")))
-            .collect()
+        let files = self.mistakes.iter();
+        files.map(|(file, why)| format!("{file}: {why}")).collect()
     }
 
     /// The names a theme can have: those that come with the app, then the files.
@@ -265,8 +218,7 @@ impl Files {
 /// What stands in the person's files. state.json is in the same folder and changes far more often.
 fn texts(folder: &Path) -> Vec<(PathBuf, Option<String>)> {
     let themes = std::fs::read_dir(folder.join(THEMES)).into_iter().flatten().flatten();
-    let files = [SETTINGS, KEYS].map(|file| folder.join(file)).into_iter();
-    let files = files.chain(themes.map(|theme| theme.path()));
+    let files = std::iter::once(folder.join(SETTINGS)).chain(themes.map(|theme| theme.path()));
     files
         .map(|file| (file.clone(), std::fs::read_to_string(file).ok()))
         .collect()
@@ -298,21 +250,6 @@ fn theme_files(folder: Option<&Path>) -> Vec<String> {
         .collect();
     names.sort();
     names
-}
-
-/// Gives the person's keys a name that no file has yet, and answers it; None when there are none.
-fn set_keys_aside(folder: &Path) -> Result<Option<String>, String> {
-    let mut name = "keys.old.json".to_string();
-    let mut number = 1;
-    while folder.join(&name).exists() {
-        number += 1;
-        name = format!("keys.old-{number}.json");
-    }
-    match std::fs::rename(folder.join(KEYS), folder.join(&name)) {
-        Ok(()) => Ok(Some(name)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error.to_string()),
-    }
 }
 
 /// The colours of a theme over those of the mode it is used in, and the person's single colours over both.
@@ -402,41 +339,15 @@ mod tests {
     async fn a_file_with_a_mistake_is_kept_and_named() {
         let folder = folder("mistake");
         std::fs::write(folder.join(SETTINGS), r#"{ "zoom": 1.2 }"#).unwrap();
-        std::fs::write(folder.join(KEYS), r#"{ "cmd-k": "tab.next" }"#).unwrap();
         let mut now = files(&folder);
-        now.change_keys(Keys::from([("cmd-j".into(), "tab.next".into())]));
         now.zoom_by(1);
-        let again = files(&folder);
-        assert_eq!(again.settings().zoom, 1.3);
-        assert_eq!(again.keys()["cmd-j"], "tab.next");
+        assert_eq!(files(&folder).settings().zoom, 1.3);
 
         std::fs::write(folder.join(SETTINGS), "{ zoom").unwrap();
         now.read();
         now.zoom_by(1);
         assert!(now.mistakes()[0].starts_with("settings.json: "));
         assert_eq!(std::fs::read_to_string(folder.join(SETTINGS)).unwrap(), "{ zoom");
-        std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[tokio::test]
-    async fn the_usual_keys_come_back_and_the_persons_are_kept_aside_each_time() {
-        let folder = folder("reset");
-        let own = r#"{ "cmd-e": "sidebar.toggle", "cmd-b" }"#;
-        std::fs::write(folder.join(KEYS), own).unwrap();
-        let mut files = files(&folder);
-        assert!(!files.mistakes().is_empty());
-        let said = files.reset_keys().unwrap();
-        assert_eq!(said, "The usual keys are back. Yours are in keys.old.json.");
-        assert_eq!(files.mistakes(), [""; 0]);
-        assert!(!folder.join(KEYS).exists());
-        // They try one key and go back again.
-        files.change_keys(Keys::from([("cmd-e".into(), "sidebar.toggle".into())]));
-        let said = files.reset_keys().unwrap();
-        assert_eq!(said, "The usual keys are back. Yours are in keys.old-2.json.");
-        assert!(files.keys().is_empty());
-        let kept = |file: &str| std::fs::read_to_string(folder.join(file)).unwrap();
-        assert_eq!(kept("keys.old.json"), own);
-        assert!(kept("keys.old-2.json").contains("cmd-e"));
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
