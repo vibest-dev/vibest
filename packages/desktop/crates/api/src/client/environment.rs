@@ -3,7 +3,10 @@
 use hyper::Method;
 
 use super::{Client, Error, Target, encode};
-use crate::types::{EnvironmentAddInput, EnvironmentAdded, EnvironmentInfo, EnvironmentPage, HarnessPage, ServerInfo};
+use crate::types::{
+    EnvironmentAddInput, EnvironmentAdded, EnvironmentInfo, EnvironmentPage, HarnessModelPage, HarnessPage, ServerInfo,
+    UsagePage,
+};
 
 impl Client {
     pub async fn server_ping(&self) -> Result<ServerInfo, Error> {
@@ -42,5 +45,14 @@ impl Client {
 
     pub async fn harness_list(&self, target: &Target) -> Result<HarnessPage, Error> {
         self.get("/api/harness".into(), target).await
+    }
+
+    pub async fn harness_models(&self, target: &Target, harness: &str) -> Result<HarnessModelPage, Error> {
+        self.get(format!("/api/harness/{}/model", encode(harness)), target)
+            .await
+    }
+
+    pub async fn usage_list(&self, target: &Target) -> Result<UsagePage, Error> {
+        self.get("/api/experimental/usage".into(), target).await
     }
 }

@@ -18,6 +18,7 @@ pub mod messages;
 pub mod motion;
 pub mod parts;
 pub mod reading;
+pub mod recovery;
 pub mod split;
 pub mod stories;
 pub mod style;

@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod commands;
+mod handoff;
 mod new_menu;
 mod pane_head;
 mod peek;
@@ -24,6 +25,7 @@ use vibest_ui::parts::{empty_state, pill};
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, META};
 use vibest_ui::theme::Palette;
 
+pub use handoff::{STORIES, open as handoff};
 use pane_head::Branches;
 use peek::Looked;
 pub use peek::{close as close_look, look, look_into};
@@ -111,6 +113,7 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, menus)
         .on_poll(poll);
     commands::register(app);
+    handoff::register(app);
 }
 
 /// Hands over what panes show and the way to an item of Attention, before the window opens.

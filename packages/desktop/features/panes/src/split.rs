@@ -10,6 +10,7 @@ use vibest_client::settings::files::FILES;
 use vibest_client::store::{Beside, STORE};
 use vibest_kernel::App;
 use vibest_state::split_layout::{Side, SplitLayout};
+use vibest_ui::parts;
 use vibest_ui::split::{divider, movable, place, takes};
 use vibest_ui::style::{EDGE, GAP, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
@@ -101,7 +102,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let layout = store.splits().of(&tab.key());
     let is_split = layout.is_split();
-    let can_move = is_split && layout.zoomed().is_none();
+    let divided = is_split && layout.zoomed().is_none();
+    let room = if divided { room.fill(p.canvas) } else { room };
     let looked_into = peek::pane(app);
     let fade = app[&FILES].settings().pane_fade as f32;
     let mut parts = vec![];
@@ -126,7 +128,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 tab: tab.key(),
                 pane: Some(pane.into()),
             };
-            match can_move {
+            match divided {
                 true => movable(line, moved, app[&STORE].pane_title(&layout, pane)),
                 false => line,
             }
@@ -143,7 +145,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let contents = is_here.then(|| contents(app, cx, pane, size));
         let contents = el().size(size.0, size.1).children(contents).children(faded);
         let chosen = pane.to_string();
-        let whole = col()
+        let whole = if divided { parts::pane(&p) } else { col() };
+        let whole = whole
             .absolute(x, y)
             .size(wide, tall)
             .hover_group()
@@ -164,7 +167,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             move |app, moved: &Moved, side, tx| put(app, moved, &onto, side, tx),
         ));
     }
-    let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();
+    let dividers = divided.then(|| layout.dividers()).into_iter().flatten();
     parts.extend(dividers.map(|each| {
         divider("pane-edge", each, (width, height), |app, moved, to, along| {
             app[&STORE].arrange_panes(|layout| layout.place_divider(&moved.path, moved.after, to, along));

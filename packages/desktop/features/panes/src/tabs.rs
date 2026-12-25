@@ -22,7 +22,7 @@ use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
 use crate::split::Moved;
-use crate::{MenuOf, PANES, close, opens, switch};
+use crate::{MenuOf, PANES, close, opens, pane_head, switch};
 
 const USUAL_WIDTH: f32 = 152.0;
 const PROGRAM_TILE: f32 = 18.0;
@@ -128,7 +128,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     });
     // In a split tab each pane has its own, in the line over it.
     let alone = store.shown_layout().filter(|layout| !layout.is_split());
-    let switch = alone.and_then(|layout| switch(app, layout.focused(), &k));
+    let switch = alone.and_then(|layout| {
+        if app[&PANES].room.0 < 380.0 {
+            pane_head::small_switch(app, layout.focused(), &k)
+        } else {
+            switch(app, layout.focused(), &k)
+        }
+    });
     let project = group.key.clone();
     let is_own = move |_: &App, moved: &Moved| moved.project == project;
     takes_between(bar, STRIP, count, step, is_own, drop)

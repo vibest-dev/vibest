@@ -6,7 +6,7 @@
 use std::any::Any;
 use std::collections::HashMap;
 
-use rune::{El, PayloadHover, PointerEvent, ScrollPos, ScrollSource, Tx, el};
+use rune::{El, PayloadHover, PayloadHoverPhase, PointerEvent, ScrollPos, ScrollSource, Tx, el};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
@@ -92,6 +92,16 @@ impl Unseen {
     }
 }
 
+/// How many of `parts` have to go, the first ones first, until a row that is `wide` with all of them fits in `room`.
+pub fn too_many(room: f32, mut wide: f32, parts: impl IntoIterator<Item = f32>) -> usize {
+    let goes = |part: &f32| {
+        let is_cut = wide > room;
+        wide -= part;
+        is_cut
+    };
+    parts.into_iter().take_while(goes).count()
+}
+
 /// A button that lists tabs which do not show in the row; None when there are none.
 pub fn lists(button: Button, name: &str, which: &str, count: usize, k: &Kit) -> Option<El> {
     let named = format!("{count} {} {which}", if count == 1 { "tab" } else { "tabs" });
@@ -166,9 +176,10 @@ pub fn takes_between<T: Any + Send + Sync>(
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let row = unseen(app, &hovered);
             let gap = hover.point().map(|at| row.gap_at(at.window_x, tabs, step));
-            match row.gap == gap {
-                true => tx.live_only(),
-                false => app[&ROWS].entry(hovered.clone()).or_default().gap = gap,
+            if row.gap != gap {
+                app[&ROWS].entry(hovered.clone()).or_default().gap = gap;
+            } else if hover.phase() == PayloadHoverPhase::Over {
+                tx.live_only();
             }
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
@@ -180,6 +191,15 @@ pub fn takes_between<T: Any + Send + Sync>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_does_not_fit_goes() {
+        let counts = [15.0, 12.0, 50.0, 27.0];
+        assert_eq!(too_many(500.0, 478.0, counts), 0);
+        assert_eq!(too_many(448.0, 478.0, counts), 3);
+        // Without any of them the row scrolls.
+        assert_eq!(too_many(346.0, 478.0, counts), 4);
+    }
 
     #[test]
     fn as_many_tabs_as_fit_are_whole_and_leave_free_what_they_do_not_need() {

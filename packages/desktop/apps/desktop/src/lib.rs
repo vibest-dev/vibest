@@ -54,10 +54,13 @@ pub fn run() {
             shell::STORIES,
             vibest_feature_project::STORIES,
             finder::STORIES,
+            vibest_feature_project::STORIES,
             hub::STORIES,
             settings::STORIES,
             terminal::stories::STORIES,
             vibest_feature_chat::STORIES,
+            vibest_feature_panes::STORIES,
+            vibest_feature_files::STORIES,
         ]
         .concat()
         .leak(),

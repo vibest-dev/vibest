@@ -97,7 +97,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let page = &app[&PULLS][id].page;
     let shown = match (page.project(), page.pull()) {
         (None, _) => note(&no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()), &p),
-        (Some(_), Some(pull)) => page::view(app, id, pull, &k, &p),
+        (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
     };
     col()

@@ -2,14 +2,12 @@
 //!
 //! The panel of each project, the folders it is about, and the sizes of the window's parts.
 
-use std::ops::RangeInclusive;
-
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -133,9 +131,14 @@ impl Store {
     }
 
     /// Opens a file at these lines.
-    pub fn open_file(&mut self, file: PanelFile, lines: Option<RangeInclusive<usize>>) {
+    pub fn open_file(&mut self, mut file: PanelFile, lines: Option<FileMark>) {
+        file.as_text = lines.is_some() && crate::preview::is_image(&file.path);
+        let as_source = lines.is_some() && crate::preview::is_markdown(&file.path);
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
+        if as_source {
+            self.change_panel(|panel| panel.focused_mut().md_source = true);
+        }
     }
 
     /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
@@ -164,7 +167,7 @@ impl Store {
     }
 
     /// The lines this file was opened at, told once.
-    pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
+    pub fn take_lines(&mut self, file: &PanelFile) -> Option<FileMark> {
         let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
         Some(lines.1)
     }

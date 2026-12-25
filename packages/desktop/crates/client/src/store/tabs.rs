@@ -94,7 +94,7 @@ impl Store {
     /// Shows a session and gives it the keyboard, in its tab, which opens when there is none, or in its pane of another.
     pub fn open_session(&mut self, environment_id: &str, session_id: &str) {
         let found = self.groups.iter().find_map(|group| {
-            let session = group.sessions.iter().find(|s| s.is(environment_id, session_id))?;
+            let session = group.listed().find(|s| s.is(environment_id, session_id))?;
             Some((group, session))
         });
         let Some((group, session)) = found else { return };
@@ -104,9 +104,12 @@ impl Store {
             title: session.session.title.clone(),
             name: None,
             top_level: group.tops.iter().any(|top| top.is(environment_id, session_id)),
-            running: true,
+            running: session.is_live(),
         };
         let (project, key) = (group.key.clone(), entry.key());
+        if !session.is_live() {
+            self.views.show(&key, true);
+        }
         match self.splits.reveal(&key).filter(|tab| *tab != key).map(String::from) {
             Some(tab) => self.select_tab(&project, &tab),
             None => self.activate(project, entry),

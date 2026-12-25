@@ -7465,6 +7465,7 @@ func (v WrongInstanceEncoded) MarshalJSON() ([]byte, error) {
 }
 
 type ConfigDefaults struct {
+	MaxMessagesPerTurn   *int64  `json:"maxMessagesPerTurn,omitzero"`
 	DefaultVibestHarness *string `json:"defaultVibestHarness,omitzero"`
 	DefaultVibestRuntime *string `json:"defaultVibestRuntime,omitzero"`
 	DefaultVibestAgent   *string `json:"defaultVibestAgent,omitzero"`

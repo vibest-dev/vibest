@@ -5,18 +5,23 @@
 
 use std::ops::{Range, RangeInclusive};
 
-use rune::{Cx, El, Image, LineFill, ScrollSpec, SurfaceFit, TextEdit, TextHighlight, Tx, col, el, row, text};
-use rune_kit::code_editor::{CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, toggle_fold};
+use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, Tx, col, text};
+use rune_kit::code_editor::{
+    CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
+};
 use rune_kit::{Kit, Markdown};
+use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::panel_tabs::{PanelFile, file_name};
+use vibest_state::content_search::Matches;
+use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
 use vibest_ui::style::{BODY, INLINE_GAP, markdown_look};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture_page;
 
 use crate::find::{self, Find};
 use crate::{PAGE, PageId, picture};
@@ -41,8 +46,7 @@ pub struct Shown {
     layout: CodeLayoutHandle,
     pub(crate) image: Option<Image>,
     is_unwrapped: bool,
-    /// The lines it was opened at, by their numbers from 1.
-    marked: Option<RangeInclusive<usize>>,
+    marked: Option<FileMark>,
     /// The line to go to as soon as the text is drawn.
     place: Option<usize>,
     pub(crate) find: Find,
@@ -55,9 +59,16 @@ impl Shown {
 
     /// Takes over what the page has read. A text that changed on the disk stays where it is scrolled to.
     pub fn follow(&mut self, page: &FilesPage, image: Option<Image>) {
-        if !self.is_behind(page) {
-            return;
+        let reloaded = self.is_behind(page);
+        if reloaded {
+            self.reload(page, image);
         }
+        if let Some(Ok(found)) = page.search.as_ref().and_then(Search::result) {
+            self.follow_hit(found, reloaded);
+        }
+    }
+
+    fn reload(&mut self, page: &FilesPage, image: Option<Image>) {
         if self.file.as_ref() != page.file() {
             *self = Shown {
                 file: page.file().cloned(),
@@ -81,10 +92,38 @@ impl Shown {
         }
     }
 
+    fn follow_hit(&mut self, found: &Matches, reloaded: bool) {
+        let Some(FileMark::Hit(hit)) = &mut self.marked else {
+            return;
+        };
+        let next = found.line_of(hit);
+        if !reloaded && next == Some(hit.line) {
+            return;
+        }
+        let code = &mut self.code;
+        let start = |line: usize| line_col_to_byte(&code.text, line.saturating_sub(1), 0);
+        if reloaded || (code.anchor == code.focus && code.focus == start(hit.line)) {
+            let byte = next.map_or(code.text.len(), start);
+            code.set_caret(byte);
+        }
+        match next {
+            Some(line) => hit.line = line,
+            None => self.marked = None,
+        }
+    }
+
     /// Marks these lines and goes to them.
-    pub fn mark(&mut self, lines: RangeInclusive<usize>) {
-        self.go_to(lines.start().saturating_sub(1));
-        self.marked = Some(lines);
+    pub fn mark(&mut self, mark: FileMark) {
+        self.go_to(mark.lines().start().saturating_sub(1));
+        self.marked = Some(mark);
+    }
+
+    fn editor_line(&self, visible: RangeInclusive<usize>) -> usize {
+        let code = &self.code;
+        let caret = (code.focus != code.text.len() || code.anchor != code.focus)
+            .then(|| byte_to_line_col(&code.text, code.focus).0)
+            .filter(|line| visible.contains(line));
+        caret.unwrap_or(*visible.start()) + 1
     }
 
     /// Goes to this line, counted from 0.
@@ -106,6 +145,21 @@ pub fn shows_code(app: &App) -> bool {
     crate::focused(app).is_some_and(|id| is_code(app, id))
 }
 
+/// Prefer the selected or matching line while it is in view, otherwise the first visible one.
+pub fn editor_line(app: &App, cx: &Cx<App>, id: PageId) -> Option<usize> {
+    if !is_code(app, id) {
+        return None;
+    }
+    let shown = &app[&PAGE][id].preview;
+    let top = shown.layout.read_anchor()?.line;
+    let height = cx.layout_size(&id.key(ROOM))?[1];
+    let bottom = shown
+        .layout
+        .read_anchor_at(shown.layout.scroll_offset()[1] + height)?
+        .line;
+    Some(shown.editor_line(top..=bottom))
+}
+
 /// Whether the file is shown as code.
 fn is_code(app: &App, id: PageId) -> bool {
     match app[&PAGE][id].page.preview().content() {
@@ -125,6 +179,7 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     }
     let place = SourceAnchor::at_line_col(line, 0, ABOVE);
     if shown.layout.scroll_to_anchor(tx, code_scroll(id), place).is_some() {
+        shown.code.set_caret(line_col_to_byte(&shown.code.text, line, 0));
         shown.place = None;
     }
     true
@@ -198,10 +253,18 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let room = match cx.layout_size(&id.key(ROOM)) {
         None => room,
         Some([_, high]) => {
-            let marked = shown.marked.as_ref().map(|lines| range_of(&shown.code.text, lines));
+            let name = file_name(path);
+            let label = match &shown.marked {
+                Some(FileMark::Hit(hit)) => format!("{name}, line {}", hit.line),
+                _ => name.into(),
+            };
+            let marked = shown
+                .marked
+                .as_ref()
+                .map(|mark| range_of(&shown.code.text, &mark.lines()));
             let code = CodeEditor::new(&shown.code)
                 .key(CODE)
-                .label(file_name(path))
+                .label(label)
                 .language(language(path))
                 .style(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
                 .read_only(true)
@@ -238,24 +301,14 @@ fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {
 }
 
 fn image(id: PageId, shown: &Shown, p: &Palette) -> El {
-    let page = row().key("file-image").w_full().h_full().padding(12.0).center();
-    let Some(image) = &shown.image else { return page };
-    if image.error().is_some() {
-        return page.child(text("Unable to load image preview").font(BODY).color(p.dim));
+    let page = picture_page(shown.image.as_ref(), p).key("file-image");
+    if shown.image.as_ref().is_none_or(|image| image.error().is_some()) {
+        return page;
     }
-    // As large as it is, unless there is less room.
-    let [wide, high] = image.intrinsic_size().unwrap_or_default();
     page.label("Open image")
         .role("button")
         .focusable(true)
         .on_press(move |app: &mut App| picture::open(app, id))
-        .child(
-            el().w_full()
-                .h_full()
-                .max_w(wide)
-                .max_h(high)
-                .pixels_fit(image.pixels(), SurfaceFit::Fit),
-        )
 }
 
 /// The language of a file for the code view, by its name.
@@ -307,6 +360,33 @@ fn folds(text: &str) -> Vec<FoldRange> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refreshed_hit_moves_the_mark_and_editor_line_without_scrolling() {
+        let before = Matches::read("notes\x002\0A deck", "deck", false);
+        let after = Matches::read("notes\x003\0A deck", "deck", false);
+        let mut shown = Shown {
+            marked: Some(FileMark::Hit(before.hits[0].clone())),
+            code: TextEdit::new("Inserted\nTitle\nA deck\n"),
+            ..Shown::default()
+        };
+        shown.follow_hit(&before, true);
+        shown.follow_hit(&after, false);
+        assert_eq!(shown.marked.as_ref().map(FileMark::lines), Some(3..=3));
+        assert_eq!(shown.editor_line(0..=3), 3);
+        assert_eq!(shown.editor_line(0..=1), 1);
+        assert_eq!(shown.place, None);
+
+        shown.code = TextEdit::new("Inserted\nTitle\nA deck\nMore\n");
+        shown.follow_hit(&after, true);
+        assert_eq!(shown.editor_line(0..=4), 3);
+        shown.code.set_caret(9);
+        shown.follow_hit(&after, false);
+        assert_eq!(shown.editor_line(0..=4), 2);
+        shown.follow_hit(&Matches::default(), false);
+        assert_eq!(shown.marked, None);
+        assert_eq!(shown.editor_line(0..=4), 2);
+    }
 
     #[test]
     fn lines_are_marked_whole() {

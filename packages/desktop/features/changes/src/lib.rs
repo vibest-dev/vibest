@@ -14,11 +14,12 @@ mod list;
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, TextEdit, Transition, Tx, col, row, text};
+use rune::{Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::{ChangesPage, News};
 use vibest_client::files_page::no_folder;
+use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
@@ -29,6 +30,7 @@ use vibest_ui::messages::{self, failed};
 use vibest_ui::parts::{icon_button, pill, themed};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::picture;
 
 const HEADER: f32 = 36.0;
 const NOTE_INSET_Y: f32 = 10.0;
@@ -40,6 +42,8 @@ pub(crate) struct Changes {
     page: ChangesPage,
     /// The diff of the open file.
     diff: diff::Shown,
+    /// The open file when it is a picture, and the version of the page's that it was made from.
+    picture: (u64, Option<Image>),
     folded: HashSet<GroupKind>,
     list_width: ListWidth,
     branches: MenuState,
@@ -64,6 +68,13 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> 
     let said = change(&mut page, &app[&STORE]);
     if page.is_unkept() {
         page.keep(&mut app[&STORE]);
+    }
+    if let Some(open) = page.picture().filter(|open| open.version() != app[&CHANGES].picture.0) {
+        let image = match open.content() {
+            Content::Image(bytes) => picture(app, bytes.clone()),
+            _ => None,
+        };
+        app[&CHANGES].picture = (open.version(), image);
     }
     let changes = &mut app[&CHANGES];
     changes.comments.follow(&page);

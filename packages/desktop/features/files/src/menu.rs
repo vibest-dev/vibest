@@ -4,7 +4,8 @@
 //! What can be done with a file: the menu of the open one, and of a row in the tree.
 
 use rune::{Cx, El};
-use rune_kit::{KitCx as _, Menu, MenuItem, MenuState};
+use rune_kit::{KitCx as _, Menu, MenuEntry, MenuItem, MenuState};
+use vibest_client::editors;
 use vibest_client::files_page::{open_in_program, reveal_in_finder};
 use vibest_client::preview::Content;
 use vibest_client::store::STORE;
@@ -48,7 +49,8 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         (Some(MenuOf::Actions), Some(file), folder) => {
             let cwd = folder.and_then(|folder| folder.root().cwd.as_deref());
             let menu = file_actions(app, id, Menu::new(id.key(ACTIONS)));
-            path_actions(menu, file, false, relative_file_path(file, cwd), "Copy path")
+            let menu = copy_paths(menu, file, relative_file_path(file, cwd), "Copy path");
+            path_actions(app, cx, id, menu, file, false)
         }
         (Some(MenuOf::Row(path, x, y)), _, Some(folder)) => {
             let (file, is_folder) = (folder.root().file(path), files.tree.is_folder(path));
@@ -62,7 +64,8 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                         .separator()
                 }
             };
-            path_actions(menu, &file, is_folder, Some(path.as_str()), "Copy full path")
+            let menu = copy_paths(menu, &file, Some(path.as_str()), "Copy full path");
+            path_actions(app, cx, id, menu, &file, is_folder)
         }
         _ => return,
     };
@@ -104,7 +107,7 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     }
 }
 
-fn path_actions(menu: Menu, file: &PanelFile, is_folder: bool, relative: Option<&str>, label: &str) -> Menu {
+fn copy_paths(menu: Menu, file: &PanelFile, relative: Option<&str>, label: &str) -> Menu {
     let copy = |label: &str, text: &str| {
         let text = text.to_string();
         MenuItem::new(label).on_select_tx(move |_: &mut App, tx| tx.copy(text.as_str()))
@@ -113,7 +116,10 @@ fn path_actions(menu: Menu, file: &PanelFile, is_folder: bool, relative: Option<
         Some(relative) if !relative.is_empty() => menu.item(copy("Copy relative path", relative).icon(&icons::FILES)),
         _ => menu,
     };
-    let menu = menu.item(copy(label, &file.path).icon(&icons::FILE_TEXT));
+    menu.item(copy(label, &file.path).icon(&icons::FILE_TEXT))
+}
+
+fn path_actions(app: &App, cx: &Cx<App>, id: PageId, menu: Menu, file: &PanelFile, is_folder: bool) -> Menu {
     if file.on.is_some() || !cfg!(target_os = "macos") {
         return menu;
     }
@@ -125,6 +131,29 @@ fn path_actions(menu: Menu, file: &PanelFile, is_folder: bool, relative: Option<
                 .icon(&icons::EXTERNAL_LINK)
                 .on_select(move |app: &mut App| open_in_program(&app[&STORE], &opened)),
         ),
+    };
+    let page = &app[&PAGE][id].page;
+    let menu = if !is_folder && !page.editors.installed.is_empty() {
+        let line = page
+            .file()
+            .filter(|open| open.same(file))
+            .and_then(|_| crate::preview::editor_line(app, cx, id));
+        let choices = page.editors.installed.iter().cloned().map(|editor| {
+            let path = file.path.clone();
+            let item = MenuItem::new(editor.name).key(format!("files-editor-{}", editor.name));
+            MenuEntry::item(item.on_select(move |app: &mut App| {
+                app[&PAGE][id].page.editors.choose(editor.name);
+                editors::open(&app[&STORE], &editor, &path, line);
+            }))
+        });
+        menu.item(
+            MenuItem::new("Open in…")
+                .key("files-open-in")
+                .icon(&icons::EXTERNAL_LINK)
+                .submenu_entries(choices.collect()),
+        )
+    } else {
+        menu
     };
     menu.item(
         MenuItem::new("Reveal in Finder")

@@ -21,11 +21,18 @@ use vibest_ui::tile::project_tile;
 
 use crate::{agents, change_panel, issues, notes, overview, places};
 
-const CLOSE_SLOT: f32 = 16.0;
+const TAB_LEFT: f32 = 6.0;
+const TAB_GAP: f32 = 3.0;
+/// Leave the label at least 24 points beside even a file badge and a separate close button.
+const WITH_CLOSE: f32 = TAB_LEFT + TAB_HEIGHT + 2.0 * TAB_GAP + 24.0 + HIT_BOX;
 /// A narrower tab has no room for its name.
 const NAMED: f32 = 64.0;
 /// Enough for an icon, a short name and a count or close button.
 const SHORT: f32 = 92.0;
+/// From here on the count and the close button stand beside each other.
+const ROOMY: f32 = 112.0;
+const CLOSE_SLOT: f32 = 16.0;
+const SLOT_RIGHT: f32 = (HIT_BOX - CLOSE_SLOT) / 2.0;
 const STRIP: &str = "panel-tab-strip";
 /// The place of the row, with what its tabs leave free.
 const ROOM: &str = "panel-tab-room";
@@ -434,12 +441,12 @@ fn look(tab: El, is_on: bool, p: &Palette) -> El {
 }
 
 fn tab(name: &str, about: &str, size: PanelTabSize, is_on: bool, p: &Palette) -> El {
-    let tab = row().w(size.width).h(TAB_HEIGHT).gap(3.0).center_y();
-    let tab = if size.compact {
-        tab.center()
-    } else {
-        tab.pl(if size.width < SHORT { 3. } else { 6. })
-            .pr((HIT_BOX - CLOSE_SLOT) / 2.)
+    let tab = row().w(size.width).h(TAB_HEIGHT).gap(TAB_GAP).center_y();
+    let tab = match size.width {
+        _ if size.compact => tab.center(),
+        ..SHORT => tab.pl(3.0).pr(SLOT_RIGHT),
+        ..ROOMY => tab.pl(TAB_LEFT).pr(SLOT_RIGHT),
+        _ => tab.pl(TAB_LEFT),
     };
     look(tab, is_on, p).key(name).label(about).help(about)
 }
@@ -470,22 +477,26 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
                 true => rich(label.title.as_str(), vec![Span::new(0, label.title.len()).italic()]),
                 false => text(label.title.as_str()),
             };
-            let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
-            // One line high: the word wraps out of sight when the name takes the room. The name is as high as the line, so
-            // that it stands the same with and without the word.
-            let words = row()
-                .grow(1.0)
-                .shrink()
-                .min_w(0.0)
-                .h(HIT_BOX)
-                .flex_wrap()
-                .center_y()
-                .gap(INLINE_GAP)
-                .clip_soft(0.0)
-                .child(ink(title.font(BODY.lh(HIT_BOX)).truncate().max_w_full(), bright, p))
-                .children(preview);
-            body.child(words)
-                .child(close_slot(&item, &name, label.count, label.closable, k, p))
+            let title = ink(title.font(BODY.lh(HIT_BOX)).truncate(), bright, p);
+            let line = row().grow(1.0).shrink().min_w(0.0).h(HIT_BOX).center_y();
+            let count = (label.count > 0).then(|| text(label.count.to_string()).font(META).color(p.dim));
+            let close = (label.closable && size.width >= WITH_CLOSE).then(|| close_button(&item, &name, k));
+            let (count, end) = match size.width {
+                ..ROOMY if count.is_some() || close.is_some() => (None, Some(close_slot(count, close))),
+                _ => (count, close),
+            };
+            let words = if let Some(count) = count {
+                line.gap(TAB_GAP).child(title.shrink().min_w(0.0)).child(count)
+            } else {
+                // Preview wraps out of sight when the name takes the room.
+                let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
+                line.flex_wrap()
+                    .gap(INLINE_GAP)
+                    .clip_soft(0.0)
+                    .child(title.max_w_full())
+                    .children(preview)
+            };
+            body.child(words).children(end)
         }
     };
     let (shown, kept, clicked) = (item.clone(), item.clone(), item.clone());
@@ -498,33 +509,29 @@ fn item_tab(app: &App, item: PanelItem, size: PanelTabSize, is_on: bool, k: &Kit
     movable(body, Moved::Tab(item), &label.title)
 }
 
-/// The number of a tab, which gives way to the button that closes it.
-fn close_slot(item: &PanelItem, name: &str, count: usize, closable: bool, k: &Kit, p: &Palette) -> El {
-    let hint = match item {
-        PanelItem::Tab(_) => "Close tab",
-        PanelItem::File(_) => "Close file",
-    };
-    let hovered = if closable { 0.0 } else { 1.0 };
-    let count = (count > 0).then(|| {
-        let count = text(count.to_string()).font(META).color(p.dim);
-        count.group_opacity(1.0, hovered)
-    });
-    let closed = item.clone();
-    let close = closable.then(|| {
-        icon_button(&icons::X, hint, false)
-            .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
-            .build(k)
-            .key(format!("{name}-close"))
-            .focus_group_item(false)
-            .group_opacity(0.0, 1.0)
-            .absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0)
-    });
+/// The number of a short tab, which gives way to the button that closes it, so that the name stays whole.
+fn close_slot(count: Option<El>, close: Option<El>) -> El {
+    let hovered = if close.is_some() { 0.0 } else { 1.0 };
     row()
         .min_w(CLOSE_SLOT)
         .h(HIT_BOX)
         .center_y()
-        .children(count)
-        .children(close)
+        .children(count.map(|count| count.group_opacity(1.0, hovered)))
+        .children(close.map(|close| close.absolute((CLOSE_SLOT - HIT_BOX) / 2.0, 0.0)))
+}
+
+fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {
+    let hint = match item {
+        PanelItem::Tab(_) => "Close tab",
+        PanelItem::File(_) => "Close file",
+    };
+    let closed = item.clone();
+    icon_button(&icons::X, hint, false)
+        .on_press(move |app: &mut App| change_panel(app, |panel| panel.close_item(&closed)))
+        .build(k)
+        .key(format!("{name}-close"))
+        .focus_group_item(false)
+        .group_opacity(0.0, 1.0)
 }
 
 /// Lists the tabs that do not show in the row, to choose one. The conversation is the first tab of full screen.
