@@ -610,11 +610,11 @@ const written: Check = {
         expect(o.executions(id).length === 1, `the steer started another execution: ${shown(o, id)}`)
         o.model.finish()
         await until("the first execution", () => o.ended(id, 1), 60_000)
-        await live.only("")
+        await live.recorded("WRITTEN-one", "WRITTEN-two")
 
         await o.send(id, "oc-grow")
         await live.only("GROWN-up")
-        await live.only("")
+        await live.recorded("WRITTEN-one", "WRITTEN-two", "GROWN-up")
         await live.grew("WRITTEN-one", "WRITTEN-two", "", "GROWN", "GROWN-u", "GROWN-up", "")
 
         await terminal.pressKeys(id, ["ctrl+x", "n"])
@@ -624,7 +624,7 @@ const written: Check = {
         await terminal.pressKeys(id, ["enter"])
         await live.only("WRITTEN-three")
         o.model.finish()
-        await live.only("")
+        await live.recorded("WRITTEN-three")
       })
     } finally {
       await o.close(ids)
