@@ -22,9 +22,9 @@ export function Segment({ options, value, onChange }: SegmentProps) {
               tap()
               onChange(option.id)
             }}
-            style={[styles.item, on ? { backgroundColor: theme.raised } : null]}
+            style={[styles.item, on ? { backgroundColor: theme.dark ? theme.tintFill : theme.raised } : null]}
           >
-            <Text style={[type.subhead, { color: theme.foreground }]}>{option.label}</Text>
+            <Text style={[type.subhead, { color: on ? theme.foreground : theme.mutedForeground }]}>{option.label}</Text>
           </Pressable>
         )
       })}

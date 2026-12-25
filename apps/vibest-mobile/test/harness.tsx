@@ -13,9 +13,10 @@ import { pushed } from "./expo-router.tsx"
 
 const nothing = async () => undefined
 
-export const mount = (own: Partial<Api> = {}) => {
+export const mount = (own: Partial<Api> = {}, only?: string) => {
   const demo = makeDemo()
-  const fleet = new Fleet(demo.links, demo.lastSeen)
+  const links = demo.links.filter(({ computer }) => only === undefined || computer.id === only)
+  const fleet = new Fleet(links, demo.lastSeen)
   const queryClient = newQueryClient()
   const failures: string[] = []
 

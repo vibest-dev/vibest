@@ -22,8 +22,8 @@ import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-const open = (own?: Partial<Api>) => {
-  const app = mount(own)
+const open = (own?: Partial<Api>, only?: string) => {
+  const app = mount(own, only)
 
   mounted.push(app)
 
@@ -202,6 +202,17 @@ describe("phone app", () => {
     await userEvent.setup().type(await screen.findByLabelText("Task"), "Sort the notes")
     expect(await button("Project: notes")).toBeTruthy()
     expect(screen.getByText("MacBook Pro does not answer. It may be asleep or off.")).toBeTruthy()
+    expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
+  })
+
+  it("offers a known project when the only computer is away, and says that it is", async () => {
+    const app = open({}, DEMO_LAPTOP)
+
+    app.show(<NewAgentScreen given={null} />)
+    await userEvent.setup().type(await screen.findByLabelText("Task"), "Sort the notes")
+    expect(await button("Project: notes")).toBeTruthy()
+    await screen.findByText("MacBook Pro does not answer. It may be asleep or off.")
+    expect(screen.queryByText("Connecting")).toBeNull()
     expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
   })
 
