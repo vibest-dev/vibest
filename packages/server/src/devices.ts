@@ -58,6 +58,13 @@ const make = Effect.gen(function* () {
   const signedOut = new Map<string, Deferred.Deferred<void>>()
   let tailnet = yield* store.setting("tailscale_host")
 
+  const gone = (deviceId: string) => {
+    const known = signedOut.get(deviceId) ?? Deferred.makeUnsafe<void>()
+    signedOut.set(deviceId, known)
+
+    return known
+  }
+
   const secret = (bytes: number) => Effect.map(random.randomBytes(bytes), Hex.encode)
   const hash = (text: string) => digest.digestHex(Digest.sha256, textEncoder.encode(text)).pipe(Effect.orDie)
 
@@ -179,22 +186,13 @@ const make = Effect.gen(function* () {
       return { deviceId: device.deviceId, renewed } satisfies Admitted
     }),
 
-    signedOut: (deviceId: Device.ID) =>
-      Effect.suspend(() => {
-        const known = signedOut.get(deviceId) ?? Deferred.makeUnsafe<void>()
-        signedOut.set(deviceId, known)
-
-        return Deferred.await(known)
-      }),
+    signedOut: (deviceId: Device.ID) => Effect.suspend(() => Deferred.await(gone(deviceId))),
 
     list: Effect.andThen(forget, store.list),
 
     remove: Effect.fn("Devices.remove")(function* (deviceId: string) {
       if (!(yield* store.remove(deviceId))) return yield* new DeviceNotFound({ deviceId })
-      const known = signedOut.get(deviceId)
-      signedOut.delete(deviceId)
-
-      if (known !== undefined) yield* Deferred.succeed(known, undefined)
+      yield* Deferred.succeed(gone(deviceId), undefined)
     }),
   }
 })

@@ -123,6 +123,7 @@ describe("signed-in devices", () => {
           yield* Effect.yieldNow
           yield* devices.remove(phone.deviceId)
           yield* Fiber.join(open)
+          yield* devices.signedOut(phone.deviceId)
           assert.isUndefined(yield* devices.admit(phone.token, "tailscale"))
           assert.strictEqual((yield* Effect.flip(devices.remove(phone.deviceId)))._tag, "DeviceNotFound")
         }),
