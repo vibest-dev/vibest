@@ -32,7 +32,7 @@ func connectServer(headers api.CallerHeaders) (*api.Client, api.PingResult, erro
 	return connectServerAt(socketPath(), headers, true)
 }
 
-func runUserServer(command string, action func(*api.Client, api.PingResult, string) error) error {
+func runUserServer(action func(*api.Client, api.PingResult, string) error) error {
 	cwd, err := syscall.Getwd()
 	if err != nil {
 		return errors.New(launchFailed("could not read current directory: " + sock.OSErrorText(err)))
@@ -47,8 +47,8 @@ func runUserServer(command string, action func(*api.Client, api.PingResult, stri
 	return action(client, ping, cwd)
 }
 
-func runUserCommand(command string, action func(*api.Client, api.PingResult, string) error) int {
-	if err := runUserServer(command, action); err != nil {
+func runUserCommand(action func(*api.Client, api.PingResult, string) error) int {
+	if err := runUserServer(action); err != nil {
 		return exitWith(err)
 	}
 	return 0

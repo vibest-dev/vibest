@@ -58,16 +58,6 @@ func methodExpectsContentLength(method string) bool {
 	return strings.EqualFold(method, "POST") || strings.EqualFold(method, "PUT") || strings.EqualFold(method, "PATCH")
 }
 
-func asciiLower(text string) string {
-	out := []byte(text)
-	for i, b := range out {
-		if b >= 'A' && b <= 'Z' {
-			out[i] = b + 'a' - 'A'
-		}
-	}
-	return string(out)
-}
-
 type validatedRequestHead struct {
 	method        string
 	path          string
@@ -319,7 +309,7 @@ func (head *responseHead) addHeader(line string) error {
 	if !found {
 		return httpError("malformed HTTP response header")
 	}
-	name := asciiLower(strings.TrimSpace(rawName))
+	name := sock.LowerASCII(strings.TrimSpace(rawName))
 	if name == "" {
 		return httpError("empty HTTP response header name")
 	}

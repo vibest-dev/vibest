@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	ShutdownDeadline   = 10 * time.Second
-	ShutdownFlush      = 1500 * time.Millisecond
 	ServerStartTimeout = 21500 * time.Millisecond
 	ServerPollInterval = 200 * time.Millisecond
 )

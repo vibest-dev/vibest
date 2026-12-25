@@ -72,14 +72,11 @@ const (
 	ErrTimeout
 	ErrTagged
 	ErrStatus
-	ErrInvalidURL
 	ErrInvalidHeader
-	ErrSerialize
 	ErrDecode
 	ErrSseProtocol
 	ErrSseFailure
 	ErrServerUnavailable
-	ErrIO
 )
 
 type ApiError struct {
@@ -171,12 +168,8 @@ func (e *ApiError) Error() string {
 		return e.Tagged.Error()
 	case ErrStatus:
 		return "HttpError: " + statusLine(e.Status, e.Body)
-	case ErrInvalidURL:
-		return "InvalidUrl: " + e.Detail
 	case ErrInvalidHeader:
 		return "InvalidHeader: " + debugQuote(e.Name) + " = " + debugQuote(e.Value)
-	case ErrSerialize:
-		return "InvalidRequest: Failed to serialize " + e.Context + ": " + e.Source.Error()
 	case ErrDecode:
 		return "InvalidResponse: Failed to decode " + e.Context + ": " + e.Source.Error()
 	case ErrSseProtocol:
@@ -192,8 +185,6 @@ func (e *ApiError) Error() string {
 		return "StreamFailed: " + e.Event + ": " + data
 	case ErrServerUnavailable:
 		return "ServerUnavailable: " + e.Message
-	case ErrIO:
-		return "IoError: " + sock.OSErrorText(e.Source)
 	}
 	return e.Detail
 }

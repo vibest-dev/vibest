@@ -125,10 +125,10 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 	query := sock.NewObject().Set("a", "x y").Set("n", 1).Set("b", true).Set("z", nil).Set("arr", []any{1, "a"})
 	ignore(func() error { return client.GetJSONQuery("/api/q", query, &out) })
 	ignore(func() error { return client.PostJSON("/api/p", sock.NewObject().Set("k", Float(1)), &out) })
-	ignore(func() error { return client.PostEmptyJSON("/api/pe", &out) })
-	ignore(func() error { return client.PutJSON("/api/put", sock.NewObject(), &out) })
-	ignore(func() error { return client.PatchJSON("/api/patch", []any{}, &out) })
-	ignore(func() error { return client.DeleteJSON("/api/del", &out) })
+	_, _ = client.Answer("POST", "/api/pe", nil, nil)
+	_, _ = client.Answer("PUT", "/api/put", nil, sock.NewObject())
+	_, _ = client.Answer("PATCH", "/api/patch", nil, []any{})
+	_, _ = client.Answer("DELETE", "/api/del", nil, nil)
 	ignore(func() error {
 		_, err := client.Answer("POST", "/api/call", [][2]string{{"x", "a&b=c/é"}}, nil)
 		return err
@@ -146,7 +146,7 @@ func TestRequestBytesOnTheWire(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := stream.Next(&out); err != nil {
+		if _, err := stream.NextData(); err != nil {
 			t.Fatal(err)
 		}
 		stream.Close()
@@ -277,25 +277,33 @@ func TestChunkedSSESkipsKeepaliveAndDecodesStoredEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var first StoredEvent
-	if more, err := stream.Next(&first); !more || err != nil {
-		t.Fatalf("first: %v %v", more, err)
+	next := func() StoredEvent {
+		t.Helper()
+		data, err := stream.NextData()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var event StoredEvent
+		if err := Decode(data, &event); err != nil {
+			t.Fatal(err)
+		}
+		return event
 	}
+	first := next()
 	if first.EventId != "evt_1" || first.Type != "project.added" || first.CreatedAt != 100 || first.Durable.AggregateId != "prj_1" || first.Durable.Seq != 1 || sock.JSON(first.Data) != `{"ok":true}` {
 		t.Fatalf("first %+v", first)
 	}
-	var second StoredEvent
-	if more, err := stream.Next(&second); !more || err != nil || second.EventId != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
-		t.Fatalf("second %+v %v %v", second, more, err)
+	second := next()
+	if second.EventId != "evt_2" || second.Type != "session.created" || second.Durable.Seq != 2 {
+		t.Fatalf("second %+v", second)
 	}
-	var third StoredEvent
-	more, err := stream.Next(&third)
+	_, err = stream.NextData()
 	apiErr, ok := err.(*ApiError)
-	if !more || !ok || apiErr.Kind != ErrSseFailure || apiErr.Tagged == nil || apiErr.Error() != "WatchLagged: consumer fell behind" {
-		t.Fatalf("third %v %v", more, err)
+	if !ok || apiErr.Kind != ErrSseFailure || apiErr.Tagged == nil || apiErr.Error() != "WatchLagged: consumer fell behind" {
+		t.Fatalf("third %v", err)
 	}
-	if more, err := stream.Next(&third); more || err != nil {
-		t.Fatalf("end %v %v", more, err)
+	if data, err := stream.NextData(); data != nil || err != nil {
+		t.Fatalf("end %s %v", data, err)
 	}
 	request := (<-done)[0]
 	if request.target != "/api/event" || request.headers["accept"] != "text/event-stream" {
@@ -355,7 +363,7 @@ func TestDecodeErrorsIdentifyTheResponse(t *testing.T) {
 		if err == nil {
 			t.Fatalf("accepted %q", body)
 		}
-		if got := decodeError("JSON response for /api/x", []byte(body), err).Error(); !strings.HasPrefix(got, "InvalidResponse: Failed to decode JSON response for /api/x: ") {
+		if got := decodeError("JSON response for /api/x", err).Error(); !strings.HasPrefix(got, "InvalidResponse: Failed to decode JSON response for /api/x: ") {
 			t.Errorf("%q: %s", body, got)
 		}
 	}
