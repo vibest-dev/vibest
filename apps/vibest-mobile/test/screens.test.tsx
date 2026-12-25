@@ -227,6 +227,7 @@ describe("phone app", () => {
       />,
     )
 
+    await screen.findByText("Approve the web UI spec?")
     await user.click(await button(/^Status: /))
     await user.click(await button("Done"))
     expect(await button("Status: Done")).toBeTruthy()

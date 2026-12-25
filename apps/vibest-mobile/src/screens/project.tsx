@@ -16,7 +16,6 @@ import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
 import { HeaderActions } from "../header-actions"
-import { askKey, lineOf } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusDot } from "../marks.tsx"
 import { useNow } from "../now.ts"
@@ -37,6 +36,7 @@ import {
   StaleBanner,
   Txt,
 } from "../ui.tsx"
+import { useLineText } from "../use-home.ts"
 import { computersOf } from "./projects.tsx"
 
 export const ISSUE_TONE: Readonly<Record<(typeof ISSUE_ORDER)[number], ToneName>> = {
@@ -65,11 +65,9 @@ const whereOf = (state: VibestState, { session }: VibestSession): string | null 
 
 function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }) {
   const state = useLive((each) => each)
-  const { attention } = useProjectGroupData(place)
+  const textOf = useLineText()
   const now = useNow()
   const { group } = place
-  const asks = new Map(attention.filter((ask) => ask.resolvedAt === null).map((ask) => [askKey(ask), ask]))
-  const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
   const rows = treeOf(group)
 
   if (rows.length === 0) {
@@ -87,16 +85,14 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
   return (
     <Section inset={MARK_ROW_INSET}>
       {rows.map(({ session, depth }) => {
-        const key = sessionKey(session.session)
-
         const line = {
           session,
-          text: lineOf(session, asks.get(key), replies.get(key)),
+          text: textOf(session),
           place: whereOf(state, session) ?? group.label,
           helpers: 0,
         }
 
-        return <AgentRow depth={depth} key={key} line={line} now={now} place={several} />
+        return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
       })}
     </Section>
   )
