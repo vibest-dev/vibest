@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Align, Color, Cursor, Cx, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
 use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -131,45 +131,24 @@ pub fn machine_icon(kind: EnvironmentInfoKind) -> &'static Icon {
 const TURN: f32 = 1.2;
 const STEPS_A_SECOND: f32 = 10.0;
 const WAVE: &[(f32, f32)] = &[(0.0, 1.0), (0.25, 0.6), (0.5, 0.2), (0.75, 0.6), (1.0, 1.0)];
-static DOTS: [DotCycleDot; 9] = {
-    const fn dot(row: usize, column: usize) -> DotCycleDot {
-        DotCycleDot {
-            x: 3.0 * column as f32,
-            y: 3.0 * row as f32,
-            size: 2.0,
-            radius: 1.0,
-            still: 0.6,
-            cycle: Some(Cycle {
+
+/// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
+/// Each is an element of its own: macOS itself moves a `.dot_cycle(..)`, with every picture of the display.
+pub fn working_mark(p: &Palette) -> El {
+    let dot = |row: u8, column: u8| {
+        el().absolute(3.0 * f32::from(column), 3.0 * f32::from(row))
+            .size(2.0, 2.0)
+            .radius(1.0)
+            .fill(p.working)
+            .cycle(Cycle {
                 period: TURN,
-                phase: (row + column) as f32 / 5.0,
+                phase: f32::from(row + column) / 5.0,
                 stops: WAVE,
                 still: 0.6,
                 fps: STEPS_A_SECOND,
-            }),
-        }
-    }
-    [
-        dot(0, 0),
-        dot(0, 1),
-        dot(0, 2),
-        dot(1, 0),
-        dot(1, 1),
-        dot(1, 2),
-        dot(2, 0),
-        dot(2, 1),
-        dot(2, 2),
-    ]
-};
-
-/// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
-pub fn working_mark(p: &Palette) -> El {
-    el().size(8.0, 8.0).dot_cycle(DotCycle {
-        view: 8.0,
-        color: p.working,
-        fps: STEPS_A_SECOND,
-        dots: &DOTS,
-        essential: false,
-    })
+            })
+    };
+    el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
 }
 
 /// The colour a status is drawn in.
