@@ -49,6 +49,10 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .on_active(move |app: &mut App, at: usize| app[&DRAFTS].of(&marked).at = at)
             .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| fill(app, &chosen, name, tx))
             .build(&for_list(&cx.kit()), over);
+        // The kit makes a button of the surface, so that a click beside a row does nothing: here it is what holds the rows.
+        if let Some(list) = over.pop() {
+            over.push(list.role("group").label("Commands"));
+        }
     }
 }
 
