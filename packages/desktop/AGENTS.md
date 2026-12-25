@@ -191,5 +191,10 @@ rune inspect --socket /tmp/desktop.sock snap window.png
 - `cargo fmt` here, and `pnpm exec oxfmt` for the other files. A file of Rust has at most 800 lines.
 - `.github/workflows/desktop-rune.yml` checks the rest on Linux: clippy without warnings, tests, licences and the scripts.
   On `desktop/rune` it also builds on a Mac.
+- `bash scripts/rune.sh` comes before the first `cargo`: it makes `vendor/rune`, the one crate of Rune that
+  `vendor/rune.patch` changes, and cargo stops without it. The scripts here and the workflow run it by themselves. Rune is
+  changed only there, only for a fault that a person sees and our code cannot reach, and only until Rune has the repair:
+  Chinese text on light paper was drawn as heavy as white text. After raising Rune's revision, run it: a patch that no
+  longer fits stops it.
 - A new dependency is a line in the root `Cargo.toml` and `cargo metadata` for the lock file. After a merge conflict in
   `Cargo.lock`, take the base's and run `cargo metadata` again.
