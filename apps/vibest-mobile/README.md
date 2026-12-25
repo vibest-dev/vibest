@@ -27,7 +27,7 @@ Run `vibest device add` on the computer and scan the code on the Connect screen,
 For a trial in a simulator no Tailscale is needed: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
 
 ```bash
-link=$(jq -r --arg id "$ENVIRONMENT_ID" '.http | "\(.url)/auth/enter?token=\(.token)&id=\($id)"' "$VIBEST_HOME/vibestd.json")
+link=$(jq -r --arg id "$ENVIRONMENT_ID" '.http | "\(.url)/auth/enter?token=\($id).\(.token)"' "$VIBEST_HOME/vibestd.json")
 ```
 
 - iPhone simulator, which shares the Mac's `127.0.0.1`: `xcrun simctl openurl booted "vibest://connect?link=$(jq -rn --arg link "$link" '$link | @uri')"`, or paste the link.
