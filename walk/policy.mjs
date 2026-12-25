@@ -16,7 +16,10 @@ const sh = async (argv, { cwd = "/tmp", ms = 90000, env } = {}) => {
 const read = (file) => { try { return fs.readFileSync(file, "utf8") } catch { return "" } }
 const tmux = (...a) => sh(["tmux", ...a])
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
-const late = (match, ms) => fs.writeFileSync("/tmp/delay.json", JSON.stringify(match === undefined ? {} : { match, ms }))
+const rules = (list) => fs.writeFileSync("/tmp/delay.json", JSON.stringify(list))
+let always = []
+const late = (match, ms, status) => rules([...(match === undefined ? [] : [{ match, ms, status }]), ...always])
+const turnOf = (n) => requests(began).find((r) => r.trial === n)
 late()
 const hooksOf = (id) => read(OUT + "/hooks.log").split("\n").map((l) => l.split(" ")).filter((l) => l[2] === id).map(([at, event]) => ({ at: Number(at), event }))
 const requests = (since) => read(OUT + "/google.log").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((r) => (r.at ?? 0) >= since)
@@ -44,7 +47,7 @@ const homeOf = (name, settings, more = {}) => {
 let count = 0
 // how: "argument" gives the message with --prompt-interactive, "ready" types it when the program shows its box,
 // "policy" types it one second after the step of the policy.
-const start = async (mode, { how = "argument", wait = 40000, frames = false } = {}) => {
+const start = async (mode, { how = "argument", wait = 60000, frames = false } = {}) => {
   const n = ++count, id = "trial-" + n, dir = "/tmp/w/" + n
   await sh(["git", "clone", "-q", SHOP, dir])
   const text = "Read the project number " + n + "."
@@ -66,7 +69,9 @@ const start = async (mode, { how = "argument", wait = 40000, frames = false } = 
     if (/\? for shortcuts/.test(screen)) box ??= Date.now() - t0
     if (typed === undefined && box !== undefined && (how === "ready" || (how === "policy" && order.some((s) => s.name === "policy") && Date.now() - t0 - order.find((s) => s.name === "policy").at > 1000))) { typed = Date.now() - t0; await type(text) }
     sent ??= order.find((s) => s.name === "sent")?.at
-    if (sent !== undefined && Date.now() - t0 > sent + 6000) break
+    const turn = sent === undefined ? undefined : turnOf(n)
+    if (turn && Date.now() - turn.at > 5000) break
+    if (sent !== undefined && Date.now() - t0 > sent + 30000) break
     if (sent !== undefined && hooksOf(id).some((h) => h.event === "stop")) break
   }
   const hooks = hooksOf(id)
@@ -75,7 +80,7 @@ const start = async (mode, { how = "argument", wait = 40000, frames = false } = 
   order = log ? steps(log, t0) : []
   await tmux("kill-session", "-t", id)
   const first = (name) => order.find((s) => s.name === name)?.at
-  return { n, t0, mode: mode.name, how, verdict: sent === undefined ? "NOT SENT" : hooks.length === 0 ? "MISSING" : hooks[0].event === "prompt" ? "ok" : "PART", trust, box, typed, policy: first("policy"), conversation: first("conversation"), sent, hooks: hooks.map((h) => h.event + "@" + (h.at - t0)).join(" "), later, order: order.map((s) => s.name + "@" + s.at).join(" "), log, screen, seen }
+  return { n, t0, mode: mode.name, how, verdict: sent === undefined ? "NOT SENT" : hooks.length === 0 ? (turnOf(n) ? "MISSING" : "NO TURN") : hooks[0].event === "prompt" ? "ok" : "PART", trust, box, typed, policy: first("policy"), conversation: first("conversation"), sent, hooks: hooks.map((h) => h.event + "@" + (h.at - t0)).join(" "), later, order: order.map((s) => s.name + "@" + s.at).join(" "), log, screen, seen }
 }
 const keep = (label, r) => {
   const dir = OUT + "/policy/" + label.replace(/\W+/g, "-")
@@ -87,43 +92,7 @@ const keep = (label, r) => {
 const brief = ({ log, screen, seen, t0, ...r }) => JSON.stringify(r)
 
 const token = JSON.stringify({ token: { access_token: "scripted", token_type: "Bearer", refresh_token: "scripted", expiry: "2099-01-01T00:00:00Z" }, auth_method: "consumer" })
-const adc = JSON.stringify({ type: "authorized_user", client_id: "scripted", client_secret: "scripted", refresh_token: "scripted", quota_project_id: "scripted-project" })
-const project = { GOOGLE_CLOUD_PROJECT: "scripted-project", GOOGLE_CLOUD_LOCATION: "global" }
-const files = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" }
-const T = ".gemini/antigravity-cli/"
-const modes = [
-  { name: "adc", home: homeOf("adc", {}, { ".config/gcloud/application_default_credentials.json": adc }), env: { AGY_ADC_AUTH: "true", GOOGLE_APPLICATION_CREDENTIALS: "/tmp/homes/adc/.config/gcloud/application_default_credentials.json", ...project } },
-  { name: "token", home: homeOf("token", {}, { [T + "antigravity-oauth-token"]: token }), env: files },
-  { name: "token of all names", home: homeOf("tokens", {}, Object.fromEntries(["antigravity-oauth-token", "antigravity-oauth-token-unified", "jetski-standalone-oauth-token", "jetski-standalone-oauth-token-unified", "oauth_creds.json"].map((f) => [T + f, token]))), env: files },
-]
-
-const fit = []
-for (const mode of modes) {
-  await sh(["strace", "-f", "-qq", "-e", "trace=file", "-o", "/tmp/files.txt", process.env.AGY_REAL, "--output-format", "json", "models"], { cwd: mode.home, ms: 40000, env: { HOME: mode.home, GEMINI_API_KEY: "", GOOGLE_GEMINI_BASE_URL: "", ...mode.env } }).then((r) => say("MODELS", mode.name, r.code, (r.out + r.err).slice(0, 500)))
-  say("FILES", [...new Set([...read("/tmp/files.txt").matchAll(/"([^"]*(?:token|oauth|cred|secret|marker|polic)[^"]*)"[^=]*= (-1 \w+|\d+)/gi)].map((m) => m[1] + " " + m[2]))].slice(0, 40).join("\n        "))
-  const at = Date.now()
-  const r = await start(mode, { frames: true })
-  keep("look " + mode.name, r)
-  say("LOOK", brief(r)); say("SCREEN\n" + r.screen.replace(/\n{2,}/g, "\n").slice(0, 1800))
-  const asked = [...new Set(requests(r.t0).map((q) => q.host + q.path.split("?")[0] + " " + q.type))]
-  say("REQUESTS\n        " + asked.join("\n        "))
-  if (r.sent === undefined || r.policy === undefined || r.verdict !== "ok") { say("NOT FIT", mode.name, Date.now() - at); continue }
-  const table = []
-  for (const path of [...new Set(requests(r.t0).map((q) => q.path?.split("?")[0]).filter((p) => p && !/enerateContent|record|play|\/log$/.test(p))), "googleapis.com"]) {
-    late(path, 6000)
-    const d = await start(mode, { frames: true })
-    late()
-    keep("late " + mode.name + " " + path, d)
-    table.push({ path, policy: d.policy, conversation: d.conversation, sent: d.sent, verdict: d.verdict, d })
-    say("LATE 6 s", path, brief(d))
-  }
-  fit.push({ mode, table })
-}
-
-const pairs = fit.flatMap(({ mode, table }) => table.filter((t) => t.policy > 5000).map((t) => ({ mode, ...t })))
-// The path that shows the order of the bad start comes first: conversation, policy, first message.
-pairs.sort((a, b) => (a.path === "googleapis.com") - (b.path === "googleapis.com") || (b.verdict === "MISSING") - (a.verdict === "MISSING") || (b.conversation < b.policy) - (a.conversation < a.policy) || /Admin/.test(b.path) - /Admin/.test(a.path))
-say("PAIRS", JSON.stringify(pairs.map(({ mode, d, ...p }) => ({ mode: mode.name, ...p }))))
+const mode = { name: "token", home: homeOf("token", {}, { ".gemini/antigravity-cli/antigravity-oauth-token": token }), env: { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" } }
 
 const results = []
 const count20 = async (label, mode, options, times = 20) => {
@@ -131,16 +100,56 @@ const count20 = async (label, mode, options, times = 20) => {
   for (let n = 0; n < times && Date.now() - began < LIMIT; n += 4) rows.push(...await Promise.all([0, 1, 2, 3].map(async (k) => { await sleep(k * 1300); return start(mode, options) })))
   const by = (v) => rows.filter((r) => r.verdict === v).length
   const middle = (name) => rows.map((r) => r[name]).filter((x) => x !== undefined).sort((a, b) => a - b)[Math.floor(rows.length / 2)]
-  results.push(label.padEnd(70) + " tried " + rows.length + "  MISSING " + by("MISSING") + "  part " + by("PART") + "  ok " + by("ok") + "  not sent " + by("NOT SENT") + "  | middle: box " + middle("box") + " policy " + middle("policy") + " conversation " + middle("conversation") + " sent " + middle("sent"))
+  results.push(label.padEnd(70) + " tried " + rows.length + "  MISSING " + by("MISSING") + "  part " + by("PART") + "  ok " + by("ok") + "  no turn " + by("NO TURN") + "  not sent " + by("NOT SENT") + "  | middle: box " + middle("box") + " policy " + middle("policy") + " conversation " + middle("conversation") + " sent " + middle("sent"))
   say("====", results.at(-1))
   for (const r of rows) fs.appendFileSync(OUT + "/policy-rows.jsonl", JSON.stringify({ label, ...JSON.parse(brief(r)) }) + "\n")
-  for (const v of ["MISSING", "PART", "ok", "NOT SENT"]) { const r = rows.find((x) => x.verdict === v); if (r) { keep(label + " " + v, r); say("     e.g.", brief(r)) } }
+  for (const v of ["MISSING", "PART", "ok", "NO TURN", "NOT SENT"]) { const r = rows.find((x) => x.verdict === v); if (r) { keep(label + " " + v, r); say("     e.g.", brief(r)) } }
+  return by("MISSING") + by("PART")
 }
-for (const { mode, path } of pairs.slice(0, 2)) {
-  const at = (what) => mode.name + ", " + path.split("/").at(-1) + " " + what
-  late(); await count20(at("at once, argument"), mode, {})
-  late(); await count20(at("at once, typed when ready"), mode, { how: "ready" }, 8)
-  for (const ms of [3000, 8000, 12000]) for (const how of ["argument", "ready", "policy"]) { late(path, ms); await count20(at(ms + " ms late, " + how), mode, { how, wait: 40000 + ms }) }
+
+// 1. A signed-in start in which the hooks run. The later ways are for the case that the answers above are not good enough.
+let fit
+for (const [name, list] of [["flags", []], ["no flags", [{ match: "listExperiments", ms: 0, status: 503 }]], ["no flags, no controls", [{ match: "listExperiments", ms: 0, status: 503 }, { match: "fetchAdminControls", ms: 0, status: 404 }]]]) {
+  always = list; late()
+  const r = await start(mode, { frames: true })
+  keep("look " + name, r)
+  say("LOOK", name, brief(r)); say("SCREEN\n" + r.screen.replace(/\n{2,}/g, "\n").slice(0, 1500))
+  if (r.hooks) { fit = r; break }
+}
+if (!fit) { say("NOT FIT"); process.exit(0) }
+await count20("at once, argument", mode, {})
+
+// 2. Which request moves the step of the policy, and which one costs the hooks.
+const paths = [...new Set(requests(fit.t0).map((q) => q.path?.split("?")[0]).filter((p) => p && !/enerateContent|\/log$/.test(p)))]
+say("PATHS", paths.join(" "))
+const table = []
+for (const [path, ms, status] of [...[...paths, "googleapis.com"].map((p) => [p, 6000]), ["listExperiments", 0, 503], ["fetchAdminControls", 0, 503], ["loadCodeAssist", 0, 503]]) {
+  late(path, ms, status)
+  const d = await start(mode, { frames: true })
+  late()
+  keep("late " + path + " " + (status ?? ""), d)
+  table.push({ path, ms, status, policy: d.policy, conversation: d.conversation, sent: d.sent, verdict: d.verdict })
+  say("LATE", path, ms, status ?? "", brief(d))
+}
+say("TABLE\n" + table.map((x) => JSON.stringify(x)).join("\n"))
+
+// 3. The request of the policy 3, 8 and 12 s late, twenty starts each: the message as an argument, typed at the box, typed after the policy.
+const mover = table.find((x) => x.policy > 5000 && x.path !== "googleapis.com")?.path ?? "fetchAdminControls"
+const lost = table.find((x) => !x.status && ["MISSING", "PART"].includes(x.verdict) && x.path !== mover)?.path
+let bad = 0
+for (const path of [mover, lost].filter(Boolean)) for (const ms of [3000, 8000, 12000]) for (const how of ["argument", "ready", "policy"]) {
+  late(path, ms); bad += await count20(path.split("/").at(-1) + " " + ms + " ms late, " + how, mode, { how }); late()
+}
+await count20("at once, typed when ready", mode, { how: "ready" })
+
+// 4. No start lost its hooks: look for an order of the answers that does, four starts for each draw.
+for (let draw = 0; bad === 0 && draw < 40 && Date.now() - began < LIMIT - 600000; draw++) {
+  const list = paths.map((match) => ({ match, ms: Math.random() < 0.4 ? 0 : Math.round(Math.random() * 7000) }))
+  rules([...list, ...always])
+  const found = await count20("draw " + draw + " " + list.map((r) => r.match.split(/[:/]/).at(-1) + "=" + r.ms).join(" "), mode, {}, 4)
+  if (found === 0) continue
+  bad = found
+  for (const how of ["argument", "ready", "policy"]) { rules([...list, ...always]); await count20("draw " + draw + " again, " + how, mode, { how }) }
 }
 late()
 console.log("\nRESULTS\n" + results.join("\n"))

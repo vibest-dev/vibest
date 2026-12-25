@@ -61,6 +61,7 @@ for host in cloudcode-pa daily-cloudcode-pa aicode businessaicode aiplatform oau
 for host in cloudcode-pa autopush-cloudcode-pa preprod-daily-cloudcode-pa; do echo "127.0.0.1 $host.sandbox.googleapis.com"; done | sudo tee -a /etc/hosts > /dev/null
 echo "127.0.0.1 accounts.google.com" | sudo tee -a /etc/hosts > /dev/null
 sudo sysctl -q net.ipv4.ip_unprivileged_port_start=443
+python3 "$REPO/walk/flags.py" "$AGY_REAL" /tmp/flags.json
 (cd /tmp && setsid node "$REPO/walk/google.mjs" > /tmp/out/google.out 2>&1 < /dev/null &)
 sleep 1; cat /tmp/out/google.out; curl -sS https://cloudcode-pa.googleapis.com/v1internal:fetchAdminControls -d '{}' -H 'content-type: application/json'; echo
 cd "$REPO"
