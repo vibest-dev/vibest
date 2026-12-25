@@ -51,6 +51,15 @@ order+=(pages)
   printf -- '    - %s\n' "${order[@]}"
 } > "$flows/config.yaml"
 
+# What the programs show in their terminals meanwhile, with the state vibest gives them.
+( cd "${PROJECT:-$HOME/shop}" && while sleep 20; do
+    date -u +"== %T"
+    vibest ls | jq -c '.data[] | [.harness, .state, .needs, .execution.outcome]'
+    vibest ls | jq -r '.data[].sessionId' | while read -r id; do vibest read "$id" | tail -30; done
+  done ) > "$OUT/terminals.txt" 2>&1 &
+watch=$!
+trap 'kill "$watch"' EXIT
+
 failed=0
 maestro --device "$device" test --test-output-dir "$OUT/maestro" "$flows" || failed=1
 find "$OUT/maestro" -name '*.png' | while read -r picture; do
