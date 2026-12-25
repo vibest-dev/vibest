@@ -212,12 +212,11 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| split::zoom(app, &zoomed, tx))
         .build(k)
         .key(format!("pane-zoom-{pane}"));
-    let closes = head.tab.closes(pane).then(|| {
-        let closed = pane.to_string();
-        let button = icon_button(&icons::X, "Close pane", false)
-            .on_press(move |app: &mut App| split::close_pane(app, Some(&closed)));
-        button.build(k).key(format!("pane-close-{pane}"))
-    });
+    let (project, left) = (head.group.key.clone(), pane.to_string());
+    let leaves = icon_button(&icons::X, "Back to its own tab", false)
+        .on_press(move |app: &mut App| app[&STORE].own_tab(&project, &left, None))
+        .build(k)
+        .key(format!("pane-own-{pane}"));
     let area = head.layout.shown().into_iter().find(|(shown, _)| *shown == pane);
     let width = area.map_or(0.0, |(_, area)| area.width * app[&PANES].room.0);
     let is_wide = width >= SWITCH_FROM;
@@ -233,7 +232,7 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
         .children(split_right)
         .child(beside(&icons::SPLIT_DOWN, "Split down", "pane-split-down", Side::Down))
         .child(zoom)
-        .children(closes);
+        .child(leaves);
     if head.layout.focused() == pane {
         return buttons;
     }

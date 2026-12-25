@@ -1,0 +1,39 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+    },
+    {
+      "t": 1.6,
+      "type": "drag",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "dy": 650,
+      "dur": 0.3
+    },
+    {
+      "t": 2.3,
+      "type": "drag",
+      "key": "pane-head-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "to": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
+      "dur": 0.3
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")"
+  ]
+}
