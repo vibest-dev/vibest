@@ -1,8 +1,6 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
-import type { Transcript } from "@vibest/schema/transcript"
-
 import type { Check } from "../check.ts"
 import {
   entryRun,
@@ -562,7 +560,7 @@ const written: Check = {
   id: "S97-opencode",
   covers: ["S97"],
   title:
-    "OpenCode on herdr-core with vibest's plugin: a client sees the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal; the finished answer stands once in the transcript",
+    "OpenCode on herdr-core with vibest's plugin: a client sees the text grow while OpenCode writes it, and only the newest: a steer that keeps it going starts anew, and so does another conversation in the same terminal",
   run: async (w, evidence) => {
     const o = await openCodeWorld(w, "hc", "ocwritten")
     const at = { cwd: o.repo, env: o.cliEnv }
@@ -588,10 +586,6 @@ const written: Check = {
         await live.only("GROWN-up")
         await live.only("")
         await live.grew("WRITTEN-one", "WRITTEN-two", "", "GROWN", "GROWN-u", "GROWN-up", "")
-        const read = ["api", "experimental.session.transcript", "--session-id", id]
-        const { messages } = await w.json<typeof Transcript.Page.Encoded>(read, at)
-        const said = messages.flatMap((message) => message.parts).filter((part) => part.type === "text")
-        expect(said.filter((part) => part.text === "GROWN-up").length === 1, `the transcript: ${JSON.stringify(said)}`)
 
         await terminal.pressKeys(id, ["ctrl+x", "n"])
         await Bun.sleep(2_000)

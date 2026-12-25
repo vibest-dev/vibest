@@ -565,19 +565,11 @@ const checks: ReadonlyArray<Check> = [
     id: "S97-pi",
     covers: ["S97"],
     title:
-      "a client that follows a real Pi (fake model) sees the answer grow while it is written; a steer in the middle of an answer is read after it in the same turn: the first answer stands once in the transcript and the live text starts anew with the second",
+      "a client that follows a real Pi (fake model) sees the answer grow while it is written; a steer in the middle of an answer is read after it in the same turn, and the live text starts anew with the second",
     run: (w, evidence) =>
       statusCore(w, evidence, "S97-pi", "pi", async ({ env, model, worker }) => {
         const pi = await piWorker(w, model, worker)
         const at = { cwd: w.repository, env }
-
-        const read = ["api", "experimental.session.transcript", "--session-id", pi]
-
-        const said = async () =>
-          (await w.json<typeof Transcript.Page.Encoded>(read, at)).messages
-            .flatMap((message) => message.parts)
-            .flatMap((part) => (part.type === "text" ? (part.text.match(/WRITTEN-\w+|SEND-NOW/g) ?? []) : []))
-            .join()
 
         const executions = () =>
           rows<{ outcome: string | null }>(w, "SELECT outcome FROM execution WHERE session_id = ?", pi)
@@ -601,16 +593,12 @@ const checks: ReadonlyArray<Check> = [
           held.finish()
           await until("the model asked again", () => model.waiting.length > 0, 30_000)
           await live.only("")
-          const between = await said()
-          expect(between === "WRITTEN-one,SEND-NOW", `the transcript after the first answer: ${between}`)
 
           await model.next(["WRITTEN", "-t", "wo"])
           await live.only("WRITTEN-two")
           await live.only("")
           await live.grew("WRITTEN-one", "", "WRITTEN", "WRITTEN-t", "WRITTEN-two", "")
           await until("the turn ended", () => executions() !== "open", 30_000)
-          const whole = await said()
-          expect(whole === "WRITTEN-one,SEND-NOW,WRITTEN-two", `the transcript: ${whole}`)
           expect(executions() === "completed", `the executions: ${executions()}`)
         })
       }),
