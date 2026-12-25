@@ -11,7 +11,7 @@ import { TailscalePortTaken } from "@vibest/schema/device"
 import { Devices } from "@vibest/server/devices"
 import { Tailscale } from "@vibest/server/tailscale"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Duration, Effect, Fiber, Layer } from "effect"
+import { Duration, Effect, Fiber, Layer, type Scope } from "effect"
 import { Digest } from "effect/crypto"
 import { TestClock } from "effect/testing"
 
@@ -73,7 +73,10 @@ const signIn = (devices: Devices.Interface, url: string, via: "local" | "tailsca
 
 const run = <A, E>(
   host: Host,
-  test: (devices: Devices.Interface, calls: Spawner.FakeSpawner["calls"]) => Effect.Effect<A, E, DeviceStore.Service>,
+  test: (
+    devices: Devices.Interface,
+    calls: Spawner.FakeSpawner["calls"],
+  ) => Effect.Effect<A, E, DeviceStore.Service | Scope.Scope>,
 ) => {
   const spawner = tailscaleOf(host)
 
