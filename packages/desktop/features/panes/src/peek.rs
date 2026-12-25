@@ -1,8 +1,8 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/peek.rs at 03220b032; changed: the dialog of
-//! Rune's kit that has no look of its own, and the session is state.
+//! Rune's kit that has no look of its own, what is looked into is state, and it can be a terminal without a session.
 //!
-//! A look at a session's terminal without leaving the page: the terminal over the window, the ways to keep it, the pin
-//! and the end of the session.
+//! A look at a terminal without leaving the page: the terminal over the window, the way to its tab and the pin, and for a
+//! session the ways to keep it and its end.
 
 use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, spacer, text};
 use rune_kit::headless::Dialog;
@@ -12,7 +12,7 @@ use vibest_kernel::App;
 use vibest_state::model::{AgentStatus, Session, shown_status, status_label_of};
 use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
-use vibest_ui::apps::{self, Badge, row_of};
+use vibest_ui::apps::{self, Badge, Row, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
 use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, EDGE, INLINE_GAP, RADIUS, SECTION};
 use vibest_ui::theme::Palette;
@@ -25,9 +25,30 @@ use crate::{PANES, tabs, terminal};
 const SHARE: f32 = 0.8;
 const HARNESS_TILE: f32 = 18.0;
 
-/// Looks into a session, in place of one that is looked into already.
+/// What is looked into.
+pub enum Looked {
+    /// A session, as it was when that began.
+    Session(Box<Session>),
+    /// The pane of a terminal without one.
+    Terminal(String),
+}
+
+/// Looks into a session, in place of what is looked into already.
 pub fn look(app: &mut App, session: &Session) {
-    app[&PANES].peek = Some(session.clone());
+    begin(app, Looked::Session(session.clone().into()));
+}
+
+/// Looks into the terminal of a pane, in place of what is looked into already.
+pub fn look_into(app: &mut App, pane: &str) {
+    let looked = match app[&STORE].session_at(pane) {
+        Some(session) => Looked::Session(session.clone().into()),
+        None => Looked::Terminal(pane.into()),
+    };
+    begin(app, looked);
+}
+
+fn begin(app: &mut App, looked: Looked) {
+    app[&PANES].peek = Some(looked);
     app[&PANES].typed_into = None;
     app[&STORE].set_in_panel(false);
 }
@@ -42,27 +63,58 @@ pub fn pane_of(session: &Session) -> String {
     session_tab_key(session.environment_id(), session.id())
 }
 
-/// The pane of the session that is looked into.
+/// The pane that is looked into.
 pub fn pane(app: &App) -> Option<String> {
-    app[&PANES].peek.as_ref().map(pane_of)
+    app[&PANES].peek.as_ref().map(|looked| match looked {
+        Looked::Session(session) => pane_of(session),
+        Looked::Terminal(pane) => pane.clone(),
+    })
+}
+
+/// Goes back to the page from a terminal that is gone.
+pub fn poll(app: &mut App) -> bool {
+    let is_gone = match &app[&PANES].peek {
+        Some(Looked::Terminal(pane)) => app[&STORE].terminal_at(pane).is_none(),
+        _ => false,
+    };
+    if is_gone {
+        close(app);
+    }
+    is_gone
 }
 
 pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let Some(opened) = &app[&PANES].peek else { return };
+    let (Some(looked), Some(pane)) = (&app[&PANES].peek, pane(app)) else {
+        return;
+    };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let mut sessions = app[&STORE].snapshot().state.sessions.iter();
-    let listed = sessions.find(|each| each.is(opened.environment_id(), opened.id()));
-    let session = listed.unwrap_or(opened);
+    let store = &app[&STORE];
+    let (title, bar) = match looked {
+        Looked::Session(opened) => {
+            let mut sessions = store.snapshot().state.sessions.iter();
+            let listed = sessions.find(|each| each.is(opened.environment_id(), opened.id()));
+            let session = listed.unwrap_or(opened);
+            let bar = of_session(store, session, listed.map(shown_status), &k);
+            (session.session.title.clone(), bar)
+        }
+        Looked::Terminal(pane) => {
+            let Some((project, title)) = store.terminal_at(pane) else {
+                return;
+            };
+            let bar = of_terminal(store, project, pane, &title, &k);
+            (title, bar)
+        }
+    };
     let window = cx.window_size();
     let (width, height) = (window.0 * SHARE, window.1 * SHARE);
     let inside = (width - 4.0 * EDGE, height - BAR_HEIGHT - 4.0 * EDGE);
-    let terminal = terminal(app, cx, &pane_of(session), inside);
+    let terminal = terminal(app, cx, &pane, inside);
     let terminal = el().size(inside.0, inside.1).children(terminal);
     let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(terminal);
     let sheet = col()
         .size(width, height)
-        .child(bar(&app[&STORE], session, listed.map(shown_status), &k))
+        .child(bar)
         .child(col().padding(EDGE).child(page))
         .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
             close(app);
@@ -80,7 +132,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .modal(true)
         // It covers its own layer alone: the click that closes it also reaches the control it hits.
         .modal_scope("peek-layer")
-        .label(session.session.title.as_str())
+        .label(title)
         .scrim(el().fill(k.c.scrim).transition(motion::fade()))
         .layer_box(col().center())
         .on_close(close)
@@ -88,18 +140,11 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .build(over);
 }
 
-/// The bar over the terminal. `status` is None once the session is not listed any more: then only the way back is left.
-fn bar(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
+/// The bar over the terminal of a session. `status` is None once it is not listed any more: then only the way back is
+/// left.
+fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -> El {
     let pane = pane_of(session);
     let runs = status.is_some();
-    let labelled = status.filter(|status| status_label_of(*status).is_some());
-    let badge = labelled.map(|status| Badge {
-        state: tone(status, &p),
-        ring: p.popover,
-        waits: false,
-    });
-    let title = text(session.session.title.as_str()).font(SECTION).color(p.foreground);
     let back = store.snapshot().state.starter(session).map(|starter| {
         let is_shown = store.session().is_some_and(|shown| shown.key() == starter.key());
         let to = starter.clone();
@@ -129,16 +174,7 @@ fn bar(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -
             keep("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
         ]
     });
-    let pin = store.pinned(&pane).filter(|_| runs).map(|is_pinned| {
-        let pane = pane.clone();
-        let (glyph, label) = match is_pinned {
-            true => (&icons::PIN_OFF, "Unpin"),
-            false => (&icons::PIN, "Pin"),
-        };
-        let button = icon_button(glyph, label, is_pinned);
-        let button = button.on_press(move |app: &mut App| app[&STORE].pin(&pane, !is_pinned));
-        button.build(k).key("peek-pin")
-    });
+    let pin = pin(store, &pane, k).filter(|_| runs);
     let stop = runs.then(|| {
         let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
         let button = icon_button(&icons::SQUARE, "Stop session", false);
@@ -153,6 +189,58 @@ fn bar(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -
         });
         button.build(k).key("peek-open")
     });
+    let buttons = keeps.into_iter().flatten().chain(pin).chain(stop).chain(open);
+    bar(
+        row_of(&session.session.harness),
+        &session.session.title,
+        status,
+        back,
+        buttons,
+        k,
+    )
+}
+
+/// The bar over a terminal without a session, which has a tab or a pane.
+fn of_terminal(store: &Store, project: &str, pane: &str, title: &str, k: &Kit) -> El {
+    let (to, key) = (project.to_string(), pane.to_string());
+    let open = pill(open_label(true), false).on_press(move |app: &mut App| {
+        close(app);
+        app[&STORE].open_terminal(&to, &key);
+    });
+    let buttons = pin(store, pane, k).into_iter().chain([open.build(k).key("peek-open")]);
+    let runs = tabs::terminal_app(store, pane);
+    bar(runs, title, store.status_of(pane), None, buttons, k)
+}
+
+fn pin(store: &Store, pane: &str, k: &Kit) -> Option<El> {
+    let is_pinned = store.pinned(pane)?;
+    let pane = pane.to_string();
+    let (glyph, label) = match is_pinned {
+        true => (&icons::PIN_OFF, "Unpin"),
+        false => (&icons::PIN, "Pin"),
+    };
+    let button = icon_button(glyph, label, is_pinned);
+    let button = button.on_press(move |app: &mut App| app[&STORE].pin(&pane, !is_pinned));
+    Some(button.build(k).key("peek-pin"))
+}
+
+/// What runs, its title and status, and the buttons, with the one that closes the look at the end.
+fn bar(
+    runs: &'static Row,
+    title: &str,
+    status: Option<AgentStatus>,
+    back: Option<El>,
+    buttons: impl Iterator<Item = El>,
+    k: &Kit,
+) -> El {
+    let p = k.ext::<Palette>();
+    let labelled = status.filter(|status| status_label_of(*status).is_some());
+    let badge = labelled.map(|status| Badge {
+        state: tone(status, &p),
+        ring: p.popover,
+        waits: false,
+    });
+    let title = text(title).font(SECTION).color(p.foreground);
     // As high as a pane's bar, which would move the window.
     row()
         .w_full()
@@ -161,15 +249,12 @@ fn bar(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -
         .px(EDGE)
         .gap(INLINE_GAP)
         .center_y()
-        .child(apps::tile(row_of(&session.session.harness), HARNESS_TILE, badge, k))
+        .child(apps::tile(runs, HARNESS_TILE, badge, k))
         .child(title.truncate().shrink().min_w(0.0))
         .children(status.and_then(|status| status_word(status, &p)))
         .children(back)
         .child(spacer())
-        .children(keeps.into_iter().flatten())
-        .children(pin)
-        .children(stop)
-        .children(open)
+        .children(buttons)
         .child(
             icon_button(&icons::X, "Close", false)
                 .on_press(close)

@@ -89,6 +89,14 @@ fn a_projects_terminals_are_the_live_ones_and_name_the_session_started_in_them()
         ]
     );
     assert!(terminals.in_projects(&[], &mut Numbers::default()).is_empty());
+    let without_session: Vec<_> = terminals.without_session(&shop()).collect();
+    assert_eq!(
+        without_session,
+        [
+            ("studio/t1".into(), listed("there", "studio/t1", "").key()),
+            ("t3".into(), listed("here", "t3", "").key())
+        ]
+    );
 }
 
 #[test]
