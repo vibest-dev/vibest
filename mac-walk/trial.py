@@ -41,12 +41,14 @@ def side(key, name): return at(panes()[key], *SIDES[name])
 def shade():
     # What stands on the shaded part, with its place.
     return [(n.get("name"), [round(b) for b in n["bounds"]]) for k, n in page().items() if k.startswith("drop")]
+def no_notes(picture=None):
+    # A new cloud Mac shows notes of the system over the right side, which take the mouse.
+    if not os.environ.get("CLOUD"): return
+    if picture: subprocess.run(["screencapture", "-x", "%s/screen-%s.png" % (SHOTS, picture)])
+    subprocess.run(["killall", "NotificationCenter"], capture_output=True); time.sleep(1)
 def drag(start, end, drop=True, picture=None):
     if HAND:
-        if os.environ.get("CLOUD"):
-            # A new cloud Mac shows notes of the system over the right side, which take the mouse.
-            if picture: subprocess.run(["screencapture", "-x", "%s/screen-%s.png" % (SHOTS, picture)])
-            subprocess.run(["killall", "NotificationCenter"], capture_output=True); time.sleep(1)
+        no_notes(picture)
         subprocess.run([MOUSE, "drag", *(str(v) for v in (start[0] + OX, start[1] + OY, end[0] + OX, end[1] + OY))])
     else:
         mid = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)
@@ -124,7 +126,7 @@ if sys.argv[1:] == ["looks"]:
         for child in node.get("children") or []: yield from nodes(child)
     def named(name, role=""): return next(([round(b) for b in n["bounds"]] for n in nodes() if n.get("name") == name and role in n.get("role", "")), None)
     def mouse(point):
-        if HAND: subprocess.run([MOUSE, "drag", *(str(v) for v in (point[0] + OX, point[1] + OY) * 2)]); release(point)
+        if HAND: no_notes(); subprocess.run([MOUSE, "drag", *(str(v) for v in (point[0] + OX, point[1] + OY) * 2)]); release(point)
         else: events({"type": "tap", "x": point[0], "y": point[1]})
     def pages(): all = page(); return [k for k in all if k.startswith("tab-") and "tab" == all[k].get("role") and ":" not in k]
     def add(name): tap("panel-add-button"); item = named(name, "menu"); item and mouse(at(item)); time.sleep(0.5)
