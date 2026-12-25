@@ -11,11 +11,7 @@ rust-version.workspace = true
 name = "Vibest"
 id = "dev.vibest.desktop"
 icon = "assets/vibest.icns"
-resources = [
-  "../../THIRD-PARTY-NOTICES",
-  "assets/fonts/LICENSE-Geist.txt",
-  "assets/fonts/LICENSE-SymbolsNerdFont.txt",
-]
+resources = ["../../THIRD-PARTY-NOTICES", "assets/fonts/LICENSE-Geist.txt", "assets/fonts/LICENSE-SymbolsNerdFont.txt"]
 category = "public.app-category.developer-tools"
 min_macos = "13.0"
 formats = ["app", "app-zip"]
