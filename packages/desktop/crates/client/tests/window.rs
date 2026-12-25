@@ -280,6 +280,7 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
         "splits": store.saved()["splits"],
         "terminalNumbers": store.saved()["terminalNumbers"],
         "chats": store.saved()["chats"],
+        "start": store.saved()["start"],
         "panels": store.saved()["panels"],
         "panelMode": "hidden",
         "mainShare": 0.5,
