@@ -93,6 +93,10 @@ agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest 
 as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
 within 10 seconds the turn may still be running, so the execution stays open and the command says so.
 
+agy reports nothing when a turn is stopped. After `vibest interrupt` or `vibest send --steer` presses Esc, the execution ends
+as interrupted when agy's screen shows `Interrupted`, and waiting messages are typed. When the screen does not show it
+within 10 seconds the turn may still be running, so the execution stays open and the command says so.
+
 ## H11. agy runs on herdr-core
 
 On herdr-core, which has no state for agy, a session vibest starts takes its first message in its launch argv (`agy
