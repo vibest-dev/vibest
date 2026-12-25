@@ -30,7 +30,7 @@ pub enum Line {
     /// What the agent did before its answer.
     Worked(String),
     /// Why the turn failed.
-    Failed(String),
+    Failed(i64, String),
     Ended {
         /// How long it took, where no other line says it.
         took: Option<String>,
@@ -103,7 +103,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     rows.extend(
         turn.error
             .clone()
-            .map(|why| row(format!("{}/failed", turn.id), Line::Failed(why))),
+            .map(|(id, why)| row(format!("{}/failed", turn.id), Line::Failed(id, why))),
     );
     rows.extend(took.and_then(|milliseconds| {
         let took = duration(milliseconds);

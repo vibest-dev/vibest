@@ -314,7 +314,7 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
         .child(words)
         .child(close);
     let said = match message.kind {
-        Kind::Failed => shaken(col().w_full().child(said)),
+        Kind::Failed => shaken(col().key("refusal").w_full().child(said)),
         _ => said,
     };
     let card = popover::raised(k, col().role("group").label(message.title.as_str()), RADIUS)

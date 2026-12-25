@@ -12,12 +12,19 @@ mod panel;
 
 use rune::{El, ScrollSpec};
 use rune_kit::Kit;
-use vibest_client::store::STORE;
+use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
-use vibest_state::panel_state::PanelState;
+use vibest_state::panel_state::{PanelItem, PanelState};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
+
+pub const STORIES: &[Story] = &[("agents", |app| {
+    app[&STORE].open(Page::Project("h/cards".into()));
+    app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
+})];
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;
@@ -27,13 +34,15 @@ const HEADING_HEIGHT: f32 = 28.0;
 const TAG_HEIGHT: f32 = 20.0;
 const TAG_INSET_X: f32 = 6.0;
 
-/// What the panel opens of an agent, which another feature draws.
+/// What the panel opens of an agent, which other features draw.
 #[derive(Clone, Copy)]
 pub struct Agents {
     /// Looks into an agent that another session started, over the conversation.
     pub look: fn(&mut App, &Session),
     /// Opens the menu of an agent where the pointer is in the window.
     pub menu: fn(&mut App, &Session, f32, f32),
+    /// Goes to what an agent asks in Attention.
+    pub show_ask: fn(&mut App, AskKey),
 }
 
 static AGENTS: Slot<Option<Agents>> = Slot::new();
@@ -44,6 +53,7 @@ pub fn join(app: &mut App, agents: Agents) {
 
 pub fn register(app: &mut Builder) {
     app.slot(&AGENTS)
+        .slot(&agents::EARLIER)
         .slot(&overview::CHECKOUT)
         .slot(&notes::NOTES)
         .slot(&issues::ISSUES)
@@ -78,6 +88,12 @@ fn open_session(app: &mut App, session: &Session) {
 fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
     if let Some(agents) = app[&AGENTS] {
         (agents.menu)(app, session, x, y);
+    }
+}
+
+fn show_ask(app: &mut App, ask: AskKey) {
+    if let Some(agents) = app[&AGENTS] {
+        (agents.show_ask)(app, ask);
     }
 }
 

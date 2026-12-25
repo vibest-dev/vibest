@@ -117,6 +117,9 @@ export const parse = (text: string): Schema.Json => {
 
 const Setting = Schema.NonEmptyString
 
+const MaxMessagesPerTurn = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
+export const DEFAULT_MAX_MESSAGES_PER_TURN = 3
+
 const Relays = Schema.NonEmptyArray(Schema.String.check(Schema.isPattern(/^https:\/\/\S+$/)))
 
 export const Info = Schema.Struct({
@@ -129,6 +132,9 @@ export const Info = Schema.Struct({
     Schema.Array(Schema.Json).annotate({
       description: 'Limits on how many sessions run at once, such as [{ "max": 4 }]',
     }),
+  ),
+  maxMessagesPerTurn: Schema.optional(
+    MaxMessagesPerTurn.annotate({ description: "Maximum queued non-user messages per turn (default 3)" }),
   ),
   defaultVibestHarness: Schema.optional(
     Setting.annotate({
@@ -164,7 +170,7 @@ export const Info = Schema.Struct({
 export type Info = typeof Info.Type
 
 export const Defaults = Info.mapFields(
-  Struct.pick(["defaultVibestHarness", "defaultVibestRuntime", "defaultVibestAgent"]),
+  Struct.pick(["defaultVibestHarness", "defaultVibestRuntime", "defaultVibestAgent", "maxMessagesPerTurn"]),
 ).annotate({
   identifier: "ConfigDefaults",
 })
@@ -190,6 +196,7 @@ export interface Diagnosed {
   readonly pluginsInvalid: boolean
   readonly concurrency: Schema.Json | undefined
   readonly concurrencyInvalid: boolean
+  readonly maxMessagesPerTurn: number
   readonly defaultVibestHarness: string | undefined
   readonly defaultVibestHarnessInvalid: boolean
   readonly defaultVibestRuntime: string | undefined
@@ -211,6 +218,7 @@ const EMPTY: Diagnosed = {
   pluginsInvalid: false,
   concurrency: undefined,
   concurrencyInvalid: false,
+  maxMessagesPerTurn: DEFAULT_MAX_MESSAGES_PER_TURN,
   defaultVibestHarness: undefined,
   defaultVibestHarnessInvalid: false,
   defaultVibestRuntime: undefined,
@@ -425,6 +433,12 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
   if (relays === undefined)
     problems.push("vibest.json relays: expected a list of https URLs; environments added by code stay off")
 
+  const maxMessagesPerTurn =
+    raw.maxMessagesPerTurn === undefined ? undefined : success(MaxMessagesPerTurn, raw.maxMessagesPerTurn)
+
+  if (raw.maxMessagesPerTurn !== undefined && maxMessagesPerTurn === undefined)
+    problems.push(`vibest.json maxMessagesPerTurn: expected a positive integer; using ${DEFAULT_MAX_MESSAGES_PER_TURN}`)
+
   const defaultVibestHarness = settingOf(raw.defaultVibestHarness, "defaultVibestHarness", problems)
   const defaultVibestRuntime = settingOf(raw.defaultVibestRuntime, "defaultVibestRuntime", problems)
   const defaultVibestAgent = settingOf(raw.defaultVibestAgent, "defaultVibestAgent", problems)
@@ -434,6 +448,7 @@ export const diagnose = (raw: Schema.Json): Diagnosed => {
     pluginsInvalid,
     concurrency,
     concurrencyInvalid,
+    maxMessagesPerTurn: maxMessagesPerTurn ?? DEFAULT_MAX_MESSAGES_PER_TURN,
     defaultVibestHarness: defaultVibestHarness.value,
     defaultVibestHarnessInvalid: defaultVibestHarness.invalid,
     defaultVibestRuntime: defaultVibestRuntime.value,

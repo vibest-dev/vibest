@@ -9,6 +9,7 @@
 
 mod agents;
 mod chat;
+mod errands;
 mod issues;
 mod launch;
 mod links;
@@ -22,7 +23,6 @@ mod tabs;
 mod terminals;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,7 +41,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
@@ -165,7 +165,7 @@ pub struct Store {
     seats: Vec<(String, Beside)>,
     panels: Panels,
     /// The lines to show of a file that was just opened.
-    lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
     /// The folder of a session whose changes were asked for, by project.
@@ -197,6 +197,9 @@ pub struct Store {
     news: broadcast::Sender<News>,
     /// The sessions that show their conversation in place of their terminal.
     views: Views,
+    /// What agents were asked for on a page of the panel, and how much of that is over.
+    errands: Vec<errands::Under>,
+    errands_over: usize,
 }
 
 impl Store {
@@ -259,6 +262,8 @@ impl Store {
             chats: vec![],
             news: broadcast::Sender::new(1),
             views: Views::default(),
+            errands: vec![],
+            errands_over: 0,
         };
         store.derive();
         store.follow_snapshots();
@@ -405,6 +410,7 @@ impl Store {
         self.follow();
         self.take_seats();
         self.follow_chats();
+        self.follow_errands();
     }
 
     /// Works out what follows from the snapshot, once for each and not on every frame.
@@ -496,7 +502,7 @@ impl Store {
         chosen.or_else(|| active_project_member(group, self.followed()))
     }
 
-    /// What the tabs follow. Every listed session runs until its agent was left.
+    /// What the tabs follow.
     fn live_sessions(&self, numbers: &mut Numbers) -> LiveSessions {
         let state = &self.snapshot.state;
         let mut sessions = vec![];
@@ -504,8 +510,7 @@ impl Store {
             let is_top = |s: &Session| group.tops.iter().any(|top| top.key() == s.key());
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
-            let runs = |s: &&Session| !self.has_ended(&pane_of(s));
-            for session in group.tops.iter().chain(others).filter(runs) {
+            for session in group.tops.iter().chain(others) {
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),

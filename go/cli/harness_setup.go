@@ -81,7 +81,7 @@ func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
 
 func harnessSetup(m *Matches) int {
 	only := m.Optional("harness")
-	return runUserCommand("harness setup", func(client *api.Client, _ api.PingResult, _ string) error {
+	return runUserCommand(func(client *api.Client, _ api.PingResult, _ string) error {
 		ui := TerminalUI{}
 		count, err := setupHarnesses(client, ui, only)
 		if err != nil {
