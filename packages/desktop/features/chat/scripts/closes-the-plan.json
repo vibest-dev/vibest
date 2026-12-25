@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-asks-plan",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "chat-read-plan-session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture"
+    },
+    {
+      "t": 0.8,
+      "type": "key",
+      "name": "Escape"
+    }
+  ],
+  "expect": ["all(.elements[]; (.key == \"chat-plan-close\") | not)"]
+}

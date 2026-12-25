@@ -3,10 +3,7 @@
   "events": [
     {
       "t": 0.1,
-      "type": "key",
-      "name": "p",
-      "logo": true,
-      "shift": true
+      "menu": "palette.open"
     },
     {
       "t": 0.6,
@@ -20,10 +17,7 @@
     },
     {
       "t": 1.6,
-      "type": "key",
-      "name": "p",
-      "logo": true,
-      "shift": true
+      "menu": "palette.open"
     },
     {
       "t": 2.1,
@@ -42,10 +36,7 @@
     },
     {
       "t": 3.6,
-      "type": "key",
-      "name": "p",
-      "logo": true,
-      "shift": true
+      "menu": "palette.open"
     }
   ],
   "expect": [

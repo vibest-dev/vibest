@@ -8,7 +8,7 @@ import { type TestServices } from "@vibest/cli/fakes/session"
 import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
-import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
+import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { until, joinVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
@@ -31,10 +31,11 @@ const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Pr
 
 const entryAt = (pane: string) =>
   Effect.gen(function* () {
+    const projectStore = yield* ProjectStore.Service
     const sessionStore = yield* SessionStore.Service
     const herdr = yield* FakeRuntime
     const repo = yield* makeRepository
-    const project = yield* projectOf(repo)
+    const project = yield* projectStore.createProject(repo, [{ path: repo, url: undefined }])
     yield* herdr.addPane(pane, "ws", repo)
     yield* herdr.seedAgent(pane)
 
@@ -606,7 +607,20 @@ describe("the event stream", () => {
       const sessionStore = yield* SessionStore.Service
       const bus = yield* Bus.Service
       const fakeGit = yield* FakeGit
+      const readRemote = fakeGit.git.remoteUrl
+      const readByStart = yield* Deferred.make<void>()
+      let remoteReads = 0
+
+      Object.assign(fakeGit.git, {
+        remoteUrl: (dir: string, order?: "ranked" | "project") => {
+          remoteReads++
+
+          return readRemote(dir, order).pipe(Effect.ensuring(Deferred.succeed(readByStart, undefined)))
+        },
+      })
+
       const { repo, project, entryId } = yield* withEntry
+      yield* Deferred.await(readByStart).pipe(Effect.timeout("20 seconds"), Effect.orDie)
       yield* fakeGit.update(repo, { origin: "git@github.com:Org/Cached.git" })
 
       const { next } = yield* watching(repo)
@@ -624,17 +638,7 @@ describe("the event stream", () => {
         repositories: [{ path: repo, identity: "github.com/org/cached" }],
       })
 
-      const readRemote = fakeGit.git.remoteUrl
-      let remoteReads = 0
-
-      Object.assign(fakeGit.git, {
-        remoteUrl: (dir: string, order?: "ranked" | "project") => {
-          remoteReads++
-
-          return readRemote(dir, order)
-        },
-      })
-
+      remoteReads = 0
       yield* sessionStore.setStatus(entryId, "working")
       yield* next(
         (e): e is Of<"session.status"> =>

@@ -1,21 +1,24 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/shell.rs at 1761c6f50; changed: Rune's elements. The
-//! sidebar and the panel slide as the sidebar of OpenCode's desktop app does (packages/desktop/apps/desktop/src/shell/
-//! view/sidebar.rs at 43d7c61db, MIT).
+//! sidebar and the panel slide as the sidebar of OpenCode's desktop app does, under a button that stays in its place
+//! (packages/desktop/apps/desktop/src/shell/view/{sidebar,sidebar/peek_chrome}.rs at 43d7c61db, MIT).
 //!
 //! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, or
 //! a project's conversation and its panel.
+//!
+//! While something slides, only the edge it shares with the page moves, and what stands at the page's other edge stays
+//! where it is. So nothing here takes its new width at once: text that breaks at that width does, where it is drawn.
 
-use rune::{Cx, Drag, El, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
+use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::{PanelItem, panel_child};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
-use vibest_ui::motion;
-use vibest_ui::parts::{bar, corner_bar, divider, pane};
-use vibest_ui::style::{EDGE, GAP};
+use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
+use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, EDGE, GAP, HIT_BOX};
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, motion};
 
 use super::banner;
 use super::widths::{Widths, share_out};
@@ -26,8 +29,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let store = &app[&STORE];
     let window = cx.window_size().0;
     let is_open = store.sidebar_open();
-    // As wide as it is when it is open, also while it goes.
-    let Widths { sidebar: wide, .. } = share_out(window, Some(store.sidebar_width()), share(store));
+    let Widths { sidebar: wide, .. } = share_out(window, (store.sidebar_width(), is_open), share(store));
     let sidebar = row()
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
         .child(col().w(wide).h_full().child(vibest_feature_sidebar::view(app, cx)))
@@ -35,7 +37,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             divider("sidebar-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
                 if let Some(wanted) = dragged(drag, wide) {
                     let store = &mut app[&STORE];
-                    let widths = share_out(window, Some(wanted), share(store));
+                    let widths = share_out(window, (wanted, true), share(store));
                     store.set_sidebar_width(widths.sidebar);
                 }
             }),
@@ -46,7 +48,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .min_w(0.0)
         .h_full()
         .py(EDGE)
-        .hold_landing_width()
+        .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
     let chrome = match cx.system_reduced_transparency() {
@@ -66,7 +68,36 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .h_full()
         .fill(p.chrome)
         .system_material(SystemMaterial::Sidebar)
+        .child(sidebar_toggle(cx, is_open))
         .child(page)
+}
+
+/// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.
+fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
+    let (glyph, label) = match is_open {
+        true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar"),
+        false => (&icons::PANEL_LEFT_OPEN, "Show sidebar"),
+    };
+    toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle").absolute(EDGE + beside_lights(cx), EDGE + BAR_PAD)
+}
+
+/// The button at the other end that hides and shows the panel.
+fn panel_toggle(cx: &Cx<App>, mode: PanelMode) -> El {
+    let label = match mode {
+        PanelMode::Hidden => "Show panel",
+        _ => "Hide panel",
+    };
+    let toggle = toggle(cx, "toggle-panel", &icons::PANEL_RIGHT, label, "panel.toggle");
+    toggle.pin(None, Some(BAR_PAD), Some(EDGE), None)
+}
+
+/// A button in the row of the bars that stays where it is while what it hides goes or comes under it.
+fn toggle(cx: &Cx<App>, key: &'static str, glyph: &'static Icon, label: &str, runs: &'static str) -> El {
+    let button = icon_button(glyph, label, false).on_press(move |app: &mut App, tx: &mut Tx| {
+        app.run(runs, tx);
+    });
+    let place = row().h(BAR_HEIGHT - BAR_PAD).center_y().paint_order(1);
+    place.child(button.build(&cx.kit()).key(key))
 }
 
 /// The conversation's part of its room beside the panel; None for a page of one pane.
@@ -75,8 +106,6 @@ fn share(store: &Store) -> Option<f32> {
     is_split.then(|| store.main_share())
 }
 
-/// The conversation takes its new width at once, so that its terminal is resized once; the panel slides over what it
-/// leaves, or uncovers what it gets.
 fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -90,7 +119,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     };
     let first = first.key("main-bar");
     let conversation = |cx: &mut Cx<App>, bar: El| vibest_feature_panes::view(app, cx, bar).key("conversation");
-    let main = pane(&p).key("main").grow(1.0).shrink().hold_landing_width();
+    let main = pane(&p).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {
         (Page::Attention | Page::Automation, _) => main.child(vibest_feature_hub::view(app, cx, first)),
         (Page::Settings, _) => main.child(vibest_feature_settings::view(app, cx, first)),
@@ -103,18 +132,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     // Another page or project is there at once.
     let page = page.key(format!("page-{:?}", store.page()));
     let page = page.mount_whole().transition(Transition::none());
-    if store.project().is_none() || is_full {
+    if store.project().is_none() {
         return page;
     }
-    let sidebar = store.sidebar_open().then(|| store.sidebar_width());
-    let Widths { main, panel: wide, .. } = share_out(window, sidebar, Some(store.main_share()));
+    let page = page.child(panel_toggle(cx, mode));
+    if is_full {
+        return page;
+    }
+    let sidebar = (store.sidebar_width(), store.sidebar_open());
+    let widths = share_out(window, sidebar, Some(store.main_share()));
+    let (main, wide) = (widths.main, widths.panel);
     let panel = row()
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
         .child(
             divider("panel-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
                 if let Some(wanted) = dragged(drag, main) {
-                    let shown = share_out(window, sidebar, Some(wanted / (main + wide)));
-                    app[&STORE].set_main_share(shown.main / (shown.main + shown.panel));
+                    let shown = share_out(window, sidebar, Some(widths.share(wanted)));
+                    app[&STORE].set_main_share(shown.share(shown.main));
                 }
             }),
         )
@@ -181,13 +215,12 @@ fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
     }
 }
 
-/// A page's first bar. With the sidebar hidden it has the button that shows it again, and leaves room for the traffic
-/// lights, unless they stand over the banner above it.
+/// A page's first bar. With the sidebar hidden it leaves room for the traffic lights and the button beside them, unless
+/// they stand over the banner above it.
 fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
-    match (store.sidebar_open(), &store.snapshot().problem) {
-        (true, _) => bar(),
-        (false, None) => corner_bar(cx, false),
-        (false, Some(_)) => corner_bar(cx, false).pl(EDGE),
+    match store.sidebar_open() || store.snapshot().problem.is_some() {
+        true => bar(),
+        false => bar().pl(beside_lights(cx)).child(el().size(HIT_BOX, HIT_BOX)),
     }
 }

@@ -6585,6 +6585,22 @@ func (v *ProjectFolder) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type ProjectFolderRefusedEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   *string        `json:"message,omitzero"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	Directory string         `json:"directory"`
+}
+
+func (v ProjectFolderRefusedEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *ProjectFolderRefusedEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type ProjectInfo struct {
 	ProjectId     string              `json:"projectId"`
 	Directory     string              `json:"directory"`

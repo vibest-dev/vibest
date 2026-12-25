@@ -1,0 +1,19 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "palette.open"
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "zoom"
+    },
+    {
+      "t": 1.1,
+      "menu": "palette.open"
+    }
+  ],
+  "expect": ["all(.elements[]; .key != \"choices-field\")"]
+}

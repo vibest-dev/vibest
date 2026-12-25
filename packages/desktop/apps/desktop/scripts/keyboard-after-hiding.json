@@ -9,12 +9,12 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "hide-panel"
+      "key": "toggle-panel"
     },
     {
       "t": 1.2,
       "type": "tap",
-      "key": "hide-sidebar"
+      "key": "toggle-sidebar"
     }
   ],
   "expect": ["any(.elements[]; .role == \"terminal\" and .focused)"]

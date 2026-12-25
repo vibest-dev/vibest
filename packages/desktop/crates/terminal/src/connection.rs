@@ -12,6 +12,7 @@ use crate::cores::{Cores, Refusal};
 use crate::hc::{self, Core, Stream, Unclaimed};
 use crate::place::Place;
 use crate::session::{Event, Fit, Message};
+use crate::slide::Slide;
 use crate::vt::{Rgb, Theme, Vt};
 use crate::worker::Worker;
 
@@ -251,12 +252,16 @@ impl Worker {
         self.changed = true;
     }
 
-    pub(crate) fn resize(&mut self, fit: Fit) {
-        let changed = self
-            .fit
-            .is_none_or(|last| (last.cols, last.rows) != (fit.cols, fit.rows));
+    pub(crate) fn resize(&mut self, fit: Fit, slides: Option<Duration>) {
+        let last = self.fit.map(|last| (last.cols, last.rows));
+        let changed = last != Some((fit.cols, fit.rows));
         self.fit = Some(fit);
         self.changed = true;
+        if let (Connection::Attached(_), Some((cols, _)), Some(slides)) = (&self.connection, last, slides)
+            && cols != fit.cols
+        {
+            self.slide = Some(Slide::new(fit.cols < cols, Instant::now() + slides));
+        }
         if let Connection::Played(output) = &self.connection
             && (changed || fit.device_cell() != self.cell)
         {
@@ -306,10 +311,13 @@ impl Worker {
     /// Whether another window decides the size, and it is not the pane's.
     pub(crate) fn other_size(&self) -> bool {
         let follows = matches!(&self.connection, Connection::Attached(viewer) if viewer.leads == Some(false));
-        follows
-            && self
-                .fit
-                .is_some_and(|fit| (fit.cols, fit.rows) != (self.vt.cols, self.vt.rows))
+        follows && self.fit.is_some() && !self.fits()
+    }
+
+    /// Whether what the program writes now is for the pane's size.
+    pub(crate) fn fits(&self) -> bool {
+        self.fit
+            .is_some_and(|fit| (fit.cols, fit.rows) == (self.vt.cols, self.vt.rows))
     }
 
     /// Tells the core what changed of the display, and the size this window would like.

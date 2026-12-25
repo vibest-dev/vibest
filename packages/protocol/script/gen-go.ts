@@ -6,6 +6,7 @@ import { Config } from "@vibest/schema/config"
 import { ENVIRONMENT_ID_HEADER, MINIMAL_ANSWER, PROJECT_HEADER } from "@vibest/schema/headers"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { generatedId, UUID_V4 } from "@vibest/schema/id-form"
+import { isJsonObject } from "@vibest/schema/json"
 import { SPILL_BYTES } from "@vibest/schema/spill"
 import { PROTOCOL } from "@vibest/schema/version"
 import { SchemaType } from "@vibest/util/schema-type"
@@ -520,9 +521,6 @@ export const renderGoTypes = (): string => {
 }
 
 type Json = Schema.Json
-
-const isJsonObject = (value: Json | undefined): value is Schema.JsonObject =>
-  Predicate.isObject(value) && !Array.isArray(value)
 
 const member = (value: Json | undefined, key: string): Json | undefined =>
   isJsonObject(value) ? value[key] : undefined

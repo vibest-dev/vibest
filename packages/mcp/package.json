@@ -21,7 +21,6 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@effect/platform-node-shared": "catalog:",
     "@types/bun": "catalog:",
     "@vibest/typescript": "workspace:*",
     "@vibest/vitest": "workspace:*",

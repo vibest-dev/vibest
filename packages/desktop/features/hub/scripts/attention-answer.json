@@ -1,0 +1,191 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Which branch?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "parentSessionId": "ses_000000000063FixtureFixture",
+          "title": "Asker",
+          "agent": "coordinator",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t31"
+            }
+          },
+          "to": [],
+          "task": "Cut the release of the week.",
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999940000,
+          "activeAt": 1799999940000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "note", "row", "small"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "The release is cut from `main`.\n\n- **main**: it has the fix already\n- **beta**: the fix has to be brought over"
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "What to change",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "You can leave it out"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["yes", "change", "later"]
+              },
+              {
+                "id": "yes-label",
+                "component": "Text",
+                "text": "Take main"
+              },
+              {
+                "id": "yes",
+                "component": "Button",
+                "child": "yes-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Take main."
+                  }
+                }
+              },
+              {
+                "id": "change-label",
+                "component": "Text",
+                "text": "Do it another way"
+              },
+              {
+                "id": "change",
+                "component": "Button",
+                "child": "change-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": {
+                      "@call": "formatString",
+                      "args": {
+                        "value": "Do this instead: ${/note}"
+                      }
+                    }
+                  }
+                },
+                "@checks": [
+                  {
+                    "condition": {
+                      "@call": "required",
+                      "args": {
+                        "value": {
+                          "@path": "/note"
+                        }
+                      }
+                    },
+                    "message": "Write what to change first"
+                  }
+                ]
+              },
+              {
+                "id": "later-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "later",
+                "component": "Button",
+                "child": "later-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              },
+              {
+                "id": "small",
+                "component": "Text",
+                "text": "It covers the beta too.",
+                "variant": "caption"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-change"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Write what to change first\")",
+    "any(.elements[]; .role == \"textbox\" and .label == \"What to change\" and .focused)",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+    "(first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-yes\") | .rect[0]) > first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-change\") | .rect[0])) and (first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-yes\") | .rect[0]) > first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-later\") | .rect[0]))",
+    "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect) as $field | (first(.elements[] | select(.text == \"It covers the beta too.\") | .rect)) as $end | $end[1] + $end[3] < $field[1]",
+    "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect[3]) < 40",
+    "any(.elements[]; .text == \"In progress\")",
+    "any(.elements[]; .text == \"I-4 Issue 4\")",
+    "all(.elements[]; .text != \"Working on\")",
+    "any(.accessibility | recurse(.children[]?); .name == \"What to change\" and ((.states // []) | any(. == \"invalid\")))"
+  ]
+}
