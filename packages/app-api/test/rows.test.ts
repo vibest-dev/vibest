@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { DEMO, DEMO_MACHINE } from "../src/demo.ts"
 import { doingOf, duration, type Row, turnRows } from "../src/rows.ts"
+import { tookOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
 
 const tool = (id: string, kind: Transcript.ToolKind, title: string, state = "output-available"): Transcript.Part => {
@@ -126,6 +127,9 @@ describe("the lines of a turn", () => {
       { type: "item", item: { type: "note" } },
     ])
     expect(stopped!.items[1]).toMatchObject({ type: "step", state: "stopped" })
+    expect(
+      stopped!.items.flatMap((item) => (item.type === "step" ? [tookOf({ ...item, startedAt: 0 }, 90_000)] : [])),
+    ).toEqual([null])
   })
 
   it("says no time for less than a second", () => {

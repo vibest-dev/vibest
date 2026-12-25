@@ -5,6 +5,8 @@ export const BottomSheetView = ({ children }: { children: ReactNode }) => <View>
 
 export const BottomSheetScrollView = BottomSheetView
 
+export const useBottomSheet = () => ({ expand: () => undefined })
+
 export default function BottomSheet({
   children,
   index,

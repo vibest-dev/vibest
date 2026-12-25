@@ -1,7 +1,7 @@
 import { type ReactElement, type ReactNode, type Ref, useImperativeHandle } from "react"
 import { Pressable, View } from "react-native"
 
-const state = { isAtEnd: true, isFollowingEnd: true, listen: () => () => undefined }
+const state = { isAtEnd: true, isNearEnd: true, listen: () => () => undefined }
 
 export const useKeyboardScrollToEnd = () => ({ freeze: { value: false }, scrollMessageToEnd: async () => undefined })
 
