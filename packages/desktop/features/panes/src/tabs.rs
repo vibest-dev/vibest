@@ -20,6 +20,7 @@ use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TA
 use vibest_ui::tab_row::{lists, scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
+use crate::pane_head::small_switch;
 use crate::peek::pane_of;
 use crate::split::Moved;
 use crate::{MenuOf, PANES, close, opens, switch};
@@ -136,7 +137,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, bar: El, ends: Ve
     // In a split tab each pane has its own, in the line over it.
     let alone = tab.map(|tab| store.splits().of(&tab.key()));
     let alone = alone.filter(|layout| !layout.is_split());
-    let switch = alone.and_then(|layout| switch(app, layout.focused(), &k));
+    let is_beside = store.shown_projects().is_some_and(|projects| projects.is_split());
+    let switch = alone.and_then(|layout| match is_beside {
+        true => small_switch(app, layout.focused(), &k),
+        false => switch(app, layout.focused(), &k),
+    });
     let project = group.key.clone();
     let is_own = move |_: &App, moved: &Moved| moved.project == project;
     takes_between(bar, &name, count, step, is_own, drop)
