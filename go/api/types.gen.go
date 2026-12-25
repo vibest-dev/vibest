@@ -8613,6 +8613,47 @@ func (v *SessionTranscriptPartType8) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionTranscriptPartType9ProviderMetadataVibest struct {
+	Ref  string `json:"ref"`
+	Size int64  `json:"size"`
+}
+
+func (v SessionTranscriptPartType9ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType9ProviderMetadataVibest) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType9ProviderMetadata struct {
+	Vibest SessionTranscriptPartType9ProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionTranscriptPartType9ProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType9ProviderMetadata) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptPartType9 struct {
+	Type             string                                     `json:"type"`
+	MediaType        string                                     `json:"mediaType"`
+	Filename         *string                                    `json:"filename,omitzero"`
+	Url              string                                     `json:"url"`
+	ProviderMetadata SessionTranscriptPartType9ProviderMetadata `json:"providerMetadata"`
+}
+
+func (v SessionTranscriptPartType9) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptPartType9) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type SessionTranscriptPart struct {
 	Type  *SessionTranscriptPartType
 	Type2 *SessionTranscriptPartType2
@@ -8622,6 +8663,7 @@ type SessionTranscriptPart struct {
 	Type6 *SessionTranscriptPartType6
 	Type7 *SessionTranscriptPartType7
 	Type8 *SessionTranscriptPartType8
+	Type9 *SessionTranscriptPartType9
 }
 
 func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
@@ -8642,6 +8684,8 @@ func (v SessionTranscriptPart) MarshalJSON() ([]byte, error) {
 		return json.Marshal(v.Type7)
 	case v.Type8 != nil:
 		return json.Marshal(v.Type8)
+	case v.Type9 != nil:
+		return json.Marshal(v.Type9)
 	}
 	return nil, emptyEnum("SessionTranscriptPart")
 }
