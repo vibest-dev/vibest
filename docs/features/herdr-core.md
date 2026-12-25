@@ -72,8 +72,10 @@ nothing in the terminal ends with that. When the connection to herdr-core drops,
 attached again, which it does by itself, for a terminal behind another tab when that tab shows again.
 
 A session in another runtime, one on a machine this machine's core does not show, and one whose herdr-core does not
-answer, does not fit or does not reach the terminal yet, shows its last screen as text, with a line that says why. The app never starts herdr-core. It finds the core as vibest does, from
-its own environment: a terminal on a core other than the default one names that core in its target.
+answer, does not fit or does not reach the terminal yet, shows its last screen as text, with a line that says why. The
+app starts nothing by itself: where herdr-core is missing, stopped or too old, a button installs, starts or updates it.
+It finds the core as vibest does, from its own environment: a terminal on a core other than the default one names that
+core in its target.
 
 A terminal has one size, whoever shows it. On a herdr-core that hands the size from viewer to viewer, opening the
 terminal in the desktop app leaves it as it is until the terminal gets the keyboard there. herdr-core 0.1.23 does not:
