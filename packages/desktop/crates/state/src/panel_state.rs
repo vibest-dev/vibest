@@ -43,6 +43,9 @@ pub struct PanelState {
     /// The keys of the groups a click opened or folded.
     pub flipped: Vec<String>,
     pub files_tree_open: bool,
+    /// Only the client has the changed files beside the change.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub changes_list_hidden: bool,
     pub md_source: bool,
 }
 
@@ -61,6 +64,7 @@ impl Default for PanelState {
             issues_view: IssuesView::Board,
             flipped: vec![],
             files_tree_open: true,
+            changes_list_hidden: false,
             md_source: false,
         }
     }

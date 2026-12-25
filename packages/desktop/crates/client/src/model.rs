@@ -45,8 +45,8 @@ pub fn asker<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment_id: 
     group.sessions.iter().find(|s| s.is(environment_id, id))
 }
 
-/// "I-1 · Launch film v2 · in review": the issue an attention item is about, as project_data would merge it.
-pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &str) -> Option<String> {
+/// The issue an attention item is about, as project_data would merge it.
+pub fn issue_of(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &str) -> Option<IssueInfo> {
     let id = info.issue_id.as_ref()?;
     let linked = |issue: &IssueInfo| issue.issue_id.as_str() == id.as_str();
     let listed: Vec<IssueInfo> = snapshot
@@ -64,12 +64,5 @@ pub fn issue_line(snapshot: &Snapshot, info: &AttentionInfo, environment_id: &st
         .filter(|u| u.environment_id == environment_id && linked(&u.issue))
         .map(|u| u.issue.clone())
         .collect();
-    let issue = merge_issues(&listed, &updates).pop()?;
-    let status = serde_json::to_value(issue.status).ok()?;
-    Some(format!(
-        "I-{} · {} · {}",
-        issue.number,
-        issue.title,
-        status.as_str().unwrap_or_default().replace('_', " ")
-    ))
+    merge_issues(&listed, &updates).pop()
 }

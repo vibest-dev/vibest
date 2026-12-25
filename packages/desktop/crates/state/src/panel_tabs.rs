@@ -45,6 +45,11 @@ impl PanelTab {
         }
     }
 
+    /// Whether all that the page shows is of a repository.
+    pub fn needs_repository(self) -> bool {
+        matches!(self, PanelTab::Changes | PanelTab::Prs)
+    }
+
     fn name(self) -> String {
         self.label().to_lowercase()
     }

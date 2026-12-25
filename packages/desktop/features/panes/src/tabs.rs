@@ -3,7 +3,7 @@
 //!
 //! The row above the conversation: the tabs of the project's sessions and terminals, and the buttons beside them.
 
-use rune::{Cx, Drag, El, Phase, PointerPress, Tx, icon, row, spacer, text};
+use rune::{Cx, Drag, El, Phase, PointerPress, Tx, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{PanelMode, STORE, Store, session_of};
 use vibest_kernel::{App, Slot};
@@ -16,11 +16,11 @@ use vibest_ui::apps::{self, Badge, Card, Row, harness_label, program, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
 use vibest_ui::style::{BODY, CHROME_ICON, HIT_BOX, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
-use vibest_ui::tab_row::{Unseen, lists, scrolls, tab_width};
+use vibest_ui::tab_row::{Unseen, lists, scrolls, short_tabs};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
-use crate::{MenuOf, PANES, close, opens};
+use crate::{MenuOf, PANES, close, opens, switch};
 
 const USUAL_WIDTH: f32 = 152.0;
 const PROGRAM_TILE: f32 = 18.0;
@@ -83,16 +83,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     // What is free beside the row is there for its tabs too.
     let laid_out = |part, unknown| cx.layout_size(part).map_or(unknown, |[width, _]| width);
     let room = laid_out(STRIP, f32::INFINITY) + laid_out(FREE, 0.0) - DRAG_MIN_W;
-    let width = tab_width(room, all, USUAL_WIDTH);
+    let (width, wide) = short_tabs(room, all, USUAL_WIDTH);
     let step = width + PANEL_TAB_GAP;
     let start = store.start().map(|_| start_tab(width, &k, &p));
-    let wide = all as f32 * step - PANEL_TAB_GAP;
     let strip = row()
         .role("tablist")
         .label("Tabs")
         .focus_group()
         .no_focus_follows()
-        .w(wide.max(0.0))
+        .w(wide)
         .shrink()
         .min_w(0.0)
         .h(TAB_HEIGHT)
@@ -114,12 +113,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
     let button = Button::new(away.to_string()).icon(&icons::ARCHIVE);
     let away = lists(button, "tabs-away", "put away", away, &k);
     let away = away.map(|button| opens(app, MenuOf::Away, button, &k));
-    let panel = (store.panel_mode() == PanelMode::Hidden).then(|| {
-        icon_button(&icons::PANEL_RIGHT, "Show panel", false)
-            .on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Split))
-            .build(&k)
-            .key("show-panel")
-    });
+    // The button that shows the panel stands there, in the window.
+    let room = (store.panel_mode() == PanelMode::Hidden).then(|| el().size(HIT_BOX, HIT_BOX));
     let starter = store.session().and_then(|shown| store.snapshot().state.starter(shown));
     let back = starter.map(|starter| {
         let (environment_id, id) = (starter.environment_id().to_string(), starter.id().to_string());
@@ -128,6 +123,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         });
         back.key("back-to-starter")
     });
+    // In a split tab each pane has its own, in the line over it.
+    let alone = store.shown_layout().filter(|layout| !layout.is_split());
+    let switch = alone.and_then(|layout| switch(app, layout.focused(), &k));
     bar.children(before)
         .child(strip)
         .children(after)
@@ -135,7 +133,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
         .children(away)
         .child(spacer().key(FREE).min_w(DRAG_MIN_W))
         .children(back)
-        .children(panel)
+        .children(switch)
+        .children(room)
 }
 
 /// The way from a helper back to the session that started it, which is called as its tab is.
