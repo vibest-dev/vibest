@@ -1,0 +1,18 @@
+{
+  "ref": "cae06537c18b88caf75f23e7c257e6a1fc03f162",
+  "pages": [
+    "home",
+    "attention",
+    "projects",
+    "chat-asks"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "flows": {}
+}
