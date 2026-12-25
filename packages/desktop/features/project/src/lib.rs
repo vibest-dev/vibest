@@ -21,12 +21,15 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
-pub use places::{STORIES, view as places};
+pub use places::view as places;
 
-pub const STORIES: &[Story] = &[("agents", |app| {
-    app[&STORE].open(Page::Project("h/cards".into()));
-    app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
-})];
+pub const STORIES: &[Story] = &[
+    places::SPLIT_CONTENT,
+    ("agents", |app| {
+        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
+    }),
+];
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;

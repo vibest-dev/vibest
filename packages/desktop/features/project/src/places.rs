@@ -17,7 +17,7 @@ use crate::{change_panel, panel};
 
 const ROOM: &str = "panel-places";
 
-pub const STORIES: &[Story] = &[("split-content", |app| {
+pub const SPLIT_CONTENT: Story = ("split-content", |app| {
     let store = &mut app[&STORE];
     store.open(Page::Project("h/cards".into()));
     store.set_main_share(0.36);
@@ -25,7 +25,7 @@ pub const STORIES: &[Story] = &[("split-content", |app| {
         panel.move_tab(&PanelItem::Tab(PanelTab::Issues), FIRST, TabDrop::Edge(Side::Down));
         panel.open_item(PanelItem::Tab(PanelTab::Agents), true);
     });
-})];
+});
 
 pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<App>, &PanelItem) -> Option<El>) -> El {
     let layout = &app[&STORE].panel().layout;
