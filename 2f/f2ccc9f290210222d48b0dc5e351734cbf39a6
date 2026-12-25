@@ -1,0 +1,64 @@
+packages/desktop/crates/state/src/model.rs
+  s_028789e3bfa56f::t_1522acddbf6440 5,34-38
+  s_028789e3bfa56f::t_86e6d9350f5507 75
+  s_028789e3bfa56f::t_4bb85f6f381e13 39
+packages/desktop/crates/state/tests/agent_tree.rs
+  s_028789e3bfa56f::t_70f59c32b810fb 22
+packages/desktop/crates/state/tests/logic/status.rs
+  s_028789e3bfa56f::t_a3c556b4f0c6e3 3,5,42,47-70
+  s_028789e3bfa56f::t_19286af4fd066a 71
+packages/desktop/features/project/src/overview.rs
+  s_028789e3bfa56f::t_e7b8f2384cefcb 184-189
+  s_028789e3bfa56f::t_3d6d4e97488ddc 8,50,160-161
+packages/desktop/crates/state/src/handoff.rs
+  s_028789e3bfa56f::t_070c3649d9a4e7 1,8-24,28-35,41-44,50-52,63
+  s_028789e3bfa56f::t_70f59c32b810fb 2-5,25-27,36-40,45-49,53-62
+packages/desktop/features/project/scripts/overview-failed.json
+  s_028789e3bfa56f::t_865bd8c7572789 74
+packages/desktop/crates/state/tests/agents.rs
+  s_028789e3bfa56f::t_560aff6528ed08 29
+packages/desktop/features/panes/scripts/handoff-refused.json
+  s_028789e3bfa56f::t_26be49890f17fd 1-21,27,33-42
+  s_028789e3bfa56f::t_329af60ee70d35 22-26,28-32
+docs/features/desktop.md
+  s_028789e3bfa56f::t_61050c193a7eb4 61-66
+packages/desktop/crates/state/src/automations.rs
+  s_028789e3bfa56f::t_aa66ba77d1fb39 3,13
+packages/desktop/features/chat/src/turns.rs
+  s_028789e3bfa56f::t_2f5e34298d24e0 25,182
+packages/desktop/features/chat/src/rows.rs
+  s_028789e3bfa56f::t_d829591b94b5be 33,106
+packages/desktop/crates/ui/src/lib.rs
+  s_028789e3bfa56f::t_c3a982d75a3756 20
+packages/desktop/features/chat/src/line.rs
+  s_028789e3bfa56f::t_df721995e58e92 84-88
+  s_028789e3bfa56f::t_e7b8f2384cefcb 92-95
+packages/desktop/crates/state/src/watch.rs
+  s_028789e3bfa56f::t_70f59c32b810fb 278-282,474-480
+  s_028789e3bfa56f::t_8718db6e882ae9 77,271-275,277,283-285
+packages/desktop/features/project/scripts/agent-failed.json
+  s_028789e3bfa56f::t_e8c97597486a58 66-81,95-96
+packages/desktop/features/project/src/agents.rs
+  s_028789e3bfa56f::t_d697e3e5e9f8c2 130
+packages/desktop/crates/ui/src/recovery.rs
+  s_028789e3bfa56f::t_5cebc9ea733571 1-24,32
+  s_028789e3bfa56f::t_e7b8f2384cefcb 25-31
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_028789e3bfa56f::t_f3410ada78361a 65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2ff2ccc9f290210222d48b0dc5e351734cbf39a6",
+  "prompts": {},
+  "sessions": {
+    "s_028789e3bfa56f": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "f2420b77-6a81-4754-907a-9858e2c5db62",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
