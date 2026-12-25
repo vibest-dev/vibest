@@ -356,6 +356,30 @@ async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dra
 }
 
 #[tokio::test]
+async fn a_remote_search_failure_is_not_an_empty_result() {
+    use vibest_client::content_search::Search;
+
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let programs = json!([
+        { "words": ["search", "absent"], "code": 1 },
+        { "words": ["search", "broken"], "code": 2 },
+    ]);
+    let (store, woken) = store_over(&vibestd, &programs).await;
+    let root = TreeRoot {
+        on: Some("mini".into()),
+        cwd: Some("/work".into()),
+        ..TreeRoot::default()
+    };
+    let mut empty = Search::start(&store, &root, "absent");
+    let mut failed = Search::start(&store, &root, "broken");
+    until(&woken, || empty.has_news() && failed.has_news()).await;
+    empty.poll();
+    failed.poll();
+    assert!(matches!(empty, Search::Done(Ok(found)) if found.hits.is_empty()));
+    assert!(matches!(failed, Search::Done(Err(_))));
+}
+
+#[tokio::test]
 async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
     let (work, woken) = work();
     let exec = Exec::played(&json!([
