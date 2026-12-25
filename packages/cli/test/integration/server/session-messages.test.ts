@@ -6,25 +6,26 @@ import { SEND_FILES_LIMIT } from "@vibest/schema/session"
 import { Effect } from "effect"
 
 test(
-  "the person sees what waits for a session and takes their own message back with its files, also one that failed, not with those a text quotes",
+  "the person sees what waits for a session and takes their own message back with its files, also one that failed before a later one arrived, not with those a text quotes",
   Effect.gen(function* () {
     const repo = yield* makeRepository
     const { id, inboxStore } = yield* runWorking(repo)
     const api = yield* client
     const user = (yield* asCli(api, repo))["server.session"]
     const picture = { name: "shot.png", content: new Uint8Array([1, 2, 3]) }
+    const other = { name: "Shot.PNG", content: new Uint8Array([4, 5]) }
 
     yield* user["session.send"]({
       headers: {},
       params: { sessionId: id },
-      payload: { text: "What is wrong here?", files: [picture, picture] },
+      payload: { text: "What is wrong here?", files: [picture, other] },
     })
     yield* inboxStore.sendOnce(id, "The build finished", { type: "plugin", plugin: "reminder" })
 
     const [mine, plugins] = yield* inboxStore.pendingInbox(id)
     assert.match(
       mine!.text.replaceAll(`/files/${mine!.id}/`, "/files/own/"),
-      /^What is wrong here\?\n\n<attachment>\/.*\/files\/own\/shot\.png<\/attachment>\n<attachment>\/.*\/files\/own\/shot-2\.png<\/attachment>$/,
+      /^What is wrong here\?\n\n<attachment>\/.*\/files\/own\/shot\.png<\/attachment>\n<attachment>\/.*\/files\/own\/Shot-2\.PNG<\/attachment>$/,
     )
 
     yield* user["session.send"]({ headers: {}, params: { sessionId: id }, payload: { text: mine!.text } })
@@ -47,7 +48,7 @@ test(
         text: "What is wrong here?",
         files: [
           ["shot.png", `file:${mine!.id}/shot.png`, 3],
-          ["shot-2.png", `file:${mine!.id}/shot-2.png`, 3],
+          ["Shot-2.PNG", `file:${mine!.id}/Shot-2.PNG`, 2],
         ],
         delivery: "queue",
       },
@@ -65,16 +66,15 @@ test(
 
     assert.deepStrictEqual(yield* remove(quote.id), { text: mine!.text, files: [] })
     yield* inboxStore.setInboxStatus(id, [mine!.id], "failed", "pending", undefined, "the terminal closed")
+    const later = (yield* inboxStore.sendOnce(id, "The tests passed", { type: "plugin", plugin: "reminder" }))!.row!
+    yield* inboxStore.setInboxStatus(id, [later.id], "delivered", "pending")
     const failed = (yield* waiting)?.find(({ messageId }) => messageId === mine!.id)
     assert.deepInclude(failed, { delivery: "queue", failed: "the terminal closed" })
     assert.deepStrictEqual(yield* remove(mine!.id), {
       text: "What is wrong here?",
-      files: [picture, { ...picture, name: "shot-2.png" }],
+      files: [picture, { ...other, name: "Shot-2.PNG" }],
     })
-    assert.deepStrictEqual(
-      (yield* waiting)?.slice(-1).map(({ messageId }) => messageId),
-      [plugins!.id],
-    )
+    assert.isTrue((yield* waiting)?.some(({ messageId }) => messageId === plugins!.id))
     assert.isFalse((yield* waiting)?.some(({ messageId }) => [mine!.id, quote.id].includes(messageId)))
 
     for (const messageId of [mine!.id, plugins!.id])

@@ -10,6 +10,7 @@ import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
 import { markdownDocument } from "@vibest/state/markdown"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import { visibleFile } from "@vibest/state/panel-state"
+import { hasRepositories } from "@vibest/state/project-groups"
 import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
 import {
   type AsyncContext,
@@ -40,6 +41,7 @@ import {
   showPanelFile,
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
+import { panelProject } from "../../shared/project-selection.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS } from "../../shared/tokens.ts"
@@ -291,6 +293,7 @@ export default class Files extends View {
     const isMd = file !== null && isMarkdown(file.path) && this.loaded.rawText !== null
     const hasEditor = this.loaded.state !== null && (!isMd || this.mdSource)
     const machine = file ? file.on : folder.where.on
+    const git = hasRepositories(panelProject().member)
 
     return h_flex()
       .id("files-toolbar")
@@ -350,20 +353,23 @@ export default class Files extends View {
             ),
         ),
       )
-      .child(
-        file
-          ? tool(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", () =>
-              openFileToolbarContextMenu({
-                fullPath: file.path,
-                relPath: relativeFilePath(file, folder.where.cwd),
-                on: file.on,
-                isMarkdown: isMd,
-                mdSource: this.mdSource,
-                hasEditor,
-                softWrap: this.softWrap,
-              }),
-            )
-          : tool(t, "files-show-changes", "git-compare", "Show changes", () => showPanelTab("changes")),
+      .when(file !== null || git, (el) =>
+        el.child(
+          file
+            ? tool(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", () =>
+                openFileToolbarContextMenu({
+                  fullPath: file.path,
+                  relPath: relativeFilePath(file, folder.where.cwd),
+                  on: file.on,
+                  isMarkdown: isMd,
+                  mdSource: this.mdSource,
+                  hasEditor,
+                  softWrap: this.softWrap,
+                  git,
+                }),
+              )
+            : tool(t, "files-show-changes", "git-compare", "Show changes", () => showPanelTab("changes")),
+        ),
       )
       .child(
         tool(t, "files-search", "search", "Search files", (cx) => {

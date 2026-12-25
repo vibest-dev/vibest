@@ -191,7 +191,9 @@ export const layer = Layer.effect(
       const shown = new Set(placed.slice(start, end).map((m) => m.metadata.executionId))
       const turns = executions.filter(({ executionId }) => shown.has(executionId))
 
-      const handed = yield* Effect.forEach(turns, ({ executionId }) =>
+      const handedTo = new Set(turns.flatMap(({ executionId }) => [executionId - 1, executionId]))
+
+      const handed = yield* Effect.forEach(handedTo, (executionId) =>
         inboxStore.handedIn(sessionId, executionId).pipe(
           Effect.flatMap((rows) => shownTo(session, rows)),
           Effect.map((rows) => [executionId, rows] as const),
