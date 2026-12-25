@@ -54,7 +54,7 @@ use crate::work::{Job, Work};
 
 pub use launch::{Beside, Task};
 pub use needs::Next;
-pub use panel::{PANEL_WEIGHT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
+pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 pub use seen::PaneId;
 pub use terminals::{Closing, Renaming};
@@ -237,7 +237,7 @@ impl Store {
             picks: HashMap::new(),
             panel_mode: PanelMode::Split,
             in_panel: false,
-            main_share: 1. / (1. + PANEL_WEIGHT),
+            main_share: MAIN_SHARE,
             sidebar_open: true,
             sidebar_width: SIDEBAR_WIDTH,
             visible: true,
@@ -337,6 +337,10 @@ impl Store {
         read(&mut saved, "panels", &mut self.panels);
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
+        // Where the edge stood at first in earlier versions, which wrote it down also when nobody had dragged it.
+        if (self.main_share - 1. / 2.4).abs() < 1e-6 {
+            self.main_share = MAIN_SHARE;
+        }
         read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
         read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
         read(&mut saved, "splits", &mut self.splits);

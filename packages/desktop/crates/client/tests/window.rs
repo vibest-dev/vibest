@@ -373,6 +373,20 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
 }
 
 #[tokio::test]
+async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dragged() {
+    let mut store = store().await;
+    assert_eq!(store.main_share(), 0.5);
+    let mut restored = |share: f32| {
+        let saved = json!({ "mainShare": share });
+        store.restore(saved.as_object().unwrap().clone());
+        store.main_share()
+    };
+    assert_eq!(restored(0.6), 0.6);
+    // Nobody dragged it in a version that began with another width.
+    assert_eq!(restored(1. / 2.4), 0.5);
+}
+
+#[tokio::test]
 async fn a_folder_shows_what_is_in_it_and_reads_a_folder_that_is_opened() {
     let (work, woken) = work();
     let exec = Exec::played(&json!([
