@@ -14,18 +14,24 @@ import {
   type VibestIssue,
 } from "@vibest/state/project-focus"
 import { type ProjectGroup, type ProjectMember, projectGroups } from "@vibest/state/project-groups"
-import { isDisconnected, type VibestEnvironment, type VibestSession } from "@vibest/state/vibest-model"
+import { isDisconnected, type VibestSession, type WatchedState } from "@vibest/state/vibest-model"
 import { useMemo } from "react"
 
 import type { VibestAutomation } from "./api.ts"
 import { useApp, useLive } from "./context.ts"
 import { attentionKey, automationsKey, issuesKey, usageKey } from "./queries.ts"
 
-export const useGroups = (): readonly ProjectGroup[] => {
-  const state = useLive((s) => s)
+const grouped = new WeakMap<WatchedState, readonly ProjectGroup[]>()
 
-  return useMemo(() => projectGroups(state), [state])
+const groupsOf = (state: WatchedState): readonly ProjectGroup[] => {
+  const groups = grouped.get(state) ?? projectGroups(state)
+
+  grouped.set(state, groups)
+
+  return groups
 }
+
+export const useGroups = (): readonly ProjectGroup[] => useLive(groupsOf)
 
 export const memberOf = (group: ProjectGroup, projectId: string, environmentId?: string): ProjectMember | undefined =>
   group.members.find(
@@ -71,108 +77,23 @@ export interface ProjectData {
   readonly focus: Focus
 }
 
-export const HERE = "This computer"
-
-const ENVIRONMENT_STATE: Readonly<Record<VibestEnvironment["status"], string | null>> = {
-  connected: null,
-  connecting: "connecting",
-  needs_login: "needs login",
-  needs_upgrade: "other version",
-  unreachable: "unreachable",
-}
-
-export interface MachineSection {
-  readonly environmentId: string
-  readonly name: string
-  readonly local: boolean
-  readonly state: string | null
-  readonly places: readonly ProjectPlace[]
-}
-
-export const machineSections = (
-  groups: readonly ProjectGroup[],
-  localEnvironmentId: string | null,
-  environments: readonly VibestEnvironment[],
-): readonly MachineSection[] => {
-  const placesOn = (environmentId: string): readonly ProjectPlace[] =>
-    groups.flatMap((group) =>
-      group.members.filter((m) => m.environmentId === environmentId).map((member) => ({ group, member })),
-    )
-
-  if (localEnvironmentId === null) return []
-
-  return [
-    { environmentId: localEnvironmentId, name: HERE, local: true, state: null, places: placesOn(localEnvironmentId) },
-    ...[...environments]
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((e) => ({
-        environmentId: e.environmentId,
-        name: e.name,
-        local: false,
-        state: ENVIRONMENT_STATE[e.status],
-        places: placesOn(e.environmentId),
-      })),
-  ]
-}
-
-export const useMachineSections = (): readonly MachineSection[] => {
-  const groups = useGroups()
-  const localEnvironmentId = useLive((s) => s.localEnvironmentId)
-  const environments = useLive((s) => s.environments)
-
-  return useMemo(
-    () => machineSections(groups, localEnvironmentId, environments),
-    [groups, localEnvironmentId, environments],
-  )
-}
-
-export const useProjectData = (place: ProjectPlace | null): ProjectData => {
-  const group = place?.group ?? null
-  const viewed = place?.member ?? null
+const useAttention = (environmentIds: readonly string[]) => {
   const { api } = useApp()
-  const updates = useLive((s) => s.issues)
 
-  const asks = useQueries({
-    queries: (viewed === null ? [] : [viewed]).map((m) => ({
-      queryKey: attentionKey(m.environmentId, m.project.project.projectId),
-      queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
+  return useQueries({
+    queries: [...new Set(environmentIds)].map((environmentId) => ({
+      queryKey: attentionKey(environmentId),
+      queryFn: () => api.attention(environmentId),
     })),
-    combine: (results) => ({ pending: results.some((r) => r.isPending), lists: results.map((r) => r.data ?? []) }),
+    combine: (results) => ({
+      loading: results.some((each) => each.isPending),
+      asks: results.flatMap((each) => each.data ?? []),
+    }),
   })
-
-  const listed = useQueries({
-    queries: (viewed === null ? [] : [viewed]).map((m) => ({
-      queryKey: issuesKey(m.environmentId, m.project.project.projectId),
-      queryFn: () => api.issues(m.project.project.projectId, m.environmentId),
-    })),
-    combine: (results) => ({ pending: results.some((r) => r.isPending), list: results[0]?.data ?? [] }),
-  })
-
-  const loading = asks.pending || listed.pending
-
-  return useMemo(() => {
-    const attention = asks.lists.flat()
-
-    const issues =
-      viewed === null
-        ? []
-        : mergeIssues(
-            listed.list,
-            updates.filter(
-              (u) => u.environmentId === viewed.environmentId && u.projectId === viewed.project.project.projectId,
-            ),
-          ).map((issue) => ({ ...issue, environmentId: viewed.environmentId }))
-
-    const all = agentCards(projectRows(group ?? undefined), issues)
-
-    const here = ({ session: { session } }: AgentCard) =>
-      session.environmentId === viewed?.environmentId && session.projectId === viewed.project.project.projectId
-
-    const cards = { active: all.active.filter(here), finished: all.finished.filter(here) }
-
-    return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
-  }, [group, viewed, updates, loading, asks.lists, listed.list])
 }
+
+const asksOf = (asks: readonly VibestAttention[], { environmentId, project }: ProjectMember) =>
+  asks.filter((ask) => ask.environmentId === environmentId && ask.projectId === project.project.projectId)
 
 export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => {
   const group = place?.group ?? null
@@ -180,13 +101,7 @@ export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => 
   const { api } = useApp()
   const updates = useLive((s) => s.issues)
 
-  const asks = useQueries({
-    queries: members.map((m) => ({
-      queryKey: attentionKey(m.environmentId, m.project.project.projectId),
-      queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
-    })),
-    combine: (results) => ({ pending: results.some((r) => r.isPending), lists: results.map((r) => r.data ?? []) }),
-  })
+  const { loading: asking, asks } = useAttention(members.map(({ environmentId }) => environmentId))
 
   const listed = useQueries({
     queries: members.map((m) => ({
@@ -196,10 +111,10 @@ export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => 
     combine: (results) => ({ pending: results.some((r) => r.isPending), lists: results.map((r) => r.data ?? []) }),
   })
 
-  const loading = asks.pending || listed.pending
+  const loading = asking || listed.pending
 
   return useMemo(() => {
-    const attention = asks.lists.flat()
+    const attention = members.flatMap((member) => asksOf(asks, member))
 
     const issues = members.flatMap((m, i) =>
       mergeIssues(
@@ -211,7 +126,7 @@ export const useProjectGroupData = (place: ProjectPlace | null): ProjectData => 
     const cards = agentCards(projectRows(group ?? undefined), issues)
 
     return { loading, attention, issues, cards, focus: focusOf(cards, issues, attention) }
-  }, [group, members, updates, loading, asks.lists, listed.lists])
+  }, [group, members, updates, loading, asks, listed.lists])
 }
 
 export const cardOf = (
@@ -231,26 +146,16 @@ export const cardOf = (
 
 export type { OpenAsk }
 
-export const useOpenAttention = (): { readonly loading: boolean; readonly open: readonly OpenAsk[] } => {
-  const { api } = useApp()
+export const useOpenAttention = () => {
   const groups = useGroups()
-  const members = groups.flatMap((group) => group.members.map((member) => ({ group, member })))
 
-  return useQueries({
-    queries: members.map(({ member: m }) => ({
-      queryKey: attentionKey(m.environmentId, m.project.project.projectId),
-      queryFn: () => api.attention(m.project.project.projectId, m.environmentId),
-    })),
-    combine: (results) => {
-      const key = (m: ProjectMember) => `${m.environmentId}:${m.project.project.projectId}`
-      const lists = new Map(members.map(({ member }, i) => [key(member), results[i]?.data]))
+  const { loading, asks } = useAttention(
+    groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)),
+  )
 
-      return {
-        loading: results.some((r) => r.isPending),
-        open: openAttention(groups, (member) => lists.get(key(member))),
-      }
-    },
-  })
+  const open = useMemo(() => openAttention(groups, (member) => asksOf(asks, member)), [groups, asks])
+
+  return { loading, open }
 }
 
 export const useAutomations = (): { readonly loading: boolean; readonly automations: readonly VibestAutomation[] } => {
@@ -326,7 +231,7 @@ export const useResolve = () => {
       }),
     onSuccess: (_, { item, message }) => {
       notify.done(message === undefined ? "Request dismissed" : "Reply sent")
-      void queryClient.invalidateQueries({ queryKey: attentionKey(item.environmentId, item.projectId) })
+      void queryClient.invalidateQueries({ queryKey: attentionKey(item.environmentId) })
     },
     onError: (error) => {
       notify.failed("Couldn't send", error)

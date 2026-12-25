@@ -1,5 +1,5 @@
 import type { EventStream } from "@vibest/schema/event-stream"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import type { Api } from "../src/api.ts"
 import { problemOf } from "../src/connection-problem.ts"
@@ -50,6 +50,39 @@ describe("the live connection", () => {
     await settle()
     expect(opened).toBe(2)
     live.stop()
+  })
+
+  it("tries less often while a computer sleeps, and at once when the app is back", async () => {
+    vi.useFakeTimers()
+    let tried = 0
+
+    const live = new LiveStore(
+      apiOf(() => {
+        tried += 1
+
+        return Promise.reject(new Error("The request timed out."))
+      }),
+      () => undefined,
+      10,
+      undefined,
+      undefined,
+      40,
+    )
+
+    void live.start()
+    await vi.advanceTimersByTimeAsync(75)
+    expect(tried).toBe(4)
+    await vi.advanceTimersByTimeAsync(80)
+    expect(tried).toBe(6)
+
+    live.pause()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(tried).toBe(6)
+    live.resume()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(tried).toBe(7)
+    live.stop()
+    vi.useRealTimers()
   })
 
   it("names the problem while it cannot connect, and drops it once it can", async () => {

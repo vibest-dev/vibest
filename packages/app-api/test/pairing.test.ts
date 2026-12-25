@@ -32,7 +32,7 @@ describe("pairing", () => {
   })
 
   it("takes the bearer of a vibestd on 127.0.0.1 for a trial in a simulator, without asking it for a sign-in", async () => {
-    expect(await signIn("http://127.0.0.1:4100/auth/enter?token=t0ken&id=env", "Phone", fails("not asked"))).toEqual({
+    expect(await signIn("http://127.0.0.1:4100/auth/enter?token=env.t0ken", "Phone", fails("not asked"))).toEqual({
       id: "env",
       name: "127.0.0.1:4100",
       url: "http://127.0.0.1:4100",
@@ -49,7 +49,7 @@ describe("pairing", () => {
       "https://mini.tail1.ts.net/auth/enter",
       "https://mini.tail1.ts.net/?code=c0de",
       "http://mini.tail1.ts.net/auth/enter?code=c0de",
-      "http://192.168.1.5:4100/auth/enter?token=t0ken&id=env",
+      "http://192.168.1.5:4100/auth/enter?token=env.t0ken",
       "http://127.0.0.1:4100/auth/enter?ticket=t1&next=%2F",
       "https://evil.example/auth/enter?code=c0de",
       "https://ts.net.evil.example/auth/enter?code=c0de",
@@ -121,6 +121,12 @@ describe("pairing", () => {
     expect(await problem(fails("The request timed out."))).toBe("asleep")
     expect(await problem(fails("The Internet connection appears to be offline."))).toBe("offline")
     expect(await problem(fails("Could not connect to the server."))).toBe("stopped")
+    expect(await problem(fails("Failed to connect to mini.tail1.ts.net/100.64.0.7:443"))).toBe("stopped")
+    expect(
+      await problem(
+        fails("failed to connect to mini.tail1.ts.net/100.64.0.7 (port 443) from /100.64.0.8 after 10000ms"),
+      ),
+    ).toBe("asleep")
     expect(await problem(answer(200), "https://evil.example/auth/enter?code=c0de")).toBe("other")
   })
 })
