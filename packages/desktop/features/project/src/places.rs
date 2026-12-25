@@ -116,11 +116,11 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
     )
 }
 
-pub fn grip(id: &str, enabled: bool) -> El {
+pub fn grip(id: &str, enabled: bool, width: f32) -> El {
     let grip = spacer().key(format!("panel-grip-{id}")).h(TAB_HEIGHT);
     if enabled {
         split::movable(
-            grip.min_w(TAB_HEIGHT).label("Move pane"),
+            grip.min_w(width).label("Move pane"),
             Moved::Place(id.into()),
             "Move pane",
         )

@@ -11,7 +11,7 @@ use vibest_state::changes::{
 };
 use vibest_state::git_refs::{BASE_REFS, compare_base};
 use vibest_state::panel_tabs::file_name;
-use vibest_state::worktrees::{Repository, parse_worktrees};
+use vibest_state::worktrees::{Repository, Worktree, parse_worktrees};
 
 use crate::exec::{Command, Exec};
 
@@ -42,6 +42,8 @@ pub struct Read {
     /// The branch its commits are compared with; None without a main branch.
     pub base: Option<String>,
     pub groups: Vec<FileGroup>,
+    /// Its folder has commits that no remote has.
+    pub is_unpushed: bool,
     /// The first and the last commit of the commits group.
     range: Option<[String; 2]>,
 }
@@ -133,7 +135,7 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     let range = commits.as_ref().map(|(from, _)| [from.clone(), tip.to_string()]);
     // A branch without a worktree has commits only.
     let working = branch.reference.is_none();
-    let (staged, unstaged, committed) = tokio::try_join!(
+    let (staged, unstaged, committed, is_unpushed) = tokio::try_join!(
         async {
             match working {
                 true => git.changed(&["--cached"], false).await,
@@ -152,6 +154,13 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
                 None => Ok(vec![]),
             }
         },
+        async {
+            if !working || range.is_none() {
+                return Ok(false);
+            }
+            let count = git.ask(&["rev-list", "--count", "HEAD", "--not", "--remotes"]).await?;
+            Ok(count.trim() != "0")
+        },
     )?;
     let commits = commits.zip(base.clone()).map(|((_, count), base)| Commits {
         count,
@@ -160,6 +169,7 @@ pub async fn read(exec: &Exec, target: &Target) -> Result<Read, String> {
     });
     Ok(Read {
         groups: file_groups(staged, unstaged, commits),
+        is_unpushed,
         lists,
         on: place.on.clone(),
         base,
@@ -228,12 +238,19 @@ impl Read {
     /// The same for a branch at every read, on whichever machine it is and wherever it is checked out; for a commit
     /// without a branch, the same for its folder.
     pub fn key(&self) -> String {
-        let checked_out = self.lists.iter().find_map(|list| {
-            let tree = list.worktrees.iter().find(|tree| tree.path == self.branch.key)?;
-            Some(branch_key(&list.path, tree.branch.as_ref()?))
-        });
+        let checked_out = self
+            .worktree()
+            .and_then(|(list, tree)| Some(branch_key(&list.path, tree.branch.as_ref()?)));
         let branch = checked_out.unwrap_or_else(|| self.branch.key.clone());
         format!("{}:{branch}", self.on.as_deref().unwrap_or_default())
+    }
+
+    /// The worktree that is shown, and its repository; None for a branch without one.
+    pub fn worktree(&self) -> Option<(&RepositoryBranches, &Worktree)> {
+        self.lists.iter().find_map(|list| {
+            let tree = list.worktrees.iter().find(|tree| tree.path == self.branch.key)?;
+            Some((list, tree))
+        })
     }
 
     pub fn file(&self, selection: &Selection) -> Option<&ChangedFile> {

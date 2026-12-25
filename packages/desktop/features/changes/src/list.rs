@@ -8,6 +8,7 @@ use std::rc::Rc;
 use rune::{El, GrowthSpec, ScrollSpec, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::changes_page::ChangesPage;
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
@@ -67,7 +68,7 @@ pub fn rows(changes: &Changes) -> Vec<Row> {
     rows
 }
 
-pub fn view(rows: Vec<Row>, k: &Rc<Kit>) -> El {
+pub fn view(rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
     let (count, k) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let keys = rows.clone();
@@ -84,7 +85,7 @@ pub fn view(rows: Vec<Row>, k: &Rc<Kit>) -> El {
             count,
             ROW,
             move |_: &App, at| keys[at].key().into(),
-            move |app: &App, at| draw(&app[&CHANGES], &rows[at], &k),
+            move |app: &App, at| draw(&app[&CHANGES], &rows[at], alone, &k),
         )
         .whole_rows();
     let list = col()
@@ -98,7 +99,7 @@ pub fn view(rows: Vec<Row>, k: &Rc<Kit>) -> El {
     bars.scroll_bar(list)
 }
 
-fn draw(changes: &Changes, row: &Row, k: &Kit) -> El {
+fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let read = changes.page.read();
     let drawn = match row {
@@ -108,7 +109,7 @@ fn draw(changes: &Changes, row: &Row, k: &Kit) -> El {
         }
         Row::File(selection) => {
             let drawn = read.and_then(|read| read.file(selection));
-            drawn.map(|drawn| file(selection, drawn, &changes.page, &p))
+            drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
         }
         Row::NoBase => Some(line().child(text(NO_BASE).font(META).color(p.dim).truncate())),
     };
@@ -162,12 +163,19 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
         })
 }
 
-fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, p: &Palette) -> El {
+fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bool, p: &Palette) -> El {
     let (folder, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
     let is_open = page.open() == Some(selection);
     let toggles = |selection: &Selection| {
         let selection = selection.clone();
-        move |app: &mut App| with_page(app, |page, store| page.toggle(store, selection.clone()))
+        move |app: &mut App| {
+            if alone {
+                app[&STORE].change_panel(|panel| panel.changes_list_hidden = true);
+            }
+            if !alone || !is_open {
+                with_page(app, |page, store| page.toggle(store, selection.clone()));
+            }
+        }
     };
     // The folder has what the name leaves.
     let folder = text(folder).font(META).color(p.dim).truncate().grow(1.0).min_w(0.0);

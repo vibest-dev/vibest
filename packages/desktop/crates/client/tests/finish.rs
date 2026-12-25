@@ -1,0 +1,199 @@
+//! From a change to a merged pull request, over a vibestd, a git and a gh played from memory.
+
+#![allow(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test ends where something is not as it should be"
+)]
+
+mod playing;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use vibest_client::changes_page::ChangesPage;
+use vibest_client::exec::{Command, Exec, Output};
+use vibest_client::fake::FakeVibestd;
+use vibest_client::pulls_page::PullsPage;
+use vibest_client::store::{Page, pane_of};
+use vibest_state::finish::{ChangesNext, PullNext};
+use vibest_state::panel_tabs::PanelTab;
+use vibest_state::pulls::PullState;
+
+use playing::{store_running, until};
+
+const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+const ID: &str = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
+const SHOP: &str = "/home/me/shop";
+const PULL: &str = "https://github.com/me/shop/pull/14";
+
+/// A project on GitHub whose agent works.
+fn vibestd() -> FakeVibestd {
+    FakeVibestd::from_state_fixture(&serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap())
+}
+
+fn is(command: &Command, word: &str) -> bool {
+    command.argv.iter().any(|arg| arg == word)
+}
+
+/// Whether this asks GitHub for something with these words in it.
+fn asks(command: &Command, words: &str) -> bool {
+    is(command, "graphql") && command.argv.last().is_some_and(|query| query.contains(words))
+}
+
+fn said(stdout: impl Into<String>) -> Output {
+    Output {
+        code: Some(0),
+        stdout: stdout.into().into_bytes(),
+        ..Output::default()
+    }
+}
+
+fn replied(repository: &Value) -> Output {
+    said(json!({ "data": { "r0": repository } }).to_string())
+}
+
+fn tree() -> Output {
+    said(format!("worktree {SHOP}\nHEAD aaa\nbranch refs/heads/fix/retry\n"))
+}
+
+#[tokio::test]
+async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_rests() {
+    let is_open = Arc::new(AtomicBool::new(false));
+    let opened = is_open.clone();
+    let exec = Exec::fake(move |command| {
+        let has_changes = !opened.load(Ordering::Relaxed);
+        if asks(command, "pullRequests(headRefName: \"fix/retry\"") {
+            let pull = json!({ "number": 14, "url": PULL, "state": "OPEN", "isDraft": false, "headRefOid": "bbb",
+                "isCrossRepository": false });
+            let nodes = if has_changes { json!([]) } else { json!([pull]) };
+            replied(&json!({ "pullRequests": { "nodes": nodes } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else if is(command, "--name-status") && !is(command, "--cached") && has_changes {
+            said("M\0src/retry.ts\0")
+        } else if is(command, "--numstat") && !is(command, "--cached") && has_changes {
+            said("1\t1\tsrc/retry.ts\0")
+        } else {
+            said("")
+        }
+    });
+    let vibestd = vibestd();
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("github.com/me/shop".into()));
+    store.show_tab(PanelTab::Changes);
+    let mut changes = ChangesPage::default();
+    until(&woken, || {
+        changes.poll(&store);
+        changes.next(&store).is_some()
+    })
+    .await;
+    let Some(ChangesNext::Ask(errand)) = changes.next(&store) else {
+        panic!("nothing is asked");
+    };
+    let agent = changes.worker(&store).map(pane_of);
+    assert_eq!(agent.as_deref(), Some(format!("session:{LOCAL}:{ID}").as_str()));
+
+    let send = format!("POST /api/session/{ID}/send");
+    let rests = json!({ "type": "session.status", "eventId": "evt_000000000099FixtureFixture", "createdAt": 99,
+        "environmentId": LOCAL, "data": { "status": { "environmentId": LOCAL, "sessionId": ID, "status": "done",
+            "git": null } } });
+    vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
+    vibestd.data().after.insert(send.clone(), vec![rests]);
+    store.send_errand(agent.as_deref(), errand.clone());
+    assert!(store.is_under_way(&errand));
+    is_open.store(true, Ordering::Relaxed);
+    until(&woken, || {
+        store.poll();
+        changes.poll(&store);
+        matches!(changes.next(&store), Some(ChangesNext::Show(pull)) if pull.url == PULL)
+    })
+    .await;
+    assert!(!store.is_under_way(&errand));
+    let asked = vibestd.asked(&send);
+    let words = json!({ "text": "Commit, push and open a pull request." });
+    assert_eq!(
+        asked.iter().map(|call| call.body.clone()).collect::<Vec<_>>(),
+        [Some(words)]
+    );
+}
+
+#[tokio::test]
+async fn a_pull_request_is_merged_or_says_why_not() {
+    let (refusal, is_merged) = (
+        Arc::new(Mutex::new("gh: Base branch was modified")),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let (refuses, merged) = (refusal.clone(), is_merged.clone());
+    let exec = Exec::fake(move |command| {
+        if asks(
+            command,
+            "mergePullRequest(input: {pullRequestId: \"PR_14\", mergeMethod: SQUASH",
+        ) {
+            let why = *refuses.lock().unwrap();
+            merged.store(why.is_empty(), Ordering::Relaxed);
+            Output {
+                code: Some(i32::from(!why.is_empty())),
+                stderr: why.into(),
+                ..Output::default()
+            }
+        } else if asks(command, "mergeStateStatus") {
+            replied(&json!({
+                "viewerPermission": "WRITE", "squashMergeAllowed": true, "mergeCommitAllowed": true,
+                "rebaseMergeAllowed": true, "pullRequest": { "id": "PR_14", "headRefOid": "aaa",
+                    "isCrossRepository": false, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": null },
+            }))
+        } else if is(command, "graphql") {
+            let state = if merged.load(Ordering::Relaxed) {
+                "MERGED"
+            } else {
+                "OPEN"
+            };
+            let none = json!({ "totalCount": 0, "nodes": [] });
+            replied(&json!({ "pullRequest": {
+                "number": 14, "title": "Wait longer", "url": PULL, "state": state, "isDraft": false, "body": "",
+                "author": null, "headRefName": "fix/retry", "baseRefName": "main", "additions": 1, "deletions": 1,
+                "files": none, "commits": none, "tip": { "nodes": [] }, "reviews": none,
+            } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else {
+            said("")
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    store.open(Page::Project("github.com/me/shop".into()));
+    assert!(store.open_pull(PULL));
+    let mut pulls = PullsPage::default();
+    let item = Some(store.panel().focused().active());
+    until(&woken, || {
+        pulls.poll(&store, item);
+        matches!(pulls.page().and_then(|page| page.next.as_ref()), Some(PullNext::Do(act)) if act.label == "Merge")
+    })
+    .await;
+    let Some(PullNext::Do(merge)) = pulls.page().and_then(|page| page.next.clone()) else {
+        panic!("it is not merged");
+    };
+    pulls.act(&store, merge.clone());
+    until(&woken, || {
+        assert!(!pulls.poll(&store, item).regroup);
+        !pulls.page().unwrap().is_acting()
+    })
+    .await;
+    assert_eq!(
+        pulls.page().unwrap().refused.as_deref(),
+        Some("Base branch was modified")
+    );
+
+    *refusal.lock().unwrap() = "";
+    pulls.act(&store, merge);
+    until(&woken, || {
+        // The tab shows it at once.
+        let update = pulls.poll(&store, item);
+        update.regroup && update.states.get(PULL) == Some(&PullState::Merged)
+    })
+    .await;
+    let page = pulls.page().unwrap();
+    assert_eq!((page.next.as_ref(), page.refused.as_ref()), (None, None));
+}

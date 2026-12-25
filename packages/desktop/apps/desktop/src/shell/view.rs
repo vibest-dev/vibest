@@ -125,14 +125,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let store = &app[&STORE];
     let mode = store.panel_mode();
     let is_full = store.project().is_some() && mode.is_full();
-    let first = first_bar(app, cx);
-    let first = if mode == PanelMode::Chat {
-        let id = store.panel().layout.tree.focused();
-        vibest_feature_project::tabs(app, cx, first, id, true, true)
-    } else {
-        first
-    };
-    let first = first.key("main-bar");
+    let first = first_bar(app, cx).key("main-bar");
     let projects = |cx: &mut Cx<App>, bar: El| {
         let projects = vibest_feature_panes::view(app, cx, bar);
         col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
@@ -148,7 +141,11 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 .shrink(),
         ),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => main.child(hears_clicks(first)).child(projects(cx, bar())),
+        (_, Some(PanelMode::Chat)) => {
+            let id = store.panel().layout.tree.focused();
+            let tabs = vibest_feature_project::tabs(app, cx, first, id, true, true);
+            main.child(hears_clicks(tabs)).child(projects(cx, bar()))
+        }
         // Each project has a pane of its own.
         _ => {
             let main = col().key("main").grow(1.0).shrink().min_w(0.0).h_full();

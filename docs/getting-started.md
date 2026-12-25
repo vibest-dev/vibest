@@ -1,6 +1,6 @@
 # Getting started
 
-You need macOS or Linux, a Git repository with at least one commit, and one of these coding agents, installed and signed in: Claude Code, Pi 0.84.3 or newer, Antigravity (`agy`), Grok Build or OpenCode. Agents run shell commands without asking you first, so pick a repository where you would let an agent work alone.
+You need macOS or Linux and one of these coding agents, installed and signed in: Claude Code, Pi 0.84.3 or newer, Antigravity (`agy`), Grok Build or OpenCode. Agents run shell commands without asking you first, so pick a folder where you would let an agent work alone.
 
 ## Install and open Vibest
 
@@ -27,7 +27,7 @@ Or do it yourself:
    | bash on macOS | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bash_profile` |
    | fish          | `fish_add_path "$HOME/.local/bin"`                               |
 
-2. Run `vibest` in a Git repository to start.
+2. Run `vibest` in the folder you want to work in.
 
    ```sh
    vibest
@@ -37,19 +37,19 @@ Or do it yourself:
 
 ## Try it
 
-Type this to the agent:
+If this is a Git repository, make sure it has at least one commit before you start helpers. In a plain folder you can start right away. Type this to the agent:
 
 ```text
-Use Vibest to start two agents that only read this repository: one finds out how the code is organised, the other how to build and test it. When both have reported back, give me a short summary.
+Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.
 ```
 
-It starts the two agents, each in its own terminal and its own copy of the repository, and tells you they are running. Their reports arrive in the same conversation, and then it writes the summary; you do nothing in between.
+The two agents work in separate terminals. In a Git repository, each gets its own worktree by default. Outside Git, both work in your folder. Their reports arrive in the same conversation, and the first agent writes the summary.
 
 ## Next
 
-- **See the agents:** in another terminal in the same repository, `vibest ls` lists them and `vibest read <id>` prints what one agent's terminal shows.
-- **Get their changes:** an agent that changes files commits them to its own branch in your repository, and pushes it if there is an `origin`. Ask the first agent for the branch name and merge it.
-- **Come back later:** `vibest --continue` reopens your last session in this repository. If it is still running, press Enter to move it to this terminal.
+- **See the agents:** in another terminal in the same project, `vibest ls` lists them and `vibest read <id>` prints what one agent's terminal shows.
+- **Get their changes:** in a Git repository, a helper that changes files commits them to its own branch and pushes it if there is an `origin`. Ask the first agent for the branch name and merge it. Outside Git the changes are already in your folder. Give each writer different files: Vibest cannot undo an overwrite.
+- **Come back later:** `vibest --continue` reopens your last session in this project. If it is still running, press Enter to move it to this terminal.
 - **Fix a problem:** `vibest doctor` names each problem and its fix. Ignore the lines about coding agents you do not use.
 - **Find a command:** `vibest --help` lists them all, and you can ask your agent to run them for you.
 

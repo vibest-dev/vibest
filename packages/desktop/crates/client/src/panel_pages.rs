@@ -107,11 +107,11 @@ impl<T: Default + 'static> Pages<T> {
         self.entries.iter().filter(|(_, page)| page.visible).map(|(id, _)| *id)
     }
 
-    pub fn find(&self, project: &str, item: &PanelItem) -> Option<&T> {
+    pub fn find(&self, project: &str, item: &PanelItem) -> Option<PageId> {
         self.entries
-            .values()
-            .find(|page| page.project == project && page.item.same(item))
-            .map(|page| &page.view)
+            .iter()
+            .find(|(_, page)| page.project == project && page.item.same(item))
+            .map(|(id, _)| *id)
     }
 
     pub fn shown(&self, id: PageId) -> Option<&PanelItem> {

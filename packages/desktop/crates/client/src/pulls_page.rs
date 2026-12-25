@@ -8,15 +8,20 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
+use vibest_state::finish::{Act, LOOKS, PullNext};
+use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::FilePull;
 use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
+use vibest_state::worktrees::Worktree;
 
-use crate::github::GitHub;
+use crate::github::{GitHub, PullNow};
 use crate::store::Store;
 use crate::work::Job;
 
 const REFRESH: Duration = Duration::from_secs(60);
+/// So soon GitHub knows whether a pull request can be merged.
+const SOON: Duration = Duration::from_secs(3);
 const UNREADABLE: &str = "Cannot preview this diff";
 
 /// What was asked from GitHub, and why the last question had no answer.
@@ -38,7 +43,7 @@ impl<T> Default for Asked<T> {
 }
 
 impl<T> Asked<T> {
-    fn answered(&mut self, answer: Result<T, String>) {
+    pub(crate) fn answered(&mut self, answer: Result<T, String>) {
         self.at = Some(Instant::now());
         match answer {
             Ok(value) => {
@@ -50,7 +55,7 @@ impl<T> Asked<T> {
     }
 
     /// How long until it is asked again.
-    fn rest(&self) -> Duration {
+    pub(crate) fn rest(&self) -> Duration {
         self.at
             .map_or(Duration::ZERO, |at| REFRESH.saturating_sub(at.elapsed()))
     }
@@ -123,8 +128,22 @@ pub enum Patch {
 #[derive(Default)]
 pub struct PullPage {
     pub detail: Asked<PullDetail>,
+    pub next: Option<PullNext>,
+    /// Those of its repository.
+    worktrees: Vec<Worktree>,
+    /// What the person told GitHub to do, and the page after it.
+    acting: Option<Job<Result<Result<PullNow, String>, String>>>,
+    /// Why GitHub did not do it.
+    pub refused: Option<String>,
     pub section: Section,
     pub patch: Patch,
+}
+
+impl PullPage {
+    /// Whether GitHub is doing what is next.
+    pub fn is_acting(&self) -> bool {
+        self.acting.is_some()
+    }
 }
 
 /// An open pull request.
@@ -148,7 +167,7 @@ enum Asking {
     /// Until it is asked again.
     Resting(Job<()>),
     List(Job<Result<PullList, String>>),
-    Page(Job<Result<PullDetail, String>>),
+    Page(Job<Result<PullNow, String>>),
 }
 
 impl Asking {
@@ -162,6 +181,13 @@ impl Asking {
 }
 
 #[derive(Default)]
+pub struct PullUpdate {
+    pub states: HashMap<String, PullState>,
+    /// An action moved a pull request to another group in the project's list.
+    pub regroup: bool,
+}
+
+#[derive(Default)]
 pub struct PullsPage {
     is_on_screen: bool,
     /// What is on screen, or was there last.
@@ -169,6 +195,8 @@ pub struct PullsPage {
     list: ProjectPulls,
     detail: PullPage,
     asking: Option<Asking>,
+    /// How many errands of agents were over at the last look.
+    errands_over: usize,
 }
 
 fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
@@ -206,15 +234,35 @@ impl PullsPage {
     /// Whether `poll` has something to do.
     pub fn has_news(&self, store: &Store, item: Option<&PanelItem>) -> bool {
         self.asking.as_ref().is_some_and(Asking::is_ready)
+            || self.detail.acting.as_ref().is_some_and(Job::is_ready)
+            || self.errands_over != store.errands_over()
             || matches!(&self.detail.patch, Patch::Reading(job) if job.is_ready())
             || self.is_behind(wanted(store, item).as_ref())
     }
 
     /// Takes what came. Says the states of the pull requests GitHub told of, for the tabs that show them.
-    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) -> HashMap<String, PullState> {
+    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) -> PullUpdate {
         let wanted = wanted(store, item);
         if self.is_behind(wanted.as_ref()) {
             self.locate(store, wanted);
+        }
+        if self.errands_over != store.errands_over() {
+            self.errands_over = store.errands_over();
+            self.detail.detail.at = None;
+            if self.is_on_screen && self.shown.pull.is_some() {
+                self.ask(store);
+            }
+        }
+        let mut update = PullUpdate::default();
+        if let Some(done) = self.detail.acting.as_mut().and_then(Job::take) {
+            self.detail.acting = None;
+            match done {
+                Ok(now) => {
+                    update.states = self.take_page(now);
+                    update.regroup = true;
+                }
+                Err(why) => self.detail.refused = Some(why),
+            }
         }
         if let Patch::Reading(job) = &mut self.detail.patch
             && let Some(patch) = job.take()
@@ -224,20 +272,29 @@ impl PullsPage {
                 _ => Patch::Missing(UNREADABLE.into()),
             };
         }
-        let states = match self.asking.take_if(|asking| asking.is_ready()) {
-            None => return HashMap::new(),
+        let taken = match self.asking.take_if(|asking| asking.is_ready()) {
+            None => return update,
             Some(Asking::Resting(_)) => {
                 self.ask(store);
-                return HashMap::new();
+                return update;
             }
             Some(Asking::List(mut job)) => job.take().map(|list| self.take_list(list)),
-            Some(Asking::Page(mut job)) => job.take().map(|detail| self.take_page(detail)),
+            Some(Asking::Page(mut job)) => job.take().map(|now| self.take_page(now)),
         };
+        update.states.extend(taken.unwrap_or_default());
         if self.is_on_screen {
-            self.rest(store, REFRESH);
+            let looks = self.detail.next == Some(PullNext::Wait(LOOKS));
+            self.rest(store, if looks { SOON } else { REFRESH });
         }
         self.read_patch(store);
-        states.unwrap_or_default()
+        update
+    }
+
+    pub fn regroup(&mut self, store: &Store) {
+        self.list.list.at = None;
+        if self.is_on_screen {
+            self.ask(store);
+        }
     }
 
     /// Shows the pull request the panel has open, else the list of the project.
@@ -282,7 +339,7 @@ impl PullsPage {
             Some(pull) => Asking::Page(
                 store
                     .work()
-                    .start(async move { github.detail(&exec, &pull.repository, pull.tab.number).await }),
+                    .start(async move { github.pull(&exec, &pull.repository, pull.tab.number).await }),
             ),
             None => Asking::List(store.work().start(async move { github.list(&exec).await })),
         });
@@ -302,14 +359,20 @@ impl PullsPage {
         states
     }
 
-    fn take_page(&mut self, answer: Result<PullDetail, String>) -> HashMap<String, PullState> {
+    fn take_page(&mut self, answer: Result<PullNow, String>) -> HashMap<String, PullState> {
         let states = match &answer {
-            Ok(detail) => HashMap::from([(detail.url.clone(), detail.state)]),
+            Ok(now) => HashMap::from([(now.detail.url.clone(), now.detail.state)]),
             Err(_) => HashMap::new(),
         };
         let page = &mut self.detail;
         let before = page.detail.value.as_ref().map(size);
-        page.detail.answered(answer);
+        page.detail.answered(answer.map(|now| {
+            if page.next != now.next {
+                page.refused = None;
+            }
+            (page.next, page.worktrees) = (now.next, now.worktrees);
+            now.detail
+        }));
         // The diff is read again after another push.
         if before.is_some() && before != page.detail.value.as_ref().map(size) {
             page.patch = Patch::Unread;
@@ -358,6 +421,36 @@ impl PullsPage {
         self.read_patch(store);
     }
 
+    /// Has GitHub do what the person chose for the open pull request.
+    pub fn act(&mut self, store: &Store, act: Act) {
+        let (Some((_, github)), Some(pull)) = (&self.shown.project, &self.shown.pull) else {
+            return;
+        };
+        let page = &mut self.detail;
+        if page.is_acting() {
+            return;
+        };
+        let (github, exec, pull) = (github.clone(), store.exec().clone(), pull.clone());
+        page.refused = None;
+        page.acting = Some(store.work().start(async move {
+            github.act(&exec, &act.mutation).await?;
+            Ok(github.pull(&exec, &pull.repository, pull.tab.number).await)
+        }));
+    }
+
+    /// The session that works on the branch of the open pull request; None for one from a fork.
+    pub fn worker<'a>(&self, store: &'a Store) -> Option<&'a Session> {
+        let page = self.page()?;
+        let Some(PullNext::Ask(errand)) = &page.next else {
+            return None;
+        };
+        let mut trees = page.worktrees.iter();
+        let tree = trees.find(|tree| errand.branch.is_some() && tree.branch == errand.branch)?;
+        let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
+        store.worker(&store.project_place()?.place.environment_id, &folders, &tree.path)
+    }
+
+    /// Asks at once, also for a diff that GitHub did not give.
     pub fn refresh(&mut self, store: &Store) {
         if matches!(self.detail.patch, Patch::Missing(_)) {
             self.detail.patch = Patch::Unread;

@@ -1,13 +1,12 @@
 //! changes.ts and changed-files.ts: the branches, changed files and diff lines of the Changes page.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::locale_compare;
-use crate::worktrees::{OwnerSession, Place, Worktree, owns_worktree, trimmed};
+use crate::worktrees::{OwnerSession, Place, Worktree, holding, owns_worktree, trimmed};
 
 /// The state of a file, the most urgent last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -183,9 +182,7 @@ pub fn repository_options(list: &RepositoryBranches, owners: &[OwnerSession]) ->
 
 /// The worktree a folder is in; the innermost, as one may be in another.
 pub fn worktree_of(options: &[BranchOption], folder: &str) -> Option<String> {
-    let holds = |option: &&BranchOption| Path::new(folder).starts_with(&option.path);
-    let held = options.iter().filter(holds);
-    Some(held.max_by_key(|option| option.path.len())?.path.clone())
+    holding(options.iter().map(|option| option.path.as_str()), folder).map(String::from)
 }
 
 /// The option the person picked, else the worktree of the folder `wanted`, else the first.
