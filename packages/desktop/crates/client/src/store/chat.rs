@@ -9,6 +9,7 @@ use vibest_api::types::{
     SessionRequestAnswer, SessionRequests, SessionSendInput, SessionTranscriptAnswer, SessionTranscriptPart,
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
+use vibest_state::agents::agent_status;
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::model::AgentStatus;
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -85,12 +86,15 @@ impl Store {
 
     /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
     pub fn is_busy(&self, pane: &str) -> bool {
-        matches!(self.status_of(pane), Some(AgentStatus::Working | AgentStatus::Blocked))
+        matches!(
+            agent_status(&self.groups, pane),
+            Some(AgentStatus::Working | AgentStatus::Blocked)
+        )
     }
 
     /// What the agent in a pane does, for the line at the end of its conversation.
     pub fn doing(&self, pane: &str) -> Option<Doing> {
-        self.chat(pane)?.doing(self.status_of(pane)?)
+        self.chat(pane)?.doing(agent_status(&self.groups, pane)?)
     }
 
     /// Reads the conversation of the session in a pane, and follows it until `hide_chat`.
@@ -107,6 +111,12 @@ impl Store {
             self.read_requests(pane);
         }
         self.refresh_chat(pane);
+    }
+
+    /// The panes on screen that show a conversation.
+    pub fn shown_chats(&self) -> impl Iterator<Item = &str> {
+        let shown = self.chats.iter().filter(|reading| reading.hears.is_some());
+        shown.map(|reading| reading.pane.as_str())
     }
 
     /// Follows a conversation no more: it went off the screen.
@@ -328,7 +338,7 @@ impl Store {
 
     /// Looks again soon while the agent works and the person sees it.
     fn pace_chat(&mut self, pane: &str) {
-        let works = self.status_of(pane) == Some(AgentStatus::Working);
+        let works = agent_status(&self.groups, pane) == Some(AgentStatus::Working);
         let is_seen = self.visible;
         let Some(reading) = self.reading_mut(pane) else {
             return;

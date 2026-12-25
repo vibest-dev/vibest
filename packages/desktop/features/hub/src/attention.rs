@@ -167,6 +167,16 @@ fn chosen<'o, 'g, 's>(open: &'o [OpenAsk<'g, 's>], selected: Option<&AskKey>) ->
     selected.or_else(|| ask_sections(open).first()?.asks.first().copied())
 }
 
+fn answer_key(id: &str) -> String {
+    format!("attention-answer-{id}")
+}
+
+/// Where the shown item is answered.
+pub(crate) fn answers(app: &App) -> Vec<String> {
+    let shown = app[&ATTENTION].selected.iter();
+    shown.map(|ask| answer_key(&ask.1)).collect()
+}
+
 /// The session that asks, on a machine that answers. A form answers its session: with none to send the answer to,
 /// vibestd refuses it, so none is offered.
 fn answering<'g>(store: &Store, ask: &OpenAsk<'g, '_>) -> Option<&'g Session> {
@@ -398,7 +408,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, k: &Kit) -> El {
         None => (None, Some(without_form(app, ask, k))),
     };
 
-    let answer_key = format!("attention-answer-{id}");
+    let answer_key = answer_key(id);
     // The text goes on under the answer, and its end can be scrolled clear of it.
     let room = cx.layout_size(&answer_key);
     let room = room.map_or(0.0, |size| size[1] + ANSWER_BOTTOM) + TEXT_X;

@@ -1,0 +1,62 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/transcript": {
+      "messages": [],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      },
+      "replaced": false
+    },
+    "POST /api/session/ses_000000000001FixtureFixture/interrupt": {
+      "sessionId": "ses_000000000001FixtureFixture"
+    }
+  },
+  "after": {
+    "POST /api/session/ses_000000000001FixtureFixture/interrupt": [
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000006FixtureFixture",
+            "status": "done",
+            "git": null
+          }
+        },
+        "eventId": "evt_000000000f41FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "hide-panel"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "chat-button-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"entry finished\")",
+    "first(.elements[] | select(.key == \"messages\") | .rect) as $message | first(.elements[] | select(.key == \"chat-dock-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect) as $field | $field[0] + $field[2] > $message[0] and $message[1] + $message[3] <= $field[1]"
+  ]
+}
