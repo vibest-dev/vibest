@@ -192,11 +192,18 @@
             }
           },
           "422": {
-            "description": "NotInRepository",
+            "description": "NotInRepository | ProjectFolderRefused",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotInRepositoryEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProjectFolderRefusedEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -46451,6 +46458,34 @@
         "required": [
           "directory",
           "repositories"
+        ],
+        "additionalProperties": false
+      },
+      "ProjectFolderRefusedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProjectFolderRefused"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "directory": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "directory"
         ],
         "additionalProperties": false
       },
