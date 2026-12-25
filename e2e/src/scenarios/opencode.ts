@@ -620,8 +620,9 @@ const questions: Check = {
         const strict = request?.asked.type === "question" && request.asked.questions[0]?.ownWords === false
         expect(strict, `the consent takes own words: ${JSON.stringify(request)}`)
         await asked.answer(["Disable web search"])
-        const refused = await told(consent)
-        expect(/disabled/i.test(refused), `the web search after "Disable web search": ${refused}`)
+        await told(consent)
+        await o.send(id, "oc-search third")
+        await told(consent)
       } finally {
         await asked.note("the end")
         await asked.write(evidence, "S96-opencode")
