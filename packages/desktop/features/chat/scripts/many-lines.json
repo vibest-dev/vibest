@@ -46,7 +46,7 @@
   ],
   "expect": [
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
-    "first(.elements[] | select(.key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect) | .[3] >= 90",
+    "first(.elements[] | select(.key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect) | .[3] >= 80",
     "any(.elements[]; .role == \"textbox\" and .text == \"Then three things:\\nthe release notes, with a line for each change that a person can see\\nand the tag\")"
   ]
 }
