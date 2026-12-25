@@ -377,7 +377,8 @@ command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
 the lines vibest puts around it, and its `sender` when it is not the person. An answer to an attention item names the
-item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows.
+item's summary there, not its id, which only the agent needs. The text part stays what the terminal shows. A steer that
+began the next turn, because its own had no further tool call (S74), is listed with the prompt of that next turn.
 `waiting` lists the messages the conversation does not have yet, in their order: those in the queue, those just handed to
 the harness, and those that failed since the last one that was delivered, with the reason in `failed`. Older pages have no
 `waiting`.

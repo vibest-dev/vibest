@@ -104,23 +104,21 @@ export const deliveredIn = (
   messages: Messages,
   handed: ReadonlyMap<number, ReadonlyArray<Row>>,
 ): ReadonlyArray<T.Message> => {
-  const left = new Map(handed)
   const found = new Map<string, ReadonlyArray<Row>>()
+  const placed = new Set<Row>()
 
   for (const recognise of RECOGNISED)
     for (const message of messages) {
       const { executionId } = message.metadata
 
       if (message.role !== "user" || executionId === undefined || found.has(message.id)) continue
-      const rows = left.get(executionId) ?? []
+      const steers = handed.get(executionId - 1)?.filter(({ delivery }) => delivery === "steer") ?? []
+      const rows = [...steers, ...(handed.get(executionId) ?? [])].filter((row) => !placed.has(row))
       const taken = recognise(message, rows)
 
       if (taken.length === 0) continue
       found.set(message.id, taken)
-      left.set(
-        executionId,
-        rows.filter((row) => !taken.includes(row)),
-      )
+      taken.forEach((row) => placed.add(row))
     }
 
   return messages.map(({ id, role, metadata, parts }) => {

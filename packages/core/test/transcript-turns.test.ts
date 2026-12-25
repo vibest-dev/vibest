@@ -242,6 +242,30 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
+  it.effect("a steer that no tool call took begins the next turn, also on a page that starts there", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, deliver } = yield* start
+      const steer = (yield* inbox.sendOnce(S, "Then push", { type: "user" }, undefined, "steer"))!.row!
+
+      say("user", 100_500, text("Fix the test"))
+      yield* deliver([steer.id])
+      yield* TestClock.setTime(200_000)
+      say("assistant", 199_000, text("Done."))
+      yield* store.closeExecution(S, execution, "completed")
+      yield* TestClock.setTime(200_100)
+      yield* store.startExecution(S, 200_100)
+      given(200_200, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+
+      const page = yield* transcript.page(S, { limit: 50 })
+      const last = page.messages.at(-1)!
+      assert.strictEqual(last.metadata.executionId, execution + 1)
+      assert.deepStrictEqual(delivered(page).at(-1), [[steer.id, undefined, "Then push"]])
+      assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: last.id })), [
+        [[steer.id, undefined, "Then push"]],
+      ])
+    }).pipe(Effect.provide(layer)),
+  )
+
   it.effect("an answer to an attention item is told without the item's id, which the agent still gets", () =>
     Effect.gen(function* () {
       const { inbox, transcript, deliver } = yield* start
