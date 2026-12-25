@@ -30,7 +30,7 @@ describe("nextBatch", () => {
       row(5, { type: "user" }),
       row(6, agent("ses_aaaaaaaaaaaa0000000000000A")),
       row(7, { type: "user" }),
-    ]
+    ] as const
 
     const others = pending.filter((r) => r.sender.type !== "user")
     assert.deepStrictEqual(nextBatch(pending, 1), { rows: [pending[4], pending[6]], remaining: 5 })
@@ -79,7 +79,7 @@ describe("nextBatch", () => {
       { ...row(1, { type: "vibest" as const }), handoff: true },
       row(2, { type: "vibest" }),
       row(3, agent("ses_aaaaaaaaaaaa0000000000000A")),
-    ]
+    ] as const
 
     assert.deepStrictEqual(nextBatch(pending, 3), { rows: [pending[0]], remaining: 2 })
   })
