@@ -1,0 +1,16 @@
+{
+  "ref": "d6d7599e7c2fbdaaa1d00dc06ab9c8818c13eb13",
+  "pages": [
+    "keep"
+  ],
+  "devices": [
+    "android-small",
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "keep.yaml": "appId: dev.vibest.mobile\n---\n- launchApp:\n    clearState: true\n- extendedWaitUntil:\n    visible: Try the demo\n    timeout: 60000\n- tapOn: Try the demo\n- extendedWaitUntil:\n    visible: Needs you\n    timeout: 30000\n- openLink: vibest://agent/00000000-0000-4000-8000-000000000001/prj_000000000006DemoDemoDemoDe/ses_000000000027DemoDemoDemoDe\n- tapOn:\n    text: Open\n    optional: true\n- waitForAnimationToEnd:\n    timeout: 3000\n- tapOn:\n    id: message\n- inputText: Write 2600 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 15000\n    optional: true\n- swipe:\n    start: 50%,20%\n    end: 50%,33%\n    duration: 600\n- takeScreenshot: keep-2600-a\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 12000\n    optional: true\n- takeScreenshot: keep-2600-b\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 180000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: keep-2600-after\n- tapOn: Jump to.*\n- waitForAnimationToEnd:\n    timeout: 2000\n- tapOn:\n    id: message\n- inputText: Write 2700 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 15000\n    optional: true\n- swipe:\n    start: 50%,20%\n    end: 50%,33%\n    duration: 600\n- takeScreenshot: back-2700-up\n- swipe:\n    start: 50%,33%\n    end: 50%,12%\n    duration: 150\n- swipe:\n    start: 50%,33%\n    end: 50%,12%\n    duration: 150\n- takeScreenshot: back-2700-down\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 8000\n    optional: true\n- takeScreenshot: back-2700-goes\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 180000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: back-2700-after\n- tapOn:\n    id: message\n- inputText: Write 2800 by 25\n- tapOn:\n    id: send-or-stop\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 15000\n    optional: true\n- swipe:\n    start: 50%,20%\n    end: 50%,33%\n    duration: 600\n- takeScreenshot: keep-2800-a\n- extendedWaitUntil:\n    visible: \"never there\"\n    timeout: 12000\n    optional: true\n- takeScreenshot: keep-2800-b\n- extendedWaitUntil:\n    notVisible: \"Stop\"\n    timeout: 180000\n- waitForAnimationToEnd:\n    timeout: 1500\n- takeScreenshot: keep-2800-after\n- tapOn: Jump to.*\n- waitForAnimationToEnd:\n    timeout: 2000\n"
+  }
+}
