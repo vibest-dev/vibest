@@ -6,7 +6,7 @@ set -uo pipefail
 system=$1 app=$2
 here=$(cd "$(dirname "$0")" && pwd)
 port=$(jq -r .port "$OUT/server.json")
-flows="$OUT/flows"
+flows="$(mktemp -d)/walk"
 mkdir -p "$OUT/$system" "$OUT/maestro"
 cp -R "$here/walk" "$flows"
 cp "$here/../apps/vibest-mobile/assets/icon.png" "$flows/plant.png"
