@@ -30,9 +30,10 @@ acts_of() {
   case $1 in
     claude) echo read everything stop queue steer photo model commands edit permission question ;;
     pi) echo read everything stop queue steer photo model commands edit question form new ;;
-    opencode) echo read everything stop queue steer photo model commands edit permission question ;;
+    # vibest starts all but Claude Code and Pi with their automatic approval, and Pi has none: only Claude Code asks.
+    opencode) echo read everything stop queue steer photo model commands edit question ;;
     # These two cannot change the model of a running session.
-    agy) echo read everything stop queue steer photo settings commands edit permission question ;;
+    agy) echo read everything stop queue steer photo settings commands edit question ;;
     grok) echo read everything stop queue steer photo settings commands question ;;
   esac
 }
