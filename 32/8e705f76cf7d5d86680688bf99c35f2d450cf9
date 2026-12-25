@@ -1,0 +1,32 @@
+packages/desktop/crates/api/src/client/environment.rs
+  s_028789e3bfa56f::t_6870005da29db1 6-9,51-52
+  s_028789e3bfa56f::t_9350a88c9d9f93 49,53-57
+  s_028789e3bfa56f::t_45041242386193 50
+packages/desktop/crates/client/src/fake.rs
+  s_028789e3bfa56f::t_97484db2d7501c 327-347
+packages/desktop/crates/state/src/handoff.rs
+  s_028789e3bfa56f::t_a51dd126a5f902 1-16,23,25-28,31,36-39,44-64,72-73,78-88,91-92
+  s_028789e3bfa56f::t_86cf9fa2c15f89 18-22,32-35,41-43,65-71,74-77
+  s_028789e3bfa56f::t_13bde5599762c6 17,24,29-30,40,89-90
+  s_028789e3bfa56f::t_53ba89e294e276 93
+packages/desktop/crates/state/src/lib.rs
+  s_028789e3bfa56f::t_33c9d4e8fd39ee 27
+packages/desktop/crates/api/src/client/session.rs
+  s_028789e3bfa56f::t_2d245c348355ea 87-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "328e705f76cf7d5d86680688bf99c35f2d450cf9",
+  "prompts": {},
+  "sessions": {
+    "s_028789e3bfa56f": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "f2420b77-6a81-4754-907a-9858e2c5db62",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
