@@ -17,6 +17,7 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Event, Store};
 use vibest_state::chat::Doing;
+use vibest_state::composer::{Attached, Letter};
 
 use playing::{store_running, until};
 
@@ -41,6 +42,13 @@ async fn store_over(fixture: &Value) -> (FakeVibestd, Store, Arc<Notify>, String
     })
     .await;
     (vibestd, store, woken, pane)
+}
+
+fn letter(text: &str) -> Letter {
+    Letter {
+        text: text.into(),
+        files: vec![],
+    }
 }
 
 /// What waits, in its order.
@@ -118,7 +126,7 @@ async fn a_message_waits_until_the_agent_took_it() {
     answer(&page);
     vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
 
-    assert!(store.send_chat(&pane, "On Windows too.".into()));
+    store.send_chat(&pane, letter("On Windows too.")).unwrap();
     let both = ["Then open a pull request.", "On Windows too."];
     assert_eq!(waiting(&store, &pane), both, "before vibestd has it");
     until(&woken, || {
@@ -148,7 +156,15 @@ async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
     let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });
     vibestd.data().answers.insert(format!("POST {SESSION}/send"), refusal);
-    assert!(store.send_chat(&pane, "Go on".into()));
+    let picture = Attached {
+        name: "a.png".into(),
+        bytes: b"png".as_slice().into(),
+    };
+    let sent = Letter {
+        files: vec![picture],
+        ..letter("Go on")
+    };
+    store.send_chat(&pane, sent.clone()).unwrap();
     until(&woken, || {
         store.poll();
         store.chat(&pane).unwrap().waiting[1].failed.is_some()
@@ -156,8 +172,113 @@ async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
     .await;
     let failed = store.chat(&pane).unwrap().waiting[1].clone();
     assert_eq!(failed.failed.as_deref(), Some("The session has ended"));
-    assert_eq!(store.take_back(&pane, failed.message_id).as_deref(), Some("Go on"));
+    let files = json!([{ "name": "a.png", "content": "cG5n" }]);
+    let body = json!({ "text": "Go on", "files": files });
+    assert_eq!(vibestd.asked(&format!("POST {SESSION}/send"))[0].body, Some(body));
+    store.take_back(&pane, failed.message_id);
+    assert_eq!(store.take_returned(), [(pane.clone(), sent)]);
     assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
+}
+
+#[tokio::test]
+async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let (take_back, send) = (format!("DELETE {CHAT}/message/9"), format!("POST {SESSION}/send"));
+    let back = json!({ "text": "Then open a pull request.", "files": [{ "name": "a.png", "content": "cG5n" }] });
+    vibestd.data().answers.insert(take_back.clone(), back.clone());
+    vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
+    store.take_back(&pane, 9);
+    assert!(waiting(&store, &pane).is_empty(), "it is gone at once");
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    let (_, letter) = store.take_returned().remove(0);
+    assert_eq!(letter.text, "Then open a pull request.");
+    assert_eq!(
+        (letter.files[0].name.as_str(), &*letter.files[0].bytes),
+        ("a.png", b"png".as_slice())
+    );
+
+    store.send_now(&pane, 9);
+    until(&woken, || {
+        store.poll();
+        !vibestd.asked(&send).is_empty()
+    })
+    .await;
+    let mut now = back;
+    now["delivery"] = json!("steer");
+    assert_eq!(vibestd.asked(&send)[0].body, Some(now));
+    assert!(!store.has_returned());
+
+    let refusal = json!({ "_tag": "MessageNotWaiting", "message": "The agent has it already" });
+    vibestd.data().answers.insert(take_back, refusal);
+    store.take_events();
+    store.take_back(&pane, 9);
+    let mut events = vec![];
+    until(&woken, || {
+        store.poll();
+        events.extend(store.take_events());
+        !events.is_empty()
+    })
+    .await;
+    assert!(matches!(&events[0], Event::Failed { title, .. } if title == "Couldn't take the message back"));
+}
+
+#[tokio::test]
+async fn what_the_agent_runs_with_is_read_and_changed() {
+    let read = format!("GET {CHAT}/chat");
+    let runs = |model: &str, controls: Value| {
+        json!({
+            "model": { "provider": null, "model": model }, "effort": "high", "efforts": ["low", "high"],
+            "context": { "tokens": 50, "window": 200 }, "commands": [], "terminalCommands": [],
+            "changes": "session", "controls": controls,
+        })
+    };
+    let models = json!([
+        { "modelId": "opus", "name": "Opus", "default": true },
+        { "modelId": "haiku", "name": "Haiku", "default": false },
+    ]);
+    let mut runs_opus = fixture();
+    runs_opus["answers"][&read] = runs("opus", json!([]));
+    runs_opus["answers"]["GET /api/harness/claude/model"] = json!({ "data": models, "cursor": {} });
+    let (vibestd, mut store, woken, pane) = store_over(&runs_opus).await;
+    let model = |store: &Store| store.runs(&pane).and_then(|runs| runs.model);
+    until(&woken, || {
+        store.poll();
+        model(&store).as_deref() == Some("Opus")
+    })
+    .await;
+    assert_eq!(store.used(&pane).unwrap().share, 0.25);
+
+    let control = json!({ "type": "model", "provider": null, "model": "haiku" });
+    let asked =
+        |status: &str| json!({ "controlId": "c1", "control": control, "status": status, "text": "No such model" });
+    vibestd
+        .data()
+        .answers
+        .insert(format!("POST {CHAT}/chat"), asked("waiting"));
+    vibestd
+        .data()
+        .answers
+        .insert(read.clone(), runs("opus", json!([asked("failed")])));
+    let haiku = store.runs(&pane).unwrap().models.remove(1);
+    store.take_events();
+    store.control(&pane, haiku.control);
+    let mut events = vec![];
+    until(&woken, || {
+        store.poll();
+        events.extend(store.take_events());
+        !events.is_empty()
+    })
+    .await;
+    assert_eq!(
+        vibestd.asked(&format!("POST {CHAT}/chat"))[0].body,
+        Some(control.clone())
+    );
+    assert!(matches!(&events[0], Event::Failed { title, .. } if title.starts_with("Couldn't change")));
+    assert_eq!(model(&store).as_deref(), Some("Opus"));
 }
 
 #[tokio::test]

@@ -1,0 +1,50 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/experimental/device": {
+      "data": [
+        {
+          "deviceId": "dev_2ab7c0315001Qm4RtY8uIoPaSd",
+          "name": "My iPhone",
+          "via": "tailscale",
+          "createdAt": 1766000000000,
+          "usedAt": 1766600000000
+        },
+        {
+          "deviceId": "dev_2ab7c0315002Qm4RtY8uIoPaSd",
+          "name": "Safari on iPad",
+          "via": "tailscale",
+          "createdAt": 1766000000000,
+          "usedAt": 1766000000000
+        },
+        {
+          "deviceId": "dev_2ab7c0315003Qm4RtY8uIoPaSd",
+          "name": "Chrome on Mac",
+          "via": "local",
+          "createdAt": 1766000000000,
+          "usedAt": 1766000000000
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-phones"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Pair a phone\")",
+    "any(.elements[]; .text == \"My iPhone\")",
+    "any(.elements[]; .key == \"remove-dev_2ab7c0315002Qm4RtY8uIoPaSd\")",
+    "any(.elements[]; .key == \"show-code\")",
+    "all(.elements[]; .text != \"Chrome on Mac\")"
+  ]
+}
