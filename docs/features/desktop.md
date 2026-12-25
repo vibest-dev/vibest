@@ -31,7 +31,7 @@ window catches up by itself.
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
 that needs a login offers the command. A project under the pointer shows a card with its machines, folders and agents,
-and a button that opens its start page. At the foot stands how much of its limits each harness on each machine has used.
+and a button that opens its start page.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be closed, gives it a
@@ -57,6 +57,18 @@ branch and status.
 
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
+
+## Conversation
+
+A session shows its terminal or its conversation, and "Terminal | Chat" over its pane, one button in a narrow pane, goes
+from one to the other: the same session, also while it works. The conversation has the messages with their sender, the
+answers, and the steps of each turn, which open with a click; it goes back to the first message, and an answer and its
+code can be copied. A message written while the agent works says that it waits, and arrives after the turn; the button
+and Escape stop the agent. After a restart of the client the same conversation is open.
+
+What Claude Code asks stands over the field: an edit with its lines, a command, a plan, or a question with its choices.
+It is answered there, with words to a no, and goes away when it was answered in the terminal first. What cannot be
+answered there says so and leads to the terminal. With vibest 0.0.6 that is every request.
 
 ## Panel
 
