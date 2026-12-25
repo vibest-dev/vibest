@@ -18,7 +18,7 @@ use vibest_state::focus::{
 use vibest_state::groups::project_groups;
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
-use vibest_state::model::hidden_terminal_note;
+use vibest_state::model::{HERE_WITHIN, environment_place, hidden_terminal_note, out_of_core};
 use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
 
 #[derive(Deserialize)]
@@ -261,4 +261,21 @@ fn a_terminal_this_machine_does_not_show_has_vibestds_reason() {
     let mut sessions = state.sessions.iter().filter(|s| there == s.environment_id());
     let runs = sessions.find(|s| s.session.terminal.is_some()).unwrap();
     assert_eq!(hidden_terminal_note(&state, &runs.session).as_deref(), Some(note));
+}
+
+#[test]
+fn a_machine_that_is_away_is_not_called_unknown() {
+    let machines = include_str!("../../../../../packages/state/fixtures/machines.json");
+    let fixture: Fixture = serde_json::from_str(machines).unwrap();
+    let mut state = run(&fixture.steps);
+    let why = |state: &Watched, at: usize| {
+        let machine = state.environments[at].environment_id.to_string();
+        out_of_core(state, &environment_place(state, &machine))
+    };
+    assert_eq!(why(&state, 0), None);
+    assert!(why(&state, 1).unwrap().starts_with("devbox cannot be reached"));
+
+    state.environments[0].here = None;
+    let unknown = format!("herdr-core on {HERE_WITHIN} does not know mac-mini.");
+    assert_eq!(why(&state, 0), Some(unknown));
 }
