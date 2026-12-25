@@ -157,7 +157,8 @@ const listener = Layer.unwrap(
             return Web.isPage(request.method, path) ? Web.secured(answer) : answer
           }
 
-          if (admitted.type === "link") return TailnetDoor.linkPage(tailnet ?? "", url.searchParams.get("code") ?? "")
+          if (admitted.type === "link")
+            return TailnetDoor.linkPage(tailnet ?? "", String(HttpServerRequest.searchParamsFromURL(url)["code"] ?? ""))
 
           if (admitted.type === "page")
             return yield* Web.page(
