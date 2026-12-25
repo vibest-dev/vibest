@@ -107,7 +107,8 @@ new path. Changing its declared id makes it a new plugin.
 In the built-in plugin context, `session.get` and `session.list` give a session as `Session.Info`, the shape `vibest ls` prints: its
 id, title, parent, `state` and its latest execution; `session.status` gives one session's `Session.Status`, what
 its agent is observed doing. `session.sentIn` gives how many messages the session sent during an execution: 0 for
-a subagent that only replied, 1 for one that ran `vibest send` once. `session.send(sessionId, { text, requestId? })` queues a message from the plugin itself: the recipient's model sees it in a
+a subagent that only replied, 1 for one that ran `vibest send` once. `session.workflowStatus` gives the status of the
+session's newest workflow step ([WF1](workflow.md)), or nothing when it has none. `session.send(sessionId, { text, requestId? })` queues a message from the plugin itself: the recipient's model sees it in a
 `<vibest-message>` naming the plugin, and the inbox row's sender is the plugin. A repeat with the same `requestId` queues
 nothing more, and a message to an archived subagent goes to the session that started it.
 
@@ -117,7 +118,7 @@ vibest ships the plugin `vibest.report-reminder`, not loaded by default; writing
 `plugins` of `~/.vibest/vibest.json` turns it on. Then, when a subagent's execution completes without the subagent
 sending a message, the session that started it receives one message from the plugin ("Message from Vibest ·
 vibest.report-reminder") naming the subagent and the execution. A subagent that sent a
-message during the execution, a root session, and a failed or interrupted execution get nothing. An execution that
+message during the execution, a root session, an agent of a workflow ([WF2](workflow.md)), and a failed or interrupted execution get nothing. An execution that
 ended while the plugin was not loaded, or while vibestd was restarting, is reported once when it loads: the plugin
 checks each session's latest execution then. Without the plugin, nothing is sent. A message the subagent sends to a
 session it started in another environment does not count as sending: it is not a report to the session that started it.
@@ -139,7 +140,8 @@ the session that started it receives one message from the plugin: "<title> (<id>
 stopped. Send it a message with vibest send to resume it; archive it with vibest archive when you no longer need it."
 The plugin checks again at the moment it stops a session, and a session that did anything in between, or now has an
 execution open or a message waiting, keeps running and its creator hears nothing. A root session, a session with an
-open execution, and a session started from another environment (its creator is not here) keep running. The
+open execution, a session with an open workflow step, and a session started from another environment (its creator is not
+here) keep running. An agent whose workflow step has ended is stopped without the message ([WF2](workflow.md)). The
 plugin keeps no state of its own: it reads each session's last activity, so a vibestd restart changes nothing.
 
 ## G21. Tool calls are guarded with `tool.hook("experimental.execute.before")`

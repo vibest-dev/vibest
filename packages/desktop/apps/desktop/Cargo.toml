@@ -1,0 +1,67 @@
+[package]
+name = "vibest-desktop"
+version = "0.0.0"
+description = "Vibest desktop"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[package.metadata.rune.bundle]
+name = "Vibest"
+id = "dev.vibest.desktop"
+icon = "assets/vibest.icns"
+resources = ["../../THIRD-PARTY-NOTICES", "assets/fonts/LICENSE-Geist.txt", "assets/fonts/LICENSE-SymbolsNerdFont.txt"]
+category = "public.app-category.developer-tools"
+min_macos = "13.0"
+formats = ["app", "app-zip"]
+
+[dependencies]
+rune-kit.workspace = true
+serde_json.workspace = true
+vibest-client.workspace = true
+vibest-feature-alerts.workspace = true
+vibest-feature-changes.workspace = true
+vibest-feature-chat.workspace = true
+vibest-feature-files.workspace = true
+vibest-feature-finder.workspace = true
+vibest-feature-hub.workspace = true
+vibest-feature-panes.workspace = true
+vibest-feature-project.workspace = true
+vibest-feature-pulls.workspace = true
+vibest-feature-settings.workspace = true
+vibest-feature-sidebar.workspace = true
+vibest-feature-terminal.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+vibest-ui.workspace = true
+
+# tooling and keys-overlay: --snap, --scene, --tree, --script and --video work in the released app too, as OpenCode has it.
+[dependencies.rune]
+workspace = true
+features = [
+  "aat",
+  "accessibility",
+  "autohint",
+  "avif",
+  "bmp",
+  "gif",
+  "icc",
+  "ico",
+  "jpeg",
+  "keys-overlay",
+  "native-file-dialog",
+  "png",
+  "svg",
+  "svg-raster",
+  "svg-text",
+  "tooling",
+  "tt-hinting",
+  "webp",
+]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler"] }
+
+[lints]
+workspace = true

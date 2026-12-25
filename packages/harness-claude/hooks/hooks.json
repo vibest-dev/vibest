@@ -1,4 +1,17 @@
 {
-  "description": "VIBEST: execution-end reports and the tool guard for VIBEST sessions; the root session inbox module",
-  "modules": ["./register.mjs"]
+  "description": "VIBEST: execution-end reports and the tool guard for VIBEST sessions; the root session inbox module; answers of the person to permission requests, questions and plans",
+  "modules": ["./register.mjs"],
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -z \"$VIBEST_SESSION_ID\" ] || \"${VIBEST_CLI_PATH:-vibest}\" harness hook /api/hook/claude/request 'vibest-harness: claude' 2>/dev/null || true",
+            "timeout": 86400
+          }
+        ]
+      }
+    ]
+  }
 }

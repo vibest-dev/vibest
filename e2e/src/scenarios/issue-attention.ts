@@ -87,7 +87,7 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the root session added, vibest issue get 1 lists both with their state; the subagent moves I-1 to blocked and asks twice (two items), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue and the user's dismissal resolve its next items and tell it so, and an archive resolves the rest",
+      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the root session added, vibest issue get 1 lists both with their state; the subagent moves I-1 to blocked and asks twice (two items), the second time with a ui that is listed and read as A2UI messages, while a broken ui returns the compiler's error and records nothing; it cannot answer itself; the user's resolve with a message reaches it and resolves the item, whose ui is then null, and it marks I-1 done; a closed issue leaves its items open, the user's dismissal resolves one and tells it so, and an archive resolves the rest of its items",
     run: async (w) => {
       needs("pi", "herdr")
       const model = workerModel()
@@ -225,22 +225,19 @@ const checks: ReadonlyArray<Check> = [
           model.prompts.some((p) => p.includes(JSON.stringify(answered).slice(1, -1))),
           `the worker's prompts: ${model.prompts}`,
         )
-        await until("the worker asked two more questions", async () => (await open()).length === 2, 60_000)
+        await until("the worker asked two more questions", async () => (await open()).length === 3, 60_000)
 
         const docs = await w.json<Item>(["attention", "open", "review the docs", "--issue", "2"], cwd)
         await w.ok(["issue", "update", "2", "--status", "canceled"], cwd)
-        const items = (await w.json<{ data: Array<Item> }>(["attention", "ls", "--all"], cwd)).data
-        const closed = items.find((item) => item.attentionId === docs.attentionId)
+        const items = await open()
         expect(
-          closed !== undefined && closed.resolvedAt !== null,
-          `a canceled issue left its item open: ${JSON.stringify(closed)}`,
+          items
+            .map((item) => item.summary)
+            .sort()
+            .join() === ["about the docs", "one more question", "pick a or b", "review the docs"].join(),
+          `open after both issues closed: ${JSON.stringify(items)}`,
         )
-
-        const [last, ...rest] = await open()
-        expect(
-          rest.length === 0 && last?.sessionId === worker && last.summary === "one more question",
-          `open after the docs issue closed: ${JSON.stringify(await open())}`,
-        )
+        const last = items.find((item) => item.summary === "one more question")
         await w.ok(["attention", "resolve", last!.attentionId], cwd)
 
         const told = () =>
@@ -253,14 +250,16 @@ const checks: ReadonlyArray<Check> = [
             .join("\n")
 
         await until(
-          "the worker was told its items ended unanswered",
-          () =>
-            told().includes('("about the docs") ended without an answer: its issue was closed') &&
-            told().includes(`The user dismissed your attention item ${last!.attentionId} ("one more question")`),
+          "the worker was told its item ended unanswered",
+          () => told().includes(`The user dismissed your attention item ${last!.attentionId} ("one more question")`),
           60_000,
         )
         await w.ok(["archive", worker], cwd)
-        expect((await open()).length === 0, `open after the archive: ${JSON.stringify(await open())}`)
+        const left = await open()
+        expect(
+          left.length === 1 && left[0]!.attentionId === docs.attentionId,
+          `open after the archive: ${JSON.stringify(left)}`,
+        )
       } finally {
         model.stop()
         await dropHerdrSession(w, session)

@@ -1,0 +1,44 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-machine"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "my box"
+    },
+    {
+      "t": 2.31,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 2.81,
+      "type": "type",
+      "text": "me@box"
+    },
+    {
+      "t": 3.52,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"A name has letters, digits, dots, - and _, and no spaces.\"))",
+    "all(.elements[]; .key != \"install\")"
+  ]
+}

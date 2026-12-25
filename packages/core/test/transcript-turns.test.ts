@@ -1,0 +1,289 @@
+import { assert, describe, it } from "@effect/vitest"
+import { databaseWithSql, session } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { PI } from "@vibest/core/fakes/harnesses"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Harness as HarnessHost } from "@vibest/core/harness"
+import { Harnesses } from "@vibest/core/harness/registry"
+import { InboxStore } from "@vibest/core/inbox/store"
+import type { LoadedHarness } from "@vibest/core/plugin/domains"
+import { noticeEnvelope } from "@vibest/core/session/replies"
+import { SessionStore } from "@vibest/core/session/store"
+import { withTask } from "@vibest/core/session/system-prompt"
+import { Transcript } from "@vibest/core/session/transcript"
+import { Harness } from "@vibest/schema/harness"
+import { Session } from "@vibest/schema/session"
+import { Transcript as T } from "@vibest/schema/transcript"
+import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Stream } from "effect"
+import { TestClock } from "effect/testing"
+
+const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+
+const record: Array<Omit<T.Read, "id">> = []
+
+const unread: LoadedHarness = { ...PI, id: Harness.Id.make("pi") }
+
+const pi: LoadedHarness = {
+  ...unread,
+  transcript: {
+    path: () => "/record",
+    decode: (lines) => lines.map(({ ref, text }) => ({ ...JSON.parse(text), id: ref })),
+  },
+}
+
+const layerWith = (harness: LoadedHarness) =>
+  Transcript.layer.pipe(
+    Layer.provideMerge(databaseWithSql(memorySqlOnly)),
+    Layer.provide([
+      FileSystem.layerNoop({
+        stream: (_path, options) => {
+          const at =
+            options?.offset === undefined ? 0 : ByteSize.toNumberUnsafe(ByteSize.fromInputUnsafe(options.offset))
+
+          const text = record.map((message) => `${JSON.stringify(message)}\n`).join("")
+
+          return Stream.make(new TextEncoder().encode(text).subarray(at))
+        },
+      }),
+      Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),
+      Layer.mock(HarnessHost.Service, {}),
+      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
+    ]),
+  )
+
+const layer = layerWith(pi)
+
+const text = (value: string): T.Part => ({ type: "text", text: value })
+
+const command = (toolCallId: string, result: T.Result): T.Part =>
+  T.toolResult(
+    T.toolCall({ ref: toolCallId, toolCallId, toolName: "bash", kind: "command", title: "", input: {} }),
+    result,
+  )
+
+const edit = (toolCallId: string, added: number, removed: number): T.Part => ({
+  type: "data-vibest-edit",
+  data: { toolCallId, path: "/work/src/a.ts", added, removed },
+})
+
+const say = (role: "user" | "assistant", time: number, ...parts: ReadonlyArray<T.Part>) =>
+  record.push({ role, metadata: { harness: "pi", time }, parts: [...parts] })
+
+const given = (time: number, shown: string, whole: string) =>
+  record.push({ role: "user", metadata: { harness: "pi", time }, parts: [text(shown)], given: whole })
+
+const start = Effect.gen(function* () {
+  record.length = 0
+  const store = yield* SessionStore.Service
+  const inbox = yield* InboxStore.Service
+  const transcript = yield* Transcript.Service
+  yield* TestClock.setTime(100_000)
+  yield* store.insertSession(session(S, { harnessSessionId: "c1" }), yield* projectOf("r"), {
+    cwd: "/work",
+    task: "Fix the test",
+  })
+  const { execution } = yield* store.startExecution(S, 100_000)
+  yield* store.acceptExecution(S, execution)
+
+  const send = (value: string, sender?: Parameters<typeof inbox.sendOnce>[2]) =>
+    Effect.map(inbox.sendOnce(S, value, sender), (sent) => sent!.row!)
+
+  const deliver = (ids: ReadonlyArray<number>, to = execution) =>
+    inbox.setInboxStatus(S, ids, "delivered", "pending", to)
+
+  return { store, inbox, transcript, execution, send, deliver }
+})
+
+const textsOf = (message: T.Message) =>
+  message.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join()
+
+const delivered = (page: T.Page) =>
+  page.messages.map(({ metadata }) =>
+    metadata.delivered?.map(({ messageId, sender, text: value }) => [messageId, sender?.type, value]),
+  )
+
+describe("Transcript turns", () => {
+  it.effect(
+    "a page says which turn each message belongs to and what each turn did; after answers the whole last turn again",
+    () =>
+      Effect.gen(function* () {
+        const { store, inbox, transcript, execution: first, send, deliver } = yield* start
+        const task = (yield* inbox.untakenTask(S))!
+        const steer = yield* send("Also the docs", { type: "vibest" })
+        yield* deliver([task.id, steer.id])
+
+        say("user", 100_500, text("You are general.\n\n# Task\n\nFix the test"))
+        say("assistant", 101_000, command("t1", { error: "1 failed" }), edit("t2", 1, 1), command("t3", { output: "" }))
+        say("user", 150_000, text(`Steer: arrived while you worked.\n\n${steer.text}`))
+        say("assistant", 151_000, edit("t4", 2, 0), text("Done."))
+        yield* TestClock.setTime(200_000)
+        yield* store.closeExecution(S, first, "failed", { failure: { message: "usage limit" } })
+
+        say("user", 299_000, text("Now the README"))
+        const { execution: second } = yield* store.startExecution(S, 300_000)
+        say("assistant", 301_000, text("On it."))
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(
+          page.messages.map((message) => [message.metadata.executionId, textsOf(message)]),
+          [
+            [first, "You are general.\n\n# Task\n\nFix the test"],
+            [first, ""],
+            [first, `Steer: arrived while you worked.\n\n${steer.text}`],
+            [first, "Done."],
+            [second, "Now the README"],
+            [second, "On it."],
+          ],
+        )
+        assert.deepStrictEqual(delivered(page), [
+          [[task.id, undefined, "Fix the test"]],
+          undefined,
+          [[steer.id, "vibest", "Also the docs"]],
+          undefined,
+          undefined,
+          undefined,
+        ])
+        assert.deepStrictEqual(page.turns, [
+          {
+            executionId: first,
+            allocatedAt: 100_000,
+            endedAt: 200_000,
+            outcome: "failed",
+            failure: "usage limit",
+            files: [{ path: "src/a.ts", added: 3, removed: 1 }],
+            commands: { total: 2, failed: 1 },
+          },
+          {
+            executionId: second,
+            allocatedAt: 300_000,
+            endedAt: null,
+            outcome: null,
+            failure: null,
+            files: [],
+            commands: { total: 0, failed: 0 },
+          },
+        ])
+
+        const newer = yield* transcript.page(S, { after: page.cursor.after!, limit: 50 })
+        assert.isFalse(newer.replaced)
+        assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
+        assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
+      }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a step stays in its own turn when the next one follows at once, also on a page that begins there", () =>
+    Effect.gen(function* () {
+      const { store, transcript, execution: first } = yield* start
+      say("user", 100_500, text("One"))
+      say("assistant", 195_000, command("t1", { output: "" }))
+      yield* TestClock.setTime(200_000)
+      yield* store.closeExecution(S, first, "completed")
+      const { execution: second } = yield* store.startExecution(S, 200_010)
+      say("user", 200_100, text("Two"))
+      say("assistant", 201_000, text("Done."))
+
+      const page = yield* transcript.page(S, { limit: 2 })
+      assert.deepStrictEqual(
+        page.turns?.map(({ executionId, commands }) => [executionId, commands.total]),
+        [[second, 0]],
+      )
+
+      yield* TestClock.setTime(210_000)
+      yield* store.closeExecution(S, second, "completed")
+      yield* store.startExecution(S, 300_000)
+      say("assistant", 299_000, text("Between two turns"))
+
+      const whole = yield* transcript.page(S, { limit: 50 })
+      assert.deepStrictEqual(
+        whole.messages.map(({ metadata }) => metadata.executionId),
+        [first, first, second, second, undefined],
+      )
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a harness whose conversation vibest cannot read still says what waits for it", () =>
+    Effect.gen(function* () {
+      const { inbox, transcript, send, deliver } = yield* start
+      yield* deliver([(yield* inbox.untakenTask(S))!.id])
+      const push = yield* send("Then push")
+      const page = yield* transcript.page(S, { limit: 50 })
+
+      assert.deepStrictEqual(page.messages[0]?.parts, [
+        T.notice("unsupported", "vibest cannot read pi transcripts yet"),
+      ])
+      assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push" }])
+    }).pipe(Effect.provide(layerWith(unread))),
+  )
+
+  it.effect(
+    "the prompt shows what vibest delivered with it: messages given together, one whose prompt is only its header, and one behind a line that announces it",
+    () =>
+      Effect.gen(function* () {
+        const { transcript, send, deliver } = yield* start
+        const run = yield* send("Run it")
+        const push = yield* send("Then push")
+        const built = yield* send("The build finished\nin 3 minutes", { type: "plugin", plugin: "reminder" })
+        const late = yield* send("A note", { type: "vibest" })
+        yield* deliver([run.id, push.id, built.id, late.id])
+
+        say("user", 100_500, text("Run it\n\nThen push"))
+        given(101_000, "Message from Vibest · reminder", `Steer: arrived while you worked.\n\n${built.text}`)
+        say("user", 102_000, text("vibest: you have new messages [abc123]"))
+
+        assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50 })), [
+          [
+            [run.id, undefined, "Run it"],
+            [push.id, undefined, "Then push"],
+          ],
+          [[built.id, "plugin", "The build finished\nin 3 minutes"]],
+          [[late.id, "vibest", "A note"]],
+        ])
+      }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a message waits on the page until the conversation has it; one that failed says why until the next", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, send, deliver } = yield* start
+      const task = (yield* inbox.untakenTask(S))!
+
+      const waiting = Effect.map(transcript.page(S, { limit: 50 }), (page) =>
+        page.waiting?.map(({ messageId, text: value, failed }) => [messageId, value, failed]),
+      )
+
+      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+
+      yield* deliver([task.id])
+      assert.deepStrictEqual(yield* waiting, [[task.id, "Fix the test", undefined]])
+
+      say("user", 100_500, text("Fix the test"))
+      const push = yield* send("Then push")
+      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", undefined]])
+
+      yield* store.closeExecution(S, execution, "completed")
+      yield* inbox.setInboxStatus(S, [push.id], "failed", "pending", undefined, "the terminal closed")
+      assert.deepStrictEqual(yield* waiting, [[push.id, "Then push", "the terminal closed"]])
+
+      const next = yield* send("Go on")
+      const { execution: second } = yield* store.startExecution(S, 300_000)
+      yield* deliver([next.id], second)
+      say("user", 300_500, text("Go on"))
+      assert.deepStrictEqual(yield* waiting, [])
+    }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a handoff to a harness that gets its instructions in the prompt shows as the handoff alone", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, deliver } = yield* start
+      yield* deliver([(yield* inbox.untakenTask(S))!.id])
+      const input = withTask("You are general.", noticeEnvelope("This session was handed over to you."))
+      yield* store.switchCarrier(S, { harness: "pi", runtime: "herdr", actor: { type: "user" } }, input, "handed off")
+      const [handoff] = yield* inbox.pendingInbox(S)
+      yield* deliver([handoff!.id])
+      say("user", 100_500, text(input))
+
+      assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50 })), [
+        [[handoff!.id, "vibest", "This session was handed over to you."]],
+      ])
+    }).pipe(Effect.provide(layer)),
+  )
+})

@@ -1,0 +1,21 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-alerts"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "an-agent-needs-you-trigger"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"an-agent-needs-you-option-Choose a file…\")"]
+}

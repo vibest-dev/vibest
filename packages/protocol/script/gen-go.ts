@@ -666,6 +666,7 @@ const renderParam = (root: Json, cli: Json, args: ReadonlyArray<string>, input: 
     ...(input.required ? ["Required: true"] : []),
     `Index: ${index}`,
     ...(member(entry, "stdin") === true ? ["Stdin: true"] : []),
+    ...(member(entry, "stdin") === true && nonEmpty === false ? ["Empty: true"] : []),
     ...(file ? ["File: true", ...wrapped] : []),
     ...((Predicate.isBoolean(nonEmpty) ? nonEmpty : input.place === "Path") ? ["NonEmpty: true"] : []),
     ...(typed.choices.length > 0 && flag === undefined ? [`Choices: ${goStrings(typed.choices)}`] : []),

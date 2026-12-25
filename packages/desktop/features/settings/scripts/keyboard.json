@@ -1,0 +1,20 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-keyboard"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"settings-page-keyboard\")",
+    "any(.elements[]; .key == \"drop-key-ctrl-tab\")",
+    "all(.elements[]; .key != \"reset-project.switch\")"
+  ]
+}

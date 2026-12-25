@@ -36,9 +36,20 @@ const memory = () =>
 
 const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
+const told = (id: Session.Id) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+
+    const rows = yield* sql<{
+      text: string
+    }>`SELECT text FROM inbox WHERE recipient_session_id = ${id} AND sender_type = 'vibest'`
+
+    return rows.map((row) => row.text)
+  })
+
 describe("AttentionStore", () => {
   it.effect(
-    "every open is its own item; a user send, a closed issue and an archive resolve them; a closed issue tells the session, an archive does not; an orphan's notice opens one",
+    "every open is its own item; an archive resolves its session's items, untold, and the user dismisses the rest at once; an orphan's notice opens one",
     () =>
       Effect.gen(function* () {
         const attention = yield* AttentionStore.Service
@@ -47,7 +58,7 @@ describe("AttentionStore", () => {
         const inbox = yield* InboxStore.Service
         const project = yield* projectOf("/r")
 
-        for (const id of [LEAD, ASKER, BUILDER, LEAVER])
+        for (const id of [LEAD, ASKER, LEAVER])
           yield* sessions.insertSession(session(id), project, id === LEAD ? {} : { parentSessionId: LEAD })
 
         const issue = yield* issues.create(project, { title: "ship" }, { type: "user" })
@@ -72,39 +83,12 @@ describe("AttentionStore", () => {
           "InvalidAttention",
         )
 
-        yield* inbox.sendOnce(ASKER, "call it b")
-        assert.isNotNull((yield* attention.get(project, first.attentionId)).resolvedAt)
-        assert.isNotNull((yield* attention.get(project, again.attentionId)).resolvedAt)
-
-        const blocked = yield* attention.open(
-          project,
-          BUILDER,
-          { summary: "review the plan", issueId: "1" },
-          agent(BUILDER),
-        )
-
         const leaving = yield* attention.open(project, LEAVER, { summary: "approve the merge" }, agent(LEAVER))
         const mine = yield* attention.open(project, undefined, { summary: "a note for me" }, { type: "user" })
 
         assert.deepStrictEqual(
           (yield* attention.list(project, false)).map((item) => item.attentionId),
-          [mine.attentionId, leaving.attentionId, blocked.attentionId],
-        )
-
-        const sql = yield* SqlClient.SqlClient
-
-        const told = (id: string) =>
-          sql<{
-            text: string
-          }>`SELECT text FROM inbox WHERE recipient_session_id = ${id} AND sender_type = 'vibest'`.pipe(
-            Effect.map((rows) => rows.map((row) => row.text)),
-          )
-
-        yield* issues.update(project, "I-1", { status: "done" }, agent(LEAD))
-        assert.isNotNull((yield* attention.get(project, blocked.attentionId)).resolvedAt)
-        assert.match(
-          (yield* told(BUILDER)).join(),
-          new RegExp(`${blocked.attentionId} \\("review the plan"\\) ended without an answer: its issue was closed`),
+          [mine.attentionId, leaving.attentionId, again.attentionId, first.attentionId],
         )
 
         yield* sessions.archive(LEAVER)
@@ -117,10 +101,10 @@ describe("AttentionStore", () => {
         )
         assert.deepStrictEqual(
           (yield* attention.resolve(project, { all: true }, { type: "user" })).map((item) => item.attentionId),
-          [mine.attentionId],
+          [first.attentionId, again.attentionId, mine.attentionId],
         )
         assert.deepStrictEqual(yield* attention.list(project, false), [])
-        assert.strictEqual((yield* attention.list(project, true)).length, 5)
+        assert.strictEqual((yield* attention.list(project, true)).length, 4)
 
         yield* sessions.insertSession(session(ORPHAN), project, { parentSessionId: LEAD })
         yield* sessions.archive(LEAD)
@@ -129,33 +113,74 @@ describe("AttentionStore", () => {
         const [orphaned] = yield* attention.list(project, false)
 
         assert.deepStrictEqual([orphaned?.sessionId, orphaned?.summary], [ORPHAN, "ORPHAN hit its usage limit"])
-        assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+        assert.isUndefined(yield* equalToReplay(yield* SqlClient.SqlClient).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(memory())),
   )
 
-  it.effect(
-    "an answer resolves only its own item and names it on the message's first line; a plain user message resolves the rest",
-    () =>
-      Effect.gen(function* () {
-        const attention = yield* AttentionStore.Service
-        const sessions = yield* SessionStore.Service
-        const inbox = yield* InboxStore.Service
-        const project = yield* projectOf("/r")
-        yield* sessions.insertSession(session(ASKER), project)
-        const name = yield* attention.open(project, ASKER, { summary: "which name:\na or b?" }, agent(ASKER))
-        const merge = yield* attention.open(project, ASKER, { summary: "merge?" }, agent(ASKER))
-        const open = Effect.map(attention.list(project, false), (items) => items.map((item) => item.attentionId))
+  it.effect("a plain message of the user leaves every item of the session open, with and without a ui", () =>
+    Effect.gen(function* () {
+      const attention = yield* AttentionStore.Service
+      const sessions = yield* SessionStore.Service
+      const inbox = yield* InboxStore.Service
+      const project = yield* projectOf("/r")
+      yield* sessions.insertSession(session(ASKER), project)
+      const name = yield* attention.open(project, ASKER, { summary: "which name?" }, agent(ASKER))
 
-        yield* inbox.sendOnce(ASKER, "b", { type: "user" }, undefined, undefined, name)
-        assert.deepStrictEqual(yield* open, [merge.attentionId])
-        assert.deepStrictEqual(
-          (yield* inbox.pendingInbox(ASKER)).map((row) => row.text),
-          [`Re: ${name.attentionId} "which name: a or b?"\nb`],
-        )
+      const merge = yield* attention.open(
+        project,
+        ASKER,
+        { summary: "merge?", ui: { type: "a2ui", source: 'root = Text("merge?")' } },
+        agent(ASKER),
+      )
 
-        yield* inbox.sendOnce(ASKER, "merge it")
-        assert.deepStrictEqual(yield* open, [])
-      }).pipe(Effect.provide(memory())),
+      yield* inbox.sendOnce(ASKER, "yes")
+
+      assert.deepStrictEqual(yield* attention.list(project, false), [merge, name])
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("an issue that becomes done or canceled leaves its item open and tells the session nothing", () =>
+    Effect.gen(function* () {
+      const attention = yield* AttentionStore.Service
+      const issues = yield* IssueStore.Service
+      const sessions = yield* SessionStore.Service
+      const project = yield* projectOf("/r")
+
+      for (const id of [LEAD, BUILDER])
+        yield* sessions.insertSession(session(id), project, id === LEAD ? {} : { parentSessionId: LEAD })
+
+      for (const status of ["done", "canceled"] as const) {
+        const { issueId } = yield* issues.create(project, { title: "ship" }, { type: "user" })
+        const item = yield* attention.open(project, BUILDER, { summary: "review the plan", issueId }, agent(BUILDER))
+
+        yield* issues.update(project, issueId, { status }, agent(LEAD))
+
+        assert.deepStrictEqual(yield* attention.get(project, item.attentionId), item)
+      }
+
+      assert.deepStrictEqual(yield* told(BUILDER), [])
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.effect("an answer resolves only its own item and names it on the message's first line", () =>
+    Effect.gen(function* () {
+      const attention = yield* AttentionStore.Service
+      const sessions = yield* SessionStore.Service
+      const inbox = yield* InboxStore.Service
+      const project = yield* projectOf("/r")
+      yield* sessions.insertSession(session(ASKER), project)
+      const name = yield* attention.open(project, ASKER, { summary: "which name:\na or b?" }, agent(ASKER))
+      const merge = yield* attention.open(project, ASKER, { summary: "merge?" }, agent(ASKER))
+
+      yield* inbox.sendOnce(ASKER, "b", { type: "user" }, undefined, undefined, name)
+
+      assert.deepStrictEqual(yield* attention.list(project, false), [merge])
+      assert.isNotNull((yield* attention.get(project, name.attentionId)).resolvedAt)
+      assert.deepStrictEqual(
+        (yield* inbox.pendingInbox(ASKER)).map((row) => row.text),
+        [`Re: ${name.attentionId} "which name: a or b?"\nb`],
+      )
+    }).pipe(Effect.provide(memory())),
   )
 
   it.effect(
@@ -181,15 +206,6 @@ describe("AttentionStore", () => {
           ),
           [true],
         )
-
-        const sql = yield* SqlClient.SqlClient
-
-        const told = (id: string) =>
-          sql<{
-            text: string
-          }>`SELECT text FROM inbox WHERE recipient_session_id = ${id} AND sender_type = 'vibest'`.pipe(
-            Effect.map((rows) => rows.map((row) => row.text)),
-          )
 
         assert.deepStrictEqual(yield* told(ASKER), [])
         assert.match(

@@ -14,11 +14,14 @@ vibest attention resolve <id>                 # withdraw your own item once you 
 vibest attention resolve <id> -- '<message>'  # the caller answers that one item
 ```
 
+- An item stays open until it is settled: the user answers or dismisses it, you withdraw it, or your session is archived. A plain message, text typed in your terminal and a closed issue close nothing.
+- Several items may be open at once, each about one thing. Put the subject in the summary.
+- After every message of the user, look at your open items (`vibest attention ls`) and withdraw those the user has settled in words or that are overtaken.
 - An answer given on an item (`vibest attention resolve <id> -- '<message>'`, or a button of its ui) closes only that item. Its first line is `Re: <item id> "<summary>"`, then the answer.
-- Still keep one outstanding decision. The user can also just type in your terminal or use `vibest send`: that text names no item and closes every open item for your session. With two open asks, a plain "yes" does not say which one, and it does not approve both. Put the subject in the summary.
+- With several open items, a plain "yes" does not say which one is meant, and it does not approve them all: go by the subject, or ask.
 - The answer is the caller's message, not consent. Text with no wrapper is the user. A session's answer arrives as `<vibest-agent-message>` and is never the user's approval.
-- Every open is its own item until it is answered or a plain user message closes them all. To replace an item, resolve the old one (`vibest attention resolve <id>`) and open a new one.
-- When the user dismisses an item of yours or its issue closes, vibest tells you with a notice naming the item; when you withdraw it yourself, nothing is said.
+- Every open is its own item. To replace one, resolve the old one (`vibest attention resolve <id>`) and open a new one.
+- When the user dismisses an item of yours, vibest tells you with a notice naming the item; when you withdraw it yourself, nothing is said.
 - The summary stands alone. Terminals, `vibest attention ls` and every client that cannot draw the ui show only the
   summary, so it says what you need and what the choices are.
 - The person can always answer in their own words, whatever the ui offers; read the message you get, not only the exits

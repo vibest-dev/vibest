@@ -180,7 +180,7 @@ const dropProjection = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     const objects = yield* sql<{ type: string; name: string }>`SELECT type, name FROM sqlite_schema
       WHERE type IN ('table', 'index') AND name NOT LIKE 'sqlite_%'
-        AND tbl_name NOT IN ('event', 'event_sequence', 'kv', ${MIGRATION_TABLE}, 'automation')
+        AND tbl_name NOT IN ('event', 'event_sequence', 'kv', ${MIGRATION_TABLE}, 'automation', 'workflow_run', 'workflow_step')
       ORDER BY type = 'index'`
 
     for (const object of objects)
@@ -430,6 +430,21 @@ const make = Effect.gen(function* () {
       Effect.orDie,
     )
 
+  const storedOf = <D extends Definition>(aggregate: string, definitions: ReadonlyArray<D>) =>
+    sql<StoredRow>`SELECT id, aggregate_id, seq, created, type, data FROM event WHERE aggregate_id = ${aggregate}
+      AND ${sql.in(
+        "type",
+        definitions.map(({ type, durable }) => Event.versionedType(type, durable.version)),
+      )} ORDER BY seq`.pipe(
+      Effect.flatMap((rows) => Effect.forEach(rows, decodeRow)),
+      Effect.map((events) =>
+        events.filter((event): event is ReadEvent & Event.Payload<D> =>
+          definitions.some((definition) => matches(definition, event)),
+        ),
+      ),
+      Effect.orDie,
+    )
+
   const replayFrom = (after: number): Effect.Effect<void, SqlError.SqlError | InvalidDurableEvent> =>
     readLog(sql, after).pipe(
       Effect.flatMap((rows) =>
@@ -450,7 +465,7 @@ const make = Effect.gen(function* () {
     }),
   )
 
-  return { subscribe, publish, transaction, afterCommit, logPage, project, rebuild }
+  return { subscribe, publish, transaction, afterCommit, logPage, storedOf, project, rebuild }
 })
 
 export type Interface = Effect.Success<typeof make>

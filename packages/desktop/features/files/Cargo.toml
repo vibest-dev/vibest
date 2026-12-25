@@ -1,0 +1,19 @@
+[package]
+name = "vibest-feature-files"
+version = "0.0.0"
+description = "The files of a project or worktree: the tree and the viewer"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+rune-kit = { workspace = true, features = ["code-editor", "markdown", "menu"] }
+vibest-client.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+vibest-ui.workspace = true
+
+[lints]
+workspace = true

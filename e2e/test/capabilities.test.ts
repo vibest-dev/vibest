@@ -90,7 +90,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H21", "agent tier"],
   [
     "S91",
-    "apps/vibest-desktop/crates/terminal/tests/{hc,place}.rs and apps/vibest-desktop/crates/app/tests/{terminal,ui}.rs",
+    "packages/desktop/crates/terminal/tests/{hc,place,session}.rs and packages/desktop/features/terminal/tests/typing.rs",
   ],
   [
     "H26",
@@ -111,7 +111,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],
   [
     "M26",
-    "packages/state/test/fixtures.test.ts, apps/vibest-web/test/machines.test.tsx, apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts and apps/vibest-desktop/crates/app/tests/ui.rs",
+    "packages/state/test/fixtures.test.ts, apps/vibest-web/test/machines.test.tsx and apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts",
   ],
   ["P16", "packages/state/test/pulls.test.ts and isolated herdr-app acceptance"],
   ["PRV1", "packages/cli/test/integration/server/providers.test.ts"],
@@ -122,6 +122,20 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["U13", "packages/cli/test/install-sh.test.ts"],
   ["U18", "the npm leg of pnpm verify"],
   ["U20", "the npm leg of pnpm verify"],
+  ["WF1", "packages/core/test/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl"],
+  [
+    "WF2",
+    "packages/core/test/workflow.test.ts, packages/plugin-report-reminder/test/reminder.test.ts and packages/plugin-idle-stop/test/idle-stop.test.ts",
+  ],
+  ["WF3", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  ["WF4", "packages/cli/test/integration/sessions/workflow.test.ts"],
+  ["WF5", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  ["WF6", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  [
+    "WF7",
+    "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
+  ],
+  ["WF8", "packages/cli/test/integration/sessions/workflow.test.ts"],
   [
     "U23",
     "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",

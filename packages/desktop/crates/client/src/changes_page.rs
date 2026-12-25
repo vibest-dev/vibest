@@ -1,0 +1,504 @@
+//! From apps/vibest-desktop/crates/app/src/ui/panel/changes/{mod,commit}.rs at c1ba40413; changed: only what follows git
+//! and makes a commit, as jobs that `poll` takes.
+//!
+//! What the Changes page is about: the files of the shown branch and the diff of the open one, read again whenever there
+//! may be others, the commit, and what the person says about the changes.
+
+mod comments;
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use vibest_api::Target as At;
+use vibest_state::changes::{
+    BranchOption, ChangedFile, FileStatus, Selection, Target, files_to_commit, kept_selection, repository_options,
+    worktree_of,
+};
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::worktrees::OwnerSession;
+
+use crate::changes::{Read, read};
+use crate::exec::{Command, Exec};
+use crate::store::Store;
+use crate::watch_files::{Watch, due};
+use crate::work::Job;
+
+use self::comments::{Comments, reviewed};
+
+/// The checks a repository runs before a commit take their time.
+const LIMIT: Duration = Duration::from_secs(600);
+
+type Patches = HashMap<Selection, String>;
+/// A folder of this computer, and what tells of its changes.
+type Watched = (String, Option<Watch>);
+
+struct Found {
+    said: Result<(Read, Patches), String>,
+    took: Duration,
+    watched: Option<Watched>,
+}
+
+enum Following {
+    Reading(Job<Found>),
+    /// Waits until there may be other changes.
+    Resting(Job<Option<Watched>>),
+}
+
+/// What the person is told once.
+pub enum News {
+    /// A commit was made, with this message.
+    Committed(String),
+    /// Why the comments did not go to the agent.
+    NotSent(String),
+    /// The whole of the open file, or why it could not be read.
+    Whole(Result<String, String>),
+}
+
+#[derive(Default)]
+pub struct ChangesPage {
+    /// What the store said last; None while the page is not shown.
+    asked: Option<Option<Target>>,
+    target: Option<Target>,
+    read: Option<Read>,
+    problem: Option<String>,
+    open: Option<Selection>,
+    /// The person closed the diff: no other file opens by itself.
+    closed: bool,
+    patch: String,
+    unread: Option<String>,
+    following: Option<Following>,
+    loading: Option<Job<Result<String, String>>>,
+    /// The whole of the open file, and the patch it goes with.
+    whole: Option<(String, Job<Result<String, String>>)>,
+    /// The sessions that worked in the worktrees of a project, by `Place.project`; read for the menu of branches.
+    past: HashMap<String, Vec<OwnerSession>>,
+    asking: Option<(String, Job<Vec<OwnerSession>>)>,
+    committing: Option<Job<Result<String, String>>>,
+    refused: Option<String>,
+    comments: Comments,
+}
+
+fn wanted(store: &Store) -> Option<Option<Target>> {
+    store.shows(PanelTab::Changes).then(|| store.changes_target())
+}
+
+impl ChangesPage {
+    /// Whether `poll` has something to do.
+    pub fn has_news(&self, store: &Store) -> bool {
+        let follows = match &self.following {
+            Some(Following::Reading(job)) => job.is_ready(),
+            Some(Following::Resting(job)) => job.is_ready(),
+            None => false,
+        };
+        follows
+            || self.loading.as_ref().is_some_and(Job::is_ready)
+            || self.whole.as_ref().is_some_and(|(_, job)| job.is_ready())
+            || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
+            || self.committing.as_ref().is_some_and(Job::is_ready)
+            || self.comments.sending.as_ref().is_some_and(Job::is_ready)
+            || self.asked != wanted(store)
+    }
+
+    /// Takes what came.
+    pub fn poll(&mut self, store: &Store) -> Vec<News> {
+        self.comments.load(store);
+        let wanted = wanted(store);
+        if self.asked != wanted {
+            self.asked.clone_from(&wanted);
+            self.locate(store, wanted);
+        }
+        match self.following.take() {
+            Some(Following::Reading(mut job)) => match job.take() {
+                Some(found) => self.found(store, found),
+                None => self.following = Some(Following::Reading(job)),
+            },
+            Some(Following::Resting(mut job)) => match job.take() {
+                Some(watched) => self.follow(store, watched),
+                None => self.following = Some(Following::Resting(job)),
+            },
+            None => {}
+        }
+        if let Some(patch) = self.loading.as_mut().and_then(Job::take) {
+            self.loading = None;
+            match patch {
+                Ok(patch) => {
+                    if let (Some(read), Some(open)) = (&self.read, &self.open) {
+                        let patches = HashMap::from([(open.clone(), patch.clone())]);
+                        self.comments.forget_seen(read, &patches);
+                    }
+                    self.patch = patch;
+                }
+                Err(problem) => self.unread = Some(problem),
+            }
+        }
+        if let Some((project, job)) = &mut self.asking
+            && let Some(owners) = job.take()
+        {
+            self.past.insert(std::mem::take(project), owners);
+            self.asking = None;
+        }
+        let mut news = vec![];
+        if let Some(done) = self.committing.as_mut().and_then(Job::take) {
+            self.committing = None;
+            self.refresh(store);
+            match done {
+                Ok(message) => news.push(News::Committed(message)),
+                Err(why) => self.refused = Some(why),
+            }
+        }
+        if let Some(sent) = self.comments.sending.as_mut().and_then(Job::take) {
+            self.comments.sending = None;
+            self.refresh(store);
+            match sent {
+                Ok((branch, went)) => self.comments.change(&branch, |review| review.sent(&went)),
+                Err(why) => news.push(News::NotSent(why)),
+            }
+        }
+        if let Some((patch, job)) = &mut self.whole
+            && let Some(whole) = job.take()
+        {
+            // With another diff on screen, nothing waits for it.
+            if *patch == self.patch {
+                news.push(News::Whole(whole));
+            }
+            self.whole = None;
+        }
+        news
+    }
+
+    /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
+    /// page is on screen.
+    fn locate(&mut self, store: &Store, wanted: Option<Option<Target>>) {
+        let Some(mut target) = wanted else {
+            self.following = None;
+            self.loading = None;
+            return;
+        };
+        if let Some(target) = &mut target
+            && let Some(shown) = self.target.as_ref().filter(|shown| self.in_one_worktree(shown, target))
+        {
+            // What was read stays while the person goes on in another folder of the worktree.
+            target.key.clone_from(&shown.key);
+        }
+        let key = |target: &Option<Target>| target.as_ref().map(|target| target.key.clone());
+        let folder = |target: &Option<Target>| target.as_ref().map(|target| target.place.wanted.clone());
+        let same = key(&target) == key(&self.target);
+        // The other folder may be a repository in this one.
+        let stays = folder(&target) == folder(&self.target);
+        self.target = target;
+        if !same {
+            self.read = None;
+            self.problem = None;
+            self.refused = None;
+            self.open = None;
+            self.closed = false;
+            self.leave_patch();
+            self.comments.leave();
+        }
+        if !same || !stays || self.following.is_none() {
+            self.refresh(store);
+        }
+    }
+
+    fn in_one_worktree(&self, shown: &Target, next: &Target) -> bool {
+        let Some(read) = &self.read else { return false };
+        let worktree = |target: &Target| worktree_of(&read.options(), &target.place.wanted);
+        shown.place.project == next.place.project
+            && shown.picked == next.picked
+            && worktree(shown).is_some_and(|folder| worktree(next) == Some(folder))
+    }
+
+    /// Reads the changes now, and from then on whenever there may be others.
+    pub fn refresh(&mut self, store: &Store) {
+        self.follow(store, None);
+    }
+
+    fn follow(&mut self, store: &Store, watched: Option<Watched>) {
+        let Some(target) = self.target.clone() else {
+            self.following = None;
+            return;
+        };
+        let (exec, open, closed) = (store.exec().clone(), self.open.clone(), self.closed);
+        let reviews = self.comments.reviews.clone().unwrap_or_default();
+        self.following = Some(Following::Reading(store.work().start(async move {
+            let start = Instant::now();
+            let said = async {
+                let read = read(&exec, &target).await?;
+                let open = kept_selection(&read.groups, open.as_ref()).filter(|_| !closed);
+                let mut files = reviewed(reviews.get(&read.key()), &read);
+                files.extend(open);
+                let patches = read.patches(&exec, files).await?;
+                Ok::<_, String>((read, patches))
+            };
+            Found {
+                said: said.await,
+                took: start.elapsed(),
+                watched,
+            }
+        })));
+    }
+
+    fn found(&mut self, store: &Store, found: Found) {
+        match found.said {
+            // The person said something about another file while git was asked.
+            Ok((read, patches)) if self.comments.misses(&read, &patches) => {
+                self.follow(store, found.watched);
+                return;
+            }
+            Ok((read, patches)) => {
+                self.problem = None;
+                self.show(store, read, patches);
+            }
+            Err(problem) => self.problem = Some(problem),
+        }
+        let here = self.read.as_ref().filter(|read| read.on.is_none());
+        let folder = here.map(|read| read.branch.path.clone());
+        let (took, watched) = (found.took, found.watched);
+        self.following = Some(Following::Resting(store.work().start(async move {
+            let watched = watched.filter(|(watched, _)| Some(watched) == folder.as_ref());
+            let watched = watched.or_else(|| {
+                let folder = folder?;
+                let watch = Watch::new(Path::new(&folder));
+                Some((folder, watch))
+            });
+            due(watched.as_ref().and_then(|(_, watch)| watch.as_ref()), took).await;
+            watched
+        })));
+    }
+
+    fn show(&mut self, store: &Store, read: Read, mut patches: Patches) {
+        let before = self.read.as_ref().map(|before| &before.branch.path);
+        if before.is_some_and(|before| *before != read.branch.path) {
+            self.refused = None;
+        }
+        self.open = kept_selection(&read.groups, self.open.as_ref()).filter(|_| !self.closed);
+        self.comments.follow(read.key(), &patches);
+        self.comments.forget_seen(&read, &patches);
+        self.read = Some(read);
+        match self.open.as_ref().map(|open| patches.remove(open)) {
+            Some(Some(patch)) => {
+                self.leave_patch();
+                self.patch = patch;
+            }
+            // It was opened while git was asked.
+            Some(None) => self.load(store),
+            None => self.leave_patch(),
+        }
+    }
+
+    fn leave_patch(&mut self) {
+        self.patch = String::new();
+        self.unread = None;
+        self.loading = None;
+    }
+
+    /// Opens a file, or closes the open one.
+    pub fn toggle(&mut self, store: &Store, file: Selection) {
+        self.closed = self.open.as_ref() == Some(&file);
+        self.open = (!self.closed).then_some(file);
+        self.leave_patch();
+        self.load(store);
+    }
+
+    /// Reads the diff of the file that was opened.
+    fn load(&mut self, store: &Store) {
+        let (Some(read), Some(open)) = (self.read.clone(), self.open.clone()) else {
+            return;
+        };
+        let exec = store.exec().clone();
+        self.loading = Some(store.work().start(async move {
+            let mut patches = read.patches(&exec, HashSet::from([open.clone()])).await?;
+            Ok(patches.remove(&open).unwrap_or_default())
+        }));
+    }
+
+    /// Reads the whole of the open file, for the lines that its diff leaves out.
+    pub fn ask_whole(&mut self, store: &Store) {
+        let (Some(read), Some(open)) = (self.read.clone(), self.open.clone()) else {
+            return;
+        };
+        let exec = store.exec().clone();
+        let whole = store.work().start(async move { read.text(&exec, &open).await });
+        self.whole = Some((self.patch.clone(), whole));
+    }
+
+    pub fn target(&self) -> Option<&Target> {
+        self.target.as_ref()
+    }
+
+    /// None while git was not read yet.
+    pub fn read(&self) -> Option<&Read> {
+        self.read.as_ref()
+    }
+
+    /// Where a changed file is; None on a branch without a folder, and for a deleted file.
+    pub fn on_disk(&self, file: &ChangedFile) -> Option<PanelFile> {
+        let read = self.read.as_ref().filter(|read| read.branch.reference.is_none())?;
+        (file.status != FileStatus::Deleted).then(|| PanelFile {
+            path: format!("{}/{}", read.branch.path, file.path),
+            on: read.on.clone(),
+            ..PanelFile::default()
+        })
+    }
+
+    /// Why git could not be read the last time.
+    pub fn problem(&self) -> Option<&str> {
+        self.problem.as_deref()
+    }
+
+    /// The file whose diff shows.
+    pub fn open(&self) -> Option<&Selection> {
+        self.open.as_ref()
+    }
+
+    /// The diff of the open file; empty while it is loading.
+    pub fn patch(&self) -> &str {
+        &self.patch
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.loading.is_some()
+    }
+
+    /// Why the open file has no diff.
+    pub fn unread(&self) -> Option<&str> {
+        self.unread.as_deref()
+    }
+
+    /// The worktrees and branches that can be shown.
+    pub fn options(&self) -> Vec<BranchOption> {
+        let (Some(target), Some(read)) = (&self.target, &self.read) else {
+            return vec![];
+        };
+        let mut owners = target.place.owners.clone();
+        owners.extend(self.past.get(&target.place.project).into_iter().flatten().cloned());
+        let lists = read.lists.iter();
+        lists.flat_map(|list| repository_options(list, &owners)).collect()
+    }
+
+    /// A worktree without a branch is named after the session that worked in it, which may be archived.
+    pub fn ask_owners(&mut self, store: &Store) {
+        let (Some(target), Some(read)) = (&self.target, &self.read) else {
+            return;
+        };
+        let mut worktrees = read.lists.iter().flat_map(|list| &list.worktrees);
+        if worktrees.all(|worktree| worktree.branch.is_some()) {
+            return;
+        }
+        let at = At::project(&target.place.environment_id, &target.place.project_id);
+        let client = store.client().clone();
+        let owners = store.work().start(async move {
+            let projects = client.worktree_list(&at).await.unwrap_or_default();
+            let trees = projects.into_iter().flat_map(|project| project.worktrees);
+            let owners = trees.flat_map(|tree| {
+                let directory = tree.path;
+                tree.sessions.into_iter().map(move |session| OwnerSession {
+                    directory: directory.clone(),
+                    title: session.title,
+                })
+            });
+            owners.collect()
+        });
+        self.asking = Some((target.place.project.clone(), owners));
+    }
+
+    /// How many files go into a commit, and whether they are staged already. None without any, and on a branch that is
+    /// not checked out.
+    pub fn to_commit(&self) -> Option<(usize, bool)> {
+        let read = self.read.as_ref().filter(|read| read.branch.reference.is_none())?;
+        files_to_commit(&read.groups)
+    }
+
+    pub fn is_committing(&self) -> bool {
+        self.committing.is_some()
+    }
+
+    /// What git said against the last commit.
+    pub fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
+    }
+
+    /// Commits what is staged, or everything when nothing is.
+    pub fn commit(&mut self, store: &Store, message: &str) {
+        let (Some(read), Some((_, staged))) = (&self.read, self.to_commit()) else {
+            return;
+        };
+        if self.committing.is_some() || message.trim().is_empty() {
+            return;
+        }
+        // Git refuses to commit files with conflicts, and names them. Staging them would say that they are solved.
+        let mut files = read.groups.iter().flat_map(|group| &group.files);
+        let all = !staged && !files.any(|file| file.status == FileStatus::Conflicted);
+        let (on, folder) = (read.on.clone(), read.branch.path.clone());
+        let (exec, message) = (store.exec().clone(), message.to_string());
+        self.refused = None;
+        self.committing = Some(store.work().start(async move {
+            commit(&exec, on.as_deref(), &folder, all, message.trim()).await?;
+            Ok(message)
+        }));
+    }
+}
+
+/// Makes the commit, or tells what git says against it.
+async fn commit(exec: &Exec, on: Option<&str>, folder: &str, all: bool, message: &str) -> Result<(), String> {
+    let run = |argv: &[&str]| {
+        let mut command = Command::new(on, Some(folder), argv);
+        command.limit = LIMIT;
+        exec.run(command)
+    };
+    let message = format!("--message={message}");
+    let steps = [
+        all.then_some(vec!["git", "add", "--all"]),
+        Some(vec!["git", "commit", &message]),
+    ];
+    for argv in steps.into_iter().flatten() {
+        let output = run(&argv).await?;
+        if !output.ok() {
+            if all {
+                // Nothing was staged before, so the next try takes every change again, also what was repaired for it.
+                run(&["git", "reset", "--quiet", "--", "."]).await.ok();
+            }
+            let said = output.text();
+            return Err(match output.stderr.trim().is_empty() {
+                true => said,
+                false => output.stderr,
+            });
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::exec::Output;
+
+    #[tokio::test]
+    async fn a_commit_of_everything_that_git_refuses_leaves_nothing_staged() {
+        let asked = Arc::new(Mutex::new(vec![]));
+        let ran = asked.clone();
+        let exec = Exec::fake(move |command| {
+            ran.lock().unwrap().push(command.argv[1..].join(" "));
+            let refuses = command.argv[1] == "commit";
+            Output {
+                code: Some(i32::from(refuses)),
+                stderr: if refuses {
+                    "lint: 2 problems".into()
+                } else {
+                    String::new()
+                },
+                ..Output::default()
+            }
+        });
+        let said = commit(&exec, None, "/work", true, "Cut the film").await;
+        assert_eq!(said, Err("lint: 2 problems".into()));
+        let said = commit(&exec, None, "/work", false, "Cut the film").await;
+        assert_eq!(said, Err("lint: 2 problems".into()));
+        let commit = "commit --message=Cut the film";
+        let all = ["add --all", commit, "reset --quiet -- ."];
+        assert_eq!(*asked.lock().unwrap(), [&all[..], &[commit]].concat());
+    }
+}

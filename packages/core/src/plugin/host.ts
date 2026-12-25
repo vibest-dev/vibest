@@ -103,6 +103,7 @@ const sessionsFor = (
       ? infos.status(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
       : Effect.succeed(undefined),
   sentIn: (id, execution) => (isLocalSessionId(id) ? infos.sentIn(id, execution) : Effect.succeed(0)),
+  workflowStatus: (id) => (isLocalSessionId(id) ? infos.workflowStatus(id) : Effect.succeed(undefined)),
   send: (sessionId, input) => {
     if (!isLocalSessionId(sessionId))
       return Effect.fail(new VibestPlugin.SessionSendFailed({ message: `no session ${sessionId}` }))

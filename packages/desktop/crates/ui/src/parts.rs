@@ -1,0 +1,299 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs at 1761c6f50; changed: Rune's elements, and
+//! its kit for the buttons. The project tiles are not here, and of the rows of tabs only the mark.
+//!
+//! The pieces the pages share.
+
+use std::f32::consts::FRAC_PI_2;
+
+use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
+use rune_kit::{
+    Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, MenuItem,
+};
+use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
+use vibest_kernel::App;
+use vibest_state::file_meta::{FileVisualKind, file_visual};
+use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
+
+use crate::icons;
+use crate::motion;
+use crate::style::{
+    BAR_HEIGHT, BAR_PAD, BODY, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META,
+    META_MEDIUM, RADIUS, RADIUS_SMALL, ROW_HEIGHT, TAB_HEIGHT, TITLE,
+};
+use crate::theme::Palette;
+
+/// Between the last traffic light and what stands beside it, as between two of them.
+const LIGHTS_GAP: f32 = 9.0;
+
+/// A rounded pane on the chrome.
+pub fn pane(p: &Palette) -> El {
+    col()
+        .h_full()
+        .min_w(0.0)
+        .fill(p.background)
+        .radius(RADIUS)
+        .border(1.0, p.border)
+        .clip_rounded(RADIUS)
+}
+
+/// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
+pub fn bar() -> El {
+    row()
+        .w_full()
+        .h(BAR_HEIGHT)
+        .pt(BAR_PAD)
+        .px(EDGE)
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .window_drag()
+}
+
+/// What a menu says in place of its rows, such as that they are being read. It is a row too, which does nothing: in a menu
+/// without one the arrows and Enter are dead, also once its rows are there.
+pub fn menu_note(words: &str) -> MenuItem {
+    MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
+}
+
+/// The room between two panes, which a drag moves. There is no line in it.
+pub fn divider(key: &'static str) -> El {
+    el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
+}
+
+/// The card under the selected tab of a row, whose tabs stand `step` from each other. It slides to the tab that is selected
+/// next; the row gives it a key that says of what the row is, so that another row begins with its mark in place.
+pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
+    raised(el(), p)
+        .size(width, TAB_HEIGHT)
+        .absolute(0.0, 0.0)
+        .offset(at as f32 * step, 0.0)
+        .offset_motion(motion::glide(motion::MEDIUM))
+}
+
+/// How far a row at the window's upper left corner begins from its pane's edge, to stand clear of the traffic lights.
+pub fn beside_lights(cx: &Cx<App>) -> f32 {
+    // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
+    // screen.
+    (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
+}
+
+/// The bar at the window's upper left corner, with the button that hides or shows the sidebar beside the traffic lights.
+/// It is the sidebar's, and the first pane's while the sidebar is hidden: the button stays in its place when it is
+/// pressed.
+pub fn corner_bar(cx: &Cx<App>, is_open: bool) -> El {
+    let (glyph, label, key) = match is_open {
+        true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar", "hide-sidebar"),
+        false => (&icons::PANEL_LEFT_OPEN, "Show sidebar", "show-sidebar"),
+    };
+    let toggle = icon_button(glyph, label, false).on_press(|app: &mut App, tx: &mut Tx| {
+        app.run("sidebar.toggle", tx);
+    });
+    bar().pl(beside_lights(cx)).child(toggle.build(&cx.kit()).key(key))
+}
+
+/// A square button with an icon in it; `on` shows it pressed.
+pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
+    IconButton::new(glyph)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(label)
+        .pressed(on)
+}
+
+/// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
+pub fn pill(label: impl Into<String>, primary: bool) -> Button {
+    let button = Button::new(label).control_size(ControlSize::Small);
+    match primary {
+        true => solid(button),
+        false => button.variant(ButtonVariant::Outline),
+    }
+}
+
+/// Makes a button solid ink on paper.
+pub fn solid(button: Button) -> Button {
+    button.variant(ButtonVariant::Contrast).skin_with(|skin| ButtonSkin {
+        sheen: None,
+        shadows: vec![],
+        ..skin
+    })
+}
+
+/// Makes a button the one that ends or deletes something.
+pub fn danger(button: Button, k: &Kit) -> Button {
+    let fill = k.c.danger.bg;
+    button.variant(ButtonVariant::Danger).skin_with(move |skin| ButtonSkin {
+        fill,
+        shadows: vec![],
+        ..skin
+    })
+}
+
+/// The chevron of a fold, which turns as the fold opens.
+pub fn chevron(open: bool, p: &Palette) -> El {
+    icon(&icons::CHEVRON_RIGHT, INLINE_ICON)
+        .color(p.dim)
+        .rotate(if open { FRAC_PI_2 } else { 0.0 })
+        .rotate_motion(motion::glide(motion::BASE))
+}
+
+/// A machine's icon, by its kind.
+pub fn machine_icon(kind: EnvironmentInfoKind) -> &'static Icon {
+    match kind {
+        EnvironmentInfoKind::Server => &icons::SERVER,
+        EnvironmentInfoKind::Desktop => &icons::MONITOR,
+        EnvironmentInfoKind::Linux => &icons::MACHINE_LINUX,
+        EnvironmentInfoKind::Cloud => &icons::MACHINE_CLOUD,
+        EnvironmentInfoKind::Laptop => &icons::MACHINE_LAPTOP,
+        EnvironmentInfoKind::MacMini => &icons::MACHINE_MAC_MINI,
+        EnvironmentInfoKind::MacStudio => &icons::MACHINE_MAC_STUDIO,
+    }
+}
+
+const TURN: f32 = 1.2;
+const STEPS_A_SECOND: f32 = 10.0;
+const WAVE: &[(f32, f32)] = &[(0.0, 1.0), (0.25, 0.6), (0.5, 0.2), (0.75, 0.6), (1.0, 1.0)];
+
+/// Beside what works: nine dots and a wave that runs through them. They stand still with "Reduce motion".
+/// Each is an element of its own: macOS itself moves a `.dot_cycle(..)`, with every picture of the display.
+pub fn working_mark(p: &Palette) -> El {
+    let dot = |row: u8, column: u8| {
+        el().absolute(3.0 * f32::from(column), 3.0 * f32::from(row))
+            .size(2.0, 2.0)
+            .radius(1.0)
+            .fill(p.working)
+            .cycle(Cycle {
+                period: TURN,
+                phase: f32::from(row + column) / 5.0,
+                stops: WAVE,
+                still: 0.6,
+                fps: STEPS_A_SECOND,
+            })
+    };
+    el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
+}
+
+/// The colour a status is drawn in.
+pub fn tone(status: AgentStatus, p: &Palette) -> Color {
+    match status_tone(status) {
+        "working" => p.working,
+        "blocked" => p.blocked,
+        "done" => p.done,
+        "idle" => p.idle,
+        _ => p.unknown,
+    }
+}
+
+/// A status word such as Done, in its colour, with the moving mark before Working; nothing for a status that shows none.
+pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
+    let label = status_label_of(status)?;
+    let mark = (status == AgentStatus::Working).then(|| working_mark(p));
+    Some(
+        row()
+            .center_y()
+            .gap(INLINE_GAP_TIGHT)
+            .children(mark)
+            .child(text(label).font(META).color(tone(status, p))),
+    )
+}
+
+/// A page with nothing to show: what it is, and what to do about it.
+pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
+    let words = |words: &str| text(words).wrap().w_full().align(Align::Center);
+    col()
+        .key("empty-state")
+        .w_full()
+        .h_full()
+        .center()
+        .gap(INLINE_GAP)
+        .px(CARD_INSET_X)
+        .children([
+            words(title).font(TITLE).color(p.foreground),
+            words(description).font(META).color(p.muted),
+        ])
+}
+
+/// The heading of a group in a list.
+pub fn section_label(label: &str, tone: Color) -> El {
+    row()
+        .h(ROW_HEIGHT)
+        .px(CARD_INSET_X)
+        .center_y()
+        .child(text(label).font(META_MEDIUM).color(tone).truncate())
+}
+
+/// A surface that stands out from its pane.
+pub fn raised(el: El, p: &Palette) -> El {
+    el.radius(RADIUS).border(1.0, p.border).fill(p.selected)
+}
+
+pub fn card(p: &Palette) -> El {
+    raised(col(), p).px(CARD_INSET_X).py(CARD_INSET_Y)
+}
+
+/// What a button or a tag on a hovered surface turns to under the pointer.
+pub fn hover_fill(p: &Palette) -> Color {
+    p.border.alpha(0.5)
+}
+
+/// An issue status's icon in its colour.
+pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
+    let (glyph, tone) = match status {
+        IssueStatus::Backlog => (&icons::STATUS_BACKLOG, p.issue_backlog),
+        IssueStatus::Todo => (&icons::STATUS_TODO, p.issue_todo),
+        IssueStatus::InProgress => (&icons::STATUS_IN_PROGRESS, p.issue_in_progress),
+        IssueStatus::InReview => (&icons::STATUS_IN_REVIEW, p.issue_in_review),
+        IssueStatus::Blocked => (&icons::STATUS_BLOCKED, p.issue_blocked),
+        IssueStatus::Done => (&icons::STATUS_DONE, p.issue_done),
+        IssueStatus::Canceled => (&icons::STATUS_CANCELED, p.issue_canceled),
+    };
+    icon(glyph, size).color(tone)
+}
+
+/// A colour the shared state names, such as a file kind's.
+pub fn themed(color: ThemeColor, p: &Palette) -> Color {
+    match color {
+        ThemeColor::Ansi1 => p.ansi[1],
+        ThemeColor::Ansi2 => p.ansi[2],
+        ThemeColor::Ansi3 => p.ansi[3],
+        ThemeColor::Ansi4 => p.ansi[4],
+        ThemeColor::Ansi5 => p.ansi[5],
+        ThemeColor::Ansi6 => p.ansi[6],
+        ThemeColor::Muted => p.muted,
+    }
+}
+
+/// As wide as the letters of a Markdown file, the widest there are.
+const FILE_MARK: f32 = 19.0;
+
+/// A file's kind before its name: its letters, or a sign for a picture and for settings.
+pub fn file_glyph(path: &str, p: &Palette) -> El {
+    let visual = file_visual(path);
+    let room = row().w(FILE_MARK).center();
+    let color = themed(visual.color, p);
+    room.child(match (visual.kind, visual.badge) {
+        (FileVisualKind::File, _) => icon(&icons::FILE, INLINE_ICON).color(p.muted),
+        (_, None) => icon(&icons::IMAGE, INLINE_ICON).color(color),
+        (_, Some("CFG")) => icon(&icons::MENU, INLINE_ICON).color(color),
+        (_, Some(letters)) => text(letters).font(META_MEDIUM).color(color),
+    })
+}
+
+const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);
+
+/// A file's kind as a small label on its colour; a `compact` one fits a row.
+pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
+    let visual = file_visual(path);
+    let tone = themed(visual.color, p);
+    let (width, height) = if compact { (26.0, 18.0) } else { (28.0, 20.0) };
+    let badge = row().h(height).min_w(width).center();
+    if visual.kind == FileVisualKind::File {
+        return badge.child(icon(&icons::FILE, INLINE_ICON).color(tone));
+    }
+    let letters = text(visual.badge.unwrap_or("IMG")).font(FILE_KIND).color(tone);
+    badge.px(3.0).radius(RADIUS_SMALL).fill(tone.alpha(0.12)).child(letters)
+}
+
+/// What a page of the panel says when it has nothing to show.
+pub fn pane_text(words: &str, p: &Palette) -> El {
+    col()
+        .padding(EDGE)
+        .child(text(words).font(BODY).color(p.muted).wrap().w_full())
+}

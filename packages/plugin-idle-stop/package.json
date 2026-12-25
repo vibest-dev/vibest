@@ -8,6 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/plugin-idle-stop",
     "lint": "cd ../.. && oxlint packages/plugin-idle-stop"
   },
   "dependencies": {
@@ -15,6 +16,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@vibest/typescript": "workspace:*"
+    "@effect/vitest": "catalog:",
+    "@vibest/schema": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

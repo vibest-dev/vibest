@@ -1,0 +1,352 @@
+//! From apps/vibest-desktop/crates/app/tests/live.rs.
+//!
+//! The connection loop against a fake vibestd played from memory: no vibestd, no ~/.vibest.
+
+#![allow(
+    clippy::disallowed_methods,
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "a test reads its fixture, and ends where something is not as it should be"
+)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::sync::{Notify, watch};
+use vibest_client::fake::{FakeVibestd, Stream, page};
+use vibest_client::live::{Live, Problem, Snapshot};
+use vibest_state::harness::harness_view;
+use vibest_state::model::environment_place;
+use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
+
+const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+const MINI: &str = "00000000-0000-4000-8000-000000000002";
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/../../../../packages/state/fixtures/{name}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Snapshot) -> bool) -> Arc<Snapshot> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let snapshot = receiver.borrow_and_update().clone();
+            if done(&snapshot) {
+                return snapshot;
+            }
+            receiver.changed().await.unwrap();
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("the snapshot never got there: {:?}", receiver.borrow()))
+}
+
+/// Runs the connection loop: its snapshots, and what wakes it.
+fn follow(vibestd: &FakeVibestd, retry: Duration) -> (watch::Receiver<Arc<Snapshot>>, Arc<Notify>) {
+    let wake = Arc::new(Notify::new());
+    let (live, snapshots) = Live::new(vibestd.client(), retry, wake.clone());
+    tokio::spawn(live.run());
+    (snapshots, wake)
+}
+
+const SOON: Duration = Duration::from_millis(10);
+const NEVER: Duration = Duration::from_secs(3600);
+
+fn event(kind: &str, environment_id: &str, data: Value) -> Value {
+    json!({
+        "type": kind,
+        "eventId": "evt_000000000099FixtureFixture",
+        "createdAt": 99,
+        "environmentId": environment_id,
+        "data": data,
+    })
+}
+
+fn connected(stream: &str) -> Value {
+    event("server.connected", LOCAL, json!({ "stream": stream }))
+}
+
+#[tokio::test]
+async fn reads_each_machine_once_and_again_after_a_reconnect() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let events = match vibestd.data().streams.pop_front() {
+        Some(Stream::Events { events, .. }) => events,
+        other => panic!("{other:?}"),
+    };
+    vibestd.data().streams.extend([
+        Stream::Events {
+            events: events.clone(),
+            open: false,
+        },
+        Stream::Events { events, open: true },
+    ]);
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
+    vibestd.data().requests.clear();
+    // Five lists of each of the two machines, and the issues of the four projects.
+    let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.state.lists.len() == 14).await;
+    assert_eq!(snapshot.state.projects.len(), 4);
+    assert_eq!(snapshot.attention.len(), 2);
+    assert_eq!(snapshot.problem, None);
+    assert_eq!(vibestd.asked("GET /api/event").len(), 1);
+    for listing in ["project", "session", "attention", "automation"] {
+        let asked = vibestd.asked(&format!("GET /api/{listing}")).len();
+        assert_eq!(asked, 2, "one {listing} listing per machine");
+    }
+    assert_eq!(vibestd.asked("GET /api/issue").len(), 4);
+}
+
+#[tokio::test]
+async fn a_session_is_known_by_the_address_of_its_terminal() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let snapshot = until(&mut snapshots, |s| !s.state.sessions.is_empty()).await;
+    for session in &snapshot.state.sessions {
+        let terminal = serde_json::to_value(&session.session.terminal).unwrap();
+        assert_eq!(session.address.as_deref(), terminal["target"]["address"].as_str());
+    }
+}
+
+#[tokio::test]
+async fn a_machine_that_joins_herdr_core_after_it_connected_gets_its_place() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let shown = |here: Value| {
+        let mut data = vibestd.data();
+        let machines = data.answers.get_mut("GET /api/environment").unwrap();
+        machines["data"][0]["here"] = json!([here]);
+    };
+    shown(json!({ "runtime": "hc", "visible": false, "note": "mac-mini's agents are not in herdr-core here" }));
+    let (mut snapshots, _) = follow(&vibestd, Duration::from_millis(50));
+    let machine = |s: &Snapshot| environment_place(&s.state, MINI).machine;
+    let snapshot = until(&mut snapshots, |s| s.state.lists.len() == 14).await;
+    assert_eq!(machine(&snapshot), None);
+    shown(json!({ "runtime": "hc", "visible": true, "as": "mac-mini" }));
+    until(&mut snapshots, |s| machine(s).as_deref() == Some("mac-mini")).await;
+}
+
+#[tokio::test]
+async fn a_list_that_fails_says_why_and_is_read_again_alone() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let projects = format!("GET /api/project {MINI}");
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mac-mini does not answer" });
+    let answer = vibestd.data().answers.insert(projects.clone(), refusal).unwrap();
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let of_mini = |s: &Snapshot| s.state.projects.iter().any(|p| p.environment_id == MINI);
+    let why = |s: &Snapshot| why_unread(&s.state, MINI, List::Projects).map(String::from);
+    let failed = until(&mut snapshots, |s| why(s).is_some() && s.attention.len() == 2).await;
+    assert_eq!(why(&failed).as_deref(), Some("mac-mini does not answer"));
+    assert!(!of_mini(&failed) && !failed.state.projects.is_empty());
+    vibestd.data().answers.insert(projects, answer);
+    let again = until(&mut snapshots, of_mini).await;
+    assert_eq!(why(&again), None);
+    assert_eq!(vibestd.asked("GET /api/event").len(), 1);
+    assert_eq!(vibestd.asked("GET /api/attention").len(), 2);
+    let asked = vibestd.asked("GET /api/project");
+    let local = asked
+        .iter()
+        .filter(|r| r.target.environment_id.as_deref() == Some(LOCAL));
+    assert_eq!(local.count(), 1);
+}
+
+#[tokio::test]
+async fn a_machine_that_cannot_list_its_harnesses_shows_the_rest() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "no such operation" });
+    vibestd
+        .data()
+        .answers
+        .insert(format!("GET /api/harness {MINI}"), refusal);
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| s.state.lists.len() == 14).await;
+    assert_eq!((snapshot.state.projects.len(), snapshot.attention.len()), (4, 2));
+    let view = harness_view(&snapshot.state, MINI);
+    assert!(view.failed && !view.loading);
+    assert_eq!(view.why.as_deref(), Some("no such operation"));
+    let said = unread_lines(&snapshot.state, &List::Harnesses);
+    assert_eq!(said, ["Couldn't load harnesses from mac-mini: no such operation"]);
+}
+
+#[tokio::test]
+async fn applies_attention_rows_without_reading_attention_again() {
+    let fixture = fixture("attention");
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let (environment_id, list) = fixture["attention"].as_object().unwrap().iter().next().unwrap();
+    let asked = list[0].clone();
+    let row = |attention: Value| event("attention.updated", environment_id, json!({ "attention": attention }));
+    let mut opened = asked.clone();
+    opened["attentionId"] = "att_000000000099FixtureFixture".into();
+    let mut resolved = asked.clone();
+    resolved["resolvedAt"] = 99.into();
+    if let Some(Stream::Events { events, .. }) = vibestd.data().streams.front_mut() {
+        events.extend([row(opened), row(resolved)]);
+    }
+    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let snapshot = until(&mut snapshots, |s| {
+        s.attention.get(environment_id).is_some_and(|l| {
+            l.first()
+                .is_some_and(|a| a.attention_id.as_str() == "att_000000000099FixtureFixture")
+        })
+    })
+    .await;
+    let ids: Vec<&str> = snapshot.attention[environment_id]
+        .iter()
+        .map(|a| a.attention_id.as_str())
+        .collect();
+    assert!(!ids.contains(&asked["attentionId"].as_str().unwrap()));
+    assert_eq!(vibestd.asked("GET /api/attention").len(), 2);
+}
+
+#[tokio::test]
+async fn shows_not_running_and_a_refusal_and_retries_at_once_when_woken() {
+    let vibestd = FakeVibestd::default();
+    vibestd.data().streams.push_back(Stream::Refused(json!({
+        "_tag": "ProtocolRejected",
+        "message": "vibest is newer than this app",
+        "action": "vibest upgrade",
+    })));
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
+    let refused = until(&mut snapshots, |s| s.problem.is_some()).await;
+    assert_eq!(
+        refused.problem,
+        Some(Problem::Refused {
+            message: "vibest is newer than this app".into(),
+            action: Some("vibest upgrade".into())
+        })
+    );
+    wake.notify_one();
+    until(&mut snapshots, |s| s.problem == Some(Problem::NotRunning)).await;
+}
+
+fn project(n: u32) -> Value {
+    json!({
+        "projectId": format!("prj_{n:012x}FixtureFixture"),
+        "directory": format!("/work/p{n}"),
+        "archivedAt": null,
+        "repositories": [{ "path": format!("/work/p{n}"), "identity": null }],
+    })
+}
+
+/// A vibestd with one machine, no rows but what `answers` adds, and one event stream.
+fn one_machine(answers: Value, stream: Stream) -> FakeVibestd {
+    let vibestd = FakeVibestd::from_state_fixture(&json!({
+        "steps": [
+            { "inventory": { "environmentId": LOCAL, "data": [] } },
+            { "lists": { "environmentId": LOCAL, "projects": [], "sessions": [], "statuses": [], "harnesses": [] } },
+        ],
+        "answers": answers,
+    }));
+    vibestd.data().streams.push_back(stream);
+    vibestd
+}
+
+#[tokio::test]
+async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() {
+    let projects = format!("GET /api/project {LOCAL}");
+    let vibestd = one_machine(
+        json!({ projects.clone(): page(&json!([project(1)])) }),
+        Stream::Events {
+            events: vec![connected("s1")],
+            open: false,
+        },
+    );
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
+    until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
+    let both = page(&json!([project(1), project(2)]));
+    vibestd.data().answers.insert(projects, both);
+    vibestd.data().streams.push_back(Stream::Events {
+        events: vec![connected("s2")],
+        open: true,
+    });
+    wake.notify_one();
+    let again = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
+    assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
+}
+
+#[tokio::test]
+async fn reads_the_issues_of_a_project_added_after_the_lists() {
+    let samples: Value = serde_json::from_str(include_str!("../../api/tests/samples.json")).unwrap();
+    let added = project(7);
+    let project_id = added["projectId"].as_str().unwrap().to_string();
+    let mut issue = samples["answers"]["GET /api/issue"]["data"][0].clone();
+    issue["projectId"] = project_id.clone().into();
+    let vibestd = one_machine(
+        json!({ format!("GET /api/issue {LOCAL} {project_id}"): page(&json!([issue])) }),
+        Stream::Events {
+            events: vec![
+                connected("s1"),
+                event("project.updated", LOCAL, json!({ "project": added })),
+            ],
+            open: true,
+        },
+    );
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| {
+        s.issues
+            .get(&(LOCAL.to_string(), project_id.clone()))
+            .is_some_and(|i| i.len() == 1)
+    })
+    .await;
+    assert_eq!(snapshot.state.projects.len(), 1);
+}
+
+#[tokio::test]
+async fn reads_what_is_used_of_the_limits_beside_the_lists() {
+    let limit = json!({ "window": "5h", "percent": 42, "status": "available", "resetAt": null });
+    let used = json!({
+        "harness": "claude", "provider": "", "account": { "type": "subscription" }, "limits": [limit], "updatedAt": 1,
+    });
+    let vibestd = one_machine(
+        json!({ format!("GET /api/experimental/usage {LOCAL}"): page(&json!([used])) }),
+        Stream::Events {
+            events: vec![connected("s1")],
+            open: true,
+        },
+    );
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| !s.usage.is_empty()).await;
+    assert_eq!(snapshot.usage[LOCAL][0].limits.len(), 1);
+}
+
+#[tokio::test]
+async fn applies_automation_rows_without_reading_automations_again() {
+    let fixture = fixture("attention");
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    let environment_id = fixture["attention"].as_object().unwrap().keys().next().unwrap();
+    let project_id = "prj_000000000001TestTestTestTe";
+    let updated = |id: &str, status: &str| {
+        let automation = json!({
+            "automationId": id, "name": "PR gate", "projectId": project_id,
+            "actor": {"type": "user"}, "trigger": {"type": "every", "every": "5m"}, "timeZone": "UTC",
+            "action": {"type": "prompt", "prompt": "Check the PR"}, "status": status, "nextDueAt": 4000000000000u64,
+            "runCount": 0, "failures": 0, "createdAt": 1, "updatedAt": 1,
+        });
+        event(
+            "automation.updated",
+            environment_id,
+            json!({ "automation": automation }),
+        )
+    };
+    let (kept, gone) = ("aut_000000000001TestTestTestTe", "aut_000000000002TestTestTestTe");
+    let removed = json!({ "automationId": gone, "projectId": project_id });
+    if let Some(Stream::Events { events, .. }) = vibestd.data().streams.front_mut() {
+        events.extend([
+            updated(kept, "active"),
+            updated(gone, "active"),
+            event("automation.removed", environment_id, removed),
+            updated(kept, "paused"),
+        ]);
+    }
+    let (mut snapshots, _) = follow(&vibestd, NEVER);
+    let snapshot = until(&mut snapshots, |s| {
+        s.automations
+            .get(environment_id)
+            .is_some_and(|l| l.len() == 1 && serde_json::to_value(&l[0]).unwrap()["status"] == "paused")
+    })
+    .await;
+    assert_eq!(snapshot.automations[environment_id][0].automation_id.as_str(), kept);
+    assert_eq!(vibestd.asked("GET /api/automation").len(), 2);
+}

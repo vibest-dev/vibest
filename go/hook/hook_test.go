@@ -153,6 +153,21 @@ func TestTimeoutDoesNotRetry(t *testing.T) {
 	}
 }
 
+func TestARequestToThePersonIsAskedAgainWhenVibestdRestarts(t *testing.T) {
+	home := testkit.TempDir(t)
+	requests, attempts := serve(t, listen(t, home), "", "HTTP/1.1 200 OK\r\ncontent-length: 12\r\n\r\n{\"yes\":true}")
+	result := askPerson(sock.SocketPathIn(home), "/api/hook/claude/request", buildHeaders(hookEnv{vibestHome: home, sessionID: "ses_p"}, nil),
+		[]byte(`{"tool_name":"Edit"}`), 10*time.Millisecond)
+	if !result.ok || string(result.body) != `{"yes":true}` || attempts.Load() != 2 {
+		t.Fatalf("result = %+v after %d attempts", result, attempts.Load())
+	}
+	for request := range requests {
+		if string(request.Body) != `{"tool_name":"Edit"}` {
+			t.Fatalf("body = %q", request.Body)
+		}
+	}
+}
+
 func TestPostsHeadersAndEchoes200Body(t *testing.T) {
 	home := testkit.TempDir(t)
 	listener := listen(t, home)

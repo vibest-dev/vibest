@@ -18,6 +18,7 @@ import { pulls } from "./pulls.ts"
 import { spaceTabs } from "./space-tabs.ts"
 import { spaceTrees } from "./space-tree.ts"
 import { start } from "./start.ts"
+import { status } from "./status.ts"
 import { switcher } from "./switcher.ts"
 import { worktrees } from "./worktrees.ts"
 import { zoom } from "./zoom.ts"
@@ -43,6 +44,7 @@ export const logic = () => ({
   "space-tabs": spaceTabs(),
   "space-tree": spaceTrees(),
   start: start(),
+  status: status(),
   switcher: switcher(),
   worktrees: worktrees(),
   zoom: zoom(),

@@ -1,3 +1,4 @@
+import type { Workflow } from "@vibest/schema/workflow"
 import type { Cause, Effect, Scope } from "effect"
 
 import type {
@@ -47,6 +48,7 @@ export interface SessionDomain {
   readonly get: (id: string) => Effect.Effect<Session.Info | undefined>
   readonly status: (id: string) => Effect.Effect<Session.Status | undefined>
   readonly sentIn: (sessionId: string, executionId: number) => Effect.Effect<number>
+  readonly workflowStatus: (id: string) => Effect.Effect<Workflow.Status | undefined>
   readonly send: (sessionId: string, input: SendInput) => Effect.Effect<void, SessionSendFailed>
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
 }
