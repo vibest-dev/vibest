@@ -19,7 +19,7 @@ const ranByPerson = ({ role, parts }: T.Read) => role === "user" && parts.some((
 export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>): Messages => {
   let executionId: number | undefined
 
-  return messages.map((message) => {
+  const placed = messages.map((message) => {
     if (ranByPerson(message)) return message
     const { time } = message.metadata
 
@@ -30,6 +30,15 @@ export const inTurns = (messages: Messages, executions: ReadonlyArray<Execution>
     }
 
     return executionId === undefined ? message : { ...message, metadata: { ...message.metadata, executionId } }
+  })
+
+  return placed.map((message, n) => {
+    const answer = placed[n + 1]
+    const answered = answer?.role === "assistant" ? answer.metadata.executionId : undefined
+
+    if (message.role !== "user" || ranByPerson(message) || answered === undefined) return message
+
+    return { ...message, metadata: { ...message.metadata, executionId: answered } }
   })
 }
 

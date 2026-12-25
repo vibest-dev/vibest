@@ -253,16 +253,24 @@ describe("Transcript turns", () => {
       say("assistant", 199_000, text("Done."))
       yield* store.closeExecution(S, execution, "completed")
       yield* TestClock.setTime(200_100)
-      yield* store.startExecution(S, 200_100)
-      given(200_200, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+      const { execution: next } = yield* store.startExecution(S, 200_100)
 
-      const page = yield* transcript.page(S, { limit: 50 })
-      const last = page.messages.at(-1)!
-      assert.strictEqual(last.metadata.executionId, execution + 1)
-      assert.deepStrictEqual(delivered(page).at(-1), [[steer.id, undefined, "Then push"]])
-      assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: last.id })), [
-        [[steer.id, undefined, "Then push"]],
-      ])
+      for (const written of [199_990, 200_200]) {
+        record.length = 2
+        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+        say("assistant", 201_000, text("Pushed."))
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(
+          page.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution, next, next],
+        )
+
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Then push"]])
+        assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: page.messages[2]!.id }))[0], [
+          [steer.id, undefined, "Then push"],
+        ])
+      }
     }).pipe(Effect.provide(layer)),
   )
 
