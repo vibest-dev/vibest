@@ -238,8 +238,10 @@ export const transcriptPage = (
   messages: readonly Message[],
   cursor: { before?: string; after?: string },
   replaced = false,
+  waiting: readonly string[] = [],
 ): typeof Transcript.Page.Encoded => ({
   messages,
+  waiting: waiting.map((waits, n) => ({ messageId: n + 1, text: waits })),
   cursor: { before: cursor.before ?? null, after: cursor.after ?? null },
   replaced,
 })

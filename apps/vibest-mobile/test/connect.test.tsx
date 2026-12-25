@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import type { Computer } from "@vibest/app-api/pairing"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { useComputers } from "../src/computers.ts"
 import { Connect } from "../src/connect.tsx"
 import { Connection } from "../src/connection.tsx"
 import { type ComputerStore, deviceStore } from "../src/credentials.ts"
@@ -25,7 +26,7 @@ const memoryStore = (demoOnly = false) => {
 
   const store: ComputerStore = {
     demoOnly,
-    read: async () => saved,
+    read: async () => [...saved],
     add: async (computer) => void saved.push(computer),
     remove: async () => void saved.pop(),
   }
@@ -109,10 +110,16 @@ describe("Connect", () => {
   it("opens the demo without a computer; the web preview offers only the demo", async () => {
     const { saved, store } = memoryStore(true)
 
+    const Start = () => {
+      const { list, refresh } = useComputers()
+
+      return list.length === 0 ? <Connect onConnected={() => void refresh()} store={store} /> : <ProjectsScreen />
+    }
+
     render(
       <ThemeProvider>
         <Connection store={store}>
-          <ProjectsScreen />
+          <Start />
         </Connection>
       </ThemeProvider>,
     )

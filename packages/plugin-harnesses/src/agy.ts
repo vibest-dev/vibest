@@ -1,7 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Effect, type FileSystem, Predicate, type Schema } from "effect"
 
-import { agyTranscript, agyTranscriptPath } from "./agy-transcript.ts"
+import { agyReader } from "./agy-transcript.ts"
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
@@ -167,11 +167,11 @@ const agyDefinition: Harness.HarnessDefinition = {
   prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
-  transcript: { path: agyTranscriptPath, decode: agyTranscript },
 }
 
 export const agy = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   ...agyDefinition,
+  transcript: agyReader(fs),
   executionEnd: (event) => {
     const end = agyExecutionEnd(event)
 

@@ -45,6 +45,7 @@ import type { RemoteStart } from "../remote/sql.ts"
 import { Drain } from "../runtime/drain.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
+import { type Attachment, Attachments } from "../session/attachments.ts"
 import { Delivery } from "../session/delivery.ts"
 import { Executions } from "../session/executions.ts"
 import { Launcher, type StartNow } from "../session/launcher.ts"
@@ -59,7 +60,6 @@ import { WorktreeSetup } from "../worktree/setup.ts"
 import { Admission } from "./admission.ts"
 import * as HandoffFlow from "./handoff.ts"
 import * as Start from "./start.ts"
-import type { Attachment } from "./start.ts"
 
 export * as Dispatch from "./dispatch.ts"
 
@@ -627,6 +627,7 @@ export const node = LayerNode.make({
   deps: [
     Bus.node,
     Admission.node,
+    Attachments.node,
     Secret.node,
     SessionStore.node,
     InboxStore.node,
