@@ -334,11 +334,13 @@ describe("HarnessAdapter", () => {
   it("agy's screen shows a stopped turn; a running one, an earlier turn's stop, or an answer with the same words, is not one", () => {
     const rule = "─".repeat(60)
     const box = [rule, ">", rule, "? for shortcuts"]
+
     const stop = [
       "● Ran (sleep 120) (ctrl+o to expand)",
       "",
       "  ⎿  Interrupted · What should Antigravity CLI do instead?",
     ]
+
     const turn = (prompt: string, ...rest: ReadonlyArray<string>) => [rule, `> ${prompt}`, ...rest]
     const stopped = (...lines: ReadonlyArray<string>) => agyStopped([...lines, ...box].join("\n"))
     const first = turn("Watch the server.", ...stop)
