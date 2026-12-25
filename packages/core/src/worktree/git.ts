@@ -136,7 +136,17 @@ export const layer = Layer.effect(
           "--show-toplevel",
           "--git-dir",
           "--git-common-dir",
-        ).pipe(Effect.mapError(() => new NotInRepository({ path: dir })))
+        ).pipe(
+          Effect.mapError(
+            (e) =>
+              new NotInRepository({
+                path: dir,
+                ...(!e.message.startsWith("fatal: not a git repository") && {
+                  action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
+                }),
+              }),
+          ),
+        )
 
         const [top = "", gitDir, common = ""] = out.split("\n")
 

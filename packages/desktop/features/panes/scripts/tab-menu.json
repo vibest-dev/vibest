@@ -24,6 +24,7 @@
     "any(.elements[]; .text == \"Open below\")",
     "any(.elements[]; .text == \"Put away\")",
     "any(.elements[]; .text == \"Copy session ID\")",
+    "any(.elements[]; .text == \"Hand off…\")",
     "any(.elements[]; .text == \"Stop session\")"
   ]
 }

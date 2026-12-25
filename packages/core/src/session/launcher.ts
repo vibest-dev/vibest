@@ -32,7 +32,7 @@ import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
-import { listProjectRepositories, projectRoot } from "../project/create.ts"
+import { listProjectRepositories, outsideGit, projectRoot } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
@@ -167,6 +167,7 @@ export const make = Effect.gen(function* () {
       directory === projectDirectory &&
       !(yield* location.managed(directory, projectDirectory))
 
+    const folder = checkout && (yield* outsideGit(directory))
     const creatorLinked = creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote))
 
     const definition = yield* definitionIn(agents, session.agent)
@@ -176,6 +177,7 @@ export const make = Effect.gen(function* () {
       system: definition.system,
       id: session.id,
       checkout,
+      folder,
       earlier: yield* sessionStore.earlierInDirectory(session.id),
       creator:
         creator === undefined
@@ -536,6 +538,8 @@ export const make = Effect.gen(function* () {
     return labelled.reduce((sum, n) => sum + n, 0)
   }, provided)
 
+  const plainFolder = (directory: string) => provided(outsideGit(directory))
+
   const inherited = (sessionId: string, process: number) => inheritedProcesses.has(processKey(sessionId, process))
 
   return {
@@ -555,6 +559,7 @@ export const make = Effect.gen(function* () {
     terminalLocked,
     show,
     locate,
+    plainFolder,
   }
 })
 

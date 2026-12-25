@@ -92,6 +92,9 @@ pub fn pill(label: impl Into<String>, primary: bool) -> Button {
     }
 }
 
+/// Stands on the button that has an agent do something, until the agent did it.
+pub const ASKED: &str = "The agent is at it…";
+
 /// Makes a button solid ink on paper.
 pub fn solid(button: Button) -> Button {
     button.variant(ButtonVariant::Contrast).skin_with(|skin| ButtonSkin {

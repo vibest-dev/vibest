@@ -71,6 +71,7 @@
     }
   ],
   "expect": [
+    "all(.elements[]; ((.key // \"\") | startswith(\"recover-\")) | not)",
     "any(.elements[]; .text == \"Helper A stopped with an error\")",
     "any(.elements[]; .text // \"\" | startswith(\"usage limit reached\"))"
   ]
