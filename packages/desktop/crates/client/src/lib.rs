@@ -14,7 +14,7 @@
 //!     `close_tabs` and `close_pane` answer a [`store::Closing`] when there is something to ask first, for `close`.
 //!     `close_awaited` closes what was asked for and is not there yet.
 //!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
-//!   - Sessions: `open_start`, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
+//!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
 //!   - The panel: `panel`, `update_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`, `shows`, `work_place`,
 //!     `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.
 //!   - Issues: `set_issue_status`, `set_issue_title`, `open_artifact`.

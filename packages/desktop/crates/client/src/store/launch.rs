@@ -3,7 +3,7 @@
 //! Opening a session: the start page of a project, and the wait for a session that was started here.
 
 use serde_json::json;
-use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched};
+use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched, IssueInfo};
 use vibest_api::{Error, Target};
 use vibest_state::groups::ProjectMember;
 use vibest_state::panel_tabs::PanelTab;
@@ -12,7 +12,7 @@ use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
-use super::{Event, Page, Store, session_of};
+use super::{Event, Page, Store, issues, session_of};
 use crate::work::Job;
 
 /// The runtime whose terminals this window shows.
@@ -26,6 +26,10 @@ pub(super) struct Start {
     open: bool,
     /// The harness that starts, until its session is listed.
     starting: Option<String>,
+    /// What to put into the box, until the page has it.
+    task: Option<String>,
+    /// The issue the session is for, and where it is.
+    issue: Option<(Target, IssueInfo)>,
 }
 
 /// A place for a new pane: on a side of another one, in a tab of a project.
@@ -56,6 +60,8 @@ impl Start {
             place,
             open: true,
             starting: None,
+            task: None,
+            issue: None,
         }
     }
 }
@@ -117,10 +123,40 @@ impl Store {
         let Some(place) = self.start_place(project, environment_id) else {
             return;
         };
+        // On another machine it is still for the same issue.
+        let start = self
+            .start
+            .take()
+            .filter(|start| start.open && start.request.key == project);
+        let issue = start.and_then(|start| start.issue);
         self.open(Page::Project(project.into()));
-        self.start = Some(Start::new(project, place, true));
+        self.start = Some(Start {
+            issue,
+            ..Start::new(project, place, true)
+        });
         self.show_conversation();
         self.derive_project();
+    }
+
+    /// Opens the start page of the project on screen with a task in its box: for an issue, which the session is linked to
+    /// then, a pull request or a branch.
+    pub fn open_start_with(&mut self, task: String, issue: Option<&IssueInfo>) {
+        let Some((group, data)) = self.group().zip(self.project()) else {
+            return;
+        };
+        let (project, on) = (group.key.clone(), data.member.place.environment_id.clone());
+        let issue = issue.map(|issue| (issues::target(data), issue.clone()));
+        self.open_start(&project, Some(&on));
+        if let Some(start) = &mut self.start {
+            start.task = Some(task);
+            start.issue = issue;
+        }
+    }
+
+    /// The task that is not in the box of the start page yet.
+    pub fn take_task(&mut self) -> Option<String> {
+        self.start()?;
+        self.start.as_mut()?.task.take()
     }
 
     /// Closes the start page: the last tab shows again. A project without one keeps its empty page, beside Overview.
@@ -165,7 +201,23 @@ impl Store {
         harness: &str,
         prompt: &str,
     ) -> Option<Job<Result<(), Error>>> {
-        self.launch_then(project, environment_id, harness, prompt, |_, answer| answer)
+        let issue = self
+            .start()
+            .and(self.start.as_ref())
+            .and_then(|start| start.issue.clone());
+        let (linked, on) = (issue.clone(), environment_id.to_string());
+        let job = self.launch_then(project, environment_id, harness, prompt, move |store, answer| {
+            let launched = answer?;
+            if let Some((target, issue)) = linked {
+                store.link_issue(target, &issue, &on, &launched.session_id);
+            }
+            Ok(())
+        });
+        // One that was refused can be sent again.
+        if let Some(start) = &mut self.start {
+            start.issue = issue;
+        }
+        job
     }
 
     fn launch_then<A: Send + 'static>(
@@ -174,7 +226,7 @@ impl Store {
         environment_id: &str,
         harness: &str,
         prompt: &str,
-        then: impl FnOnce(&mut Self, Result<(), Error>) -> A + Send + 'static,
+        then: impl FnOnce(&mut Self, Result<EntryLaunched, Error>) -> A + Send + 'static,
     ) -> Option<Job<A>> {
         let place = self.start_place(project, Some(environment_id))?;
         if self.group().is_none_or(|group| group.key != project) {
@@ -191,7 +243,7 @@ impl Store {
         let answer = self.ask_to_launch(to.clone(), harness, prompt);
         Some(self.after(answer, move |store, answer| {
             store.launched(&to, answer.as_ref().ok());
-            then(store, answer.map(|_| ()))
+            then(store, answer)
         }))
     }
 
@@ -211,7 +263,8 @@ impl Store {
             }
         };
         let Some(to) = to else {
-            if let Some(asked) = self.launch_then(project, environment_id, harness, "", tell) {
+            let told = move |store: &mut Self, answer: Result<EntryLaunched, Error>| tell(store, answer.map(|_| ()));
+            if let Some(asked) = self.launch_then(project, environment_id, harness, "", told) {
                 self.opens();
                 asked.detach();
             }

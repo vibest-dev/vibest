@@ -16,7 +16,7 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::{chosen_harness, first_prompt, short_path, switch_draft};
+use vibest_state::start::{chosen_harness, first_prompt, short_path, switch_draft, with_task};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{machine_icon, working_mark};
@@ -75,11 +75,12 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
+    let task = app[&STORE].take_task();
     let store = &app[&STORE];
     let project = store.start().and(store.group()).map(|group| group.key.clone());
     let start = &app[&PANES].start;
     let was_shown = start.is_shown;
-    if was_shown == project.is_some() && (project.is_none() || start.project == project) {
+    if task.is_none() && was_shown == project.is_some() && (project.is_none() || start.project == project) {
         return has_changed;
     }
     let start = &mut app[&PANES].start;
@@ -92,9 +93,14 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         start.project = Some(project);
         start.note = None;
     }
+    let is_asked = task.is_some();
+    if let Some(task) = task {
+        let draft = with_task(&start.task.text, &task);
+        start.write(draft);
+    }
     // One that comes by itself leaves the keyboard to the field in use.
     let is_typing = tx.focused().is_some_and(|field| tx.input_caret(field).is_some());
-    if !was_shown && !is_typing {
+    if is_asked || !was_shown && !is_typing {
         tx.focus_when_shown(TASK, false);
     }
     true

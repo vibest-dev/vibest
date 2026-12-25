@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
+use vibest_api::types::IssueInfo;
 
 use crate::harness::Harness;
 
@@ -37,6 +38,30 @@ pub fn first_prompt(text: &str) -> &str {
     text.trim()
 }
 
+/// What an agent is told that starts on an issue.
+pub fn issue_task(issue: &IssueInfo) -> String {
+    format!("Work on I-{}: {}\n", issue.number, *issue.title)
+}
+
+/// What an agent is told that starts on a pull request. It starts in the project's folder, whose branch stays.
+pub fn pull_task(number: u64, title: &str, branch: &str) -> String {
+    format!("Work on pull request #{number}: {title}\nStart from its branch, {branch}, in a worktree of its own.\n")
+}
+
+/// What an agent is told that starts on a branch.
+pub fn branch_task(branch: &str) -> String {
+    format!("Work on the branch {branch}, in a worktree of its own.\n")
+}
+
+/// A draft with a task below it, once.
+pub fn with_task(draft: &str, task: &str) -> String {
+    match draft.trim_end() {
+        "" => task.into(),
+        draft if draft.contains(task.trim_end()) => format!("{draft}\n"),
+        draft => format!("{draft}\n\n{task}"),
+    }
+}
+
 /// The key that starts the nth usable row: 1 to 9, then none.
 fn shortcut(nth: usize) -> String {
     if nth <= 9 { nth.to_string() } else { String::new() }
@@ -64,4 +89,18 @@ pub fn harness_rows(harnesses: &[Harness]) -> Vec<HarnessRow> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_task_goes_below_what_was_typed_and_only_once() {
+        let task = branch_task("fix/cart");
+        assert_eq!(with_task("", &task), task);
+        let both = with_task("Hurry.", &task);
+        assert_eq!(both, format!("Hurry.\n\n{task}"));
+        assert_eq!(with_task(&both, &task), both);
+    }
 }

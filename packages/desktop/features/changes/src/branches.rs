@@ -8,6 +8,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::start::branch_task;
 use vibest_ui::icons;
 use vibest_ui::style::{BODY_MEDIUM, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS, ROW_HEIGHT};
 use vibest_ui::theme::Palette;
@@ -75,6 +76,16 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             Some(_) => item.description(option.name),
             None => item,
         });
+    }
+    // A branch with a worktree has an agent there, or is the person's own.
+    let shown = changes.page.read().and_then(|read| read.branch.reference.as_ref());
+    if let Some(branch) = shown {
+        let task = branch_task(branch);
+        let start = MenuItem::new(format!("Start an agent on {branch}…")).key("changes-start-agent");
+        let start = start.icon(&icons::PLUS);
+        menu = menu
+            .separator()
+            .item(start.on_select(move |app: &mut App| app[&STORE].open_start_with(task.clone(), None)));
     }
     menu.open_state(&changes.branches, |app: &mut App| &mut app[&CHANGES].branches)
         .build_overlay(&cx.kit(), over);

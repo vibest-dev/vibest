@@ -125,6 +125,48 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
 }
 
 #[tokio::test]
+async fn an_agent_started_on_an_issue_is_linked_to_it() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    store.open(Page::Project("h/cards".into()));
+    until(&woken, || {
+        store.poll();
+        store.project().is_some_and(|project| !project.issues.is_empty())
+    })
+    .await;
+    let issue = store.project().unwrap().issues[0].clone();
+    let change = format!("PATCH /api/issue/{}", issue.issue_id.as_str());
+    vibestd.data().answers.insert(change.clone(), json!(issue));
+    let launched = json!({
+        "sessionId": "ses_000000000099FixtureFixture",
+        "projectId": issue.project_id,
+        "runtime": "hc",
+        "terminal": { "address": "t99" },
+        "location": "t99",
+        "attach": null,
+    });
+    vibestd
+        .data()
+        .answers
+        .insert("POST /api/session/launch".into(), launched);
+    store.open_start_with("Work on it".into(), Some(&issue));
+    assert_eq!(store.take_task().as_deref(), Some("Work on it"));
+    let on = store.start().unwrap().environment_id.clone();
+    let started = store.launch("h/cards", &on, "pi", "Work on it");
+    until(&woken, || {
+        store.poll();
+        !vibestd.asked(&change).is_empty()
+    })
+    .await;
+    assert!(started.is_some());
+    let session = json!({ "environmentId": on, "sessionId": "ses_000000000099FixtureFixture" });
+    assert_eq!(
+        vibestd.asked(&change)[0].body,
+        Some(json!({ "addSessions": [session] }))
+    );
+}
+
+#[tokio::test]
 async fn a_new_issue_has_its_title_and_leads_to_its_card() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_over(&vibestd, &json!([])).await;
