@@ -220,6 +220,13 @@ const cases: ReadonlyArray<Case> = [
     verdict: { kind: "unmatched" },
   },
   {
+    name: "an unkeyed end belongs to the prompt the harness reported last, also after an earlier execution it never reported",
+    rows: [row(1, { outcome: "not_started" }), row(2, { open: true, typed: "hi" })],
+    input: ended(),
+    facts: [["session.execution.completed", { sessionId: S, executionId: 2, reply: "done" }, 50]],
+    verdict: { kind: "ended", execution: 2, current: true },
+  },
+  {
     name: "an unkeyed end only looks at the current process's executions",
     rows: [row(1, { process: 1, outcome: "lost" }), row(2, { open: true, started: true })],
     input: ended(),

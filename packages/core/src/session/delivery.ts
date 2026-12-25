@@ -43,6 +43,8 @@ export * as Delivery from "./delivery.ts"
 export const unreachable = (session: SessionRow) => (e: { readonly message: string }) =>
   Effect.fail(new RuntimeUnreachable({ sessionId: runtimeOf(session), message: e.message }))
 
+const words = (text: string) => text.replace(/\s+/g, " ").trim()
+
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
@@ -203,9 +205,10 @@ export const make = Effect.gen(function* () {
     newTurn?: boolean,
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
-    const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
+    const typing = yield* Ref.get((yield* sessionLive.track(id)).typing)
 
-    if (prompting || text?.trim() === "") return undefined
+    if (text?.trim() === "" || (typing !== undefined && text !== undefined && !words(text).includes(words(typing))))
+      return undefined
 
     return yield* sessionStore.startObserved(id, text, now, process, newTurn)
   })
