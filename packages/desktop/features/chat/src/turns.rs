@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use serde_json::Value;
 use vibest_api::types::{
-    SessionStepKind, SessionTranscriptPart as Part, SessionTranscriptSender, SessionTranscriptTurn,
+    SessionStepKind, SessionTranscriptActor, SessionTranscriptPart as Part, SessionTranscriptTurn,
     SessionTranscriptTurnOutcome, VibestUiMessage, VibestUiMessageRole as Role,
 };
 use vibest_state::chat::SENT;
@@ -234,10 +234,10 @@ fn texts(parts: &[Part]) -> String {
 }
 
 /// Who a message is from. One without a sender is the person's.
-pub fn sender(sender: Option<&SessionTranscriptSender>) -> Sender {
+pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     match sender {
-        None | Some(SessionTranscriptSender::User(_)) => Sender::Person,
-        Some(SessionTranscriptSender::Session(session)) => {
+        None | Some(SessionTranscriptActor::User(_)) => Sender::Person,
+        Some(SessionTranscriptActor::Session(session)) => {
             let title = session.title.clone().or_else(|| session.agent.clone());
             Sender::Session {
                 environment_id: session.environment_id.to_string(),
@@ -245,9 +245,9 @@ pub fn sender(sender: Option<&SessionTranscriptSender>) -> Sender {
                 title: title.unwrap_or_default(),
             }
         }
-        Some(SessionTranscriptSender::Plugin(plugin)) => Sender::System(plugin.plugin.to_string()),
-        Some(SessionTranscriptSender::Vibest(_)) => Sender::System("Vibest".into()),
-        Some(SessionTranscriptSender::Unresolved(agent)) => {
+        Some(SessionTranscriptActor::Plugin(plugin)) => Sender::System(plugin.plugin.to_string()),
+        Some(SessionTranscriptActor::Vibest(_)) => Sender::System("Vibest".into()),
+        Some(SessionTranscriptActor::Unresolved(agent)) => {
             let title = agent.title.clone().or_else(|| agent.agent.clone());
             Sender::System(title.unwrap_or_else(|| agent.session_id.clone()))
         }
