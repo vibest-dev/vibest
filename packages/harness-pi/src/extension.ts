@@ -87,6 +87,14 @@ const guarded = (sessionId: string) =>
     )
   })
 
+const END_PAUSES = ["1 second", "2 seconds", "4 seconds", "8 seconds", "15 seconds", "30 seconds"] as const
+
+const UNANSWERED = ["ServerStopping", "HttpClientError", "TimeoutError"]
+
+const unanswered = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) &&
+  Option.exists(Cause.findErrorOption(exit.cause), (error) => UNANSWERED.some((tag) => Predicate.isTagged(error, tag)))
+
 type AgentMessage = AgentEndEvent["messages"][number]
 
 type AssistantMessage = Extract<AgentMessage, { readonly role: "assistant" }>
@@ -170,6 +178,7 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
     Effect.gen(function* () {
       const pi = yield* Pi
       const layout = yield* Layout
+      const scope = yield* Effect.scope
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
       const { initialPending, bound } = interrupts
@@ -242,9 +251,19 @@ const session = (sessionId: string, processId: Ref.Ref<string | undefined>, inte
             ...(executionId !== undefined && { executionId }),
           })
 
-          yield* hookCall(layout.socket, headers, (client) =>
+          const end = hookCall(layout.socket, headers, (client) =>
             client["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: event }),
           )
+
+          const again = Effect.gen(function* () {
+            for (const pause of END_PAUSES) {
+              yield* Effect.sleep(pause)
+
+              if (!unanswered(yield* end)) return
+            }
+          })
+
+          if (unanswered(yield* end)) yield* Effect.forkIn(again, scope)
         }),
       )
     }),

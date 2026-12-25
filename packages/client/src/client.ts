@@ -91,7 +91,9 @@ export const HOOK_RETRY_DELAY = Duration.millis(300)
 
 const CONNECT_CODES = new Set(["ECONNREFUSED", "ENOENT"])
 
-const notConnected = (cause: unknown) => {
+const untaken = (cause: unknown) => {
+  if (Predicate.isTagged(cause, "ServerStopping")) return true
+
   if (!Predicate.hasProperty(cause, "reason")) return false
 
   if (!Predicate.isTagged(cause.reason, "TransportError") || !Predicate.hasProperty(cause.reason, "cause")) return false
@@ -117,7 +119,7 @@ export const hookCall = <A = void>(
   return Effect.gen(function* () {
     const first = yield* once
 
-    if (Exit.isSuccess(first) || !Option.exists(Cause.findErrorOption(first.cause), notConnected)) return first
+    if (Exit.isSuccess(first) || !Option.exists(Cause.findErrorOption(first.cause), untaken)) return first
     yield* Effect.sleep(HOOK_RETRY_DELAY)
 
     return yield* once
