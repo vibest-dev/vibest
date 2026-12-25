@@ -29,6 +29,7 @@ const Call = {
 
 const decodeAsked = Schema.decodeUnknownOption(
   Schema.Struct({
+    type: Schema.optional(Schema.Literal("asked")),
     hook_event_name: Schema.Literal("PermissionRequest"),
     agent_type: Schema.optional(Schema.String),
     permission_mode: Schema.optional(Schema.String),
@@ -274,6 +275,8 @@ export const claudeRequest: NonNullable<Harness.HarnessDefinition["request"]> = 
   const asked = Option.getOrUndefined(decodeAsked(event))
 
   if (asked === undefined || asked.permission_mode === "dontAsk") return undefined
+
+  if (asked.agent_id !== undefined && (asked.type === undefined || asked.tool_name === "ExitPlanMode")) return undefined
   const asks = asksOf(asked.tool_name, asked.tool_input, asked.permission_suggestions)
   const subagent = asked.agent_id === undefined ? undefined : asked.agent_type
 

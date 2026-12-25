@@ -178,9 +178,15 @@ describe("Claude's requests", () => {
   })
 
   it("a request of one of Claude's own agents says which one asks", () => {
-    const asks = claudeAsks("Bash", { command: "ls" }, { agent_id: "a1", agent_type: "Explore" })
+    const asks = claudeAsks("Bash", { command: "ls" }, { type: "asked", agent_id: "a1", agent_type: "Explore" })
     assert.strictEqual(asks?.subagent, "Explore")
     assert.strictEqual(asks?.asked.type, "permission")
+  })
+
+  it("the command hook never waits for one of Claude's own agents, since Claude shows no dialog until it ends", () => {
+    const agent = { agent_id: "a1", agent_type: "Plan" }
+    assert.isUndefined(claudeAsks("Bash", { command: "ls" }, agent))
+    assert.isUndefined(claudeAsks("ExitPlanMode", { plan: "## One" }, { type: "asked", ...agent }))
   })
 
   it("what the terminal answered is recognised by the agent that asked and by what it asked", () => {
@@ -197,7 +203,7 @@ describe("Claude's requests", () => {
       { tool_name: "ExitPlanMode", tool_input: { plan: "## Two" } },
     ]
 
-    const asked = events.map((event) => callOf({ hook_event_name: "PermissionRequest", ...event }))
+    const asked = events.map((event) => callOf({ type: "asked", hook_event_name: "PermissionRequest", ...event }))
     assert.deepStrictEqual(
       events.map((event) => callOf({ type: "settled", ...event })),
       asked,

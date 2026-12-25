@@ -391,7 +391,9 @@ so each pairs with the next tool step after it, in order. A harness definition's
 ## S96. Answering what Claude asks
 
 What Claude asks the person in its terminal, a client of vibest can answer too: its permission dialogs, its questions and
-its plans, also those of its own subagents. The terminal and a client show the same request, and the first answer counts.
+its plans, and the permission dialogs of its own subagents. The terminal and a client show the same request, and the first
+answer counts. After a client's yes to a subagent, the terminal's dialog stays until the call has ended: it says that it
+is answered, and an answer there changes nothing.
 `experimental.session.requestList` (the user only) lists what a session asks now, `session.request.changed` on the event
 stream says when to read it again, and `experimental.session.requestReply` answers one:
 

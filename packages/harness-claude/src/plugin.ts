@@ -1,6 +1,7 @@
 import { hookRoute, isTaken, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
+import { HARNESS_HEADER } from "@vibest/schema/headers"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
-import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
+import type { EngineInterface, On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
 declare const VIBEST_VERSION: string
@@ -14,6 +15,10 @@ export const GUARD_BACKOFF_MS = [100, 300, 900] as const
 export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as const
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
+export const ANSWERED = "Answered in a Vibest client."
+
+const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
+
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
@@ -50,6 +55,15 @@ function nativeHost($: EngineInterface) {
     redraw: () => $.ui.invalidate("ui.render"),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
+    notice: (toolUseId: string, text: string) => $.ui.notice(toolUseId, text),
+    askClients: async (request: string) => {
+      let answer = ""
+
+      for await (const { stream, text } of $.process.spawn({ argv: ["sh", "-c", ASK_CLIENTS], input: request }))
+        if (stream === "stdout") answer += text
+
+      return answer
+    },
     claudeCodePid: async () => {
       const pid = Number((await $.process.run(["sh", "-c", 'echo "$PPID"'])).stdout.trim())
 
@@ -108,6 +122,18 @@ const errorOf = (body: Json | undefined) => {
   return Predicate.isString(error) ? error : undefined
 }
 
+const isDecision = (value: Json | undefined): value is PermissionRequestDecision & { readonly [key: string]: Json } =>
+  member(value, "behavior") === "allow" || member(value, "behavior") === "deny"
+
+type Asked = { readonly tool_name: string; readonly tool_input: unknown }
+
+type SubagentCall = {
+  readonly agentId: string
+  readonly answer: (decision: PermissionRequestDecision) => void
+  decision?: PermissionRequestDecision
+  ran?: true
+}
+
 type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }
 
 const LAUNCH_TURN = "launch"
@@ -128,7 +154,8 @@ export function register(on: On) {
   let woke = false
   let lastSent = ""
   const steers = new WeakSet<Taken>()
-  const asked = new Map<string, { readonly tool_name: string; readonly tool_input: unknown }>()
+  const asked = new Map<string, Asked>()
+  const subagentCalls = new Map<string, SubagentCall>()
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -408,6 +435,34 @@ export function register(on: On) {
     })
   }
 
+  const subagentCallOf = (request: Asked & { readonly agent_id?: string }) => {
+    const input = JSON.stringify(request.tool_input)
+
+    return [...subagentCalls].find(([id, { agentId }]) => {
+      const call = asked.get(id)
+
+      return (
+        agentId === request.agent_id &&
+        call?.tool_name === request.tool_name &&
+        JSON.stringify(call.tool_input) === input
+      )
+    })?.[1]
+  }
+
+  const answerable = async <T>(host: Host, agentId: string, toolUseId: string, run: () => Promise<T>) => {
+    let answer = (_decision: PermissionRequestDecision) => {}
+    const answered = new Promise<PermissionRequestDecision>((resolve) => (answer = resolve))
+    const call: SubagentCall = { agentId, answer }
+    subagentCalls.set(toolUseId, call)
+    const inTerminal = run()
+    call.decision = await Promise.race([answered, inTerminal.then(() => undefined)])
+
+    if (call.decision === undefined) return inTerminal
+    host.notice(toolUseId, ANSWERED)
+
+    return run()
+  }
+
   on("session.start", async ($, e, next) => {
     const host = nativeHost($)
     const ready = announce(host)
@@ -621,8 +676,34 @@ export function register(on: On) {
     return verdict
   })
 
-  on("tool.run", ($, event, next) => {
+  on("classic.PermissionRequest", async ($, event, next) => {
+    const call = subagentCallOf(event)
+
+    if (call === undefined) return next(event)
+
+    if (call.decision !== undefined) return { decision: call.decision }
+
+    void nativeHost($)
+      .askClients(JSON.stringify({ ...event, type: "asked" }))
+      .then(
+        (answer) => {
+          const decision = member(member(parse(answer), "hookSpecificOutput"), "decision")
+
+          if (isDecision(decision)) call.answer(decision)
+        },
+        () => {},
+      )
+
+    return next(event)
+  })
+
+  on("tool.run", async ($, event, next) => {
     settled(nativeHost($), event)
+    const call = subagentCalls.get(event.tool_use_id)
+
+    if (call?.decision !== undefined && call.ran) return { deny: ANSWERED }
+
+    if (call !== undefined) call.ran = true
 
     return next(event)
   })
@@ -640,7 +721,15 @@ export function register(on: On) {
         if (r.status === 200) {
           const deny = member(r.body, "deny")
 
-          return Predicate.isString(deny) ? { deny } : next(event).finally(() => settled(host, event))
+          if (Predicate.isString(deny)) return { deny }
+          const run = () => next(event)
+
+          const ran = event.agentId === undefined ? run() : answerable(host, event.agentId, event.tool_use_id, run)
+
+          return ran.finally(() => {
+            subagentCalls.delete(event.tool_use_id)
+            settled(host, event)
+          })
         }
 
         if (r.status < 500) return { deny: `vibest refused the tool call: ${errorOf(r.body) ?? `status ${r.status}`}` }
