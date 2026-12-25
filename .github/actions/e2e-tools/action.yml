@@ -66,7 +66,7 @@ runs:
           echo "$grok_sha  $tools/grok/grok.download" | shasum -a 256 -c -
           chmod +x "$tools/grok/grok.download" && mv "$tools/grok/grok.download" "$tools/grok/grok"
         fi
-        if [ "$RUNNER_OS" = macOS ]; then
+        if false; then
           if [ ! -d "$tools/Rex.app" ]; then
             curl -fsSL -o "$RUNNER_TEMP/rex.dmg" "$REX_DMG"
             echo "$REX_SHA256  $RUNNER_TEMP/rex.dmg" | shasum -a 256 -c -

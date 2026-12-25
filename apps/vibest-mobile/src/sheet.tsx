@@ -54,7 +54,7 @@ export function Sheet({
     >
       {tall ? (
         <View style={styles.tall}>
-          {head}
+          <View style={styles.tallHead}>{head}</View>
           <BottomSheetScrollView contentContainerStyle={styles.content}>{children}</BottomSheetScrollView>
         </View>
       ) : (
@@ -74,8 +74,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingLeft: space.lg,
     paddingRight: space.xs,
-    paddingTop: space.md,
+    paddingTop: IOS ? space.md : 0,
   },
+  tallHead: { paddingHorizontal: space.lg },
   title: { flex: 1 },
   content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg },
 })

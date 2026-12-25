@@ -1,0 +1,167 @@
+import { cleanup, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import { afterEach, describe, expect, it } from "vitest"
+
+import { AgentScreen } from "../src/screens/agent.tsx"
+import { mount } from "./harness.tsx"
+
+const mounted: Array<ReturnType<typeof mount>> = []
+
+const open = (sessionId: string) => {
+  const app = mount()
+
+  mounted.push(app)
+  app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.shop} sessionId={sessionId} />)
+
+  return app
+}
+
+const button = (name: string | RegExp) => screen.findByRole("button", { name })
+
+const SOON = { timeout: 5000 }
+
+afterEach(async () => {
+  cleanup()
+
+  for (const app of mounted) {
+    expect(app.failures).toEqual([])
+    await app.done()
+  }
+
+  mounted.length = 0
+})
+
+describe("the conversation of an agent", () => {
+  it("folds the steps of a turn, opens them, and shows the lines an edit changed", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.retry)
+    await screen.findByText(/The test measured real time/)
+    expect(screen.queryByText("pnpm test retry --repeat 20")).toBeNull()
+
+    await user.click(await button(/^Worked for .* · 8 steps$/))
+    await user.click(await button(/^Edited src\/retry\.ts/))
+
+    expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
+  })
+
+  it("names the agent a message came from, and opens it and a helper", async () => {
+    const app = open(DEMO.chats.retry)
+    const user = userEvent.setup()
+
+    await user.click(await button(/Review the retry change/))
+    await user.click(await button(/^Worked for .* · 3 steps$/))
+    await user.click(await button("Check the three callers"))
+
+    expect(app.pushed).toEqual([
+      `/agent/${DEMO_MACHINE}/${DEMO.shop}/${DEMO.chats.markdown}`,
+      `/agent/${DEMO_MACHINE}/${DEMO.shop}/${DEMO.chats.helper}`,
+    ])
+  })
+
+  it("takes a waiting message back into the field, and sends another one at once", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.retry)
+    await user.click(await button("1 more waiting"))
+    await user.click(await button("Edit the waiting message"))
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Fix the retry test")
+
+    await waitFor(() => expect(field.value).toBe("Then open a pull request for both."))
+    await user.click(await button("Send"))
+    await user.click(await button("Send the waiting message now"))
+    expect(await screen.findByText("Done: Then open a pull request for both.", undefined, SOON)).toBeTruthy()
+  })
+
+  it("answers a permission with a choice, and refuses the next one in the person's own words", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.permission)
+    await screen.findByText("Run this command?")
+    await user.click(await button("Yes"))
+
+    await screen.findByText("Make this edit?")
+    await user.type(screen.getByLabelText("Or tell the agent what to do instead"), "Leave the version alone")
+    await user.click(await button("Send"))
+
+    expect(await screen.findByText("Done: Leave the version alone", undefined, SOON)).toBeTruthy()
+  })
+
+  it("asks one question after the other and sends all answers together", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.questions)
+    await user.click(await screen.findByRole("radio", { name: /In an object store/ }))
+    await user.click(await button("Next"))
+    await user.click(await screen.findByRole("checkbox", { name: "Small, for lists" }))
+    await user.type(screen.getByLabelText("Or in your own words"), "and one for mails")
+    await user.click(await button("Answer"))
+
+    expect(await screen.findByText(/In an object store; .*and one for mails/, undefined, SOON)).toBeTruthy()
+  })
+
+  it("reads a whole plan before it is approved", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.plan)
+    await user.click(await button("Read plan"))
+    expect(await screen.findByText("Not part of this")).toBeTruthy()
+    await user.click(await button("Yes, and ask before edits"))
+    await waitFor(() => expect(screen.queryByText("Go on with this plan?")).toBeNull())
+  })
+
+  it("shows the terminal of an agent whose question has no card", async () => {
+    open(DEMO.chats.terminal)
+
+    expect(await screen.findByText("Grok Build waits for you in its terminal")).toBeTruthy()
+    expect(await screen.findByText(/Yes, update and start again/)).toBeTruthy()
+  })
+
+  it("says why a turn failed and why a conversation cannot be shown", async () => {
+    open(DEMO.chats.failed)
+    expect(await screen.findByText(/The model is overloaded \(529\)/)).toBeTruthy()
+    cleanup()
+
+    open(DEMO.chats.unsupported)
+    expect(await screen.findByText("This conversation cannot be shown")).toBeTruthy()
+    expect(screen.getByText("Tidy the names of the test files.")).toBeTruthy()
+  })
+
+  it("shows the text while it is written, and once when it is done", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.writing)
+    expect(await screen.findByText(/That is 1\.8 of the 2\.1 seconds/)).toBeTruthy()
+    cleanup()
+
+    open(DEMO.chats.empty)
+    await user.type(await screen.findByLabelText("Message New agent"), "Write a short poem")
+    await user.click(await button("Send"))
+    await waitFor(() => expect(screen.getAllByText("Done: Write a short poem")).toHaveLength(1), SOON)
+  })
+
+  it("sends a photo with a message and changes the model", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.markdown)
+    await user.click(await button("Add photos or files"))
+    await user.click(await button("Choose photos"))
+    await screen.findByRole("button", { name: "Remove photo.jpg" })
+    await user.click(await button("Send"))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo.jpg" })).toBeNull())
+
+    await user.click(await button("GLM 5.4 · high"))
+    await user.click(await button("openai / GPT-6.3"))
+    expect(await button("GPT-6.3 · high")).toBeTruthy()
+  })
+
+  it("stops an agent that works", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.writing)
+    await user.click(await button("Stop"))
+    expect(await screen.findByText(/^Stopped after/)).toBeTruthy()
+  })
+})

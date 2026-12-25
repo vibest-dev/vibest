@@ -22,6 +22,8 @@ describe("forwarding to another environment", () => {
       "experimental.workflow.submit": "process",
       "hook.executionEnd": "process",
       "hook.guard": "process",
+      "hook.chat": "process",
+      "hook.live": "process",
       "hook.prompt": "process",
       "hook.ready": "process",
       "hook.request": "process",

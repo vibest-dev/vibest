@@ -1,0 +1,9 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    permissions: { all: unset }
+- extendedWaitUntil:
+    visible: "Try the demo"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-connect
