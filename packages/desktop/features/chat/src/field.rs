@@ -28,8 +28,8 @@ const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
 /// The kit's inset of a text and one line of it leave this above and below.
 const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
-/// The lines of the field on the start page, which is about a task.
-const TASK_ROWS: usize = 3;
+/// The lines of the field on the start page, which is about a task. They stand over the buttons.
+const TASK_ROWS: usize = 2;
 /// The least of the field that is for the words: what the agent runs with gives way to them.
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// The files stand clear of the round corners.
@@ -301,14 +301,18 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     };
     let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
     let button = button.radius(BUTTON / 2.0).key(name("button", pane));
-    let words = el().py(TEXT_INSET).grow(1.0).shrink().min_w_frac(WORDS_MIN);
+    let words = el().key("words").py(TEXT_INSET).child(area);
+    let (over, beside) = match is_start(pane) {
+        true => (Some(words.w_full()), el().key("between").grow(1.0)),
+        false => (None, words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
+    };
     let runs = model::button(app, pane, k, p);
     let line = row()
         .w_full()
         .items_end()
         .gap(INLINE_GAP_TIGHT)
         .child(el().key("add").py(BUTTON_INSET).child(attach::button(pane, k)))
-        .child(words.key("words").child(area))
+        .child(beside)
         .children(runs.map(|runs| row().key("runs").py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
         .child(el().key("go").py(BUTTON_INSET).child(button));
     let files = attach::files(app, pane, &draft.files, k, p);
@@ -320,6 +324,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .border(1.0, if draft.is_over { p.accent } else { p.border })
         .fill(p.raised)
         .children(files.map(|files| files.pt(FILES_INSET).px(FILES_INSET)))
+        .children(over)
         .child(line);
     k.elevate(field, &k.elevation.raised)
 }
