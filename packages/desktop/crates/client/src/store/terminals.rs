@@ -16,7 +16,7 @@ use vibest_state::split_layout::{Side, SplitLayout, environment_of, terminal_of}
 use vibest_state::terminal_tabs::{self, CoreTerminals};
 use vibest_terminal::hc::{Core, Events, Stream};
 
-use super::{Beside, Event, Store, session_of};
+use super::{Beside, Event, Store};
 use crate::cores::Cores;
 use crate::live::RETRY;
 use crate::work::{Wake, blocking};
@@ -144,15 +144,14 @@ impl Store {
 
     /// The folder a pane is in, and its machine as herdr-core knows it; None when it is out of reach.
     pub fn folder_of(&self, pane: &str) -> Option<(String, Option<String>)> {
-        let group = self.group()?;
-        let mut members = group.members.iter();
+        let mut members = self.groups.iter().flat_map(|group| &group.members);
         let place = &members
             .find(|member| Some(member.place.environment_id.as_str()) == environment_of(pane))?
             .place;
         if place.label.is_some() && place.machine.is_none() {
             return None;
         }
-        let started = || Some(session_of(group, pane)?.session.directory.as_str().to_string());
+        let started = || Some(self.session_at(pane)?.session.directory.as_str().to_string());
         Some((self.folder_in(pane).or_else(started)?, place.machine.clone()))
     }
 

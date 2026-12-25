@@ -323,6 +323,7 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
     let first = store.groups()[0].key.clone();
     let file = json!({
         "page": { "project": first },
+        "arrangements": store.saved()["arrangements"],
         "tabs": store.saved()["tabs"],
         "splits": store.saved()["splits"],
         "terminalNumbers": store.saved()["terminalNumbers"],
@@ -344,11 +345,11 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
 #[tokio::test]
 async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dragged() {
     let mut store = store().await;
-    assert_eq!(store.main_share(), 0.5);
+    assert_eq!(store.main_share().0, 0.5);
     let mut restored = |share: f32| {
         let saved = json!({ "mainShare": share });
         store.restore(saved.as_object().unwrap().clone());
-        store.main_share()
+        store.main_share().0
     };
     assert_eq!(restored(0.6), 0.6);
     // Nobody dragged it in a version that began with another width.

@@ -1,0 +1,22 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "type": "drag",
+      "key": "project-h/focus",
+      "to": "project-pane-h/cards",
+      "dur": 0.3
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"project-pane-h/focus\")", "all(.elements[]; .key != \"project-pane-h/cards\")"]
+}

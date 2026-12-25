@@ -45,7 +45,7 @@
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"session-tabs\") | .rect[0]) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .rect[0] >= $row - 1)",
+    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect[0]) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .rect[0] >= $row - 1)",
     "all(.elements[]; .key != \"tabs-before\")"
   ]
 }

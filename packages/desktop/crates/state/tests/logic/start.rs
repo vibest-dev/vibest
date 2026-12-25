@@ -1,10 +1,8 @@
-use std::collections::HashMap;
-
 use serde_json::{Value, json};
 use vibest_state::harness::Harness;
-use vibest_state::start::{chosen_harness, first_prompt, harness_rows, short_path, switch_draft};
+use vibest_state::start::{chosen_harness, first_prompt, harness_rows, short_path};
 
-use crate::input::{arg, list, maybe, text};
+use crate::input::{arg, maybe, text};
 
 pub fn answer(call: &str, input: &Value) -> Value {
     let harnesses = || arg::<Vec<Harness>>(input, "harnesses");
@@ -15,20 +13,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
         ),
         "shortPath" => json!(short_path(text(input, "directory"), text(input, "home"))),
         "firstPrompt" => json!(first_prompt(text(input, "text"))),
-        "switchDraft" => {
-            let mut drafts = HashMap::new();
-            list(input, "switches")
-                .iter()
-                .map(|step| {
-                    switch_draft(
-                        &mut drafts,
-                        maybe(step, "from"),
-                        text(step, "current"),
-                        text(step, "to"),
-                    )
-                })
-                .collect()
-        }
         "harnessRows" => json!(harness_rows(&harnesses())),
         _ => panic!("unknown call {call}"),
     }

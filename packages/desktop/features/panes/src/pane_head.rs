@@ -51,11 +51,14 @@ impl Branches {
     }
 }
 
-/// Asks git every few seconds while the split tab is on screen, and at once about another folder.
+/// Asks git every few seconds while a split tab is on screen, and at once about another folder.
 pub fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
-    let layout = split::layout(app).filter(|_| store.visible());
-    let panes = layout.iter().flat_map(SplitLayout::shown);
+    let layouts = store.shown_layouts();
+    let layouts = layouts
+        .iter()
+        .filter(|(_, layout)| store.visible() && layout.is_split());
+    let panes = layouts.flat_map(|(_, layout)| layout.shown());
     let mut shown: Vec<Folder> = panes.filter_map(|(pane, _)| store.folder_of(pane)).collect();
     shown.sort();
     shown.dedup();
@@ -95,6 +98,7 @@ pub struct Head<'a> {
     pub tab: &'a TabEntry,
     pub layout: &'a SplitLayout,
     pub pane: &'a str,
+    pub width: f32,
 }
 
 pub fn view(app: &App, head: &Head, k: &Kit) -> El {
@@ -175,7 +179,7 @@ fn place(app: &App, head: &Head, p: &Palette) -> El {
 }
 
 /// "Terminal | Chat" as one button, which shows the other of the two; None where there is no session.
-pub(super) fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+pub fn small_switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_chat = store.is_chat(pane);
     let (glyph, label, name) = match is_chat {
@@ -201,7 +205,8 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
             side,
         };
         let button = icon_button(glyph, label, false).build(k);
-        opens(app, MenuOf::Beside(to), button.key(format!("{name}-{pane}")), k)
+        let button = button.key(format!("{name}-{pane}"));
+        opens(app, &head.group.key, MenuOf::Beside(to), button, k)
     };
     let (glyph, label) = match head.layout.zoomed() {
         Some(_) => (&icons::UNZOOM, "Show all panes"),
@@ -217,9 +222,7 @@ fn buttons(app: &App, head: &Head, k: &Kit) -> El {
         .on_press(move |app: &mut App| app[&STORE].own_tab(&project, &left, None))
         .build(k)
         .key(format!("pane-own-{pane}"));
-    let area = head.layout.shown().into_iter().find(|(shown, _)| *shown == pane);
-    let width = area.map_or(0.0, |(_, area)| area.width * app[&PANES].room.0);
-    let is_wide = width >= SWITCH_FROM;
+    let is_wide = head.width >= SWITCH_FROM;
     let switch = match is_wide {
         true => switch(app, pane, k).map(|switch| row().pr(INLINE_GAP_TIGHT).child(switch)),
         false => small_switch(app, pane, k),
