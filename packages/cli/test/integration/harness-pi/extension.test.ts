@@ -7,6 +7,7 @@ import { EXECUTIONS, until, untilVirtual } from "@vibest/core/fakes/observe"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
+import { Drain } from "@vibest/core/runtime/drain"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
@@ -200,6 +201,42 @@ describe("pi-vibest", () => {
           (yield* sql<{ reply: string | null }>`SELECT reply FROM execution WHERE session_id = ${id}`)[0]?.reply,
           "turn 1 reply",
         )
+      }).pipe(Effect.scoped, Effect.provide(pulling())),
+    20_000,
+  )
+
+  it.effect(
+    "Subagent: a turn that ends while vibestd is being replaced reaches the next vibestd",
+    () =>
+      Effect.gen(function* () {
+        const sessionStore = yield* SessionStore.Service
+        const drain = yield* Drain.Service
+        const layout = yield* Layout
+        const id = Session.Id.make("ses_adadadadadad0000000000000A")
+        yield* sessionStore.insertSession({ id, ...idleRow("pi") }, yield* projectOf("r"))
+        const launch = (yield* sessionStore.startExecution(id, 1)).execution
+        yield* Layer.build(Server.layer.pipe(Layer.provide(httpServer(layout.socket)), Layer.provide(Project.layer)))
+
+        const s = yield* session({
+          VIBEST_SESSION_ID: id,
+          VIBEST_CLI_PATH: "vibest",
+          VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+        })
+
+        yield* s.emit("session_start", { reason: "startup" }, tuiStart)
+        yield* s.emit("input", { type: "input", text: "the launch task", source: "interactive" }, tuiStart)
+        yield* drain.begin
+        yield* until(drain.accept, (accepted) => accepted)
+        yield* s.emit(
+          "agent_end",
+          { messages: [{ role: "assistant", content: [{ type: "text", text: "the reply" }] }] },
+          tuiStart,
+        )
+        yield* s.emit("agent_settled", { aborted: false }, tuiStart)
+        assert.strictEqual((yield* sessionStore.getSession(id))?.openExecution?.id, launch)
+        yield* drain.reopen
+        const after = yield* until(sessionStore.getSession(id), (row) => row?.openExecution === null)
+        assert.deepInclude(after?.lastExecution, { id: launch, outcome: "completed", reply: "the reply" })
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     20_000,
   )
