@@ -14,7 +14,7 @@ use vibest_api::types::{
 };
 use vibest_api::{Client, Error, Target, TranscriptQuery};
 use vibest_state::agents::agent_status;
-use vibest_state::chat::{Chat, Doing, file_ref};
+use vibest_state::chat::{Chat, Doing};
 use vibest_state::composer::Letter;
 use vibest_state::live::Live;
 use vibest_state::model::AgentStatus;
@@ -99,9 +99,11 @@ impl Store {
         self.reading(pane)?.parts.get(part)
     }
 
-    /// The bytes of a picture that was read, by the `ref` of its part.
+    /// The bytes of a picture that was read or is in a message that is sent now, by the `ref` of its part.
     pub fn chat_file(&self, pane: &str, part: &str) -> Option<&Arc<[u8]>> {
-        self.reading(pane)?.files.get(part)
+        let reading = self.reading(pane)?;
+        let sent = || reading.chat.as_ref()?.sent_file(part);
+        reading.files.get(part).or_else(sent)
     }
 
     /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
@@ -203,9 +205,6 @@ impl Store {
             return Err(letter);
         };
         let id = reading.chat.get_or_insert_default().send(letter.clone(), now(), rests);
-        let files = letter.files.iter().enumerate();
-        let files = files.map(|(at, file)| (file_ref(id, at), file.bytes.clone()));
-        reading.files.extend(files);
         reading.sending += 1;
         let answer = async move {
             let files = letter.files.into_iter().map(|file| SessionSendInputFilesItem {

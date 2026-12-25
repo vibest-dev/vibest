@@ -91,7 +91,10 @@ fn pairing(app: &App, k: &Kit) -> Vec<Row> {
         .disabled(phones.making.is_some())
         .on_press(|app: &mut App| make(app, None));
     let pair = Row::own("pair-phone", "Pair a phone", make.build(k).key("show-code"));
-    let pair = pair.about("It reaches this computer through your own Tailscale network, from anywhere.");
+    let pair = pair.about(
+        "It reaches this computer through your own Tailscale network, from anywhere.\n\
+         Tailscale puts this computer's name on a public list of certificates.",
+    );
     let under = match &phones.shown {
         None => None,
         Some(Shown::Code { url, .. }) => {
@@ -115,9 +118,11 @@ fn pairing(app: &App, k: &Kit) -> Vec<Row> {
                 false => help(advice).map(|help| helps(app, help, k)),
             };
             let row = Row::own("phone-missing", what, control.unwrap_or_else(el));
-            Some(match is_port_taken {
-                true => row,
-                false => row.about(advice),
+            let is_paired = matches!(&phones.devices, Some(Ok(devices)) if !devices.is_empty());
+            Some(match (is_port_taken, is_paired) {
+                (true, true) => row.about("The phones below have to be paired again then."),
+                (true, false) => row,
+                (false, _) => row.about(advice),
             })
         }
     };

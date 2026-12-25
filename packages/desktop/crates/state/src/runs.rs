@@ -17,86 +17,100 @@ pub struct Offer {
     pub control: Control,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Runs {
     /// None as long as the agent did not say it.
     pub model: Option<String>,
     pub effort: Option<String>,
-    /// Nothing where it can only be changed in the agent's terminal.
-    pub models: Vec<Offer>,
-    pub efforts: Vec<Offer>,
+    /// Not where it can only be changed in the agent's terminal.
+    pub can_change: bool,
     /// The harness keeps a change for the sessions that start later, too.
     pub is_kept: bool,
 }
 
-impl Runs {
-    pub fn can_change(&self) -> bool {
-        !self.models.is_empty() || !self.efforts.is_empty()
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offers {
+    pub models: Vec<Offer>,
+    pub efforts: Vec<Offer>,
+}
+
+/// The model, with its provider, and the effort: those that were asked for last, else those the agent has.
+struct Now<'a> {
+    model: Option<(Option<&'a str>, &'a str)>,
+    effort: Option<&'a str>,
+}
+
+impl Now<'_> {
+    fn is(&self, each: &HarnessModel) -> bool {
+        self.model.is_some_and(|(provider, id)| {
+            each.model_id == id && (each.provider.is_none() || each.provider.as_deref() == provider)
+        })
     }
 }
 
-/// What an agent runs with. `models` are those its harness has.
-pub fn runs(chat: &SessionChat, models: &[HarnessModel]) -> Runs {
+fn now(chat: &SessionChat) -> Now<'_> {
     let asked = || {
-        let waiting = chat
-            .controls
-            .iter()
-            .rev()
-            .filter(|asked| asked.status == Status::Waiting);
+        let asked = chat.controls.iter().rev();
+        let waiting = asked.filter(|asked| asked.status == Status::Waiting);
         waiting.map(|asked| &asked.control)
     };
     let model = asked().find_map(|control| match control {
         Control::Model(asked) => Some((asked.provider.as_deref(), asked.model.as_str())),
         _ => None,
     });
-    let is = chat
-        .model
-        .as_ref()
-        .map(|is| (is.provider.as_deref(), is.model.as_str()));
-    let model = model.or(is);
+    let has = chat.model.as_ref();
+    let has = has.map(|has| (has.provider.as_deref(), has.model.as_str()));
     let effort = asked().find_map(|control| match control {
         Control::Effort(asked) => Some(asked.effort.as_str()),
         _ => None,
     });
-    let effort = effort.or(chat.effort.as_deref());
-    let is_now = |each: &HarnessModel| {
-        model.is_some_and(|(provider, id)| {
-            each.model_id == id && (each.provider.is_none() || each.provider.as_deref() == provider)
-        })
-    };
-    let name = model.map(|(_, id)| {
-        let listed = models.iter().find(|each| is_now(each));
+    Now {
+        model: model.or(has),
+        effort: effort.or(chat.effort.as_deref()),
+    }
+}
+
+/// What an agent runs with. `models` are those its harness has.
+pub fn runs(chat: &SessionChat, models: &[HarnessModel]) -> Runs {
+    let now = now(chat);
+    let name = now.model.map(|(_, id)| {
+        let listed = models.iter().find(|each| now.is(each));
         listed.map_or(id, |each| &each.name).to_string()
     });
-    let mut runs = Runs {
+    Runs {
         model: name,
-        effort: effort.map(effort_name),
-        ..Runs::default()
-    };
-    let Some(changes) = &chat.changes else { return runs };
-    runs.is_kept = *changes == SessionChatChanges::Default;
+        effort: now.effort.map(effort_name),
+        can_change: chat.changes.is_some() && !(models.is_empty() && chat.efforts.is_empty()),
+        is_kept: chat.changes == Some(SessionChatChanges::Default),
+    }
+}
+
+/// What can be chosen for an agent whose model and effort can be changed from outside.
+pub fn offers(chat: &SessionChat, models: &[HarnessModel]) -> Offers {
+    let now = now(chat);
     let models = models.iter().map(|each| Offer {
         name: each.name.clone(),
         provider: each.provider.clone(),
-        is_now: is_now(each),
+        is_now: now.is(each),
         control: Control::Model(SessionChatControlModel {
             model: each.model_id.clone(),
             provider: each.provider.clone(),
             type_: SessionChatControlModelType::Model,
         }),
     });
-    runs.models = models.collect();
     let efforts = chat.efforts.iter().map(|each| Offer {
         name: effort_name(each),
         provider: None,
-        is_now: effort == Some(each),
+        is_now: now.effort == Some(each),
         control: Control::Effort(SessionChatControlEffort {
             effort: each.clone(),
             type_: SessionChatControlEffortType::Effort,
         }),
     });
-    runs.efforts = efforts.collect();
-    runs
+    Offers {
+        models: models.collect(),
+        efforts: efforts.collect(),
+    }
 }
 
 fn effort_name(effort: &str) -> String {
@@ -163,7 +177,7 @@ mod tests {
         serde_json::from_value(models).unwrap()
     }
 
-    fn now(offers: &[Offer]) -> Vec<&str> {
+    fn chosen(offers: &[Offer]) -> Vec<&str> {
         let now = offers.iter().filter(|offer| offer.is_now);
         now.map(|offer| offer.name.as_str()).collect()
     }
@@ -175,29 +189,26 @@ mod tests {
             (runs.model.as_deref(), runs.effort.as_deref()),
             (Some("Opus 5.6"), Some("High"))
         );
+        assert_eq!((runs.can_change, runs.is_kept), (true, false));
+        let offers = offers(&chat(&json!({})), &models());
         assert_eq!(
-            (now(&runs.models), now(&runs.efforts)),
+            (chosen(&offers.models), chosen(&offers.efforts)),
             (vec!["Opus 5.6"], vec!["High"])
         );
         assert_eq!(
-            (runs.models.len(), runs.efforts[2].name.as_str(), runs.is_kept),
-            (2, "Extra high", false)
+            (offers.models.len(), offers.efforts[2].name.as_str()),
+            (2, "Extra high")
         );
     }
 
     #[test]
     fn what_can_only_be_changed_in_the_terminal_is_said_and_not_offered() {
         let fixed = runs(&chat(&json!({ "changes": null })), &models());
-        assert_eq!((fixed.model.as_deref(), fixed.can_change()), (Some("Opus 5.6"), false));
+        assert_eq!((fixed.model.as_deref(), fixed.can_change), (Some("Opus 5.6"), false));
         assert!(runs(&chat(&json!({ "changes": "default" })), &models()).is_kept);
-        let unlisted = runs(
-            &chat(&json!({ "model": { "provider": null, "model": "own" } })),
-            &models(),
-        );
-        assert_eq!(
-            (unlisted.model.as_deref(), now(&unlisted.models)),
-            (Some("own"), vec![])
-        );
+        let own = chat(&json!({ "model": { "provider": null, "model": "own" } }));
+        assert_eq!(runs(&own, &models()).model.as_deref(), Some("own"));
+        assert!(chosen(&offers(&own, &models()).models).is_empty());
     }
 
     #[test]
@@ -207,15 +218,14 @@ mod tests {
             let effort = json!({ "type": "effort", "effort": "low" });
             let controls = [("a", model), ("b", effort)]
                 .map(|(id, control)| json!({ "controlId": id, "control": control, "status": status, "text": null }));
-            runs(&chat(&json!({ "controls": controls })), &models())
+            chat(&json!({ "controls": controls }))
         };
+        let model = |chat: &SessionChat| runs(chat, &models()).model;
         let waiting = asked("waiting");
-        assert_eq!(
-            (waiting.model.as_deref(), waiting.effort.as_deref()),
-            (Some("Haiku 5.5"), Some("Low"))
-        );
-        assert_eq!(now(&waiting.models), ["Haiku 5.5"]);
-        assert_eq!(asked("failed").model.as_deref(), Some("Opus 5.6"));
+        assert_eq!(model(&waiting).as_deref(), Some("Haiku 5.5"));
+        assert_eq!(runs(&waiting, &models()).effort.as_deref(), Some("Low"));
+        assert_eq!(chosen(&offers(&waiting, &models()).models), ["Haiku 5.5"]);
+        assert_eq!(model(&asked("failed")).as_deref(), Some("Opus 5.6"));
     }
 
     #[test]
@@ -225,14 +235,9 @@ mod tests {
             { "modelId": "glm", "name": "GLM", "default": false, "provider": "two" },
         ]);
         let models: Vec<HarnessModel> = serde_json::from_value(models).unwrap();
-        let runs = runs(
-            &chat(&json!({ "model": { "provider": "two", "model": "glm" } })),
-            &models,
-        );
-        assert_eq!(
-            runs.models.iter().map(|each| each.is_now).collect::<Vec<_>>(),
-            [false, true]
-        );
+        let two = chat(&json!({ "model": { "provider": "two", "model": "glm" } }));
+        let offers = offers(&two, &models).models;
+        assert_eq!(offers.iter().map(|each| each.is_now).collect::<Vec<_>>(), [false, true]);
     }
 
     #[test]

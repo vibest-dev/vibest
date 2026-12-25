@@ -92,7 +92,7 @@ impl Draft {
 
     /// Whether there is something to send, and all of it is there.
     fn can_go(&self) -> bool {
-        self.reading.is_empty() && !(self.files.is_empty() && self.edit.text.trim().is_empty())
+        self.reading.is_empty() && !self.is_empty()
     }
 
     fn is_empty(&self) -> bool {
@@ -104,18 +104,17 @@ pub fn register(app: &mut Builder) {
     let drafts = app.slot(&DRAFTS).layer(Layer::Menu, commands::draw);
     drafts.on_poll(|app, _, tx| {
         let is_new = attach::poll(app, tx);
-        take_returned(app, tx) || is_new
+        take_returned(app) || is_new
     });
 }
 
-/// Puts the messages that came back into their fields.
-fn take_returned(app: &mut App, tx: &mut Tx) -> bool {
+/// Puts the messages that came back into their fields. The keyboard stays where it is: a command can come back late.
+fn take_returned(app: &mut App) -> bool {
     if !app[&STORE].has_returned() {
         return false;
     }
     for (pane, letter) in app[&STORE].take_returned() {
         app[&DRAFTS].of(&pane).put_back(letter);
-        choose(&pane, tx);
     }
     true
 }
