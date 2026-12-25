@@ -21,7 +21,6 @@
   "devDependencies": {
     "@oxlint/plugins": "1.96.0",
     "bumpp": "12.3.0",
-    "effect": "catalog:",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "tsrs": "7.1.0-beta.tsrs7",

@@ -41,7 +41,6 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
     "@effect/platform-bun": "catalog:",
-    "@effect/platform-node-shared": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
     "@effect/vitest": "catalog:",
     "@number0/iroh": "2.0.0",
@@ -51,7 +50,6 @@
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
-    "@vibest/docs": "workspace:*",
     "@vibest/harness-agy": "workspace:*",
     "@vibest/harness-build": "workspace:*",
     "@vibest/harness-claude": "workspace:*",
