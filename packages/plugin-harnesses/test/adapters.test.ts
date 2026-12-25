@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, FileSystem, type Schema } from "effect"
 
-import { agy as agyWith, agyModels, agyStopped } from "../src/agy.ts"
+import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
@@ -353,6 +353,18 @@ describe("HarnessAdapter", () => {
     assert.isFalse(stopped(...turn("Watch the server.", "● Running (sleep 120)")))
     assert.isFalse(stopped(...first, ...turn("Watch it again.", "● Running (sleep 120)")))
     assert.isFalse(stopped(...turn("What does it show?", '  "Interrupted · What should Antigravity CLI do instead?".')))
+  })
+
+  it("agy's screen shows a plan that waits; not while the plan is open for review, nor without one", () => {
+    const rule = "─".repeat(60)
+    const box = [rule, ">", rule, "? for shortcuts                    Gemini 4 Neon · high"]
+    const plan = "                                    1 artifact · /artifact to review"
+
+    assert.isTrue(agyPlanWaits(["  Here is the plan.", plan, ...box].join("\n")))
+    assert.isFalse(agyPlanWaits(["  Here is the plan.", ...box].join("\n")))
+    assert.isFalse(
+      agyPlanWaits(["  Here is the plan.", plan, rule, "Action required (1 left)", "y/n Approve/reject"].join("\n")),
+    )
   })
 
   it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
