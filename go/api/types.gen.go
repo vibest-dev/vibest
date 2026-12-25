@@ -54,7 +54,10 @@ var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.
 var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowRun = Endpoint{ID: "experimental.workflow.run", Method: "POST", Path: "/api/experimental/workflow", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
+var EndpointExperimentalWorkflowGet = Endpoint{ID: "experimental.workflow.get", Method: "GET", Path: "/api/experimental/workflow/{workflowRunId}", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowStop = Endpoint{ID: "experimental.workflow.stop", Method: "POST", Path: "/api/experimental/workflow/{workflowRunId}/stop", SSE: false, JSON: true}
 var EndpointFsFind = Endpoint{ID: "fs.find", Method: "GET", Path: "/api/fs/find", SSE: false, JSON: true}
 var EndpointFsRead = Endpoint{ID: "fs.read", Method: "GET", Path: "/api/fs/read", SSE: false, JSON: false}
 var EndpointHarnessList = Endpoint{ID: "harness.list", Method: "GET", Path: "/api/harness", SSE: false, JSON: true}
@@ -180,7 +183,10 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionRequestReply,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
+	EndpointExperimentalWorkflowRun,
 	EndpointExperimentalWorkflowSubmit,
+	EndpointExperimentalWorkflowGet,
+	EndpointExperimentalWorkflowStop,
 	EndpointFsFind,
 	EndpointFsRead,
 	EndpointHarnessList,
@@ -301,6 +307,9 @@ var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{Endpoint
 var RouteExperimentalSessionRequestList = Route[ExperimentalSessionRequestListResponse]{EndpointExperimentalSessionRequestList}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
+var RouteExperimentalWorkflowRun = Route[ExperimentalWorkflowRunResponse]{EndpointExperimentalWorkflowRun}
+var RouteExperimentalWorkflowGet = Route[ExperimentalWorkflowGetResponse]{EndpointExperimentalWorkflowGet}
+var RouteExperimentalWorkflowStop = Route[ExperimentalWorkflowStopResponse]{EndpointExperimentalWorkflowStop}
 var RouteFsFind = Route[FsFindResponse]{EndpointFsFind}
 var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
@@ -449,6 +458,12 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
 		return true, RouteExperimentalUsageList.Decode(data)
+	case "experimental.workflow.run":
+		return true, RouteExperimentalWorkflowRun.Decode(data)
+	case "experimental.workflow.get":
+		return true, RouteExperimentalWorkflowGet.Decode(data)
+	case "experimental.workflow.stop":
+		return true, RouteExperimentalWorkflowStop.Decode(data)
 	case "fs.find":
 		return true, RouteFsFind.Decode(data)
 	case "harness.list":
@@ -4916,6 +4931,22 @@ func (v *InvalidRequestErrorEncoded) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type InvalidWorkflowEncoded struct {
+	Tag      string         `json:"_tag"`
+	Message  string         `json:"message"`
+	Action   *string        `json:"action,omitzero"`
+	ActionBy *ErrorActionBy `json:"actionBy,omitzero"`
+	CodeFile string         `json:"codeFile"`
+}
+
+func (v InvalidWorkflowEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *InvalidWorkflowEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type InvalidWorkflowOutputEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  string         `json:"message"`
@@ -9098,6 +9129,89 @@ func (v *WebOpened) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type WorkflowRun struct {
+	WorkflowRunId    string          `json:"workflowRunId"`
+	CreatorSessionId string          `json:"creatorSessionId"`
+	Title            *string         `json:"title" vibest:"nullable"`
+	Status           WorkflowStatus  `json:"status"`
+	Output           json.RawMessage `json:"output,omitzero"`
+	Error            *string         `json:"error,omitzero"`
+	CreatedAt        Float           `json:"createdAt"`
+	UpdatedAt        Float           `json:"updatedAt"`
+	Steps            []WorkflowStep  `json:"steps"`
+}
+
+func (v WorkflowRun) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowRun) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowRunInput struct {
+	CodeFile CodeFile `json:"codeFile"`
+}
+
+func (v WorkflowRunInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowRunInput) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowRunNotFoundEncoded struct {
+	Tag           string         `json:"_tag"`
+	Message       *string        `json:"message,omitzero"`
+	Action        *string        `json:"action,omitzero"`
+	ActionBy      *ErrorActionBy `json:"actionBy,omitzero"`
+	WorkflowRunId string         `json:"workflowRunId"`
+}
+
+func (v WorkflowRunNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowRunNotFoundEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowStatus string
+
+const WorkflowStatusRunning WorkflowStatus = "running"
+const WorkflowStatusCompleted WorkflowStatus = "completed"
+const WorkflowStatusFailed WorkflowStatus = "failed"
+const WorkflowStatusStopped WorkflowStatus = "stopped"
+
+func (v WorkflowStatus) serdeEnum() serdeEnum {
+	return serdeEnum{name: "WorkflowStatus", variants: []string{"running", "completed", "failed", "stopped"}}
+}
+
+func (v *WorkflowStatus) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type WorkflowStep struct {
+	WorkflowStepId string          `json:"workflowStepId"`
+	SessionId      *string         `json:"sessionId,omitzero"`
+	Title          *string         `json:"title,omitzero"`
+	Task           *string         `json:"task,omitzero"`
+	Status         WorkflowStatus  `json:"status"`
+	Output         json.RawMessage `json:"output,omitzero"`
+	Error          *string         `json:"error,omitzero"`
+	CreatedAt      Float           `json:"createdAt"`
+	UpdatedAt      Float           `json:"updatedAt"`
+}
+
+func (v WorkflowStep) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *WorkflowStep) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
 type WorkflowSubmitInput struct {
 	Output string `json:"output"`
 }
@@ -11788,7 +11902,15 @@ type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
 
 type ExperimentalUsageListResponse = UsagePage
 
+type ExperimentalWorkflowRunRequest = WorkflowRunInput
+
+type ExperimentalWorkflowRunResponse = WorkflowRun
+
 type ExperimentalWorkflowSubmitRequest = WorkflowSubmitInput
+
+type ExperimentalWorkflowGetResponse = WorkflowRun
+
+type ExperimentalWorkflowStopResponse = WorkflowRun
 
 type FsFindQueryType string
 

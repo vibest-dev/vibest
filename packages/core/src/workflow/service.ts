@@ -31,7 +31,7 @@ export const make = Effect.gen(function* () {
     const step = yield* store.openStep(sessionId)
 
     if (step === undefined) return yield* new Workflow.NoOpenWorkflowStep({})
-    yield* store.complete(step.id, yield* encode(step.outputSchema, output))
+    yield* store.endStep(step.id, { status: "completed", output: yield* encode(step.outputSchema, output) })
   })
 
   return { submit }

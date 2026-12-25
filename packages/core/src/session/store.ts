@@ -761,22 +761,23 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    endUnstarted: Effect.fn("SessionStore.endUnstarted")((id: string, notice?: string, process?: number) =>
-      tx(
-        Effect.gen(function* () {
-          const live = process === undefined ? undefined : yield* currentProcess(id)
+    endUnstarted: Effect.fn("SessionStore.endUnstarted")(
+      (id: string, notice?: string, process?: number, reason = "the session did not start") =>
+        tx(
+          Effect.gen(function* () {
+            const live = process === undefined ? undefined : yield* currentProcess(id)
 
-          if (process !== undefined && (live?.id !== process || live.ended !== null)) return false
-          const at = yield* now
-          const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, at))
-          yield* finishExecution(id, execution, { outcome: "not_started" })
-          yield* dropUnsent(sql, bus, id, "the session did not start")
+            if (process !== undefined && (live?.id !== process || live.ended !== null)) return false
+            const at = yield* now
+            const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, at))
+            yield* finishExecution(id, execution, { outcome: "not_started" })
+            yield* dropUnsent(sql, bus, id, reason)
 
-          if (notice !== undefined) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice })
+            if (notice !== undefined) yield* insertInboxRow(sql, publish, random, { sessionId: id, text: notice })
 
-          return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
-        }),
-      ).pipe(Effect.orDie),
+            return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
+          }),
+        ).pipe(Effect.orDie),
     ),
 
     currentProcessId: Effect.fn("SessionStore.currentProcessId")((id: string) =>

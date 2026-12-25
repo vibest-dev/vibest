@@ -15,6 +15,8 @@ Split the question into one independent part per agent and start them all in one
 vibest run --title 'Research <part>' -- 'Research <part> of this question: <question>. Change no code. Write each finding to <scratchpad>/research-<topic>-<k>.md as you go: numbered, with its source, the exact quote that supports it, and "important" or "minor". Skip a source you cannot open or would need approval for, and list it as not checked. End with what you could not find, then send me the path.'
 ```
 
+With many equal parts, a workflow collects for you and brings all findings in one message: `vibest workflow run --help`.
+
 `<scratchpad>` is the project scratchpad in your Session section. Tell the user what is running and end your execution.
 
 ## 2. Check

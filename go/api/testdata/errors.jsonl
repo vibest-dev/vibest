@@ -30,6 +30,7 @@
 {"status":404,"body":{"_tag":"SecretNotFound","message":"<message>","action":"Run `vibest secret ls` for the names; if <secret> should exist, ask the user to set it.","actionBy":"caller","secret":"<secret>"}}
 {"status":404,"body":{"_tag":"SessionNotFound","message":"<message>","action":"Run `vibest ls --stopped` and use a listed session id.","actionBy":"caller","sessionId":"<sessionId>"}}
 {"status":404,"body":{"_tag":"TranscriptPartNotFound","message":"no part <part> in this session's transcript","action":"Read the transcript again and expand a part it lists; nothing was read.","actionBy":"caller","part":"<part>"}}
+{"status":404,"body":{"_tag":"WorkflowRunNotFound","message":"Workflow run not found: <workflowRunId>","action":"Use the id that vibest workflow run printed.","actionBy":"caller","workflowRunId":"<workflowRunId>"}}
 {"status":409,"body":{"_tag":"AmbiguousAttention","message":"<prefix> matches <matches>","action":"Retry with more characters of the attention id.","actionBy":"caller","prefix":"<prefix>","matches":["<matches>"]}}
 {"status":409,"body":{"_tag":"AmbiguousIssue","message":"<prefix> matches <matches>","action":"Retry with more characters of the issue id.","actionBy":"caller","prefix":"<prefix>","matches":["<matches>"]}}
 {"status":409,"body":{"_tag":"AmbiguousSession","message":"<prefix> matches <matches>","action":"Retry with more characters of the session id.","actionBy":"caller","prefix":"<prefix>","matches":["<matches>"]}}
@@ -54,6 +55,7 @@
 {"status":422,"body":{"_tag":"HeapSnapshotUnwritable","message":"<message>","action":"Give a path in a folder vibestd can write to.","actionBy":"caller","path":"<path>","cause":"<cause>"}}
 {"status":422,"body":{"_tag":"InvalidAttention","message":"<message>","action":"Fix the input as the message says and retry; nothing was recorded.","actionBy":"caller"}}
 {"status":422,"body":{"_tag":"InvalidIssue","message":"<message>","action":"Fix the input as the message says and retry; nothing was recorded.","actionBy":"caller"}}
+{"status":422,"body":{"_tag":"InvalidWorkflow","message":"<message>","action":"Correct <codeFile> and run it again; nothing was started.","actionBy":"caller","codeFile":"<codeFile>"}}
 {"status":422,"body":{"_tag":"InvalidWorkflowOutput","message":"<message>","action":"Correct it and submit it again; nothing was stored.","actionBy":"caller"}}
 {"status":422,"body":{"_tag":"ModelUnsupported","message":"<message>","action":"Choose a model that supports <capability> (`vibest harness models <harness>`).","actionBy":"caller","providerId":"<providerId>","modelId":"<modelId>","capability":"<capability>"}}
 {"status":422,"body":{"_tag":"NoCallingSession","message":"vibest run is run by an agent in a session, and this caller is not one","action":"To start working, run `vibest` in a terminal.","actionBy":"user"}}

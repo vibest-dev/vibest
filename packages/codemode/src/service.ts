@@ -13,7 +13,7 @@ export const DEFAULT_MAX_TOOL_CALLS = 20
 const MAX_STORE_VALUE_CHARS = 256 * 1024
 const MAX_STORE_TOTAL_CHARS = 1024 * 1024
 
-const WITHHELD_GLOBALS = Object.fromEntries(
+export const WITHHELD_GLOBALS = Object.fromEntries(
   [
     "AbortController",
     "AbortSignal",

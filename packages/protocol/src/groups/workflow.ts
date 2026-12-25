@@ -1,11 +1,89 @@
+import { CodeMode } from "@vibest/schema/codemode"
+import { NoCallingSession } from "@vibest/schema/session"
 import { Workflow } from "@vibest/schema/workflow"
+import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+
+const idParam = { workflowRunId: Schema.String.annotate({ description: "Workflow run id (wfr_…)" }) }
+
+const RUN_ID = { name: "run", help: "The id that vibest workflow run printed (wfr_…)" }
+
+const RUN_HELP = `Run a script from your codemode folder that gives tasks to agents. It returns at once; one message brings the result when the run has ended.
+
+The script is JavaScript with await at the top level, and without files, network or shell. A comment on its first line is the title of the run. What it returns, a text or any JSON value, is the result.
+
+  const output = await agent(prompt, options)
+
+This starts one agent in a new worktree and gives its output. The options, all optional: title, agent, harness, provider, model and worktreeBase as in vibest run, and schema, a JSON Schema: with it the output is a value of that form, without it a text. The call throws when the agent ends without an output, and the run fails unless the script catches it.
+
+  // Review the open pull requests
+  const REVIEW = { type: "object", required: ["verdict"], properties: { verdict: { enum: ["merge", "fix first"] } } }
+  const rows = await Promise.all([1541, 1542].map(async (pr) => {
+    try {
+      const { verdict } = await agent("Review pull request #" + pr + ". Change nothing.", { title: "Review " + pr, schema: REVIEW })
+      return "#" + pr + ": " + verdict
+    } catch (error) {
+      return "#" + pr + ": " + error.message
+    }
+  }))
+  return rows.join("\\n")
+
+At most 8 agents work at once, the others wait; a run has at most 50. Date.now(), new Date() without a value and Math.random() are not available, because the script runs again after a restart of vibestd.`
 
 const endpoints = HttpApiGroup.make("server.workflow").add(
+  HttpApiEndpoint.post("experimental.workflow.run", "/api/experimental/workflow", {
+    payload: Workflow.RunInput,
+    success: Workflow.Run,
+    error: [Forbidden, NoCallingSession, CodeMode.CodeFileNotFound, Workflow.InvalidWorkflow],
+  })
+    .middleware(AdmissionMiddleware)
+    .pipe(
+      described("Run a script that gives tasks to agents, for the calling session", "agent", {
+        here: "process",
+        cli: {
+          command: "workflow run",
+          output: "object",
+          brief: "Run a script that gives tasks to agents",
+          about: RUN_HELP,
+          args: ["codeFile"],
+          fields: { codeFile: { name: "file", help: "The name of the script in your codemode folder" } },
+        },
+      }),
+    ),
+  HttpApiEndpoint.get("experimental.workflow.get", "/api/experimental/workflow/:workflowRunId", {
+    params: idParam,
+    success: Workflow.Run,
+    error: [Forbidden, Workflow.WorkflowRunNotFound],
+  }).pipe(
+    described("Get one run of a workflow with its steps and their outputs", "agent", {
+      cli: {
+        command: "workflow get",
+        output: "object",
+        about: "Show a run of a workflow, its steps and their outputs as JSON",
+        args: ["workflowRunId"],
+        fields: { workflowRunId: RUN_ID },
+      },
+    }),
+  ),
+  HttpApiEndpoint.post("experimental.workflow.stop", "/api/experimental/workflow/:workflowRunId/stop", {
+    params: idParam,
+    success: Workflow.Run,
+    error: [Forbidden, Workflow.WorkflowRunNotFound],
+  }).pipe(
+    described("Stop a run of a workflow and the agents that still work for it", "agent", {
+      cli: {
+        command: "workflow stop",
+        output: "object",
+        about: "Stop a run of a workflow and its working agents; their sessions stay",
+        args: ["workflowRunId"],
+        fields: { workflowRunId: RUN_ID },
+      },
+    }),
+  ),
   HttpApiEndpoint.post("experimental.workflow.submit", "/api/experimental/workflow/submit", {
     payload: Workflow.SubmitInput,
     success: HttpApiSchema.NoContent,
@@ -41,6 +119,7 @@ export const WorkflowGroup = endpoints
   .annotateMerge(
     OpenApi.annotations({
       title: "workflow",
-      description: "Workflows, a script that gives tasks to agents: submit the output of a step",
+      description:
+        "Workflows: run a script that gives tasks to agents, read and stop a run, and submit the output of a step",
     }),
   )

@@ -1,19 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { memorySqlite } from "@vibest/core/fakes/sqlite"
+import { fakeRandom } from "@vibest/core/fakes/secure-random"
+import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { Workflow, WorkflowStore } from "@vibest/core/workflow"
 import { Session } from "@vibest/schema/session"
+import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer } from "effect"
-import { SqlClient } from "effect/sql"
 
 const LEAD = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
 const AGENT = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
@@ -30,19 +29,26 @@ const REVIEW = {
 }
 
 const memory = () =>
-  Workflow.layer.pipe(
-    Layer.provideMerge(WorkflowStore.layer),
-    Layer.provideMerge(Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer)),
-    Layer.provideMerge(Database.layer),
-    Layer.provide(Projectors.layer),
-    Layer.provideMerge(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provide(testIdentityLayer),
-    Layer.provideMerge(memorySqlite),
+  LayerNode.compile(
+    LayerNode.group([
+      Workflow.node,
+      WorkflowStore.node,
+      ProjectStore.node,
+      SessionStore.node,
+      InboxStore.node,
+      Database.node,
+    ]),
+    {
+      replacements: [
+        Identity.node.replace(testIdentityLayer),
+        PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
+        PlatformNode.secureRandom.replace(fakeRandom),
+      ],
+    },
   )
 
 const setup = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient
+  const { sql } = yield* Database.Service
   const sessions = yield* SessionStore.Service
   const inbox = yield* InboxStore.Service
   const project = yield* projectOf("/r")
@@ -132,6 +138,15 @@ describe("submitting the output of a workflow step", () => {
       assert.deepStrictEqual(yield* steps, [{ id: "wfs_1", status: "running", output: null }])
 
       yield* workflow.submit(AGENT, '{"verdict":"merge","problems":[]}')
+    }).pipe(Effect.provide(memory())),
+  )
+
+  it.live("another agent cannot submit for the step", () =>
+    Effect.gen(function* () {
+      const { workflow, send, take, steps } = yield* setup
+      yield* take((yield* send("wfs_1")).id, 10)
+      assert.strictEqual((yield* workflow.submit(HELPER, "Not mine").pipe(Effect.flip))._tag, "NoOpenWorkflowStep")
+      assert.deepStrictEqual(yield* steps, [{ id: "wfs_1", status: "running", output: null }])
     }).pipe(Effect.provide(memory())),
   )
 

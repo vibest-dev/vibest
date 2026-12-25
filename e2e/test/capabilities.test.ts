@@ -123,7 +123,19 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["U18", "the npm leg of pnpm verify"],
   ["U20", "the npm leg of pnpm verify"],
   ["WF1", "packages/core/test/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl"],
-  ["WF2", "packages/core/test/workflow.test.ts and packages/plugin-report-reminder/test/reminder.test.ts"],
+  [
+    "WF2",
+    "packages/core/test/workflow.test.ts, packages/plugin-report-reminder/test/reminder.test.ts and packages/plugin-idle-stop/test/idle-stop.test.ts",
+  ],
+  ["WF3", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  ["WF4", "packages/cli/test/integration/sessions/workflow.test.ts"],
+  ["WF5", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  ["WF6", "packages/cli/test/integration/sessions/workflow.test.ts and packages/codemode/test/workflow.test.ts"],
+  [
+    "WF7",
+    "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
+  ],
+  ["WF8", "packages/cli/test/integration/sessions/workflow.test.ts"],
   [
     "U23",
     "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",

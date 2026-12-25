@@ -112,6 +112,7 @@ const PATH_PARAMETERS = new Set([
   "sessionId",
   "projectId",
   "automationId",
+  "workflowRunId",
   "issueId",
   "attentionId",
   "requestId",
@@ -136,6 +137,8 @@ const ENTITIES = new Set([
   "attention",
   "execution",
   "automation",
+  "workflowRun",
+  "workflowStep",
   "credential",
   "attempt",
 ])

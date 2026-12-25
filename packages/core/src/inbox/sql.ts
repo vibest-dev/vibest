@@ -21,7 +21,7 @@ import {
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
-import { newestStatus, taskMessages } from "../workflow/sql.ts"
+import { newestStep, taskMessages } from "../workflow/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -334,7 +334,7 @@ export const insertInboxRow = (
   at?: number,
 ) =>
   Effect.gen(function* () {
-    if ((yield* newestStatus(sql, row.sessionId)) !== undefined) return undefined
+    if ((yield* newestStep(sql, row.sessionId)) !== undefined) return undefined
 
     const heir = yield* nearestAlive(sql, row.sessionId)
 
