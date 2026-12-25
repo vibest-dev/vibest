@@ -1,0 +1,20 @@
+[package]
+name = "vibest-feature-project"
+version = "0.0.0"
+description = "The panel with a project's pages: overview, agents, issues and notes"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+rune-kit = { workspace = true, features = ["markdown", "menu"] }
+vibest-api.workspace = true
+vibest-client.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+vibest-ui.workspace = true
+
+[lints]
+workspace = true

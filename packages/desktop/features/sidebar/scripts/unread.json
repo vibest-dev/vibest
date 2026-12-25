@@ -1,0 +1,11 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000002": {
+      "_tag": "Unavailable",
+      "message": "it does not answer"
+    }
+  },
+  "events": [],
+  "expect": ["any(.elements[]; .text == \"Couldn't load sessions from mac-mini: it does not answer\")"]
+}

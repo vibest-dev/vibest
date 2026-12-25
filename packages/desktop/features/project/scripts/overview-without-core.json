@@ -1,0 +1,11 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"context-folder\")", "all(.elements[]; .key != \"context-branch\")"]
+}

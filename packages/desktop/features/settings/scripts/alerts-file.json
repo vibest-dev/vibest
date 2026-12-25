@@ -1,0 +1,24 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "settings": {
+    "soundFinished": "/Users/me/Sounds/bell.wav"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-alerts"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "reset-an-agent-finished"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"Glass\")", "all(.elements[]; .key != \"reset-an-agent-finished\")"]
+}

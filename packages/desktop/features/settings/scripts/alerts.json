@@ -1,0 +1,24 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-alerts"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"settings-page-alerts\")",
+    "any(.elements[]; .text == \"Sounds\")",
+    "any(.elements[]; .text == \"Ping\")",
+    "any(.elements[]; .text == \"Glass\")",
+    "any(.elements[]; .key == \"play-needs-you\")",
+    "any(.elements[]; .key == \"play-finished\")",
+    "all(.elements[]; .key != \"reset-play-sounds\")"
+  ]
+}

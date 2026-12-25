@@ -1,0 +1,62 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/notes.rs at 983752110; changed: Rune's elements and
+//! the Markdown of its kit, and the notes are read by crates/client.
+//!
+//! The panel's Notes: the project's notes.md as formatted text.
+
+use rune::{Cx, El, Tx, col, text};
+use rune_kit::{KitCx as _, Markdown};
+use vibest_client::notes::Notes;
+use vibest_client::store::STORE;
+use vibest_kernel::{App, Slot};
+use vibest_state::panel_data::{LOADING, NO_PROJECT};
+use vibest_ui::parts::pane_text;
+use vibest_ui::style::{META, markdown_look};
+use vibest_ui::theme::Palette;
+
+use crate::{PANEL_INSET, scrolls};
+
+const LOAD_FAILED: &str = "Couldn't load notes";
+
+pub(crate) static NOTES: Slot<Notes> = Slot::new();
+
+pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+    let has_news = app[&NOTES].has_news(&app[&STORE]);
+    if has_news {
+        let mut notes = std::mem::take(&mut app[&NOTES]);
+        notes.poll(&app[&STORE]);
+        app[&NOTES] = notes;
+    }
+    has_news
+}
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let Some(data) = app[&STORE].project() else {
+        return pane_text(NO_PROJECT, &p);
+    };
+    let (project_id, notes) = (data.member.project.id(), &app[&NOTES]);
+    let has_failed = notes.has_failed();
+    let words = match notes.of(project_id) {
+        Some(words) if !words.trim().is_empty() => words,
+        _ if has_failed => return pane_text(LOAD_FAILED, &p),
+        None => return pane_text(LOADING, &p),
+        Some(_) => return pane_text("No notes yet.", &p),
+    };
+    let failed = has_failed.then(|| {
+        let failed = text(LOAD_FAILED).font(META).color(p.dim);
+        col().px(PANEL_INSET).pt(PANEL_INSET).child(failed)
+    });
+    let words = Markdown::new(words)
+        .key(format!("notes-{project_id}"))
+        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
+        .render(&markdown_look(&k));
+    let page = col().key("notes").label("Notes").px(20.0).py(16.0).child(words);
+    col()
+        .w_full()
+        .grow(1.0)
+        .shrink()
+        .min_h(0.0)
+        .children(failed)
+        .child(scrolls(page, &k))
+}

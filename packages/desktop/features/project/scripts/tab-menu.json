@@ -1,0 +1,16 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "secondary-click",
+      "key": "tab-agents"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-tab-menu-item1"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"tab-agents\")", "all(.elements[]; .key != \"tab-issues\")"]
+}

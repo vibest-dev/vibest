@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "choose",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "type",
+      "text": "mini claude"
+    },
+    {
+      "t": 0.99,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"Claude was chosen\")", "all(.elements[]; .key != \"choices-field\")"]
+}

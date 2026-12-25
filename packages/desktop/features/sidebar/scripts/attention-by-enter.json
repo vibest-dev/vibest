@@ -1,0 +1,15 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "events": [
+    {
+      "t": 0.1,
+      "focus_key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")"]
+}

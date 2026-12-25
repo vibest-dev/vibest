@@ -1,0 +1,118 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["cat-file", "blob", ":src/film.rs"],
+      "stdout": "fn line_1() {}\nfn line_2() {}\nfn line_3() {}\nfn line_4() {}\nfn line_5() {}\nfn line_6() {}\nfn line_7() {}\nfn line_8() {}\nfn line_9() {}\nfn line_10() {}\nfn line_11() {}\nfn line_12() {}\nfn line_13() {}\nfn line_14() {}\nfn line_15() {}\nfn line_16() {}\nfn line_17() {}\nfn line_18() {}\nfn line_19() {}\nfn line_20() {}\nfn line_21() {}\nfn line_22() {}\nfn line_23() {}\nfn line_24() {}\nfn line_25() {}\nfn line_26() {}\nfn line_27() {}\nfn line_28() {}\nfn line_29() {}\nfn line_30() {}\nfn line_31() {}\nfn line_32() {}\nfn line_33() {}\nfn line_34() {}\nfn line_35() {}\nfn line_36() {}\nfn line_37() {}\nfn line_38() {}\nfn line_39() {}\nfn line_40() {}\nfn cut() {}\nfn line_42() {}\nfn line_43() {}\nfn line_44() {}\nfn line_45() {}\nfn line_46() {}\nfn line_47() {}\nfn line_48() {}\nfn line_49() {}\nfn line_50() {}\nfn line_51() {}\nfn line_52() {}\nfn line_53() {}\nfn line_54() {}\nfn line_55() {}\nfn line_56() {}\nfn line_57() {}\nfn line_58() {}\nfn line_59() {}\nfn line_60() {}\n"
+    },
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /work/cards\nHEAD 1111111111\nbranch refs/heads/feature\n\nworktree /work/film\nHEAD 2222222222\ndetached\n\n"
+    },
+    {
+      "words": ["for-each-ref", "--format=%(refname)%09%(symref)"],
+      "stdout": "refs/heads/main\t\n"
+    },
+    {
+      "words": ["for-each-ref"],
+      "stdout": "feature\nmain\nspare\n"
+    },
+    {
+      "words": ["merge-base"],
+      "stdout": "base000\n"
+    },
+    {
+      "words": ["rev-list"],
+      "stdout": "2\n"
+    },
+    {
+      "words": ["--cached", "--name-status"],
+      "stdout": "M\u0000src/film.rs\u0000"
+    },
+    {
+      "words": ["--cached", "--numstat"],
+      "stdout": "1\t1\tsrc/film.rs\u0000"
+    },
+    {
+      "words": ["--cached", "--", "src/film.rs"],
+      "stdout": "diff --git a/src/film.rs b/src/film.rs\nindex 1111..2222 100644\n--- a/src/film.rs\n+++ b/src/film.rs\n@@ -40,3 +40,3 @@\n fn line_40() {}\n-fn shoot() {}\n+fn cut() {}\n fn line_42() {}\n"
+    },
+    {
+      "words": ["base000", "spare", "--name-status"],
+      "stdout": "A\u0000docs/spare.md\u0000"
+    },
+    {
+      "words": ["base000", "spare", "--numstat"],
+      "stdout": "7\t0\tdocs/spare.md\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--name-status"],
+      "stdout": "M\u0000README.md\u0000M\u0000src/film.rs\u0000"
+    },
+    {
+      "words": ["base000", "HEAD", "--numstat"],
+      "stdout": "4\t2\tREADME.md\u00009\t3\tsrc/film.rs\u0000"
+    },
+    {
+      "words": ["base000", "spare", "--", "docs/spare.md"],
+      "stdout": "diff --git a/docs/spare.md b/docs/spare.md\nindex 1111..2222 100644\n--- /dev/null\n+++ b/docs/spare.md\n@@ -0,0 +1,2 @@\n+# Spare\n+For later.\n"
+    },
+    {
+      "words": ["base000", "HEAD", "--", "README.md"],
+      "stdout": "diff --git a/README.md b/README.md\nindex 1111..2222 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,3 @@\n # Cards\n+\n+A game.\n"
+    },
+    {
+      "words": ["base000", "HEAD", "--", "src/film.rs"],
+      "stdout": "diff --git a/src/film.rs b/src/film.rs\nindex 1111..2222 100644\n--- a/src/film.rs\n+++ b/src/film.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    let film = old();\n+    let film = shoot();\n }\n"
+    },
+    {
+      "words": ["diff", "--name-status"],
+      "stdout": "M\u0000README.md\u0000"
+    },
+    {
+      "words": ["diff", "--numstat"],
+      "stdout": "2\t1\tREADME.md\u0000"
+    },
+    {
+      "words": ["diff", "--", "README.md"],
+      "stdout": "diff --git a/README.md b/README.md\nindex 1111..2222 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,4 @@\n # Cards\n \n-A game.\n+A game of cards.\n+For two.\n"
+    },
+    {
+      "words": ["sh", "-c", "sh", "notes.txt"],
+      "stdout": "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\nindex 0000..3333\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n"
+    },
+    {
+      "words": ["sh", "-c"],
+      "stdout": "2\t0\t/dev/null => notes.txt\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item3",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "df0.g0/inner/expand/Up",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text // \"\" | test(\"line_(2|3)[0-9]\"))",
+    "any(.elements[]; .text == \"19 unchanged lines\")"
+  ]
+}

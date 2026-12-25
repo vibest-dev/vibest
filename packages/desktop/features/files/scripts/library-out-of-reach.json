@@ -1,0 +1,86 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/fs/find": {
+      "data": [
+        {
+          "path": "artifacts",
+          "type": "directory",
+          "size": 0,
+          "modifiedAt": 1766300000000
+        },
+        {
+          "path": "artifacts/first.md",
+          "type": "file",
+          "size": 2048,
+          "modifiedAt": 1766400000000
+        },
+        {
+          "path": "artifacts/film.mp4",
+          "type": "file",
+          "size": 31457280,
+          "modifiedAt": 1766450000000
+        },
+        {
+          "path": "artifacts/second.md",
+          "type": "file",
+          "size": 20,
+          "modifiedAt": 1766500000000
+        },
+        {
+          "path": "notes.md",
+          "type": "file",
+          "size": 300,
+          "modifiedAt": 1766200000000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/fs/read": "# Plan\n\nWhat comes next.\n",
+    "GET /api/environment": {
+      "data": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "iroh"
+          },
+          "status": "connected",
+          "here": []
+        }
+      ],
+      "cursor": {},
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "guests": []
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/tool"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item1",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"library-message\" and .text == \"Files are read over SSH; mac-mini has none\")"
+  ]
+}

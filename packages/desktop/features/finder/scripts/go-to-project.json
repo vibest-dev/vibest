@@ -1,0 +1,25 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "key",
+      "name": "p",
+      "logo": true
+    },
+    {
+      "t": 0.6,
+      "type": "type",
+      "text": "quiet"
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"project-h/quiet\" and .itemSelected)",
+    "all(.elements[]; .key != \"choices-field\")"
+  ]
+}

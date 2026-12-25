@@ -1,0 +1,309 @@
+//! From the present client, apps/vibest-desktop/crates/app/src/ui/overlay/peek.rs at 03220b032; changed: the dialog of
+//! Rune's kit that has no look of its own, what is looked into is state, and it can be a terminal without a session.
+//!
+//! A look at a terminal without leaving the page: the terminal over the window, the way to its tab and the pin, and for a
+//! session the question it asks in Attention, its changes, the ways to keep it and its end.
+
+use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, spacer, text};
+use rune_kit::headless::Dialog;
+use rune_kit::{Kit, KitCx as _, popover};
+use vibest_client::store::{STORE, Store, ask_key};
+use vibest_kernel::App;
+use vibest_state::attention::one_line;
+use vibest_state::model::{AgentStatus, Session, shown_status, status_label_of};
+use vibest_state::project_tabs::session_tab_key;
+use vibest_state::split_layout::Side;
+use vibest_ui::apps::{self, Badge, Row, row_of};
+use vibest_ui::parts::{icon_button, pill, status_word, tone};
+use vibest_ui::style::{BAR_HEIGHT, BAR_PAD, BODY, EDGE, INLINE_GAP, RADIUS, SECTION};
+use vibest_ui::theme::Palette;
+use vibest_ui::{icons, motion};
+
+use crate::tab_menu::{self, keep_label, open_label};
+use crate::{PANES, tabs, terminal};
+
+/// Its part of the window, each way.
+const SHARE: f32 = 0.8;
+const HARNESS_TILE: f32 = 18.0;
+/// Two lines of a question.
+const QUESTION_HEIGHT: f32 = 44.0;
+
+/// What is looked into.
+pub enum Looked {
+    /// A session, as it was when that began.
+    Session(Box<Session>),
+    /// The pane of a terminal without one.
+    Terminal(String),
+}
+
+/// Looks into a session, in place of what is looked into already.
+pub fn look(app: &mut App, session: &Session) {
+    begin(app, Looked::Session(session.clone().into()));
+}
+
+/// Looks into the terminal of a pane, in place of what is looked into already.
+pub fn look_into(app: &mut App, pane: &str) {
+    let looked = match app[&STORE].session_at(pane) {
+        Some(session) => Looked::Session(session.clone().into()),
+        None => Looked::Terminal(pane.into()),
+    };
+    begin(app, looked);
+}
+
+fn begin(app: &mut App, looked: Looked) {
+    app[&PANES].peek = Some(looked);
+    app[&PANES].typed_into = None;
+    app[&STORE].set_in_panel(false);
+}
+
+/// Goes back to the page, which gets the keyboard.
+pub fn close(app: &mut App) {
+    app[&PANES].peek = None;
+    app[&PANES].typed_into = None;
+}
+
+pub fn pane_of(session: &Session) -> String {
+    session_tab_key(session.environment_id(), session.id())
+}
+
+/// The pane that is looked into.
+pub fn pane(app: &App) -> Option<String> {
+    app[&PANES].peek.as_ref().map(|looked| match looked {
+        Looked::Session(session) => pane_of(session),
+        Looked::Terminal(pane) => pane.clone(),
+    })
+}
+
+/// Goes back to the page from a terminal that is gone.
+pub fn poll(app: &mut App) -> bool {
+    let is_gone = match &app[&PANES].peek {
+        Some(Looked::Terminal(pane)) => app[&STORE].terminal_at(pane).is_none(),
+        _ => false,
+    };
+    if is_gone {
+        close(app);
+    }
+    is_gone
+}
+
+pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let (Some(looked), Some(pane)) = (&app[&PANES].peek, pane(app)) else {
+        return;
+    };
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let (title, bar, question) = match looked {
+        Looked::Session(opened) => {
+            let mut sessions = store.snapshot().state.sessions.iter();
+            let listed = sessions.find(|each| each.is(opened.environment_id(), opened.id()));
+            let session = listed.unwrap_or(opened);
+            let bar = of_session(store, session, listed.map(shown_status), &k);
+            (session.session.title.clone(), bar, question(app, session, &k))
+        }
+        Looked::Terminal(pane) => {
+            let Some((project, title)) = store.terminal_at(pane) else {
+                return;
+            };
+            let bar = of_terminal(store, project, pane, &title, &k);
+            (title, bar, None)
+        }
+    };
+    let window = cx.window_size();
+    let (width, height) = (window.0 * SHARE, window.1 * SHARE);
+    let above = BAR_HEIGHT + if question.is_some() { QUESTION_HEIGHT } else { 0.0 };
+    let inside = (width - 4.0 * EDGE, height - above - 4.0 * EDGE);
+    let terminal = terminal(app, cx, &pane, inside);
+    let terminal = el().size(inside.0, inside.1).children(terminal);
+    let page = col().padding(EDGE).radius(RADIUS).fill(p.background).child(terminal);
+    let sheet = col()
+        .size(width, height)
+        .child(bar)
+        .children(question)
+        .child(col().padding(EDGE).child(page))
+        .on_action_id("tab.close", |app: &mut App, _: &mut Tx| {
+            close(app);
+            true
+        })
+        .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+            let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
+            if !is_inside {
+                close(app);
+            }
+        });
+    let sheet = popover::raised(&k, sheet, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    Dialog::new("peek")
+        .open(true)
+        .modal(true)
+        // It covers its own layer alone: the click that closes it also reaches the control it hits.
+        .modal_scope("peek-layer")
+        .label(title)
+        .scrim(el().fill(k.c.scrim).transition(motion::fade()))
+        .layer_box(col().center())
+        .on_close(close)
+        .content(sheet)
+        .build(over);
+}
+
+/// What a session asks the person in Attention, and the way to its answer there.
+fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
+    let p = k.ext::<Palette>();
+    let asks = app[&STORE].open_asks();
+    let ask = asks.iter().map(|open| open.ask).find(|ask| {
+        let id = ask.info.session_id.as_ref();
+        id.is_some_and(|id| session.is(ask.environment_id, id))
+    })?;
+    let key = ask_key(ask.environment_id, ask.info);
+    let words = text(one_line(&ask.info.summary))
+        .font(BODY)
+        .color(p.foreground)
+        .max_lines(2);
+    let answer = pill("Answer in Attention", true).on_press(move |app: &mut App| {
+        close(app);
+        if let Some(show_ask) = app[&PANES].show_ask {
+            show_ask(app, key.clone());
+        }
+    });
+    let question = row()
+        .key("peek-question")
+        .w_full()
+        .h(QUESTION_HEIGHT)
+        .px(2.0 * EDGE)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(words.grow(1.0).shrink().min_w(0.0))
+        .child(answer.build(k).key("peek-answer"));
+    Some(question)
+}
+
+/// The bar over the terminal of a session. `status` is None once it is not listed any more: then only the way back is
+/// left.
+fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -> El {
+    let pane = pane_of(session);
+    let runs = status.is_some();
+    let back = store.snapshot().state.starter(session).map(|starter| {
+        let is_shown = store.session().is_some_and(|shown| shown.key() == starter.key());
+        let to = starter.clone();
+        let back = tabs::back_button(store, starter, k, move |app| {
+            close(app);
+            if is_shown {
+                return;
+            }
+            match to.parent {
+                Some(_) => look(app, &to),
+                None => app[&STORE].open_session(to.environment_id(), to.id()),
+            }
+        });
+        back.key("peek-back")
+    });
+    let keep = |name: &'static str, glyph, side: Side| {
+        let pane = pane.clone();
+        let button = icon_button(glyph, keep_label(side), false).on_press(move |app: &mut App| {
+            close(app);
+            app[&STORE].keep_beside(&pane, side);
+        });
+        button.build(k).key(name)
+    };
+    let keeps = (runs && store.can_keep(&pane)).then(|| {
+        [
+            keep("peek-keep-right", &icons::SPLIT_RIGHT, Side::Right),
+            keep("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
+        ]
+    });
+    let changes = (runs && session.parent.is_some() && store.has_changes_of(session)).then(|| {
+        let of = session.clone();
+        let button = icon_button(&icons::GIT_COMPARE, "Changes", false).on_press(move |app: &mut App| {
+            close(app);
+            app[&STORE].show_changes_of(&of);
+        });
+        button.build(k).key("peek-changes")
+    });
+    let pin = pin(store, &pane, k).filter(|_| runs);
+    let stop = runs.then(|| {
+        let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+        let button = icon_button(&icons::SQUARE, "Stop session", false);
+        let button = button.on_press(move |app: &mut App| tab_menu::stop(app, &environment_id, &id));
+        button.build(k).key("peek-stop")
+    });
+    let open = runs.then(|| {
+        let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+        let button = pill(open_label(store.has_place(&pane)), false).on_press(move |app: &mut App| {
+            close(app);
+            app[&STORE].open_session(&environment_id, &id);
+        });
+        button.build(k).key("peek-open")
+    });
+    let keeps = keeps.into_iter().flatten();
+    let buttons = changes.into_iter().chain(keeps).chain(pin).chain(stop).chain(open);
+    bar(
+        row_of(&session.session.harness),
+        &session.session.title,
+        status,
+        back,
+        buttons,
+        k,
+    )
+}
+
+/// The bar over a terminal without a session, which has a tab or a pane.
+fn of_terminal(store: &Store, project: &str, pane: &str, title: &str, k: &Kit) -> El {
+    let (to, key) = (project.to_string(), pane.to_string());
+    let open = pill(open_label(true), false).on_press(move |app: &mut App| {
+        close(app);
+        app[&STORE].open_terminal(&to, &key);
+    });
+    let buttons = pin(store, pane, k).into_iter().chain([open.build(k).key("peek-open")]);
+    let runs = tabs::terminal_app(store, pane);
+    bar(runs, title, store.status_of(pane), None, buttons, k)
+}
+
+fn pin(store: &Store, pane: &str, k: &Kit) -> Option<El> {
+    let is_pinned = store.pinned(pane)?;
+    let pane = pane.to_string();
+    let (glyph, label) = match is_pinned {
+        true => (&icons::PIN_OFF, "Unpin"),
+        false => (&icons::PIN, "Pin"),
+    };
+    let button = icon_button(glyph, label, is_pinned);
+    let button = button.on_press(move |app: &mut App| app[&STORE].pin(&pane, !is_pinned));
+    Some(button.build(k).key("peek-pin"))
+}
+
+/// What runs, its title and status, and the buttons, with the one that closes the look at the end.
+fn bar(
+    runs: &'static Row,
+    title: &str,
+    status: Option<AgentStatus>,
+    back: Option<El>,
+    buttons: impl Iterator<Item = El>,
+    k: &Kit,
+) -> El {
+    let p = k.ext::<Palette>();
+    let labelled = status.filter(|status| status_label_of(*status).is_some());
+    let badge = labelled.map(|status| Badge {
+        state: tone(status, &p),
+        ring: p.popover,
+        waits: false,
+    });
+    let title = text(title).font(SECTION).color(p.foreground);
+    // As high as a pane's bar, which would move the window.
+    row()
+        .w_full()
+        .h(BAR_HEIGHT)
+        .pt(BAR_PAD)
+        .px(EDGE)
+        .gap(INLINE_GAP)
+        .center_y()
+        .child(apps::tile(runs, HARNESS_TILE, badge, k))
+        .child(title.truncate().shrink().min_w(0.0))
+        .children(status.and_then(|status| status_word(status, &p)))
+        .children(back)
+        .child(spacer())
+        .children(buttons)
+        .child(
+            icon_button(&icons::X, "Close", false)
+                .on_press(close)
+                .build(k)
+                .key("peek-close"),
+        )
+}

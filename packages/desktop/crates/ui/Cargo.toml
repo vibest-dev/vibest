@@ -1,0 +1,19 @@
+[package]
+name = "vibest-ui"
+version = "0.0.0"
+description = "The design system: colours, text styles, motion and the parts the features draw with"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rune.workspace = true
+rune-kit = { workspace = true, features = ["markdown", "menu"] }
+serde_json.workspace = true
+vibest-api.workspace = true
+vibest-kernel.workspace = true
+vibest-state.workspace = true
+
+[lints]
+workspace = true

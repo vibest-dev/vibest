@@ -1,0 +1,25 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "3",
+      "logo": true
+    },
+    {
+      "t": 1.2,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 60
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"session-tabs\") | .rect) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
+  ]
+}

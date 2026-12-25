@@ -1,0 +1,28 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/focus"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "b",
+      "logo": true
+    },
+    {
+      "t": 1.1,
+      "type": "key",
+      "name": ",",
+      "logo": true
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "Escape"
+    }
+  ],
+  "expect": ["all(.elements[]; .key != \"settings-page-look\")", "any(.elements[]; .key == \"session-tabs\")"]
+}

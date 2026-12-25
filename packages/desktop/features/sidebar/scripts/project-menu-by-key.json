@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "secondary-click",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "ArrowUp"
+    },
+    {
+      "t": 0.8,
+      "type": "key",
+      "name": "ArrowUp"
+    },
+    {
+      "t": 1,
+      "type": "key",
+      "name": "ArrowRight"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"project-menu-teal\")"]
+}

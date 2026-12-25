@@ -1,0 +1,291 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Which branch?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "attention",
+            "dataModel": {
+              "note": "",
+              "why": "",
+              "plan": [],
+              "where": ["here"],
+              "tell": [],
+              "keep": false
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Card",
+                "child": "column"
+              },
+              {
+                "id": "column",
+                "component": "Column",
+                "children": ["bold", "small", "note", "why", "plan", "where", "tell", "keep", "line", "row"]
+              },
+              {
+                "id": "bold",
+                "component": "Text",
+                "text": "**Pick** a plan"
+              },
+              {
+                "id": "small",
+                "component": "Text",
+                "text": "Both are ready.",
+                "variant": "caption"
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Note",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "One line"
+              },
+              {
+                "id": "why",
+                "component": "TextField",
+                "label": "Why",
+                "value": {
+                  "@path": "/why"
+                },
+                "variant": "longText"
+              },
+              {
+                "id": "plan",
+                "component": "ChoicePicker",
+                "label": "Plan",
+                "options": [
+                  {
+                    "label": "Plan A",
+                    "value": "a"
+                  },
+                  {
+                    "label": "Plan B",
+                    "value": "b"
+                  }
+                ],
+                "value": {
+                  "@path": "/plan"
+                }
+              },
+              {
+                "id": "where",
+                "component": "ChoicePicker",
+                "label": "Where",
+                "options": [
+                  {
+                    "label": "Here",
+                    "value": "here"
+                  },
+                  {
+                    "label": "On mac-mini",
+                    "value": "there"
+                  }
+                ],
+                "value": {
+                  "@path": "/where"
+                },
+                "displayStyle": "chips"
+              },
+              {
+                "id": "tell",
+                "component": "ChoicePicker",
+                "label": "Tell",
+                "options": [
+                  {
+                    "label": "The team",
+                    "value": "team"
+                  },
+                  {
+                    "label": "The testers",
+                    "value": "testers"
+                  }
+                ],
+                "value": {
+                  "@path": "/tell"
+                },
+                "variant": "multipleSelection"
+              },
+              {
+                "id": "keep",
+                "component": "CheckBox",
+                "label": "Keep the old table",
+                "value": {
+                  "@path": "/keep"
+                }
+              },
+              {
+                "id": "line",
+                "component": "Divider"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["wait", "go"],
+                "justify": "end"
+              },
+              {
+                "id": "go-label",
+                "component": "Text",
+                "text": "Go"
+              },
+              {
+                "id": "go",
+                "component": "Button",
+                "child": "go-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": {
+                      "@call": "formatString",
+                      "args": {
+                        "value": "Plan ${/plan}, keep ${/keep}: ${/note}"
+                      }
+                    }
+                  }
+                },
+                "@checks": [
+                  {
+                    "condition": {
+                      "@call": "required",
+                      "args": {
+                        "value": {
+                          "@path": "/note"
+                        }
+                      }
+                    },
+                    "message": "Write a note first"
+                  }
+                ]
+              },
+              {
+                "id": "wait-label",
+                "component": "Text",
+                "text": "Wait"
+              },
+              {
+                "id": "wait",
+                "component": "Button",
+                "child": "wait-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Wait."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "att-att_000000000002FixtureFixture-note"
+    },
+    {
+      "t": 1.1,
+      "type": "type",
+      "text": "after the release"
+    },
+    {
+      "t": 2.2,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 2.7,
+      "type": "type",
+      "text": "It is safer."
+    },
+    {
+      "t": 3.62,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 4.12,
+      "type": "key",
+      "name": "Down"
+    },
+    {
+      "t": 4.62,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 5.12,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 5.62,
+      "type": "key",
+      "name": " "
+    },
+    {
+      "t": 6.12,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 6.62,
+      "type": "key",
+      "name": " "
+    },
+    {
+      "t": 7.12,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 7.62,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 8.12,
+      "type": "key",
+      "name": " "
+    }
+  ],
+  "expect": [
+    "all(.elements[]; .text != \"Write a note first\")",
+    "any(.elements[]; .text == \"after the release\")",
+    "any(.elements[]; .text == \"It is safer.\")"
+  ]
+}
