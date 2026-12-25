@@ -365,20 +365,24 @@ fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show:
                 true => rich(label.title.as_str(), vec![Span::new(0, label.title.len()).italic()]),
                 false => text(label.title.as_str()),
             };
-            let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
-            // One line high: the word wraps out of sight when the name takes the room. The name is as high as the line, so
-            // that it stands the same with and without the word.
-            let words = row()
-                .grow(if label.count > 0 { 0.0 } else { 1.0 })
-                .shrink()
-                .min_w(0.0)
-                .h(HIT_BOX)
-                .flex_wrap()
-                .center_y()
-                .gap(INLINE_GAP)
-                .clip_soft(0.0)
-                .child(ink(title.font(BODY.lh(HIT_BOX)).truncate().max_w_full(), is_on, p))
-                .children(preview);
+            let title = ink(title.font(BODY.lh(HIT_BOX)).truncate(), is_on, p);
+            let words = if label.count > 0 {
+                title.shrink().min_w(0.0)
+            } else {
+                // Preview wraps out of sight when the name takes the room.
+                let preview = label.is_preview.then(|| text("Preview").font(META).color(p.muted));
+                row()
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .h(HIT_BOX)
+                    .flex_wrap()
+                    .center_y()
+                    .gap(INLINE_GAP)
+                    .clip_soft(0.0)
+                    .child(title.max_w_full())
+                    .children(preview)
+            };
             body.child(words)
                 .child(close_slot(&item, &name, label.count, label.closable, k, p))
         }
