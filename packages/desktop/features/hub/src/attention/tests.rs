@@ -170,3 +170,24 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     shown.follow(&closed);
     assert_eq!(shown.selected, Some(other));
 }
+
+#[tokio::test]
+async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let (before, after) = (focus(), focus());
+    let (open, woken) = asking(&before, &json!([ask(first)])).await;
+    let (mut closed, _woken) = asking(&after, &json!([ask(newer)])).await;
+    let mut shown = Attention::default();
+    let field = written(&mut shown, &open, &woken, &key).await;
+    *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
+
+    // It is closed while the person is on another page, so they are told once they are back.
+    for selected in [key, other] {
+        closed.open(Page::Home);
+        shown.follow(&closed);
+        closed.open(Page::Attention);
+        shown.follow(&closed);
+        assert_eq!(shown.selected, Some(selected));
+    }
+}
