@@ -43,9 +43,9 @@ struct Panes {
     /// How a terminal looks as the window was last drawn, and the size of its cell in device pixels.
     look: RefCell<Option<(Look, (u32, u32))>>,
     has_new_look: Cell<bool>,
-    /// The versions of the store and of the person's files that were followed last, and whether Option is Alt by the
-    /// keyboard layout.
-    followed: Option<(u64, u64, bool)>,
+    /// The versions of the store and of the person's files that were followed last, whether Option is Alt by the keyboard
+    /// layout, and how many terminals are out of reach.
+    followed: Option<(u64, u64, bool, usize)>,
     /// What the person can see of the panes, as vibestd was last told of it.
     seen: Vec<Seen>,
     /// The pane whose terminal takes the keyboard once it is drawn.
@@ -175,6 +175,16 @@ pub(crate) fn is_live(status: &Status) -> bool {
     matches!(status, Status::Live | Status::Reconnecting | Status::Ended(_))
 }
 
+/// Whether the session's screen is read instead. Not while its terminal is live or about to be: to read more than its
+/// screen holds, herdr-core scrolls the program, and shows nothing the program writes until that is over.
+fn is_out_of_reach(status: Option<&Status>, has_place: bool) -> bool {
+    match status {
+        Some(Status::Refused(_)) => true,
+        Some(status) if is_live(status) => false,
+        _ => !has_place,
+    }
+}
+
 impl Pane {
     pub fn status(&self, app: &App) -> Option<Status> {
         let pane = app[&TERMINALS].open.get(self.id.as_ref()?)?;
@@ -190,12 +200,14 @@ impl Pane {
             // Its last screen stays.
             return;
         }
-        // Nothing is read from a machine that is away, nor for a terminal that is live.
-        let is_live = self.status(app).as_ref().is_some_and(is_live);
-        if let Some(session) = session.filter(|session| !is_live && !is_away(session, store)) {
+        let (status, place) = (self.status(app), store.place_of(key));
+        let is_live = status.as_ref().is_some_and(is_live);
+        let is_out_of_reach = is_out_of_reach(status.as_ref(), place.is_some());
+        // Nothing is read from a machine that is away.
+        if let Some(session) = session.filter(|session| is_out_of_reach && !is_away(session, store)) {
             self.last.follow(session, store);
         }
-        let Some(place) = store.place_of(key) else {
+        let Some(place) = place else {
             // Once its program has ended a session has no terminal. The one it had stays, with the last screen.
             let has_none = session.is_some_and(|session| session.session.terminal.is_none());
             if !(is_live && has_none) {
@@ -346,8 +358,10 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     }
     grant(app);
     let by_layout = app[&FILES].settings().option_key == OptionKey::Auto && keyboard::is_us();
-    let now = (app.version(&STORE), app.version(&FILES), by_layout);
     let panes = &app[&PANES];
+    let is_refused = |pane: &&Pane| matches!(pane.status(app), Some(Status::Refused(_)));
+    let refused = panes.open.values().filter(is_refused).count();
+    let now = (app.version(&STORE), app.version(&FILES), by_layout, refused);
     let has_read = panes.open.values().any(|pane| pane.last.has_news());
     let has_news = panes.followed != Some(now) || has_read || !panes.asked.borrow().is_empty();
     if has_news {
@@ -517,6 +531,18 @@ fn give_keyboard(app: &mut App, tx: &mut Tx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_is_read_only_while_its_terminal_is_out_of_reach() {
+        let refused = Status::Refused("no such terminal".to_owned().into());
+        assert!(is_out_of_reach(None, false));
+        assert!(is_out_of_reach(Some(&refused), true));
+        assert!(!is_out_of_reach(None, true), "it is opened now");
+        assert!(!is_out_of_reach(Some(&Status::Connecting), true));
+        assert!(!is_out_of_reach(Some(&Status::Live), true));
+        let ended = Status::Ended("it ended".to_owned());
+        assert!(!is_out_of_reach(Some(&ended), false), "its own last screen stays");
+    }
 
     #[test]
     fn a_terminal_grows_with_the_zoom_of_the_window() {
