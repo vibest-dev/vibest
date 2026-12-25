@@ -213,6 +213,7 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
 const grokModel = () => {
   const asked: Array<{ readonly text: string; readonly answer: (words: string) => void }> = []
+  const requests: Array<{ readonly at: number; readonly text: string; readonly tools: number; end?: string }> = []
 
   const server = Bun.serve({
     port: 0,
@@ -221,9 +222,18 @@ const grokModel = () => {
     fetch: async (req) => {
       if (req.method !== "POST") return new Response(null, { status: 404 })
       const body = (await req.json()) as { messages?: Array<Message>; tools?: Array<Schema.JsonObject> }
+      const last = text(body.messages?.at(-1))
+      const request: (typeof requests)[number] = {
+        at: Date.now(),
+        text: last.slice(-200),
+        tools: body.tools?.length ?? 0,
+      }
+      requests.push(request)
+      req.signal.addEventListener("abort", () => (request.end ??= `left ${Date.now()}`))
 
       if (!body.tools?.length) return new Response(reply("ok"), { headers: sseHeaders })
-      const words = await new Promise<string>((answer) => asked.push({ text: text(body.messages?.at(-1)), answer }))
+      const words = await new Promise<string>((answer) => asked.push({ text: last, answer }))
+      request.end ??= `${words} ${Date.now()}`
 
       return new Response(reply(words), { headers: sseHeaders })
     },
@@ -241,6 +251,7 @@ base_url = "http://127.0.0.1:${server.port}/v1"
 api_key = "none"
 api_backend = "chat_completions"
 `,
+    requests,
     works,
     answers: async (on: string) => {
       await works(on)
@@ -338,6 +349,7 @@ const grokSent: Check = {
       expect(missed?.n === 0, `${missed?.n} messages Grok took were not recorded as taken`)
     } finally {
       await w.writeEvidence(path.join(evidence, "S95-grok-waiting.json"), JSON.stringify(seen, null, 2))
+      await w.writeEvidence(path.join(evidence, "S95-grok-requests.json"), JSON.stringify(model.requests, null, 2))
       await w.writeEvidence(
         path.join(evidence, "S95-grok-vibestd.log"),
         await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(String),
