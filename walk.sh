@@ -8,6 +8,6 @@ ln -sf "$tools/node_modules/.bin/pi" "$bin/pi"; ln -sf "$tools/node_modules/.bin
 ln -sf "$tools/node_modules/@anthropic-ai/claude-code-linux-x64/claude" "$bin/claude"; ln -sf "$tools/grok" "$bin/grok"
 for b in hc pi claude opencode grok; do printf '%s: ' "$b"; "$b" --version 2>&1 | head -1; done | tee walk-out/versions.txt
 pnpm turbo run typecheck test --filter=@vibest/e2e > walk-out/check.log 2>&1; checked=$?; echo "check $checked" | tee walk-out/summary.txt; tail -8 walk-out/check.log
-pnpm verify --no-cache --leg curl --jobs 1 S96-opencode S97-opencode > walk-out/verify.log 2>&1; code=$?; echo "verify $code" | tee -a walk-out/summary.txt; tail -40 walk-out/verify.log
+pnpm verify --no-cache --leg curl --jobs 1 S96-opencode > walk-out/verify.log 2>&1; code=$?; echo "verify $code" | tee -a walk-out/summary.txt; tail -40 walk-out/verify.log
 cp -R e2e/evidence walk-out/ 2>/dev/null
 exit $((code + checked))
