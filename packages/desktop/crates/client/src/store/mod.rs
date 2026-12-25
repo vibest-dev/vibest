@@ -23,7 +23,6 @@ mod tabs;
 mod terminals;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -42,7 +41,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
@@ -166,7 +165,7 @@ pub struct Store {
     seats: Vec<(String, Beside)>,
     panels: Panels,
     /// The lines to show of a file that was just opened.
-    lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
     /// The folder of a session whose changes were asked for, by project.

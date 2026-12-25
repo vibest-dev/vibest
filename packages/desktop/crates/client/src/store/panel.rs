@@ -2,7 +2,6 @@
 //!
 //! The panel of each project, the folders it is about, and the sizes of the window's parts.
 
-use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
 use serde_json::json;
@@ -10,7 +9,7 @@ use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
@@ -135,7 +134,7 @@ impl Store {
     }
 
     /// Opens a file at these lines.
-    pub fn open_file(&mut self, mut file: PanelFile, lines: Option<RangeInclusive<usize>>) {
+    pub fn open_file(&mut self, mut file: PanelFile, lines: Option<FileMark>) {
         file.as_text = lines.is_some() && crate::preview::is_image(&file.path);
         if lines.is_some() && crate::preview::is_markdown(&file.path) {
             self.change_panel(|panel| panel.md_source = true);
@@ -170,7 +169,7 @@ impl Store {
     }
 
     /// The lines this file was opened at, told once.
-    pub fn take_lines(&mut self, file: &PanelFile) -> Option<RangeInclusive<usize>> {
+    pub fn take_lines(&mut self, file: &PanelFile) -> Option<FileMark> {
         let lines = self.lines.take_if(|(asked, _)| asked.same(file))?;
         Some(lines.1)
     }

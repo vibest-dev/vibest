@@ -2,7 +2,7 @@
 
 pub const LIMIT: usize = 100;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub path: String,
     pub line: usize,
@@ -16,6 +16,14 @@ pub struct Matches {
 }
 
 impl Matches {
+    pub fn line_of(&self, opened: &Hit) -> Option<usize> {
+        self.hits
+            .iter()
+            .filter(|hit| hit.path == opened.path && hit.snippet == opened.snippet)
+            .map(|hit| hit.line)
+            .min_by_key(|line| line.abs_diff(opened.line))
+    }
+
     pub fn read(output: &str, query: &str, truncated: bool) -> Self {
         let query = query.to_lowercase();
         let mut hits = vec![];
@@ -48,6 +56,20 @@ impl Matches {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_open_hit_follows_its_text_in_its_file_not_its_row_or_old_number() {
+        let before = Matches::read("notes\x00152\0A deck", "deck", false);
+        let opened = &before.hits[0];
+        let after = Matches::read(
+            "readme\x001\0A deck\nnotes\x002\0A deck\nnotes\x00152\0Another deck\nnotes\x00153\0A deck",
+            "deck",
+            false,
+        );
+        assert_eq!(after.line_of(opened), Some(153));
+        let gone = Matches::read("readme\x001\0A deck\nnotes\x00152\0Another deck", "deck", false);
+        assert_eq!(gone.line_of(opened), None);
+    }
 
     #[test]
     fn file_names_and_lines_can_contain_colons() {

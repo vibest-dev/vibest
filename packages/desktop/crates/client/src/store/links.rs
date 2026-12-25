@@ -3,7 +3,7 @@
 //! A path in the text of a terminal leads to its file, on the machine of the terminal.
 
 use vibest_state::file_links::meanings;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 
 use super::{Event, Store};
 use crate::exec::{Command, Output};
@@ -74,7 +74,7 @@ impl Store {
                 on,
                 ..PanelFile::default()
             };
-            store.open_file(file, lines);
+            store.open_file(file, lines.map(FileMark::Lines));
             store.events.push(Event::LinkOpened);
         };
         self.after(found, open).detach();

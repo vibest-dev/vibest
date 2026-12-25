@@ -28,7 +28,7 @@ use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
@@ -203,7 +203,7 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     assert_eq!(file.path, "/work/README.md");
     // The source has the line, the document does not.
     assert!(store.panel().md_source);
-    assert_eq!(store.take_lines(&file), Some(3..=3));
+    assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
 }
 
 #[tokio::test]

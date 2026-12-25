@@ -7,6 +7,7 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
+use vibest_state::panel_tabs::FileMark;
 use vibest_ui::parts::file_glyph;
 use vibest_ui::stories::{Story, show};
 use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, ROW_HEIGHT};
@@ -41,8 +42,8 @@ pub fn open(app: &mut App, at: usize) {
     let Some(hit) = hits(&files.page).get(at) else { return };
     files.tree.chosen = at;
     let file = folder.root().file(&hit.path);
-    let line = hit.line;
-    app[&STORE].open_file(file, Some(line..=line));
+    let mark = FileMark::Hit(hit.clone());
+    app[&STORE].open_file(file, Some(mark));
 }
 
 pub fn key(at: usize) -> String {

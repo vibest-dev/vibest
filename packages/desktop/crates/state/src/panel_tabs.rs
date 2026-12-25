@@ -1,7 +1,10 @@
 //! panel-tabs.ts and panel-file.ts: the pages and files of the side panel, and their tab strip.
 
+use std::ops::RangeInclusive;
+
 use serde::{Deserialize, Serialize};
 
+use crate::content_search::Hit;
 use crate::pulls::PullState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -112,6 +115,21 @@ pub struct FileProject {
 pub struct FilePull {
     pub number: u64,
     pub state: PullState,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum FileMark {
+    Lines(RangeInclusive<usize>),
+    Hit(Hit),
+}
+
+impl FileMark {
+    pub fn lines(&self) -> RangeInclusive<usize> {
+        match self {
+            Self::Lines(lines) => lines.clone(),
+            Self::Hit(hit) => hit.line..=hit.line,
+        }
+    }
 }
 
 /// A file or a pull request that is open in the panel. For a pull request `path` is its link.
