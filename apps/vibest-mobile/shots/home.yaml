@@ -12,3 +12,16 @@ appId: dev.vibest.mobile
 - scroll
 - waitForAnimationToEnd
 - takeScreenshot: home-end
+- swipe:
+    direction: DOWN
+    duration: 200
+- swipe:
+    direction: DOWN
+    duration: 200
+- swipe:
+    direction: DOWN
+    duration: 200
+- tapOn: "Search.*"
+- inputText: re
+- waitForAnimationToEnd
+- takeScreenshot: home-search

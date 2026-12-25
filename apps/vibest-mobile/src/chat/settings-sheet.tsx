@@ -12,7 +12,7 @@ const MANY = 8
 
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}K`
 
-function Choices({
+export function Choices({
   setting: { label, value, options },
   onChoose,
 }: {

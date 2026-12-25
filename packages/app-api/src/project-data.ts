@@ -233,7 +233,7 @@ export const useResolve = () => {
         ...(message !== undefined && { message }),
       }),
     onSuccess: (_, { item, message }) => {
-      notify.done(message === undefined ? "Request dismissed" : "Reply sent")
+      notify.done(message === undefined ? "Dismissed" : "Answer sent")
       void queryClient.invalidateQueries({ queryKey: attentionKey(item.environmentId) })
     },
     onError: (error) => {

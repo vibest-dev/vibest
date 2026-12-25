@@ -8,7 +8,23 @@ const router = { push: go, replace: go, dismissTo: go, back: () => undefined }
 
 export const useRouter = () => router
 
-const navigation = { setOptions: () => undefined }
+interface Options {
+  readonly headerSearchBarOptions?: {
+    readonly onChangeText: (event: { nativeEvent: { text: string } }) => void
+  }
+}
+
+interface Search {
+  type: (text: string) => void
+}
+
+export const search: Search = { type: () => undefined }
+
+const navigation = {
+  setOptions: ({ headerSearchBarOptions: bar }: Options) => {
+    if (bar !== undefined) search.type = (text) => bar.onChangeText({ nativeEvent: { text } })
+  },
+}
 
 export const useHeaderHeight = () => 0
 

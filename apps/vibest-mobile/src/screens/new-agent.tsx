@@ -1,11 +1,14 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { LaunchRequest } from "@vibest/app-api/api"
-import { tooLarge } from "@vibest/app-api/chat"
+import { modelSetting, tooLarge } from "@vibest/app-api/chat"
 import { useApp, useLive } from "@vibest/app-api/context"
 import type { Attachment } from "@vibest/app-api/draft"
 import { type ProjectPlace, useGroups } from "@vibest/app-api/project-data"
+import { issueKey } from "@vibest/app-api/queries"
+import type { Chat } from "@vibest/schema/chat"
 import type { AgentEntry } from "@vibest/schema/session"
 import { harnessProblem, harnessView } from "@vibest/state/harness-list"
+import type { VibestIssue } from "@vibest/state/project-focus"
 import { chosenHarness, usable } from "@vibest/state/start"
 import { environmentPlace, isDisconnected } from "@vibest/state/vibest-model"
 import { Predicate } from "effect"
@@ -14,6 +17,7 @@ import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
+import { Choices } from "../chat/settings-sheet.tsx"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
@@ -57,18 +61,40 @@ const placeOf = ({ member }: ProjectPlace): Place => ({
   projectId: member.project.project.projectId,
 })
 
-type Open = "project" | "program" | "role" | "files" | null
+type Open = "project" | "program" | "role" | "model" | "files" | null
 
 const NOT_SENT = "The agent started, but your task did not reach it"
 
 const whyNot = (error: Error, host: string): string =>
   Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
-    ? `Agents run in a terminal, and ${host} has none open. Run \`vibest\` there once, then try again.`
-    : `Your task is still here. Try again, or run \`vibest doctor\` on ${host}.`
+    ? `The terminal service isn't running on ${host}. Run \`vibest\` there, then try again.`
+    : `Your task is still here. Try again, or look at ${host} in Settings.`
 
-export function NewAgentScreen({ given }: { given: Place | null }) {
+const names = (task: string, { number }: VibestIssue): boolean => new RegExp(`\\bI-${number}\\b`).test(task)
+
+export function NewAgentOnIssue({ given, issueId }: { given: Place; issueId: string }) {
   const { api } = useApp()
+
+  const { data, isPending } = useQuery({
+    queryKey: issueKey(given.environmentId, issueId),
+    queryFn: () => api.issue(issueId, given.projectId, given.environmentId),
+  })
+
+  if (isPending) {
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    )
+  }
+
+  return <NewAgentScreen given={given} issue={data?.issue} />
+}
+
+export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: VibestIssue | undefined }) {
+  const { api, notify } = useApp()
   const router = useRouter()
+  const queryClient = useQueryClient()
   const toast = useToast()
   const state = useLive((each) => each)
   const groups = useGroups()
@@ -76,7 +102,8 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const [picked, setPicked] = useState<Place | null>(given)
   const [harnessId, setHarnessId] = useState(preferences.harness)
   const [roleId, setRoleId] = useState(GENERAL)
-  const [task, setTask] = useState("")
+  const [chosen, setChosen] = useState<{ of: string; model: Chat.Info["model"] } | null>(null)
+  const [task, setTask] = useState(issue === undefined ? "" : `Work on I-${issue.number}: ${issue.title}\n`)
   const [files, setFiles] = useState<readonly Attachment[]>([])
   const [open, setOpen] = useState<Open>(null)
   const [launched, setLaunched] = useState<string | null>(null)
@@ -91,18 +118,41 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   if (picked === null && place !== undefined) setPicked(placeOf(place))
 
   const environmentId = place?.member.environmentId ?? ""
+  const online = !isDisconnected(state, environmentId)
   const view = harnessView(state, state.harnesses, environmentId)
 
   const roles = useQuery({
     queryKey: ["roles", environmentId],
     queryFn: () => api.roles(environmentId),
-    enabled: place !== undefined,
+    enabled: place !== undefined && online,
   })
 
   const role: AgentEntry | undefined = roles.data?.find(({ agentId }) => agentId === roleId)
   const harness = chosenHarness(view.harnesses, harnessId)
+
+  const models = useQuery({
+    queryKey: ["models", environmentId, harness?.id, null],
+    queryFn: () => api.models({ harness: harness?.id ?? "", provider: null, environmentId }),
+    enabled: harness !== null && online,
+  })
+
+  const program = `${environmentId}:${harness?.id}`
+  const model = chosen?.of === program ? chosen.model : null
+  const usual = models.data?.find((each) => each.default)
+
+  const ofRole =
+    role?.model === undefined || role.harness !== harness?.id
+      ? null
+      : { provider: role.provider ?? null, model: role.model }
+
+  const setting = modelSetting(
+    model ?? ofRole ?? (usual === undefined ? null : { provider: usual.provider ?? null, model: usual.modelId }),
+    models.data ?? [],
+  )
+
   const prompt = task.trim()
   const large = tooLarge(files)
+  const linked = issue !== undefined && place !== undefined && isAt(place, given) && names(prompt, issue) ? issue : null
 
   const start = useMutation({
     mutationFn: async (request: LaunchRequest) => {
@@ -123,6 +173,13 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
     },
     onSuccess: (sessionId, { environmentId: where, projectId, harness: used }) => {
       changePreferences({ harness: used, place: { environmentId: where, projectId } })
+
+      if (linked !== null)
+        api
+          .linkSession({ issueId: linked.issueId, projectId, environmentId: where, sessionId })
+          .then(() => queryClient.invalidateQueries({ queryKey: issueKey(where, linked.issueId) }))
+          .catch((error) => notify.failed(`Couldn't link the agent to I-${linked.number}`, error))
+
       router.back()
       router.push(agentHref(where, projectId, sessionId))
     },
@@ -143,9 +200,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const { projectId } = place.member.project.project
   const computer = environmentPlace(state, environmentId).label
   const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the computer"
-
-  const ready =
-    harness !== null && (prompt !== "" || files.length > 0) && large === null && !isDisconnected(state, environmentId)
+  const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null && online
 
   return (
     <>
@@ -179,6 +234,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
                       environmentId,
                       harness: harness.id,
                       ...(role && { agent: role.agentId }),
+                      model,
                     })
                   }
                   testID="start-agent"
@@ -213,7 +269,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
             {harness === null ? null : (
               <Chip
                 disabled={launched !== null}
-                label={`Program: ${harnessName(harness.id)}`}
+                label={`Coding agent: ${harnessName(harness.id)}`}
                 leading={<HarnessGlyph harness={harness.id} size={16} />}
                 onPress={() => setOpen("program")}
                 testID="program"
@@ -223,7 +279,7 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               </Chip>
             )}
           </ScrollView>
-          <Section>
+          <Section footer={linked === null ? undefined : `I-${linked.number} will show this agent.`}>
             <Field
               autoFocus
               label="Task"
@@ -251,9 +307,18 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               testID="role"
               title="Role"
             />
+            <ListRow
+              chevron
+              detail={setting.value ?? "Default"}
+              disabled={launched !== null || setting.options.length === 0}
+              leading={<RowIcon name={ICONS.model} />}
+              onPress={() => setOpen("model")}
+              testID="model"
+              title="Model"
+            />
           </Section>
         </View>
-        <Sheet onClose={close} open={open === "program"} title="Program">
+        <Sheet onClose={close} open={open === "program"} title="Coding agent">
           <Section inset={ICON_ROW_INSET}>
             {view.harnesses.map((each) => (
               <ListRow
@@ -320,6 +385,20 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
               />
             ))}
           </Section>
+        </Sheet>
+        <Sheet
+          onClose={close}
+          open={open === "model"}
+          tall="whole"
+          title={harness === null ? "" : harnessName(harness.id)}
+        >
+          <Choices
+            onChoose={(control) => {
+              if (control.type === "model") setChosen({ of: program, model: control })
+              close()
+            }}
+            setting={setting}
+          />
         </Sheet>
         <AttachSheet
           onChosen={(chosen) => setFiles([...files, ...chosen])}
