@@ -299,21 +299,6 @@ mod tests {
     }
 
     #[test]
-    fn a_step_without_words_is_called_by_its_tool() {
-        let called = |name: &str| {
-            let mut step = tool("s1", "other", "", "output-available");
-            step["toolName"] = json!(name);
-            match turn(&[step], Some(1)).items.remove(1) {
-                Item::Step(step) => step.title,
-                item => panic!("{item:?}"),
-            }
-        };
-        assert_eq!(called("AskUserQuestion"), "Question");
-        assert_eq!(called("ExitPlanMode"), "Plan");
-        assert_eq!(called("TodoWrite"), "TodoWrite");
-    }
-
-    #[test]
     fn a_command_of_the_person_stands_under_their_message_and_files_with_what_they_came_with() {
         let file = |name: &str| {
             let of = json!({ "vibest": { "ref": name, "size": 1 } });

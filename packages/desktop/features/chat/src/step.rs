@@ -148,6 +148,11 @@ fn words(step: &Step) -> Words<'_> {
         Kind::Web => (&icons::GLOBE, "Looked up", title, false, ""),
         Kind::Agent | Kind::Other => (&icons::WRENCH, "", title, false, ""),
     };
+    let verb = if title.is_empty() && verb.is_empty() {
+        "Used a tool"
+    } else {
+        verb
+    };
     Words {
         glyph,
         verb,

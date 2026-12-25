@@ -233,7 +233,7 @@ fn steps(app: &mut App) {
                 step("a4", "web", "https://example.com/retry", (370, 2)),
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
-                step("a6", "other", "Update the list of tasks", (350, 0)),
+                step("a6", "other", "To-dos", (350, 0)),
                 says("Fixed."),
             ])
         ),
@@ -503,9 +503,7 @@ pub const STORIES: &[Story] = &[
     }),
     ("chat-asks-tool", |app| {
         let detail = "{\n  \"repo\": \"shop\",\n  \"title\": \"The retry waits too long\"\n}";
-        let mut asked = permission("other", "", detail, &[]);
-        asked["toolName"] = json!("mcp__github__create_issue");
-        asks(app, asked, 1, None);
+        asks(app, permission("other", "github: create issue", detail, &[]), 1, None);
     }),
     ("chat-asks-question", |app| {
         let wait = question(

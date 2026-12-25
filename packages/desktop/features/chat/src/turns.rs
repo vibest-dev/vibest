@@ -114,6 +114,7 @@ pub struct Step {
     pub kind: SessionStepKind,
     /// The person ran it: it is no work of the agent.
     pub is_own: bool,
+    /// What it did, or did it to; empty when it does not say.
     pub title: String,
     pub started_at: Option<i64>,
     pub ended_at: Option<i64>,
@@ -315,19 +316,6 @@ pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     }
 }
 
-/// What a step or a request without words of its own is called: by its tool, and in plain words where Claude's name is
-/// not one. A tool of an MCP server, `mcp__github__create_issue`, is "github: create issue".
-pub fn named(tool: &str) -> String {
-    match tool {
-        "AskUserQuestion" => "Question".into(),
-        "ExitPlanMode" => "Plan".into(),
-        tool => match tool.strip_prefix("mcp__").and_then(|tool| tool.split_once("__")) {
-            Some((server, tool)) => format!("{server}: {tool}").replace('_', " "),
-            None => tool.into(),
-        },
-    }
-}
-
 /// The step of a tool part, whose three states are three types.
 macro_rules! step {
     ($part:expr, $is_own:expr, $state:expr) => {{
@@ -338,10 +326,7 @@ macro_rules! step {
             state: $state,
             kind: facts.kind.unwrap_or(SessionStepKind::Other),
             is_own: $is_own,
-            title: match facts.title.as_str() {
-                "" => named(&$part.tool_name),
-                title => title.into(),
-            },
+            title: facts.title.clone(),
             started_at: facts.started_at,
             ended_at: facts.ended_at,
             exit_code: facts.exit_code,
