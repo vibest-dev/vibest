@@ -3,6 +3,7 @@
 //!
 //! A step of the agent: one line with what it did and what came of it, which opens to the whole of it.
 
+use std::iter::once;
 use std::sync::Arc;
 
 use rune::{El, Icon, col, row, text};
@@ -88,6 +89,12 @@ fn body_of(part: &Value) -> Body {
     {
         return Body::Diff(Box::new(diff));
     }
+    // A question without its answer: what is asked.
+    let output = if output.is_empty() {
+        questions(&part["input"])
+    } else {
+        output
+    };
     let (output, earlier) = last_lines(&output, OUTPUT_LINES);
     Body::Output {
         command: part["input"]["command"].as_str().map(String::from),
@@ -100,6 +107,22 @@ fn body_of(part: &Value) -> Body {
 fn without_code<'a>(why: &'a str, exit_code: &Value) -> &'a str {
     let said = why.strip_prefix(&format!("Exit code {exit_code}"));
     said.map_or(why, |said| said.trim_start_matches('\n'))
+}
+
+/// The questions a harness was given to ask, each with its choices under it.
+fn questions(input: &Value) -> String {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let said = |value: &Value| {
+        let words = ["question", "prompt", "label"]
+            .iter()
+            .find_map(|key| value[*key].as_str());
+        words.or(value.as_str()).unwrap_or_default().to_owned()
+    };
+    let lines = list(&input["questions"]).into_iter().flat_map(|question| {
+        let choices = list(&question["options"]).into_iter();
+        once(said(&question)).chain(choices.map(move |choice| format!("• {}", said(&choice))))
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// A text as it is, and anything else as its JSON.
@@ -232,6 +255,9 @@ impl Drawing<'_> {
             Body::Words(words) => {
                 let words = markdown(self.app, self.pane, part, words, self.p.muted, false, self.k);
                 self.below(words)
+            }
+            Body::Output { command: None, log, .. } if log.is_empty() => {
+                self.below(text("No output").font(META).color(self.p.muted))
             }
             Body::Output { command, log, earlier } => output(part, command.as_deref(), log, *earlier, self.k),
             Body::Diff(diff) => {
@@ -392,6 +418,21 @@ mod tests {
         assert_eq!(without_code("Exit code 2\n1 failed", &json!(2)), "1 failed");
         assert_eq!(without_code("Exit code 2", &json!(2)), "");
         assert_eq!(without_code("No such tool", &Value::Null), "No such tool");
+    }
+
+    #[test]
+    fn a_question_without_an_answer_shows_what_is_asked() {
+        let asked = |options: Value| {
+            let asked = json!({ "question": "Where should it show?", "options": options });
+            questions(&json!({ "questions": [asked] }))
+        };
+        let shown = "Where should it show?\n• In the cart\n• At the checkout";
+        assert_eq!(asked(json!(["In the cart", "At the checkout"])), shown);
+        assert_eq!(
+            asked(json!([{ "label": "In the cart" }, { "label": "At the checkout" }])),
+            shown
+        );
+        assert_eq!(questions(&Value::Null), "");
     }
 
     #[test]
