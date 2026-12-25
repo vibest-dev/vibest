@@ -1,6 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api } from "@vibest/app-api/api"
+import type { Api, LaunchRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks } from "@vibest/app-api/demo-data"
 import { afterEach, describe, expect, it } from "vitest"
@@ -13,16 +13,17 @@ import { AutomationDetail, AutomationList } from "../src/screens/automation.tsx"
 import { ComputerScreen } from "../src/screens/computer.tsx"
 import { HomeScreen } from "../src/screens/home.tsx"
 import { IssueScreen } from "../src/screens/issue.tsx"
-import { NewAgentScreen } from "../src/screens/new-agent.tsx"
+import { NewAgentOnIssue, NewAgentScreen } from "../src/screens/new-agent.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
 import { ProjectsScreen } from "../src/screens/projects.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
+import { search } from "./expo-router.tsx"
 import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-const open = (own?: Partial<Api>) => {
-  const app = mount(own)
+const open = (own?: Partial<Api>, only?: string) => {
+  const app = mount(own, only)
 
   mounted.push(app)
 
@@ -82,6 +83,34 @@ describe("phone app", () => {
 
     await user.click(await button("Issues"))
     expect(await screen.findByText("I-2")).toBeTruthy()
+  })
+
+  it("shows agents that were stopped under Earlier and finds them by name; a message wakes one", async () => {
+    const app = open()
+    const user = userEvent.setup()
+    const project = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+
+    await screen.findByText("Rename the flags")
+    inOrder(["Ship 1.4", "Earlier", "Rename the flags"])
+    project.unmount()
+
+    const home = app.show(<HomeScreen />)
+
+    await screen.findByText("Needs you")
+    expect(screen.queryByText("Rename the flags")).toBeNull()
+    act(() => search.type("flags"))
+    await user.click(await button("Rename the flags"))
+    expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.flags}`])
+    home.unmount()
+
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} sessionId={DEMO.flags} />)
+    await user.type(await screen.findByTestId("message"), "Also rename them in the README")
+    await user.click(await button("Send"))
+    await screen.findByText("Also rename them in the README")
+    cleanup()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Rename the flags")
   })
 
   it("answers an ask with its form: a check stops an empty answer, then the words go along", async () => {
@@ -176,6 +205,17 @@ describe("phone app", () => {
     expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
   })
 
+  it("offers a known project when the only computer is away, and says that it is", async () => {
+    const app = open({}, DEMO_LAPTOP)
+
+    app.show(<NewAgentScreen given={null} />)
+    await userEvent.setup().type(await screen.findByLabelText("Task"), "Sort the notes")
+    expect(await button("Project: notes")).toBeTruthy()
+    await screen.findByText("MacBook Pro does not answer. It may be asleep or off.")
+    expect(screen.queryByText("Connecting")).toBeNull()
+    expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
+  })
+
   it("sends the task again to the agent that started, and starts no second one", async () => {
     const sent: string[] = []
 
@@ -223,13 +263,49 @@ describe("phone app", () => {
     await user.type(await screen.findByLabelText("Task"), "Read the last change")
     await user.click(await screen.findByTestId("role"))
     await user.click(await button("review"))
-    expect(await button("Program: OpenCode")).toBeTruthy()
+    expect(await button("Coding agent: OpenCode")).toBeTruthy()
     await user.click(await button("Start agent"))
     await screen.findByText("Couldn't start the agent")
     await user.click(await screen.findByTestId("program"))
     await user.click(await button("Pi"))
     await user.click(await button("Start agent"))
     await waitFor(() => expect(programs).toEqual(["opencode", "pi"]))
+  })
+
+  it("starts with the chosen model, and forgets it with another program", async () => {
+    const launches: LaunchRequest[] = []
+
+    const app = open({
+      launch: async (request) => {
+        launches.push(request)
+
+        if (launches.length === 1) throw new Error("The request timed out.")
+
+        return DEMO.bench
+      },
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.type(await screen.findByLabelText("Task"), "Read the last change")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Claude Code"))
+    await screen.findByText("Opus 5.6")
+    await user.click(await screen.findByTestId("model"))
+    await user.click(await button("Haiku 5.5"))
+    expect((await screen.findByTestId("model")).textContent).toContain("Haiku 5.5")
+    await user.click(await button("Start agent"))
+    await screen.findByText("Couldn't start the agent")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Grok Build"))
+    await screen.findByText("Grok 4.7")
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(launches).toHaveLength(2))
+    expect(launches.map(({ harness, model }) => [harness, model?.model])).toEqual([
+      ["claude", "claude-haiku-5-5"],
+      ["grok", undefined],
+    ])
   })
 
   it("does not count what a sleeping computer asked before", async () => {
@@ -338,6 +414,30 @@ describe("phone app", () => {
     await user.click(await button(/^Status: /))
     await user.click(await button("Done"))
     expect(await button("Status: Done")).toBeTruthy()
+  })
+
+  it("starts an agent on an issue, which then shows it", async () => {
+    const issueId = `iss_${"3".padStart(12, "0")}DemoDemoDemoDe`
+    const app = open()
+    const user = userEvent.setup()
+    const before = app.show(<IssueScreen environmentId={DEMO_MACHINE} issueId={issueId} projectId={DEMO.vibest} />)
+
+    await user.click(await button("Start an agent"))
+    expect(app.pushed).toEqual([`/new?environmentId=${DEMO_MACHINE}&projectId=${DEMO.vibest}&issueId=${issueId}`])
+    before.unmount()
+
+    const page = app.show(
+      <NewAgentOnIssue given={{ environmentId: DEMO_MACHINE, projectId: DEMO.vibest }} issueId={issueId} />,
+    )
+
+    await user.type(await screen.findByLabelText("Task"), "Only the first page")
+    expect(screen.getByText("I-3 will show this agent.")).toBeTruthy()
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(app.pushed).toHaveLength(2))
+    page.unmount()
+
+    app.show(<IssueScreen environmentId={DEMO_MACHINE} issueId={issueId} projectId={DEMO.vibest} />)
+    await screen.findByText("Work on I-3: Phone app")
   })
 
   it("pauses an automation and runs one now", async () => {

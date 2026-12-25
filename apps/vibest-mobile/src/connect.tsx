@@ -61,9 +61,7 @@ export function Connect({
     }
 
     void askPermission().then(({ granted }) =>
-      granted
-        ? setScanning(true)
-        : setProblem("Vibest may not use the camera. Allow it in Settings, or paste the link."),
+      granted ? setScanning(true) : setProblem("Camera access is off. Allow Vibest in Settings, or paste the link."),
     )
   }
 
@@ -81,8 +79,19 @@ export function Connect({
       </Screen>
     )
 
+  const action =
+    pasted.trim() === "" ? (
+      <Ghost disabled={busy} onPress={() => void save(DEMO)}>
+        Try the demo
+      </Ghost>
+    ) : (
+      <Button busy={busy} disabled={busy} onPress={() => connect(pasted)} testID="connect-go">
+        Connect
+      </Button>
+    )
+
   return (
-    <Screen form>
+    <Screen footer={action} form>
       <Head
         text={
           store.demoOnly
@@ -130,21 +139,6 @@ export function Connect({
           </Section>
         </>
       )}
-      <View style={styles.actions}>
-        {store.demoOnly ? null : (
-          <Button
-            disabled={busy || pasted.trim() === ""}
-            kind="secondary"
-            onPress={() => connect(pasted)}
-            testID="connect-go"
-          >
-            Connect
-          </Button>
-        )}
-        <Ghost disabled={busy} onPress={() => void save(DEMO)}>
-          Try the demo
-        </Ghost>
-      </View>
     </Screen>
   )
 }

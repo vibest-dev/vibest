@@ -18,13 +18,14 @@ import { ENVIRONMENT_ID_HEADER, PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/
 import type { Issue } from "@vibest/schema/issue"
 import type { Request } from "@vibest/schema/request"
 import type { AgentEntry, Delivery, HarnessModel, Session } from "@vibest/schema/session"
+import { Ref } from "@vibest/schema/session-id"
 import type { Subscription } from "@vibest/schema/subscription"
 import { Transcript } from "@vibest/schema/transcript"
 import { PROTOCOL } from "@vibest/schema/version"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { Lists } from "@vibest/state/watch-state"
-import { Context, type Duration, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { Context, type Duration, Effect, Layer, ManagedRuntime, Schema, Stream } from "effect"
 import { Sse } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { HttpApi, HttpApiClient } from "effect/http-api"
@@ -200,6 +201,11 @@ export interface IssueStatusRequest {
   readonly status: VibestIssueStatus
 }
 
+export interface IssueSessionRequest extends SessionRequest {
+  readonly issueId: string
+  readonly projectId: string
+}
+
 export interface SessionRequest {
   readonly sessionId: string
   readonly environmentId: string
@@ -218,6 +224,7 @@ export interface LaunchRequest {
   readonly environmentId: string
   readonly harness: string
   readonly agent?: string
+  readonly model?: Chat.Info["model"]
   readonly prompt?: string
 }
 
@@ -258,6 +265,8 @@ export type AppServices = VibestClient | LiveEvents | ReadyHttp
 export const READ_TIMEOUT: Duration.Input = "10 seconds"
 
 const FILE_TIMEOUT: Duration.Input = "1 minute"
+
+const refOf = Schema.decodeSync(Ref)
 
 export const promiseApi = (
   runtime: ManagedRuntime.ManagedRuntime<AppServices, never>,
@@ -363,11 +372,36 @@ export const promiseApi = (
           client["server.issue"]["issue.update"]({ params: { issueId }, headers: {}, payload: { status } }),
         ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
       ),
+    linkSession: ({ issueId, projectId, environmentId, sessionId }: IssueSessionRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.issue"]["issue.update"]({
+            params: { issueId },
+            headers: {},
+            payload: { addSessions: [refOf({ environmentId, sessionId })] },
+          }),
+        ).pipe(Effect.asVoid, on(target(environmentId, projectId))),
+      ),
     session: (sessionId: string, environmentId: string): Promise<SessionDetail> =>
       read(
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.get"]({ params: { sessionId } }),
         ).pipe(on(target(environmentId))),
+      ),
+    ended: (environmentId: string): Promise<readonly Session.Info[]> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          everyPage((cursor) =>
+            client["server.session"]["session.list"]({
+              headers: {},
+              query: { limit: LIMIT, stopped: true, allProjects: true, cursor },
+            }),
+          ),
+        ).pipe(
+          Effect.map((all) => all.filter(({ state }) => state !== "archived")),
+          Effect.timeout(FILE_TIMEOUT),
+          on(target(environmentId)),
+        ),
       ),
     roles: (environmentId: string): Promise<readonly AgentEntry[]> =>
       read(
@@ -376,7 +410,7 @@ export const promiseApi = (
           on(target(environmentId)),
         ),
       ),
-    launch: ({ projectId, environmentId, harness, agent, prompt }: LaunchRequest): Promise<string> => {
+    launch: ({ projectId, environmentId, harness, agent, model, prompt }: LaunchRequest): Promise<string> => {
       const launchIn = (runtime?: string) =>
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["session.launch"]({
@@ -386,6 +420,8 @@ export const promiseApi = (
               focus: false,
               ...(runtime !== undefined && { runtime }),
               ...(agent !== undefined && { agent }),
+              ...(model && { model: model.model }),
+              ...(model && model.provider !== null && { provider: model.provider }),
               ...(prompt !== undefined && { prompt }),
             },
           }),

@@ -1,4 +1,4 @@
-import type { VibestEnvironment } from "@vibest/state/vibest-model"
+import type { VibestEnvironment, VibestState } from "@vibest/state/vibest-model"
 
 import { ICONS, type IconName } from "./icon.tsx"
 import type { ToneName } from "./theme.ts"
@@ -12,11 +12,14 @@ const LOOKS: Readonly<Record<VibestEnvironment["status"], ComputerLook>> = {
   connected: { text: "Connected", tone: "done" },
   connecting: { text: "Connecting", tone: "idle" },
   needs_login: { text: "Signed out", tone: "needs-you" },
-  needs_upgrade: { text: "Other version", tone: "needs-you" },
+  needs_upgrade: { text: "Different version", tone: "needs-you" },
   unreachable: { text: "Offline", tone: "idle" },
 }
 
 export const computerLook = (status: VibestEnvironment["status"]): ComputerLook => LOOKS[status]
+
+export const isConnecting = ({ environments }: VibestState): boolean =>
+  environments.some(({ status }) => status === "connecting")
 
 export const isAway = ({ status }: VibestEnvironment): boolean => status !== "connected" && status !== "connecting"
 

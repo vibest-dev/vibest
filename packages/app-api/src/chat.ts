@@ -19,25 +19,28 @@ export interface Setting {
   }>
 }
 
+export const modelSetting = (model: Chat.Info["model"], models: readonly HarnessModel[]): Setting => {
+  const runs = ({ modelId, provider }: HarnessModel) =>
+    modelId === model?.model && (provider === undefined || provider === model.provider)
+
+  return {
+    label: "Model",
+    value: models.find(runs)?.name ?? model?.model ?? null,
+    options: models.map((each) => ({
+      label: [each.provider, each.name].filter(Boolean).join(" / "),
+      current: runs(each),
+      control: { type: "model", provider: each.provider ?? null, model: each.modelId },
+    })),
+  }
+}
+
 export const settingsOf = (
   { model, effort, efforts, changes }: Chat.Info,
   models: readonly HarnessModel[],
 ): readonly Setting[] => {
-  const runs = ({ modelId, provider }: HarnessModel) =>
-    modelId === model?.model && (provider === undefined || provider === model.provider)
-
   const settings: Setting[] = []
 
-  if (model !== null)
-    settings.push({
-      label: "Model",
-      value: models.find(runs)?.name ?? model.model,
-      options: models.map((each) => ({
-        label: [each.provider, each.name].filter(Boolean).join(" / "),
-        current: runs(each),
-        control: { type: "model", provider: each.provider ?? null, model: each.modelId },
-      })),
-    })
+  if (model !== null) settings.push(modelSetting(model, models))
 
   if (efforts.length > 0)
     settings.push({

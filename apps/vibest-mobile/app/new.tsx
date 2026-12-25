@@ -1,13 +1,19 @@
 import { useLocalSearchParams } from "expo-router"
 
-import { NewAgentScreen } from "../src/screens/new-agent.tsx"
+import { NewAgentOnIssue, NewAgentScreen } from "../src/screens/new-agent.tsx"
 
 export default function NewAgentRoute() {
-  const { environmentId, projectId } = useLocalSearchParams<{ environmentId?: string; projectId?: string }>()
+  const { environmentId, projectId, issueId } = useLocalSearchParams<{
+    environmentId?: string
+    projectId?: string
+    issueId?: string
+  }>()
 
-  return (
-    <NewAgentScreen
-      given={environmentId === undefined || projectId === undefined ? null : { environmentId, projectId }}
-    />
+  if (environmentId === undefined || projectId === undefined) return <NewAgentScreen given={null} />
+
+  return issueId === undefined ? (
+    <NewAgentScreen given={{ environmentId, projectId }} />
+  ) : (
+    <NewAgentOnIssue given={{ environmentId, projectId }} issueId={issueId} />
   )
 }

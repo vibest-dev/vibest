@@ -15,20 +15,27 @@ appId: dev.vibest.mobile
 - inputText: Make the first page open faster
 - waitForAnimationToEnd
 - takeScreenshot: new-agent-typed
-- hideKeyboard:
-    optional: true
 - tapOn:
     id: program
 - waitForAnimationToEnd
 - takeScreenshot: new-agent-program
+- tapOn: "OpenCode"
+- waitForAnimationToEnd
+- tapOn:
+    id: model
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-model
 - tapOn: Close
 - waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: role
 - tapOn:
     id: role
 - waitForAnimationToEnd
 - takeScreenshot: new-agent-role
-- back:
-    optional: true
+- tapOn: Close
+- waitForAnimationToEnd
 - tapOn: Start agent
 - extendedWaitUntil:
     visible: "Make the first page.*"

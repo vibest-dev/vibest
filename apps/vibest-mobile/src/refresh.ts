@@ -3,7 +3,7 @@ import { useApp } from "@vibest/app-api/context"
 
 import { useComputers } from "./computers.ts"
 
-type Part = "lists" | "attention" | "issues" | "issue" | "automations"
+type Part = "lists" | "attention" | "issues" | "issue" | "automations" | "ended"
 
 export const useRefresh = (...parts: readonly Part[]): (() => Promise<void>) => {
   const queryClient = useQueryClient()

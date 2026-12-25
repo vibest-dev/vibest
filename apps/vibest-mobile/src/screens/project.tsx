@@ -15,6 +15,7 @@ import { useMemo, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
+import { useEnded } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusDot } from "../marks.tsx"
@@ -57,6 +58,8 @@ const MAX_DEPTH = 3
 
 const FEW = 20
 
+const FEW_EARLIER = 5
+
 const treeOf = (group: ProjectGroup): readonly TreeRow[] => {
   const helpers = new Map<string, VibestSession[]>()
 
@@ -87,7 +90,13 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
   const rows = useMemo(() => treeOf(group), [group])
   const [some, more] = useSome(rows, FEW)
 
-  if (rows.length === 0) {
+  const ended = useEnded([group])
+  const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
+  const several = group.members.length > 1
+
+  if (rows.length + ended.lines.length === 0) {
+    if (ended.loading) return <Loading />
+
     return (
       <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
         <Button icon={ICONS.add} onPress={onStart}>
@@ -97,22 +106,32 @@ function Agents({ place, onStart }: { place: ProjectPlace; onStart: () => void }
     )
   }
 
-  const several = group.members.length > 1
-
   return (
-    <Section inset={MARK_ROW_INSET}>
-      {some.map(({ session, depth }) => {
-        const line = {
-          session,
-          text: textOf(session),
-          place: whereOf(state, session) ?? group.label,
-          helpers: 0,
-        }
+    <>
+      {rows.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET}>
+          {some.map(({ session, depth }) => {
+            const line = {
+              session,
+              text: textOf(session),
+              place: whereOf(state, session) ?? group.label,
+              helpers: 0,
+            }
 
-        return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
-      })}
-      {more}
-    </Section>
+            return <AgentRow depth={depth} key={sessionKey(session.session)} line={line} now={now} place={several} />
+          })}
+          {more}
+        </Section>
+      )}
+      {ended.lines.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET} title="Earlier">
+          {earlier.map((line) => (
+            <AgentRow key={sessionKey(line.session.session)} line={line} now={now} place={several} />
+          ))}
+          {moreEarlier}
+        </Section>
+      )}
+    </>
   )
 }
 
@@ -177,7 +196,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   const router = useRouter()
   const state = useLive((each) => each)
   const found = useGroup(projectId, environmentId)
-  const refresh = useRefresh("lists", "attention", "issues")
+  const refresh = useRefresh("lists", "attention", "issues", "ended")
   const [tab, setTab] = useState("agents")
 
   if (found === null) {

@@ -196,5 +196,22 @@ export const demoWork = (tell: Storyteller, now: number): readonly Story[] => {
     tell.say("Two notes changed at once now keep both texts."),
   ])
 
-  return [specWriter, release, runner, reviewer, docs, bench, flaky, backups, notesSync]
+  const flags = storyOf(
+    demoSession(DEMO.flags, VIBEST, "Rename the flags", {
+      state: "stopped",
+      ...ended("completed", "All flags have their new names, and the help says so.", now - 26 * HOUR),
+    }),
+    "idle",
+  )
+
+  tellTurn(
+    flags,
+    {
+      startedAt: now - 26 * HOUR - 4 * MINUTE,
+      said: [{ messageId: 1, text: "Give the flags their new names." }],
+    },
+    [tell.say("All flags have their new names, and the help says so.")],
+  )
+
+  return [specWriter, release, runner, reviewer, docs, bench, flaky, backups, notesSync, flags]
 }

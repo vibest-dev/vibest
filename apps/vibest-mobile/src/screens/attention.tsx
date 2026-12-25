@@ -66,7 +66,7 @@ export function AttentionScreen() {
         <EmptyState
           icon={ICONS.answered}
           text="Agents that need an answer from you, in any project, show up here."
-          title="Nothing waits for you"
+          title="Nothing needs you"
         />
       ) : null}
       <Section inset={MARK_ROW_INSET}>

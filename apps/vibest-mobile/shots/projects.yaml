@@ -16,16 +16,45 @@ appId: dev.vibest.mobile
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: project
+- scrollUntilVisible:
+    element: "Rename the flags"
+- waitForAnimationToEnd
+- takeScreenshot: project-earlier
+- scrollUntilVisible:
+    element: "Issues"
+    direction: UP
 - tapOn: Issues
 - waitForAnimationToEnd
 - takeScreenshot: project-issues
 - tapOn:
     id: issue-2
 - extendedWaitUntil:
-    visible: "Status"
+    visible: "Status.*"
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: issue
+- tapOn:
+    id: start-on-issue
+- extendedWaitUntil:
+    visible: "Work on I-2.*"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: new-agent-issue
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: Close
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - back
+- extendedWaitUntil:
+    visible: "Status.*"
+    timeout: 20000
+- waitForAnimationToEnd
 - tapOn:
     id: issue-status
 - extendedWaitUntil:
