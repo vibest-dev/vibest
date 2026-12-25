@@ -237,7 +237,7 @@ fn steps(app: &mut App) {
         step[if is_failed { "errorText" } else { "output" }] = json!(output);
         step
     };
-    let log = "\x1b[31mFAIL\x1b[0m  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)";
+    let log = "Exit code 1\n\x1b[31mFAIL\x1b[0m  test/retry.test.ts\n  waits before the second try\n    expected 2 to be at least 2000\n\nTests  1 failed | 6 passed (7)";
     let patch = "--- src/retry.ts\n+++ src/retry.ts\n@@ -7,3 +7,3 @@\n   for (let at = 1; ; at++) {\n-    await wait(2)\n+    await wait(2000)\n   }";
     let parts = json!({
         "a2": whole(test.clone(), json!({ "command": "pnpm test retry" }), log),
