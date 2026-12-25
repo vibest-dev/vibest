@@ -9,13 +9,17 @@ use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::project_tabs::out_of_sight;
 
+use crate::style::TAB_HEIGHT;
+
 /// The widest a tab gets, enough for a title of a few words.
 const WIDEST: f32 = 240.0;
 
-/// How wide each of these tabs is: they share the room of the row, and scroll when they would get narrower than `least`.
-pub fn tab_width(room: f32, tabs: usize, least: f32) -> f32 {
-    let share = (room + PANEL_TAB_GAP) / tabs.max(1) as f32 - PANEL_TAB_GAP;
-    share.floor().min(WIDEST).max(least)
+/// How wide each of these tabs is. They share the room of the row; when there are more than fit at about their `usual` width,
+/// as many as do share it, so that the others are out of sight whole.
+pub fn tab_width(room: f32, tabs: usize, usual: f32) -> f32 {
+    let fit = ((room + PANEL_TAB_GAP) / (usual + PANEL_TAB_GAP)).round();
+    let share = (room + PANEL_TAB_GAP) / fit.min(tabs as f32).max(1.0) - PANEL_TAB_GAP;
+    share.floor().clamp(TAB_HEIGHT, WIDEST)
 }
 
 /// What of a row is out of sight. Each row has a slot for it.
@@ -91,11 +95,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabs_grow_with_the_room_and_scroll_when_there_is_too_little() {
+    fn tabs_share_the_room_and_as_many_as_fit_are_whole() {
         assert_eq!(
             [tab_width(1000.0, 2, 152.0), tab_width(424.0, 2, 140.0)],
             [240.0, 210.0]
         );
-        assert_eq!(tab_width(424.0, 4, 140.0), 140.0);
+        // Three of four, two of three, and one of two.
+        assert_eq!(
+            [
+                tab_width(424.0, 4, 140.0),
+                tab_width(270.0, 3, 140.0),
+                tab_width(190.0, 2, 140.0)
+            ],
+            [138.0, 133.0, 190.0]
+        );
     }
 }
