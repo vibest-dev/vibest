@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tokio::sync::{Notify, Semaphore, watch};
+use tokio::sync::{Notify, Semaphore, broadcast, watch};
 use tokio::task::JoinSet;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
@@ -20,8 +20,8 @@ use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
 use vibest_state::watch::{
-    List, RECONNECTING, Reads, apply_event, empty_state, environment_of, projects_read, read_ended, sessions_read,
-    with_inventory,
+    List, News, RECONNECTING, Reads, apply_event, empty_state, environment_of, news_of, projects_read, read_ended,
+    sessions_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
@@ -32,6 +32,8 @@ const USAGE_WAIT: Duration = Duration::from_secs(1);
 const JOIN_READS: u32 = 5;
 /// So many lists of issues are read at a time: a person can have many projects.
 const ISSUE_READS: usize = 8;
+/// So much news of conversations is kept for the one who hears it. Who missed some reads all again.
+const NEWS: usize = 256;
 
 /// A project on one environment: (environment id, project id).
 pub type ProjectKey = (String, String);
@@ -215,6 +217,7 @@ pub struct Live {
     /// The machines whose used limits are being read.
     usage_reads: HashSet<String>,
     publish: watch::Sender<Arc<Snapshot>>,
+    news: broadcast::Sender<News>,
 }
 
 impl Live {
@@ -230,8 +233,14 @@ impl Live {
             issue_reads: Arc::new(Semaphore::new(ISSUE_READS)),
             usage_reads: HashSet::new(),
             publish,
+            news: broadcast::Sender::new(NEWS),
         };
         (live, receive)
+    }
+
+    /// Where it is told what changed of the conversations. They are not in the snapshot: most are not on screen.
+    pub fn news(&self) -> broadcast::Sender<News> {
+        self.news.clone()
     }
 
     fn send(&self) {
@@ -278,6 +287,9 @@ impl Live {
                                 return;
                             }
                         }
+                    }
+                    if let Some(news) = news_of(&event) {
+                        self.news.send(news).ok();
                     }
                     self.reads.arrive(&event);
                     changed |= self.apply(&event, &mut tasks);
