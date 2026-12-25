@@ -19,7 +19,7 @@ import { useAppOpen } from "../app-open.ts"
 import { SessionAsks } from "../attention-form.tsx"
 import { AboutSheet } from "../chat/about.tsx"
 import { ChatPlaceProvider, type Shown } from "../chat/context.ts"
-import { Dock } from "../chat/dock.tsx"
+import { Dock, useAsked } from "../chat/dock.tsx"
 import { DRAFTS } from "../chat/drafts.ts"
 import { ConversationList, type ConversationListRef } from "../chat/list.tsx"
 import { Spinner } from "../chat/spinner.tsx"
@@ -114,6 +114,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   })
 
   const { say } = chat
+  const asked = useAsked(conversation, chat.draft.text !== "")
   const [leftAt, setLeftAt] = useState(newest)
 
   if (!above && leftAt !== newest) setLeftAt(newest)
@@ -200,12 +201,13 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     <ChatPlaceProvider value={place}>
       <View style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}>
         {body()}
+        {IOS ? null : <View style={[styles.line, { backgroundColor: theme.separator }]} />}
         <KeyboardStickyView
           offset={{ closed: 0, opened: underKeyboard }}
           pointerEvents="box-none"
           style={styles.sticky}
         >
-          {above ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
           <View
             onLayout={({ nativeEvent }) => {
               dockHeight.value = nativeEvent.layout.height
@@ -219,6 +221,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             ) : (
               <Dock
                 agent={agent}
+                asked={asked}
                 chat={chat}
                 connected={connected}
                 conversation={conversation}
@@ -289,6 +292,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   title: { alignItems: IOS ? "center" : "flex-start", maxWidth: 240 },
   status: { flexDirection: "row", alignItems: "center", gap: 5 },
+  line: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth },
   older: { paddingVertical: space.md },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, paddingBottom: FIRST_HEIGHT },
   centered: { textAlign: "center" },

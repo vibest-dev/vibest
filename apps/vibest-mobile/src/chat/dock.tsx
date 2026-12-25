@@ -31,8 +31,31 @@ function Says({ children }: { children: string }) {
   )
 }
 
+export const useAsked = ({ requests }: Conversation, typed: boolean) => {
+  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
+  const [seen, setSeen] = useState<string>()
+  const asks = requests?.[0]?.requestId
+
+  if (asks !== undefined && asks !== seen) {
+    setSeen(asks)
+
+    if (typed) setAway(new Set([...away, asks]))
+  }
+
+  const open = asks !== undefined && !away.has(asks)
+
+  return {
+    open,
+    toggle: () => {
+      if (asks !== undefined)
+        setAway(open ? new Set([...away, asks]) : new Set([...away].filter((each) => each !== asks)))
+    },
+  }
+}
+
 export function Dock({
   agent,
+  asked: { open, toggle },
   chat,
   conversation,
   connected,
@@ -41,6 +64,7 @@ export function Dock({
   children,
 }: {
   agent: VibestSession
+  asked: ReturnType<typeof useAsked>
   chat: AgentChat
   conversation: Conversation
   connected: boolean
@@ -52,16 +76,7 @@ export function Dock({
   const { session } = agent
   const { doing, requests = [], waiting } = conversation
   const [request] = requests
-  const [away, setAway] = useState<ReadonlySet<string>>(new Set())
-  const [seen, setSeen] = useState<string>()
   const asks = request?.requestId
-
-  if (asks !== undefined && asks !== seen) {
-    setSeen(asks)
-
-    if (chat.draft.text !== "") setAway(new Set([...away, asks]))
-  }
-
   const known = useRef<string | null>(undefined)
   const read = conversation.requests !== undefined
 
@@ -83,13 +98,6 @@ export function Dock({
     if (terminal && !before.current && chat.draft.text === "") Keyboard.dismiss()
     before.current = terminal
   }, [chat.draft.text, terminal])
-
-  const open = asks !== undefined && !away.has(asks)
-
-  const toggle = () => {
-    if (asks !== undefined)
-      setAway(open ? new Set([...away, asks]) : new Set([...away].filter((each) => each !== asks)))
-  }
 
   return (
     <View style={styles.dock}>
