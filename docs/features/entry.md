@@ -8,8 +8,8 @@ it counts as working.
 ## S10. Starting a root session
 
 `vibest` in a project starts a new root session with a new conversation, prints its id (`session <id>`), and `vibest ls`
-lists it; in a git repository that is no Project yet, it records the Project first, one of the few calls that do (P14).
-From a plain terminal, in any subdirectory, it opens the session in a pane at the repository root (the parent
+lists it; in a git repository or a plain folder that is no Project yet, it records the Project first, one of the few calls that do (P14, [P17](project.md#p17-a-folder-that-is-not-a-git-repository)).
+From a plain terminal, in any subdirectory, it opens the session in a pane at the Project's directory (the parent
 workspace), with a system prompt, handed to the harness as text, that names the Project folder. Passing `--detach` (`-d`) always opens it in a new
 background pane without taking over or attaching to the current terminal, even inside an existing runtime terminal.
 Taking over a runtime terminal without `--detach` requires an interactive TTY and is refused otherwise, hinting
@@ -49,7 +49,7 @@ refusal above opens nothing.
 
 ## S69. The first run asks only what it needs
 
-A newcomer installs vibest and runs `vibest` in a Git repository. Each value is looked at on its own: bare `vibest` asks for a
+A newcomer installs vibest and runs `vibest` in a project. Each value is looked at on its own: bare `vibest` asks for a
 runtime or a harness only when this run needs it and nothing supplies it, and saves the choice in `vibest.json` without a
 separate confirm. A missing `vibest.json` means no value is set, the first saved choice creates it, and nothing records
 that a first run happened. A file with comments is left as it is, saying what to add.

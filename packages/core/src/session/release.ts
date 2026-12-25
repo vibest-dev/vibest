@@ -243,6 +243,8 @@ export const make = Effect.gen(function* () {
       const keepWorktree = Effect.gen(function* () {
         if (input.keepWorktree) return "worktree kept as asked (--keep-worktree)"
 
+        if (worktree === projectDirectory) return `${worktree} is the project's own directory; nothing to remove`
+
         if (!managedWorktree) return `${worktree} is not under ${roots.join(" or ")}; left alone`
 
         const sharing = (live: ReadonlyArray<string>) =>

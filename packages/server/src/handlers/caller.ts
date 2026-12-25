@@ -6,7 +6,7 @@ import {
 } from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
-import { knownProject, locateProject, resolveProject } from "@vibest/core/project/identity"
+import { knownProject, locateOrFolder, locateProject, resolveProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -102,22 +102,24 @@ export const make = Effect.gen(function* () {
 
   const actor = Effect.flatMap(Caller, (c) => actorOf(c))
 
-  const atProject = (directory: string) =>
-    locateProject(directory).pipe(
+  const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
+    effect.pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(Git.Service, git),
-      Effect.catchIf(
-        (error) => !Predicate.isTagged(error, "NotInRepository"),
-        (error) => Effect.die(error),
-      ),
     )
 
+  const folderAt = (directory: string) =>
+    provided(locateOrFolder(projectStore, directory)).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
+
   const openAt = (directory: string) =>
-    atProject(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
+    folderAt(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
 
   const knownAt = (directory: string) =>
-    atProject(directory).pipe(Effect.flatMap((at) => knownProject(projectStore, at)))
+    provided(locateProject(projectStore, directory)).pipe(
+      Effect.catchTag("PlatformError", (e) => Effect.die(e)),
+      Effect.flatMap((at) => knownProject(projectStore, at)),
+    )
 
   const callProject = Effect.flatMap(Caller, (c) => {
     const id = projectOf(c)
@@ -243,7 +245,7 @@ export const make = Effect.gen(function* () {
   return {
     actorOf,
     actor,
-    atProject,
+    folderAt,
     openAt,
     knownAt,
     callProject,
