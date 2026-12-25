@@ -1,6 +1,6 @@
 # Projects
 
-Each repository (or directory of repositories) is a Project, with a `prj_` id and its own folder of knowledge (`~/.vibest/projects/<project-id>`, named in every session's Session section; vibestd moves a folder named by an older project id there once when it upgrades the database):
+Each repository, directory of repositories or plain folder ([P17](#p17-a-folder-that-is-not-a-git-repository)) is a Project, with a `prj_` id and its own folder of knowledge (`~/.vibest/projects/<project-id>`, named in every session's Session section; vibestd moves a folder named by an older project id there once when it upgrades the database):
 `preferences.md`, `notes.md` (the single living status brief of the Project), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
 `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). Each Project also gets a
 shared temporary scratchpad (under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, also named in the Session section,
@@ -10,7 +10,7 @@ when it counts as working.
 
 ## P7. A moved checkout
 
-`vibest project move <old-directory>`, run inside the repository at its new place, moves the Project recorded at the
+`vibest project move <old-directory>`, run in the Project's directory at its new place, moves the Project recorded at the
 old directory there: the same Project, with its new path, its memory, its sessions and the worktrees vibest made
 still working. vibest never detects a move itself: `vibest` at an unknown place is a new Project. The command is
 refused, changing nothing, when no Project is recorded at the old directory, when a Project is already recorded here,
@@ -110,15 +110,39 @@ In herdr-app, the Attention page lists every project's open items on the left an
 
 Each repository is its own Project, and the same one wherever you stand in it: a subdirectory or a linked worktree of a
 repository is that repository's Project, while a nested repository and another clone of the same origin are other
-Projects. Agents started in two repositories at once each work in a worktree of their own repository (a nested
+Projects. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
 repository is not copied into it), each result belongs to its own run, and neither run is listed in the other
 repository.
 
 ## S37. Listing outside a project
 
-`vibest ls` outside any repository lists the sessions of every project (the global view, P15). `vibest ls --all`
+`vibest ls` outside any repository and any Project lists the sessions of every project (the global view, P15). `vibest ls --all`
 lists that same global view from inside a project. In a git repository
 that is no Project it answers `ProjectNotFound` and records nothing, and the CLI runs no git to find that out (P14).
+
+## P17. A folder that is not a Git repository
+
+`vibest`, `vibest project add` or Add project in such a folder makes that folder a Project like any other: an id, memory,
+issues and sessions. Its `repositories` is `[]`. A subfolder belongs to the nearest Project above it, so `vibest`
+there opens that Project; an archived Project counts only in its own directory. A Git repository inside the folder
+stays its own Project. A folder whose direct children are Git repositories is one Project of several repositories
+(S14). Only a folder with no `.git` in it, above it or in a direct child counts as outside Git: where there is
+one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, because every other
+folder would belong to that Project.
+
+All its sessions work in the folder itself. `vibest run` makes no worktree, copies nothing and runs no
+`worktree.setup` command, and refuses `--worktree-base`. Two agents that write the same file overwrite each other, and
+vibest does not prevent it. `session.status` answers `git: null`. `vibest archive` answers `worktree: "kept"` and
+leaves the folder as it is. Another environment has no copy of the folder, so `vibest run --environment` is refused.
+
+After `git init` the Project keeps its id, memory and sessions; from the first commit on, each `vibest run` gets its
+own worktree again. The next session that starts in the Project, however it starts, records the repository, and open
+clients then show it as one.
+
+It counts as working when `vibest project add` in a plain folder and in its subfolder answers the same Project, an
+agent started there with `vibest run` works in the folder, archiving it leaves the folder, `vibest project add /` is
+refused, and after `git init` and a commit the same Project's next agent works in its own worktree and its start
+records the repository.
 
 ## P13. Any characters in a path
 
@@ -141,7 +165,7 @@ The CLI sends the folder it runs in, and vibestd finds that folder’s Project w
 `vibest-project-id` wins over the folder, and a session always carries its own Project. A call sent to another environment
 takes no Project from the folder, which is on this machine. Some operations identify the Project directly, such as
 `project.archive` by id in the path and `project.move` by location. A read about no Project answers across every Project, the global view: `vibest ls`,
-`vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository, and `issue.get` by issue
+`vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository and any Project, and `issue.get` by issue
 id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
 automation, …) is refused without one. Every list (sessions, issues, attention items, projects, automations) answers a
 page at a time, `{data, cursor}`, with `--limit` (default 50, at most 500) and `--cursor` set to the previous page's
@@ -153,7 +177,7 @@ and `vibest issue create` outside any repository is refused.
 
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused and exited unarchived sessions are archived (keeping any worktree that has changes).
-Archiving keeps the repository and project knowledge but removes each archived session’s folder, including
+Archiving keeps the Project's own directory and its knowledge but removes each archived session’s folder, including
 [attachments](sessions.md#s57-attaching-files-to-a-run). The command names each remaining Vibest worktree once, with
 the reason it was kept and the `vibest archive <id>` that removes it once the reason is gone (`keptWorktrees`); it never
 names the Project's own directory. It is refused while the Project has a live session, and that refusal names those sessions; a session whose archive fails is the same refusal naming that session, and a refusal that names no reason still means nothing was archived. `--force`

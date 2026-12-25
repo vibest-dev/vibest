@@ -39,11 +39,9 @@ function From({ item }: { item: OpenAsk }) {
       >
         <HarnessIcon harness={harness} size={30} />
         <View style={styles.text}>
-          <Txt kind="subhead" numberOfLines={1} style={styles.strong}>
-            {title}
-          </Txt>
+          <Txt numberOfLines={1}>{title}</Txt>
           <Txt color={theme.mutedForeground} kind="footnote" numberOfLines={1}>
-            {placeOf(item).split(" · ").slice(1).join(" · ")}
+            {placeOf(item)}
           </Txt>
         </View>
         <Txt color={theme.mutedForeground} kind="subhead">
@@ -115,5 +113,4 @@ const styles = StyleSheet.create({
   head: { gap: space.lg },
   from: { flexDirection: "row", alignItems: "center", gap: space.sm },
   text: { flex: 1 },
-  strong: { fontWeight: "600" },
 })

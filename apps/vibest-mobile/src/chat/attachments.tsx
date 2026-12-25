@@ -1,4 +1,4 @@
-import type { Attachment } from "@vibest/app-api/chat"
+import type { Attachment } from "@vibest/app-api/draft"
 import { isPicture } from "@vibest/app-api/turns"
 import { Image } from "expo-image"
 import { useRef } from "react"

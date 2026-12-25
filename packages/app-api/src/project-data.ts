@@ -80,13 +80,16 @@ export interface ProjectData {
 const useAttention = (environmentIds: readonly string[]) => {
   const { api } = useApp()
 
+  const asked = [...new Set(environmentIds)]
+
   return useQueries({
-    queries: [...new Set(environmentIds)].map((environmentId) => ({
+    queries: asked.map((environmentId) => ({
       queryKey: attentionKey(environmentId),
       queryFn: () => api.attention(environmentId),
     })),
     combine: (results) => ({
       loading: results.some((each) => each.isPending),
+      unread: asked.filter((_, i) => results[i]?.isFetchedAfterMount !== true),
       asks: results.flatMap((each) => each.data ?? []),
     }),
   })
@@ -149,13 +152,13 @@ export type { OpenAsk }
 export const useOpenAttention = () => {
   const groups = useGroups()
 
-  const { loading, asks } = useAttention(
+  const { loading, unread, asks } = useAttention(
     groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)),
   )
 
   const open = useMemo(() => openAttention(groups, (member) => asksOf(asks, member)), [groups, asks])
 
-  return { loading, open }
+  return { loading, unread, open }
 }
 
 export const useAutomations = (): { readonly loading: boolean; readonly automations: readonly VibestAutomation[] } => {

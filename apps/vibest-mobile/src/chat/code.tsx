@@ -1,11 +1,22 @@
 import type { ReactNode } from "react"
-import { ScrollView, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
 import { space, useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { CopyButton } from "./copy.tsx"
+import { Sideways } from "./sideways.tsx"
 
-export function CodeCard({ title, copies, children }: { title: string; copies: string; children: ReactNode }) {
+export function CodeCard({
+  title,
+  copies,
+  wraps = false,
+  children,
+}: {
+  title: string
+  copies: string
+  wraps?: boolean
+  children: ReactNode
+}) {
   const theme = useTheme()
 
   return (
@@ -16,16 +27,14 @@ export function CodeCard({ title, copies, children }: { title: string; copies: s
         </Txt>
         <CopyButton label="Copy" text={copies} />
       </View>
-      <ScrollView contentContainerStyle={styles.body} horizontal showsHorizontalScrollIndicator={false}>
-        {children}
-      </ScrollView>
+      {wraps ? <View style={styles.body}>{children}</View> : <Sideways style={styles.body}>{children}</Sideways>}
     </View>
   )
 }
 
-export function CodeBlock({ code, language }: { code: string; language: string }) {
+export function CodeBlock({ code, language, wraps }: { code: string; language: string; wraps?: boolean }) {
   return (
-    <CodeCard copies={code} title={language === "" ? "Text" : language}>
+    <CodeCard copies={code} title={language === "" ? "Text" : language} wraps={wraps}>
       <Txt kind="mono" selectable>
         {code}
       </Txt>

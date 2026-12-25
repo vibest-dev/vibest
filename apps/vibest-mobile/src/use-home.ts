@@ -17,8 +17,14 @@ const HomeContext = createContext<HomeView | null>(null)
 export function HomeProvider({ children }: { children: ReactNode }) {
   const state = useLive((each) => each)
   const groups = useGroups()
-  const { open, loading } = useOpenAttention()
+  const { open, unread } = useOpenAttention()
   const home = useMemo(() => homeOf(state, groups, open), [state, groups, open])
+
+  const loading = state.environments.some(
+    ({ environmentId, status }) =>
+      status === "connecting" || (status === "connected" && unread.includes(environmentId)),
+  )
+
   const view = useMemo(() => ({ state, home, open, loading }), [state, home, open, loading])
 
   return createElement(HomeContext, { value: view }, children)

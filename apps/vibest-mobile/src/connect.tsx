@@ -131,8 +131,13 @@ export function Connect({
         </>
       )}
       <View style={styles.actions}>
-        {store.demoOnly || pasted.trim() === "" ? null : (
-          <Button disabled={busy} kind="secondary" onPress={() => connect(pasted)} testID="connect-go">
+        {store.demoOnly ? null : (
+          <Button
+            disabled={busy || pasted.trim() === ""}
+            kind="secondary"
+            onPress={() => connect(pasted)}
+            testID="connect-go"
+          >
             Connect
           </Button>
         )}

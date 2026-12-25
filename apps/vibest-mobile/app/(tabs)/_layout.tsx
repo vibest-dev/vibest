@@ -9,8 +9,8 @@ import { useHome } from "../../src/use-home.ts"
 
 function Tabs() {
   const theme = useTheme()
-  const { home, open } = useHome()
-  const waiting = open.length + home.waiting.length
+  const { home } = useHome()
+  const waiting = home.asks.length + home.waiting.length
 
   return (
     <NativeTabs

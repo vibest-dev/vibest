@@ -1,6 +1,4 @@
-import { useLive } from "@vibest/app-api/context"
-import { useGroups, useOpenAttention } from "@vibest/app-api/project-data"
-import type { OpenAsk } from "@vibest/state/project-focus"
+import { useGroups } from "@vibest/app-api/project-data"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
 import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
@@ -9,12 +7,14 @@ import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
+import type { Home } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { useRefresh } from "../refresh.ts"
 import { projectHref } from "../routes.ts"
 import { space } from "../theme.ts"
 import { EmptyState, ListRow, Loading, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
+import { useHome } from "../use-home.ts"
 
 export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
 
@@ -27,10 +27,15 @@ const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: numbe
 export const computersOf = (state: VibestState, group: ProjectGroup): string =>
   group.members.flatMap((member) => environmentPlace(state, member.environmentId).label ?? []).join(", ")
 
-const countOf = (group: ProjectGroup, open: readonly OpenAsk[], inbox: InboxGroup): number => {
-  const asks = open.filter((item) => item.group.key === group.key)
+const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => {
+  const asks = home.asks.filter((item) => item.group.key === group.key)
   const asking = new Set(asks.map(({ ask }) => ask.sessionId))
-  const quiet = group.sessions.filter(({ session }) => !asking.has(session.sessionId))
+  const away = new Set(home.away.map(({ environment }) => environment.environmentId))
+
+  const quiet = group.sessions.filter(
+    ({ session }) => !asking.has(session.sessionId) && !away.has(session.environmentId),
+  )
+
   const count = quiet.filter((each) => agentInbox(each) === inbox).length
 
   return inbox === "needs-you" ? count + asks.length : count
@@ -39,10 +44,9 @@ const countOf = (group: ProjectGroup, open: readonly OpenAsk[], inbox: InboxGrou
 export function ProjectsScreen() {
   const router = useRouter()
   const navigation = useNavigation()
-  const state = useLive((each) => each)
+  const { state, home } = useHome()
   const groups = useGroups()
-  const { open } = useOpenAttention()
-  const refresh = useRefresh()
+  const refresh = useRefresh("lists", "attention")
   const [query, setQuery] = useState("")
 
   useEffect(() => {
@@ -59,7 +63,7 @@ export function ProjectsScreen() {
 
   const shown = groups
     .filter((group) => group.label.toLowerCase().includes(wanted))
-    .map((group) => ({ group, counts: PILLS.map(({ inbox }) => countOf(group, open, inbox)) }))
+    .map((group) => ({ group, counts: PILLS.map(({ inbox }) => countOf(group, home, inbox)) }))
     .sort(
       (a, b) =>
         Math.sign(b.counts[0]!) - Math.sign(a.counts[0]!) ||

@@ -105,6 +105,7 @@ function Connected({
       demo,
       refresh,
       wake: () => fleet.resume(),
+      readLists: () => fleet.refresh(),
       remove: (id) => store.remove(id).then(refresh),
       showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(refresh),
       leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(refresh),

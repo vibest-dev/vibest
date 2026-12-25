@@ -1,11 +1,12 @@
 import MarkdownIt from "markdown-it"
-import { Fragment, memo, type ReactNode, useMemo } from "react"
-import { type ColorValue, Linking, PixelRatio, ScrollView, StyleSheet, Text, type TextStyle, View } from "react-native"
+import { Fragment, memo, type ReactNode, useMemo, useState } from "react"
+import { type ColorValue, Linking, PixelRatio, StyleSheet, Text, type TextStyle, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { space, type Theme, type, useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { CodeBlock } from "./code.tsx"
+import { Sideways } from "./sideways.tsx"
 
 const parser = new MarkdownIt({ html: false, linkify: true }).disable("image")
 
@@ -78,7 +79,7 @@ const inlineOf = (nodes: readonly Node[], theme: Theme): ReactNode =>
         const href = String(token.attrGet("href") ?? "")
 
         return (
-          <Text accessibilityRole="link" key={n} onPress={() => openLink(href)} style={{ color: theme.info }}>
+          <Text accessibilityRole="link" key={n} onPress={() => openLink(href)} style={styles.link}>
             {inlineOf(children, theme)}
           </Text>
         )
@@ -156,6 +157,8 @@ const WIDE = 240
 
 const LETTER = 8.4
 
+const FITS = 3
+
 const alignOf = ({ token }: Node): TextStyle["textAlign"] => {
   const style = String(token.attrGet("style") ?? "")
 
@@ -164,42 +167,58 @@ const alignOf = ({ token }: Node): TextStyle["textAlign"] => {
   return style.includes("center") ? "center" : "left"
 }
 
+export const fittingIn = (room: number, wanted: readonly number[]): readonly number[] => {
+  const over = wanted.reduce((sum, width) => sum + width, 0) > room
+  const narrow = wanted.filter((width) => width <= room / wanted.length)
+  const share = (room - narrow.reduce((sum, width) => sum + width, 0)) / (wanted.length - narrow.length)
+
+  return over ? wanted.map((width) => Math.min(width, share)) : wanted
+}
+
 function Table({ node }: { node: Node }) {
   const theme = useTheme()
   const rows = node.children.flatMap(({ children }) => children)
   const scale = Math.min(PixelRatio.getFontScale(), 1.8)
+  const [room, setRoom] = useState(0)
 
-  const widths = (rows[0]?.children ?? []).map((_, at) => {
+  const wanted = (rows[0]?.children ?? []).map((_, at) => {
     const letters = Math.max(...rows.map(({ children }) => plainOf(children[at]?.children ?? []).length))
 
     return Math.min(WIDE, Math.max(NARROW, letters * LETTER + space.md * 2)) * scale
   })
 
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <View style={[styles.table, { borderColor: theme.separator }]}>
-        {rows.map((row, n) => (
-          <View
-            key={n}
-            style={[
-              styles.tableRow,
-              n === 0 ? { backgroundColor: theme.fill } : [styles.ruled, { borderTopColor: theme.separator }],
-            ]}
-          >
-            {row.children.map((cell, at) => (
-              <Txt
-                key={at}
-                kind="subhead"
-                selectable
-                style={[styles.cell, { width: widths[at], textAlign: alignOf(cell) }, n === 0 ? styles.strong : null]}
-              >
-                {inlineOf(cell.children[0]?.children ?? [], theme)}
-              </Txt>
-            ))}
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+  const fits = wanted.length <= FITS
+  const widths = fits && room > 0 ? fittingIn(room, wanted) : wanted
+
+  const table = (
+    <View style={[styles.table, { borderColor: theme.separator }]}>
+      {rows.map((row, n) => (
+        <View
+          key={n}
+          style={[
+            styles.tableRow,
+            n === 0 ? { backgroundColor: theme.fill } : [styles.ruled, { borderTopColor: theme.separator }],
+          ]}
+        >
+          {row.children.map((cell, at) => (
+            <Txt
+              key={at}
+              kind="subhead"
+              selectable
+              style={[styles.cell, { width: widths[at], textAlign: alignOf(cell) }, n === 0 ? styles.strong : null]}
+            >
+              {inlineOf(cell.children[0]?.children ?? [], theme)}
+            </Txt>
+          ))}
+        </View>
+      ))}
+    </View>
+  )
+
+  return fits ? (
+    <View onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width - 2)}>{table}</View>
+  ) : (
+    <Sideways>{table}</Sideways>
   )
 }
 
@@ -271,6 +290,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "600" },
   emphasis: { fontStyle: "italic" },
   struck: { textDecorationLine: "line-through" },
+  link: { textDecorationLine: "underline" },
   code: { ...type.mono, fontSize: 15, lineHeight: undefined },
   heading: { marginTop: space.xs },
   list: { gap: 6 },

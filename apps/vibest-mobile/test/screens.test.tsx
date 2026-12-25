@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks } from "@vibest/app-api/demo-data"
 import { afterEach, describe, expect, it } from "vitest"
@@ -20,8 +21,8 @@ import { mount } from "./harness.tsx"
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
-const open = () => {
-  const app = mount()
+const open = (own?: Partial<Api>) => {
+  const app = mount(own)
 
   mounted.push(app)
 
@@ -175,6 +176,79 @@ describe("phone app", () => {
     expect((await button("Start agent")).getAttribute("aria-disabled")).toBe("true")
   })
 
+  it("sends the task again to the agent that started, and starts no second one", async () => {
+    const sent: string[] = []
+
+    const app = open({
+      sendToSession: async ({ sessionId }) => {
+        sent.push(sessionId)
+
+        if (sent.length === 1) throw new Error("The request timed out.")
+      },
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.type(await screen.findByLabelText("Task"), "Make the first page faster")
+    await user.click(await button("Add photos or files"))
+    await user.click(await button("Choose photos"))
+    await user.click(await button("Start agent"))
+
+    await screen.findByText("The agent started, but your task did not reach it")
+    expect((await button("Project: website")).getAttribute("aria-disabled")).toBe("true")
+    await user.click(await button("Remove photo.jpg"))
+    await user.click(await button("Send the task"))
+
+    await waitFor(() => expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.website}/${sent[0]}`]))
+    expect(sent[1]).toBe(sent[0])
+  })
+
+  it("takes the program of a role, and lets the person choose another one", async () => {
+    const programs: Array<string | undefined> = []
+
+    const app = open({
+      launch: async ({ harness }) => {
+        programs.push(harness)
+
+        if (programs.length === 1) throw new Error("The request timed out.")
+
+        return DEMO.bench
+      },
+    })
+
+    const user = userEvent.setup()
+
+    app.show(<NewAgentScreen given={{ environmentId: DEMO_MACHINE, projectId: DEMO.website }} />)
+    await user.type(await screen.findByLabelText("Task"), "Read the last change")
+    await user.click(await screen.findByTestId("role"))
+    await user.click(await button("review"))
+    expect(await button("Program: OpenCode")).toBeTruthy()
+    await user.click(await button("Start agent"))
+    await screen.findByText("Couldn't start the agent")
+    await user.click(await screen.findByTestId("program"))
+    await user.click(await button("Pi"))
+    await user.click(await button("Start agent"))
+    await waitFor(() => expect(programs).toEqual(["opencode", "pi"]))
+  })
+
+  it("does not count what a sleeping computer asked before", async () => {
+    const [ask] = demoAsks(Date.now())
+    const old = { ...ask!, environmentId: DEMO_LAPTOP, projectId: DEMO.notes, sessionId: null, summary: "Old question" }
+
+    const app = open({ attention: async (environmentId) => (environmentId === DEMO_LAPTOP ? [old] : []) })
+
+    app.show(<AttentionScreen />)
+    await screen.findByText("Old question")
+    expect(screen.getByRole("heading", { name: "MacBook Pro" })).toBeTruthy()
+    inOrder(["Old question", /^Offline\. Last seen/])
+    cleanup()
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Needs you")
+    expect(screen.queryByText("Old question")).toBeNull()
+  })
+
   it("shows a banner when an agent begins to need the person", async () => {
     const app = open()
 
@@ -273,7 +347,7 @@ describe("phone app", () => {
 
     const gate = await button("PR gate")
 
-    expect(within(gate).getByText("Active")).toBeTruthy()
+    expect(within(gate).getByText(/Next run/)).toBeTruthy()
     list.unmount()
 
     const detail = app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
