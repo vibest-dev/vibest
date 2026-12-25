@@ -29,7 +29,6 @@ use vibest_ui::{icons, motion};
 
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output, patch};
-use crate::turns::named;
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
@@ -156,16 +155,6 @@ impl Card {
             .filter_map(|at| question.options.get(*at))
             .map(|option| option.label.as_str());
         labels.chain(own).map(String::from).collect()
-    }
-}
-
-/// What a permission is for. A tool that is of no kind we know, such as one of an MCP server, always says its name: the
-/// icon does not tell which one it is.
-fn heading(kind: Kind, tool: &str, title: &str) -> String {
-    match (kind, title) {
-        (_, "") => named(tool),
-        (Kind::Other, title) => format!("{} · {title}", named(tool)),
-        (_, title) => title.into(),
     }
 }
 
@@ -398,7 +387,10 @@ impl Drawn<'_> {
     }
 
     fn permission(&self, asked: &SessionPermissionRequest) -> Vec<El> {
-        let title = heading(asked.kind, &asked.tool_name, self.local(&asked.title));
+        let title = match self.local(&asked.title) {
+            "" => &asked.tool_name,
+            title => title,
+        };
         // The title is whole, also a long path: it wraps.
         let sign = icon(glyph(asked.kind), INLINE_ICON).color(self.p.blocked);
         let head = row()
@@ -406,11 +398,11 @@ impl Drawn<'_> {
             .items_start()
             .gap(INLINE_GAP)
             .child(row().h(BODY.line_height).center_y().child(sign))
-            .child(self.title(&title).grow(1.0).shrink().min_w(0.0));
+            .child(self.title(title).grow(1.0).shrink().min_w(0.0));
         let detail = match &self.card.edit {
             Some(edit) => {
                 let name = self.name("edit");
-                let lines = markdown(self.app, self.pane, &name, edit, self.p.foreground, self.k);
+                let lines = markdown(self.app, self.pane, &name, edit, self.p.foreground, false, self.k);
                 let lines = col()
                     .key(name)
                     .label("The edit")
@@ -514,6 +506,7 @@ impl Drawn<'_> {
             move |app: &mut App| choose(app, &pane, choice)
         };
         let options = question.options.iter().enumerate();
+        let has_options = !question.options.is_empty();
         let choices = match question.multiple {
             true => col().w_full().gap(INLINE_GAP).children(options.map(|(at, option)| {
                 let check = Checkbox::new(taken.contains(&at)).label(&option.label).wrap();
@@ -543,7 +536,11 @@ impl Drawn<'_> {
         let [edited, sent, on, back] = std::array::from_fn(|_| self.pane.to_owned());
         let words = TextInput::new(own)
             .label("Your own answer")
-            .placeholder("Or in your own words")
+            .placeholder(if has_options {
+                "Or in your own words"
+            } else {
+                "Your answer"
+            })
             .width(None)
             .on_edit_opt(move |app: &mut App| {
                 let card = app[&CARDS].open.get_mut(&edited)?;
@@ -552,6 +549,8 @@ impl Drawn<'_> {
             .on_submit(move |app: &mut App, tx: &mut Tx| go_on(app, &sent, tx))
             .build(k)
             .key(self.name(&format!("own-{at}")));
+        // Some programs take one of the choices only.
+        let words = question.own_words.unwrap_or(true).then_some(words);
         let back = (at > 0).then(|| {
             let back = pill("Back", false).on_press(move |app: &mut App, tx: &mut Tx| turn(app, &back, -1, tx));
             back.build(k).key(self.name("back"))
@@ -567,7 +566,9 @@ impl Drawn<'_> {
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place);
         let question = self.title(&question.question);
-        header.into_iter().chain([question, choices, words, foot]).collect()
+        let choices = has_options.then_some(choices);
+        let parts = [header, Some(question), choices, words, Some(foot)];
+        parts.into_iter().flatten().collect()
     }
 }
 
@@ -598,7 +599,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .build(&k)
                 .key("chat-plan-close"),
         );
-    let words = markdown(app, pane, "plan", &asked.plan, p.foreground, &k);
+    let words = markdown(app, pane, "plan", &asked.plan, p.foreground, false, &k);
     let words = col()
         .w_full()
         .px(2.0 * CARD_INSET_X)
@@ -661,20 +662,6 @@ mod tests {
         assert_eq!(chosen(false, " "), ["No"]);
         assert_eq!(chosen(false, "Later"), ["Later"]);
         assert_eq!(chosen(true, "Later"), ["No", "Later"]);
-    }
-
-    #[test]
-    fn a_permission_says_which_tool_asks() {
-        assert_eq!(heading(Kind::Command, "Bash", "Run the tests"), "Run the tests");
-        assert_eq!(heading(Kind::Read, "Read", ""), "Read");
-        assert_eq!(
-            heading(Kind::Other, "mcp__github__create_issue", ""),
-            "github: create issue"
-        );
-        assert_eq!(
-            heading(Kind::Other, "mcp__github__search_issues", "retry"),
-            "github: search issues · retry"
-        );
     }
 
     #[test]

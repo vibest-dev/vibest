@@ -1,0 +1,81 @@
+import BottomSheet, { BottomSheetScrollView, BottomSheetView } from "@expo/ui/community/bottom-sheet"
+import { type ReactNode, useState } from "react"
+import { StyleSheet, View } from "react-native"
+
+import { ICONS } from "./icon.tsx"
+import { IOS } from "./platform.ts"
+import { space, useTheme } from "./theme.ts"
+import { IconButton, Txt } from "./ui.tsx"
+
+const HALF_THEN_FULL = ["55%", "92%"]
+
+export function Sheet({
+  open,
+  onClose,
+  title,
+  tall = false,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  title?: string
+  tall?: boolean
+  children: ReactNode
+}) {
+  const theme = useTheme()
+  const [mounted, setMounted] = useState(open)
+
+  if (open && !mounted) setMounted(true)
+
+  if (!mounted) return null
+
+  const closed = () => {
+    setMounted(false)
+    onClose()
+  }
+
+  const head =
+    title === undefined ? null : (
+      <View style={styles.head}>
+        <Txt accessibilityRole="header" kind="headline" style={styles.title}>
+          {title}
+        </Txt>
+        <IconButton label="Close" name={ICONS.close} onPress={onClose} />
+      </View>
+    )
+
+  return (
+    <BottomSheet
+      backgroundStyle={{ backgroundColor: IOS ? theme.background : theme.card }}
+      enablePanDownToClose
+      index={open ? 0 : -1}
+      onClose={closed}
+      snapPoints={tall ? HALF_THEN_FULL : undefined}
+    >
+      {tall ? (
+        <View style={styles.tall}>
+          {head}
+          <BottomSheetScrollView contentContainerStyle={styles.content}>{children}</BottomSheetScrollView>
+        </View>
+      ) : (
+        <BottomSheetView style={styles.content}>
+          {head}
+          {children}
+        </BottomSheetView>
+      )}
+    </BottomSheet>
+  )
+}
+
+const styles = StyleSheet.create({
+  tall: { flex: 1 },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: space.lg,
+    paddingRight: space.xs,
+    paddingTop: space.md,
+  },
+  title: { flex: 1 },
+  content: { paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg },
+})

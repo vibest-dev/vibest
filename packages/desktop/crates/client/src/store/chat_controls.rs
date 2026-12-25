@@ -4,7 +4,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use vibest_api::Error;
 use vibest_api::types::{
-    HarnessModel, HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatControl,
+    HarnessModelPage, SessionChat, SessionChatAsked, SessionChatAskedStatus, SessionChatControl,
     SessionSendInputDelivery, SessionTakenBack,
 };
 use vibest_state::composer::{Attached, Letter};

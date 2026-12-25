@@ -20,7 +20,8 @@ appending facts.
   `session.inbox.*`), a `project` (`projectId`: `project.*`), and a peer (`environmentId`: new `environment.*`
   and `remote.*` facts, including `remote.outbox.*`). Historical facts retain their original aggregate keys. The aggregate field is defined by
   `durable: { aggregate: "<field>", version: <n> }` on `Event.durable`.
-- `kv`: `event_log` identifies the ledger. The separate `environment_id` pins the owning environment’s UUID.
+- `kv`: `event_log` identifies the ledger. The separate `environment_id` pins the owning environment’s UUID. `web_port`,
+  `tailscale_host` and `tailscale_port` are the TCP listener's ([Devices](#devices)).
 - `migration`: the ids of the incremental schema migrations applied to this file.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `unresolved_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
@@ -32,7 +33,7 @@ appending facts.
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
 - Every change except to the operational tables `automation` ([AUTO4](../features/automation.md)), `workflow_run` and
-  `workflow_step` ([Workflows](#workflows)) is a fact appended to the `event` log.
+  `workflow_step` ([Workflows](#workflows)) and `device` ([Devices](#devices)) is a fact appended to the `event` log.
   A stored fact is never rewritten or deleted (triggers `event_no_update` and `event_no_delete`); it keeps the version
   it was written with and is read through its historical definition or a `previous` decoder. The tables are the
   working state: a migration changes them directly, and they are never rebuilt from the log, at open or by a migration.
@@ -54,7 +55,7 @@ appending facts.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
-  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_`, attention items `att_`, workflow runs `wfr_` and workflow steps `wfs_` (ascending). People and JSON see the
+  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_`, attention items `att_`, workflow runs `wfr_`, workflow steps `wfs_` (ascending) and devices `dev_` (descending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. A project is still found by its directory,
   not by OpenCode's grouping by git remote.
 
@@ -185,6 +186,17 @@ written, at its end, so `time_updated` of an ended row is its end; rows are neve
   row. `key` names the call in the script, unique within the run. `session_id` is the agent, null only when it could not
   start. `output_schema` is a JSON Schema, null when the output is text; `output` is JSON either way. The open step of a
   session is its `running` one whose task is no longer `pending` in the inbox.
+
+## Devices
+
+An operational table, written directly by `packages/core/src/device/store.ts` with no facts: who is signed in is a fact of
+now, and a log that is never rewritten must hold no sign-in.
+
+- `device`: one phone or browser that is signed in ([device.md](../features/device.md)). `token_hash` is the SHA-256 of its
+  token, `via` the only way its token is taken, `used_at` its last use, written at most once a day. The row is deleted when
+  the device is removed or was not used for 30 days.
+- In `kv`: `web_port` is the port of the TCP listener, taken again at the next start; `tailscale_host` the address
+  Tailscale serves, `<name>` or `<name>:<port>`; `tailscale_port` the local port that address leads to.
 
 ## Facts
 
