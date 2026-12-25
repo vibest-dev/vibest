@@ -857,14 +857,17 @@ export const make = Effect.gen(function* () {
     startObserved: Effect.fn("SessionStore.startObserved")(
       (id: string, typed: string | undefined, at: number, process?: number, newTurn?: boolean) =>
         tx(
-          Effect.tap(turnBegan(id, { text: typed, at, reporter: process, newTurn }), (execution) =>
-            execution === undefined
-              ? Effect.void
-              : Effect.andThen(
-                  markSeen(sql, publish, id),
-                  typed === undefined ? Effect.void : linkLate(sql, publish, id, execution, typed, at),
-                ),
-          ),
+          Effect.gen(function* () {
+            const open = yield* openExecution(sql, id)
+            const execution = yield* turnBegan(id, { text: typed, at, reporter: process, newTurn })
+
+            if (execution === undefined) return undefined
+            yield* markSeen(sql, publish, id)
+
+            if (typed !== undefined && execution !== open) yield* linkLate(sql, publish, id, execution, typed, at)
+
+            return execution
+          }),
         ).pipe(Effect.orDie),
     ),
 
