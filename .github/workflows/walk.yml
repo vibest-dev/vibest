@@ -40,15 +40,20 @@ jobs:
           restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 51844555130
+          run-id: 51854978677
           github-token: ${{ github.token }}
           name: vibest-linux-x64
           path: kit
       - run: bash walk.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: morning
+          path: walk-out/start/
+          retention-days: 3
       - id: phone
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 51844555130
+          run-id: 51854978677
           github-token: ${{ github.token }}
           name: android
           path: kit
@@ -69,11 +74,18 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: bash round2/coffee.sh
       - if: always() && steps.phone.outcome != 'skipped'
-        run: bash walk.sh finish
+        run: timeout 180 bash walk.sh finish
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: walk
-          path: walk-out/
+          path: |
+            walk-out/finish/
+            walk-out/phone/
+            walk-out/coffee.mp4
+            walk-out/final.txt
+            walk-out/help.txt
+            walk-out/sessions.json
+            walk-out/help-launch.json
           if-no-files-found: ignore
           retention-days: 7

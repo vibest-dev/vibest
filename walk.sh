@@ -10,10 +10,11 @@ if [ "${1:-}" = finish ]; then
   . "$HOME/.agents-env"
   cd "$HOME/shop"
   python3 "$root/round2/desk.py" finish
-  script -qec 'git log -2 --oneline; git status --short; git show --stat --oneline HEAD; vibest ls | jq -r ".data[] | [.title,.harness,.state,.needs,.execution.outcome] | @tsv"' "$OUT/final.txt"
+  export GIT_PAGER=cat
+  timeout 20 script -qec 'git log -2 --oneline; git status --short; git show --stat --oneline HEAD; vibest ls | jq -r ".data[] | [.title,.harness,.state,.needs,.execution.outcome] | @tsv"' "$OUT/final.txt"
   cd "$HOME/help"
-  script -qec 'vibest ls | jq -r ".data[] | [.title,.harness,.state,.needs,.execution.outcome] | @tsv"' "$OUT/help.txt"
-  hc server stop || true
+  timeout 20 script -qec 'vibest ls | jq -r ".data[] | [.title,.harness,.state,.needs,.execution.outcome] | @tsv"' "$OUT/help.txt"
+  timeout 8 hc server stop || true
   exit 0
 fi
 (

@@ -12,6 +12,9 @@ end() {
   wait "$rec" || true
   adb pull /sdcard/coffee.mp4 "$out/coffee.mp4" || true
   find "$RUNNER_TEMP/maestro-round" -name '*.png' ! -name 'connect*' -exec cp {} "$out/phone/" \;
+  for shot in "$out/phone/"*.png; do
+    ffmpeg -hide_banner -loglevel error -i "$shot" -vf scale=360:-2 "${shot%.png}.jpg"
+  done
 }
 trap end EXIT
 maestro --device "$(adb get-serialno)" test --test-output-dir "$RUNNER_TEMP/maestro-round" -e CHAT="$(cat "$RUNNER_TEMP/chat")" round2/coffee.yaml > "$RUNNER_TEMP/coffee.log" 2>&1 || { grep -E 'FAILED|Unable|not found|Exception' "$RUNNER_TEMP/coffee.log" | cut -c1-110; exit 1; }

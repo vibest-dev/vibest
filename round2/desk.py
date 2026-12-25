@@ -46,6 +46,11 @@ def act(event,period=.52):
     inspect('input','--compact',json.dumps([event]))
     sent=clock()
     shot()
+    for label in ('tab-session:', 'tab-terminal:', 'project-', 'change-Staged-', 'pull-https:', 'Enter'):
+        if event.get('key',event.get('name','')).startswith(label):
+            dest = out/'first'
+            dest.mkdir(exist_ok=True)
+            shutil.copy(seq[-1][0], dest / seq[-1][0].name)
     note(event,'input and first snap ms',round(1000*(sent-then)), round(1000*(clock()-then)),seq[-1][0].name)
     watch(period)
 def tap(key,period=.52):
@@ -121,7 +126,10 @@ except sp.CalledProcessError as e:
     note(e.stderr[:500],e.stdout[:500]); raise
 finally:
     p.terminate(); p.wait(timeout=10)
+    ended=clock()
     if seq:
-        (frames/'times.txt').write_text(''.join(f"file '{f.name}'\nduration {(seq[i+1][1] if i+1<len(seq) else clock()+.6)-ts:.3f}\n" for i,(f,ts) in enumerate(seq)))
+        for f in out.glob('*.png'):
+            sp.run(['ffmpeg','-hide_banner','-loglevel','error','-i',str(f),'-vf','scale=800:-2',str(f.with_suffix('.jpg'))],check=True)
+        (frames/'times.txt').write_text(''.join(f"file '{f.name}'\nduration {(seq[i+1][1] if i+1<len(seq) else ended+.6)-ts:.3f}\n" for i,(f,ts) in enumerate(seq)))
         shutil.copy(frames/'times.txt',out/'times.txt')
         sp.run(['ffmpeg','-hide_banner','-loglevel','error','-f','concat','-i',str(frames/'times.txt'),'-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-crf','16',str(out/'window.mp4')],check=True)
