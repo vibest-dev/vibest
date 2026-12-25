@@ -1,10 +1,14 @@
-//! The commands of the agent's program: a list over the field while the name of one is typed, and what came of one.
+//! The list over the field while the name of a command of the agent's program or, after "@", of a file is typed, and what
+//! came of a command.
 
 use rune::{Cx, El, Key, KeyEvent, ScrollSpec, Tx, col, text};
 use rune_kit::list_nav::{NavAction, NavPolicy, page_size};
 use rune_kit::{Kit, KitCx as _, PopupItem, PopupList};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::composer::mentioned;
+use vibest_state::file_meta::filter_repo_files;
+use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::card;
 use vibest_ui::style::{BODY, INLINE_GAP, MENU_ROW};
@@ -15,17 +19,44 @@ use crate::field::{DRAFTS, choose, frame};
 const LIST: &str = "chat-commands";
 /// The most of the list, and of what came of a command, that shows at once.
 const HEIGHT: f32 = 240.0;
+/// So many files are offered for what is typed.
+const FILES: usize = 20;
 
-/// The names and descriptions in the list of a pane; nothing when it is not open.
-fn listed(app: &App, pane: &str) -> Vec<(String, String)> {
+struct Row {
+    /// The name of a command, or the path of a file.
+    id: String,
+    label: String,
+    about: String,
+}
+
+impl Row {
+    fn file(path: &str) -> Self {
+        let name = file_name(path);
+        Self {
+            id: path.into(),
+            label: name.into(),
+            about: path[..path.len() - name.len()].trim_end_matches('/').into(),
+        }
+    }
+}
+
+/// The rows in the list of a pane; none when it is not open.
+fn listed(app: &App, pane: &str) -> Vec<Row> {
     let draft = app[&DRAFTS].by_pane.get(pane);
     let Some(draft) = draft.filter(|draft| draft.edit.focused && !draft.is_shut) else {
         return vec![];
     };
+    if let Some((_, typed)) = draft.mention() {
+        let files = filter_repo_files(app[&STORE].files_beside(pane), typed, FILES);
+        return files.into_iter().map(Row::file).collect();
+    }
     let commands = app[&STORE].commands(pane, &draft.edit.text).into_iter();
-    commands
-        .map(|each| (each.name.clone(), each.description.clone()))
-        .collect()
+    let rows = commands.map(|each| Row {
+        id: each.name.clone(),
+        label: format!("/{}", each.name),
+        about: each.description.clone(),
+    });
+    rows.collect()
 }
 
 pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
@@ -37,21 +68,25 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let at = draft.at.min(rows.len() - 1);
         let items = rows
             .into_iter()
-            .map(|(name, about)| PopupItem::new(&name, format!("/{name}")).description(about));
+            .map(|row| PopupItem::new(row.id, row.label).description(row.about));
+        let label = match draft.mention() {
+            Some(_) => "Files",
+            None => "Commands",
+        };
         let [marked, chosen] = [pane.clone(), pane.clone()];
         PopupList::new(LIST, frame(pane))
-            .label("Commands")
+            .label(label)
             .offset(INLINE_GAP)
             .width(width)
             .max_height(HEIGHT)
             .items(items)
             .active(Some(at))
             .on_active(move |app: &mut App, at: usize| app[&DRAFTS].of(&marked).at = at)
-            .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| fill(app, &chosen, name, tx))
+            .on_choose(move |app: &mut App, id: &str, tx: &mut Tx| fill(app, &chosen, id, tx))
             .build(&for_list(&cx.kit()), over);
         // The kit makes a button of the surface, so that a click beside a row does nothing: here it holds the rows.
         if let Some(list) = over.pop() {
-            over.push(list.role("group").label("Commands"));
+            over.push(list.role("group").label(label));
         }
     }
 }
@@ -60,7 +95,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     let rows = listed(app, pane);
     let draft = app[&DRAFTS].of(pane);
-    let Some((name, _)) = rows.get(draft.at.min(rows.len().saturating_sub(1))) else {
+    let Some(Row { id, .. }) = rows.get(draft.at.min(rows.len().saturating_sub(1))) else {
         return false;
     };
     match NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ROW)) {
@@ -71,17 +106,25 @@ pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Some(NavAction::Escape) => draft.is_shut = true,
         // A name that is there whole goes out as any message does.
-        Some(NavAction::Activate) if draft.edit.text.strip_prefix('/') == Some(&**name) => return false,
-        Some(NavAction::Activate) => fill(app, pane, name, tx),
-        _ if event.key == Key::Tab => fill(app, pane, name, tx),
+        Some(NavAction::Activate) if draft.edit.text.strip_prefix('/') == Some(&**id) => return false,
+        Some(NavAction::Activate) => fill(app, pane, id, tx),
+        _ if event.key == Key::Tab => fill(app, pane, id, tx),
         _ => return false,
     }
     true
 }
 
-/// Writes a command into the field, where words can follow it.
-fn fill(app: &mut App, pane: &str, name: &str, tx: &mut Tx) {
-    app[&DRAFTS].of(pane).write(format!("/{name} "));
+/// Writes a command or the path of a file into the field, where words can follow it.
+fn fill(app: &mut App, pane: &str, id: &str, tx: &mut Tx) {
+    let draft = app[&DRAFTS].of(pane);
+    match draft.mention().map(|(at, _)| at) {
+        Some(at) => {
+            draft.edit.set_selection(at, draft.edit.focus);
+            draft.edit.insert(&mentioned(id));
+            draft.changed();
+        }
+        None => draft.write(format!("/{id} ")),
+    }
     choose(pane, tx);
 }
 

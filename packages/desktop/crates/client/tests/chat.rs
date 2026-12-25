@@ -152,6 +152,23 @@ async fn a_message_waits_until_the_agent_took_it() {
 }
 
 #[tokio::test]
+async fn a_message_can_name_the_files_of_the_folder_that_the_agent_works_in() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture());
+    let listing = json!([{ "words": ["ls-files"], "in": "/home/me/shop", "stdout": "a.ts\0src/b.ts\0" }]);
+    let (mut store, woken) = store_running(&vibestd, Exec::played(&listing)).await;
+    let pane = format!("session:{LOCAL}:{ID}");
+    store.show_chat(&pane);
+    store.read_files_beside(&pane);
+    until(&woken, || {
+        store.poll();
+        !store.files_beside(&pane).is_empty()
+    })
+    .await;
+    assert_eq!(store.files_beside(&pane), ["a.ts", "src/b.ts"]);
+    assert!(store.files_beside("session:another").is_empty());
+}
+
+#[tokio::test]
 async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
     let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });

@@ -10,7 +10,7 @@ use vibest_client::attached::Read;
 use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::composer::{Attached, Letter};
+use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::start::is_start;
 use vibest_ui::icons;
 use vibest_ui::parts::working_mark;
@@ -43,9 +43,9 @@ pub struct Draft {
     pub reading: Vec<Job<Read>>,
     /// Files are held over the conversation.
     pub is_over: bool,
-    /// The place of the marked row in the list of commands.
+    /// The place of the marked row in the list of commands or files.
     pub at: usize,
-    /// The list of commands was closed, until the field is written anew.
+    /// That list was closed, until another command or file is named.
     pub is_shut: bool,
 }
 
@@ -90,9 +90,14 @@ impl Draft {
         self.changed();
     }
 
-    fn changed(&mut self) {
+    pub fn changed(&mut self) {
         self.at = 0;
-        self.is_shut &= self.edit.text.starts_with('/');
+        self.is_shut &= self.edit.text.starts_with('/') || self.mention().is_some();
+    }
+
+    /// The place of the "@" of the file that is being named, and what of its name is there.
+    pub fn mention(&self) -> Option<(usize, &str)> {
+        mention(&self.edit.text, self.edit.focus)
     }
 
     fn is_empty(&self) -> bool {
@@ -207,7 +212,7 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .plain()
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
-        .on_change(move |app: &mut App, _: &mut Tx| app[&DRAFTS].of(&changes).changed())
+        .on_change(move |app: &mut App, _: &mut Tx| changed(app, &changes))
         .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
             attach::paste(app, &pastes, content)
         })
@@ -282,6 +287,16 @@ fn field(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
         .children(files.map(|files| files.pt(FILES_INSET).px(FILES_INSET)))
         .child(line);
     k.elevate(field, &k.elevation.raised)
+}
+
+/// Hears that the person wrote. The files of the agent's folder are read as soon as one is to be named.
+fn changed(app: &mut App, pane: &str) {
+    let draft = app[&DRAFTS].of(pane);
+    draft.changed();
+    let is_first = draft.mention().map(|(_, typed)| typed.is_empty());
+    if is_first.is_some_and(|is_first| is_first || app[&STORE].files_beside(pane).is_empty()) {
+        app[&STORE].read_files_beside(pane);
+    }
 }
 
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
