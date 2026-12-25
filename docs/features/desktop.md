@@ -76,10 +76,11 @@ The open project's pages, each in a tab. The plus button opens one that is close
 its menu; a drag moves it. Each project keeps its own tabs. In full screen the tabs stand over the whole page, with one
 that leads back to the conversation.
 
-Overview says who waits for you, what is ready, and what is changed on the branch. Agents lists the helpers under the
-open conversation, those that wait for you first, then the pinned ones. Issues shows the board or the list, finds an
-issue by its words, makes a new one from a title, and changes its status and title; the chips on a card lead to its
-sessions, files, pull requests and links. Notes shows the project's `notes.md`.
+Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
+item in Attention. Agents lists the helpers under the open conversation, those that wait for you first, then the pinned
+ones. Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its
+status and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's
+`notes.md`.
 
 ## Files, Library and Changes
 
