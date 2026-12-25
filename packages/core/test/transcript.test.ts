@@ -206,7 +206,7 @@ describe("Transcript", () => {
       state.harness = "other"
       const unsupported = yield* page()
       assert.deepStrictEqual(unsupported.messages[0]!.parts, [
-        T.notice("unsupported", "vibest cannot read other transcripts yet"),
+        T.notice("unsupported", "Vibest cannot read other transcripts yet"),
       ])
     }).pipe(Effect.provide(transcript)),
   )

@@ -109,7 +109,7 @@ export const agyTranscript: T.Decode = (lines) => {
     const at = step?.created_at
 
     if (step === undefined) {
-      transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line vibest cannot read"))
+      transcript.add(line.ref, undefined, T.notice("unsupported", "an agy transcript line Vibest cannot read"))
       continue
     }
 

@@ -75,7 +75,7 @@ describe("transcript decoders", () => {
       ["user", ["text:Run it again"]],
       ["assistant", ["text:Done again.", "notice:compacted:The conversation was compacted"]],
       ["user", ["text:After compaction"]],
-      ["assistant", ["notice:unsupported:a Claude transcript line vibest cannot read"]],
+      ["assistant", ["notice:unsupported:a Claude transcript line Vibest cannot read"]],
     ])
 
     const thinking = lines.find((line) => line.text.includes("The sum looks wrong."))!

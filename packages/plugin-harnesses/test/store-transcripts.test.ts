@@ -421,7 +421,7 @@ describe("conversations read from a harness's database", () => {
 
         yield* manifest(9, 13)
         assert.deepStrictEqual(conversation(yield* read(0)), [
-          ["assistant", ["notice:unsupported:vibest cannot read this grok conversation"]],
+          ["assistant", ["notice:unsupported:Vibest cannot read this grok conversation"]],
         ])
       }).pipe(Effect.provide(memorySqlOnly)),
   )
