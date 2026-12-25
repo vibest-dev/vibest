@@ -13,7 +13,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
 use vibest_state::focus::{FocusItem, FocusKind};
 use vibest_state::groups::ProjectMember;
-use vibest_state::model::is_disconnected;
+use vibest_state::model::{HERE, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
@@ -99,7 +99,7 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
     let root = member.project.project.directory.as_str();
     let (glyph, machine) = match &member.place.label {
         Some(machine) => (&icons::SERVER, machine.as_str()),
-        None => (&icons::MONITOR, "This machine"),
+        None => (&icons::MONITOR, HERE),
     };
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = *directory == data.directory && directory != root;

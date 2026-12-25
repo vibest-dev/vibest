@@ -126,7 +126,7 @@ fn worktree_option(worktree: &Worktree, owners: &[OwnerSession], label: Option<&
     let path = &worktree.path;
     let branch = match &worktree.branch {
         Some(branch) => branch.clone(),
-        None => format!("detached {}", worktree.head.get(..7).unwrap_or(&worktree.head)),
+        None => format!("commit {}", worktree.head.get(..7).unwrap_or(&worktree.head)),
     };
     let owner = owners
         .iter()

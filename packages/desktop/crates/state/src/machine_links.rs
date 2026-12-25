@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoStatus};
 
-use crate::model::{hc_machine, login_command};
+use crate::model::{HERE_WITHIN, hc_machine, login_command};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Upgrade {
@@ -113,7 +113,7 @@ fn upgrade_of(why: &str, environment: &EnvironmentInfo) -> Option<Upgrade> {
     let (argv, target) = if why.contains("vibest environment upgrade") {
         (vec!["vibest", "environment", "upgrade", id], environment.name.as_str())
     } else if why.contains("vibest upgrade") {
-        (vec!["vibest", "upgrade"], "this computer")
+        (vec!["vibest", "upgrade"], HERE_WITHIN)
     } else {
         return None;
     };
@@ -150,14 +150,14 @@ pub fn machine_link_rows(environments: &[EnvironmentInfo]) -> Vec<MachineLinkRow
 }
 
 /// What the person can do about a machine when no command helps.
-pub fn advice(environment: &EnvironmentInfo) -> Option<&'static str> {
+pub fn advice(environment: &EnvironmentInfo) -> Option<String> {
     let why = environment.why.as_deref().unwrap_or_default();
     match environment.status {
-        EnvironmentInfoStatus::NeedsUpgrade => Some("Install one release on both machines."),
+        EnvironmentInfoStatus::NeedsUpgrade => Some("Install one release on both machines.".into()),
         // Only vibestd's explanation tells it from a machine that does not answer.
-        EnvironmentInfoStatus::Unreachable if why.contains("vibest environment invite") => {
-            Some("It no longer accepts this computer: remove it, then add it again with a new code.")
-        }
+        EnvironmentInfoStatus::Unreachable if why.contains("vibest environment invite") => Some(format!(
+            "It no longer accepts {HERE_WITHIN}: remove it, then add it again with a new code."
+        )),
         _ => None,
     }
 }
@@ -228,7 +228,7 @@ mod tests {
         );
         assert_eq!(
             help("build_ runs vibest 9.0.0; update this environment (vibest upgrade)"),
-            Some(("Upgrade this computer".into(), "vibest upgrade".into()))
+            Some((format!("Upgrade {HERE_WITHIN}"), "vibest upgrade".into()))
         );
         assert_eq!(help("install one release on both environments"), None);
     }
@@ -259,10 +259,10 @@ mod tests {
                 "unreachable",
                 "add it again with a new code from vibest environment invite on studio"
             ),
-            text(
-                "studio cannot be reached. It no longer accepts this computer: remove it, then add it again with a new \
+            Some(format!(
+                "studio cannot be reached. It no longer accepts {HERE_WITHIN}: remove it, then add it again with a new \
                  code."
-            )
+            ))
         );
         assert_eq!(
             said(

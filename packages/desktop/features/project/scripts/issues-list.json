@@ -19,6 +19,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"issues-list\")",
+    "any(.elements[]; .text == \"I-1\")",
     "all(.elements[]; .key != \"issues-board\")",
     "any(.elements[]; .key == \"issue-iss_000000000001FixtureFixture\")"
   ]

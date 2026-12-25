@@ -15,7 +15,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::automations::ago;
 use vibest_state::comments::{CHANGED, Comment, Line, Lines, Side};
-use vibest_state::model::{Session, environment_place};
+use vibest_state::model::{HERE, Session, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
@@ -339,7 +339,7 @@ fn name_of(store: &Store, session: &Session) -> (String, Option<String>) {
     let same = sessions.filter(|other| name(other) == name(session)).count();
     let machine = (same > 1).then(|| {
         let place = environment_place(&store.snapshot().state, session.environment_id());
-        place.label.unwrap_or_else(|| "This machine".into())
+        place.label.unwrap_or_else(|| HERE.into())
     });
     (name(session), machine)
 }

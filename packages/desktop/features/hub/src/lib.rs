@@ -22,6 +22,8 @@ use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE}
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
+pub use attention::show_ask;
+
 const PAGE_X: f32 = 16.0;
 const LIST_WIDTH: f32 = 320.0;
 const SECTION_GAP: f32 = 8.0;

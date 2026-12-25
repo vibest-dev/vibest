@@ -8,7 +8,9 @@ use vibest_api::types::{
 };
 
 use crate::harness::{harness_changed, without_harness_list};
-use crate::model::{AgentStatus, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, is_connected};
+use crate::model::{
+    AgentStatus, HERE_WITHIN, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, is_connected,
+};
 
 pub const RECONNECTING: &str = "Reconnecting to vibest…";
 pub const RECENT_ISSUES: usize = 100;
@@ -171,7 +173,7 @@ fn answering(state: &Watched) -> impl Iterator<Item = (&str, &str)> {
     let others = state.environments.iter().filter(|machine| is_connected(machine));
     let others = others.map(|machine| (machine.environment_id.as_str(), machine.name.as_str()));
     let others = others.filter(move |(id, _)| Some(*id) != local);
-    local.map(|id| (id, "this computer")).into_iter().chain(others)
+    local.map(|id| (id, HERE_WITHIN)).into_iter().chain(others)
 }
 
 /// A line for each machine that could not say this list, with why.

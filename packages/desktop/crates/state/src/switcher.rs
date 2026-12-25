@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use serde::Serialize;
 
 use crate::groups::ProjectGroup;
-use crate::model::{AgentStatus, SessionReply, session_key, shown_status};
+use crate::model::{AgentStatus, HERE, SessionReply, session_key, shown_status};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SwitcherCard {
@@ -22,7 +22,6 @@ pub struct SwitcherCard {
 }
 
 const REPLY_LINES: usize = 3;
-const HERE: &str = "This computer";
 
 /// The card selected first: the project used last before this one, or the last card when going back.
 pub fn first_pick(keys: &[String], current: Option<&str>, back: bool) -> usize {

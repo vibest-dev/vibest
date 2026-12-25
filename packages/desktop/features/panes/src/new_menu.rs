@@ -9,7 +9,7 @@ use rune_kit::{Kit, MenuEntry, MenuItem};
 use vibest_client::store::{Beside, STORE};
 use vibest_kernel::App;
 use vibest_state::harness::harness_view;
-use vibest_state::model::EnvironmentPlace;
+use vibest_state::model::{EnvironmentPlace, HERE};
 use vibest_state::split_layout::{Side, environment_of};
 use vibest_state::start::harness_rows;
 use vibest_ui::apps::{harness_label, row_of, tile};
@@ -25,7 +25,7 @@ pub const DOWN_WITH: &str = "pane.split-down-with";
 
 /// A machine's name in a menu.
 pub fn machine_label(place: &EnvironmentPlace) -> String {
-    place.label.clone().unwrap_or_else(|| "This machine".into())
+    place.label.clone().unwrap_or_else(|| HERE.into())
 }
 
 /// The harnesses of a machine. A click or its number picks one, and `picked` has a tick. One that cannot start says why,

@@ -7,9 +7,11 @@ use std::sync::LazyLock;
 
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
-use vibest_state::groups::ProjectMember;
+use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
+use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
 use vibest_state::panel_tabs::{FilePull, PanelFile, PanelTab};
+use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
 use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::worktrees::{Place, ProjectPlace, place_in};
@@ -22,6 +24,16 @@ pub const SIDEBAR_MIN: f32 = 208.;
 pub const SIDEBAR_MAX: f32 = 400.;
 /// The conversation's part of the room it has with the panel, until the person drags it.
 pub const MAIN_SHARE: f32 = 0.5;
+
+/// A folder of a project on one of its machines. None on a machine whose files cannot be read.
+fn folder_in(group: &ProjectGroup, page: &StartPlace, folder: &str) -> Option<Place> {
+    let place = place_in(group, None, None, Some(page))?.place;
+    Some(Place {
+        key: json!([place.project, folder]).to_string(),
+        wanted: folder.into(),
+        ..place
+    })
+}
 
 impl Store {
     /// The folders the project on screen works in: those of its conversation, else of its start page.
@@ -36,8 +48,12 @@ impl Store {
         self.terminal_place().or_else(|| Some(self.project_place()?.place))
     }
 
-    /// What the Changes page is about: that folder, or the branch that was picked for its project.
+    /// What the Changes page is about: that folder or the one of a session, or the branch that was picked for its project.
     pub fn changes_target(&self) -> Option<Target> {
+        let group = self.group()?;
+        if let Some((page, folder)) = self.changes_of.get(&group.key) {
+            return Some(target_of(folder_in(group, page, folder)?, &self.picks));
+        }
         let target = target_of(self.work_place()?, &self.picks);
         let terminal = self.terminal_place().is_some();
         Some(Target { terminal, ..target })
@@ -49,13 +65,7 @@ impl Store {
         let pane = layout.recent().next()?;
         let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
         let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
-        let page = launch::place_of(group.members.iter().find(there)?);
-        let place = place_in(group, None, None, Some(&page))?.place;
-        Some(Place {
-            key: json!([place.project, folder]).to_string(),
-            wanted: folder.into(),
-            ..place
-        })
+        folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
     }
 
     /// The panel of the project on screen.
@@ -143,10 +153,40 @@ impl Store {
 
     /// Shows the changes of the folder the panel works in, also when a branch was picked before.
     pub fn show_changes(&mut self) {
+        if let Some(group) = self.group().map(|group| group.key.clone()) {
+            self.changes_of.remove(&group);
+        }
         if let Some(place) = self.work_place() {
             self.picks.remove(&place.project);
         }
         self.show_tab(PanelTab::Changes);
+    }
+
+    /// Whether the files of a session can be read: not on a machine that herdr-core does not know.
+    pub fn has_changes_of(&self, session: &Session) -> bool {
+        self.works_in(session).is_some()
+    }
+
+    /// Shows the changes of the folder a session works in, until others are shown.
+    pub fn show_changes_of(&mut self, session: &Session) {
+        let Some((project, page, place)) = self.works_in(session) else {
+            return;
+        };
+        self.picks.remove(&place.project);
+        self.changes_of.insert(project.clone(), (page, place.wanted));
+        if self.group().is_none_or(|group| group.key != project) {
+            self.open(Page::Project(project));
+        }
+        self.show_tab(PanelTab::Changes);
+    }
+
+    /// The project of a session, its part of it, and the folder it works in.
+    fn works_in(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
+        let mut groups = self.groups.iter();
+        let group = groups.find(|group| group.sessions.iter().any(|each| each.key() == session.key()))?;
+        let page = launch::place_of(active_project_member(group, Some(session))?);
+        let place = folder_in(group, &page, &session.session.directory)?;
+        Some((group.key.clone(), page, place))
     }
 
     pub fn pick_branch(&mut self, project: String, key: String) {

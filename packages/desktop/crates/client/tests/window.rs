@@ -603,6 +603,27 @@ async fn the_comments_are_for_the_agent_whose_changes_are_open() {
 }
 
 #[tokio::test]
+async fn the_changes_of_a_helper_are_those_of_its_folder_until_others_are_shown() {
+    let mut focus = fixture("focus");
+    let sessions = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let helper = sessions.iter_mut().find(|session| session["title"] == "Helper D");
+    helper.unwrap()["directory"] = json!("/trees/film");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let (mut store, _) = store_running(&vibestd, repository().1).await;
+    store.open(Page::Project("h/cards".into()));
+    let folder = |store: &Store| store.changes_target().unwrap().place.wanted;
+    let own = folder(&store);
+    let mut sessions = store.group().unwrap().sessions.iter();
+    let helper = sessions.find(|session| session.session.title.as_str() == "Helper D");
+    let helper = helper.unwrap().clone();
+    store.show_changes_of(&helper);
+    assert!(store.shows(PanelTab::Changes));
+    assert_eq!(folder(&store), "/trees/film");
+    store.show_changes();
+    assert_eq!(folder(&store), own);
+}
+
+#[tokio::test]
 async fn comments_and_seen_files_outlive_a_restart() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (repo, exec) = repository();

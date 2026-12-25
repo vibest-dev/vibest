@@ -25,5 +25,7 @@
       "wait_s": 2
     }
   ],
-  "expect": ["any(.elements[]; .key == \"prs-note\" and .text == \"Run gh auth login on this machine\")"]
+  "expect": [
+    "any(.elements[]; .key == \"prs-note\" and (.text | test(\"^Run gh auth login on this (Mac|computer)$\")))"
+  ]
 }

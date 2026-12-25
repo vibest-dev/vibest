@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::groups::ProjectGroup;
-use crate::model::{AgentStatus, project_status, shown_status, status_label_of};
+use crate::model::{AgentStatus, HERE, HERE_WITHIN, project_status, shown_status, status_label_of};
 use crate::start::short_path;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -43,6 +43,7 @@ pub fn tail_folder(folder: &str) -> String {
     }
 }
 
+/// How many agents work, and how many need the person. An idle one runs nothing.
 fn agents_text(group: &ProjectGroup) -> String {
     let count = |statuses: &[AgentStatus]| {
         group
@@ -53,14 +54,11 @@ fn agents_text(group: &ProjectGroup) -> String {
     };
     let working = count(&[AgentStatus::Working]);
     let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
-    let mut text = match group.sessions.len() {
-        0 => return "No agent running".into(),
+    let mut text = match working {
+        0 => "No agent running".into(),
         1 => "1 agent running".into(),
         running => format!("{running} agents running"),
     };
-    if working > 0 {
-        text += &format!(" · {working} working");
-    }
     if waiting > 0 {
         text += &format!(" · {waiting} {}", if waiting == 1 { "needs you" } else { "need you" });
     }
@@ -77,7 +75,7 @@ pub fn project_card(group: &ProjectGroup, home: &str) -> ProjectCard {
                 let place = &member.place;
                 match &place.label {
                     None => CardPlace {
-                        machine: "This computer".into(),
+                        machine: HERE.into(),
                         folder: tail_folder(&short_path(directory, home)),
                         icon_machine: None,
                     },
@@ -97,7 +95,7 @@ pub fn project_card(group: &ProjectGroup, home: &str) -> ProjectCard {
 
 /// The machine that could not archive its part; None for this one.
 pub fn archive_failure(machine: Option<&str>) -> String {
-    format!("Couldn't archive the project on {}", machine.unwrap_or("this machine"))
+    format!("Couldn't archive the project on {}", machine.unwrap_or(HERE_WITHIN))
 }
 
 /// Whether a refusal to archive is asked about again: sessions still run, and the person has not agreed yet.

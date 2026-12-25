@@ -1,8 +1,8 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/issues.rs at a93791f83; changed: Rune's elements,
 //! and the cards in a file of their own.
 //!
-//! The card of an issue: its status, its title, and what it links to; a click opens the first of that. The status and
-//! the title are changed here.
+//! The card of an issue: its status, its number, its title, and what it links to; a click opens the first of that. The
+//! status and the title are changed here.
 
 use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, rich, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, Menu, TextInput};
@@ -117,11 +117,13 @@ pub fn card(issues: &Issues, row_of: &IssueRow, is_board: bool, k: &Kit, p: &Pal
         *issue.title,
         relative_time(Some(millis(&issue.updated_at) as i64), now())
     );
+    let number = text(format!("I-{}", issue.number)).font(META).color(p.muted);
     let first = row()
         .w_full()
         .center_y()
         .gap(INLINE_GAP_TIGHT)
         .child(status_button(issues, row_of, k, p))
+        .child(number)
         .child(title.grow(1.0).shrink().min_w(0.0))
         .children(beside);
     let secondary = issue_id.clone();
