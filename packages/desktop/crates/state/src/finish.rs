@@ -16,6 +16,10 @@ use crate::start::pull_task;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Errand {
     pub label: &'static str,
+    /// The worktree or the pull request it is for, which stays the same while the agent works.
+    pub about: String,
+    /// The branch it is on; None without one, and for one that is in a fork.
+    pub branch: Option<String>,
     /// What the agent that works there is told.
     pub words: String,
     /// What a new one is told, which has to find the place first, and the name of its tab.
@@ -39,11 +43,11 @@ impl BranchPull {
     }
 }
 
-/// Asks for the newest pull request of a branch.
+/// Asks for the newest pull requests of a branch. Those of a fork can have the same name.
 pub fn branch_query(repository: &str, branch: &str) -> String {
     let fields = format!(
-        "pullRequests(headRefName: {}, first: 1, orderBy: {{field: CREATED_AT, direction: DESC}}) \
-         {{ nodes {{ number url state isDraft headRefOid }} }}",
+        "pullRequests(headRefName: {}, first: 10, orderBy: {{field: CREATED_AT, direction: DESC}}) \
+         {{ nodes {{ number url state isDraft headRefOid isCrossRepository }} }}",
         Value::from(branch)
     );
     format!("query {{ {} }}", repository_query(repository, 0, &fields))
@@ -57,6 +61,7 @@ struct BranchReply {
     state: GitHubState,
     is_draft: bool,
     head_ref_oid: String,
+    is_cross_repository: bool,
 }
 
 #[derive(Deserialize)]
@@ -71,7 +76,8 @@ pub fn branch_pull(json: &str) -> Result<Option<BranchPull>, String> {
     let pulls = data
         .remove("r0")
         .into_iter()
-        .flat_map(|found| found.pull_requests.nodes);
+        .flat_map(|found| found.pull_requests.nodes)
+        .filter(|pull| !pull.is_cross_repository);
     let pull = |pull: BranchReply| BranchPull {
         number: pull.number,
         url: pull.url,
@@ -89,7 +95,11 @@ pub fn base_name(base: &str) -> &str {
 /// What git and GitHub say of a worktree whose repository has a remote.
 #[derive(Clone, Copy, Debug)]
 pub struct Changed<'a> {
+    /// The environment it is in.
+    pub machine: &'a str,
     pub folder: &'a str,
+    /// The project has other repositories beside this one.
+    pub has_others: bool,
     /// None for a commit without a branch.
     pub branch: Option<&'a str>,
     /// Its last commit.
@@ -137,18 +147,25 @@ pub fn changes_next(changed: &Changed) -> Option<ChangesNext> {
         .branch
         .is_some_and(|branch| changed.base.map(base_name) != Some(branch));
     let words = match label {
-        COMMIT_PUSH_OPEN if !has_own => "Commit on a new branch, push it and open a pull request.".into(),
-        PUSH_OPEN if !has_own => "Put the commits on a new branch, push it and open a pull request.".into(),
-        label => format!("{label}."),
+        COMMIT_PUSH_OPEN if !has_own => "Commit on a new branch, push it and open a pull request",
+        PUSH_OPEN if !has_own => "Put the commits on a new branch, push it and open a pull request",
+        label => label,
     };
     let folder = changed.folder;
+    let last = folder.trim_end_matches('/').rsplit('/').next().unwrap_or(folder);
+    // One agent can work in all of them.
+    let words = match changed.has_others {
+        true => format!("{words} in {last}."),
+        false => format!("{words}."),
+    };
     let place = match changed.branch {
         Some(branch) => format!("{folder}, on the branch {branch}"),
         None => folder.into(),
     };
-    let last = folder.trim_end_matches('/').rsplit('/').next().unwrap_or(folder);
     Some(ChangesNext::Ask(Errand {
         label,
+        about: format!("{} {folder}", changed.machine),
+        branch: changed.branch.map(String::from),
         task: format!("{words}\nThe changes are in {place}.\n"),
         words,
         name: changed.branch.unwrap_or(last).into(),
@@ -183,7 +200,7 @@ pub const LOOKS: &str = "GitHub looks whether it can be merged…";
 pub fn next_query(repository: &str, number: u64) -> String {
     let fields = format!(
         "viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed \
-         pullRequest(number: {number}) {{ id headRefOid mergeable mergeStateStatus reviewDecision }}"
+         pullRequest(number: {number}) {{ id headRefOid isCrossRepository mergeable mergeStateStatus reviewDecision }}"
     );
     format!("query {{ {} }}", repository_query(repository, 0, &fields))
 }
@@ -193,6 +210,7 @@ pub fn next_query(repository: &str, number: u64) -> String {
 struct NextPull {
     id: String,
     head_ref_oid: String,
+    is_cross_repository: bool,
     mergeable: String,
     merge_state_status: String,
     review_decision: Option<String>,
@@ -238,6 +256,8 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
     let errand = |label, words: String| {
         PullNext::Ask(Errand {
             label,
+            about: pull.url.clone(),
+            branch: (!now.is_cross_repository).then(|| pull.head.clone()),
             task: format!("{}{words}\n", pull_task(pull.number, &pull.title, &pull.head)),
             words,
             name: format!("#{} {}", pull.number, pull.title),
@@ -245,6 +265,12 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
     };
     let in_state = |state| pull.checks.iter().filter(move |check| check.state == state);
     let failing: Vec<&str> = in_state(CheckState::Fail).map(|check| check.name.as_str()).collect();
+    // The page came with another reply. One before or after a push says nothing about the merge of what is shown.
+    let is_shown = pull.commits.len() < pull.commit_count
+        || pull
+            .commits
+            .last()
+            .is_none_or(|last| now.head_ref_oid.starts_with(&last.oid));
     // GitHub runs no checks on a pull request with conflicts, so they come first.
     Ok(Some(if now.mergeable == "CONFLICTING" {
         let words = format!("Resolve the conflicts with {} of {}", pull.base, pull.url);
@@ -256,6 +282,7 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
         PullNext::Wait(Progress::ChecksRunning.label())
     } else {
         match (now.merge_state_status.as_str(), now.review_decision.as_deref()) {
+            _ if !is_shown => PullNext::Wait(LOOKS),
             ("CLEAN" | "HAS_HOOKS" | "UNSTABLE", _) => match repository.way() {
                 Some(way) => PullNext::Do(merge(now, pull, way)),
                 None => PullNext::Wait("Can be merged"),
@@ -282,7 +309,7 @@ fn ready(id: &str) -> Act {
 
 fn merge(now: &NextPull, pull: &PullDetail, (way, commits): (&str, &str)) -> Act {
     let (id, tip) = (Value::from(now.id.as_str()), Value::from(now.head_ref_oid.as_str()));
-    // Only what is on screen: not a commit that came since.
+    // Only what the person was asked about: not a commit that came since.
     let input = format!("{{pullRequestId: {id}, mergeMethod: {way}, expectedHeadOid: {tip}}}");
     let words = format!("{} goes into {} {commits}.", pull.title, pull.base);
     Act {

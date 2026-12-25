@@ -19,9 +19,9 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"me\", name: \"shop\") { viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed pullRequest(number: 14) { id headRefOid mergeable mergeStateStatus reviewDecision } } }"
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { viewerPermission squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed pullRequest(number: 14) { id headRefOid isCrossRepository mergeable mergeStateStatus reviewDecision } } }"
       ],
-      "stdout": "{\"data\":{\"r0\":{\"viewerPermission\":\"WRITE\",\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true,\"rebaseMergeAllowed\":true,\"pullRequest\":{\"id\":\"PR_14\",\"headRefOid\":\"1111111111\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"reviewDecision\":null}}}}"
+      "stdout": "{\"data\":{\"r0\":{\"viewerPermission\":\"WRITE\",\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true,\"rebaseMergeAllowed\":true,\"pullRequest\":{\"id\":\"PR_14\",\"headRefOid\":\"1111111111\",\"isCrossRepository\":false,\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"reviewDecision\":null}}}}"
     },
     {
       "words": ["gh", "graphql"],

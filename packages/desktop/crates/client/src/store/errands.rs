@@ -10,7 +10,7 @@ use super::{Store, pane_of};
 
 /// An errand that an agent has.
 pub(super) struct Under {
-    errand: Errand,
+    about: String,
     pane: String,
     /// It worked since it was asked, or did already.
     has_begun: bool,
@@ -39,9 +39,9 @@ impl Store {
             return;
         };
         self.open_session(session.environment_id(), session.id());
-        self.forget_errand(pane);
+        self.errands.retain(|under| under.about != errand.about);
         self.errands.push(Under {
-            errand: errand.clone(),
+            about: errand.about.clone(),
             pane: pane.into(),
             has_begun: self.is_busy(pane),
         });
@@ -69,9 +69,10 @@ impl Store {
         self.after(answer, take).detach();
     }
 
-    /// Whether an agent was asked for this and did not come to rest since.
+    /// Whether an agent was asked for something about the same and did not come to rest since. What is next changes while
+    /// it works.
     pub fn is_under_way(&self, errand: &Errand) -> bool {
-        self.errands.iter().any(|under| under.errand == *errand)
+        self.errands.iter().any(|under| under.about == errand.about)
     }
 
     /// How many errands are over: what they changed is there now.

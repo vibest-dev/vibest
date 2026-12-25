@@ -4,9 +4,9 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(headRefName: \"fix/retry\", first: 1, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft headRefOid } } } }"
+        "query=query { r0: repository(owner: \"me\", name: \"shop\") { pullRequests(headRefName: \"fix/retry\", first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft headRefOid isCrossRepository } } } }"
       ],
-      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"nodes\":[{\"number\":14,\"url\":\"https://github.com/me/shop/pull/14\",\"state\":\"OPEN\",\"isDraft\":false,\"headRefOid\":\"1111111111\"}]}}}}"
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"nodes\":[{\"number\":14,\"url\":\"https://github.com/me/shop/pull/14\",\"state\":\"OPEN\",\"isDraft\":false,\"headRefOid\":\"1111111111\",\"isCrossRepository\":false}]}}}}"
     },
     {
       "words": ["worktree", "list"],

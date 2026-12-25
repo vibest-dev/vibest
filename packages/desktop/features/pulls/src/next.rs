@@ -2,7 +2,7 @@
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
-use vibest_client::pulls_page::{PullPage, PullsPage};
+use vibest_client::pulls_page::PullPage;
 use vibest_client::store::{STORE, pane_of};
 use vibest_kernel::App;
 use vibest_state::finish::PullNext;
@@ -20,11 +20,11 @@ fn go_on(app: &mut App) {
         return;
     };
     match next {
-        PullNext::Do(act) => match act.question {
-            Some((question, words)) => confirm(app, question, words, act.label, |app: &mut App, _: &mut Tx| {
-                with_page(app, PullsPage::act);
+        PullNext::Do(act) => match act.question.clone() {
+            Some((question, words)) => confirm(app, question, words, act.label, move |app: &mut App, _: &mut Tx| {
+                with_page(app, |page, store| page.act(store, act));
             }),
-            None => with_page(app, PullsPage::act),
+            None => with_page(app, |page, store| page.act(store, act)),
         },
         PullNext::Ask(errand) => {
             let agent = page.worker(store).map(pane_of);
