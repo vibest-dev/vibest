@@ -132,6 +132,31 @@ describe("the lines of a turn", () => {
     ).toEqual([null])
   })
 
+  it("starts a part of its own with a message of the person in the middle of a turn", () => {
+    const messages = [
+      message("a", "user", [text("Write a long answer")], { executionId: 1, time: 0 }),
+      message("b", "assistant", [text("Sixty lines.")], { executionId: 1, time: 10 }),
+      message("c", "user", [text("Then change a file")], { executionId: 1, time: 58_000 }),
+      message("d", "assistant", [tool("s1", "edit", "notes.md"), text("I wrote it.")], {
+        executionId: 1,
+        time: 58_010,
+      }),
+    ]
+
+    const rowsOf = (many: number, endedAt: number) =>
+      turnsOf(messages.slice(0, many), [fact(endedAt)], false).flatMap((each) => turnRows(each, NONE))
+
+    const all = rowsOf(4, 60_000)
+
+    expect(keys(all)).toEqual(["a", "b/0", "turn-1/end", "c", "turn-1/c/worked", "d/1", "turn-1/c/end"])
+    expect(all[4]!.line).toEqual({ type: "worked", title: "Worked for 2s · 1 step" })
+
+    const before = rowsOf(3, 57_000)
+
+    expect(keys(before)).toEqual(["a", "b/0", "turn-1/end", "c"])
+    expect(before[2]!.line).toMatchObject({ took: "57s" })
+  })
+
   it("says no time for less than a second", () => {
     expect(turnRows(turn([tool("s1", "command", "ls")], fact(900)), NONE)[1]!.line).toEqual({
       type: "worked",

@@ -62,7 +62,7 @@ export type Item =
   | { readonly type: "thought"; readonly id: string; readonly ref: string | null }
   | { readonly type: "note"; readonly id: string; readonly text: string }
 
-export type Outcome = "done" | "failed" | "stopped"
+export type Outcome = "done" | "continued" | "failed" | "stopped"
 
 export interface TurnResult {
   readonly files: number
@@ -300,6 +300,34 @@ const stoppedStep = (items: Item[]) => {
     items[at] = { ...step, state: "stopped" }
 }
 
+const byAgent = (item: Item) => item.type !== "message" && !(item.type === "files" && item.sent)
+
+const partsOf = (turn: Turn): readonly Turn[] => {
+  const parts = [{ id: turn.id, startedAt: turn.startedAt, items: new Array<Item>() }]
+
+  for (const item of turn.items) {
+    const { startedAt, items } = parts.at(-1)!
+
+    if (item.type === "message" && item.from.type === "person" && items.some(byAgent))
+      parts.push({ id: `${turn.id}/${item.id}`, startedAt: item.sentAt ?? startedAt, items: [item] })
+    else items.push(item)
+  }
+
+  const last = turn.endedAt === null ? parts.length - 1 : parts.findLastIndex(({ items }) => items.some(byAgent))
+
+  return parts.map((part, at) =>
+    at === last || parts.length === 1
+      ? { ...turn, ...part }
+      : {
+          ...part,
+          endedAt: parts[at + 1]?.startedAt ?? turn.endedAt,
+          outcome: "continued",
+          failure: null,
+          result: NOTHING_CHANGED,
+        },
+  )
+}
+
 export const turnsOf = (
   messages: readonly Schema.Message[],
   facts: readonly Schema.Turn[],
@@ -327,16 +355,16 @@ export const turnsOf = (
 
   const last = turns.at(-1)
 
-  if (last === undefined || !works || (current !== undefined && byExecution.has(current))) return turns
+  if (last === undefined || !works || (current !== undefined && byExecution.has(current))) return turns.flatMap(partsOf)
 
   return [
-    ...turns.slice(0, -1),
-    {
+    ...turns.slice(0, -1).flatMap(partsOf),
+    ...partsOf({
       ...last,
       endedAt: null,
       items: last.items.map((item) =>
         item.type === "step" && item.state === "stopped" ? { ...item, state: "running" } : item,
       ),
-    },
+    }),
   ]
 }
