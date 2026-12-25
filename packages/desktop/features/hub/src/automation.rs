@@ -179,6 +179,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
         .child(note(count.to_string(), &p));
     let items = items.into_iter().take(rows);
     col()
+        .key(format!("automations-{}", title.to_lowercase()))
         .w_full()
         .gap(ROW_GAP)
         .child(head)
