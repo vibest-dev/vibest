@@ -130,15 +130,6 @@ export const placedTerminal = (row: Pick<SessionRow, "process">): Terminal | und
 
 export const pidOf = (row: Pick<SessionRow, "process">) => row.process?.pid ?? undefined
 
-export const reportedOf = (row: SessionRow | undefined) =>
-  row?.process == null
-    ? undefined
-    : {
-        pid: row.process.pid ?? undefined,
-        ready: row.process.readyAt ?? undefined,
-        integration: row.process.integration ?? undefined,
-      }
-
 export const executionStateOf = (row: Pick<SessionRow, "openExecution" | "lastExecution">) =>
   row.openExecution !== null ? "open" : (row.lastExecution?.outcome ?? "none")
 

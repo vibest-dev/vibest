@@ -70,7 +70,10 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
         Some(from) => fact(from),
         None => button("edit", "Edit", Store::take_back),
     };
-    let why = text(format!("Not delivered: {why}")).font(META).color(p.blocked).wrap();
+    let why = text(format!("Not delivered: {why}"))
+        .font(META)
+        .color(p.blocked)
+        .wrap_anywhere();
     whole.child(line.child(end)).child(why.w_full())
 }
 

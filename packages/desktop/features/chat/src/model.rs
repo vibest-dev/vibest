@@ -46,6 +46,16 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .effort
         .as_deref()
         .map(|effort| text(effort).font(BODY).color(p.muted));
+    // Where both have no room, the effort goes out of sight before the model is cut.
+    let says = row()
+        .h(BODY.line_height)
+        .flex_wrap()
+        .gap(INLINE_GAP_TIGHT)
+        .clip_y()
+        .shrink()
+        .min_w(0.0)
+        .child(model)
+        .children(effort);
     let words = row()
         .h(BUTTON)
         .shrink()
@@ -54,8 +64,7 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .radius(BUTTON / 2.0)
-        .child(model)
-        .children(effort);
+        .child(says);
     if !runs.can_change {
         return Some(words);
     }
@@ -71,7 +80,7 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         app[&MENU] = (!is_open).then(|| (of.clone(), MenuState::with_open(true)));
     };
     let menu = Menu::new(key(pane)).trigger(trigger).open(is_open(app, pane));
-    Some(menu.on_toggle(toggle).build_trigger(k))
+    Some(menu.on_toggle(toggle).build_trigger(k).shrink().min_w(0.0))
 }
 
 fn said(runs: &Runs) -> String {
