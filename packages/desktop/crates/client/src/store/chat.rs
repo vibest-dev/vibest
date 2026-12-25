@@ -189,10 +189,6 @@ impl Store {
     }
 
     /// Sends the agent a message, which shows at once. It comes back when there is no session to send it to.
-    pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
-        self.send_letter(pane, letter, None)
-    }
-
     pub(super) fn send_letter(
         &mut self,
         pane: &str,

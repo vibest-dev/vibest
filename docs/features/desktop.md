@@ -76,6 +76,10 @@ of the turn, so for the end of a long answer; Grok Build stops its answer for it
 and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the context is.
 What a harness does not say or cannot change is not there for it.
 
+A slash at the start of the field lists the commands and skills of the harness that can be finished in the chat, by the
+letters after it: the arrows choose one, Enter or Tab writes it into the field, and Enter gives it to the harness. What it
+answers stands over the field until the next message. One that works only in the terminal says so and stays in the field.
+
 ## Panel
 
 The open project's pages, each in a tab. The plus button opens one that is closed. A tab closes with its button or from
