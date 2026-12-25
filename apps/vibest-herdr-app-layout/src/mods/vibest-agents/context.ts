@@ -10,6 +10,7 @@ const REFRESH_MS = 10_000
 export interface WorkPlace {
   readonly directory: string
   readonly on: string | null
+  readonly git: boolean
 }
 
 const read = async ({ directory: cwd, on }: WorkPlace): Promise<WorkContext> => {
@@ -35,7 +36,8 @@ export class WorkContextState {
   loading = false
 
   follow(where: WorkPlace | null, cx: AsyncContext): void {
-    const moved = where?.directory !== this.where?.directory || where?.on !== this.where?.on
+    const moved =
+      where?.directory !== this.where?.directory || where?.on !== this.where?.on || where?.git !== this.where?.git
 
     if (moved) {
       this.where = where
@@ -46,7 +48,7 @@ export class WorkContextState {
 
     const shown = this.where
 
-    if (shown === null || this.loading || Date.now() - this.at < REFRESH_MS) return
+    if (shown === null || !shown.git || this.loading || Date.now() - this.at < REFRESH_MS) return
 
     this.loading = true
     this.at = Date.now()
