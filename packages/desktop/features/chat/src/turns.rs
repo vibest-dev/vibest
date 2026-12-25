@@ -6,13 +6,12 @@
 
 use std::collections::HashMap;
 
-use serde::Serialize;
-use serde_json::Value;
 use vibest_api::types::{
-    SessionStepKind, SessionTranscriptPart as Part, SessionTranscriptSender, SessionTranscriptTurn,
+    SessionStepKind, SessionTranscriptActor, SessionTranscriptPart as Part, SessionTranscriptTurn,
     SessionTranscriptTurnOutcome, VibestUiMessage, VibestUiMessageRole as Role,
 };
 use vibest_state::chat::SENT;
+use vibest_state::model::millis;
 
 /// What follows from one message, or from several that went in together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -135,7 +134,8 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
     let mut turns: Vec<Turn> = vec![];
     let mut execution = None;
     for message in messages {
-        let (time, id) = (at(&message.metadata.time), message.metadata.execution_id);
+        let time = message.metadata.time.as_ref().map(|time| millis(time) as i64);
+        let id = message.metadata.execution_id;
         let is_person = matches!(message.role, Role::User);
         let last = match turns.pop() {
             Some(last) if id == execution && (id.is_some() || !is_person) => last,
@@ -172,8 +172,8 @@ fn of(facts: &SessionTranscriptTurn) -> Turn {
     let files = &facts.files;
     Turn {
         id: format!("turn-{}", facts.execution_id),
-        started_at: at(&facts.allocated_at).unwrap_or_default(),
-        ended_at: at(&facts.ended_at),
+        started_at: facts.allocated_at,
+        ended_at: facts.ended_at,
         outcome: match facts.outcome {
             None | Some(SessionTranscriptTurnOutcome::Completed) => Outcome::Done,
             Some(SessionTranscriptTurnOutcome::Interrupted) => Outcome::Stopped,
@@ -233,10 +233,10 @@ fn texts(parts: &[Part]) -> String {
     texts.collect::<Vec<_>>().join("\n\n")
 }
 
-fn sender(sender: Option<&SessionTranscriptSender>) -> Sender {
+fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
     match sender {
-        None | Some(SessionTranscriptSender::User(_)) => Sender::Person,
-        Some(SessionTranscriptSender::Session(session)) => {
+        None | Some(SessionTranscriptActor::User(_)) => Sender::Person,
+        Some(SessionTranscriptActor::Session(session)) => {
             let title = session.title.clone().or_else(|| session.agent.clone());
             Sender::Session {
                 environment_id: session.environment_id.to_string(),
@@ -244,9 +244,9 @@ fn sender(sender: Option<&SessionTranscriptSender>) -> Sender {
                 title: title.unwrap_or_default(),
             }
         }
-        Some(SessionTranscriptSender::Plugin(plugin)) => Sender::System(plugin.plugin.to_string()),
-        Some(SessionTranscriptSender::Vibest(_)) => Sender::System("Vibest".into()),
-        Some(SessionTranscriptSender::Unresolved(agent)) => {
+        Some(SessionTranscriptActor::Plugin(plugin)) => Sender::System(plugin.plugin.to_string()),
+        Some(SessionTranscriptActor::Vibest(_)) => Sender::System("Vibest".into()),
+        Some(SessionTranscriptActor::Unresolved(agent)) => {
             let title = agent.title.clone().or_else(|| agent.agent.clone());
             Sender::System(title.unwrap_or_else(|| agent.session_id.clone()))
         }
@@ -266,8 +266,8 @@ macro_rules! step {
                 "" => $part.tool_name.clone(),
                 title => title.into(),
             },
-            started_at: at(&facts.started_at),
-            ended_at: at(&facts.ended_at),
+            started_at: facts.started_at,
+            ended_at: facts.ended_at,
             exit_code: facts.exit_code,
             lines: (0, 0),
             agent: None,
@@ -328,12 +328,4 @@ fn step_of<'t>(turn: &'t mut Turn, id: Option<&str>) -> Option<&'t mut Step> {
         Item::Step(step) if id.is_none_or(|id| step.id == id) => Some(step),
         _ => None,
     })
-}
-
-/// A time vibestd sends, in milliseconds; None when it says none.
-fn at(time: &impl Serialize) -> Option<i64> {
-    match serde_json::to_value(time) {
-        Ok(Value::Number(time)) => time.as_f64().map(|time| time as i64),
-        _ => None,
-    }
 }
