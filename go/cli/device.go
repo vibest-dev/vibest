@@ -20,15 +20,15 @@ func portValue(text string) error {
 func deviceCommand() *Command {
 	return &Command{
 		Name:      "device",
-		About:     "Phones and browsers that are signed in to this computer",
-		LongAbout: "The phones and browsers that are signed in to vibestd on this computer. Another device reaches it through Tailscale, which must be installed and signed in on both; nothing is open to the internet. Only the user may add, list or remove them",
+		About:     "Phones that are signed in to this computer",
+		LongAbout: "The phones that are signed in to vibestd on this computer. A phone reaches it through Tailscale, which must be installed and signed in on both; nothing is open to the internet. Only the user may add, list or remove them",
 		Subcommands: []*Command{
 			{
 				Name:      "add",
-				About:     "Show the code that signs in a phone or a browser through Tailscale",
-				LongAbout: "Has Tailscale serve Vibest to your own Tailscale network (tailscale serve, https) and prints a QR code and its link. Scan the code with the Vibest app to sign the app in, or with the camera to open the web UI in the phone's browser. The code works once, within 5 minutes. A device stays signed in until it is not used for 30 days or vibest device remove signs it out",
+				About:     "Show the code that signs in the Vibest app on a phone through Tailscale",
+				LongAbout: "Has Tailscale serve Vibest to your own Tailscale network (tailscale serve, https) and prints a QR code and its link. Scan the code with the Vibest app, or with the phone's camera, which leads to the app. The code works once, within 5 minutes. A phone stays signed in until it is not used for 30 days or vibest device remove signs it out. Tailscale serves Vibest only while a phone is signed in and vibestd runs",
 				Args: []*Arg{
-					{ID: "https_port", Long: "https-port", Help: "The port Tailscale serves Vibest on (default 443, or the one used before)", ValueName: "port", Validate: portValue},
+					{ID: "https_port", Long: "https-port", Help: "The port Tailscale serves Vibest on (default 443, or the one used before). Another port ends the address before it: sign the phones in again", ValueName: "port", Validate: portValue},
 				},
 				Run:    deviceAdd,
 				Prints: "plain text: the QR code when stdout is a terminal, then the link, one line",

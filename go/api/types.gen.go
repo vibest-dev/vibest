@@ -1996,11 +1996,10 @@ func (v *DeviceAddInput) UnmarshalJSON(data []byte) error {
 type DeviceId = string
 
 type DeviceInfo struct {
-	DeviceId  DeviceId  `json:"deviceId"`
-	Name      string    `json:"name"`
-	Via       DeviceVia `json:"via"`
-	CreatedAt Float     `json:"createdAt"`
-	UsedAt    Float     `json:"usedAt"`
+	DeviceId  DeviceId `json:"deviceId"`
+	Name      string   `json:"name"`
+	CreatedAt Float    `json:"createdAt"`
+	UsedAt    Float    `json:"usedAt"`
 }
 
 func (v DeviceInfo) MarshalJSON() ([]byte, error) {
@@ -2078,19 +2077,6 @@ func (v DeviceSignedIn) MarshalJSON() ([]byte, error) {
 }
 
 func (v *DeviceSignedIn) UnmarshalJSON(data []byte) error {
-	return serdeUnmarshal(data, v)
-}
-
-type DeviceVia string
-
-const DeviceViaLocal DeviceVia = "local"
-const DeviceViaTailscale DeviceVia = "tailscale"
-
-func (v DeviceVia) serdeEnum() serdeEnum {
-	return serdeEnum{name: "DeviceVia", variants: []string{"local", "tailscale"}}
-}
-
-func (v *DeviceVia) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
