@@ -142,7 +142,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     press()
     void api
       .interrupt({ sessionId, environmentId })
-      .catch(() => toast({ text: "Couldn't stop the agent", failed: true }))
+      .catch(() => toast({ text: "Couldn't stop the agent. Try again.", failed: true }))
   }
 
   const header = (
@@ -161,13 +161,13 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
       return (
         <View style={[styles.middle, { paddingTop: top }]}>
           {failed ? (
-            <EmptyState icon={ICONS.offline} title="Couldn't read the conversation">
+            <EmptyState icon={ICONS.offline} title="Couldn't load this chat">
               <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
                 Try again
               </Button>
             </EmptyState>
           ) : (
-            <Loading label="Loading the conversation" />
+            <Loading label="Loading the chat" />
           )}
         </View>
       )

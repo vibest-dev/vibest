@@ -65,6 +65,14 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText(/const wait = Math\.min/)).toBeTruthy()
   })
 
+  it("shows the way back to the end as soon as one has scrolled up", async () => {
+    const user = userEvent.setup()
+
+    open(DEMO.chats.long)
+    await user.click(await button("Scroll to the start"))
+    expect(await screen.findByRole("button", { name: "Jump to the end" }, SOON)).toBeTruthy()
+  })
+
   it("names the agent a message came from, and opens it and a helper", async () => {
     const app = open(DEMO.chats.retry)
     const user = userEvent.setup()
@@ -114,6 +122,31 @@ describe("the conversation of an agent", () => {
     expect(await screen.findByText("Done: Leave the version alone", undefined, SOON)).toBeTruthy()
   })
 
+  it("leaves a message that is being written a message when the agent asks meanwhile", async () => {
+    const user = userEvent.setup()
+    const answers: unknown[] = []
+    let asks = false
+
+    const app = open(DEMO.chats.permission, {
+      requests: (session) => (asks ? app.api.requests(session) : Promise.resolve([])),
+      replyTo: async (answer) => void answers.push(answer),
+    })
+
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Message Publish the package")
+
+    await user.type(field, "Also check the docs")
+    asks = true
+    app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
+
+    await button(/^Run this command\?/)
+    expect(screen.queryByLabelText("Or tell the agent what to do instead")).toBeNull()
+    expect(field.value).toBe("Also check the docs")
+    await user.click(await button("Send"))
+    await waitFor(() => expect(field.value).toBe(""))
+    expect(await screen.findByLabelText(/^You: Also check the docs|^Also check the docs/, undefined, SOON)).toBeTruthy()
+    expect(answers).toEqual([])
+  })
+
   it("keeps what was written while the card is folded to read the conversation", async () => {
     const user = userEvent.setup()
     const placeholder = "Or tell the agent what to do instead"
@@ -139,7 +172,7 @@ describe("the conversation of an agent", () => {
     })
 
     if (answers === "it asks nothing") {
-      await screen.findByText(/waits for you in its terminal/)
+      await screen.findByText(/is waiting in its terminal/)
       answers = "nothing can be read"
       app.push(DEMO_MACHINE, { type: "session.request.changed", data: { sessionId: DEMO.chats.permission } })
     }
@@ -148,7 +181,7 @@ describe("the conversation of an agent", () => {
     answers = "all"
     await user.click(await screen.findByRole("button", { name: "Try again" }, SOON))
     expect(await screen.findByText("Run this command?", undefined, SOON)).toBeTruthy()
-    expect(screen.queryByText(/waits for you in its terminal/)).toBeNull()
+    expect(screen.queryByText(/is waiting in its terminal/)).toBeNull()
   })
 
   it("puts a message that was taken back into the field also when the person left before it came", async () => {
@@ -230,7 +263,7 @@ describe("the conversation of an agent", () => {
   it("shows the terminal of an agent whose question has no card", async () => {
     open(DEMO.chats.terminal)
 
-    expect(await screen.findByText("Grok Build waits for you in its terminal")).toBeTruthy()
+    expect(await screen.findByText("Grok Build is waiting in its terminal")).toBeTruthy()
     expect(await screen.findByText(/Yes, update and start again/)).toBeTruthy()
   })
 
@@ -240,7 +273,7 @@ describe("the conversation of an agent", () => {
     cleanup()
 
     open(DEMO.chats.unsupported)
-    expect(await screen.findByText("This conversation cannot be shown")).toBeTruthy()
+    expect(await screen.findByText("Can't show this chat")).toBeTruthy()
     expect(screen.getByText("Tidy the names of the test files.")).toBeTruthy()
   })
 

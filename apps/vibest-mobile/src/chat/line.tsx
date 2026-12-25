@@ -87,7 +87,7 @@ function Failed({ why }: { why: string }) {
       <Icon color={text} name={ICONS.error} size={20} />
       <View style={styles.failedText}>
         <Txt kind="subhead" style={styles.strong}>
-          The turn failed
+          Stopped with an error
         </Txt>
         <Txt kind="subhead" selectable>
           {why}

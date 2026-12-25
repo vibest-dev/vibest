@@ -37,7 +37,10 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-older
-- tapOn: "To the end|New, to the end"
+- extendedWaitUntil:
+    visible: "Jump to .*"
+    timeout: 10000
+- tapOn: "Jump to .*"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-end
