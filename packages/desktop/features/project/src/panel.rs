@@ -369,7 +369,7 @@ fn item_tab(app: &App, item: PanelItem, at: usize, size: PanelTabSize, can_show:
             // One line high: the word wraps out of sight when the name takes the room. The name is as high as the line, so
             // that it stands the same with and without the word.
             let words = row()
-                .grow(1.0)
+                .grow(if label.count > 0 { 0.0 } else { 1.0 })
                 .shrink()
                 .min_w(0.0)
                 .h(HIT_BOX)
