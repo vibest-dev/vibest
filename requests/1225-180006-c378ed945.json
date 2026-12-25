@@ -1,0 +1,19 @@
+{
+  "ref": "c378ed945cb528e9f2c2e334c8725dff6bda6702",
+  "pages": [
+    "chat-work",
+    "chat-steps",
+    "chat-asks",
+    "chat-more",
+    "chat-typing"
+  ],
+  "devices": [
+    "iphone-small",
+    "iphone-large"
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "flows": {}
+}
