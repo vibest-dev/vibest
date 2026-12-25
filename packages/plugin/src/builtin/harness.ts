@@ -77,8 +77,8 @@ export interface TranscriptSource {
 
 export interface TranscriptReader {
   readonly configDirEnv?: string
-  readonly path: (source: TranscriptSource) => string
-  readonly decode: Transcript.Decode
+  readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
+  readonly read: (file: string, conversation: string, from: number) => Effect.Effect<ReadonlyArray<Transcript.Read>>
 }
 
 export interface HarnessRequest {

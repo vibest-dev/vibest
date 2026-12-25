@@ -1,44 +1,17 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { linesOf } from "@vibest/core/session/transcript"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { Schema } from "effect"
 
 import { agyTranscript } from "../src/agy-transcript.ts"
 import { claudeTranscript, claudeTranscriptPath } from "../src/claude-transcript.ts"
-
-const resultOf = (part: T.ToolPart) => {
-  switch (part.state) {
-    case "output-available":
-      return part.output
-    case "output-error":
-      return part.errorText
-    case "input-available":
-      return ""
-  }
-}
+import { linesOf } from "../src/transcript-file.ts"
+import { conversation } from "./shown.ts"
 
 const fixture = (name: string) =>
   linesOf(new Uint8Array(fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))), "key")
-
-const shown = (part: T.Part) => {
-  switch (part.type) {
-    case "text":
-      return `text:${part.text}`
-    case "reasoning":
-      return `reasoning:${part.text}`
-    case "dynamic-tool":
-      return ["tool", part.toolName, part.state, resultOf(part), part.callProviderMetadata.vibest.title].join(":")
-    case "data-vibest-edit":
-      return `edit:${part.data.path}:+${part.data.added}-${part.data.removed}`
-    case "data-vibest-notice":
-      return `notice:${part.data.kind}:${part.data.text}`
-  }
-}
-
-const conversation = (messages: ReadonlyArray<T.Message>) => messages.map((m) => [m.role, m.parts.map(shown)])
 
 const standard = <S extends Schema.Codec<unknown, unknown>>(schema: S) =>
   Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema))

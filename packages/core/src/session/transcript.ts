@@ -2,7 +2,7 @@ import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { InvalidCursor } from "@vibest/schema/page"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, FileSystem, Layer, Stream } from "effect"
+import { Config, Context, Effect, FileSystem, Layer } from "effect"
 
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
@@ -26,10 +26,6 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Transcript") {}
 
-const NEWLINE = 10
-
-const refAt = (key: string, offset: number) => `${key}:${offset}`
-
 const REF = /^(.+):(\d+)(?:\.[^:]*)?$/
 
 const parseRef = (ref: string) => {
@@ -39,20 +35,6 @@ const parseRef = (ref: string) => {
 }
 
 const offsetOf = (ref: string) => parseRef(ref)?.offset ?? 0
-
-export const linesOf = (bytes: Uint8Array, key: string, base = 0): ReadonlyArray<T.Line> => {
-  const decoder = new TextDecoder()
-  const lines: Array<T.Line> = []
-  let start = 0
-
-  for (let i = 0; i < bytes.length; i++)
-    if (bytes[i] === NEWLINE) {
-      lines.push({ ref: refAt(key, base + start), text: decoder.decode(bytes.subarray(start, i)) })
-      start = i + 1
-    }
-
-  return lines
-}
 
 const relativeTo = (directory: string) => {
   const local = (path: string) => (path.startsWith(`${directory}/`) ? path.slice(directory.length + 1) : path)
@@ -112,13 +94,19 @@ export const layer = Layer.effect(
       if (key === null) return { harness, reader, file: undefined }
       const at = { userHome, directory: row.directory, harnessSessionId: key }
 
+      const written = Effect.fnUntraced(function* (from: PluginHarness.TranscriptSource) {
+        const file = yield* reader.file(from)
+
+        if (file === undefined) return undefined
+
+        return (yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))) ? file : undefined
+      })
+
       const configDir = reader.configDirEnv === undefined ? undefined : yield* harnessHost.loginEnv(reader.configDirEnv)
+      const configured = configDir === undefined ? undefined : yield* written({ ...at, configDir })
+      const path = configured ?? (yield* written(at))
 
-      const configured = reader.path({ ...at, configDir })
-      const written = yield* fs.exists(configured).pipe(Effect.orElseSucceed(() => false))
-      const path = written ? configured : reader.path(at)
-
-      return { harness, reader, file: { key, path, directory: row.directory } }
+      return { harness, reader, file: path === undefined ? undefined : { key, path, directory: row.directory } }
     })
 
     const read = (
@@ -128,16 +116,8 @@ export const layer = Layer.effect(
     ): Effect.Effect<Messages> =>
       file === undefined
         ? Effect.succeed([])
-        : fs.stream(file.path, { offset }).pipe(
-            Stream.runCollect,
-            Effect.map((chunks): Messages => {
-              const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0))
-              chunks.reduce((at, chunk) => (bytes.set(chunk, at), at + chunk.length), 0)
-              const local = relativeTo(file.directory)
-
-              return reader.decode(linesOf(bytes, file.key, offset)).map((m) => ({ ...m, parts: m.parts.map(local) }))
-            }),
-            Effect.orElseSucceed((): Messages => []),
+        : Effect.map(reader.read(file.path, file.key, offset), (messages) =>
+            messages.map((m) => ({ ...m, parts: m.parts.map(relativeTo(file.directory)) })),
           )
 
     const pageOf = Effect.fnUntraced(function* (
