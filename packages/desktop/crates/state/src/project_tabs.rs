@@ -71,6 +71,13 @@ impl TabEntry {
         }
     }
 
+    /// What the person calls it.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            TabEntry::Session { name, .. } | TabEntry::Terminal { name, .. } => name.as_deref(),
+        }
+    }
+
     /// What its program calls it, and what the person does.
     pub(crate) fn names(&mut self) -> (&mut String, &mut Option<String>) {
         match self {
