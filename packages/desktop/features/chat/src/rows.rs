@@ -60,7 +60,14 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         line,
     };
     let items = &turn.items;
-    let answer = items.iter().rposition(|item| matches!(item, Item::Text { .. }));
+    let last_step = items
+        .iter()
+        .rposition(|item| matches!(item, Item::Step(step) if !step.is_own));
+    // A turn that did not come to its end has an answer only when it still said something after its last step.
+    let answer = items
+        .iter()
+        .rposition(|item| matches!(item, Item::Text { .. }))
+        .filter(|at| turn.outcome == Outcome::Done || last_step.is_none_or(|step| step < *at));
     let files = items.iter().rposition(|item| matches!(item, Item::Files { .. }));
     let steps = items
         .iter()
@@ -75,8 +82,8 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         Item::Message(_) | Item::Note { .. } => false,
     };
     let took = turn.ended_at.map(|ended_at| ended_at - turn.started_at);
-    // Not every harness says when it did something.
-    let took_words = took.filter(|took| *took > 0).map(duration);
+    // Not every harness says when it did something, and "0s" says nothing.
+    let took_words = took.filter(|took| *took >= 1000).map(duration);
     let mut worked = took.filter(|_| steps > 0).map(|_| {
         let worked = took_words
             .as_ref()
@@ -116,6 +123,13 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
             }));
         }
     }
+    // What came after the turn, as that the conversation was compacted, stands below its end.
+    let notes = rows
+        .iter()
+        .rev()
+        .take_while(|row| matches!(row.line, Line::Item(Item::Note { .. }, _)))
+        .count();
+    let notes = rows.split_off(rows.len() - notes);
     rows.extend(
         turn.error
             .clone()
@@ -140,6 +154,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
+    rows.extend(notes);
     rows
 }
 
@@ -299,23 +314,18 @@ mod tests {
     }
 
     #[test]
-    fn the_step_that_was_stopped_did_not_fail() {
+    fn a_turn_that_was_stopped_has_a_stopped_step_and_no_answer() {
         let message = |id: &str, role: &str, parts: Value| json!({ "id": id, "role": role, "metadata": { "harness": "grok", "executionId": 1 }, "parts": parts });
-        let messages = [
-            message(
-                "a",
-                "assistant",
-                json!([
-                    tool("s1", "read", "gone.rs", "output-error"),
-                    tool("s2", "command", "sleep 120", "output-error"),
-                ]),
-            ),
-            message(
-                "b",
-                "user",
-                json!([{ "type": "text", "text": "!git status" }, tool("b", "command", "git status", "output-error")]),
-            ),
-        ];
+        let messages = [message(
+            "a",
+            "assistant",
+            json!([
+                tool("s1", "read", "gone.rs", "output-error"),
+                { "type": "text", "text": "I'll wait for it." },
+                tool("s2", "command", "sleep 120", "output-error"),
+                { "type": "data-vibest-notice", "data": { "kind": "compacted", "text": "The conversation was compacted" } },
+            ]),
+        )];
         let turns = read(json!({
             "messages": messages,
             "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": 9, "outcome": "interrupted", "failure": null,
@@ -326,9 +336,11 @@ mod tests {
             Item::Step(step) => Some(step.state),
             _ => None,
         });
+        assert_eq!(states.collect::<Vec<_>>(), [StepState::Failed, StepState::Stopped]);
         assert_eq!(
-            states.collect::<Vec<_>>(),
-            [StepState::Failed, StepState::Stopped, StepState::Failed]
+            keys(&turn_rows(&turns[0], |_| false)),
+            ["turn-1/worked", "turn-1/end", "a/3"],
+            "it said nothing after its last step, and what came after the turn stands below its end"
         );
     }
 
