@@ -1,0 +1,10 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- takeScreenshot: ${WHO}-first
+- extendedWaitUntil:
+    visible: "It is a small shop.*"
+    timeout: 60000
+- tapOn: "Worked for .*"
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-steps

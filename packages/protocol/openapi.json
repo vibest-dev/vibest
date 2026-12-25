@@ -8384,6 +8384,324 @@
         ]
       }
     },
+    "/api/experimental/session/{sessionId}/transcript/live": {
+      "get": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "experimental.session.live",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^ses_[0-9A-Za-z]{1,26}$"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SessionTranscriptLiveEncoded"
+                    }
+                  },
+                  "required": [
+                    "event",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "x-effect-stream": {
+                  "encoding": "sse",
+                  "causeSchema": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Fail"
+                              ]
+                            },
+                            "error": {
+                              "not": {}
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "error"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Die"
+                              ]
+                            },
+                            "defect": {}
+                          },
+                          "required": [
+                            "_tag",
+                            "defect"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "_tag": {
+                              "type": "string",
+                              "enum": [
+                                "Interrupt"
+                              ]
+                            },
+                            "fiberId": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "_tag",
+                            "fiberId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "errorSchema": {
+                    "not": {}
+                  },
+                  "failureEvent": "effect/http-api/stream/failure"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EnvironmentIncompatible | ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "EnvironmentUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "A stream of the text and reasoning the agent is writing and the transcript does not have yet. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
+        "summary": "Follow what a session's agent writes now",
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
     "/api/inbox/take": {
       "post": {
         "tags": [
@@ -10115,6 +10433,197 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SessionChatReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "session",
+        "x-vibest-raw": false,
+        "x-vibest-here": "process"
+      }
+    },
+    "/api/hook/{harness}/live": {
+      "post": {
+        "tags": [
+          "hook"
+        ],
+        "operationId": "hook.live",
+        "parameters": [
+          {
+            "name": "harness",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": true,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": true,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "prefer",
+            "in": "header",
+            "required": false,
+            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HookLive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookLive"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "HarnessUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Report the text the agent writes now; the answer says whether a client shows it",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionTranscriptLive"
               }
             }
           },
@@ -34035,515 +34544,6 @@
         "x-vibest-access": "remote",
         "x-vibest-here": "process"
       }
-    },
-    "/api/experimental/session/{sessionId}/transcript/live": {
-      "get": {
-        "tags": [
-          "session"
-        ],
-        "operationId": "experimental.session.live",
-        "parameters": [
-          {
-            "name": "sessionId",
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "pattern": "^ses_[0-9A-Za-z]{1,26}$"
-            },
-            "required": true
-          },
-          {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": false,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-session-id",
-            "in": "header",
-            "required": false,
-            "description": "The calling session's id (optional parameter process); without it the caller is the user",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-harness",
-            "in": "header",
-            "required": false,
-            "description": "The calling harness (optional parameter session: its harness session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-app",
-            "in": "header",
-            "required": false,
-            "description": "The app the user acts through (optional parameter session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-directory",
-            "in": "header",
-            "required": false,
-            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-environment-id",
-            "in": "header",
-            "required": false,
-            "description": "The UUID of the destination environment; omit for a local call",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-            }
-          },
-          {
-            "name": "vibest-generation",
-            "in": "header",
-            "required": false,
-            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "via",
-            "in": "header",
-            "required": false,
-            "description": "1.1 <environmentId>: the environment a call between environments comes from",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "security": [
-          {},
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "event": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "$ref": "#/components/schemas/SessionTranscriptLiveEncoded"
-                    }
-                  },
-                  "required": [
-                    "event",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                },
-                "x-effect-stream": {
-                  "encoding": "sse",
-                  "causeSchema": {
-                    "type": "array",
-                    "items": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "_tag": {
-                              "type": "string",
-                              "enum": [
-                                "Fail"
-                              ]
-                            },
-                            "error": {
-                              "not": {}
-                            }
-                          },
-                          "required": [
-                            "_tag",
-                            "error"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "_tag": {
-                              "type": "string",
-                              "enum": [
-                                "Die"
-                              ]
-                            },
-                            "defect": {}
-                          },
-                          "required": [
-                            "_tag",
-                            "defect"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "_tag": {
-                              "type": "string",
-                              "enum": [
-                                "Interrupt"
-                              ]
-                            },
-                            "fiberId": {
-                              "anyOf": [
-                                {
-                                  "type": "number"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "_tag",
-                            "fiberId"
-                          ],
-                          "additionalProperties": false
-                        }
-                      ]
-                    }
-                  },
-                  "errorSchema": {
-                    "not": {}
-                  },
-                  "failureEvent": "effect/http-api/stream/failure"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequest",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | InvalidCaller",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidCallerEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "SessionNotFound | EnvironmentNotFound | EndpointNotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "EnvironmentIncompatible | ProtocolRejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "UnsupportedMediaType",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unknown",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnknownEncoded"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "EnvironmentUnavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
-                }
-              }
-            }
-          }
-        },
-        "description": "A stream of the text and reasoning the agent is writing and the transcript does not have yet. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
-        "summary": "Follow what a session's agent writes now",
-        "x-vibest-access": "user",
-        "x-vibest-header-sets": [
-          [
-            "vibest-protocol"
-          ],
-          [
-            "vibest-generation",
-            "via"
-          ]
-        ]
-      }
-    },
-    "/api/hook/{harness}/live": {
-      "post": {
-        "tags": [
-          "hook"
-        ],
-        "operationId": "hook.live",
-        "parameters": [
-          {
-            "name": "harness",
-            "in": "path",
-            "schema": {
-              "type": "string"
-            },
-            "required": true
-          },
-          {
-            "name": "vibest-protocol",
-            "in": "header",
-            "required": true,
-            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-session-id",
-            "in": "header",
-            "required": true,
-            "description": "The calling session's id (optional parameter process); without it the caller is the user",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-harness",
-            "in": "header",
-            "required": false,
-            "description": "The calling harness (optional parameter session: its harness session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-app",
-            "in": "header",
-            "required": false,
-            "description": "The app the user acts through (optional parameter session)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vibest-directory",
-            "in": "header",
-            "required": false,
-            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "prefer",
-            "in": "header",
-            "required": false,
-            "description": "return=minimal (RFC 7240), optional: a buffered JSON 200 over 20 KiB may be the Spilled schema instead of the success schema; otherwise the success schema comes back whole. Event streams and errors are unchanged",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "security": [
-          {},
-          {
-            "bearer": []
-          },
-          {
-            "cookie": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "HookLive",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HookLive"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequest",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | InvalidCaller",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidCallerEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "SessionNotFound | EndpointNotFound",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "ProtocolRejected",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "UnsupportedMediaType",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "HarnessUnavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HarnessUnavailableEncoded"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Unknown",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnknownEncoded"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Report the text the agent writes now; the answer says whether a client shows it",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SessionTranscriptLive"
-              }
-            }
-          },
-          "required": true
-        },
-        "x-vibest-access": "session",
-        "x-vibest-raw": false,
-        "x-vibest-here": "process"
-      }
     }
   },
   "components": {
@@ -45670,6 +45670,50 @@
         ],
         "additionalProperties": false
       },
+      "HookLive": {
+        "type": "object",
+        "properties": {
+          "watched": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "watched"
+        ],
+        "additionalProperties": false
+      },
+      "SessionTranscriptLive": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "reasoning"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "additionalProperties": false
+      },
       "SessionChatReport": {
         "anyOf": [
           {
@@ -46088,6 +46132,13 @@
             "additionalProperties": false
           }
         ]
+      },
+      "SessionTranscriptLiveEncoded": {
+        "type": "string",
+        "contentMediaType": "application/json",
+        "contentSchema": {
+          "$ref": "#/components/schemas/SessionTranscriptLive"
+        }
       },
       "ControlNotOfferedEncoded": {
         "type": "object",
@@ -49689,57 +49740,6 @@
           "outputType"
         ],
         "additionalProperties": false
-      },
-      "HookLive": {
-        "type": "object",
-        "properties": {
-          "watched": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "watched"
-        ],
-        "additionalProperties": false
-      },
-      "SessionTranscriptLive": {
-        "type": "object",
-        "properties": {
-          "parts": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
-                    "text",
-                    "reasoning"
-                  ]
-                },
-                "text": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "type",
-                "text"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "parts"
-        ],
-        "additionalProperties": false
-      },
-      "SessionTranscriptLiveEncoded": {
-        "type": "string",
-        "contentMediaType": "application/json",
-        "contentSchema": {
-          "$ref": "#/components/schemas/SessionTranscriptLive"
-        }
       }
     },
     "securitySchemes": {
@@ -49772,7 +49772,7 @@
     },
     {
       "name": "hook",
-      "description": "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, requests to the person"
+      "description": "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, the text being written, requests to the person"
     },
     {
       "name": "worktree",
