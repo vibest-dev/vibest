@@ -7,15 +7,15 @@ const SIGN_IN = "/api/experimental/device/sign-in"
 
 const admit = (
   path: string,
-  facts: { method?: string; device?: boolean; tailnet?: string; headers?: Record<string, string> } = {},
+  facts: { method?: string; device?: boolean; tailnet?: string | undefined; headers?: Record<string, string> } = {},
 ) => {
-  const headers = { host: TAILNET, ...facts.headers }
+  const headers = new Map(Object.entries({ host: TAILNET, ...facts.headers }))
 
   return TailnetDoor.admission({
     method: facts.method ?? "GET",
     path,
     tailnet: "tailnet" in facts ? facts.tailnet : TAILNET,
-    read: (name) => headers[name],
+    read: (name) => headers.get(name),
     device: facts.device ?? false,
   })
 }
@@ -35,15 +35,15 @@ describe("who gets in through Tailscale", () => {
   })
 
   it("nothing from a web page, from the internet or at another address", () => {
-    for (const headers of [
-      { origin: `https://${TAILNET}` },
-      { "tailscale-funnel-request": "?1" },
-      { host: `${TAILNET}:8443` },
-      { host: "other.tail1.ts.net" },
-      { host: "127.0.0.1:4100" },
-    ])
+    for (const [name, value] of [
+      ["origin", `https://${TAILNET}`],
+      ["tailscale-funnel-request", "?1"],
+      ["host", `${TAILNET}:8443`],
+      ["host", "other.tail1.ts.net"],
+      ["host", "127.0.0.1:4100"],
+    ] as const)
       for (const path of ["/api/session", "/auth/enter"])
-        assert.deepInclude(admit(path, { device: true, headers }), { status: 403 })
+        assert.deepInclude(admit(path, { device: true, headers: { [name]: value } }), { status: 403 })
     assert.deepInclude(admit("/api/session", { device: true, tailnet: undefined }), { status: 403 })
   })
 
