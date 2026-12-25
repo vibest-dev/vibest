@@ -1,0 +1,10 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Try the demo"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-connect

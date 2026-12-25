@@ -1,0 +1,22 @@
+appId: dev.vibest.mobile
+---
+- tapOn: "Scan the code"
+- extendedWaitUntil:
+    visible: "(?i).*take pictures.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 02-may-it
+- tapOn: "(?i)don.t allow"
+- extendedWaitUntil:
+    visible: "Vibest may not use the camera.*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 03-no-camera
+- tapOn: "Scan the code"
+- tapOn: "(?i)while using the app"
+- extendedWaitUntil:
+    visible: "Stop scanning"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 04-scanning
+- tapOn: "Stop scanning"
