@@ -8,7 +8,7 @@ import { Linking, Platform, StyleSheet, View } from "react-native"
 import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
 import { radius, space, useTheme } from "./theme.ts"
-import { Button, Callout, Coded, Field, Ghost, Screen, Section, Txt } from "./ui.tsx"
+import { Button, Callout, Coded, Field, Ghost, Muted, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
 
@@ -99,6 +99,7 @@ export function Connect({
             : "Run `vibest device add` on the computer, then scan the code it shows."
         }
       />
+      {store.demoOnly ? null : <Muted>Says unknown command? Update Vibest on that computer first.</Muted>}
       {problem === "" ? null : (
         <Callout
           action={
