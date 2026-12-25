@@ -64,17 +64,19 @@ describe("projectCard", () => {
     expect(projectCard(group([]), "/Users/me").status).toBeNull()
   })
 
-  it("counts every live session, whatever runtime holds it, and says which work and which wait for the person", () => {
+  it("counts only the agents that work, whatever runtime holds them, and beside them those that wait for the person", () => {
     const card = projectCard(
       group([
         session({ sessionId: "a", status: "working", activeAt: 5 }),
         session({ sessionId: "b", status: "blocked", activeAt: 9 }),
         session({ sessionId: "c", status: "blocked", address: null, activeAt: 20 }),
+        session({ sessionId: "d", status: "idle" }),
+        session({ sessionId: "e", status: "done" }),
       ]),
       "/Users/me",
     )
 
-    expect(card.agents).toBe("3 agents running · 1 working · 2 need you")
+    expect(card.agents).toBe("1 agent running · 2 need you")
     expect(card.lastActive).toBe(20)
   })
 
@@ -83,6 +85,13 @@ describe("projectCard", () => {
       agents: "No agent running",
       lastActive: null,
     })
+  })
+
+  it("says no agent runs once the last one finished, though its session is still open", () => {
+    expect(projectCard(group([session({ status: "done" })]), "/Users/me").agents).toBe("No agent running")
+    expect(projectCard(group([session({ status: "blocked" })]), "/Users/me").agents).toBe(
+      "No agent running · 1 needs you",
+    )
   })
 })
 
