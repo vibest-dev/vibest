@@ -89,8 +89,8 @@ stores the decision model's probability in the automation's state.
 
 Vibest checks each `tools.vibest.<tool>` against the current `codemode.vibest` allowlist and declarations. For a call
 with no argument or an object literal, it checks argument names and required fields. A spread or computed key skips
-the required-field check. Vibest skips checks for other MCP servers to avoid starting them. It also skips scripts that
-bind their own `tools`.
+the required-field check. Vibest skips checks for other MCP servers to avoid starting them. It also skips scripts in
+which every `tools` is a name they declare themselves.
 
 Creating, replacing or resuming an invalid script fails with line numbers. Vibest checks all active scripts at startup
 and each script before every run, using the current allowlist. A failed startup check pauses the automation, records

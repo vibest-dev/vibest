@@ -1,7 +1,7 @@
 import type { VibestAttention } from "./project-focus.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import type { SessionOrStart } from "./project-page.ts"
-import { type IssueUpdate, sameSession, type SessionRef, type SessionReply } from "./vibest-model.ts"
+import type { IssueUpdate } from "./vibest-model.ts"
 
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim()
 
@@ -67,12 +67,6 @@ export const attentionTarget = (
 
 export const chosenAttention = (keys: readonly string[], selected: string | null): string | null =>
   selected !== null && keys.includes(selected) ? selected : (keys[0] ?? null)
-
-export const lastReplyId = (replies: readonly SessionReply[], ref: SessionRef): string | null => {
-  const mine = replies.filter((r) => sameSession(r, ref))
-
-  return mine.length === 0 ? null : mine[mine.length - 1]!.reply.id
-}
 
 export const issueUpdate = (updates: readonly IssueUpdate[], item: VibestAttention): IssueUpdate | null =>
   updates.find((u) => u.environmentId === item.environmentId && u.issueId === item.issueId) ?? null

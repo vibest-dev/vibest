@@ -83,6 +83,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         app[&PAGE].tree.reveal(tx);
     }
     if let Some(file) = app[&PAGE].page.file().cloned()
+        && app[&STORE].has_lines(&file)
         && let Some(lines) = app[&STORE].take_lines(&file)
     {
         app[&PAGE].preview.mark(lines);
@@ -128,6 +129,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             app[&PAGE].wide = Some(wanted.clamp(TREE_LEAST, TREE_MOST));
         });
         row()
+            .key("files-beside")
             .h_full()
             .child(edge)
             .child(col().w(wide).h_full().child(tree::view(app, &k, &p)))

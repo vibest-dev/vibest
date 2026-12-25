@@ -3,7 +3,6 @@ import {
   chosenAttention,
   groupByProject,
   issueUpdate,
-  lastReplyId,
   oneLine,
   projectFinder,
   type ProjectSection,
@@ -56,9 +55,9 @@ import {
   attentionUi,
   type AutomationStep,
   issueOf,
+  linkedSession,
   replyAttention,
   resolveAttention,
-  sessionResult,
   SharedVibestState,
   stepAutomation,
 } from "../../shared/vibest-source.ts"
@@ -71,14 +70,12 @@ const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
-const REPLY_MAX = 240
 const CODE_MAX = 420
 
 interface AskContext {
   readonly title: string
   readonly harness: string
   readonly task: string
-  readonly reply: string | null
 }
 
 interface AskIssue {
@@ -89,7 +86,6 @@ interface AskIssue {
 
 interface AskedContext {
   readonly key: string
-  readonly replyId: string | null
   context: AskContext | null | "loading"
 }
 
@@ -242,35 +238,22 @@ export default class Hub extends View {
     return readable("hub-quiet", text).py(24).text_size(BODY).text_color(t.dim)
   }
 
-  contextOf(item: VibestAttention, disconnected: boolean, withForm: boolean): AskContext | null | "loading" {
+  contextOf(item: VibestAttention, disconnected: boolean): AskContext | null | "loading" {
     if (item.sessionId === null || checking()) return null
 
     const key = askKey(item)
 
-    const replyId = withForm
-      ? null
-      : lastReplyId(this.feed.replies, { sessionId: item.sessionId, environmentId: item.environmentId })
+    if (this.asked?.key === key) return this.asked.context
 
-    const known = this.asked?.key === key ? this.asked : null
+    if (disconnected) return null
 
-    if (known?.replyId === replyId) return known.context
-
-    if (disconnected) return known?.context ?? null
-
-    const asked: AskedContext = { key, replyId, context: known === null ? "loading" : known.context }
+    const asked: AskedContext = { key, context: "loading" }
 
     this.asked = asked
     this.cx.spawn(async (task) => {
-      const found = await sessionResult({ sessionId: item.sessionId!, environmentId: item.environmentId }).then(
-        (result): AskContext | null =>
-          result === null
-            ? null
-            : {
-                title: result.session.title,
-                harness: result.session.harness,
-                task: result.session.task,
-                reply: result.reply?.text ?? null,
-              },
+      const found = await linkedSession({ sessionId: item.sessionId!, environmentId: item.environmentId }).then(
+        (session): AskContext | null =>
+          session === undefined ? null : { title: session.title, harness: session.harness, task: session.task },
         (): AskContext | null => null,
       )
 
@@ -280,7 +263,7 @@ export default class Hub extends View {
       task.notify()
     })
 
-    return asked.context
+    return "loading"
   }
 
   issueOfItem(item: VibestAttention, disconnected: boolean): AskIssue | null | "loading" {
@@ -466,23 +449,9 @@ export default class Hub extends View {
 
     if (withForm) return asked
 
-    return asked
-      .when(context.task !== "", (el) =>
-        el.child(this.part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
-      )
-      .when(context.reply !== null && context.reply !== "", (el) =>
-        el.child(
-          this.part(
-            t,
-            "Last message",
-            v_flex()
-              .id(`attention-reply-${item.attentionId}`)
-              .max_h(REPLY_MAX)
-              .overflow_y_scroll()
-              .child(prose(`attention-reply-text-${item.attentionId}`, context.reply!)),
-          ),
-        ),
-      )
+    return asked.when(context.task !== "", (el) =>
+      el.child(this.part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
+    )
   }
 
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention): Element {
@@ -498,7 +467,7 @@ export default class Hub extends View {
     const shown = disconnected ? null : this.uiOf(item)
     const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
     const withForm = hasForm(shown?.state ?? null, tree)
-    const context = this.contextOf(item, disconnected, withForm)
+    const context = this.contextOf(item, disconnected)
     const sending = this.busy.has(askKey(item))
 
     const prose = (id: string, text: string): Element =>

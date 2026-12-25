@@ -16,7 +16,7 @@ mod rows;
 
 use std::collections::BTreeMap;
 
-use rune::{Color, Cx, El, ScrollSpec, col, row, text};
+use rune::{Color, Cx, El, ScrollSpec, Transition, col, row, text};
 use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
@@ -128,7 +128,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let shown = app[&OPEN].page;
     let (name, page) = PAGES[shown];
     let groups = page(app, &k).into_iter().map(|group| rows::section(app, group, &k));
-    // Each page keeps its own place.
+    // Each page keeps its own place, and another one is there at once.
     let page = col()
         .key(format!("settings-page-{}", name.to_lowercase()))
         .label(name)
@@ -139,7 +139,9 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .pb(PAGE_X)
         .pr(PAGE_X)
         .child(col().w_full().max_w(PAGE_MAX).gap(GROUP_GAP).children(groups))
-        .scroll(ScrollSpec::default());
+        .scroll(ScrollSpec::default())
+        .mount_whole()
+        .transition(Transition::none());
     let is_narrow = cx.layout_size(ROOM).is_some_and(|[room, _]| room < NARROW);
     let page = col().grow(1.0).shrink().min_w(0.0).min_h(0.0).child(k.scroll_bar(page));
     let (body, page) = match is_narrow {

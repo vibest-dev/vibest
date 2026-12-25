@@ -5,7 +5,7 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use rune::{Color, Cursor, Cx, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Align, Color, Cursor, Cx, Cycle, DotCycle, DotCycleDot, El, Icon, TextStyle, col, el, icon, row, text};
 use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem};
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -198,14 +198,18 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
 
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
+    let words = |words: &str| text(words).wrap().w_full().align(Align::Center);
     col()
         .key("empty-state")
         .w_full()
         .h_full()
         .center()
         .gap(INLINE_GAP)
-        .child(text(title).font(TITLE).color(p.foreground))
-        .child(text(description).font(META).color(p.muted))
+        .px(CARD_INSET_X)
+        .children([
+            words(title).font(TITLE).color(p.foreground),
+            words(description).font(META).color(p.muted),
+        ])
 }
 
 /// The heading of a group in a list.

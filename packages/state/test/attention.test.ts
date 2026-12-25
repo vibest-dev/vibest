@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  attentionTarget,
-  chosenAttention,
-  groupByProject,
-  issueUpdate,
-  lastReplyId,
-  oneLine,
-} from "../src/attention.ts"
+import { attentionTarget, chosenAttention, groupByProject, issueUpdate, oneLine } from "../src/attention.ts"
 import type { VibestAttention } from "../src/project-focus.ts"
 import type { ProjectGroup } from "../src/project-groups.ts"
 import { followedTop, type StartRequest } from "../src/project-page.ts"
@@ -127,27 +120,6 @@ describe("chosenAttention", () => {
 
   it("picks the first item when nothing is selected", () => {
     expect(chosenAttention(["env:a", "env:b"], null)).toBe("env:a")
-  })
-})
-
-describe("lastReplyId", () => {
-  const reply = (sessionId: string, id: string) => ({
-    environmentId: "env_local",
-    sessionId,
-    reply: { id, created: 0, reply: `Reply ${id}` },
-  })
-
-  const ref = { environmentId: "env_local", sessionId: "ses_1" }
-
-  it("changes when the same session replies again", () => {
-    const before = [reply("ses_1", "r1"), reply("ses_2", "r2")]
-
-    expect(lastReplyId(before, ref)).toBe("r1")
-    expect(lastReplyId([...before, reply("ses_1", "r3")], ref)).toBe("r3")
-  })
-
-  it("is null before the session replied", () => {
-    expect(lastReplyId([reply("ses_2", "r2")], ref)).toBeNull()
   })
 })
 

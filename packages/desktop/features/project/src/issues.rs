@@ -98,27 +98,28 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&ISSUES].links.poll();
     }
     let versions = |app: &App| (app.version(&STORE), app.version(&ISSUES));
-    let is_new = app[&FOLLOWED] != versions(app);
-    if is_new {
-        follow(app, tx);
+    let mut is_other = false;
+    if app[&FOLLOWED] != versions(app) {
+        is_other = follow(app, tx);
         app[&FOLLOWED] = versions(app);
     }
-    has_news || is_new
+    has_news || is_other
 }
 
 /// Another project comes with its own search, something may have led to an issue, and what the issues on screen link to
-/// is read.
-fn follow(app: &mut App, tx: &mut Tx) {
+/// is read. Whether the page looks for something else now.
+fn follow(app: &mut App, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
     let Some(data) = store.project().filter(|_| store.shows(PanelTab::Issues)) else {
         if app[&ISSUES].looked.marked.is_some() {
             app[&ISSUES].looked.marked = None;
         }
-        return;
+        return false;
     };
     let environment_id = data.member.place.environment_id.clone();
     let project = (environment_id, data.member.project.id().to_string());
-    if app[&ISSUES].looked.project != project {
+    let is_another = app[&ISSUES].looked.project != project;
+    if is_another {
         let issues = &mut app[&ISSUES];
         issues.looked.enter(project);
         issues.search = TextEdit::new(issues.looked.query.as_str());
@@ -127,6 +128,7 @@ fn follow(app: &mut App, tx: &mut Tx) {
     }
     let store = &app[&STORE];
     let led = store.leads_to_issue().and_then(|issue_id| issue(store, issue_id));
+    let is_led = led.is_some();
     if let Some(issue) = led.cloned() {
         app[&STORE].issue_shown();
         look(app, |looked, panel| looked.lead_to(&issue, panel));
@@ -142,6 +144,7 @@ fn follow(app: &mut App, tx: &mut Tx) {
     let mut links = std::mem::take(&mut app[&ISSUES].links);
     links.read(&app[&STORE], &shown);
     app[&ISSUES].links = links;
+    is_another || is_led
 }
 
 /// Changes what is looked for, and the panel of the project, which remembers its folds.

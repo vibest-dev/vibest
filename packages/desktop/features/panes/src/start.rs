@@ -77,7 +77,8 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
-    let task = app[&STORE].take_task();
+    let has_task = app[&STORE].has_task();
+    let task = has_task.then(|| app[&STORE].take_task()).flatten();
     let store = &app[&STORE];
     let project = store.start().and(store.group()).map(|group| group.key.clone());
     let start = &app[&PANES].start;
@@ -154,7 +155,7 @@ fn send(app: &mut App) {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let page = col().key("start-page").px(INSET).center();
+    let page = col().px(INSET).center();
     let store = &app[&STORE];
     let Some((group, at)) = store.group().zip(store.start()) else {
         return page;
