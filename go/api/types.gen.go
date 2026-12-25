@@ -53,6 +53,7 @@ var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Me
 var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.requestList", Method: "GET", Path: "/api/experimental/session/{sessionId}/request", SSE: false, JSON: true}
 var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
+var EndpointExperimentalSessionLive = Endpoint{ID: "experimental.session.live", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript/live", SSE: true, JSON: false}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowRun = Endpoint{ID: "experimental.workflow.run", Method: "POST", Path: "/api/experimental/workflow", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
@@ -65,6 +66,7 @@ var EndpointHarnessGet = Endpoint{ID: "harness.get", Method: "GET", Path: "/api/
 var EndpointHarnessModels = Endpoint{ID: "harness.models", Method: "GET", Path: "/api/harness/{harness}/model", SSE: false, JSON: true}
 var EndpointHookExecutionEnd = Endpoint{ID: "hook.executionEnd", Method: "POST", Path: "/api/hook/{harness}/execution-end", SSE: false, JSON: false}
 var EndpointHookGuard = Endpoint{ID: "hook.guard", Method: "POST", Path: "/api/hook/{harness}/guard", SSE: false, JSON: true}
+var EndpointHookLive = Endpoint{ID: "hook.live", Method: "POST", Path: "/api/hook/{harness}/live", SSE: false, JSON: true}
 var EndpointHookPrompt = Endpoint{ID: "hook.prompt", Method: "POST", Path: "/api/hook/{harness}/prompt", SSE: false, JSON: true}
 var EndpointHookReady = Endpoint{ID: "hook.ready", Method: "POST", Path: "/api/hook/{harness}/ready", SSE: false, JSON: true}
 var EndpointHookRequest = Endpoint{ID: "hook.request", Method: "POST", Path: "/api/hook/{harness}/request", SSE: false, JSON: true}
@@ -182,6 +184,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionRequestList,
 	EndpointExperimentalSessionRequestReply,
 	EndpointExperimentalSessionTranscript,
+	EndpointExperimentalSessionLive,
 	EndpointExperimentalUsageList,
 	EndpointExperimentalWorkflowRun,
 	EndpointExperimentalWorkflowSubmit,
@@ -194,6 +197,7 @@ var AllEndpoints = []Endpoint{
 	EndpointHarnessModels,
 	EndpointHookExecutionEnd,
 	EndpointHookGuard,
+	EndpointHookLive,
 	EndpointHookPrompt,
 	EndpointHookReady,
 	EndpointHookRequest,
@@ -315,6 +319,7 @@ var RouteHarnessList = Route[HarnessListResponse]{EndpointHarnessList}
 var RouteHarnessGet = Route[HarnessGetResponse]{EndpointHarnessGet}
 var RouteHarnessModels = Route[HarnessModelsResponse]{EndpointHarnessModels}
 var RouteHookGuard = Route[HookGuardResponse]{EndpointHookGuard}
+var RouteHookLive = Route[HookLiveResponse]{EndpointHookLive}
 var RouteHookPrompt = Route[HookPromptResponse]{EndpointHookPrompt}
 var RouteHookReady = Route[HookReadyResponse]{EndpointHookReady}
 var RouteHookRequest = Route[HookRequestResponse]{EndpointHookRequest}
@@ -474,6 +479,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteHarnessModels.Decode(data)
 	case "hook.guard":
 		return true, RouteHookGuard.Decode(data)
+	case "hook.live":
+		return true, RouteHookLive.Decode(data)
 	case "hook.prompt":
 		return true, RouteHookPrompt.Decode(data)
 	case "hook.ready":
@@ -4261,6 +4268,18 @@ func (v HeapSnapshotUnwritableEncoded) MarshalJSON() ([]byte, error) {
 }
 
 func (v *HeapSnapshotUnwritableEncoded) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type HookLive struct {
+	Watched bool `json:"watched"`
+}
+
+func (v HookLive) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *HookLive) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
@@ -8323,6 +8342,46 @@ func (v *SessionTranscriptAnswer) UnmarshalJSON(data []byte) error {
 	return serdeUnmarshal(data, v)
 }
 
+type SessionTranscriptLivePartsItemType string
+
+const SessionTranscriptLivePartsItemTypeText SessionTranscriptLivePartsItemType = "text"
+const SessionTranscriptLivePartsItemTypeReasoning SessionTranscriptLivePartsItemType = "reasoning"
+
+func (v SessionTranscriptLivePartsItemType) serdeEnum() serdeEnum {
+	return serdeEnum{name: "SessionTranscriptLivePartsItemType", variants: []string{"text", "reasoning"}}
+}
+
+func (v *SessionTranscriptLivePartsItemType) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptLivePartsItem struct {
+	Type SessionTranscriptLivePartsItemType `json:"type"`
+	Text string                             `json:"text"`
+}
+
+func (v SessionTranscriptLivePartsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptLivePartsItem) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptLive struct {
+	Parts []SessionTranscriptLivePartsItem `json:"parts"`
+}
+
+func (v SessionTranscriptLive) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+func (v *SessionTranscriptLive) UnmarshalJSON(data []byte) error {
+	return serdeUnmarshal(data, v)
+}
+
+type SessionTranscriptLiveEncoded = string
+
 type SessionTranscriptPartType struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
@@ -11979,6 +12038,10 @@ func (v *HarnessModelsQuery) UnmarshalJSON(data []byte) error {
 type HarnessModelsResponse = HarnessModelPage
 
 type HookGuardResponse = json.RawMessage
+
+type HookLiveRequest = SessionTranscriptLive
+
+type HookLiveResponse = HookLive
 
 type HookPromptResponse struct {
 	ExecutionId Float `json:"executionId"`
