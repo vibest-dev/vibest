@@ -1,0 +1,95 @@
+import { assert, describe, it } from "@effect/vitest"
+import type { Chat } from "@vibest/schema/chat"
+
+import { factsOf, obey } from "../src/chat.ts"
+import type { Message, ModelRef } from "../src/opencode.ts"
+
+const answer = (id: string, input: number): Message => ({
+  id,
+  type: "assistant",
+  tokens: { input, output: 10, reasoning: 0, cache: { read: 0, write: 0 } },
+})
+
+const compaction: Message = { id: "c", type: "compaction", status: "completed" }
+
+const host = (messages: ReadonlyArray<Message>, session: { variant?: string; reverted?: string } = {}) => {
+  const did: Array<unknown> = []
+  const model: ModelRef = { providerID: "zai", id: "glm-5.4", variant: session.variant ?? "high" }
+
+  const note =
+    (what: string) =>
+    async <Input>(input: Input): Promise<void> =>
+      void did.push([what, input])
+
+  const ctx: Parameters<typeof factsOf>[0] = {
+    location: { directory: "/work" },
+    model: {
+      list: async () => ({
+        data: [
+          { providerID: "zai", id: "glm-5.4", variants: [{ id: "low" }, { id: "high" }], limit: { context: 200_000 } },
+        ],
+      }),
+    },
+    command: { list: async () => ({ data: [{ name: "init", description: "Write the rules" }] }) },
+    skill: { list: async () => ({ data: [{ id: "release", description: "Release it" }, { id: "init" }] }) },
+    session: {
+      get: async () => ({ model, ...(session.reverted && { revert: { messageID: session.reverted } }) }),
+      context: async () => messages,
+      switchModel: note("model"),
+      command: note("command"),
+      compact: async (input) => {
+        did.push(["compact", input])
+
+        return {}
+      },
+      prompt: note("prompt"),
+    },
+  }
+
+  return { ctx, did }
+}
+
+describe("the chat of OpenCode", () => {
+  it("reports its commands and its skills, and an effort only when the model has it", async () => {
+    const facts = await factsOf(host([answer("a", 90)]).ctx, "ses_1")
+    assert.deepStrictEqual(facts.commands, [
+      { name: "compact", description: "Compact the conversation" },
+      { name: "init", description: "Write the rules" },
+      { name: "release", description: "Release it" },
+    ])
+    assert.include(facts.terminalCommands, "models")
+    assert.deepStrictEqual([facts.effort, facts.efforts], ["high", ["low", "high"]])
+    assert.isNull((await factsOf(host([], { variant: "default" }).ctx, "ses_1")).effort)
+  })
+
+  it("counts the context as OpenCode's own clients do: after the last compaction and before a revert", async () => {
+    const tokens = async (messages: ReadonlyArray<Message>, reverted?: string) =>
+      (await factsOf(host(messages, reverted === undefined ? {} : { reverted }).ctx, "ses_1")).context?.tokens
+
+    assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)]), 200)
+    assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)], "b"), 100)
+    assert.isNull(await tokens([answer("a", 90), compaction]))
+    assert.strictEqual(await tokens([answer("a", 90), compaction, answer("b", 40)]), 50)
+  })
+
+  it("does what the person asks for with OpenCode's own calls, after the running work", async () => {
+    const { ctx, did } = host([])
+    const command = (name: string, args: string): Chat.Control => ({ type: "command", name, args })
+
+    for (const control of [
+      { type: "effort", effort: "low" } as const,
+      command("compact", ""),
+      command("init", "now"),
+      command("release", "today"),
+    ])
+      await obey(ctx, "ses_1", control)
+
+    assert.deepStrictEqual(did, [
+      ["model", { sessionID: "ses_1", model: { providerID: "zai", id: "glm-5.4", variant: "low" } }],
+      ["compact", { sessionID: "ses_1", delivery: "queue" }],
+      ["command", { sessionID: "ses_1", name: "init", text: "now", delivery: "queue" }],
+      ["prompt", { sessionID: "ses_1", text: "@release today", skills: [{ id: "release" }], delivery: "queue" }],
+    ])
+    assert.match(String(await obey(ctx, "ses_1", command("compact", "the plan")).catch((e) => e)), /no text after/)
+  })
+})
