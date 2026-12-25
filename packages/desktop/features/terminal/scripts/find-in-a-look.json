@@ -1,0 +1,35 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "terminals": {
+    "t21": "t23 asks for a review\r\n$ ",
+    "t23": "$ "
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.8,
+      "hold": "logo"
+    },
+    {
+      "t": 0.9,
+      "type": "tap",
+      "x": 290,
+      "y": 59
+    },
+    {
+      "t": 1.2,
+      "hold": ""
+    },
+    {
+      "t": 1.7,
+      "type": "key",
+      "name": "f",
+      "logo": true
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"peek-close\")", "any(.elements[]; .key == \"terminal-t23-find\" and .focused)"]
+}
