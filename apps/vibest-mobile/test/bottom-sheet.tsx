@@ -1,10 +1,27 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { View } from "react-native"
 
 export const BottomSheetView = ({ children }: { children: ReactNode }) => <View>{children}</View>
 
 export const BottomSheetScrollView = BottomSheetView
 
-export default function BottomSheet({ children, index }: { children: ReactNode; index: number }) {
-  return index < 0 ? null : <View>{children}</View>
+export const useBottomSheet = () => ({ expand: () => undefined })
+
+export default function BottomSheet({
+  children,
+  index,
+  onClose,
+}: {
+  children: ReactNode
+  index: number
+  onClose?: () => void
+}) {
+  const closed = index < 0
+  const close = useRef(onClose)
+
+  useEffect(() => {
+    if (closed) close.current?.()
+  }, [closed])
+
+  return closed ? null : <View>{children}</View>
 }

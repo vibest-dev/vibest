@@ -305,7 +305,7 @@ func TestApiOffersEnvironmentWhenTheCallForwards(t *testing.T) {
 }
 
 func TestApiHidesHookInboxAttachAndClaimButKeepsTheirOutput(t *testing.T) {
-	hidden := []string{"hook.ready", "hook.prompt", "hook.executionEnd", "hook.guard", "hook.request", "inbox.take", "inbox.wait", "inbox.subscribe", "session.attach", "session.claim"}
+	hidden := []string{"hook.ready", "hook.prompt", "hook.executionEnd", "hook.guard", "hook.live", "hook.request", "inbox.take", "inbox.wait", "inbox.subscribe", "session.attach", "session.claim"}
 	offered := map[string]bool{}
 	for _, sub := range apiCommand().Subcommands {
 		offered[sub.Name] = true

@@ -175,6 +175,14 @@ describe("Transcript turns", () => {
         assert.isFalse(newer.replaced)
         assert.deepStrictEqual(newer.messages, page.messages.slice(-2))
         assert.deepStrictEqual(newer.turns, page.turns?.slice(-1))
+
+        say("assistant", 302_000, command("t5", { error: "Command aborted" }))
+        yield* TestClock.setTime(310_000)
+        yield* store.closeExecution(S, second, "interrupted")
+        say("user", 305_000, text("!git status"), command("t6", { output: "clean" }))
+        const stopped = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(stopped.turns?.at(-1)?.commands, { total: 1, failed: 0 })
+        assert.isUndefined(stopped.messages.at(-1)?.metadata.executionId)
       }).pipe(Effect.provide(layer)),
   )
 
@@ -208,7 +216,7 @@ describe("Transcript turns", () => {
     }).pipe(Effect.provide(layer)),
   )
 
-  it.effect("a harness whose conversation vibest cannot read still says what waits for it", () =>
+  it.effect("a harness whose conversation Vibest cannot read still says what waits for it", () =>
     Effect.gen(function* () {
       const { inbox, transcript, send, deliver } = yield* start
       yield* deliver([(yield* inbox.untakenTask(S))!.id])
@@ -216,7 +224,7 @@ describe("Transcript turns", () => {
       const page = yield* transcript.page(S, { limit: 50 })
 
       assert.deepStrictEqual(page.messages[0]?.parts, [
-        T.notice("unsupported", "vibest cannot read pi transcripts yet"),
+        T.notice("unsupported", "Vibest cannot read pi transcripts yet"),
       ])
       assert.deepStrictEqual(page.waiting, [{ messageId: push.id, text: "Then push", delivery: "queue" }])
     }).pipe(Effect.provide(layerWith(unread))),
@@ -246,6 +254,38 @@ describe("Transcript turns", () => {
           [[late.id, "vibest", "A note"]],
         ])
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("a steer that no tool call took begins the next turn, also on a page that starts there", () =>
+    Effect.gen(function* () {
+      const { store, inbox, transcript, execution, deliver } = yield* start
+      const steer = (yield* inbox.sendOnce(S, "Then push", { type: "user" }, undefined, "steer"))!.row!
+
+      say("user", 100_500, text("Fix the test"))
+      yield* deliver([steer.id])
+      yield* TestClock.setTime(200_000)
+      say("assistant", 199_000, text("Done."))
+      yield* store.closeExecution(S, execution, "completed")
+      yield* TestClock.setTime(200_100)
+      const { execution: next } = yield* store.startExecution(S, 200_100)
+
+      for (const written of [199_990, 200_200]) {
+        record.length = 2
+        given(written, "Message from User\nThen push", `Steer: arrived while you worked.\n\n${steer.text}`)
+        say("assistant", 201_000, text("Pushed."))
+
+        const page = yield* transcript.page(S, { limit: 50 })
+        assert.deepStrictEqual(
+          page.messages.map(({ metadata }) => metadata.executionId),
+          [execution, execution, next, next],
+        )
+
+        assert.deepStrictEqual(delivered(page)[2], [[steer.id, undefined, "Then push"]])
+        assert.deepStrictEqual(delivered(yield* transcript.page(S, { limit: 50, after: page.messages[2]!.id }))[0], [
+          [steer.id, undefined, "Then push"],
+        ])
+      }
+    }).pipe(Effect.provide(layer)),
   )
 
   it.effect("an answer to an attention item is told without the item's id, which the agent still gets", () =>

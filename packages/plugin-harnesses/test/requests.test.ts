@@ -2,6 +2,8 @@ import { assert, describe, it } from "@effect/vitest"
 import type { Schema } from "effect"
 
 import { claudeRequest } from "../src/claude-request.ts"
+import { opencodeRequest } from "../src/opencode-request.ts"
+import { piRequest } from "../src/pi-request.ts"
 
 const claudeAsks = (tool_name: string, tool_input: Schema.JsonObject, more: Schema.JsonObject = {}) =>
   claudeRequest({ hook_event_name: "PermissionRequest", tool_name, tool_input, ...more })?.asks
@@ -211,5 +213,85 @@ describe("Claude's requests", () => {
     )
     assert.strictEqual(new Set(asked).size, events.length)
     assert.isUndefined(claudeRequest({ type: "settled", ...events[0]! })?.asks)
+  })
+})
+
+describe("OpenCode's requests", () => {
+  it("a form with several questions is answered by its fields' values; one that takes only its options says so", () => {
+    const asks = opencodeRequest({
+      id: "frm_1",
+      title: "Questions",
+      fields: [
+        {
+          key: "q0",
+          type: "string",
+          title: "Color",
+          description: "Which color?",
+          options: [{ value: "red", label: "Red", description: "Warm" }],
+          custom: true,
+        },
+        { key: "q1", type: "multiselect", title: "Size", options: [{ value: "s", label: "Small" }] },
+        { key: "q2", type: "string" },
+      ],
+    })?.asks
+
+    assert.deepStrictEqual(asks?.asked, {
+      type: "question",
+      questions: [
+        {
+          question: "Which color?",
+          header: "Color",
+          options: [{ label: "Red", description: "Warm" }],
+          multiple: false,
+        },
+        { question: "Size", header: "Size", options: [{ label: "Small" }], multiple: true, ownWords: false },
+        { question: "Questions", header: "Questions", options: [], multiple: false },
+      ],
+    })
+    assert.deepStrictEqual(asks?.answer({ type: "choices", choices: [["Red"], ["Small"], ["a word"]] }), {
+      q0: "red",
+      q1: ["s"],
+      q2: "a word",
+    })
+    assert.deepStrictEqual(asks?.answer({ type: "choices", choices: [["Teal"], [], []] }), { q0: "Teal" })
+  })
+
+  it("a subagent's form names it; a page to open or a field that depends on another stays in the terminal", () => {
+    const form = (field: Schema.JsonObject) =>
+      opencodeRequest({ id: "frm_1", title: "Web Search", subagent: "explore", fields: [field] })
+
+    assert.strictEqual(form({ key: "a", type: "string" })?.asks?.subagent, "explore")
+    assert.isUndefined(form({ key: "a", type: "external", url: "https://example.com" }))
+    assert.isUndefined(form({ key: "a", type: "string", when: [{ key: "b", op: "eq", value: "x" }] }))
+  })
+})
+
+describe("Pi's requests", () => {
+  it("a choice, a yes or no and an input of an extension", () => {
+    const asked = (dialog: Schema.JsonObject) => {
+      const request = piRequest(dialog)?.asks?.asked
+
+      return request?.type === "question" ? request.questions : undefined
+    }
+
+    assert.deepStrictEqual(asked({ title: "Which color?", options: ["Red", "Blue"] }), [
+      { question: "Which color?", options: [{ label: "Red" }, { label: "Blue" }], multiple: false, ownWords: false },
+    ])
+    assert.deepStrictEqual(asked({ title: "Delete?", message: "The file goes.", options: ["Yes", "No"] }), [
+      {
+        question: "The file goes.",
+        header: "Delete?",
+        options: [{ label: "Yes" }, { label: "No" }],
+        multiple: false,
+        ownWords: false,
+      },
+    ])
+    assert.deepStrictEqual(asked({ title: "Which name?", options: [] }), [
+      { question: "Which name?", options: [], multiple: false },
+    ])
+
+    const answer = piRequest({ title: "Which name?", options: [] })?.asks?.answer
+    assert.deepStrictEqual(answer?.({ type: "choices", choices: [["Ada"]] }), { chosen: "Ada" })
+    assert.deepStrictEqual(answer?.({ type: "choices", choices: [[]] }), { chosen: null })
   })
 })

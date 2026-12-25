@@ -79,20 +79,24 @@ const make = Effect.gen(function* () {
     return tailnet
   })
 
-  const takeDownUnused = Effect.gen(function* () {
+  const unused = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
 
     for (const [code, expiresAt] of codes) if (expiresAt <= now) codes.delete(code)
 
-    if (codes.size === 0 && (yield* list).length === 0) yield* takeDown
+    return codes.size === 0 && (yield* list).length === 0
+  })
+
+  const takeDownUnused = Effect.gen(function* () {
+    if (yield* unused) yield* takeDown
   }).pipe(
     lock.withPermit,
     Effect.catch((error) => Effect.logWarning(`the Tailscale address stays on: ${error.message}`)),
   )
 
   const start = Effect.gen(function* () {
-    if ((yield* list).length > 0) yield* putUp(yield* lastPort)
-    else yield* takeDown
+    if (yield* unused) yield* takeDown
+    else yield* putUp(yield* lastPort)
   }).pipe(lock.withPermit)
 
   yield* Effect.addFinalizer(() =>
@@ -117,14 +121,14 @@ const make = Effect.gen(function* () {
     tailnet: () => tailnet,
 
     add: Effect.fn("Devices.add")(function* (httpsPort: number | undefined) {
-      const host = yield* lock.withPermit(putUp(httpsPort ?? (yield* lastPort)))
+      const host = yield* putUp(httpsPort ?? (yield* lastPort))
       const code = yield* secret(16)
       const expiresAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(LINK)
       codes.set(yield* hash(code), expiresAt)
       yield* takeDownUnused.pipe(Effect.delay(LINK), Effect.forkIn(scope))
 
       return { url: `https://${host}/auth/enter?code=${code}`, expiresAt }
-    }),
+    }, lock.withPermit),
 
     signIn: Effect.fn("Devices.signIn")(function* (code: string, name: string) {
       const key = yield* hash(code)
@@ -138,7 +142,7 @@ const make = Effect.gen(function* () {
       yield* store.insert({ deviceId, name, tokenHash: yield* hash(token) })
 
       return { deviceId, token, environmentId: self.id, name: self.name }
-    }),
+    }, lock.withPermit),
 
     admit: Effect.fnUntraced(function* (token: string) {
       const device = yield* store.byTokenHash(yield* hash(token))

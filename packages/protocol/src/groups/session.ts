@@ -509,6 +509,16 @@ const endpoints = HttpApiGroup.make("server.session").add(
         "Asks it of the running harness and answers its id; controls of experimental.session.chat says under that id that it waits, that it is done, or why it failed. A command waits until the turn has ended. What the harness does not take within 10 seconds has failed. harness.models lists the models.",
     }),
   ),
+  HttpApiEndpoint.get("experimental.session.live", "/api/experimental/session/:sessionId/transcript/live", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: HttpApiSchema.StreamSse({ data: Transcript.Live, keepAlive: "15 seconds" }),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("Follow what a session's agent writes now", "user", {
+      description:
+        "A stream of the text and reasoning the agent is writing and the transcript does not have yet. The first item comes at once. Each item holds all of it and takes the place of the last one; an item without parts says the transcript has it now: read with after, then drop it. Of a harness that records whole steps only, no item has parts.",
+    }),
+  ),
 )
 
 export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
