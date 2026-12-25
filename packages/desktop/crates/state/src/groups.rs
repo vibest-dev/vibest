@@ -12,6 +12,13 @@ pub struct ProjectMember {
     pub project: Project,
 }
 
+impl ProjectMember {
+    /// Whether git has something to say of it. A project can also be a plain folder.
+    pub fn has_repositories(&self) -> bool {
+        !self.project.project.repositories.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGroup {
     pub key: String,
