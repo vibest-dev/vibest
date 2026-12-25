@@ -1,0 +1,138 @@
+import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import type { Computer } from "@vibest/app-api/pairing"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { Connect } from "../src/connect.tsx"
+import { Connection } from "../src/connection.tsx"
+import { type ComputerStore, deviceStore } from "../src/credentials.ts"
+import { ProjectsScreen } from "../src/screens/projects.tsx"
+import { ThemeProvider } from "../src/theme.ts"
+import { SCANNED } from "./camera.tsx"
+
+const LINK = "https://mini.tail1.ts.net/auth/enter?code=c0de"
+
+const MINI: Computer = {
+  id: "00000000-0000-4000-8000-000000000002",
+  name: "mini",
+  url: "https://mini.tail1.ts.net",
+  token: "t0ken",
+  deviceId: "dev_1",
+}
+
+const memoryStore = (demoOnly = false) => {
+  const saved: Computer[] = []
+
+  const store: ComputerStore = {
+    demoOnly,
+    read: async () => saved,
+    add: async (computer) => void saved.push(computer),
+    remove: async () => void saved.pop(),
+  }
+
+  return { saved, store }
+}
+
+const answering = (status: number) => {
+  const bodies: string[] = []
+
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+    bodies.push(String(init.body))
+
+    return Response.json(
+      { deviceId: MINI.deviceId, token: MINI.token, environmentId: MINI.id, name: MINI.name },
+      { status },
+    )
+  })
+
+  return bodies
+}
+
+const open = (store: ComputerStore, link?: string) => {
+  const connected: Computer[] = []
+
+  render(
+    <ThemeProvider>
+      <Connect link={link} onConnected={(computer) => connected.push(computer)} store={store} />
+    </ThemeProvider>,
+  )
+
+  return connected
+}
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+describe("Connect", () => {
+  it("signs in with the scanned code and saves the computer", async () => {
+    const { saved, store } = memoryStore()
+    const bodies = answering(200)
+    const connected = open(store)
+    const user = userEvent.setup()
+
+    SCANNED.data = LINK
+    await user.click(screen.getByRole("button", { name: "Scan the code" }))
+    await user.click(await screen.findByRole("button", { name: "Camera" }))
+
+    await vi.waitFor(() => expect(connected).toEqual([MINI]))
+    expect(saved).toEqual([MINI])
+    expect(bodies).toEqual([JSON.stringify({ code: "c0de", name: "Test phone" })])
+  })
+
+  it("says why a pasted link does not work and lets the person try again", async () => {
+    const { saved, store } = memoryStore()
+
+    answering(410)
+    open(store)
+    const user = userEvent.setup()
+
+    await user.type(screen.getByLabelText("Link"), LINK)
+    await user.click(screen.getByRole("button", { name: "Connect" }))
+    await screen.findByText(/This code was used or is too old/)
+    expect(saved).toEqual([])
+    expect(screen.getByRole("button", { name: "Scan the code" })).toBeTruthy()
+  })
+
+  it("asks before it uses a link another app opened", async () => {
+    const { store } = memoryStore()
+    const bodies = answering(200)
+    const connected = open(store, LINK)
+
+    await screen.findByText("Connect to mini.tail1.ts.net?")
+    expect(bodies).toEqual([])
+    await userEvent.setup().click(screen.getByRole("button", { name: "Connect" }))
+    await vi.waitFor(() => expect(connected).toEqual([MINI]))
+  })
+
+  it("opens the demo without a computer; the web preview offers only the demo", async () => {
+    const { saved, store } = memoryStore(true)
+
+    render(
+      <ThemeProvider>
+        <Connection store={store}>
+          <ProjectsScreen />
+        </Connection>
+      </ThemeProvider>,
+    )
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Try the demo" }))
+    expect(screen.queryByLabelText("Link")).toBeNull()
+
+    expect(await screen.findByRole("button", { name: "vibest" })).toBeTruthy()
+    expect(saved[0]?.url).toBe("demo")
+  })
+})
+
+it("the phone's key store keeps several computers, one of each", async () => {
+  const other = { ...MINI, id: "00000000-0000-4000-8000-000000000003", name: "studio" }
+
+  await deviceStore.add(MINI)
+  await deviceStore.add(other)
+  await deviceStore.add({ ...MINI, token: "newer" })
+  expect(await deviceStore.read()).toEqual([{ ...MINI, token: "newer" }, other])
+
+  await deviceStore.remove(MINI.id)
+  expect(await deviceStore.read()).toEqual([other])
+})
