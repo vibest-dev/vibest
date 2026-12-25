@@ -16,6 +16,7 @@ import { SessionPrefix } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import { ProjectNotFound } from "@vibest/schema/project"
+import { Request } from "@vibest/schema/request"
 import {
   ExecutionAllocationFailed,
   RequestConflict,
@@ -37,7 +38,7 @@ import {
 } from "@vibest/schema/session"
 import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { described } from "../endpoint.ts"
@@ -428,6 +429,30 @@ const endpoints = HttpApiGroup.make("server.session").add(
     described("Read the session log", "agent", {
       description:
         "Read one session's stored facts in order, internal ones included, a page at a time: cursor.next is the after of the next page. A read, not a subscription: live facts are on event.subscribe.",
+    }),
+  ),
+  HttpApiEndpoint.get("experimental.session.request.list", "/api/experimental/session/:sessionId/request", {
+    params: Schema.Struct({ sessionId: sessionParam }),
+    success: Page("SessionRequests", Request.Info),
+    error: [Forbidden, SessionNotFound, ...LINE_ERRORS],
+  }).pipe(
+    described("List what a session's harness asks the person", "user", {
+      description:
+        "Open permission requests, questions and plans to approve, the oldest first, with the harness's own choices. session.request.changed on event.subscribe says when to read again. The harness's terminal shows the same, and the first answer counts.",
+    }),
+  ),
+  HttpApiEndpoint.post(
+    "experimental.session.request.reply",
+    "/api/experimental/session/:sessionId/request/:requestId/reply",
+    {
+      params: Schema.Struct({ sessionId: sessionParam, requestId: Schema.String }),
+      payload: Request.Answer,
+      success: HttpApiSchema.NoContent,
+      error: [Forbidden, SessionNotFound, Request.RequestNotOpen, ...LINE_ERRORS],
+    },
+  ).pipe(
+    described("Answer what a session's harness asks the person", "user", {
+      description: "Gives the person's answer to the harness, which applies its own rules to it.",
     }),
   ),
   HttpApiEndpoint.get("experimental.session.transcript", "/api/experimental/session/:sessionId/transcript", {
