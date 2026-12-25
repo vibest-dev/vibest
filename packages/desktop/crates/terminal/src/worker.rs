@@ -314,6 +314,7 @@ impl Worker {
             Command::Key(key) => {
                 self.clear_selection();
                 if let Some(bytes) = key_bytes(&mut self.vt, &key) {
+                    crate::note("worker");
                     self.type_bytes(&bytes);
                 }
             }

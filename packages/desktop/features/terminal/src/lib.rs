@@ -593,6 +593,7 @@ fn typed(app: &App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(command) = input::command(event, tx.key_base(), alt, platform) else {
         return false;
     };
+    vibest_terminal::note("window");
     send(app, id, command);
     // What it does comes back as a new screen.
     tx.live_only();

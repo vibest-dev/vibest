@@ -271,6 +271,9 @@ impl Core {
                 if stdin.write_all(&frame).is_err() {
                     break;
                 }
+                if frame.len() == HEADER + 1 && frame[4] == DATA && frame[HEADER] == b'a' {
+                    crate::note("written");
+                }
             }
             // The core is dropped and everything it sent is out, such as the detach of the last terminal.
             stdin.shutdown(Shutdown::Both).ok();
