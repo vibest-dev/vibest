@@ -12,8 +12,10 @@ import { useRef, useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
+import { HeaderActions } from "../header-actions"
 import { ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
+import { IOS } from "../platform.ts"
 import { changePreferences, usePreferences } from "../preferences.ts"
 import { agentHref } from "../routes.ts"
 import { Sheet } from "../sheet.tsx"
@@ -130,139 +132,144 @@ export function NewAgentScreen({ given }: { given: Place | null }) {
   const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null
 
   return (
-    <Screen
-      footer={
-        <Button
-          busy={start.isPending}
-          disabled={!ready}
-          onPress={() =>
-            harness !== null &&
-            start.mutate({ projectId, environmentId, harness: harness.id, ...(role && { agent: role.agentId }) })
-          }
-          testID="start-agent"
-        >
-          Start agent
-        </Button>
-      }
-      form
-    >
-      <Section>
-        <Field
-          autoFocus
-          label="Task"
-          multiline
-          onChange={setTask}
-          placeholder="What should the agent do?"
-          prose
-          testID="task"
-          value={task}
-        />
-        {files.length === 0 ? null : (
-          <View style={styles.files}>
-            <AttachmentStrip files={files} onRemove={(at) => setFiles(files.filter((_, i) => i !== at))} />
+    <>
+      <HeaderActions left={IOS ? { label: "Close", icon: ICONS.close, onPress: () => router.back() } : undefined} />
+      <Screen
+        footer={
+          <Button
+            busy={start.isPending}
+            disabled={!ready}
+            onPress={() =>
+              harness !== null &&
+              start.mutate({ projectId, environmentId, harness: harness.id, ...(role && { agent: role.agentId }) })
+            }
+            testID="start-agent"
+          >
+            Start agent
+          </Button>
+        }
+        form
+      >
+        <Section>
+          <Field
+            autoFocus
+            label="Task"
+            multiline
+            onChange={setTask}
+            placeholder="What should the agent do?"
+            prose
+            testID="task"
+            value={task}
+          />
+          {files.length === 0 ? null : (
+            <View style={styles.files}>
+              <AttachmentStrip files={files} onRemove={(at) => setFiles(files.filter((_, i) => i !== at))} />
+            </View>
+          )}
+          <ListRow
+            leading={<RowIcon name={ICONS.photo} />}
+            onPress={() => setOpen("files")}
+            testID="add-files"
+            title="Add photos or files"
+          />
+        </Section>
+        {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
+        <Section title="Agent">
+          <View>
+            <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false}>
+              {view.harnesses.map((each) => (
+                <Chip
+                  disabled={!usable(each)}
+                  key={each.id}
+                  label={
+                    usable(each)
+                      ? harnessName(each.id)
+                      : `${harnessName(each.id)}: ${harnessProblem(each.availability)}`
+                  }
+                  leading={<HarnessGlyph harness={each.id} size={16} />}
+                  onPress={() => setHarnessId(each.id)}
+                  selected={each.id === harness?.id}
+                >
+                  {harnessName(each.id)}
+                </Chip>
+              ))}
+            </ScrollView>
           </View>
-        )}
-        <ListRow
-          leading={<RowIcon name={ICONS.photo} />}
-          onPress={() => setOpen("files")}
-          testID="add-files"
-          title="Add photos or files"
-        />
-      </Section>
-      {large === null ? null : <Callout icon={ICONS.error} title={large} tone="error" />}
-      <Section title="Agent">
-        <View>
-          <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false}>
-            {view.harnesses.map((each) => (
-              <Chip
-                disabled={!usable(each)}
-                key={each.id}
-                label={
-                  usable(each) ? harnessName(each.id) : `${harnessName(each.id)}: ${harnessProblem(each.availability)}`
-                }
-                leading={<HarnessGlyph harness={each.id} size={16} />}
-                onPress={() => setHarnessId(each.id)}
-                selected={each.id === harness?.id}
-              >
-                {harnessName(each.id)}
-              </Chip>
-            ))}
-          </ScrollView>
-        </View>
-        <ListRow
-          chevron
-          detail={role?.agentId ?? "None"}
-          disabled={roles.data === undefined || roles.data.length === 0}
-          leading={<RowIcon name={ICONS.role} />}
-          onPress={() => setOpen("role")}
-          testID="role"
-          title="Role"
-        />
-        <ListRow
-          chevron
-          detail={place.group.label}
-          label={`Project: ${place.group.label}`}
-          leading={<RowIcon name={ICONS.projects} />}
-          onPress={() => setOpen("project")}
-          subtitle={computer ?? undefined}
-          testID="project"
-          title="Project"
-        />
-      </Section>
-      <Sheet onClose={close} open={open === "project"} tall title="Project">
-        <Section inset={MARK_ROW_INSET}>
-          {places.map((each) => {
-            const { environmentId: where, project } = each.member
+          <ListRow
+            chevron
+            detail={role?.agentId ?? "None"}
+            disabled={roles.data === undefined || roles.data.length === 0}
+            leading={<RowIcon name={ICONS.role} />}
+            onPress={() => setOpen("role")}
+            testID="role"
+            title="Role"
+          />
+          <ListRow
+            chevron
+            detail={place.group.label}
+            label={`Project: ${place.group.label}`}
+            leading={<RowIcon name={ICONS.projects} />}
+            onPress={() => setOpen("project")}
+            subtitle={computer ?? undefined}
+            testID="project"
+            title="Project"
+          />
+        </Section>
+        <Sheet onClose={close} open={open === "project"} tall title="Project">
+          <Section inset={MARK_ROW_INSET}>
+            {places.map((each) => {
+              const { environmentId: where, project } = each.member
 
-            return (
+              return (
+                <ListRow
+                  checked={each === place}
+                  key={`${where}:${project.project.projectId}`}
+                  leading={<ProjectMark name={each.group.label} />}
+                  onPress={() => {
+                    tap()
+                    setPicked({ environmentId: where, projectId: project.project.projectId })
+                    close()
+                  }}
+                  subtitle={each.member.label ?? project.project.directory}
+                  title={each.group.label}
+                />
+              )
+            })}
+          </Section>
+        </Sheet>
+        <Sheet onClose={close} open={open === "role"} tall title="Role">
+          <Section inset={ICON_ROW_INSET}>
+            {(roles.data ?? []).map((each) => (
               <ListRow
-                checked={each === place}
-                key={`${where}:${project.project.projectId}`}
-                leading={<ProjectMark name={each.group.label} />}
+                checked={each.agentId === role?.agentId}
+                key={each.agentId}
+                leading={
+                  each.harness === undefined ? (
+                    <RowIcon name={ICONS.role} />
+                  ) : (
+                    <HarnessIcon harness={each.harness} size={28} />
+                  )
+                }
+                lines={3}
                 onPress={() => {
                   tap()
-                  setPicked({ environmentId: where, projectId: project.project.projectId })
+                  setRoleId(each.agentId)
                   close()
                 }}
-                subtitle={each.member.label ?? project.project.directory}
-                title={each.group.label}
+                subtitle={each.description}
+                title={each.agentId}
               />
-            )
-          })}
-        </Section>
-      </Sheet>
-      <Sheet onClose={close} open={open === "role"} tall title="Role">
-        <Section inset={ICON_ROW_INSET}>
-          {(roles.data ?? []).map((each) => (
-            <ListRow
-              checked={each.agentId === role?.agentId}
-              key={each.agentId}
-              leading={
-                each.harness === undefined ? (
-                  <RowIcon name={ICONS.role} />
-                ) : (
-                  <HarnessIcon harness={each.harness} size={28} />
-                )
-              }
-              lines={3}
-              onPress={() => {
-                tap()
-                setRoleId(each.agentId)
-                close()
-              }}
-              subtitle={each.description}
-              title={each.agentId}
-            />
-          ))}
-        </Section>
-      </Sheet>
-      <AttachSheet
-        onChosen={(chosen) => setFiles([...files, ...chosen])}
-        onClose={close}
-        onFailed={(why) => toast({ text: why, failed: true })}
-        open={open === "files"}
-      />
-    </Screen>
+            ))}
+          </Section>
+        </Sheet>
+        <AttachSheet
+          onChosen={(chosen) => setFiles([...files, ...chosen])}
+          onClose={close}
+          onFailed={(why) => toast({ text: why, failed: true })}
+          open={open === "files"}
+        />
+      </Screen>
+    </>
   )
 }
 

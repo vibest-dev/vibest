@@ -74,7 +74,7 @@ export function SettingsScreen() {
       <Section inset={ICON_ROW_INSET} title="Demo">
         <ListRow
           leading={<RowIcon name={ICONS.demo} />}
-          onPress={demo ? leaveDemo : showDemo}
+          onPress={() => void (demo ? leaveDemo() : showDemo())}
           subtitle={demo ? undefined : "Made-up computers and agents. Yours come back when you leave it."}
           testID="demo"
           title={demo ? "Leave the demo" : "Show the demo"}

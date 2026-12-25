@@ -37,7 +37,7 @@ function Connected({
 }: {
   computers: readonly Computer[]
   store: ComputerStore
-  onChanged: () => void
+  onChanged: () => Promise<void>
   children: ReactNode
 }) {
   const toast = useToast()
@@ -89,9 +89,9 @@ function Connected({
       list: demo ? DEMO_COMPUTERS : computers,
       demo,
       refresh: onChanged,
-      remove: (id) => void store.remove(id).then(onChanged),
-      showDemo: () => void store.add(DEMO_COMPUTERS[0]!).then(onChanged),
-      leaveDemo: () => void store.remove(DEMO_COMPUTERS[0]!.id).then(onChanged),
+      remove: (id) => store.remove(id).then(onChanged),
+      showDemo: () => store.add(DEMO_COMPUTERS[0]!).then(onChanged),
+      leaveDemo: () => store.remove(DEMO_COMPUTERS[0]!.id).then(onChanged),
       lastAnswer: (environmentId) => fleet.lastAnswer(environmentId),
     }),
     [computers, demo, fleet, onChanged, store],
@@ -108,9 +108,9 @@ function Connected({
 
 export function Connection({ store, children }: { store: ComputerStore; children: ReactNode }) {
   const [computers, setComputers] = useState<readonly Computer[] | null>(null)
-  const refresh = useCallback(() => void store.read().then(setComputers), [store])
+  const refresh = useCallback(() => store.read().then(setComputers), [store])
 
-  useEffect(refresh, [refresh])
+  useEffect(() => void refresh(), [refresh])
 
   if (computers === null) {
     return (

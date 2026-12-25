@@ -50,7 +50,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         text: "Remove",
         style: "destructive",
         onPress: () => {
-          remove(environmentId)
+          void remove(environmentId)
           router.back()
         },
       },
