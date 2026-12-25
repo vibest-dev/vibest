@@ -15,6 +15,8 @@ const SETTLES_WITHIN = 250
 
 const NEAR = 0.1
 
+const COMES_TO_REST = 60
+
 export interface ConversationListRef {
   readonly toEnd: () => void
 }
@@ -50,6 +52,8 @@ export function ConversationList({
 }) {
   const list = useRef<LegendListRef>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const dragged = useRef(false)
   const still = useReducedMotion()
   const [landed, setLanded] = useState(false)
   const [settled, setSettled] = useState(open)
@@ -57,6 +61,7 @@ export function ConversationList({
 
   useImperativeHandle(ref, () => ({
     toEnd: () => {
+      dragged.current = false
       setSettled(open)
       void scrollMessageToEnd({ animated: !still, closeKeyboard: false })
     },
@@ -85,6 +90,25 @@ export function ConversationList({
       opened.remove()
     }
   }, [scrollMessageToEnd, still])
+
+  const moves = () => clearTimeout(rest.current)
+
+  const drags = () => {
+    moves()
+    dragged.current = true
+  }
+
+  const rests = () => {
+    moves()
+    rest.current = setTimeout(() => {
+      const state = list.current?.getState()
+
+      if (state === undefined || !dragged.current) return
+      dragged.current = state.distanceFromEnd > NEAR * state.scrollLength
+
+      if (dragged.current) list.current?.anchorVisibleContent()
+    }, COMES_TO_REST)
+  }
 
   const lookLater = useCallback(() => {
     clearTimeout(timer.current)
@@ -140,7 +164,11 @@ export function ConversationList({
       maintainVisibleContentPosition
       onReady={() => setLanded(true)}
       onEndReachedThreshold={NEAR}
+      onMomentumScrollBegin={moves}
+      onMomentumScrollEnd={rests}
       onScroll={landed ? lookLater : undefined}
+      onScrollBeginDrag={drags}
+      onScrollEndDrag={rests}
       onStartReached={loadOlder}
       onStartReachedThreshold={1.25}
       ref={list}

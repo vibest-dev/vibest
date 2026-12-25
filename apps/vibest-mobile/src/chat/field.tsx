@@ -71,6 +71,9 @@ export function MessageField({
   const input = useRef<TextInputInstance>(null)
   const [height, setHeight] = useState<number>()
   const [sending, setSending] = useState(false)
+  const [empty, setEmpty] = useState(value === "")
+
+  useEffect(() => setEmpty(value === ""), [value])
 
   const sendNow = useEffectEvent(() => {
     setSending(false)
@@ -116,7 +119,11 @@ export function MessageField({
             type.body,
             styles.input,
             tools === undefined ? styles.inputInline : null,
-            { color: theme.foreground, lineHeight: undefined, minHeight: Math.min(height ?? 0, HIGHEST) },
+            {
+              color: theme.foreground,
+              lineHeight: undefined,
+              minHeight: IOS && empty ? 1 : Math.min(height ?? 0, HIGHEST),
+            },
           ]}
           testID="message"
           value={value}
