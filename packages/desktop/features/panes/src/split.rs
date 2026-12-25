@@ -118,7 +118,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let line = pane_head::view(app, &head, &k)
                 .press_on_down()
                 .on_press(move |app: &mut App, tx: &mut Tx| arrange(app, tx, |layout| layout.focus(&chosen)))
-                .on_double_press(move |app: &mut App| rename(app, Some(&renamed)));
+                .on_double_press(move |app: &mut App| rename(app, Some(&renamed)))
+                // Its buttons are in it, and the panes have their own ways for the keyboard.
+                .role("group");
             let moved = Moved {
                 project: group.key.clone(),
                 tab: tab.key(),
