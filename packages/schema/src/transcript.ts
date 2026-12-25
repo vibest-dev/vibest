@@ -9,6 +9,8 @@ export * as Transcript from "./transcript.ts"
 
 const Ref = Schema.Struct({ ref: Schema.String, size: Schema.Int })
 
+export const refAt = (key: string, offset: number) => `${key}:${offset}`
+
 export const ToolKind = Schema.Literals(["command", "edit", "read", "search", "web", "agent", "other"]).annotate({
   identifier: "SessionStepKind",
 })
@@ -104,7 +106,7 @@ export const InboxMessage = Schema.Struct({
   }),
   delivery: Schema.optionalKey(Delivery).annotate({
     description:
-      "Only while the person can take it back (experimental.session.takeBack): queue waits for the end of the turn, steer for the next step",
+      "Only while the person can take it back (experimental.session.takeBack), also when it failed: queue waits for the end of the turn, steer for the next step",
   }),
   failed: Schema.optionalKey(Schema.String).annotate({ description: "Why it was not delivered" }),
 }).annotate({ identifier: "SessionInboxMessage" })
@@ -235,12 +237,15 @@ export interface Attached {
   readonly filename?: string | undefined
 }
 
+const bytesOf = (dataUrl: string) =>
+  Math.floor((dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/=+$/, "").length * 3) / 4)
+
 export const file = (ref: string, { mediaType, url, filename }: Attached): Part => ({
   type: "file",
   mediaType,
   ...(filename !== undefined && { filename }),
   url,
-  providerMetadata: { vibest: { ref, size: url.length } },
+  providerMetadata: { vibest: { ref, size: bytesOf(url) } },
 })
 
 export interface ToolCall {

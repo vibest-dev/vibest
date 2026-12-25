@@ -10,6 +10,7 @@ import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { SqliteFile } from "@vibest/plugin-builtins"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -207,5 +208,31 @@ describe("a vibestd restart", () => {
         ["delivering"],
       )
     }).pipe(Effect.provide(services)),
+  )
+
+  it.effect(
+    "a harness's own database is read while its program writes to it, and no file is left beside it after",
+    () =>
+      Effect.gen(function* () {
+        const directory = yield* tempDirectory("vibest-sqlite-harness-")
+        const file = `${directory}/session.sqlite`
+        const open = yield* SqliteFile.Service
+
+        const read = Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+
+          return (yield* sql<{ readonly text: string }>`SELECT text FROM said`).map((row) => row.text)
+        })
+
+        yield* Effect.gen(function* () {
+          const program = yield* SqlClient.SqlClient
+          yield* program`CREATE TABLE said (text TEXT)`
+          yield* program`INSERT INTO said VALUES ('hello')`
+          assert.deepStrictEqual(yield* Effect.provide(read, open(file)), ["hello"])
+        }).pipe(Effect.provide(SqliteClient.layer({ filename: file })))
+
+        assert.deepStrictEqual(yield* Effect.provide(read, open(file)), ["hello"])
+        assert.deepStrictEqual(yield* Effect.promise(() => fs.readdir(directory)), ["session.sqlite"])
+      }).pipe(Effect.provide(services)),
   )
 })

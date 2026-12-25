@@ -720,7 +720,7 @@ export type TakenBack = typeof TakenBack.Type
 
 export class MessageNotWaiting extends GuidedError<MessageNotWaiting>()(
   "MessageNotWaiting",
-  { sessionId: Schema.String, messageId: Schema.Number },
+  { sessionId: Schema.String, messageId: Schema.Int },
   409,
   (e) => ({
     message: `message ${e.messageId} to ${e.sessionId} is not waiting, or another agent sent it`,

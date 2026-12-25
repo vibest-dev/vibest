@@ -1,13 +1,17 @@
 # @vibest/harness-claude: the vibest Claude Code plugin
 
 One ordinary Claude Code plugin, one hooks module. Every call to vibest is an HTTP request from `$.http.fetch` to
-vibestd's unix socket `<VIBEST_HOME>/vibest.sock`. One command hook beside it, `PermissionRequest`, runs `vibest`.
+vibestd's unix socket `<VIBEST_HOME>/vibest.sock`, but for the `PermissionRequest` command hook: it runs `vibest` to ask
+the clients for the person's answer, and the module runs the same command for a subagent.
 
 - `turn.complete` reports each main-loop execution end, including a root session's, to `/api/hook/claude/execution-end`.
   The plugin sends the reply and maps `aborted` to `interrupted` for both Esc and `vibest interrupt`. Refusals and errors
   report failures. Claude subagent loops (`agentId` set) do not report execution ends.
 - The plugin filters `prompt.submit` by origin locally. It reports human input (`composer` or `bridge`) as
   `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID.
+- A main-loop `turn.start` that none of these reports came before is a turn Claude starts by itself, such as after a
+  background helper has ended. The plugin reports it as `{ type: "started" }` and its end with `own: true`, so vibestd
+  records its reply and sends nobody a message.
 - `tool.call` posts each tool call, a subagent's included, to `/api/hook/claude/guard` and returns `{ deny }` when vibest
   refuses it. It tries for 2 s, then again after 100, 300 and 900 ms; when nothing answers, the call is refused.
 - **Requests to the person.** `PermissionRequest` in `hooks/hooks.json` runs beside Claude's open dialog, for a permission,
@@ -17,6 +21,13 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`. One command hook beside it, `
   as the dialog does; while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
   call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }` with the agent that made it. The waiting hook
   then ends without output. No matcher names `ExitPlanMode`, since that changes how Claude shows a plan.
+- **Requests of Claude's own subagents.** For a subagent in the background Claude shows its dialog only once every
+  `PermissionRequest` hook has ended (seen in 2.1.358), so the command hook gets no answer for a subagent (`agent_id`) and
+  ends at once. The module asks the clients instead: its `classic.PermissionRequest` hook runs the same
+  command with `type: "asked"` added and lets the dialog open. When a client answers first, the `tool.call`
+  hook calls `next` again and `classic.PermissionRequest` answers that second try. Claude keeps the first dialog open until
+  the call has ended, and `tool.run` refuses a late yes there. The person's own
+  `PreToolUse` hooks run again for the second try. A subagent's plan is answered in the terminal alone.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with

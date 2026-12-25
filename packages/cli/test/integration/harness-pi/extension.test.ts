@@ -13,6 +13,7 @@ import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import type { Chat } from "@vibest/schema/chat"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
@@ -307,6 +308,71 @@ describe("pi-vibest", () => {
         )
       }).pipe(Effect.scoped, Effect.provide(pulling())),
     30_000,
+  )
+
+  test(
+    "a dialog of an extension is answered by a client or in the terminal, whichever is first, and closes in the other place",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const id = Session.Id.make("ses_fafafafafafa0000000000000F")
+      yield* sessionStore.insertSession({ id, ...idleRow("pi"), exitedAt: null }, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const shown: Array<string> = []
+      let inTerminal: (answer: string | undefined) => void = () => {}
+
+      const dialog = (title: string, opts?: { readonly signal?: AbortSignal }) =>
+        new Promise<string | undefined>((resolve) => {
+          shown.push(title)
+          inTerminal = resolve
+          opts?.signal?.addEventListener("abort", () => {
+            shown.push("closed")
+            resolve(undefined)
+          })
+        })
+
+      const ui = {
+        notify: () => {},
+        select: (title: string, _options: Array<string>, opts?: { readonly signal?: AbortSignal }) =>
+          dialog(title, opts),
+        confirm: (title: string, _message: string, opts?: { readonly signal?: AbortSignal }) =>
+          dialog(title, opts).then((answer) => answer === "Yes"),
+        input: (title: string, _placeholder?: string, opts?: { readonly signal?: AbortSignal }) => dialog(title, opts),
+      }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_CLI_PATH: "vibest",
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+      })
+
+      yield* s.emit("session_start", { reason: "startup" }, { ...tuiStart, ui })
+
+      const listed = user["experimental.session.requestList"]({ params: { sessionId: id } }).pipe(
+        Effect.map(({ data }) => data),
+      )
+
+      const answered = <A>(asked: Promise<A>, choice: string) =>
+        Effect.gen(function* () {
+          const [request] = yield* until(listed, (open) => open.length === 1)
+          yield* user["experimental.session.requestReply"]({
+            params: { sessionId: id, requestId: request!.requestId },
+            payload: { type: "choices", choices: [[choice]] },
+          })
+
+          return yield* Effect.promise(() => asked)
+        })
+
+      assert.strictEqual(yield* answered(ui.select("Which color?", ["Red", "Blue"]), "Blue"), "Blue")
+      assert.isTrue(yield* answered(ui.confirm("Delete?", "The file goes."), "Yes"))
+      assert.strictEqual(yield* answered(ui.input("Which name?"), "Ada"), "Ada")
+      assert.deepStrictEqual(shown, ["Which color?", "closed", "Delete?", "closed", "Which name?", "closed"])
+
+      const last = ui.select("Which color?", ["Red", "Blue"])
+      yield* until(listed, (open) => open.length === 1)
+      inTerminal("Red")
+      assert.strictEqual(yield* Effect.promise(() => last), "Red")
+      yield* until(listed, (open) => open.length === 0)
+    }),
   )
 
   test(
@@ -723,6 +789,116 @@ describe("pi-vibest", () => {
         }>`SELECT outcome FROM execution WHERE session_id = ${id2} AND id = ${initial}`)[0]?.outcome,
         "lost",
       )
+    }),
+  )
+
+  const chatting = (id: Session.Id) =>
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const row = { id, ...idleRow("pi"), provider: "zai", exitedAt: null }
+      yield* sessionStore.insertSession(row, yield* projectOf("r"))
+      const user = (yield* asCli(yield* client, "r"))["server.session"]
+      const params = { sessionId: id }
+
+      const s = yield* session({
+        VIBEST_SESSION_ID: id,
+        VIBEST_CLI_PATH: "vibest",
+        VIBEST_PROCESS_ID: String((yield* sessionStore.currentProcessId(id))!),
+      })
+
+      const usage = { read: () => ({ tokens: 4200, contextWindow: 200_000 }) }
+
+      const ctx = {
+        ...tuiStart,
+        model: { provider: "zai", id: "glm-5.4", reasoning: true },
+        thinkingLevel: "high",
+        getContextUsage: () => usage.read(),
+        modelRegistry: { find: (provider: string, id: string) => ({ provider, id, reasoning: true }) },
+        compact: ({ onError }: { readonly onError: (error: Error) => void }) =>
+          onError(new Error("Nothing to compact (session too small)")),
+      }
+
+      yield* s.emit("session_start", { reason: "startup" }, ctx)
+      const read = user["experimental.session.chat"]({ params })
+
+      return {
+        s,
+        ctx,
+        usage,
+        read,
+        facts: yield* until(read, (chat) => chat.context !== null),
+        change: (payload: Chat.Control) => user["experimental.session.control"]({ params, payload }),
+        ended: (n: number) =>
+          until(read, ({ controls }) => controls.filter(({ status }) => status !== "waiting").length === n),
+      }
+    })
+
+  test(
+    "what Pi runs with is listed, and what the person changes in the chat reaches Pi",
+    Effect.gen(function* () {
+      const { s, ctx, read, facts, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000E"))
+
+      assert.deepInclude(facts, {
+        model: { provider: "zai", model: "glm-5.4" },
+        effort: "high",
+        efforts: ["off", "minimal", "low", "medium", "high"],
+        context: { tokens: 4200, window: 200_000 },
+        commands: [
+          { name: "compact", description: "Compact the conversation" },
+          { name: "fix", description: "Fix it" },
+        ],
+        changes: "session",
+      })
+      assert.includeMembers([...facts.terminalCommands], ["model", "quit", "llama"])
+
+      for (const control of [
+        { type: "model", provider: "zai", model: "glm-5.4-air" },
+        { type: "effort", effort: "low" },
+        { type: "command", name: "fix", args: "the test" },
+      ] as const) {
+        yield* change(control)
+        yield* ended(1)
+      }
+
+      assert.deepStrictEqual(s.controls, ["model zai/glm-5.4-air", "effort low", "say /fix the test"])
+
+      yield* s.emit(
+        "session_compact",
+        {},
+        { ...ctx, getContextUsage: () => ({ tokens: null, contextWindow: 200_000 }) },
+      )
+      yield* until(read, (chat) => chat.context?.tokens === null)
+    }),
+  )
+
+  test(
+    "a change that Pi refuses or fails at is told with its reason, and the next one still reaches Pi",
+    Effect.gen(function* () {
+      const { s, usage, change, ended } = yield* chatting(Session.Id.make("ses_eeeeeeeeeeee0000000000000F"))
+      const said: Array<string | null> = []
+
+      usage.read = () => {
+        throw new Error("no context now")
+      }
+
+      for (const control of [
+        { type: "model", provider: "zai", model: "locked" },
+        { type: "model", provider: "zai", model: "broken" },
+        { type: "effort", effort: "low" },
+        { type: "command", name: "compact", args: "" },
+      ] as const) {
+        yield* change(control)
+        const { controls } = yield* ended(1)
+        said.push(controls[0]!.text)
+      }
+
+      assert.deepStrictEqual(said, [
+        "Pi is not signed in to zai",
+        "the model list is broken",
+        null,
+        "Nothing to compact (session too small)",
+      ])
+      assert.include(s.controls, "effort low")
     }),
   )
 
