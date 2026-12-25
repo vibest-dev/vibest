@@ -1,0 +1,343 @@
+go/connect/json.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4-5,7-8,17,20-21,24,26-29,31,33-35,37-38,40,43-45,47-52,55-57,61-65,69-70,72
+packages/cli/test/integration/sessions/sessions-limits.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 91,96-102,107,115-116
+packages/plugin-report-reminder/package.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 20
+go/cli/project.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 236
+tools/eval/src/stories.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 6-7
+packages/core/test/session-needs.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4,29
+packages/cli/script/build.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 112-114
+packages/desktop/features/pulls/src/lib.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 11,94
+packages/core/test/inbox-batch.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 24,32-33,35-39,42,47-58,61-65,74,82,84
+packages/desktop/crates/client/src/store/errands.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-100
+packages/schema/src/config.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 120-122,136-138,173,199,221,436-441,451
+go/sock/json_text.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-52
+packages/desktop/features/changes/scripts/picture.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-119
+packages/desktop/features/project/scripts/overview-to-attention.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-50
+go/cli/config_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 13-29
+packages/desktop/features/pulls/scripts/pull-tabs-when-narrow.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-80
+packages/core/test/unit-db-row.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 50,56
+packages/desktop/crates/ui/src/tile.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4,13-15,30-44
+  s_68c0f489b5e3a4::t_bceebd8915b465 45-46
+go/hook/hook.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 65,82
+packages/core/src/runtime/batch.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3-19,21-22,24-27,29-30,32-33,35
+go/update/target.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 29-30,34-37,45-50
+packages/core/test/transcript-turns.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 245-259
+packages/schema/package.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3
+docs/install-with-an-agent.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 19,52,110,114,117,124
+packages/desktop/features/project/src/overview.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 24,47-48,51,161-162,178-182
+packages/desktop/features/pulls/scripts/pull-merge-asked.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-81
+packages/schema/test/event.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 8,116,122-127
+go/cli/testdata/argv_parity.jsonl
+  s_68c0f489b5e3a4::t_d778f9bcdea761 184
+go/cli/config_file.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 110-116,133,136-138,140
+packages/desktop/crates/client/src/github.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 5,10,26-35,38-41,47,58-64,70,78-107
+packages/schema/src/transcript.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 5
+go/cli/environment_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 146,214
+go/update/download_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3-7,10
+go/api/error.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 104
+go/hook/hook_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 316
+go/api/client_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 128-131,149,175,280-290,292,296-298,300,302-303,305-306,359-360,362-366
+packages/cli/src/vibestd/platform.bun.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 12
+packages/core/src/dispatch/dispatch.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 167,215-216,218-219
+packages/core/src/session/delivery.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 71-77
+  s_68c0f489b5e3a4::t_91df77be1633bc 78
+packages/desktop/crates/client/src/store/mod.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 12,201-203,266-267,414
+packages/desktop/features/changes/src/commit.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4-5,9,11,13,29-74,116,120-121,123-128
+packages/schema/src/page.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 65,67,69
+docs/features/update.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 90
+docs/getting-started.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3,30,40,43,46,50-52
+.github/workflows/walk.yml
+  s_68c0f489b5e3a4::t_d61afb0beac2fe 12
+packages/desktop/features/pulls/src/page.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 6-7,18,26,29-33,39,60-62,79-80,143-150,152-166,168-172,176-177,185,191-195,203
+packages/core/src/session/typed.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 105,107,156-163,189-190,192,199,262
+go/api/decode.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-259
+packages/desktop/crates/client/src/store/chat.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 185-187
+packages/desktop/features/changes/scripts/next-shows-the-pull-request.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-129
+packages/desktop/features/pulls/src/next.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-63
+packages/desktop/features/changes/src/diff.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4,13,23,77-83,121-130,133-135
+packages/desktop/features/project/src/lib.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 15,30,37-38,86-88
+  s_68c0f489b5e3a4::t_bb7042cf5f7f88 89-91
+go/cli/upgrade_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 6,156
+go/update/shadow.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 5,49
+docs/features/desktop.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 79-83,98-105,113-116
+  s_68c0f489b5e3a4::t_e86c1d472b070f 117
+go/cli/config.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 6,15-16,18,43-50,56-57,64
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 19,375,562-607,611,632,637-645
+packages/desktop/crates/ui/src/changed.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 40-46
+go/cli/status.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 26-27
+packages/core/test/harness-upgrade.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 149
+tools/eval/src/metrics.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 2
+go/cli/user_server.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 35,50-51
+packages/cli/test/integration/sessions/typed-pickup.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 7,26-27,58-87
+go/cli/default.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 7,95,139
+go/cli/auth.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 118,411,416,418
+packages/desktop/crates/ui/src/tab_row.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 55-64,107-114
+  s_68c0f489b5e3a4::t_1420e0ab9a387a 115
+packages/core/src/plugin/sources.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4,6,275,352
+packages/desktop/crates/state/src/lib.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 26
+go/cli/choose.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 27,181
+packages/core/test/attention.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4,32
+go/update/release.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 69-73,81-85
+go/cli/shared_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3-7,52
+packages/desktop/crates/state/src/changes.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 9,185
+packages/core/test/config.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 35-49
+packages/plugin/src/testing.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1
+packages/core/test/harness-plugins.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 32
+CHANGELOG.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 6-48
+packages/cli/test/integration/core/environment-ownership.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 225,229,231-238,240
+packages/desktop/crates/ui/src/parts.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 95-97
+packages/desktop/features/pulls/scripts/pull-ready.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-71
+packages/desktop/crates/state/src/pulls.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 73-77,92,148,188,203,206,211,217,709
+go/api/decode_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-58
+packages/desktop/crates/client/src/changes_page.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 15-16,18-19,21,26-28,76-77,88-92,109,114-115,127-137,194-195,199-214,259,298,328-330,340-417,430
+docs/features/inbox.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 43,133,135-145
+packages/desktop/features/changes/scripts/next-asks-the-agent.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-176
+packages/protocol/script/go-endpoints.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 39
+go/cli/harness_setup.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 84
+go/cli/upgrade.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 346,660,666
+go/cli/run.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 117
+packages/core/src/config.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 18,35,79
+packages/core/test/harness-setup.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 50
+packages/desktop/crates/state/src/worktrees.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3-4,44-47
+  s_68c0f489b5e3a4::t_2a21cdcee16477 48-49
+packages/cli/test/integration/core/unit-db-files.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 7,62
+go/sock/text.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-65
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 63
+packages/desktop/features/pulls/scripts/pull-merge-refused.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-94
+go/update/http_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 7,9,119,130,271
+packages/cli/install.sh
+  s_68c0f489b5e3a4::t_d778f9bcdea761 216
+go/api/types.gen.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 382,841-842,846,905-906,910,988-989,993,1050-1051,1055,1064-1065,1069,1105-1106,1110,1155-1156,1160,1239-1240,1244,1337-1338,1342,1431-1432,1436,1480-1481,1485,1494-1495,1499,1539-1540,1544,1591-1592,1596,1705-1706,1710,1783-1784,1788,1895-1896,1900,1942-1943,1947,1971-1972,1976,1989-1990,1994,2117-2118,2122,2195-2196,2200,2211-2212,2216,2224-2225,2229,2270-2271,2275,2283-2284,2288,2319-2320,2324,2406-2407,2411,2537-2538,2542,2617-2618,2622,2652-2653,2657,2666-2667,2671,2695-2696,2700,2769-2770,2774,2858-2859,2863,2930-2931,2935,3013-3014,3018,3227-3228,3232,3241-3242,3246,3324-3325,3329,3341-3342,3346,3394-3395,3399,3562-3563,3567,3577-3578,3582,3700-3701,3705,3843-3844,3848,4114-4115,4119,4180-4181,4185,4247-4248,4252,4323-4324,4328,4373-4374,4378,4416-4417,4421,4482-4483,4487,4544-4545,4549,4557-4558,4562,4715-4716,4720,4994-4995,4999,5090-5091,5095,5343-5344,5348,5459-5460,5464,5606-5607,5611,5822-5823,5827,5867-5868,5872,5920-5921,5925,5956-5957,5961,6089-6090,6094,6119-6120,6124,6262-6263,6267,6324-6325,6329,6338-6339,6343,6468-6469,6473,6495-6496,6500,6512-6513,6517,6543-6544,6548,6643-6644,6648,6666-6667,6671,6862-6863,6867,6921-6922,6926,6945-6946,6950,7062-7063,7067,7085-7086,7090,7131-7132,7136,7174-7175,7179,7201-7202,7206,7254-7255,7259,7343-7344,7348,7382-7383,7387,7407-7408,7412,7468,7485-7486,7490,7607-7608,7612,7656-7657,7661,7679-7680,7684,7774-7775,7779,8050-8051,8055,8175-8176,8180,8259-8260,8264,8345-8346,8350,8501-8502,8506,8536-8537,8541,8633-8634,8638,8646-8647,8651,9330-9331,9335,9343-9344,9348,9485-9486,9490,9630-9631,9635,9739-9740,9744,9797-9798,9802,9812-9813,9817,9868-9869,9873,9939-9940,9944,9952-9953,9957,10009-10010,10014,10023-10024,10028,10037-10038,10042,10051-10052,10056,10138-10139,10143,10151-10152,10156
+go/api/types_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 11,44,61-70,74,88,105,152
+packages/core/test/harness-catalog.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 71
+packages/core/test/inbox-line.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 2,22-40
+packages/plugin/package.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3
+go/cli/rpc.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 180,320
+packages/server/src/handlers/caller.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 24
+packages/desktop/features/changes/scripts/next-pushes-to-the-open-pull-request.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-112
+go/api/error_test.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 42,48,52
+README.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 11,42,51,54,84,88
+go/cli/harness_upgrade.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 252
+packages/desktop/crates/state/src/finish.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-331
+packages/desktop/features/pulls/scripts/pull-fixes-the-checks.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-134
+packages/protocol/openapi.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 8016,16761
+go/api/server.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 159
+e2e/src/world/shadow.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 5-6
+packages/cli/test/integration/harness-pi/extension.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 691
+packages/codemode/package.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 25
+packages/desktop/crates/client/src/pulls_page.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 11-12,15,18,23-24,46,58,131-137,142-148,170,194-195,243-245,247,259-268,279-280,283,286,288-290,292-313,375,395,397,402-408,473-499
+  s_68c0f489b5e3a4::t_a56adac1955f48 500
+README.zh-CN.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 11,42,51,54,84,88
+go/api/client.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 154-155,325
+go/cli/endpoints.gen.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 4-5,7,12-13,15-20,22-28,89
+go/cli/shared.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 56
+packages/cli/test/install-sh.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 180
+go/cli/secret.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 251
+packages/core/test/harness-version.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 87
+packages/core/fakes/db.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 6,31
+packages/plugin-harnesses/src/subscriptions/index.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 2-3
+packages/protocol/script/gen-go.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 9,97-98,100-103,189,214,239,261,299
+packages/desktop/crates/client/src/store/panel.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 71-80
+packages/desktop/features/changes/src/lib.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 17,22,33,45-46,72-78,164
+go/cli/environment.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 325
+packages/protocol/src/groups/workflow.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 21,47
+go/cli/endpoint.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 245
+packages/core/test/harness-path.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 46
+packages/core/test/workflow.test.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 2,44
+packages/desktop/features/pulls/scripts/pull-with-conflicts-starts-an-agent.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-79
+tools/oxlint/imports/package-imports.test.mjs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 73
+packages/desktop/crates/client/src/changes_page/comments.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 11,255-256,258
+e2e/src/scenarios/delivery.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 515,524,546,555,557
+packages/desktop/crates/client/tests/finish.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-197
+packages/protocol/src/cli.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 20
+go/update/prune.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 10,55
+packages/desktop/features/files/src/preview.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 8,22,252-254
+tools/eval/src/sandbox.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 10
+docs/features/config.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 5-6,10-21,45,52-53
+packages/core/src/inbox/store.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 9,43,83,87-88,90-93,97,173-178,269,275-280,282,284,286-288,290,292-293,351
+docs/design/distribution.md
+  s_68c0f489b5e3a4::t_d778f9bcdea761 5
+packages/core/src/inbox/service.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 12,65,165,168,180,187,193,195,198-200,205,224
+go/connect/http.go
+  s_68c0f489b5e3a4::t_d778f9bcdea761 44,303
+packages/core/src/inbox/spill.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 25,27-29,31,37
+e2e/src/scenarios/update.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 302
+packages/desktop/crates/client/src/changes.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 14,45-46,138,157-163,172,241-243,248-253
+  s_68c0f489b5e3a4::t_8f5c6414a30210 254-255
+packages/desktop/features/changes/scripts/next-starts-an-agent.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-125
+packages/desktop/features/changes/scripts/picture-deleted.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-118
+packages/desktop/crates/state/tests/finish.rs
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-302
+packages/schema/src/session.ts
+  s_68c0f489b5e3a4::t_d778f9bcdea761 251
+go/api/testdata/decode_cases.jsonl
+  s_68c0f489b5e3a4::t_d778f9bcdea761 1-326
+packages/cli/package.json
+  s_68c0f489b5e3a4::t_d778f9bcdea761 3
+pnpm-lock.yaml
+  s_68c0f489b5e3a4::t_ad596620836d0a 788-790,1213-1215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "965ece051f5274fa49cd805289c36527799beff6",
+  "prompts": {},
+  "sessions": {
+    "s_68c0f489b5e3a4": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "8e91955e-db06-46f5-ad11-e2231409f8a9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
